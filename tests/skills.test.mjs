@@ -18,6 +18,10 @@ test('the Skills page strings exist in both languages and stay out of the browse
   assert.ok(en[key] && ar[key], `${key} in both languages`);
  }
  assert.ok(named.length > 30, 'the hub\'s words are read');
+ // The list is handed its own words only (#2039): every key it names, and no other.
+ const { listWordKeys } = await import('../lib/skills-page.mjs');
+ const list = readFileSync('app/c/[slug]/[[...section]]/skills-list.tsx', 'utf8');
+ assert.deepEqual(Object.keys(en).filter(key => list.includes(`'${key}'`)).sort(), [...listWordKeys].sort(), 'the list is given exactly the words it shows');
  const walk = directory => readdirSync(directory, { withFileTypes: true }).flatMap(entry => entry.isDirectory() ? walk(`${directory}/${entry.name}`) : [`${directory}/${entry.name}`]);
  for (const file of [...walk('app'), ...walk('lib'), ...walk('components')].filter(file => /\.(tsx?|mjs)$/.test(file))) {
   const source = readFileSync(file, 'utf8');

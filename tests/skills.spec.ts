@@ -18,6 +18,10 @@ const company='10000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
 const space=`cs-${company.replaceAll('-','')}`;
 const lead=randomUUID();
+// #2039: a second Agent, Ads, on its own profile, and Skills in every group, so the page shows who holds what.
+const ads=randomUUID();
+const adsProfile=`ag-${ads.replaceAll('-','')}`;
+const skill=(name:string,description:string,body:string)=>`---\nname: ${name}\ndescription: ${description}\n---\n\n${body}\n`;
 let fake:Awaited<ReturnType<typeof fakeHermes>>;
 const written=`---\nname: weekly-recap\ndescription: Writes the Friday recap of what shipped.\n---\n\n1. List the cards that moved to done this week.\n2. Write three lines about them.\n`;
 async function chooseLanguage(page:Page,language:'en'|'ar') {
@@ -32,12 +36,20 @@ test.beforeAll(async({browser},testInfo)=>{
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{skills:{external_dirs:[`/opt/data/profiles/${space}/skills`]}},credentials:{}});
  fake.settings.profiles.set(space,{soul:'',provider:'auto',model:'',key:null,config:{},credentials:{}});
  fake.settings.skills.set(space,new Map([['company-knowledge','---\nname: company-knowledge\ndescription: What the whole team shares\n---\nNone yet.\n']]));
+ fake.settings.profiles.set(adsProfile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{skills:{external_dirs:[`/opt/data/profiles/${space}/skills`]}},credentials:{}});
+ const humanizer=skill('humanizer','Makes drafts sound like a person wrote them','# Write like a person\n\nShort sentences.');
+ fake.settings.skills.set(profile,new Map([['humanizer',humanizer],['excel-post-ideas',skill('excel-post-ideas','Ideas for posts about Excel','# Excel post ideas\n\nOne tip a post.')]]));
+ fake.settings.skills.set(adsProfile,new Map([['humanizer',humanizer]]));
+ for(const at of [profile,adsProfile]) fake.settings.skillProvenance.set(`${at}:humanizer`,'hub');
+ fake.settings.learnedSkills.set(profile,new Set(['excel-post-ideas']));
+ fake.settings.skillsOff.add(`${adsProfile}:humanizer`);
  const page=await browser.newPage();
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/home');
   const connection=randomUUID();
   query(`do $$ begin
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${connection}','Lead',true,'${profile}');
+   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${ads}','${company}','${randomUUID()}','Ads',false,'${adsProfile}');
    insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
   end $$;`);
@@ -67,7 +79,7 @@ test('the skills screen lists and changes the skills in the agent\'s Hermes prof
  await page.getByRole('button',{name:'Save skill'}).click();
  await expect(page.locator('section[role=alert]')).toContainText('This skill was not installed:');
  await expect(box).toHaveValue('Do things.');
- expect(fake.settings.skills.get(profile)).toBeUndefined();
+ expect([...fake.settings.skills.get(profile)!.keys()]).toEqual(['humanizer','excel-post-ideas']);
  // A text the Engine refuses is refused in the Engine's own words, which gtmworks never copies; the text stays in its box,
  // nothing is written, and the Company log gains no line for it (checked with the log below).
  const refusedText=written.replace('weekly-recap','post-hashtags');
@@ -136,7 +148,7 @@ test('the skills screen lists and changes the skills in the agent\'s Hermes prof
    for(const width of [390,1440]) {
     await page.setViewportSize({width,height:900});
     await page.evaluate(()=>document.fonts.ready);
-    await page.screenshot({path:`test-results/screenshots/skills-page-${copy.language}-${theme}-${width}.png`});
+    await page.screenshot({path:`test-results/screenshots/skills-page-${copy.language}-${theme}-${width}.png`,fullPage:true});
    }
   }
  }
@@ -144,7 +156,8 @@ test('the skills screen lists and changes the skills in the agent\'s Hermes prof
  await chooseLanguage(page,'en');
 });
 
-// Karim's case (#2039): at 390, the Skill switched off for Lead from this page in at most 3 presses.
+// Karim's case (#2039): at 390, Write like a person (humanizer) switched off for Lead from this page in at most 3 presses;
+// it stands on the Skills the Engine holds before any test runs.
 test('a Skill is switched off for one Agent from the Skills page in at most 3 presses at 390', async ({page}) => {
  await page.setViewportSize({width:390,height:844});
  await signIn(page,'omar@example.com','/c/rs-learning/skills');
@@ -152,15 +165,15 @@ test('a Skill is switched off for one Agent from the Skills page in at most 3 pr
  await page.goto('/c/rs-learning/skills');
  let presses=0;
  await page.getByRole('group',{name:'Show the skills of'}).getByRole('button',{name:'Lead'}).click(); presses++;
- const toggle=page.getByRole('switch',{name:'Weekly recap for Lead'});
+ const toggle=page.getByRole('switch',{name:'Write like a person for Lead'});
  await expect(toggle).toBeInViewport();
  await toggle.click(); presses++;
- await expect.poll(()=>fake.settings.skillsOff.has(`${profile}:weekly-recap`)).toBe(true);
+ await expect.poll(()=>fake.settings.skillsOff.has(`${profile}:humanizer`)).toBe(true);
  expect(presses).toBeLessThanOrEqual(3);
  await expect(page.getByText('Saved',{exact:true})).toBeVisible();
  await page.screenshot({path:'test-results/screenshots/skills-page-en-lead-off-390.png'});
  await page.getByRole('button',{name:'Undo'}).click();
- await expect.poll(()=>fake.settings.skillsOff.has(`${profile}:weekly-recap`)).toBe(false);
+ await expect.poll(()=>fake.settings.skillsOff.has(`${profile}:humanizer`)).toBe(false);
 });
 
 test('a Viewer reads an agent\'s skills and is offered no change', async ({page}) => {
@@ -169,7 +182,7 @@ test('a Viewer reads an agent\'s skills and is offered no change', async ({page}
  await page.goto('/c/rs-learning/skills');
  await expect(page.getByRole('region',{name:/^Installed by the team/}).getByText('Weekly recap',{exact:true})).toBeVisible();
  await page.getByRole('group',{name:'Show the skills of'}).getByRole('button',{name:'Lead'}).click();
- await expect(page.getByRole('region',{name:/^Installed by the team/}).getByText('On',{exact:true})).toBeVisible();
+ await expect(page.getByRole('region',{name:/^Installed by the team/}).getByRole('listitem').filter({hasText:'Weekly recap'}).getByText('On',{exact:true})).toBeVisible();
  await expect(page.getByRole('switch')).toHaveCount(0);
  await expect(page.getByRole('link',{name:'Add a skill'})).toHaveCount(0);
  // Add a skill's own address shows a Viewer the list, with nothing to write.

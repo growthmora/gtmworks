@@ -6,7 +6,7 @@ import { LooksProvider } from '@/lib/agent-looks-client';
 import { LanguageProvider } from '@/lib/i18n-client';
 import { ToastHost } from '@/app/toast';
 import SkillsList from '@/app/c/[slug]/[[...section]]/skills-list';
-import { skillsModel, type SkillAgent } from '@/lib/skills-page.mjs';
+import { listWordKeys, skillsModel, type AgentSkills } from '@/lib/skills-page.mjs';
 import en from '@/lib/messages/skills.en.json';
 import ar from '@/lib/messages/skills.ar.json';
 import '@/app/globals.css';
@@ -20,7 +20,7 @@ import '@/app/shell.css';
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/agents-test/skills', useSearchParams: () => new URLSearchParams() }));
 afterEach(() => { vi.unstubAllGlobals(); });
 
-const agents: SkillAgent[] = [
+const agents: AgentSkills[] = [
  { id: 'a-lead', name: 'Lead', own: true, skills: [
   { name: 'brand-voice', title: 'Brand voice', description: 'How the brand sounds', provenance: 'external', shared: true, enabled: true, learned: false },
   { name: 'humanizer', title: 'Write like a person', description: 'Makes drafts sound human', provenance: 'hub', shared: false, enabled: true, learned: false },
@@ -30,7 +30,7 @@ const agents: SkillAgent[] = [
   { name: 'brand-voice', title: 'Brand voice', description: 'How the brand sounds', provenance: 'external', shared: true, enabled: true, learned: false },
   { name: 'humanizer', title: 'Write like a person', description: 'Makes drafts sound human', provenance: 'hub', shared: false, enabled: false, learned: false }] },
 ];
-const listWords = (text: Record<string, string>) => Object.fromEntries(Object.entries(text).filter(([key]) => !key.startsWith('hub') && !key.startsWith('skillProblem')));
+const listWords = (text: Record<string, string>) => Object.fromEntries(listWordKeys.map(key => [key, (text as Record<string, string>)[key]]));
 function saves(ok = true) {
  const posts: unknown[] = [];
  vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => { posts.push(JSON.parse(String(init?.body))); return new Response(ok ? '{"saved":{}}' : '{"error":"agentPageFailed"}', { status: ok ? 200 : 502 }); }));
@@ -174,4 +174,10 @@ test('the list reads in Arabic', async () => {
  await expect.element(page.getByRole('button', { name: 'كل الوكلاء' })).toHaveAttribute('aria-pressed', 'true');
  await expect.element(page.getByRole('heading', { name: 'معرفة الشركة 1' })).toBeVisible();
  await expect.element(page.getByRole('searchbox', { name: 'دوّر على مهارة' })).toBeVisible();
+ // A Skill's English title stands at the start of an Arabic row, the right, as its other words do (the approved
+ // design): the text keeps its own direction inside, the line the page's.
+ const title = document.querySelector('.sk-title');
+ expect(title?.textContent).toBe('Brand voice');
+ expect(getComputedStyle(title!).direction).toBe('rtl');
+ expect(title!.querySelector('bdi')).not.toBeNull();
 });

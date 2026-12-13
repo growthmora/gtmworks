@@ -67,5 +67,7 @@ test('a search finds a Skill by its plain name, description, group or raw name, 
  assert.deepEqual(by('humanizer'),[['team',true,[['humanizer',true]]]],'its raw name alone: shown as "Also called"');
  assert.deepEqual(by('claude code'),[['builtin',true,[['claude-code',false]]]],'the raw name in words matches the plain name first');
  assert.deepEqual(by('nothing like it'),[]);
+ assert.deepEqual(by('مفيش زيها'),[],'an Arabic word no Skill has finds none: only the marks are folded away, never the letters');
+ assert.deepEqual(by('البرَاند'),by('البراند'),'a mark typed in the search is folded away');
  assert.deepEqual(shownGroups(model,{agent:'ads',query:'ideas',labels}),[],'only the picked Agent\'s Skills are searched');
 });

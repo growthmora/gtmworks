@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { sharedSkillNames } from '../lib/shared-skills.mjs';
+import { reservedSkillNames } from '../lib/engine/skills.mjs';
 
 // #2983 (vault decision 0192, option a): a profile's own Skill, or a hub Skill, holding a name gtmworks reserves for a shared
 // Skill hides the shared one from that profile's sessions (docs/engine-probes/locked-skills.md question 6). The plugin
@@ -164,7 +165,7 @@ test('a profile\'s own or hub Skill on a reserved name is renamed, its text kept
  assert.equal(a.logged,2);
  assert.deepEqual(a.again,{renamed:[],unfinished:[]},'a second start renames nothing');
  assert.deepEqual(a.unwritten,[{renamed:[{from:'task-drafts',to:'task-drafts-own-4'}],unfinished:['company-knowledge']},true,false],'a SKILL.md whose new text could not be written is left whole, in its folder, and the rename beside it is kept');
- assert.deepEqual(a.unrecorded,[{renamed:[],unfinished:['company-knowledge']},true,false],'a lock record that could not be read puts the moved Skill back, its text as it was');
+ assert.deepEqual(a.unrecorded,[{renamed:[],unfinished:['company-knowledge']},true,false],'a lock record that could not be read leaves the Skill in its folder, its text as it was');
  assert.equal(a.example,'---\nname: task-drafts\ndescription: An example\n---\nExample.\n','an example in a Skill\'s support folder is not a Skill');
  assert.equal(a.writeRefused,1,'the new text\'s real write was reached and refused');
  assert.deepEqual(a.leftover,['SKILL.md','SKILL.md.gtmworks'],'a failed write leaves no file of its own behind');
@@ -178,6 +179,7 @@ test('a profile\'s own or hub Skill on a reserved name is renamed, its text kept
  assert.equal(a.refused,4,'only a reserved name, on a Company\'s or an Agent\'s profile or a shared space');
  assert.deepEqual(a.scoped,['ag-'+'a'.repeat(32)]);
  assert.deepEqual([...sharedSkillNames],['company-knowledge','business-lines','task-drafts'],'the plugin reserves the same names (reserved.py RESERVED)');
+ assert.deepEqual(reservedSkillNames,[...sharedSkillNames],'the Engine side checks the same names (lib/engine/skills.mjs)');
  assert.match(readFileSync(join(plugin,'reserved.py'),'utf8'),/^RESERVED = \("company-knowledge", "business-lines", "task-drafts"\)$/m);
 });
 
@@ -218,6 +220,23 @@ if action == 'setup':
     (skills / 'task-drafts' / 'references' / 'notes.md').write_text('a note', encoding='utf-8')
     (skills / '.usage.json').write_text(json.dumps({'task-drafts': {'use_count': 3, 'locked': True}}), encoding='utf-8')
     hub_file.write_text(json.dumps({'task-drafts': {'source': 'skills-sh'}}), encoding='utf-8')
+    sys.exit(0)
+if action == 'collide':
+    # Two Skills on the reserved name, both written down and stopped before their moves, and the first's new name taken
+    # by a Skill made since: the first is given a name neither that Skill nor the second rename holds.
+    for folder in ('task-drafts', 'drafts'):
+        (skills / folder).mkdir(parents=True)
+        (skills / folder / 'SKILL.md').write_text(f'---\nname: task-drafts\ndescription: {folder}\n---\n{folder}.\n', encoding='utf-8')
+    (skills / 'task-drafts-own').mkdir()
+    (skills / 'task-drafts-own' / 'SKILL.md').write_text('---\nname: task-drafts-own\ndescription: Made since\n---\nNew.\n', encoding='utf-8')
+    (skills / '.usage.json').write_text('{}', encoding='utf-8')
+    hub_file.write_text('{}', encoding='utf-8')
+    reserved._record(skills, [
+        {'from': 'task-drafts', 'to': 'task-drafts-own', 'origin': 'task-drafts', 'keys': ['task-drafts']},
+        {'from': 'task-drafts', 'to': 'task-drafts-own-2', 'origin': 'drafts', 'keys': ['task-drafts', 'drafts']}])
+    start = reserved.rename(target, ['task-drafts'], engine=engine)
+    print(json.dumps({'start': start, 'folders': sorted(p.name for p in skills.iterdir() if p.is_dir()),
+                      'texts': {p.name: (p / 'SKILL.md').read_text(encoding='utf-8') for p in skills.iterdir() if p.is_dir()}}))
     sys.exit(0)
 if action == 'crash':
     # The process ends right after the step's nth call, as an Engine stopped there would: nothing after it runs.
@@ -275,3 +294,20 @@ for(const [step,nth] of [['_record',1],['_unlock',1],['_untrack',1],['_rename_te
   assert.deepEqual(a.kept,{renamed:[],unfinished:[]});
  });
 }
+
+// #3126 (review): a rename whose new name was taken since it was written down is given the next free name, never one
+// another written rename goes to, so the second is not counted done without its Skill moving.
+test('a written rename whose new name was taken meanwhile is given a name no other written rename goes to', async () => {
+ const { mkdtempSync, mkdirSync } = await import('node:fs');
+ const { tmpdir } = await import('node:os');
+ const home=mkdtempSync(join(tmpdir(),'reserved-collide-'));
+ mkdirSync(join(home,'skills'));
+ const run=spawnSync('python3',['-c',crashing,plugin,home,'collide','-','0'],{encoding:'utf8'});
+ assert.equal(run.status,0,run.stderr||run.stdout);
+ const a=JSON.parse(run.stdout);
+ assert.deepEqual(a.start,{renamed:[{from:'task-drafts',to:'task-drafts-own-3'},{from:'task-drafts',to:'task-drafts-own-2'}],unfinished:[]});
+ assert.deepEqual(a.folders,['task-drafts-own','task-drafts-own-2','task-drafts-own-3'],'both Skills moved off the reserved name');
+ assert.match(a.texts['task-drafts-own-3'],/^---\nname: task-drafts-own-3\ndescription: task-drafts\n/);
+ assert.match(a.texts['task-drafts-own-2'],/^---\nname: task-drafts-own-2\ndescription: drafts\n/);
+ assert.match(a.texts['task-drafts-own'],/Made since/,'the Skill made since is not written over');
+});

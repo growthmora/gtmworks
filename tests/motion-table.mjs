@@ -153,6 +153,10 @@ export const motionTable = [
   // name a part's ::before or ::after; tests/components/motion.test.tsx reads that pseudo-element of the part.
   { built: '.gw .sov .switch::after', file: 'app/settings.css', html: '<div class="gw"><div class="sov" role="dialog"><button type="button" class="switch" role="switch" aria-checked="true"></button></div></div>' },
   { built: '.gw .modal.team-dlg .switch::after', file: 'app/settings.css', html: '<div class="gw"><dialog class="gw modal team-dlg" open><button type="button" class="switch" role="switch" aria-checked="false"></button></dialog></div>' },
+  // The Skills page (#2039): its switch's track fades and its thumb travels on the spring, and an Agent chip fades its colour.
+  { built: '.gw .sk-page .switch', file: 'app/skills-page.css', html: '<div class="gw"><div class="sk-page"><button type="button" class="switch" role="switch" aria-checked="false"></button></div></div>' },
+  { built: '.gw .sk-page .switch::after', file: 'app/skills-page.css', html: '<div class="gw"><div class="sk-page"><button type="button" class="switch" role="switch" aria-checked="true"></button></div></div>' },
+  { built: '.gw .sk-chip', file: 'app/skills-page.css', html: '<div class="gw"><div class="sk-page"><button type="button" class="sk-chip" aria-pressed="false"></button></div></div>' },
   // First run fades in and leaves once answered (#130), its column rises, its choices answer the pointer.
   { built: '.gw .fr', file: 'app/first-run-choice.css', html: '<div class="gw"><div class="fr" role="dialog"></div></div>' },
   { built: '.gw .fr.is-closing', file: 'app/first-run-choice.css', html: '<div class="gw"><div class="fr is-closing" role="dialog"></div></div>' },

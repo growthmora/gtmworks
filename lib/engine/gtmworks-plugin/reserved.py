@@ -35,6 +35,7 @@ import logging
 import os
 import re
 import tempfile
+import threading
 
 # A Company's main Agent, an Agent, or a Company's shared space.
 TARGET = re.compile(r"^(co|ag|cs)-[0-9a-f]{32}$")
@@ -176,6 +177,9 @@ def _move_folder(origin, destination) -> None:
 # (ADR 0039), before its first step, so an Engine that stops between two steps, or whose answer is lost, leaves the next
 # start able to finish it and the worker able to log it. A rename stays written until the worker says it logged it.
 JOURNAL = ".gtmworks-renames.json"
+# The record is read, changed and written whole: one reader or writer at a time, so two calls that overlap never write over
+# each other's rows.
+_RECORD = threading.Lock()
 
 
 def _journal(root) -> list:
@@ -206,10 +210,10 @@ def _finish(engine, root, row, skills, save) -> bool:
     origin = root / row["origin"]
     destination = origin.parent / row["to"]
     with engine.locks([origin.name, row["to"]]):
-        if (destination / "SKILL.md").is_file() and _front_name(destination / "SKILL.md") == row["to"]:
-            return True
         if not (origin / "SKILL.md").is_file():
-            return False
+            # The move is the last step, so a Skill no longer at its origin was moved, when the new name holds it, or is
+            # gone. A Skill still at its origin is not renamed, whatever another Skill on the new name says.
+            return (destination / "SKILL.md").is_file() and _front_name(destination / "SKILL.md") == row["to"]
         if destination.exists():
             # The new name was taken since the rename was written down: the next free one, never written over.
             row["to"] = _free(row["from"], [s for s in skills if s[0] != origin], origin.parent)
@@ -245,13 +249,15 @@ def rename(target: str, names, *, engine=None) -> dict:
         raise ValueError("names must be names gtmworks reserves for its shared Skills")
     engine = engine or _engine()
     unfinished = []
-    with engine.scope(target):
+    with _RECORD, engine.scope(target):
         root = engine.root()
         rows = _journal(root)
 
         def attempt(row) -> None:
+            # A name another recorded rename goes to is taken too, so a new name picked here is never one of theirs.
+            taken = _own_skills(root) + [((root / other["origin"]).parent / other["to"], other["to"]) for other in rows if other is not row]
             try:
-                finished = _finish(engine, root, row, _own_skills(root), lambda: _record(root, rows))
+                finished = _finish(engine, root, row, taken, lambda: _record(root, rows))
             except Exception as error:  # noqa: BLE001 - one Skill's failure is reported, the others go on
                 logger.warning("gtmworks: %s on %s not renamed: %s", row["from"], target, error)
                 unfinished.append(row["from"])
@@ -288,7 +294,7 @@ def kept(target: str, *, engine=None) -> dict:
     worker reads here what an earlier start renamed and did not log."""
     _check(target)
     engine = engine or _engine()
-    with engine.scope(target):
+    with _RECORD, engine.scope(target):
         rows = _journal(engine.root())
     return _answer(rows, [row["from"] for row in rows if not row.get("done")])
 
@@ -301,7 +307,7 @@ def acknowledge(target: str, renamed, *, engine=None) -> int:
         raise ValueError("renamed must be a list of renames")
     logged = {(row.get("from"), row.get("to")) for row in renamed if isinstance(row, dict)}
     engine = engine or _engine()
-    with engine.scope(target):
+    with _RECORD, engine.scope(target):
         root = engine.root()
         rows = _journal(root)
         left = [row for row in rows if not (row.get("done") and (row["from"], row["to"]) in logged)]

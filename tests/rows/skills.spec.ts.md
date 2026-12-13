@@ -1,9 +1,11 @@
 file: `skills.spec.ts`
-promise: The skills screen lists every Agent's Hermes profile Skills by plain name in their groups, switches one for one Agent at once (Saved, a toast, Undo; one log row each), and writes one behind Add a skill (#2039; #180).
+promise: The skills screen lists the main Agent's Hermes profile skills and writes one; an Agent's own switches are on its page in Settings (#180).
+promise: It lists every Agent's Skills by plain name in their groups and switches one for one Agent at once, with Saved, a toast, Undo and one log row each; writing one is behind Add a skill (#2039).
 promise: (#343)
 runtime: 17.3 s
 also guarded by: company-skills.test.mjs (the service)
 decision: keep (#218, case by case above)
+decision, extended (#2039)
 
 ## Cases
 

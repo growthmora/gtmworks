@@ -11,7 +11,7 @@ import { canCreateCard } from '@/lib/card-permissions.mjs';
 import { pageAlert } from '@/lib/page-alert.mjs';
 import Home from './home';
 import CompanyHermesAgents from './company-hermes-agents';
-import Skills, { skillsHead } from './skills';
+import Skills, { mayAddSkill, skillsHead } from './skills';
 import { companySkillsPage, companySkillWriters } from '@/lib/company-skill-items';
 import Board from './board';
 import Waiting from './waiting';
@@ -53,9 +53,10 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
  // The Skills page (#2039): its list, or Add a skill (`?add`) for a person who may add one, which reads no Agent's Skills.
  if(section==='skills') {
   const writers=manage?await companySkillWriters(company.id):[];
-  const adding=asked.add!==undefined&&(writers.length>0||canOwner);
+  const canAdd=mayAddSkill(writers,canOwner);
+  const adding=asked.add!==undefined&&canAdd;
   const agents=adding?null:await companySkillsPage(company.id);
-  const head=await skillsHead({slug,title,writers,owner:canOwner,adding});
+  const head=await skillsHead({slug,title,canAdd,adding});
   return <Page title={title} crumbs={head.crumbs} actions={head.actions}><main className="content"><Skills company={company.id} slug={slug} agents={agents} writers={writers} manage={manage} owner={canOwner} adding={adding}/></main></Page>;
  }
  const message=pageAlert(asked.message,t);

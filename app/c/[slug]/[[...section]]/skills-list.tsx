@@ -95,8 +95,8 @@ export default function SkillsList({company,model,manage,words}:{company:string,
       {count>0&&<ShellIcon name={open?'up':'chevronDown'} className="sk-group__c"/>}</button></h2>
      {open&&count>0&&<ul className="sk-list" id={body}>{items.map(({skill,raw})=>{
       const text=<span className="sk-text">
-       <span className="sk-title" dir="auto">{skill.title}</span>
-       {skill.description&&<span className="sk-desc" dir="auto">{skill.description}</span>}
+       <span className="sk-title"><bdi>{skill.title}</bdi></span>
+       {skill.description&&<span className="sk-desc"><bdi>{skill.description}</bdi></span>}
        {raw&&<span className="sk-raw">{s('alsoCalled',skill.name)}</span>}
       </span>;
       if(picked) return <li key={skill.name} className="sk-row">{text}{control(picked,skill,s('switchFor',skill.title,picked.name))}</li>;
@@ -106,7 +106,7 @@ export default function SkillsList({company,model,manage,words}:{company:string,
       return <li key={skill.name} className="sk-row sk-row--all">
        <button type="button" className="sk-open" aria-expanded={shown} onClick={()=>setExpanded(shown?null:skill.name)}>
         <span className="sk-text">
-         <span className="sk-title" dir="auto">{skill.title}</span>
+         <span className="sk-title"><bdi>{skill.title}</bdi></span>
          {raw&&<span className="sk-raw">{s('alsoCalled',skill.name)}</span>}
          <span className="sk-who"><span className="sk-faces" aria-hidden="true">{has.filter(one=>skill.on[one.id]).slice(0,8).map(one=><AgentFace key={one.id} agent={one.id} size={18}/>)}</span>
           <span>{who.kind==='all'?s('onAll'):who.kind==='none'?s('offAll'):s('onSome',who.on,who.total)}</span></span>
@@ -114,7 +114,7 @@ export default function SkillsList({company,model,manage,words}:{company:string,
         <ShellIcon name={shown?'up':'chevronDown'} className="sk-row__c"/>
        </button>
        {shown&&<div className="sk-more">
-        {skill.description&&<p className="sk-desc" dir="auto">{skill.description}</p>}
+        {skill.description&&<p className="sk-desc"><bdi>{skill.description}</bdi></p>}
         <ul className="sk-agents">{has.map(one=><li key={one.id} className="sk-agent"><AgentFace agent={one.id} size={22}/><span className="sk-agent__n" dir="auto">{one.name}</span>{control(one,skill,s('switchFor',skill.title,one.name))}</li>)}</ul>
        </div>}
       </li>;

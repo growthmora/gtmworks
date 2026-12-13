@@ -1,3 +1,4 @@
+export const reservedSkillNames:string[];
 export function provideSharedSpace(connection:import('../engine.mjs').EngineConnection,space:{name:string}):Promise<{state:'provided',folder:string}|{state:'refused'|'unreachable'|'failed',folder:null}>;
 export function provideCompanySpace(connection:import('../engine.mjs').EngineConnection,space:{name:string,skills:{name:string,content:string}[]}):Promise<{state:'provided',folder:string}|{state:'refused'|'unreachable'|'failed',folder:null}>;
 export function readSkills(connection:import('../engine.mjs').EngineConnection):Promise<{state:'found',skills:{name:string,description:string,category:string|null,locked:boolean,provenance:string,shared:boolean,enabled:boolean}[]}|{state:'refused'|'unreachable'|'failed',skills:null}>;
