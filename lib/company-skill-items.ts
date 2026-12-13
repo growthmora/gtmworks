@@ -1,10 +1,11 @@
 import 'server-only';
 import { supabase } from './supabase';
-import { readCompanySkills, type SkillAgent } from './company-skills.mjs';
+import { readSkillsPage } from './company-skills.mjs';
+import type { SkillAgent } from './skills-page.mjs';
 
-// The skills screen's Agents, each with the skills read now from its profile in the Engine (lib/company-skills.mjs).
-// null when the Engine or the database cannot be read; it never rejects.
-export async function companySkillAgents(company:string):Promise<SkillAgent[]|null> {
- try { return await readCompanySkills(await supabase(),{company}); }
+// The Skills page's Agents (#2039), each with the Skills read now from its profile in the Engine, named by their own
+// SKILL.md (lib/company-skills.mjs readSkillsPage). null when the Engine or the database cannot be read; it never rejects.
+export async function companySkillsPage(company:string):Promise<SkillAgent[]|null> {
+ try { return await readSkillsPage(await supabase(),{company}); }
  catch { return null; }
 }

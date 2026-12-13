@@ -4,8 +4,10 @@ import assert from 'node:assert/strict';
 test('the Skills page strings exist in both languages and stay out of the browser bundle', async () => {
  const { readFileSync, readdirSync } = await import('node:fs');
  const en = JSON.parse(readFileSync('lib/messages/skills.en.json', 'utf8')), ar = JSON.parse(readFileSync('lib/messages/skills.ar.json', 'utf8'));
- const page = readFileSync('app/c/[slug]/[[...section]]/skills.tsx', 'utf8');
- for (const key of [...page.matchAll(/\bs\('([A-Za-z]+)'/g)].map(match => match[1]).concat(['skillProblemHeader', 'skillProblemShared', 'skillProblemNotOwn', 'skillProblemNotAllowed', 'skillProblemSecret'])) {
+ // The page's own words and the list's (#2039, skills-list.tsx), which the page gives it.
+ const page = readFileSync('app/c/[slug]/[[...section]]/skills.tsx', 'utf8') + readFileSync('app/c/[slug]/[[...section]]/skills-list.tsx', 'utf8');
+ assert.match(page, /groupWord=\{company:'groupCompany',team:'groupTeam',learned:'groupLearned',builtin:'groupBuiltin'\}/);
+ for (const key of [...page.matchAll(/\bs\('([A-Za-z]+)'/g)].map(match => match[1]).concat(['groupCompany', 'groupTeam', 'groupLearned', 'groupBuiltin', 'skillProblemHeader', 'skillProblemShared', 'skillProblemNotOwn', 'skillProblemNotAllowed', 'skillProblemSecret'])) {
   assert.ok(en[key] && ar[key], `${key} in both languages`);
  }
  // The skills hub's words (#1259), drawn by app/skill-hub.tsx from the words the page gives it: every key it names, and
