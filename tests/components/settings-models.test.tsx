@@ -232,6 +232,39 @@ test('choosing the restore value again after a partly failed Undo retries the Un
   expect(engine.sent[6].body).toEqual({ company: applied, setting: 'model', value: opus });
 });
 
+// #3218: the retry belongs to the setting, not to the control the Undo came from (the Providers status action and the
+// Fallback row apply the same one), and a different choice drops it even when its own apply fails.
+test('a partly failed Undo is retried from another control of the same setting, and a different choice that fails drops it', async () => {
+  const engine = heldAnswer();
+  const applied = '20000000-0000-0000-0000-000000003219';
+  const both = crew([opus, opus, opus]);
+  const screen = await renderNode(<><ToastHost/><DefaultModel readAt={Date.now()} company={applied} owner agents={both} options={options}/><DefaultModel readAt={Date.now()} company={applied} owner agents={both} options={options}/></>);
+  const radio = (name: RegExp, control: number) => screen.getByRole('radio', { name }).nth(control);
+  await radio(/gpt-5.5/, 0).click();
+  await expect.poll(() => engine.sent.length).toBe(1);
+  engine.answer(200, { value: gpt, savedAt: Date.now(), agents: [{ agent: 'dm-0', name: 'Lead', outcome: 'written' }, { agent: 'dm-1', name: 'Writer', outcome: 'written' }, { agent: 'dm-2', name: 'Ads', outcome: 'written' }] });
+  await undo().click();
+  await expect.poll(() => engine.sent.length).toBe(2);
+  engine.answer(200, { value: opus, savedAt: Date.now(), agents: [{ agent: 'dm-0', name: 'Lead', outcome: 'written' }, { agent: 'dm-1', name: 'Writer', outcome: 'unreachable' }, { agent: 'dm-2', name: 'Ads', outcome: 'changed' }] });
+  await expect.element(screen.getByRole('alert')).toHaveTextContent(en.settingsApplyNotWritten.replace('{0}', 'Writer'));
+  // The other control's choice of the restore value is the same Undo, on Writer alone.
+  await radio(/claude-opus-4-6/, 1).click();
+  await expect.poll(() => engine.sent.length).toBe(3);
+  expect(engine.sent[2].body).toEqual({ company: applied, setting: 'model', value: opus, undo: { agents: ['dm-1'], holds: gpt } });
+  engine.answer(200, { value: opus, savedAt: Date.now(), agents: [{ agent: 'dm-1', name: 'Writer', outcome: 'refused' }] });
+  await expect.element(radio(/gpt-5.5/, 1)).toBeEnabled();
+  // Another choice that fails as a whole still drops the Undo: choosing the restore value after it is an ordinary apply.
+  await radio(/gpt-5.5/, 1).click();
+  await expect.poll(() => engine.sent.length).toBe(4);
+  expect(engine.sent[3].body).toEqual({ company: applied, setting: 'model', value: gpt });
+  engine.answer(503, { error: 'engine_unreachable' });
+  await expect.element(radio(/claude-opus-4-6/, 0)).toBeEnabled();
+  await expect.element(radio(/claude-opus-4-6/, 1)).toBeEnabled();
+  await radio(/claude-opus-4-6/, 0).click();
+  await expect.poll(() => engine.sent.length).toBe(5);
+  expect(engine.sent[4].body).toEqual({ company: applied, setting: 'model', value: opus });
+});
+
 // #2705: the pickers offer only what the providers serve, by plain name, grouped by the account that serves it with that
 // account's state, and a search narrows them.
 test('a model picker groups the served models by account with its state, names each plainly, and searches them', async () => {

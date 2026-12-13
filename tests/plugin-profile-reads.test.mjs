@@ -371,3 +371,20 @@ test('a write made through another copy of the read scope drops the answers this
  assert.equal(here.landedSince(key,asked),undefined,'dropped by a write made through the other copy');
  assert.equal(here.writeCount(),there.writeCount(),'one count of writes');
 });
+
+// #3216: a revealed key is a secret, and a provider's key and its address are read in one call: no reveal lands for another
+// read, so one is never taken from earlier while the other is read anew.
+test('a revealed key never lands for another read of the page, which asks it of the Engine again',async()=>{
+ const fake=await engineServing(company);
+ try {
+  seed(fake);
+  Object.assign(fake.settings.profiles.get(agent).env??={},{OPENCODE_GO_API_KEY:'sk-go-test-0123456789'});
+  const connection=connectionOf(fake);
+  const [key,base]=servedEnvs();
+  const paths=[readPath.reveal(agent,key),readPath.reveal(agent,base),configOf(agent)];
+  const drawn=Date.now();
+  await inReadScope(()=>prefetchReads(connection,paths),{since:drawn});
+  await inReadScope(()=>prefetchReads(connection,paths),{since:drawn});
+  assert.deepEqual(fake.settings.batches.map(batch=>[...batch].sort()),[[...paths].sort(),[readPath.reveal(agent,key),readPath.reveal(agent,base)].sort()],'the config landed, the reveals were asked again');
+ } finally { await fake.close(); }
+});

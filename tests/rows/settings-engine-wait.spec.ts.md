@@ -9,6 +9,7 @@ runtime: 90 s
 also guarded by: settings-part-queue.test.mjs (the cap of four)
 also guarded by, components/settings-models-parts.test.tsx (a part's states)
 decision: new
+decision, extended (#3216)
 
 ## Cases
 

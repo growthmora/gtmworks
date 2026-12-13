@@ -25,6 +25,10 @@ export type ApplyAgent={id:string,name:string};
 export type ApplyUndo={agents:string[],holds:string|null};
 // How long the "Saved" tick stays beside the row.
 const savedFor=2500;
+// A partly failed Undo (#3218), by the setting and Agents it applies to: its value and its scope narrowed to the Agents it
+// left unwritten. Choosing that value again sends the same Undo, never an ordinary apply over an Agent it kept as changed
+// or never targeted; any other choice drops it. Read only when a choice is made, so nothing is drawn from it.
+const retries=new Map<string,{value:string|null,undoes:ApplyUndo}>();
 export function useCompanyApply<T>({agents,entries,valueOf,heldFor,request,readAt,applied,initial=null,writable=()=>true}:{agents:ApplyAgent[],entries:{key:string,server:T|null}[],
  valueOf:(held:T)=>string|null,heldFor:(value:string|null)=>T,request:(value:string|null,undo?:ApplyUndo)=>Promise<Awaited<ReturnType<typeof send>>>,readAt:number,applied:string,initial?:string|null,
  writable?:(value:string|null)=>boolean}) {
@@ -38,10 +42,9 @@ export function useCompanyApply<T>({agents,entries,valueOf,heldFor,request,readA
  const value=picked===undefined?(common??initial):picked;
  const [applying,setApplying]=useState(false); const [saved,setSaved]=useState(false);
  const [error,setError]=useState(''); const [missed,setMissed]=useState<string[]>([]); const [missing,setMissing]=useState<string[]>([]);
- // A partly failed Undo (#3218): its value and its scope narrowed to the Agents it left unwritten. Choosing that value
- // again sends the same Undo, never an ordinary apply over an Agent it kept as changed or never targeted; any other
- // choice drops it.
- const [retry,setRetry]=useState<{value:string|null,undoes:ApplyUndo}|null>(null);
+ // The setting for these Agents, as every control that applies it names it (the Providers status action and the Fallback
+ // row apply the same one): a partly failed Undo started from one is retried from either.
+ const scope=entries.map(entry=>entry.key).join('|');
  const tick=useRef<ReturnType<typeof setTimeout>|null>(null);
  useEffect(()=>()=>{ if(tick.current) clearTimeout(tick.current); },[]);
  const holdingOther=(of:string|null|undefined)=>agents.filter((_,index)=>values[index]!==undefined&&values[index]!==of);
@@ -49,12 +52,15 @@ export function useCompanyApply<T>({agents,entries,valueOf,heldFor,request,readA
  const differ=holdingOther(common).length;
  // `restore` is the value an Undo of this apply would bring back; `undoes` says this apply is such an Undo, and of what.
  const apply=async(sent:string|null,{restore,undoes:asked}:{restore?:string|null|undefined,undoes?:ApplyUndo}={}):Promise<boolean>=>{
+  const retry=retries.get(scope);
   const undoes=asked??(retry&&retry.value===sent?retry.undoes:undefined);
+  // Any other choice drops the Undo at once, whether or not its own apply then succeeds.
+  if(!undoes) retries.delete(scope);
   setApplying(true); setPicked(sent); setSaved(false); setError(''); setMissed([]); setMissing([]);
   const answer=await request(sent,undoes);
   setApplying(false);
   // An Undo that failed as a whole is tried again, when the restore value is chosen again, under the same Agents (#3218).
-  if(!answer.ok) { setPicked(undefined); setError(answer.error||'failed'); if(undoes) setRetry({value:sent,undoes}); return false; }
+  if(!answer.ok) { setPicked(undefined); setError(answer.error||'failed'); if(undoes) retries.set(scope,{value:sent,undoes}); return false; }
   const outcomes=Array.isArray(answer.data?.agents)?answer.data.agents as Outcome[]:[];
   const at=savedAt(answer);
   for(const row of outcomes) {
@@ -69,7 +75,7 @@ export function useCompanyApply<T>({agents,entries,valueOf,heldFor,request,readA
   const changed=outcomes.filter(row=>row.outcome==='changed').map(row=>String(row.name||'')).filter(Boolean);
   setMissing(missing); setMissed(left); setPicked(left.length||missing.length?sent:undefined);
   const unwritten=outcomes.filter(row=>typeof row.agent==='string'&&!['written','unchanged','changed'].includes(String(row.outcome))).map(row=>String(row.agent));
-  setRetry(undoes&&unwritten.length?{value:sent,undoes:{agents:unwritten,holds:undoes.holds}}:null);
+  if(undoes&&unwritten.length) retries.set(scope,{value:sent,undoes:{agents:unwritten,holds:undoes.holds}}); else retries.delete(scope);
   if(left.length||missing.length) return false;
   setSaved(true);
   if(tick.current) clearTimeout(tick.current);

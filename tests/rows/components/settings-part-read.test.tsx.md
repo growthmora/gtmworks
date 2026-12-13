@@ -10,3 +10,4 @@ runtime: 3.5 s
 also guarded by: settings-engine-wait.spec.ts (the parts in the running app)
 decision: new
 decision: extended (#2997)
+decision, extended (#3216)

@@ -6,6 +6,7 @@ runtime: 60 s
 also guarded by: engine-read-plans.test.mjs (one call per part)
 also guarded by, plugin-profile-reads.test.mjs
 decision: new
+decision, extended (#3216)
 
 ## Cases
 

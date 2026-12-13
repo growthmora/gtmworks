@@ -204,11 +204,19 @@ test('Providers shows its real controls within a second of drawing on a cold vis
   reads=[]; started.clear(); headed.clear(); fake.settings.batches.length=0;
   await page.goto(address);
   await expect(page.locator('#sov-h')).toBeVisible();
-  drawn=Date.now();
-  // When the real controls were there with nothing left reading, measured however long it took, so a slow visit reports
-  // which part it waited on before it fails.
-  let at=-1;
-  await expect.poll(async()=>{ if(at<0&&await shown()) at=Date.now()-drawn; return at>=0; },{message:`${name}: the real controls, with nothing left reading`,timeout:60000,intervals:[25]}).toBe(true);
+  // Drawn is the document's own load, as the browser stamped it, not when the test got round to looking: the moment the
+  // production retest measured from ("Reading for 30,269 ms after load", #2478, #3216).
+  drawn=await page.evaluate(()=>{ const [loaded]=performance.getEntriesByType('navigation') as PerformanceNavigationTiming[]; return Math.round(performance.timeOrigin+(loaded?.loadEventStart||performance.now())); });
+  // When the real controls were there with nothing left reading, as the page itself saw it at each frame, measured however
+  // long it took, so a slow visit reports which part it waited on before it fails.
+  const shownAt=await page.waitForFunction(words=>{
+   const visible=(selector:string)=>{ const found=document.querySelector(selector); return !!found&&found.getClientRects().length>0; };
+   const reading=[...document.querySelectorAll('.sov *')].some(one=>one.childElementCount===0&&one.textContent?.trim()===words);
+   const done=!reading&&!document.querySelector('#md-status [data-state="reading"]')&&visible('#md-providers')&&visible('#md-voice-head')&&!!document.querySelector('#md-default-value')?.textContent?.trim();
+   return done?Date.now():false;
+  },en('settingsPartReading'),{polling:'raf',timeout:60000});
+  const at=Number(await shownAt.jsonValue())-drawn;
+  expect(await shown(),`${name}: the real controls, with nothing left reading`).toBe(true);
   // Then every part is read fresh from the Engine, each good.
   await expect.poll(()=>parts.filter(part=>!reads.some(read=>read.part===part&&read.good)),{message:`${name}: each part read fresh`,timeout:30000}).toEqual([]);
   // A part asked before the page's heading was seen says so with a negative time.

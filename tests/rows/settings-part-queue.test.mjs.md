@@ -4,3 +4,4 @@ promise, a queue made after another sends a read only while that one has none wa
 runtime: 0.1 s
 also guarded by: settings-engine-wait.spec.ts (the cap in the running app)
 decision: new
+decision, extended (#3216)

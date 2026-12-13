@@ -47,7 +47,9 @@ test('a read behind what a part shows waits until no read of a part with nothing
   const order = [];
   const held = new Map();
   const read = (queue, name) => queue(() => new Promise(resolve => { order.push(name); held.set(name, () => { held.delete(name); resolve(name); }); }));
-  const tick = () => new Promise(resolve => setImmediate(resolve));
+  // A queue behind another starts its next read on a timer of its own (setTimeout 0): a tick runs after that timer, so the
+  // queue has had its turn when the test looks.
+  const tick = () => new Promise(resolve => setTimeout(() => setImmediate(resolve), 0));
   const reads = [read(first, 'keys'), read(first, 'signIns'), read(first, 'speech'), read(behind, 'models')];
   await tick();
   assert.deepEqual(order, ['keys', 'signIns'], 'the parts with nothing to show first; the read behind waits');
@@ -78,7 +80,9 @@ test('a read no longer wanted leaves the queue at once, so a read behind it is n
 test('a part about to ask holds the queue: a read behind waits until it is released, or until the read it asks is done', async () => {
   const first = partQueue(4);
   const behind = partQueue(1, { after: first });
-  const tick = () => new Promise(resolve => setImmediate(resolve));
+  // A queue behind another starts its next read on a timer of its own (setTimeout 0): a tick runs after that timer, so the
+  // queue has had its turn when the test looks.
+  const tick = () => new Promise(resolve => setTimeout(() => setImmediate(resolve), 0));
   let sent = false;
   const release = first.hold();
   const later = behind(() => { sent = true; return Promise.resolve('models'); });

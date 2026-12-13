@@ -8,3 +8,4 @@ also guarded by; company-apps.test.mjs (a Company Apps list with one profile's r
 decision: new
 decision, extended (#2498)
 decision, extended (#2498): a list naming an Agent the view does not hold is not kept
+decision, extended (#3216)
