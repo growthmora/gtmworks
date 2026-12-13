@@ -1,0 +1,6 @@
+{
+ "issue": 3216,
+ "date": "2026-12-13",
+ "en": { "title": "Providers shows its controls sooner", "body": "Providers now reads the accounts, keys and sign-ins it has nothing to show for first, before checking again what it already shows, and its parts share what they read from the agent engine instead of asking for it again, so the connected accounts, models and speech-to-text appear sooner for a company with many agents." },
+ "ar": { "title": "صفحة المزوّدين بتوريك الإعدادات أسرع", "body": "صفحة المزوّدين بقت بتقرا الأول الحسابات والمفاتيح وتسجيلات الدخول اللي لسه مفيش حاجة تتعرض منها، قبل ما ترجع تتأكد من اللي ظاهر قدامك، وأجزاءها بقت بتشارك اللي قرته من محرك الوكلاء بدل ما تسأله تاني، فالحسابات الموصّلة والموديلات وتحويل الكلام لنص بيظهروا أسرع للشركة اللي عندها وكلاء كتير." }
+}

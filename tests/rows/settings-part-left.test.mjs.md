@@ -3,3 +3,4 @@ promise: A Settings part's Engine read is its request's own (#3237, from #3235 a
 runtime: 0.2 s
 also guarded by: settings-part-kept.test.mjs (what a good read is and when it is kept)
 decision: new (#3237)
+decision, extended (#3216)

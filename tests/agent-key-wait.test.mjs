@@ -5,6 +5,7 @@ import { setProviderKey } from '../lib/engine/providers.mjs';
 import { hermesEngine } from '../lib/engine/contract.mjs';
 import { startRun } from '../lib/engine/runs.mjs';
 import { changeCompanyKey, readCompanyKeys } from '../lib/provider-keys.mjs';
+import { inReadScope } from '../lib/engine/handle.mjs';
 // The driver calls a test answers its own way, by their names before #782, as the Engine handle names them.
 const DRIVER={'read':'providers.keys','held':'providers.heldKeys','set':'providers.setKey','remove':'providers.removeKey','keys':'providers.keys','signIns':'providers.signIns','options':'models.read'};
 
@@ -167,6 +168,16 @@ test('only the Owner\'s read settles the holds to what the space holds, naming o
   const odd={read:async()=>({state:'found',keys:[{provider:'openrouter',label:'OpenRouter',set:true},{provider:'Not a provider',label:'Odd',set:true},{provider:'deepseek',label:'DeepSeek',set:false}],lacking:[],leftover:[],unread:[]})};
   await withDriver(DRIVER,odd,()=>readCompanyKeys(owner.db,owner.service,{company}));
   assert.deepEqual(owner.calls('settle_provider_key_holds').at(-1),{c:company,held:['openrouter']},'a provider name that does not read is never sent');
+  // A read that took the Engine's answers another read of its page asked (#3216) settles nothing: they may be from before a
+  // change another process finished since. A read of its own settles again.
+  const settles=()=>owner.calls('settle_provider_key_holds').length;
+  const drawn=Date.now(); const before=settles();
+  await inReadScope(()=>read(owner,fake),{since:drawn});
+  assert.equal(settles(),before+1,'the read that asked the Engine settles');
+  await inReadScope(()=>read(owner,fake),{since:drawn});
+  assert.equal(settles(),before+1,'the read that took its answers does not');
+  await inReadScope(()=>read(owner,fake));
+  assert.equal(settles(),before+2,'a read of its own settles');
  } finally { await fake.close(); }
 });
 

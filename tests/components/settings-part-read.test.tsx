@@ -239,3 +239,38 @@ test('Models whose choices are unread replace what is shown and are asked again 
  expect(answers.length).toBe(2);
  await screen.unmount();
 });
+
+// #3216: on production the keys and the sign-ins, with nothing to show, answered 30 s after the page, behind the reads of the
+// parts it had drawn with kept reads. A part of the section the page was drawn for that it brought nothing of asks the Engine
+// at once, never the web process first, and its first read names the drawing (`since`), so the server answers it with what the
+// page's other parts asked of the Engine since; the read behind a kept part waits until it is read; and a read asked again
+// after a failed one names no drawing, so it asks the Engine itself.
+test('a part the page was drawn without asks the Engine at once and first, and the read behind a kept part waits for it',async()=>{
+ const company='co-nothing-first';
+ const asked:string[]=[];
+ const open=new Map<string,(status:number,who:string)=>void>();
+ vi.stubGlobal('fetch',(url:string,init?:RequestInit)=>new Promise<Response>((resolve,reject)=>{
+  asked.push(url);
+  if(url.endsWith('&kept=1')) { resolve(new Response(JSON.stringify({kept:false}),{status:200})); return; }
+  init?.signal?.addEventListener('abort',()=>reject(new DOMException('aborted','AbortError')));
+  open.set(new URLSearchParams(url.split('?')[1]).get('part')!,(status,who)=>resolve(new Response(JSON.stringify(status===200?{data:{who},readAt:Date.now()}:{error:'settingFailed'}),{status})));
+ }));
+ const drawn={company,section:'models',reads:{['models|||7']:{data:{who:'kept models'},readAt:5}}};
+ const screen=await render(<LanguageProvider language="en"><PartsReader person="person-a"/><DrawnParts kept={drawn}>
+  <div data-testid="models"><Part url={partUrl(company,'models')}/></div><div data-testid="keys"><Part url={partUrl(company,'keys')}/></div></DrawnParts></LanguageProvider>);
+ await expect.element(screen.getByTestId('models').getByTestId('shown')).toHaveTextContent('kept models');
+ await expect.poll(()=>asked).toEqual([`${partUrl(company,'keys')}&since=1`]);
+ await new Promise(resolve=>setTimeout(resolve,200));
+ expect(asked,'the kept part is not read again while the keys are read').toHaveLength(1);
+ // The keys' read fails: nothing with nothing to show is being read now, so the read behind the kept models goes.
+ open.get('keys')!(500,'');
+ await expect.poll(()=>asked.at(-1)).toBe(`${partUrl(company,'models')}&since=1`);
+ open.get('models')!(200,'new models');
+ await expect.element(screen.getByTestId('models').getByTestId('shown')).toHaveTextContent('new models');
+ // The keys are asked again after the pause, of the Engine itself.
+ await expect.poll(()=>asked.at(-1),{timeout:6000}).toBe(partUrl(company,'keys'));
+ open.get('keys')!(200,'keys');
+ await expect.element(screen.getByTestId('keys').getByTestId('shown')).toHaveTextContent('keys');
+ expect(asked.filter(url=>url.endsWith('&kept=1'))).toEqual([]);
+ await screen.unmount();
+});

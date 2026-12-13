@@ -1,0 +1,6 @@
+{
+ "issue": 3218,
+ "date": "2026-12-13",
+ "en": { "title": "Trying an Undo again touches only the agents it missed", "body": "When Undo on a Company-wide model could not reach some agents, choosing the earlier value again now tries Undo again on those agents alone, and never changes an agent that was changed on its own since." },
+ "ar": { "title": "لما تجرّب التراجع تاني بيلمس بس الوكلاء اللي فاتهم", "body": "لما التراجع عن موديل للشركة كلها مقدرش يوصل لكام وكيل، اختيارك للقيمة اللي كانت قبل كده تاني بقى بيجرّب التراجع على الوكلاء دول بس، ومبيغيّرش أبدًا وكيل اتغيّر لوحده بعدها." }
+}

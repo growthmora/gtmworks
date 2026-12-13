@@ -43,6 +43,13 @@ never sets `SENTRY_DSN` imports nothing for it and sends nothing.
   read before writes a `kept` line and an `engine` line. A part drawn where the page has none to give asks the route for
   it first (`GET /api/settings-parts?…&kept=1`), which writes the same `kept` line. Never a body or a key. The target on the production install is
   `ms` under 500 at p95 for `engine` and under 50 for `kept`.
+  An `engine` line of a Settings part also says what the read spent on the Engine's answers (#3216): `engineMs` (waiting
+  on gtmworks's plugin's answers, its own call or another read's it joined; the plugin answers every call's routes two at a
+  time, so this holds the plugin's queue too), `asked` (routes the read asked itself), `joined` (routes another read was
+  asking at the time) and `landed` (routes another part of the same page had asked of the Engine since the page was drawn,
+  taken as answered); the rest of `ms` is the server's own work. The answer carries the same in its `Server-Timing`
+  header (`auth`, `engine` with those counts, `read`), which a browser's resource timings show beside the time the part
+  waited in the browser's own queue before it was asked.
   The Company's apps list (`GET /api/company-apps`, #2498) writes the same line with `part` `apps`: the web process keeps its
   last good read in memory per Company, Engine, reader, Role, the Agents the reader sees and the reader's language, until a write to
   the Company's Engine drops it; the browser's first ask for a list it holds nothing of (`GET /api/company-apps?…&kept=1`)
