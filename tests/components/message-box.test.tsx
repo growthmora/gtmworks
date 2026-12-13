@@ -988,6 +988,47 @@ test('a finished recording writes "Writing what you said…" then puts the words
  expect(field(screen).selectionStart).toBe(16);
 });
 
+// #3194: the clock and the wave start once the microphone is open, not at the press: until the browser hands it over the
+// bar says it is opening the microphone, and a stop in that window says nothing was heard instead of dropping the words.
+test('the clock waits for the microphone, and a stop before it opens says nothing was heard (#3194)', async () => {
+ vi.useFakeTimers(); FakeRecorder.made = []; vi.stubGlobal('MediaRecorder', FakeRecorder);
+ const track = { stop: vi.fn() };
+ let allow: (stream: MediaStream) => void = () => {};
+ vi.spyOn(navigator.mediaDevices, 'getUserMedia').mockImplementation(() => new Promise<MediaStream>(resolve => { allow = resolve; }));
+ const engine = dictate({ text: 'never asked' });
+ const screen = await voiced({ send: async () => null });
+ await userEvent.click(screen.getByRole('textbox', { name: 'Message' }));
+ await shortcut(field(screen)); await flush();
+ await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+ expect(screen.container.querySelector('.composer__rec')?.textContent, 'no clock counts before the microphone is open').toBe('0:00');
+ await expect.element(screen.getByText('Opening the microphone…')).toBeVisible();
+ // Stopped before the browser answered: no words, and the person is told so.
+ await shortcut(document.body); await flush();
+ await expect.element(screen.getByRole('alert')).toHaveTextContent('Nothing was heard. Try again.');
+ await act(async () => { allow({ getTracks: () => [track], getAudioTracks: () => [track] } as unknown as MediaStream); await Promise.resolve(); await Promise.resolve(); });
+ expect(track.stop).toHaveBeenCalled();
+ expect(FakeRecorder.made).toHaveLength(0);
+ expect(engine.calls).toEqual([]);
+});
+
+test('once the microphone opens the clock counts from 0:00 and the bar listens (#3194)', async () => {
+ vi.useFakeTimers(); FakeRecorder.made = []; vi.stubGlobal('MediaRecorder', FakeRecorder);
+ const track = { stop: vi.fn() };
+ let allow: (stream: MediaStream) => void = () => {};
+ vi.spyOn(navigator.mediaDevices, 'getUserMedia').mockImplementation(() => new Promise<MediaStream>(resolve => { allow = resolve; }));
+ dictate({ text: 'said once open' });
+ const screen = await voiced({ send: async () => null });
+ await userEvent.click(screen.getByRole('textbox', { name: 'Message' }));
+ await shortcut(field(screen)); await flush();
+ await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+ await act(async () => { allow({ getTracks: () => [track], getAudioTracks: () => [track] } as unknown as MediaStream); await Promise.resolve(); await Promise.resolve(); });
+ expect(FakeRecorder.made[0].state).toBe('recording');
+ await expect.element(screen.getByText('Listening · English · Ctrl+Shift+Space to finish')).toBeVisible();
+ expect(screen.container.querySelector('.composer__rec')?.textContent).toBe('0:00');
+ await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+ expect(screen.container.querySelector('.composer__rec')?.textContent).toBe('0:01');
+});
+
 test('silence inserts nothing and restores the placeholder', async () => {
  vi.useFakeTimers(); mic(); dictate({ text: '   ' });
  const screen = await voiced({ send: async () => null });

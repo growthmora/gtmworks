@@ -44,7 +44,7 @@ The character an Agent's face carries: calm, energetic, warm, dreamy, neat or ca
 _Avoid_: personality, mood, tone, soul
 
 **Expression / تعبير**:
-What an Agent's face shows of its state, as far as the reader may know it: idle, listening (the reader is typing to it), thinking, working, done, waiting on the reader, stuck (its last Run the reader can see failed; a person stopping it is not being stuck) or asleep (no work for 7 days).
+What an Agent's face shows of its state, as far as the reader may know it: idle, listening (the reader is typing to it), thinking, working, waiting on a usage limit (the open chat's Turn waits out the Engine's retry of a provider's usage limit), done, waiting on the reader, stuck (its last Run the reader can see failed; a person stopping it is not being stuck) or asleep (no work for 7 days).
 _Avoid_: emotion, mood, status icon
 
 **Run / تشغيل**:

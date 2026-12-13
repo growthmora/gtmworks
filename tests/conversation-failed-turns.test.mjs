@@ -53,8 +53,11 @@ test('a limit with no reset named is still drawn, and a failure of another kind 
  assert.deepEqual(drawn(read([question,credit])),[{author:'person',kind:null}]);
 });
 
-test('the person\'s own Turn closed with the boundary that names no error is still their stop', () => {
- assert.deepEqual(drawn(read([question,{...wakeFailed,id:2570}])),[{author:'person',kind:null},{author:'agent',kind:null,stopped:true}]);
+// #3194: the same bare boundary closes a person's Turn the Engine could not finish (a restart under a rate limit's
+// backoff), so it reads as a Turn that did not finish there too; only the boundary marked by the person's Stop is theirs.
+test('the person\'s own Turn closed with the bare boundary did not finish, and one marked by their Stop is their stop (#3194)', () => {
+ assert.deepEqual(drawn(read([question,{...wakeFailed,id:2570}])),[{author:'person',kind:null},{author:'agent',kind:null,cut:true}]);
+ assert.deepEqual(drawn(read([question,{...wakeFailed,id:2570,display_metadata:{interrupted:true}}])),[{author:'person',kind:null},{author:'agent',kind:null,stopped:true}]);
 });
 
 // #3028 review: a Turn that made calls before the limit keeps them: its Steps are drawn as a Turn that did not finish,

@@ -9,7 +9,8 @@ import { opensHere } from '@/lib/opens-here';
 // Nothing runs in a hidden tab, for a face off screen, or with reduced motion, where a moment shows as still frames and
 // the expressions still change. Its moments are Web Animations of transform and opacity, each under 1.2s.
 // Its state lives in the module, not in a component, so it outlives the frame a press was made in.
-export type FaceState='idle'|'listening'|'thinking'|'working'|'done'|'waiting'|'stuck'|'asleep';
+// `limited`: the open chat's Run waits out the Engine's retry of a provider's usage limit (#3194, lib/live-runs).
+export type FaceState='idle'|'listening'|'thinking'|'working'|'limited'|'done'|'waiting'|'stuck'|'asleep';
 export type Moment='press'|'done'|'greet'|'perk'|'nod'|'birth';
 
 type Keyframes=Keyframe[];
@@ -42,8 +43,8 @@ const stillFramesOf:Partial<Record<Moment,[string,number,number][]>>={
 };
 // Each state's pace for the breath (the approved orb's second number; its colour drift is held still, #697): a change
 // of rate keeps the place, so nothing jumps.
-const rates:Record<FaceState,number>={idle:1,listening:1.2,thinking:1,working:1.25,done:1.1,waiting:1,stuck:.75,asleep:.45};
-const blinks=new Set<string>(['idle','listening','thinking','working','waiting','stuck']);
+const rates:Record<FaceState,number>={idle:1,listening:1.2,thinking:1,working:1.25,limited:.75,done:1.1,waiting:1,stuck:.75,asleep:.45};
+const blinks=new Set<string>(['idle','listening','thinking','working','limited','waiting','stuck']);
 const rand=(from:number,to:number)=>from+Math.random()*(to-from);
 const pressHop=450, pressWaits=10000;
 

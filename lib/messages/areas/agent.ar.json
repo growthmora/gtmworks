@@ -81,5 +81,6 @@
   "agentPermissionRevokeLabel": "إلغاء: {0}",
   "agentPermissionAllowedBy": "سمح بيها {0} · {1}",
   "agentPermissionRevoked": "الصلاحية اتلغت، الوكيل هيستأذنك تاني",
-  "agentPermissionRevokeFailed": "معرفناش نلغيها. جرّب تاني."
+  "agentPermissionRevokeFailed": "معرفناش نلغيها. جرّب تاني.",
+  "agentStatusLimited": "مستني حد الاستخدام يتجدّد"
 }

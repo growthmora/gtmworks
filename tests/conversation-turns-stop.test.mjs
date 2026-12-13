@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { openTurn, openTurns, sendTurn, stopTurn, turnEvents } from '../lib/engine/turns.mjs';
+import { openTurn, openTurns, sendTurn, stopMarked, stopTurn, turnEvents } from '../lib/engine/turns.mjs';
 import { fake, connection, until, read, ended, liveOf, onTheFakeEngine } from './conversation-turns-helpers.mjs';
+import { isCutRow, isStopRow } from '../lib/stopped-turn.ts';
 
 // The socket holder (lib/engine/turns.mjs, #1473) on the Hermes wire fake (tests/conversation-turns-helpers.mjs). Stop
 // (#1473): the Engine's own stop ends the running Turn and the messages queued behind it, and nothing more.
@@ -65,4 +66,45 @@ test('a Stop that names a Turn which has ended stops nothing, and the queued Tur
  await ended(conversation,2);
  assert.deepEqual(turnEvents(conversation,0).filter(event=>event.kind==='end').map(event=>[event.turn,event.outcome]),[[first.turn,'done'],[second.turn,'done']]);
  assert.deepEqual(fake.settings.sessions.get(session).messages.filter(row=>row.role==='assistant').map(row=>row.content),['first','second']);
+});
+
+// #3194: the pinned Engine closes a Turn stopped before any step, and one it could not finish, with the same bare boundary.
+// A Stop this process sent is its person's: once the Turn has ended, gtmworks's plugin marks that boundary as a stop. An
+// Engine restart under a Turn waiting in a rate limit's backoff leaves the bare one, which the page draws as a Turn that
+// did not finish, with Try again.
+// How the page reads the Turn's closing row (lib/stopped-turn.ts; tests/conversation-stopped-boundary.test.mjs draws it).
+const closing=(session)=>{ const row=fake.settings.sessions.get(session).messages.at(-1); return isCutRow(row)?'did not finish':isStopRow(row)?'stopped':'other'; };
+
+test('a Stop before any step leaves the boundary marked as the person\'s stop, drawn stopped (#3194)',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:'DELAY 1\nREPLY never seen'});
+ await until(()=>openTurn(conversation),'the Turn to open');
+ const before=fake.settings.turnStops.length;
+ assert.equal(await stopTurn({conversation}),'stopped');
+ await ended(conversation);
+ const tail=()=>fake.settings.sessions.get(session).messages.at(-1);
+ // A read of the session once the end is told waits for the mark, so it reads the Turn stopped (lib/conversation-messages.ts).
+ await stopMarked(conversation);
+ assert.equal(tail()?.display_metadata?.interrupted,true,'the boundary carries the stop\'s mark');
+ assert.equal(tail().display_kind,'failed_turn');
+ // Bound to the Turn's own message row, so a later Turn's boundary is never taken for it.
+ const asked=fake.settings.sessions.get(session).messages.findLast(row=>row.role==='user').id;
+ assert.deepEqual(fake.settings.turnStops.slice(before),[{profile:'chat',session,after:asked}]);
+ assert.equal(closing(session),'stopped');
+});
+
+test('an Engine restart under a waiting Turn leaves the bare boundary, drawn as a Turn that did not finish (#3194)',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:'DELAY 5\nREPLY never seen'});
+ await until(()=>openTurn(conversation),'the Turn to open');
+ const asked=fake.settings.turnStops.length;
+ // The Engine closes the Turn it could not finish with its bare boundary as it goes down (_close_durable_failed_turn).
+ fake.settings.sessions.get(session).messages.push({role:'assistant',content:'Your request was not processed. Send it again if you still want me to carry it out.',display_kind:'failed_turn',timestamp:Date.now()/1000});
+ fake.settings.chat.restart();
+ await new Promise(resolve=>setTimeout(resolve,200));
+ assert.equal(fake.settings.turnStops.length,asked,'nobody pressed Stop: nothing is marked');
+ assert.equal(fake.settings.sessions.get(session).messages.at(-1).display_metadata,undefined);
+ assert.equal(closing(session),'did not finish');
 });

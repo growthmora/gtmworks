@@ -1169,6 +1169,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // tool_name and timestamp; and (#347) the session's token use as its detail reports it (get_session_detail), with the
   // time it started in seconds, which the profile's usage analytics count from, and the model it ran on (#32), which
   // the analytics group into by_model.
+  // #3194: each Turn stop gtmworks asked the plugin to mark, in order.
+  turnStops:/** @type {{profile:string,session:string,after?:number|null}[]} */([]),
   sessions:/** @type {Map<string,{profile:string,messages:any[],input_tokens?:unknown,cache_read_tokens?:unknown,cache_write_tokens?:unknown,output_tokens?:unknown,model?:string,started_at?:number,ended_at?:number}>} */(new Map()),
   // A ChatGPT sign-in on the root, as the pinned Engine with scripts/engine-codex-accounts.sh saves it (#618): the first
   // account is the singleton and its `device_code` pool row; another account is a `manual:device_code` row of its own
@@ -2301,6 +2303,26 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     const removed=settings.skills.get(space)?.delete(`line-${slug}`)??false;
     if(removed) settings.skillLocks.delete(`${space}:line-${slug}`);
     return send(response,200,{ok:true,space,slug,removed});
+   }
+   // #3194: a Turn its person stopped, marked as theirs, as the plugin's route marks it (gtmworks-plugin/stops.py): the
+   // session's newest row takes the stop's mark when it is a bare failed-turn boundary, and anything else is left alone.
+   if(url.pathname==='/api/plugins/gtmworks/turn-stops') {
+    if(request.method!=='POST') return send(response,405,{detail:'Method Not Allowed'});
+    const profile=typeof body?.profile==='string'?body.profile:''; const session=typeof body?.session_id==='string'?body.session_id:'';
+    // The plugin refuses a name that is no Agent's profile (stops.py AGENT); the fake knows its profiles by name.
+    if(!settings.profiles.has(profile)||!session) return send(response,422,{detail:'an Agent profile and a stored session are named'});
+    settings.turnStops.push({profile,session});
+    const after=Number.isSafeInteger(body?.after)&&body.after>0?body.after:null;
+    if(body?.after!==undefined&&after===null) return send(response,422,{detail:'the row the stopped Turn answered is a positive whole number'});
+    settings.turnStops.at(-1).after=after;
+    const found=settings.sessions.get(session);
+    const rows=found?.profile===profile?found.messages:[];
+    // The stopped Turn's closing row: the last before the next person's message after `after`, else the newest.
+    let closing=after===null?rows.at(-1):undefined;
+    if(after!==null) for(const row of rows.filter(row=>row.id>after)) { if(row.role==='user') break; closing=row; }
+    const bare=closing?.role==='assistant'&&closing.display_kind==='failed_turn'&&!closing.display_metadata;
+    if(bare) closing.display_metadata={interrupted:true};
+    return send(response,200,{ok:true,marked:bare});
    }
    // #1923: every Agent profile's open sessions asked to rebuild their stored prompt, as the plugin's route records the
    // Engine's own profile-wide refresh epoch in each (gtmworks-plugin/prompts.py): an empty body or `{}` only.
