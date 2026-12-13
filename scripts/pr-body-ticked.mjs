@@ -13,7 +13,7 @@
 // that fails fails the step with its reason. A body with every box ticked reads nothing. The answer's text is the
 // reviewer's to read; `docs/agents/issue-tracker.md` says which lines may be answered so.
 import { closedBy, isRepository } from './closing-keywords.mjs';
-import { TICKET, listed } from './finding.mjs';
+import { FROM, TICKET, listed } from './finding.mjs';
 import { firstLineOf, realGh } from './gh-rest.mjs';
 
 const quote = /^(?: {0,3}>\s?)*/;
@@ -23,7 +23,6 @@ const unticked = /^\s*(?:[-*+]|\d+[.)])\s+\[ \]/;
 const body = process.env.PR_BODY ?? '';
 const repository = process.env.GITHUB_REPOSITORY ?? '';
 const closed = closedBy(body, repository);
-const FROM = ' — from ';
 const reasons = [];
 /** Why a link does not answer a findings line titled `title`, or nothing when it does: the issue it names is a findings
  * ticket that lists the title, and the comment is on that issue. */

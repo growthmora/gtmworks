@@ -48,6 +48,9 @@ import { repository as ownRepository } from '../lib/repository.mjs';
 // any call, naming the part to shorten (#3145).
 // shortcut: two findings of one area filed within the same second can each read the body before the other writes it, and
 // one line is lost (both comments stay). Sessions share no lock to serialize them on (#2927). Upgrade when one is seen.
+// So too a line or a `building` label that reaches a filing's own new issue between its second read and its close as a
+// duplicate (#3145): that read narrows the window to a moment, and a session launched on the new ticket before the settle
+// that has not yet labelled it is closed under it.
 //
 // Usage: node scripts/finding.mjs areas
 //          prints each `area:` label, what it covers, its open triage issue and its open findings ticket, if any
@@ -89,7 +92,7 @@ const PART_NAMES = [...new Set([...FAULT_PARTS, ...TRIAGE_PARTS])];
 /** GitHub's limit on an issue's body and a comment's; a longer finding body is cut, with a line that says so. */
 const LIMIT = 65536;
 const AREA = 'area:';
-const FROM = ' — from ';
+export const FROM = ' — from ';
 const CHARTER = '## Hermes charter';
 
 const HOMES = '"Hermes has it: <file or route in the pinned Engine or in Hermes Desktop>" · "New work of Agents: built in gtmworks\'s plugin, beside Hermes\'s code" · "About people: <what>" · "A removal"';
@@ -245,7 +248,7 @@ function commentText({ title, source, body, category, needsOmar }, again) {
 /** A fault's comment is its whole brief, so a cut would lose its fix, proof or Home after `kindOf` checked them (#3145): a
  * brief whose comment would pass the limit, however it is written (met again, or into a full list), is refused before any
  * call, naming its longest part to shorten. A wish's or a call's comment is still cut. */
-function fitsOneComment(clean) {
+function refuseTooLongFault(clean) {
   const length = commentText(clean, true).length + fullNote.length;
   if (length <= LIMIT) return;
   const [longest] = Object.entries(briefParts(clean.body)).sort(([, a], [, b]) => b.length - a.length);
@@ -331,14 +334,14 @@ function areaOf(given, labels) {
 }
 
 /** The issue as it is now: open or not, its body, labels and number of comments. */
-function read({ repository, number, gh }) {
+function readIssue({ repository, number, gh }) {
   const issue = JSON.parse(gh(['api', `repos/${repository}/issues/${number}`]));
   return { number, open: issue.state === 'open', body: issue.body, url: issue.html_url, labels: labelNames(issue), comments: Number(issue.comments ?? 0) };
 }
 
 /** The issue as it is now, if it still fits; otherwise nothing. */
 function current({ repository, number, fits, gh }) {
-  const now = read({ repository, number, gh });
+  const now = readIssue({ repository, number, gh });
   return now.open && fits(now) ? now : undefined;
 }
 
@@ -382,7 +385,7 @@ export function fileFinding({ repository, finding, gh, settle = gh.settle ?? (()
   const needsOmar = Boolean(finding.needsOmar);
   const kind = kindOf({ category: finding.category, needsOmar, body: finding.body });
   const clean = { title, source, body: finding.body ?? '', category: finding.category, needsOmar };
-  if (kind === 'fault') fitsOneComment(clean);
+  if (kind === 'fault') refuseTooLongFault(clean);
   const area = areaOf(finding.area, areaLabels({ repository, gh }));
   const where = destination({ repository, area, kind, category: finding.category, effortHigh: finding.effort === 'high', today, gh });
   const list = () => listOf({ repository, labels: where.labels, fits: where.fits, gh })[0];
@@ -393,15 +396,16 @@ export function fileFinding({ repository, finding, gh, settle = gh.settle ?? (()
   const opened = post(gh, 'POST', `repos/${repository}/issues`, where.opened(clean));
   // The brief goes on before the issue is listed as ready (#3136); a ticket whose brief could not be posted is closed, so no
   // session is launched on a line without its brief, and the retry opens the area's ticket again.
+  // A ticket whose label could not be added is closed too: no list would find it again, and the retry opens another.
   try {
     post(gh, 'POST', `repos/${repository}/issues/${opened.number}/comments`, { body: commentOf(clean, false) });
+    if (where.afterBrief.length) post(gh, 'POST', `repos/${repository}/issues/${opened.number}/labels`, { labels: where.afterBrief });
   } catch (error) {
     if (where.afterBrief.length) {
       try { post(gh, 'PATCH', `repos/${repository}/issues/${opened.number}`, { state: 'closed', state_reason: 'not_planned' }); } catch { /* the error below names what failed */ }
     }
     throw error;
   }
-  if (where.afterBrief.length) post(gh, 'POST', `repos/${repository}/issues/${opened.number}/labels`, { labels: where.afterBrief });
   const kept = { action: 'opened', number: opened.number, url: opened.html_url, kind };
   // The list did not show an issue another filing opened a moment ago: once it settles, the lowest number is the area's.
   settle();
@@ -411,7 +415,8 @@ export function fileFinding({ repository, finding, gh, settle = gh.settle ?? (()
   if (!earlier) return kept;
   // Read its own issue again before closing it (#3145): another filing may have added its line there, or a session taken
   // it, since it was opened. Then it stays open, the finding with it: two issues of the area are allowed.
-  const own = read({ repository, number: opened.number, gh });
+  const own = readIssue({ repository, number: opened.number, gh });
+  // Its own brief is its one comment: a second is another filing's ("met again"), which a close would lose.
   const onlyOwn = findingLines(own.body).every(line => listed(line, title)) && own.comments <= 1;
   if (own.open && (!where.fits(own) || !onlyOwn)) return kept;
   const filed = addTo({ repository, issue: earlier, clean, adds: where.adds, gh });

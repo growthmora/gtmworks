@@ -508,6 +508,14 @@ test('a new findings ticket is ready-for-agent only once its first brief is post
   assert.deepEqual(ready, [], 'no open issue is ready for a session with a line that has no brief');
   assert.ok(Object.values(broken).every(issue => issue.state === 'closed'), 'the ticket left without its brief is closed');
   assert.equal(Object.keys(issues).length, 1);
+
+  const { gh: base2, issues: unlabelled } = fakeGithub();
+  const noLabel = Object.assign((args, input) => {
+    if (/\/labels --input -$/.test(args.join(' '))) throw new Error('HTTP 502: label write failed');
+    return base2(args, input);
+  }, { settle: base2.settle });
+  assert.throws(() => file(noLabel), /label write failed/);
+  assert.ok(Object.values(unlabelled).every(issue => issue.state === 'closed'), 'a ticket that could not be made ready is closed, never left for no list to find');
 });
 
 // #3145: a fault's comment is its whole brief, so one too long for a comment is refused before any write, never cut.
