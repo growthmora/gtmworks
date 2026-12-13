@@ -279,7 +279,11 @@ function machine(t,{list=['v1.2.3','nightly','v1.10.0','v2.0.0-rc1','v1.3.0','v1
  if(cron) writeFileSync(join(bin,'crontab'),fakeCrontab,{mode:0o755});
  const logs={DOCKER_LOG:join(root,'docker.log'),CURL_LOG:join(root,'curl.log'),INSTALLER_LOG:join(root,'installer.log'),RESTORE_LOG:join(root,'restore.log'),DB_FILE:join(root,'database'),
   UPDATES_LOG:join(root,'updates.log'),UPDATES_FILE:join(root,'updates'),SCHEDULER_LOG:join(root,'scheduler.log'),CRONTAB_FILE:join(root,'crontab'),ADDONS_LOG:join(root,'addons.log')};
- const env={HOME:home,PATH:`${bin}:${tools}`,REAL_MV:join(tools,'mv'),FIXTURE:fixture,GET_SOURCE:getScript,MAIN_HEX:mainHex,SANDBOX_HEX:sandboxHex,ADDON_FILE:join(root,'addon-database'),ADDON_REF:mainAddonRef,...logs};
+ // The automatic update's fallback runs at 04:00 by default, read from the real clock: a step that names no hour of its own
+ // is given one twelve hours away, so a case that leaves an update overdue never meets it between 04:00 and 05:00 (#3169).
+ // A step about the fallback names its hour, which overrides this. The updater reads the hour in the zone the test does.
+ const awayHour=String((new Date().getHours()+12)%24).padStart(2,'0');
+ const env={HOME:home,PATH:`${bin}:${tools}`,REAL_MV:join(tools,'mv'),FIXTURE:fixture,GET_SOURCE:getScript,MAIN_HEX:mainHex,SANDBOX_HEX:sandboxHex,ADDON_FILE:join(root,'addon-database'),ADDON_REF:mainAddonRef,GTMWORKS_UPDATE_FALLBACK_HOUR:awayHour,...(process.env.TZ?{TZ:process.env.TZ}:{}),...logs};
  const spawn=(args,{extra={},input,cwd=work}={})=>spawnSync('/bin/sh',args,{cwd,env:{...env,...extra},encoding:'utf8',input});
  const read=path=>existsSync(path)?readFileSync(path,'utf8'):'';
  const dir=join(home,'gtmworks');
