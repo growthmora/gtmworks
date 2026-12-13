@@ -68,7 +68,7 @@ export default function SkillsList({company,model,manage,words}:{company:string,
   savedClock.current=setTimeout(()=>setSaved(was=>was===key?null:was),savedFor);
   // A toast's Undo is used once: pressed again while it saves, or after, it does nothing.
   let used=false;
-  const said=s(`${next?'turnedOn':'turnedOff'}${openKept?'OpenKept':''}`,title,agentName(holder));
+  const said=s(openKept?(next?'turnedOnOpenKept':'turnedOffOpenKept'):next?'turnedOn':'turnedOff',title,agentName(holder));
   toast(said,again?{action:{label:s('undo'),run:()=>{ if(used) return; used=true; void flip(holder,skill,!next,false); }}}:{});
  }
 
