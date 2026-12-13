@@ -91,3 +91,21 @@ test('a Task given to an Agent hidden from the reader after the board was read i
   assert.deepEqual(files,{files:[],failed:false},'the Task is read as it is now, and its Agent is hidden from the reader');
  } finally { await fake.close(); }
 });
+
+test('a Task the board showed with an Agent that has none by the time it is read is not listed for a reader whose Role does not see it', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const ad=profileOf(ads);
+  const report=kanban.task({title:'Weekly report',status:'done',assignee:ad}).id;
+  kanban.run(report,{profile:ad,status:'done',outcome:'completed',ended_at:1797100000,summary:`Done.\nMEDIA:/work/${ad}/weekly-report.md`});
+  // Mona sees Ads's Card; before the Library reads the Task, its Agent is taken off, and a Card with no Agent is not hers.
+  const db=reader();
+  const files=await readTaskLibrary(db,{company,boards:['default'],read:async board=>{
+   const shown=await readCompanyBoard(db,{company,me:mona,board});
+   kanban.tasks.find(task=>task.id===report).assignee=null;
+   return shown;
+  }});
+  assert.deepEqual(files,{files:[],failed:false});
+ } finally { await fake.close(); }
+});

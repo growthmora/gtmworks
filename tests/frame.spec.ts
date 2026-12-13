@@ -94,6 +94,7 @@ test('an old section\'s address leads to its newer place, or is not found, for a
   // The old Library section's address is the Library again (#2786), for every Role that works in a Company.
   await page.goto('/c/rs-learning/library');
   await expect(page.getByRole('banner').getByRole('heading',{name:'Library'}),`${email} library`).toBeVisible();
+  await expect(page.getByRole('searchbox',{name:'Search files'}),`${email} the Library's own page`).toBeVisible();
  }
 });
 
