@@ -110,6 +110,21 @@ answers['example'] = (skills / 'report' / 'templates' / 'task-drafts' / 'SKILL.m
 reserved.os.replace = real_replace
 answers['writeRefused'] = len(refusals)
 answers['leftover'] = sorted(p.name for p in (skills / 'company-knowledge').iterdir())
+# The new text's write itself stops part way (half written, then the disk is full): SKILL.md is untouched and the half
+# written file is removed.
+real_fdopen = reserved.os.fdopen
+class Half:
+    def __init__(self, out): self.out = out
+    def __enter__(self): return self
+    def __exit__(self, *exc): self.out.close()
+    def write(self, data):
+        self.out.write(data[:len(data) // 2])
+        self.out.flush()
+        raise OSError(28, 'No space left on device')
+reserved.os.fdopen = lambda fd, mode: Half(real_fdopen(fd, mode))
+answers['halfWritten'] = attempt()
+reserved.os.fdopen = real_fdopen
+answers['halfLeftover'] = sorted(p.name for p in (skills / 'company-knowledge').iterdir())
 records = (skills / '.usage.json').read_text(encoding='utf-8')
 (skills / '.usage.json').write_text('{not json', encoding='utf-8')
 answers['unrecorded'] = attempt()
@@ -150,6 +165,8 @@ test('a profile\'s own or hub Skill on a reserved name is renamed, its text kept
  assert.equal(a.kept,'Mine too.','a Skill\'s own file on the name a fixed temporary file would take is kept');
  assert.equal(a.mode,'0o644','the new SKILL.md keeps the old one\'s mode');
  assert.deepEqual(a.after,['SKILL.md','SKILL.md.gtmworks']);
+ assert.deepEqual(a.halfWritten,[{renamed:[],unfinished:['company-knowledge']},true,false],'a write that stops part way leaves SKILL.md byte for byte, in its folder');
+ assert.deepEqual(a.halfLeftover,['SKILL.md','SKILL.md.gtmworks'],'and removes the half written file');
  assert.deepEqual(a.retried,{renamed:[{from:'company-knowledge',to:'company-knowledge-own'}],unfinished:[]},'and the next start renames it once');
  assert.equal(a.crlf,'---\r\nname: company-knowledge-own\r\ndescription: Mine\r\n---\r\nOurs.\r\n','every byte but the name kept, line ends included');
  assert.equal(a.refused,4,'only a reserved name, on a Company\'s or an Agent\'s profile or a shared space');
