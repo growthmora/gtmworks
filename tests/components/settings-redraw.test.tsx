@@ -12,17 +12,20 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ replace, refresh, push: 
 // not keep, so the page is read afresh under a one-off `redrawn` address that is taken off once the address shows it; a
 // change the sidebar shows is read by a refresh once the address has left Settings.
 const testPage = `${location.pathname}${location.search}`;
-let frame: HTMLElement | null = null, ownPage: HTMLElement | null = null;
+let frame: HTMLElement | null = null;
 // The page's frames and its clock are faked, so a wait for the address is moved on, never slept through.
 beforeEach(() => { vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'Date'] }); });
 // Off Settings, the redraw of one case ends before the next begins.
-afterEach(() => { frame?.remove(); frame = null; ownPage?.remove(); ownPage = null; history.replaceState(null, '', testPage); vi.advanceTimersByTime(20000); vi.useRealTimers(); replace.mockReset(); refresh.mockReset(); });
+afterEach(() => { frame?.remove(); frame = null; history.replaceState(null, '', testPage); vi.advanceTimersByTime(20000); vi.useRealTimers(); replace.mockReset(); refresh.mockReset(); });
 // The frames the page draws next, in which it looks at its address.
 const frames = () => { vi.advanceTimersByTime(50); };
 const here = () => `${location.pathname}${location.search}${location.hash}`;
-const at = (address: string, overFrame: boolean) => {
+// `overFrame`: Settings drawn over their own frame, `moved` once a move inside them was drawn over it.
+const leaveFrame = () => { frame?.remove(); frame = null; };
+const at = (address: string, overFrame: boolean, moved = overFrame) => {
  history.replaceState(null, '', address);
  if(overFrame) { frame = document.body.appendChild(document.createElement('div')); frame.setAttribute('data-settings-frame', ''); }
+ if(frame && moved) frame.appendChild(document.createElement('i')).setAttribute('data-settings-moved', '');
 };
 let redraw: ReturnType<typeof useSettingsRedraw>;
 function Part({ got }: { got: (it: typeof redraw) => void }) { const it = useSettingsRedraw(); useEffect(() => { got(it); }, [got, it]); return null; }
@@ -53,6 +56,67 @@ test('Settings over a page draw again with router.refresh(), which reads the sid
  shown('/c/rs-learning/settings?section=agents');
  frames();
  expect(refresh).toHaveBeenCalledTimes(2);
+});
+
+test('Settings at their own address, before any move inside them, draw again with router.refresh(), which reads the sidebar too', async () => {
+ at('/c/rs-learning/settings?section=company', true, false);
+ await mount();
+ redraw.inPlace();
+ redraw.layouts();
+ expect(refresh).toHaveBeenCalledTimes(2);
+ expect(replace).not.toHaveBeenCalled();
+});
+
+test('Settings at their own address, before any move inside them, move as a link does with one fresh read, which lands over their frame moved inside', async () => {
+ at('/c/rs-learning/settings?section=agents&agent=a1', true, false);
+ await mount();
+ redraw.to('/c/rs-learning/settings?section=agents');
+ expect(asked()).toHaveLength(1);
+ expect(asked()[0]).toBe(`/c/rs-learning/settings?section=agents&${redrawMark}=${markOf(asked()[0]!)}`);
+ // The router draws the move over the frame, moved inside: a refresh after it would load the whole page again.
+ frame!.appendChild(document.createElement('i')).setAttribute('data-settings-moved', '');
+ shown(asked()[0]!);
+ frames();
+ expect(here()).toBe('/c/rs-learning/settings?section=agents');
+ vi.advanceTimersByTime(1000);
+ expect(refresh).not.toHaveBeenCalled();
+});
+
+test('the layouts alone are read at once off Settings, and once Settings are left after a move inside them', async () => {
+ at('/c/rs-learning/chat', false);
+ await mount();
+ redraw.layouts();
+ expect(refresh).toHaveBeenCalledTimes(1);
+ at('/c/rs-learning/settings?section=members', true);
+ redraw.layouts();
+ redraw.layouts();
+ frames();
+ expect(refresh).toHaveBeenCalledTimes(1);
+ expect(replace).not.toHaveBeenCalled();
+ leaveFrame(); shown('/c/rs-learning/chat');
+ frames();
+ expect(refresh).toHaveBeenCalledTimes(2);
+});
+
+test('a fresh read the router never shows is given up: the address the person is at is read afresh, a late mark is taken off and the address given up is read afresh when reached', async () => {
+ at('/c/rs-learning/settings?section=members', true);
+ await mount();
+ redraw.to('/c/rs-learning/settings?section=agents');
+ const late = asked()[0]!;
+ // Next drops it: the person is still where they were, which the router kept from before the change.
+ vi.advanceTimersByTime(11000);
+ expect(asked()).toHaveLength(2);
+ expect(asked()[1]).toBe(`/c/rs-learning/settings?section=members&${redrawMark}=${markOf(asked()[1]!)}`);
+ shown(asked()[1]!);
+ frames();
+ expect(here()).toBe('/c/rs-learning/settings?section=members');
+ // The read given up lands after all: its mark is taken off, and its address is read afresh.
+ shown(late);
+ frames();
+ expect(here(), 'a mark shown after the read was given up is taken off').toBe('/c/rs-learning/settings?section=agents');
+ expect(asked()).toHaveLength(3);
+ expect(asked()[2]).toBe(`/c/rs-learning/settings?section=agents&${redrawMark}=${markOf(asked()[2]!)}`);
+ expect(refresh).not.toHaveBeenCalled();
 });
 
 test('Settings over their own frame never call router.refresh(): the page is read afresh at a one-off address, then the address is clean again', async () => {
@@ -105,31 +169,12 @@ test('over their own frame, once a change is read afresh each later move inside 
  vi.advanceTimersByTime(1000);
  expect(asked()).toHaveLength(3);
  expect(refresh, 'never while Settings are drawn over their frame').not.toHaveBeenCalled();
- frame?.remove(); shown('/c/rs-learning/chat');
+ leaveFrame(); shown('/c/rs-learning/chat');
  frames();
  expect(refresh).toHaveBeenCalledTimes(1);
  vi.advanceTimersByTime(1000);
  expect(refresh).toHaveBeenCalledTimes(1);
  expect(asked()).toHaveLength(3);
-});
-
-// #3144: loaded at their address and not yet moved inside, Settings are drawn by that address's own page. A read of any
-// address there is drawn by the page over the frame instead, and Next draws the whole overlay anew, losing a link just made;
-// a refresh reads the same page and keeps it.
-test('Settings over their frame, still drawn by their address\'s own page, draw a change again with router.refresh()', async () => {
- at('/c/rs-learning/settings?section=members', true);
- ownPage = document.body.appendChild(document.createElement('span'));
- ownPage.setAttribute('data-settings-at-address', '');
- await mount();
- redraw.inPlace();
- frames();
- expect(refresh).toHaveBeenCalledTimes(1);
- expect(replace).not.toHaveBeenCalled();
- // Once moved inside, the page over the frame draws them, and a change is read afresh at a one-off address again.
- ownPage.remove(); ownPage = null;
- redraw.inPlace();
- expect(asked()).toHaveLength(1);
- expect(markOf(asked()[0]!)).toBeTruthy();
 });
 
 test('a part left as the person moves away reads the page reached, never the one left', async () => {

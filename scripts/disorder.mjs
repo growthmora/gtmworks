@@ -8,8 +8,9 @@ import { fileFindings, realGh, repositoryName } from './finding.mjs';
 // The nightly run of the disorderly fake Engine (#2756, spec #2749; .github/workflows/disorder.yml): the Conversation and
 // Settings › Apps specs, each seed a run of its own with `FAKE_ENGINE_DISORDER` set to it (tests/fake-hermes-disorder.mjs),
 // so a race in the page fails with a seed that replays it. Each failing test is a finding of the `area:tests` area, a bug,
-// naming the spec, the seed and the command that replays it, filed in the area's one triage issue (scripts/finding.mjs,
-// #2903): a new line there, or a comment when the test is listed already. A fake Engine is started per spec file
+// filed complete (what is wrong, naming the spec, the seed and the command that replays it; the fix; the proof; its Home)
+// as a line of the area's `ready-for-agent` findings ticket (scripts/finding.mjs, #2903, #3130): a new line there, or a
+// comment when the test is listed already. A fake Engine is started per spec file
 // (tests/lane-hermes.ts) and draws its delays from the seed and what came before it in that file, so the command runs the
 // whole file.
 // Usage: node scripts/disorder.mjs files            prints each spec file the run takes, one per line
@@ -67,16 +68,28 @@ export function disorderFindings({ runs, sha, runUrl }) {
     title: disorderTitle(name),
     source: `the nightly run at ${sha}, ${runUrl}`,
     body: [
+      '## What is wrong',
+      '',
       `The browser test \`${where}\` failed under the disorderly fake Engine on \`main\` at ${sha} ([run](${runUrl})). The nightly run (\`.github/workflows/disorder.yml\`, #2756) delays the fake Engine's answers and its chat socket's frames from a seed and swaps the frames of different reads, as a real Engine can; one Turn's frames keep their order. A failure here is a race in the page that a person can meet on a slow network, and the seed replays it locally.`,
       '',
       ...lines,
       '',
-      'Its fix makes the command above pass, at the race\'s cause in the page or the server, never by changing the mode or weakening the test, and a test proves it (a store test where the race is the Conversation store\'s order, ADR 0063).',
+      '## The fix',
+      '',
+      'At the race\'s cause in the page or the server that the test drives, never by changing the mode or weakening the test.',
+      '',
+      '## Proved by',
+      '',
+      'The replay command above passes, and a test proves the order the fix keeps (a store test where the race is the Conversation store\'s order, ADR 0063).',
+      '',
+      '## Home',
+      '',
+      'Hermes is not involved: the race is in gtmworks\'s own page or server, which the fake Engine stands in front of; the fix names the file it changes.',
     ].join('\n'),
   }));
 }
 
-/** Files the night's findings in the area's triage issue; one that fails is named and the rest are still filed. */
+/** Files the night's findings on the area's findings ticket; one that fails is named and the rest are still filed. */
 export const fileDisorder = ({ runs, sha, runUrl, repository, gh }) => fileFindings({ repository, findings: disorderFindings({ runs, sha, runUrl }), gh });
 
 /** Each seed's Playwright report under the folder (`disorder-<seed>/report.json`); a seed that wrote none is left out. */
