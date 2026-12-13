@@ -48,6 +48,27 @@ test('an Invite link made in Members at Settings\' address joins the pending lis
  await expect(page).toHaveURL(/\/c\/aleem\/settings\?section=members$/);
 });
 
+// #3144: Settings loaded at their own address and changed before any move inside are still drawn by their address's own
+// page (app/c/[slug]/@settings/settings); a read of a new address there is drawn by the page over the frame instead
+// ((.)settings), and Next draws the whole overlay anew, so the link made, shown only once, was lost with its form.
+test('an Invite link made in Members loaded at Settings\' address, before any move, stays shown and joins the pending list, with no reload',async({page})=>{
+ await signIn(page,'omar@example.com','/c/aleem/settings?section=members');
+ const overlay=overlayOf(page);
+ const label=`Kept ${Date.now()}`;
+ // A press made before the page has its script does nothing, so it is made again until the form opens.
+ await expect(async()=>{ await overlay.getByRole('button',{name:'Make an invite link'}).click(); await expect(page.locator('#lnk-label')).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
+ await page.locator('#lnk-label').fill(label);
+ await page.locator('#lnk-role').selectOption('viewer');
+ await drawnWithoutReload(page,async()=>{
+  await overlay.getByRole('button',{name:'Make the link'}).click();
+  await expect(overlay.getByLabel(`Invite link for ${label}`)).toHaveValue(/\/join#code=[a-f0-9]{64}$/);
+ });
+ await expect(overlay.getByRole('row',{name:new RegExp(`^${label} Viewer`)})).toBeVisible();
+ // The link made is still shown, once, with its form, after the table is read again.
+ await expect(overlay.getByLabel(`Invite link for ${label}`)).toHaveValue(/\/join#code=[a-f0-9]{64}$/);
+ await expect(page).toHaveURL(/\/c\/aleem\/settings\?section=members$/);
+});
+
 test('the Company renamed at Settings\' address shows its new name in Settings at once and in the sidebar once they close, with no reload',async({page})=>{
  const original=nameOf(), renamed=`Aleem ${Date.now()}`;
  try {

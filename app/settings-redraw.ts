@@ -26,6 +26,11 @@ const settingsAddress=/^\/c\/[^/]+\/settings$/;
 const atSettings=()=>settingsAddress.test(location.pathname);
 // Settings drawn over their own frame rather than over a page of the Company.
 const overFrame=()=>atSettings()&&document.querySelector('[data-settings-frame]')!==null;
+// Settings loaded at their address and not yet moved inside are drawn by that address's own page
+// (app/c/[slug]/@settings/settings, which carries `data-settings-at-address`). Any address read in the browser is drawn by
+// the page over the frame instead ((.)settings), and Next draws the whole overlay anew, losing what a part holds (the
+// Invite link just made, shown once: #3144). A refresh there reads the same page again and keeps the overlay as it is.
+const byAddressPage=()=>document.querySelector('[data-settings-at-address]')!==null;
 const marked=(at:string)=>new URL(at,location.href).searchParams.has(redrawMark);
 let marksMade=0;
 const withMark=(href:string,mark:string|null)=>{
@@ -67,7 +72,7 @@ function followMoves() {
 }
 
 function redrawsOf(router:Router) {
- const inPlace=()=>{ if(overFrame()) fresh(router,here()); else router.refresh(); };
+ const inPlace=()=>{ if(overFrame()&&!byAddressPage()) fresh(router,here()); else router.refresh(); };
  return {
   // The page draws the address it shows again, where it is, and every layout over it (the sidebar).
   inPlace,
