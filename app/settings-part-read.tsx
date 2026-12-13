@@ -32,7 +32,9 @@ export function PartsReader({person}:{person:string}) {
 // one person is never in reach of another's page. `reads` is by what each is of: its part, Agent, Skill and days.
 export type Drawn={company:string,reads:{[of:string]:{data:unknown,readAt:number}}};
 const DrawnWith=createContext<Drawn|null>(null);
-export function DrawnParts({kept:drawn,children}:{kept:Drawn,children:ReactNode}) {
+// What a part was drawn with is given again below it as it was until it has hydrated (app/settings-lazy.tsx `Held`, #3035).
+export const useDrawnParts=()=>useContext(DrawnWith);
+export function DrawnParts({kept:drawn,children}:{kept:Drawn|null,children:ReactNode}) {
  return <DrawnWith.Provider value={drawn}>{children}</DrawnWith.Provider>;
 }
 const drawnRead=(drawn:Drawn|null,url:string)=>{
