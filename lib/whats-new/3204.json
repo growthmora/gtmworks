@@ -1,0 +1,6 @@
+{
+ "issue": 3204,
+ "date": "2026-12-13",
+ "en": { "title": "Undo on a Company-wide model keeps an agent you changed since", "body": "Undo after choosing a default model, Fallback model, image maker or side job’s model now puts back only the agents that choice changed and that still hold it, and names any agent changed on its own since, which keeps its own setting." },
+ "ar": { "title": "التراجع عن موديل للشركة كلها بيسيب الوكيل اللي غيّرته بعدها", "body": "التراجع بعد ما تختار الموديل الافتراضي أو الموديل البديل أو اللي بيعمل الصور أو موديل مهمة جانبية بقى بيرجّع بس الوكلاء اللي الاختيار ده غيّرهم ولسه عليه، وبيسمّي أي وكيل اتغيّر لوحده بعدها وبيسيبه على إعداده." }
+}

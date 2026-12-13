@@ -460,7 +460,7 @@ test('Sign in again on a named ChatGPT account says when the login was another a
     const sent: Record<string, unknown>[] = [];
     vi.stubGlobal('fetch', (_: string, init: RequestInit) => {
       const body = JSON.parse(String(init.body)) as Record<string, unknown>; sent.push(body);
-      const answer = body.intent === 'start' ? { session: 'session-3205', code: 'ABCD-1234', link: 'https://auth.openai.com/codex/device', interval: 1 } : { status: 'approved', accounts: listed };
+      const answer = body.intent === 'start' ? { session: 'session-3205', code: 'ABCD-1234', link: 'https://sign-in.example/device', interval: 1 } : { status: 'approved', accounts: listed };
       return Promise.resolve(new Response(JSON.stringify(answer)));
     });
     const screen = await providers({ signIns: signIns('connected', 'notConnected'), accounts: accounts.filter(row => row.provider === 'openai-codex'), names: { 'openai-codex:61b59d': 'ChatGPT · Said' } });
