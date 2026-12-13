@@ -4,20 +4,20 @@
 // "Thought for 12s", that opens to the whole text. A finished block opens or stays folded as its person last left one
 // (lib/thinking-fold.ts) when it is first drawn; a press here folds or opens this one alone and is their preference for
 // the blocks drawn from then on, so reading one never opens or folds the others around it.
-import { useId, useState, useSyncExternalStore } from 'react';
+import { useId, useState } from 'react';
+import { useHydrated } from '@/lib/hydrated';
 import { ShellIcon } from '@/components/shell-icon';
 import { thoughtLabel } from '@/lib/thinking-label.mjs';
 import { keepThinkingOpen, useThinkingOpen } from '@/lib/thinking-fold';
 import type { Thought } from '@/lib/conversations';
 import type { StepsText } from '@/app/run-steps';
 
-const noChange=()=>()=>{};
 
 export function ThinkingBlock({thought,live=false,c}:{thought:Thought,live?:boolean,c:StepsText}) {
  const body=useId();
  const preferred=useThinkingOpen();
  // The preference as this block was first drawn in the browser (the server knows none), then this block's own presses.
- const drawn=useSyncExternalStore(noChange,()=>true,()=>false);
+ const drawn=useHydrated();
  const [shown,setShown]=useState<boolean|null>(null);
  if(shown===null&&drawn) setShown(preferred);
  const open=shown??preferred;

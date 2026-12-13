@@ -3186,6 +3186,8 @@ begin
  if link.cancelled_at is not null then raise exception 'inviteLinkCancelled' using errcode='55000'; end if;
  if link.ends_at<=now() then raise exception 'inviteLinkEnded' using errcode='55000'; end if;
  if person is null then raise exception 'invalidPerson' using errcode='22023'; end if;
+ if exists(select 1 from auth.users u where u.id=person and u.banned_until>now()) then
+  raise exception 'accountClosed' using errcode='42501'; end if;
  if not exists(select 1 from public.people p where p.id=person) then
   if person_name is null then
    select split_part(u.email,'@',1) into person_name from auth.users u where u.id=person;
@@ -10115,6 +10117,39 @@ $$;
 ALTER FUNCTION public.record_reply_end() OWNER TO postgres;
 
 --
+-- Name: record_reserved_skill_renamed(uuid, text, text, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.record_reserved_skill_renamed(c uuid, profile text, old_name text, new_name text) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare agent public.hermes_agents; shared boolean;
+begin
+ if c is null or profile is null or profile !~ '^(co|ag|cs)-[0-9a-f]{32}$'
+  or old_name is null or old_name not in ('company-knowledge','business-lines','task-drafts')
+  or new_name is null or new_name !~ ('^'||old_name||'-own(-[0-9]{1,3})?$')
+  then raise exception 'reservedRenameInvalid' using errcode='22023'; end if;
+ if not exists(select 1 from public.companies co where co.id=c) then raise exception 'companyNotFound' using errcode='P0002'; end if;
+ shared := profile=public.shared_space_profile(c);
+ if not shared then
+  select * into agent from public.hermes_agents a where a.company_id=c and a.profile=record_reserved_skill_renamed.profile;
+  if not found then raise exception 'reservedRenameAgentUnknown' using errcode='P0002'; end if;
+ end if;
+ -- One rename is one line: a start that writes it again (a retry after an answer that was lost) adds nothing.
+ perform pg_advisory_xact_lock(hashtextextended('reserved_skill_renamed:'||c::text||':'||profile||':'||new_name,0));
+ if exists(select 1 from public.company_log g where g.company_id=c and g.action='reserved_skill_renamed'
+   and g.details->>'profile'=profile and g.details->>'renamed_to'=new_name) then return false; end if;
+ insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at)
+  values(c,null,'system','gtmworks',case when shared then 'company' else 'agent' end,agent.id,'reserved_skill_renamed',
+   jsonb_strip_nulls(jsonb_build_object('skill',old_name,'renamed_to',new_name,'profile',profile,'agent_name',agent.name,'private','owners')),
+   'hermes_agent_audit',nextval('public.agent_log_ids'),now());
+ return true;
+end $_$;
+
+ALTER FUNCTION public.record_reserved_skill_renamed(c uuid, profile text, old_name text, new_name text) OWNER TO postgres;
+
+--
 -- Name: record_shared_skills(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -11810,7 +11845,8 @@ CREATE FUNCTION public.set_install_owner(person uuid) RETURNS uuid
 begin
  -- An Administrator is an active Administrator of a Company on this install; a closed (deleted) account is no longer one,
  -- since deleting it removed every membership.
- if person is null or not exists(select 1 from public.members m where m.person_id=person and m.role='owner' and m.removed_at is null) then
+ perform 1 from public.members m where m.person_id=person and m.role='owner' and m.removed_at is null for share;
+ if person is null or not found then
   raise exception 'installOwnerNotAdministrator' using errcode='42501';
  end if;
  insert into public.install_owner(person_id) values(person) on conflict (singleton) do update set person_id=excluded.person_id;
@@ -22800,6 +22836,13 @@ GRANT ALL ON FUNCTION public.record_provider_switches(c uuid, switches jsonb) TO
 --
 
 REVOKE ALL ON FUNCTION public.record_reply_end() FROM PUBLIC;
+
+--
+-- Name: FUNCTION record_reserved_skill_renamed(c uuid, profile text, old_name text, new_name text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.record_reserved_skill_renamed(c uuid, profile text, old_name text, new_name text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.record_reserved_skill_renamed(c uuid, profile text, old_name text, new_name text) TO service_role;
 
 --
 -- Name: FUNCTION record_shared_skills(c uuid, engine_profile text); Type: ACL; Schema: public; Owner: postgres

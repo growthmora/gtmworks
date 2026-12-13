@@ -1,5 +1,5 @@
 'use client';
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import { useLeave } from '@/lib/motion';
@@ -11,7 +11,10 @@ import { AppTile } from '@/components/app-tile';
 import { newId, postMessageAnswer } from '@/app/conversation-composer';
 import { toast } from '@/app/toast';
 import { askSending, readyAsks, setReadyAsk, useReadyAsks, type ReadyAsk } from '@/app/ready-made-asks';
+import { useAppsReader, useAppsSheet } from '@/app/apps-sheet-open';
+import { useCompanyApps } from '@/app/company-apps-read';
 import type { ReadyRole } from '@/lib/ready-roles';
+import type { RoleMark, RoleMarks } from '@/lib/ready-role-marks';
 import enText from '@/lib/messages/ready-made.en.json';
 import arText from '@/lib/messages/ready-made.ar.json';
 
@@ -20,6 +23,16 @@ type Category=ReadyRole['category'];
 const order:Category[]=['ads','content','numbers','code'];
 // A role whose ask was taken, or may have been, opens its Conversation from its card.
 const opens=(ask:ReadyAsk|undefined)=>ask?.state==='asked'||ask?.state==='maybe';
+// What a card shows of its role's ask (#2983): a press on its way or taken on this page is this page's own; otherwise an
+// ask the Engine holds in one of the reader's Conversations with Lead (lib/ready-role-marks.ts) is asked, whatever this
+// browser remembers; otherwise what this browser remembers of its own press.
+// An ask the Engine says made an Agent since removed no longer counts, so the role can be added again; a press still
+// sending, or an ask in another Conversation (one made after the marks were read), still does.
+const askOf=(own:ReadyAsk|undefined,mark:RoleMark|undefined):ReadyAsk|undefined=>
+ own?.state==='sending'?own:mark?.state==='removed'&&own&&mark.conversations.includes(own.conversation)?undefined
+ :own?.state==='asked'?own:mark?.state==='asked'?{conversation:mark.conversation,sendKey:'',state:'asked',at:0}:own;
+// The time of a press's ask, read only in its handler: the compiler takes `add`, handed to a card's foot, for render code.
+const clock=()=>Date.now();
 // The chat's failures that say the message is still in the box, in the gallery's own words (#2879).
 const boxed:Record<string,string>={conversationHermesFailed:'failEngine',conversationModelGone:'failModel',conversationEngineBusy:'failBusy',conversationImageStray:'failStray'};
 
@@ -33,8 +46,13 @@ const boxed:Record<string,string>={conversationHermesFailed:'failEngine',convers
 // own chunk with its strings (ready-made.en.json and ready-made.ar.json).
 // A role's ask outlives the gallery (#2878): its Conversation and send key are kept in this browser (ready-made-asks.ts),
 // so a role asked for opens its chat instead of asking again, and a send still on its way when the person leaves is told
-// where they land, as a toast, however it ends.
-export default function ReadyMade({slug,company,person,agent,companyName,alone,lead,roles}:{slug:string,company:string,person:string,agent:string,companyName:string,alone:boolean,lead:string,roles:ReadyRole[]}) {
+// where they land, as a toast, however it ends. What the Engine holds says the rest, in any browser and on any day
+// (#2983, `marks`): a role the reader asked Lead for in a Conversation is asked, and one Lead made an Agent from there is
+// added, its card opening that Agent; neither offers Add it.
+// Each App tile says whether the Company connected that App, as Connect apps reads it, and opens Connect apps on it
+// (#2983): the gallery leaves first, as the "+" menu closes first (app/plus-menu-apps.tsx), and the sheet opens over Lead's
+// chat.
+export default function ReadyMade({slug,company,person,agent,companyName,alone,lead,roles,marks={}}:{slug:string,company:string,person:string,agent:string,companyName:string,alone:boolean,lead:string,roles:ReadyRole[],marks?:RoleMarks}) {
  const {t:say,language}=useI18n(); const text:Record<string,string>=language==='ar'?arText:enText;
  const t=(key:string,...values:string[])=>text[key].replace(/\{(\d+)\}/g,(whole,index:string)=>values[Number(index)]??whole);
  const router=useRouter(); const search=useRef<HTMLInputElement>(null);
@@ -45,6 +63,7 @@ export default function ReadyMade({slug,company,person,agent,companyName,alone,l
  // The marks are this person's in this Company (#2946).
  const scope=`${company}:${person}`;
  const asks=useReadyAsks(scope);
+ const apps=useCompanyApps(useAppsReader(company)); const openApps=useAppsSheet();
  const sending=askSending(asks);
  const chat=(conversation:string)=>`/c/${slug}/conversations/${conversation}`;
  // The send's failures say what the person meets here: there is no box and they typed nothing (#2879). Any other
@@ -54,7 +73,13 @@ export default function ReadyMade({slug,company,person,agent,companyName,alone,l
  const active=useRef(true);
  useEffect(()=>{ active.current=true; return ()=>{ active.current=false; }; },[]);
  // The page moves once the gallery has left: a send that comes back meanwhile changes nothing.
- const leave=(to=`/c/${slug}/chat?new=agent`)=>{ active.current=false; leaving.close(()=>router.replace(to)); };
+ const leave=(to=`/c/${slug}/chat?new=agent`,then?:()=>void)=>{ active.current=false; leaving.close(()=>{ router.replace(to); then?.(); }); };
+ const openApp=(key:string)=>leave(undefined,()=>openApps?.(null,key));
+ // An App's state as Connect apps holds it: unknown until its list is read and while the App is still being checked.
+ const appLabel=(app:ReadyRole['apps'][number])=>{
+  const state=apps?apps.find(item=>item.key===app.key)?.state??'off':undefined;
+  return state===undefined||state==='checking'||state==='unchecked'?{on:false,label:t('appOpen',app.name)}:state==='connected'?{on:true,label:t('appOn',app.name)}:{on:false,label:t('appOff',app.name)};
+ };
  // "Add it" sends Lead the role's message; Lead makes the Agent with the Engine's own make-Agent tool, which the plugin offers on its profile alone (#1057).
  async function add(role:ReadyRole) {
   // Nothing is asked once the gallery is leaving: what comes back could open nothing (the page is moving on).
@@ -62,12 +87,12 @@ export default function ReadyMade({slug,company,person,agent,companyName,alone,l
   const now=readyAsks(scope);
   if(askSending(now)||!active.current) return;
   setFailure('');
-  const known=now[role.id];
+  const known=askOf(now[role.id],marks[role.id]);
   const pick={conversation:known?.conversation??newId(),sendKey:known?.sendKey??newId()};
-  setReadyAsk(scope,role.id,{...pick,state:'sending',at:Date.now()});
+  setReadyAsk(scope,role.id,{...pick,state:'sending',at:clock()});
   // The pick names the role; the server sends Lead its words and instructions (lib/ready-roles.ts: readyRoleAsk, #993).
   const {failure:refused,lost}=await postMessageAnswer({company,conversation:pick.conversation,agent,role:role.id,sendKey:pick.sendKey});
-  const at=Date.now(); const stillOpen=active.current;
+  const at=clock(); const stillOpen=active.current;
   const open={label:t('open'),run:()=>router.push(chat(pick.conversation))};
   // Another tab may have had the same key's ask taken meanwhile (#2946): a confirmed ask is never made uncertain again.
   const confirmed=readyAsks(scope)[role.id];
@@ -87,7 +112,9 @@ export default function ReadyMade({slug,company,person,agent,companyName,alone,l
  // Once the leave has run the gallery is taken out at once, scrim and all, as the reference's dialog.close() does.
  if(leaving.gone) return null;
  const needle=query.trim().toLowerCase();
- const shown=roles.filter(role=>(category==='all'||role.category===category)&&role.search.includes(needle));
+ // Each chip counts the roles the search finds (#2983): a search that finds nothing reads 0 on every chip.
+ const found=roles.filter(role=>role.search.includes(needle));
+ const shown=found.filter(role=>category==='all'||role.category===category);
  return <Dialog open onOpenChange={next=>{if(!next) leave();}}>
   <DialogContent showCloseButton={false} className={`gw modal${leaving.closing?' is-closing':''}`} inert={leaving.closing||undefined} overlayClassName="gw-scrim-still" onOpenAutoFocus={event=>{event.preventDefault();search.current?.focus();}} onCloseAutoFocus={event=>event.preventDefault()}>
    <div className="modal__inner">
@@ -99,7 +126,7 @@ export default function ReadyMade({slug,company,person,agent,companyName,alone,l
     <div className="modal__tools">
      <label className="tpl-search"><ShellIcon name="search"/><span className="sr-only">{t('search')}</span><input ref={search} id="tpl-q" type="search" autoComplete="off" placeholder={t('searchHint')} value={query} onChange={event=>setQuery(event.target.value)}/></label>
      <div className="tpl-cats" role="group" aria-label={t('categories')}>{(['all',...order.filter(kind=>roles.some(role=>role.category===kind))] as const).map(kind=>
-      <button key={kind} type="button" className="chip" aria-pressed={category===kind} onClick={()=>setCategory(kind)}>{t(`category.${kind}`)}<span className="chip__n">{roles.filter(role=>kind==='all'||role.category===kind).length}</span></button>)}</div>
+      <button key={kind} type="button" className="chip" aria-pressed={category===kind} onClick={()=>setCategory(kind)}>{t(`category.${kind}`)}<span className="chip__n">{found.filter(role=>kind==='all'||role.category===kind).length}</span></button>)}</div>
      {failure&&<p role="alert" className="composer-error">{failure}</p>}
     </div>
     {/* Each role's face is the look its Agent would be made with now (lib/ready-roles: readyRoleLooks). */}
@@ -109,11 +136,10 @@ export default function ReadyMade({slug,company,person,agent,companyName,alone,l
      <p className="tpl__line">{role.line}</p>
      {role.handoff&&<p className="tpl__hand"><ShellIcon name="hand"/><span>{role.handoff}</span></p>}
      <div className="tpl__foot">
-      {/* The tiles draw the apps (design-reference: tplCardHTML); a screen reader reads their names. */}
-      <span className="tpl__tools">{role.apps.length?<>{role.apps.map(app=><AppTile key={app.key} app={app}/>)}<span className="tpl__apps sr-only">{role.apps.map((app,index)=><Fragment key={app.key}>{index>0&&' · '}<bdi>{app.name}</bdi></Fragment>)}</span></>:<span className="tpl__none">{t('noApps')}</span>}</span>
-      {/* A role asked for, or maybe asked for, opens its chat; one asked for is not offered again (#2878). */}
-      {opens(asks[role.id])&&<button type="button" className="btn btn--secondary btn--sm" aria-label={t('openLabel',role.role)} onClick={()=>leave(chat(asks[role.id]?.conversation??''))}>{t('open')}</button>}
-      {asks[role.id]?.state!=='asked'&&<button type="button" className="btn btn--secondary btn--sm" aria-label={t('addLabel',role.role)} disabled={sending} onClick={()=>void add(role)}>{asks[role.id]?.state==='sending'?t('adding'):t('add')}</button>}
+      {/* The tiles draw the apps (design-reference: tplCardHTML), each a button that names its App and its state. */}
+      <span className="tpl__tools">{role.apps.length?role.apps.map(app=><RoleApp key={app.key} app={app} {...appLabel(app)} open={openApp}/>):<span className="tpl__none">{t('noApps')}</span>}</span>
+      <RoleFoot role={role} mark={marks[role.id]} ask={askOf(asks[role.id],marks[role.id])} sending={sending} t={t}
+       add={()=>void add(role)} leave={leave} chat={chat} slug={slug}/>
      </div>
     </article>):<div className="tpl-empty"><b>{needle?t('noMatch',query.trim()):t('noneHere')}</b><span>{t('emptyHint')}</span>
      <div className="tpl-empty__acts">{needle&&<button type="button" className="btn btn--secondary btn--sm" onClick={()=>{setQuery('');search.current?.focus();}}>{t('clear')}</button>}
@@ -122,4 +148,21 @@ export default function ReadyMade({slug,company,person,agent,companyName,alone,l
    </div>
   </DialogContent>
  </Dialog>;
+}
+
+// One App tile of a card (#2983): a button named by its App and its state, with a check at its corner when connected.
+function RoleApp({app,on,label,open}:{app:ReadyRole['apps'][number],on:boolean,label:string,open:(key:string)=>void}) {
+ return <button type="button" className={`tpl__app${on?' is-on':''}`} aria-label={label} title={label} aria-haspopup="dialog" onClick={()=>open(app.key)}>
+  <AppTile app={app}/>{on&&<span className="tpl__app-on" aria-hidden="true"><ShellIcon name="check"/></span>}</button>;
+}
+
+// A card's foot past its tiles: what the role's ask came to, and the button it leaves.
+function RoleFoot({role,mark,ask,sending,t,add,leave,chat,slug}:{role:ReadyRole,mark:RoleMark|undefined,ask:ReadyAsk|undefined,sending:boolean,t:(key:string,...values:string[])=>string,add:()=>void,leave:(to:string)=>void,chat:(conversation:string)=>string,slug:string}) {
+ // An Agent made from the role opens; nothing is asked again (design-reference: tplCardHTML's added foot).
+ if(mark?.state==='made') return <><span className="tpl__added"><ShellIcon name="check"/>{t('added')}</span>
+  <button type="button" className="btn btn--secondary btn--sm" aria-label={t('openAgentLabel',mark.name)} onClick={()=>leave(`/c/${slug}/chat/${mark.agent}`)}>{t('openAgent')}</button></>;
+ // A role asked for, or maybe asked for, opens its chat; one asked for is not offered again (#2878).
+ return <>{ask?.state==='asked'&&<span className="tpl__added"><ShellIcon name="check"/>{t('asked')}</span>}
+  {opens(ask)&&<button type="button" className="btn btn--secondary btn--sm" aria-label={t('openLabel',role.role)} onClick={()=>leave(chat(ask?.conversation??''))}>{t('open')}</button>}
+  {ask?.state!=='asked'&&<button type="button" className="btn btn--secondary btn--sm" aria-label={t('addLabel',role.role)} disabled={sending} onClick={add}>{ask?.state==='sending'?t('adding'):t('add')}</button>}</>;
 }

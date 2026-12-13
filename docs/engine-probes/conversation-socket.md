@@ -476,26 +476,26 @@ long-lived socket holder in gtmworks and the bigger break at each Engine update.
 group by group, starting with Stop and live Steps. Staying as today gains nothing.
 
 **The recommended route changes no repo ADR.** Its reads go over the one transport of
-[ADR 0031](adr/0031-one-way-to-the-engine-and-one-run-lifecycle.md), where `engineSocket` already is. Hermes still keeps
+[ADR 0031](../adr/0031-one-way-to-the-engine-and-one-run-lifecycle.md), where `engineSocket` already is. Hermes still keeps
 the record, and gtmworks still decides what a person's page may reach, as
-[ADR 0033](adr/0033-an-interface-and-a-gatekeeper-over-hermes.md) says. A Conversation's turn stays a Run under
-[ADR 0009](adr/0009-conversations-run-on-engines-behind-one-engine-contract.md).
+[ADR 0033](../adr/0033-an-interface-and-a-gatekeeper-over-hermes.md) says. A Conversation's turn stays a Run under
+[ADR 0009](../adr/0009-conversations-run-on-engines-behind-one-engine-contract.md).
 
 The first route, if Omar takes it, would change:
 
-- **[ADR 0009](adr/0009-conversations-run-on-engines-behind-one-engine-contract.md)**: a Conversation's turn is no
+- **[ADR 0009](../adr/0009-conversations-run-on-engines-behind-one-engine-contract.md)**: a Conversation's turn is no
   longer a Run. The contract's start, read, Steps, answer, permission and stop become socket methods, and a Conversation
   the socket made takes no Run.
-- **[ADR 0031](adr/0031-one-way-to-the-engine-and-one-run-lifecycle.md)**: item 3, "the worker alone follows and closes",
+- **[ADR 0031](../adr/0031-one-way-to-the-engine-and-one-run-lifecycle.md)**: item 3, "the worker alone follows and closes",
   becomes "a gtmworks process holds the Engine's socket and follows the turn". The one transport stays.
-- **[ADR 0060, the Screen's live stream](adr/0060-gtmworks-carries-the-screens-live-stream-on-its-own-web-server.md)**
-  and **[ADR 0030](adr/0030-a-screen-never-waits-on-the-engine.md)**: a Conversation's live stream is carried like the
+- **[ADR 0060, the Screen's live stream](../adr/0060-gtmworks-carries-the-screens-live-stream-on-its-own-web-server.md)**
+  and **[ADR 0030](../adr/0030-a-screen-never-waits-on-the-engine.md)**: a Conversation's live stream is carried like the
   Screen's, on gtmworks's own web server, and a page draws it without waiting on the Engine.
-- **[ADR 0033](adr/0033-an-interface-and-a-gatekeeper-over-hermes.md)**: its gatekeeping adds the socket. gtmworks lets
+- **[ADR 0033](../adr/0033-an-interface-and-a-gatekeeper-over-hermes.md)**: its gatekeeping adds the socket. gtmworks lets
   a person's page reach only the socket methods that person may use.
 
-[ADR 0006](adr/0006-agent-identities-company-grants-and-card-scoped-runs.md) and
-[ADR 0008](adr/0008-gtmworks-connects-to-hermes-with-encrypted-profile-keys.md) do not change under either route: an
+[ADR 0006](../adr/0006-agent-identities-company-grants-and-card-scoped-runs.md) and
+[ADR 0008](../adr/0008-gtmworks-connects-to-hermes-with-encrypted-profile-keys.md) do not change under either route: an
 Agent still never approves, publishes or spends. Only the way a person's choice reaches the Engine changes, from the Run's
 approval route to `approval.respond`.
 

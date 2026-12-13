@@ -1,0 +1,176 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+import { sharedSkillNames } from '../lib/shared-skills.mjs';
+
+// #2983 (vault decision 0192, option a): a profile's own Skill, or a hub Skill, holding a name gtmworks reserves for a shared
+// Skill hides the shared one from that profile's sessions (docs/engine-probes/locked-skills.md question 6). The plugin
+// renames it to <name>-own, never over a Skill or folder already there, its text kept but its front matter's name, its lock
+// taken off and its hub tracking dropped; the reserved name's own lock record stays, so an Administrator's unlock is kept.
+// The module runs with a stand-in profile scope, Skills folder, lock record and hub record, so no Engine is needed.
+const root=join(dirname(fileURLToPath(import.meta.url)),'..');
+const plugin=join(root,'lib/engine/gtmworks-plugin');
+const script=String.raw`
+import contextlib, importlib.util, json, os, pathlib, sys, tempfile, types
+
+spec = importlib.util.spec_from_file_location('reserved', pathlib.Path(sys.argv[1]) / 'reserved.py')
+reserved = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(reserved)
+
+home = pathlib.Path(tempfile.mkdtemp())
+skills = home / 'skills'
+def write(folder, text):
+    (skills / folder).mkdir(parents=True, exist_ok=True)
+    (skills / folder / 'SKILL.md').write_text(text, encoding='utf-8')
+
+class Hub:
+    installed = {'task-drafts': {'source': 'skills-sh'}}
+    def get_installed(self, name): return self.installed.get(name)
+    def record_uninstall(self, name): self.installed.pop(name, None)
+
+scoped = []
+@contextlib.contextmanager
+def scope(target):
+    scoped.append(target)
+    yield
+@contextlib.contextmanager
+def held(*_):
+    yield
+engine = types.SimpleNamespace(scope=scope, root=lambda: skills, locks=held, usage_file=lambda: skills / '.usage.json',
+                               usage_lock=held, hub=Hub)
+
+mine = '﻿---\nname: task-drafts\ndescription: My own drafts rule\n---\nKeep drafts in drafts/.\n'
+write('task-drafts', mine)
+(skills / 'task-drafts' / 'references').mkdir()
+(skills / 'task-drafts' / 'references' / 'notes.md').write_text('a note', encoding='utf-8')
+# A Skill already called task-drafts-own and a stray folder task-drafts-own-2: neither is written over.
+write('task-drafts-own', '---\nname: task-drafts-own\ndescription: Taken\n---\nTaken.\n')
+(skills / 'task-drafts-own-2').mkdir()
+# A Skill whose folder differs but whose front matter takes the name: the Engine keys its records by that name.
+write('notes/lines', '---\nname: business-lines  # an Agent\'s copy\ndescription: An Agent wrote this\n---\nOur lines.\n')
+# An example inside a Skill's own support folder is part of that Skill, not a Skill the Engine finds.
+write('report/templates/task-drafts', '---\nname: task-drafts\ndescription: An example\n---\nExample.\n')
+write('report', '---\nname: report\ndescription: Unrelated\n---\nReport.\n')
+(skills / '.hub').mkdir()
+write('.archive/task-drafts', '---\nname: task-drafts\ndescription: archived\n---\nOld.\n')
+(skills / '.usage.json').write_text(json.dumps({
+    'task-drafts': {'use_count': 4, 'locked': False},
+    'business-lines': {'use_count': 1, 'locked': True},
+    'report': {'use_count': 2}}), encoding='utf-8')
+
+target = 'ag-' + 'a' * 32
+first = reserved.rename(target, ['company-knowledge', 'business-lines', 'task-drafts'], engine=engine)
+usage = json.loads((skills / '.usage.json').read_text(encoding='utf-8'))
+answers = {
+    'first': first,
+    'own3': (skills / 'task-drafts-own-3' / 'SKILL.md').read_text(encoding='utf-8'),
+    'note': (skills / 'task-drafts-own-3' / 'references' / 'notes.md').read_text(encoding='utf-8'),
+    'taken': (skills / 'task-drafts-own' / 'SKILL.md').read_text(encoding='utf-8'),
+    'stray': [p.name for p in (skills / 'task-drafts-own-2').iterdir()],
+    'gone': (skills / 'task-drafts').exists(),
+    'lines': (skills / 'notes' / 'business-lines-own' / 'SKILL.md').read_text(encoding='utf-8'),
+    'archived': (skills / '.archive' / 'task-drafts' / 'SKILL.md').exists(),
+    'usage': usage,
+    'hub': Hub.installed,
+    'again': reserved.rename(target, ['task-drafts', 'business-lines'], engine=engine),
+}
+refused = []
+for t, names in [('default', ['task-drafts']), (target, ['report']), (target, []), ('cs-' + 'b' * 32, 'task-drafts')]:
+    try:
+        reserved.rename(t, names, engine=engine)
+    except ValueError:
+        refused.append(t)
+answers['refused'] = len(refused)
+# A rename that stops part way is put back, byte for byte, so the next start renames it once: a SKILL.md whose new text
+# cannot be written (a folder stands where its new text is written first), then a lock record that cannot be read.
+ours = b'---\r\nname: company-knowledge\r\ndescription: Mine\r\n---\r\nOurs.\r\n'
+(skills / 'company-knowledge').mkdir()
+(skills / 'company-knowledge' / 'SKILL.md').write_bytes(ours)
+# A file of the Skill's own whose name a fixed temporary name could have taken is kept.
+(skills / 'company-knowledge' / 'SKILL.md.gtmworks').write_bytes(b'Mine too.')
+os.chmod(skills / 'company-knowledge' / 'SKILL.md', 0o644)
+# The new text's write fails where it is moved over SKILL.md (as a full disk would): the real write is reached.
+real_replace = reserved.os.replace
+refusals = []
+def refuse(src, dst):
+    if str(src).endswith('.gtmworks') and pathlib.Path(dst).parent.name.startswith('company-knowledge') and not refusals:
+        refusals.append(dst)
+        raise OSError(27, 'File too large')
+    return real_replace(src, dst)
+reserved.os.replace = refuse
+def attempt(names=['company-knowledge']):
+    return [reserved.rename(target, names, engine=engine), (skills / 'company-knowledge' / 'SKILL.md').read_bytes() == ours, (skills / 'company-knowledge-own').exists()]
+# A Skill renamed beside one that cannot be is still renamed and reported.
+write('drafts2', '---\nname: task-drafts\ndescription: Another copy\n---\nMore.\n')
+answers['unwritten'] = attempt(['task-drafts', 'company-knowledge'])
+answers['example'] = (skills / 'report' / 'templates' / 'task-drafts' / 'SKILL.md').read_text(encoding='utf-8')
+reserved.os.replace = real_replace
+answers['writeRefused'] = len(refusals)
+answers['leftover'] = sorted(p.name for p in (skills / 'company-knowledge').iterdir())
+# The new text's write itself stops part way (half written, then the disk is full): SKILL.md is untouched and the half
+# written file is removed.
+real_fdopen = reserved.os.fdopen
+class Half:
+    def __init__(self, out): self.out = out
+    def __enter__(self): return self
+    def __exit__(self, *exc): self.out.close()
+    def write(self, data):
+        self.out.write(data[:len(data) // 2])
+        self.out.flush()
+        raise OSError(28, 'No space left on device')
+reserved.os.fdopen = lambda fd, mode: Half(real_fdopen(fd, mode))
+answers['halfWritten'] = attempt()
+reserved.os.fdopen = real_fdopen
+answers['halfLeftover'] = sorted(p.name for p in (skills / 'company-knowledge').iterdir())
+records = (skills / '.usage.json').read_text(encoding='utf-8')
+(skills / '.usage.json').write_text('{not json', encoding='utf-8')
+answers['unrecorded'] = attempt()
+(skills / '.usage.json').write_text(records, encoding='utf-8')
+answers['retried'] = reserved.rename(target, ['company-knowledge'], engine=engine)
+answers['crlf'] = (skills / 'company-knowledge-own' / 'SKILL.md').read_bytes().decode('utf-8')
+answers['kept'] = (skills / 'company-knowledge-own' / 'SKILL.md.gtmworks').read_bytes().decode('utf-8')
+answers['mode'] = oct((skills / 'company-knowledge-own' / 'SKILL.md').stat().st_mode & 0o777)
+answers['after'] = sorted(p.name for p in (skills / 'company-knowledge-own').iterdir())
+answers['scoped'] = sorted(set(scoped))
+print(json.dumps(answers))
+`;
+
+test('a profile\'s own or hub Skill on a reserved name is renamed, its text kept, nothing written over, its lock off, and a second call renames nothing', () => {
+ const run=spawnSync('python3',['-c',script,plugin],{encoding:'utf8'});
+ assert.equal(run.status,0,run.stderr||run.stdout);
+ const a=JSON.parse(run.stdout);
+ assert.deepEqual(a.first,{renamed:[{from:'business-lines',to:'business-lines-own'},{from:'task-drafts',to:'task-drafts-own-3'}],unfinished:[]});
+ assert.equal(a.own3,'﻿---\nname: task-drafts-own-3\ndescription: My own drafts rule\n---\nKeep drafts in drafts/.\n','only the name line changes');
+ assert.equal(a.note,'a note','every other file moves with it');
+ assert.equal(a.taken,'---\nname: task-drafts-own\ndescription: Taken\n---\nTaken.\n','a Skill already on the next name is not written over');
+ assert.deepEqual(a.stray,[],'nor a folder there');
+ assert.equal(a.gone,false,'the reserved name is free for the shared Skill');
+ assert.equal(a.lines,'---\nname: business-lines-own\ndescription: An Agent wrote this\n---\nOur lines.\n','a Skill holding the name by its front matter alone');
+ assert.equal(a.archived,true,'the Engine\'s own record folders are not Skills');
+ assert.deepEqual(a.usage['task-drafts-own-3'],{use_count:4,locked:false},'the renamed Skill\'s lock is off');
+ assert.deepEqual(a.usage['business-lines-own'],{use_count:1,locked:false});
+ assert.deepEqual(a.usage['task-drafts'],{use_count:4,locked:false},'the reserved name\'s record stays: an Administrator\'s unlock is kept');
+ assert.deepEqual(a.usage['business-lines'],{use_count:1,locked:true},'the Engine keys a record by the Skill\'s front matter name (tools/skill_usage.py read_skill_name), and the reserved name\'s own record stays');
+ assert.deepEqual(a.usage.report,{use_count:2},'an unrelated Skill is untouched');
+ assert.deepEqual(a.hub,{},'a renamed hub Skill is no longer the hub\'s, so no update brings the name back');
+ assert.deepEqual(a.again,{renamed:[],unfinished:[]},'a second start renames nothing');
+ assert.deepEqual(a.unwritten,[{renamed:[{from:'task-drafts',to:'task-drafts-own-4'}],unfinished:['company-knowledge']},true,false],'a SKILL.md whose new text could not be written is left whole, in its folder, and the rename beside it is kept');
+ assert.deepEqual(a.unrecorded,[{renamed:[],unfinished:['company-knowledge']},true,false],'a lock record that could not be read puts the moved Skill back, its text as it was');
+ assert.equal(a.example,'---\nname: task-drafts\ndescription: An example\n---\nExample.\n','an example in a Skill\'s support folder is not a Skill');
+ assert.equal(a.writeRefused,1,'the new text\'s real write was reached and refused');
+ assert.deepEqual(a.leftover,['SKILL.md','SKILL.md.gtmworks'],'a failed write leaves no file of its own behind');
+ assert.equal(a.kept,'Mine too.','a Skill\'s own file on the name a fixed temporary file would take is kept');
+ assert.equal(a.mode,'0o644','the new SKILL.md keeps the old one\'s mode');
+ assert.deepEqual(a.after,['SKILL.md','SKILL.md.gtmworks']);
+ assert.deepEqual(a.halfWritten,[{renamed:[],unfinished:['company-knowledge']},true,false],'a write that stops part way leaves SKILL.md byte for byte, in its folder');
+ assert.deepEqual(a.halfLeftover,['SKILL.md','SKILL.md.gtmworks'],'and removes the half written file');
+ assert.deepEqual(a.retried,{renamed:[{from:'company-knowledge',to:'company-knowledge-own'}],unfinished:[]},'and the next start renames it once');
+ assert.equal(a.crlf,'---\r\nname: company-knowledge-own\r\ndescription: Mine\r\n---\r\nOurs.\r\n','every byte but the name kept, line ends included');
+ assert.equal(a.refused,4,'only a reserved name, on a Company\'s or an Agent\'s profile or a shared space');
+ assert.deepEqual(a.scoped,['ag-'+'a'.repeat(32)]);
+ assert.deepEqual([...sharedSkillNames],['company-knowledge','business-lines','task-drafts'],'the plugin reserves the same names (reserved.py RESERVED)');
+ assert.match(readFileSync(join(plugin,'reserved.py'),'utf8'),/^RESERVED = \("company-knowledge", "business-lines", "task-drafts"\)$/m);
+});
