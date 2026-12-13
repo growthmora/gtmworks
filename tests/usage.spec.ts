@@ -140,7 +140,7 @@ test('the Manager opens Usage, the Contributor and the Viewer cannot, and the se
 });
 
 // Class B (#3284): at 390 every figure of Per agent lies inside the viewport with no sideways scroll, one Company's rows
-// with no Company column, and several Companies' with each Company under its Agent's name.
+// with no Company column, and several Companies' with each Company under its Agent's name, each row its own and shown (#3300).
 test('at 390 Per agent shows every figure beside its Agent with no sideways scroll',async({browser})=>{
  for(const email of ['manager@example.com','omar@example.com']) {
   const context=await browser.newContext({viewport:{width:390,height:844}}); const viewer=await context.newPage();
@@ -151,10 +151,22 @@ test('at 390 Per agent shows every figure beside its Agent with no sideways scro
    // On a narrow panel several Companies' rows name each Company under its Agent, which the cell's name then reads too.
    await expect(table.locator('td.usage-agent').filter({hasText:/^Lead$/}).first()).toBeVisible();
    await expect(table.getByRole('columnheader',{name:'Company',exact:true})).toHaveCount(0);
-   // Several Companies' rows draw each Company under its Agent's name; one Company's rows draw none.
-   const under=await table.locator('td.usage-agent').evaluateAll(cells=>cells.map(cell=>getComputedStyle(cell,'::after').content));
-   if(email==='omar@example.com') expect(under).toEqual(expect.arrayContaining(['"RS Learning"','"Aleem"']));
-   else expect(under.every(content=>content==='none'||content==='normal')).toBe(true);
+   // Each Agent row, found by its own Company and name, draws that Company under the name and shows it (#3300); one
+   // Company's rows draw none. The hidden Company cell still holds the row's Company, so the row is found by it.
+   const companyLabel=(company:string,agent:string)=>table.locator('tbody tr').filter({hasText:company})
+    .locator('td.usage-agent').filter({hasText:new RegExp(`^${agent.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}$`)})
+    .evaluate(cell=>{ const after=getComputedStyle(cell,'::after'); return {content:after.content,display:after.display}; });
+   if(email==='omar@example.com') {
+    for(const [company,agent] of [['RS Learning','Lead'],['RS Learning','Writer'],['Aleem','Lead']]) {
+     const label=await companyLabel(company,agent);
+     expect(label.content,`${company}'s ${agent} names its own Company`).toBe(`"${company}"`);
+     expect(label.display,`${company}'s ${agent} shows its Company`).not.toBe('none');
+    }
+   } else {
+    const drawn=await table.locator('td.usage-agent').evaluateAll(cells=>cells.map(cell=>getComputedStyle(cell,'::after').content));
+    expect(drawn.length,'one Company\'s rows are read').toBeGreaterThan(0);
+    for(const content of drawn) expect(['none','normal'],'one Company\'s rows draw no Company').toContain(content);
+   }
    const wrap=table.locator('xpath=..');
    expect(await wrap.evaluate(element=>element.scrollWidth-element.clientWidth),`${email}: Per agent does not scroll sideways`).toBeLessThanOrEqual(1);
    for(const cell of await table.locator('tbody td:visible').all()) {

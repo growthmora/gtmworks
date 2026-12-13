@@ -2,11 +2,13 @@ file: `usage.spec.ts`
 promise: A chat shows its Engine session's tokens, cache reads and writes counted as input with the cached part named on hover (#2143)
 promise; the Owner and the Managers read each Agent's tokens and each model's own count from its Engine profile, with no price; the period changes, an empty period says so, and a Contributor and a Viewer cannot open it (#347, #32).
 promise; at 390 Per agent shows every figure beside its Agent with no sideways scroll, with no Company column for one Company's rows and each Company under its Agent for several (#3284)
+promise, each Agent row drawing its own Company under its name, shown (#3300).
 runtime: 23.8 s
 also guarded by: hermes-usage.test.mjs (the parsing)
 also guarded by, company-apps.test.mjs (who reads it)
 decision: keep (#218, case by case above)
 decision, extended (#3284)
+decision, extended (#3300)
 
 ## Cases
 
