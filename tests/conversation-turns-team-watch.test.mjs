@@ -381,6 +381,11 @@ test('a Stop on a Turn whose model is slow goes through the watch with the Turn\
  assert.deepEqual(reading().filter(event=>event.kind==='end').map(event=>event.outcome),['stopped']);
  assert.ok(await settled(()=>runState(run).then(state=>state==='cancelled')),'the Run to read cancelled');
  assert.ok(!stored().some(message=>message.role==='assistant'&&String(message.content).includes('this reply never comes')),'the reply the model would have given never arrives');
+ // #3225: the stop's mark is bound to the stopped Turn's own message, its row read as the Stop was sent, so a later Turn's
+ // boundary is never taken for it.
+ const asked=stored().findLast(message=>message.role==='user').id;
+ await until(()=>fake.settings.turnStops.some(call=>call.session===chat),'the mark to be asked for');
+ assert.deepEqual(fake.settings.turnStops.filter(call=>call.session===chat),[{profile:PROFILE,session:chat,after:asked}]);
  reader.leave();
 });
 

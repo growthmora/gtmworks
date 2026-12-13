@@ -25,13 +25,19 @@ conn = sqlite3.connect(str(path))
 conn.execute("CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL, role TEXT NOT NULL, content TEXT, "
              "active INTEGER NOT NULL DEFAULT 1, display_kind TEXT, display_metadata TEXT)")
 def add(session, role, content, kind=None, meta=None):
-    conn.execute("INSERT INTO messages (session_id, role, content, display_kind, display_metadata) VALUES (?, ?, ?, ?, ?)", (session, role, content, kind, meta))
+    row = conn.execute("INSERT INTO messages (session_id, role, content, display_kind, display_metadata) VALUES (?, ?, ?, ?, ?)", (session, role, content, kind, meta)).lastrowid
     conn.commit()
+    return row
 notice = "Your request was not processed. Send it again if you still want me to carry it out."
-add('s-stopped', 'user', 'Make the gallery ad'); add('s-stopped', 'assistant', notice, 'failed_turn')
-add('s-failed', 'user', 'Again'); add('s-failed', 'assistant', notice, 'failed_turn', json.dumps({"error": "429"}))
-add('s-replied', 'user', 'Hi'); add('s-replied', 'assistant', 'Hello', None)
-add('s-newer', 'user', 'One'); add('s-newer', 'assistant', notice, 'failed_turn'); add('s-newer', 'user', 'Two')
+# Each Turn's own message row, which the ask names (#3225: an ask naming no row marks nothing).
+asked = {}
+asked['s-stopped'] = add('s-stopped', 'user', 'Make the gallery ad'); add('s-stopped', 'assistant', notice, 'failed_turn')
+asked['s-failed'] = add('s-failed', 'user', 'Again'); add('s-failed', 'assistant', notice, 'failed_turn', json.dumps({"error": "429"}))
+asked['s-replied'] = add('s-replied', 'user', 'Hi'); add('s-replied', 'assistant', 'Hello', None)
+add('s-newer', 'user', 'One'); add('s-newer', 'assistant', notice, 'failed_turn'); asked['s-newer'] = add('s-newer', 'user', 'Two')
+asked['s-missing'] = 1
+# #3225: two Turns closed bare and an ask naming neither (a Team chat Stop whose row was not read): neither is marked.
+add('s-unbound', 'user', 'D'); add('s-unbound', 'assistant', notice, 'failed_turn'); add('s-unbound', 'user', 'E'); add('s-unbound', 'assistant', notice, 'failed_turn')
 # Two Turns closed bare: the first stopped by its person, the second cut by the Engine; and a Turn that wrote nothing yet.
 first = conn.execute("INSERT INTO messages (session_id, role, content) VALUES ('s-two', 'user', 'A')").lastrowid; conn.commit()
 add('s-two', 'assistant', notice, 'failed_turn')
@@ -54,11 +60,12 @@ engine = types.SimpleNamespace(profiles=lambda: [types.SimpleNamespace(name=agen
                                acquire=lambda p: acquired.append(p.parent.name) or Store(p), release=lambda db: released.append(db.path.parent.name))
 out = {}
 for name in ('s-stopped', 's-stopped', 's-failed', 's-replied', 's-newer', 's-missing'):
-    out.setdefault(name, []).append(stops.mark(agent, name, engine=engine))
+    out.setdefault(name, []).append(stops.mark(agent, name, asked[name], engine=engine))
 out['first'] = [stops.mark(agent, 's-two', first, engine=engine), stops.mark(agent, 's-two', first, engine=engine)]
 out['open'] = stops.mark(agent, 's-open', open_turn, engine=engine)
-out['no-store'] = stops.mark('ag-' + 'b' * 32, 's-stopped', engine=engine)
-out['unknown'] = stops.mark('ag-' + 'c' * 32, 's-stopped', engine=engine)
+out['no-store'] = stops.mark('ag-' + 'b' * 32, 's-stopped', asked['s-stopped'], engine=engine)
+out['unknown'] = stops.mark('ag-' + 'c' * 32, 's-stopped', asked['s-stopped'], engine=engine)
+out['unbound'] = stops.mark(agent, 's-unbound', engine=engine)
 for name, args in (('default', ('default', 's-stopped')), ('session', (agent, 'a b')), ('empty', (agent, '')), ('zero', (agent, 's-two', 0)), ('text', (agent, 's-two', '3')), ('flag', (agent, 's-two', True))):
     try:
         stops.mark(*args, engine=engine); out[name] = 'accepted'
@@ -84,11 +91,15 @@ test('the plugin marks a bare boundary on the session\'s tail as its person\'s s
   // Bound to the stopped Turn by the row it answered: its own boundary is marked, never the later Turn's (#3194 review).
   assert.deepEqual(out.first,[true,false]);
   assert.equal(out.open,false,'a Turn that wrote nothing after its message has no boundary to mark');
+  // #3225: an ask that names no row marks nothing, though the session's newest row is a bare boundary: a delayed ask could
+  // otherwise take a later Turn's boundary for the stopped one.
+  assert.equal(out.unbound,false);
   assert.deepEqual(out.rows,[
    ['s-stopped','user',null],['s-stopped','assistant','{"interrupted": true}'],
    ['s-failed','user',null],['s-failed','assistant','{"error": "429"}'],
    ['s-replied','user',null],['s-replied','assistant',null],
    ['s-newer','user',null],['s-newer','assistant',null],['s-newer','user',null],
+   ['s-unbound','user',null],['s-unbound','assistant',null],['s-unbound','user',null],['s-unbound','assistant',null],
    ['s-two','user',null],['s-two','assistant','{"interrupted": true}'],['s-two','user',null],['s-two','assistant',null],
    ['s-open','user',null],
   ]);

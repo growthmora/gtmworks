@@ -1,0 +1,6 @@
+{
+ "issue": 3233,
+ "date": "2026-12-13",
+ "en": { "title": "A reply you stopped shows as stopped, even when the engine is slow", "body": "A reply you stopped no longer shows as one the agent engine could not finish when the engine takes a moment to record your stop, a stop in a team chat is recorded only on the reply you stopped, and a question the agent asks shows as one card even when its answer arrives early." },
+ "ar": { "title": "الرد اللي وقفته بيظهر إنك وقفته، حتى لو المحرك بطيء", "body": "الرد اللي وقفته مبقاش يظهر كأن المحرك مقدرش يكمّله لما المحرك ياخد لحظة عشان يسجّل إنك وقفته، والإيقاف في شات الفريق بيتسجّل على الرد اللي وقفته بس، والسؤال اللي الوكيل بيسأله بيظهر في كارت واحد حتى لو إجابته وصلت بدري." }
+}

@@ -7,6 +7,8 @@ promise: A profile with no Bot Chat is refused by the Engine's route and nothing
 promise: A watch whose attach the Engine refused asks again, a reattach that finds another Turn running tells the one followed ended before the next is followed, a Turn the reconnect limit let go is followed again from its replayed start, and a watched Turn that ends on a rate limit is told failed with its reset and schedules no retry (#2691).
 promise: A reattach that finds another Turn running whose start the stream no longer holds follows that Turn from the attach, and records which Turn it is, so a second replacement is told too (#2724).
 promise: A Stop (#2082, ADR 0041 item 5) is the watch's `interrupt` on the plugin's route with the generation of the Turn it follows, never a Run's stop: a Turn whose model is slow ends stopped and its reply never comes, a Stop with no Turn open or no watch asks the Engine nothing, and the Engine's refusal of a stale generation is told as over.
+promise: The stop's mark it asks for names the Engine's row of the stopped Turn's own message, read as the Stop was sent.
+promise: (#3225)
 promise: A Stop that reaches the Engine after the Turn ended, answered idle, is told over and names no Member; a Stop waiting for the Engine's answer keeps the watch past the last reader and lets it go when answered (#2725).
 promise: A Stop with no watch attached is told unreachable, never none, and one reaches a Turn that replaced the followed one and was followed from the attach without its start (#2745).
 promise: A Stop asked while the watch is still attaching waits for the attach and is told the chat is idle, and one whose attach fails is told unreachable, never left waiting (#2838).
@@ -24,3 +26,4 @@ decision, extended (#2838)
 decision, extended (#2844)
 decision, extended (#2957)
 decision, extended (#3122)
+decision, extended (#3225)
