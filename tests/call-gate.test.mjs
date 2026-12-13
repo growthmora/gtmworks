@@ -104,7 +104,8 @@ test('a Settings page of twenty Agents still loads every part within twice the l
  let settled=false;
  const loading=withDriver(CALLS,engine.stub,()=>Promise.all(Object.values(parts).map(read=>page(()=>read(company)))))
   .finally(()=>{ settled=true; });
- // setImmediate is not mocked: each turn lets every microtask the last step queued run before the clock moves.
+ // setImmediate is not mocked: each turn lets every microtask the last step queued run before the clock moves; one turn
+ // is enough while the page awaits only promises, and the other four are a margin (a late call only makes `took` larger).
  const drain=async()=>{ for(let turn=0;turn<5;turn++) await new Promise(resolve=>setImmediate(resolve)); };
  for(let round=0;!settled&&round<1000;round++) { await drain(); if(!settled) t.mock.timers.tick(hold); }
  // A page that never settles fails here rather than waiting on a mocked timer nobody moves.

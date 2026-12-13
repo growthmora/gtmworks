@@ -5,4 +5,4 @@ promise: The page is timed in held rounds under mock timers, never by the wall c
 runtime: 3 s
 also guarded by: settings-part-queue.test.mjs (the browser's cap of four parts)
 decision: new
-decision: #3246: mock timers move the clock `hold` ms once every call the gates let through has started; the bound is unchanged.
+decision, extended (#3246)
