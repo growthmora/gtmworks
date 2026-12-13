@@ -8,10 +8,11 @@ import { reply, writing } from '../guard';
 // a Contributor may; a Viewer is refused here, before anything reaches the Engine, and a person who is no Member finds no
 // such board. The tick is the board the Member chose (#2162, #3103), the request's `?board=` as on every board call: only
 // that board's Tasks can start from it. A slug the Engine would not read is refused by the guard, and a board the Engine does
-// not have (never made, or archived) is `boardNotFound`; neither asks for a tick on the default board in its place.
+// not have (never made, or archived) is `boardGone`, apart from the guard's `boardNotFound` to a person who is no
+// Member, so the page tells the two apart; neither asks for a tick on the default board in its place.
 // The answer says only that it asked (the page reads the board again itself); no answer names the Engine, its address, its key or a profile.
 const file='app/api/board/dispatch/route.ts';
-const failures:Record<string,[string,number]>={invalid:['boardInvalid',400],missing:['boardNotFound',404],noEngine:['boardNoEngine',503],unreachable:['boardUnreachable',503],failed:['boardUnreachable',503]};
+const failures:Record<string,[string,number]>={invalid:['boardInvalid',400],missing:['boardGone',404],noEngine:['boardNoEngine',503],unreachable:['boardUnreachable',503],failed:['boardUnreachable',503]};
 
 export async function POST(request:NextRequest) {
  try {

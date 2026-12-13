@@ -165,7 +165,7 @@ test('a board the Engine would not read, or no longer has, dispatches nothing an
  expect(dispatches().length).toBe(before+1);
  const gone=await page.request.post('/api/board/dispatch?board=nowhere',{data:{company:rs}});
  expect(gone.status()).toBe(404);
- expect(await gone.json()).toEqual({error:'boardNotFound'});
+ expect(await gone.json()).toEqual({error:'boardGone'});
  // The Engine was asked for that board alone, answered its 404, and no Task started on any board.
  expect(dispatches().slice(before)).toEqual(['/api/plugins/kanban/dispatch?board=brief','/api/plugins/kanban/dispatch?board=nowhere']);
  expect(statusOf('content',left)).toBe('ready');
@@ -175,6 +175,10 @@ test('a board the Engine would not read, or no longer has, dispatches nothing an
  await signIn(page,'viewer@example.com',kanban);
  const refused=await page.request.post('/api/board/dispatch?board=content',{data:{company:rs}});
  expect(refused.status()).toBe(403);
+ // A Company the Viewer is no Member of is the guard's own 404, a different word, so the page never calls it a board gone.
+ const stranger=await page.request.post('/api/board/dispatch?board=launch',{data:{company:'10000000-0000-0000-0000-000000000003'}});
+ expect(stranger.status()).toBe(404);
+ expect(await stranger.json()).toEqual({error:'boardNotFound'});
  expect(dispatches().slice(before)).toHaveLength(2);
  expect(statusOf('content',left)).toBe('ready');
 });

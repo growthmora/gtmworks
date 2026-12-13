@@ -133,8 +133,10 @@ export default function Board({company,slug,writer,reviewer=false,admin=false,me
   if(nudging.current.has(pressed)) return; nudging.current.add(pressed);
   try {
    const response=await fetch(`/api/board/dispatch?board=${encodeURIComponent(pressed)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company})}).catch(()=>null);
-   // A board the Engine no longer has (deleted or archived elsewhere) started nothing, and says so in its own words.
-   if(response?.ok) { rereadBoard(company,pressed); toast(t('boardNudged'),{icon:'bolt'}); } else toast(t(response?.status===404?'boardNudgeMissing':'boardNudgeFailed'),{icon:'x'});
+   // A board the Engine no longer has (deleted or archived elsewhere) started nothing, and says so in its own words; any
+   // other refusal (a person no longer a Member is the guard's 404 too) keeps the general words.
+   if(response?.ok) { rereadBoard(company,pressed); toast(t('boardNudged'),{icon:'bolt'}); }
+   else { const answer=await response?.json().catch(()=>null) as {error?:unknown}|null; toast(t(answer?.error==='boardGone'?'boardNudgeMissing':'boardNudgeFailed'),{icon:'x'}); }
   } finally { nudging.current.delete(pressed); }
  };
  const base=`/c/${slug}/work`; const boardPath=`${base}/kanban`;
