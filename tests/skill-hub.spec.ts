@@ -52,7 +52,7 @@ test('an Administrator reads a hub Skill before installing it for every Agent, t
  await mkdir('test-results/screenshots',{recursive:true});
  await signIn(page,'omar@example.com','/c/rs-learning/skills');
  await chooseLanguageInSettings(page,'en');
- await page.goto('/c/rs-learning/skills');
+ await page.goto('/c/rs-learning/skills?add=1');
  const hub=page.locator('#skill-hub');
  await expect(hub.getByRole('heading',{name:'Skills hub'})).toBeVisible();
  await expect(page.locator('#skill-hub-installed-none')).toHaveText('No skill from the hub is installed.');
@@ -85,7 +85,7 @@ test('an Administrator reads a hub Skill before installing it for every Agent, t
 
  // The hub's newer version shows as an update; taking it changes the Skill the Engine holds.
  fake.settings.hubCatalogue.get(ID)!.version=2; fake.settings.hubCatalogue.get(ID)!.text=text('Version two.');
- await page.goto('/c/rs-learning/skills');
+ await page.goto('/c/rs-learning/skills?add=1');
  await expect(every.getByRole('listitem')).toContainText('An update is available.');
  await every.getByRole('button',{name:'Take the update of one-three-one-rule for Every agent'}).click();
  await expect(page.getByText('one-three-one-rule is updated.')).toBeVisible();
@@ -100,7 +100,7 @@ test('an Administrator reads a hub Skill before installing it for every Agent, t
 
  // The same part in Arabic.
  await chooseLanguageInSettings(page,'ar');
- await page.goto('/c/rs-learning/skills');
+ await page.goto('/c/rs-learning/skills?add=1');
  await expect(page.locator('#skill-hub').getByRole('heading',{name:'مكتبة المهارات'})).toBeVisible();
  for(const width of [390,1440]) {
   await page.setViewportSize({width,height:900});
@@ -114,8 +114,8 @@ test('a Manager is offered no hub, and its route refuses them', async ({page}) =
  const before=asked();
  await signIn(page,'manager@example.com','/c/rs-learning/skills');
  await chooseLanguageInSettings(page,'en');
- await page.goto('/c/rs-learning/skills');
- await expect(page.getByRole('heading',{name:'Installed skills'})).toBeVisible();
+ await page.goto('/c/rs-learning/skills?add=1');
+ await expect(page.getByRole('link',{name:'Back to skills'})).toBeVisible();
  await expect(page.locator('#skill-hub')).toHaveCount(0);
  const read=await page.request.get(`/api/skill-hub?company=${company}&search=decision`);
  expect(read.status()).toBe(403);
