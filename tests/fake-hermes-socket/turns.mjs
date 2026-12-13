@@ -15,7 +15,7 @@ const resetIn=words=>{
  * @param {any} ctx the fake chat socket's parts, which tests/fake-hermes-socket.mjs puts together
  */
 export function turnsOf(ctx) {
- const {settings,engine,state,at,store,usageOf,infoOf,emit,push,ask}=ctx;
+ const {settings,engine,state,at,limitAt,store,usageOf,infoOf,emit,push,ask}=ctx;
  // The fake Engine's reply to a message with no REPLY line: its Runs' own (`settings.reply`), else the fake model's.
  const replyTo=(/** @type {string} */ text)=>typeof settings.reply==='function'?settings.reply(text,[],[],[]):'fake reply';
 
@@ -235,9 +235,9 @@ export function turnsOf(ctx) {
   chat.served=state.fallbackFor?.(chat.profile)??null;
   emit(chat,'message.start',{turn_id:hex(12)});
   if(plan.limit) {
-   if(!state.limits.has(text)) state.limits.set(text,Math.ceil(at()+plan.limit));
+   if(!state.limits.has(text)) state.limits.set(text,Math.ceil(limitAt()+plan.limit));
    const resetsAt=state.limits.get(text);
-   if(at()<resetsAt) return limitedTurn(chat,text,resetsAt);
+   if(limitAt()<resetsAt) return limitedTurn(chat,text,resetsAt);
   }
   const thinks=lines=>{ for(const piece of lines.join('').match(/\S+\s*/g)??[]) emit(chat,'reasoning.delta',{text:piece}); };
   thinks(plan.think[0]);
@@ -381,7 +381,7 @@ export function turnsOf(ctx) {
   const words=called?settings.noAccountText:settings.usageLimitText;
   const resets=resetIn(words);
   return called
-   ?{surface:{code:'rate_limit',retryable:true,provider,...(resets?{resets_at:Math.ceil(at()+resets)}:{})},end:{text:words,error:'HTTP 429: The usage limit has been reached',recoverable:true}}
+   ?{surface:{code:'rate_limit',retryable:true,provider,...(resets?{resets_at:Math.ceil(limitAt()+resets)}:{})},end:{text:words,error:'HTTP 429: The usage limit has been reached',recoverable:true}}
    :{surface:{code:'unknown',retryable:false,provider},end:{text:words,error:words,recoverable:false}};
  }
  // `expanded` is also a Bot Chat Run's (#2084): a gateway turn expands the same references (docs/engine-probes/team-chat-file.md).
