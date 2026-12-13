@@ -4832,6 +4832,32 @@ $$;
 ALTER FUNCTION public.drop_morning_lease(c uuid, holder uuid) OWNER TO postgres;
 
 --
+-- Name: drop_unsent_conversation(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.drop_unsent_conversation(conversation uuid, person uuid) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ if conversation is null or person is null then return false; end if;
+ perform pg_advisory_xact_lock(hashtextextended('conversation_turn:'||conversation::text,0));
+ delete from public.conversations v
+  where v.id=conversation and v.person_id=person and v.last_message_at=v.created_at and not v.lead_opening
+   and v.archived_at is null and v.pinned_at is null and v.created_at>now()-interval '1 hour';
+ return found;
+exception when foreign_key_violation then return false;
+end $$;
+
+ALTER FUNCTION public.drop_unsent_conversation(conversation uuid, person uuid) OWNER TO postgres;
+
+--
+-- Name: FUNCTION drop_unsent_conversation(conversation uuid, person uuid); Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON FUNCTION public.drop_unsent_conversation(conversation uuid, person uuid) IS 'Lets go the row a first send wrote when the send was refused before the Engine took it (#3028, was #2925).';
+
+--
 -- Name: end_handovers_stopped(bigint[]); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -12183,7 +12209,7 @@ CREATE FUNCTION public.start_engine_conversation(c uuid, conversation uuid, agen
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-declare existing public.conversations; chosen public.hermes_agents; held text;
+declare existing public.conversations; chosen public.hermes_agents; held text; made boolean:=false;
 begin
  if not public.conversation_can_write(c) then raise exception 'conversationNotAllowed' using errcode='42501'; end if;
  if conversation is null or message is null then raise exception 'conversationNotFound' using errcode='22023'; end if;
@@ -12202,7 +12228,7 @@ begin
   insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id,last_message_at)
    values(conversation,c,auth.uid(),agent,chosen.name,'gtmworks-'||gen_random_uuid()::text,now())
    returning * into existing;
-  held := existing.hermes_session_id;
+  held := existing.hermes_session_id; made := true;
  else
   -- Writing in an archived Conversation brings it back in its Engine (lib/conversation-session-marks.ts, unarchiveOnWrite).
   update public.conversations set hermes_session_id=coalesce(hermes_session_id,'gtmworks-'||gen_random_uuid()::text),
@@ -12211,7 +12237,9 @@ begin
  end if;
  return jsonb_build_object('state','engine','agent',agent,'session',held,
   'note',(select n.note from public.member_notes n where n.company_id=c and n.person_id=auth.uid()),
-  'owner',public.may_use_lead_tools(c,agent,auth.uid()))
+  'owner',public.may_use_lead_tools(c,agent,auth.uid()),
+  -- #3028 (#2925): this call wrote the row, so a send refused before the Engine took it lets it go (drop_unsent_conversation).
+  'made',made)
   || case when existing.lead_opening then jsonb_build_object('opening',jsonb_build_object(
    'owner',(select split_part(p.name,' ',1) from public.people p where p.id=auth.uid()),
    'language',(select p.language from public.people p where p.id=auth.uid()),
@@ -20908,6 +20936,13 @@ GRANT ALL ON FUNCTION public.drop_agent_change(change uuid) TO authenticated;
 
 REVOKE ALL ON FUNCTION public.drop_morning_lease(c uuid, holder uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.drop_morning_lease(c uuid, holder uuid) TO authenticated;
+
+--
+-- Name: FUNCTION drop_unsent_conversation(conversation uuid, person uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.drop_unsent_conversation(conversation uuid, person uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.drop_unsent_conversation(conversation uuid, person uuid) TO service_role;
 
 --
 -- Name: FUNCTION end_handovers_stopped(ids bigint[]); Type: ACL; Schema: public; Owner: postgres
