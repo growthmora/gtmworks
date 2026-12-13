@@ -50,9 +50,9 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.envRows.push({env:'OPENCODE_GO_API_KEY',provider:'opencode-go',label:'OpenCode Go',primary:true,password:true,category:'provider'});
  fake.settings.providerModels['opencode-go']=['mimo-v2-omni','glm-5.3','kimi-k2.5'];
  fake.settings.revealLimit=true;
+ // Claude alone on the root: the sign-ins then ask each profile's own as well (#3227's fallback), and the timings cover that
+ // second call; the Providers test's last visit puts both sign-ins on the root.
  fake.settings.defaultCredentials.anthropic='test-only-claude-oauth';
- // Both sign-ins on the root, as the install keeps them: the sign-ins ask the root's three routes and no profile's (#3227).
- fake.settings.defaultCredentials['openai-codex']='test-only-codex-oauth';
  fake.settings.subscriptionModels.anthropic=['claude-opus-4-6','claude-sonnet-4-6'];
  query(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ${rows.map(row=>`('${row.id}','${company}','${randomUUID()}','${row.name}',${row.main},'${row.profile}')`).join(',')};
@@ -272,8 +272,11 @@ test('Providers shows its real controls within a second of drawing on a cold vis
  fake.settings.managedDelay=()=>150;
  fake.settings.batchedCost=5;
  // Cold: a save dropped everything the web process kept, so every part has nothing to show and reads the Engine.
+ const profileSignIns=()=>fake.settings.batches.flat().filter(path=>path.startsWith('/api/providers/oauth?profile=')).length;
  await dropKept(page,company,lead);
  await visit('cold');
+ // With Claude alone on the root, the timed cold visit includes the second call asking each profile's own sign-in (#3227).
+ expect(profileSignIns(),'cold, Claude alone on the root: each profile\'s own sign-in is asked').toBeGreaterThanOrEqual(AGENTS);
  // Partly kept: a save dropped everything, then a visit read every part but the keys and the sign-ins (the browser's own
  // requests for them never reached the server), so the models, the Providers' lists and speech are kept and those two
  // are not.
@@ -287,4 +290,11 @@ test('Providers shows its real controls within a second of drawing on a cold vis
  // The parts with nothing to show are read first: the reads behind what the kept parts show are asked once both answered.
  const shownLast=Math.max(...kept.filter(read=>['keys','signIns'].includes(read.part)).map(read=>read.answered));
  expect(kept.filter(read=>['models','providers','speech'].includes(read.part)&&read.asked<shownLast).map(read=>read.part),'no read behind a kept part is asked before the keys and the sign-ins are read').toEqual([]);
+ // Both sign-ins on the root, as the install keeps them: the sign-ins ask the root's three routes and no profile's (#3227).
+ fake.settings.defaultCredentials['openai-codex']='test-only-codex-oauth';
+ try {
+  await dropKept(page,company,lead);
+  await visit('cold, both sign-ins on the root');
+  expect(profileSignIns(),'cold, both sign-ins on the root: no profile\'s own sign-in is asked').toBe(0);
+ } finally { delete fake.settings.defaultCredentials['openai-codex']; }
 });
