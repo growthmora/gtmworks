@@ -1,0 +1,6 @@
+{
+ "issue": 3285,
+ "date": "2026-12-13",
+ "en": { "title": "Search shows what was said, not your agent's commands", "body": "Under \"In messages\", the search box no longer lists a match found inside a command your agent ran, so each row shows words from the Conversation." },
+ "ar": { "title": "البحث بيوريك الكلام، مش أوامر الوكيل", "body": "تحت \"جوه الرسايل\"، مربع البحث مابقاش يطلّع نتيجة لقاها جوه أمر شغّله وكيلك، فكل سطر بيوريك كلام من المحادثة." }
+}
