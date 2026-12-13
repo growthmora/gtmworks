@@ -66,7 +66,7 @@ test('a box in a blockquote or an HTML comment is a box, and no comment hides on
 // and the body leaves it unticked with that answer's link.
 test('an unticked line passes only with the link to a comment on an issue the body closes', () => {
   const answer = 'https://github.com/o/r/issues/3012#issuecomment-345';
-  const ok = `Closes #3012\n\n- [x] A fixed line: tests/a.test.mjs:3\n- [ ] A line judged wrong: answered at ${answer}\n`;
+  const ok = `Closes #3012\n\n- [x] A fixed line: tests/a.test.mjs:3\n- [ ] The key field blurs — from PR #3001: judged wrong, answered at ${answer}\n`;
   assert.equal(run(ok, 'o/r').status, 0);
   assert.equal(run(ok).status, 0, 'outside a workflow, the repository is not checked');
   for (const closing of ['Fixes #3012', 'resolves: #3012', 'Closes o/r#3012', 'Closes https://github.com/o/r/issues/3012']) {
@@ -74,11 +74,13 @@ test('an unticked line passes only with the link to a comment on an issue the bo
   }
   const refused = [
     ['no link', 'Closes #3012\n- [ ] A line judged wrong, with no link\n'],
-    ['the issue, not a comment on it', 'Closes #3012\n- [ ] Judged wrong: https://github.com/o/r/issues/3012\n'],
-    ['a comment on an issue the body does not close', `Closes #3013\n- [ ] Judged wrong: ${answer}\n`],
-    ['a body that only mentions the issue', `See #3012\n- [ ] Judged wrong: ${answer}\n`],
-    ['a comment in another repository', 'Closes #3012\n- [ ] Judged wrong: https://github.com/x/y/issues/3012#issuecomment-1\n'],
-    ['the issue of another repository closed', `Closes x/y#3012\n- [ ] Judged wrong: ${answer}\n`],
+    ['the issue, not a comment on it', 'Closes #3012\n- [ ] A — from B, judged wrong: https://github.com/o/r/issues/3012\n'],
+    ['a comment on an issue the body does not close', `Closes #3013\n- [ ] A — from B, judged wrong: ${answer}\n`],
+    ['a body that only mentions the issue', `See #3012\n- [ ] A — from B, judged wrong: ${answer}\n`],
+    ['a charter line, which is no findings line', `Closes #3012\n- [ ] **Home.** Each line names its own Home: ${answer}\n`],
+    ['an ordinary acceptance line', `Closes #3012\n- [ ] A unit test of each case: ${answer}\n`],
+    ['a comment in another repository', 'Closes #3012\n- [ ] A — from B, judged wrong: https://github.com/x/y/issues/3012#issuecomment-1\n'],
+    ['the issue of another repository closed', `Closes x/y#3012\n- [ ] A — from B, judged wrong: ${answer}\n`],
   ];
   for (const [why, body] of refused) {
     const result = run(body, 'o/r');

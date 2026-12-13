@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { charterWith } from './full-suite-tickets.mjs';
+import { closedBy } from './closing-keywords.mjs';
 import { pages, post, realGh } from './gh-rest.mjs';
 import { STATES, labelNames } from './issue-state.mjs';
 import { repository as ownRepository } from '../lib/repository.mjs';
@@ -12,7 +13,7 @@ import { repository as ownRepository } from '../lib/repository.mjs';
 // A fault (`--category bug` or `enhancement`) holds four headed parts in its body: **What is wrong** (naming the file),
 // **The fix** (its shape), **Proved by** (the test) and **Home** (one of the charter's four answers); a finding without
 // them, or without its category, is refused with the form (`FORM`). It is one acceptance line of its area's open findings
-// ticket, labelled `ready-for-agent`, its category and the area, titled `<area>: findings of <date>`, so it is built
+// ticket of its category (an area may have one of each), labelled `ready-for-agent`, its category and the area, titled `<area>: findings of <date>`, so it is built
 // without waiting for triage; `--effort high` adds `effort:high` to the ticket. A ticket labelled `building` (set by the
 // cloud dispatcher when it launches the ticket's session) or closed by an open pull request is taken and never written:
 // the finding opens the area's next ticket. The ticket's charter says each line names its own Home, and its body says the
@@ -42,8 +43,6 @@ import { repository as ownRepository } from '../lib/repository.mjs';
 // which says the list is full, so the area keeps its one issue and no later finding is refused (#2927).
 // shortcut: two findings of one area filed within the same second can each read the body before the other writes it, and
 // one line is lost (both comments stay). Sessions share no lock to serialize them on (#2927). Upgrade when one is seen.
-// shortcut: a findings ticket keeps the category it was opened with; a finding of the other category is still one of its
-// lines, its own category named in its comment (#3130). Upgrade when the dispatcher needs one category per line.
 //
 // Usage: node scripts/finding.mjs areas
 //          prints each `area:` label, what it covers, its open triage issue and its open findings ticket, if any
@@ -120,7 +119,7 @@ export const FORM = [
 const oneLine = text => String(text ?? '').replace(/\s+/g, ' ').trim();
 const titleKey = title => oneLine(title).toLowerCase().toWellFormed();
 
-const triageCharter = charterWith('Triage writes here, when it moves this issue to `ready-for-agent`, which of the four answers the work is ("Hermes has it: …" · "New work of Agents: built in gtmworks\'s plugin, beside Hermes\'s code" · "About people: …" · "A removal").');
+const triageCharter = charterWith(`Triage writes here, when it moves this issue to \`ready-for-agent\`, which of the four answers the work is (${HOMES}).`);
 const ticketCharter = charterWith('Each line names its own Home, in the **Home** part of the comment that names it; the pull request ticks this line with each one\'s.');
 
 /** A part's name if the line is its heading (a Markdown heading, or a bold name at the start of the line), and the text
@@ -246,25 +245,14 @@ export const areaLabels = ({ repository, gh }) => pages(gh, `repos/${repository}
   .map(({ name, description }) => ({ name, description: description ?? '' }))
   .sort((a, b) => a.name.localeCompare(b.name));
 
-const CLOSING = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b:?\s+(?:([\w.-]+\/[\w.-]+)#|https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/)(\d+)|\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b:?\s+#(\d+)/gi;
-
-/** The numbers of the issues an open pull request of the repository closes, by the closing keywords of its body, as GitHub
- * reads them (`Closes #3012`, `fixes o/r#3012`, `Resolves https://github.com/o/r/issues/3012`). */
+/** The numbers of the issues an open pull request of the repository closes, by the closing keywords of its body. */
 export function closedByOpenPulls({ repository, gh }) {
-  const numbers = new Set();
-  for (const pull of pages(gh, `repos/${repository}/pulls?state=open`)) {
-    for (const match of String(pull.body ?? '').matchAll(CLOSING)) {
-      const other = match[1] ?? match[2];
-      if (other && other.toLowerCase() !== repository.toLowerCase()) continue;
-      numbers.add(Number(match[3] ?? match[4]));
-    }
-  }
-  return numbers;
+  return new Set(pages(gh, `repos/${repository}/pulls?state=open`).flatMap(pull => [...closedBy(pull.body, repository)].map(Number)));
 }
 
 /** Where a kind of finding lands in an area: the labels its issue is listed by, whether an issue is one, what one is opened
  * as, and the labels a finding adds to one. */
-function destination({ repository, area, kind, category, effort, today, gh }) {
+function destination({ repository, area, kind, category, effortHigh, today, gh }) {
   if (kind === 'triage') {
     return {
       labels: [TRIAGE, area],
@@ -277,10 +265,10 @@ function destination({ repository, area, kind, category, effort, today, gh }) {
   let taken;
   const takenNow = number => (taken ??= closedByOpenPulls({ repository, gh })).has(number);
   return {
-    labels: [READY, area],
-    fits: issue => issue.labels.includes(area) && openTicket(issue) && !takenNow(issue.number),
-    opened: clean => ({ title: `${area.slice(AREA.length)}: findings of ${today}`, body: ticketBody(area, clean), labels: [READY, category, area, ...(effort ? [EFFORT_HIGH] : [])] }),
-    adds: effort ? [EFFORT_HIGH] : [],
+    labels: [READY, category, area],
+    fits: issue => issue.labels.includes(area) && issue.labels.includes(category) && openTicket(issue) && !takenNow(issue.number),
+    opened: clean => ({ title: `${area.slice(AREA.length)}: findings of ${today}`, body: ticketBody(area, clean), labels: [READY, category, area, ...(effortHigh ? [EFFORT_HIGH] : [])] }),
+    adds: effortHigh ? [EFFORT_HIGH] : [],
     name: 'findings ticket',
   };
 }
@@ -357,7 +345,7 @@ export function fileFinding({ repository, finding, gh, settle = gh.settle ?? (()
   const kind = kindOf({ category: finding.category, needsOmar, body: finding.body });
   const clean = { title, source, body: finding.body ?? '', category: finding.category, needsOmar };
   const area = areaOf(finding.area, areaLabels({ repository, gh }));
-  const where = destination({ repository, area, kind, category: finding.category, effort: finding.effort === 'high', today, gh });
+  const where = destination({ repository, area, kind, category: finding.category, effortHigh: finding.effort === 'high', today, gh });
   const list = () => listOf({ repository, labels: where.labels, fits: where.fits, gh })[0];
   const listedIssue = list();
   // Read again just before writing: it may have been moved on, taken, or its body edited since the list was read.

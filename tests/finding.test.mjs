@@ -7,7 +7,8 @@ import { join } from 'node:path';
 import { FORM, INTAKE, TICKET, areas, briefParts, closedByOpenPulls, fileFinding } from '../scripts/finding.mjs';
 import { AREA_LABELS, fakeGithub } from './fake-github-issues.mjs';
 
-// #2903: a finding a session or a workflow files lands in its area's one open `needs-triage` issue. An area is one of the
+// #2903, #3130: a wish or a call for Omar a session or a workflow files lands in its area's one open `needs-triage` issue
+// (the tests below that file `finding()`, which needs Omar); a fault lands on the area's findings ticket (the tests of #3130). An area is one of the
 // repository's `area:` labels (decision 0178), and the issue is found by its labels, never its title. Proved over a
 // stand-in `gh` that answers only REST calls (tests/fake-github-issues.mjs).
 
@@ -381,10 +382,14 @@ test('a fault opens its area\'s findings ticket when none is open: ready-for-age
   assert.match(ticket.body, /checks each line on `main` first/);
   assert.match(ticket.comments[0], /## The fix\nKeep the focus/);
   assert.match(ticket.comments[0], /Category: `bug`/);
-  const second = file(gh, { title: 'The list jumps when a key is added', category: 'enhancement' });
+  const second = file(gh, { title: 'The list jumps when a key is added' });
   assert.deepEqual([second.action, second.number], ['added', filed.number], 'the next fault of the area is one more line');
   assert.equal(lines(ticket.body).length, 2);
-  assert.match(ticket.comments.at(-1), /Category: `enhancement`/, 'a line of the other category names it in its comment');
+  const enhancement = file(gh, { title: 'The list could sort by name', category: 'enhancement' });
+  assert.equal(enhancement.action, 'opened', 'a fault of the other category opens the area\'s ticket of its own category');
+  assert.deepEqual(issues[enhancement.number].labels, ['ready-for-agent', 'enhancement', 'area:apps']);
+  assert.equal(file(gh, { title: 'And by date', category: 'enhancement' }).number, enhancement.number);
+  assert.equal(lines(ticket.body).length, 2, 'the bug ticket holds bugs alone');
   const other = file(gh, { area: 'area:ci', title: 'The check step is slow', body: faultBody({ wrong: 'scripts/ci-verdict.mjs reads every run.' }) });
   assert.notEqual(other.number, filed.number, 'another area has its own ticket');
   assert.equal(Object.values(issues).filter(issue => issue.labels.includes('needs-triage')).length, 0, 'no fault waits for triage');
