@@ -132,7 +132,7 @@ export async function GET(request:NextRequest) {
    written('kept',entry.profiles);
    return reply({data:entry.data,readAt:entry.readAt,kept:true});
   }
-  const readAt=Date.now();
+  const askedAt=Date.now();
   const since=Number(query.get('since'));
   const authed=performance.now();
   // The Engine reads of a part for every Agent are asked of gtmworks's plugin in one call (#2478), kept for this read alone.
@@ -141,6 +141,8 @@ export async function GET(request:NextRequest) {
   // Kept only when good in its part's own shape, as the browser judges it (lib/settings-part-good.mjs, #2997): a read whose
   // sign-ins are unknown never replaces the last good one, and a stopped Engine's answer is definite though its call failed.
   const settled=settledRead(name!,read.value,read.good);
+  // A read is as new as the oldest Engine answer it took that another part's read had asked since the page was drawn (#3216).
+  const readAt=engine?.landedAt?Math.min(askedAt,engine.landedAt):askedAt;
   if(key&&record) keepRead(key,{data:read.value,readAt,engine:record.address,profiles:read.profiles,good:settled.good,company,person:user.id,section});
   written('engine',read.profiles,engine);
   return reply({data:read.value,readAt,...(settled.partial?{partial:true}:{})},200,serverTiming(authed-began,performance.now()-authed,engine));

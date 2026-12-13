@@ -256,7 +256,7 @@ test('a profile whose route fails has its own status, and an Engine without the 
  } finally { await fake.close(); }
 });
 
-test('an answer asked before a write is not used by a read after it, in this read or another, and showing a key is no write',async()=>{
+test('an answer asked before a write is not used by a read after it, in this read or another, and showing a key or asking a board\'s ticket is no write',async()=>{
  const fake=await engineServing(company);
  try {
   seed(fake);
@@ -274,6 +274,17 @@ test('an answer asked before a write is not used by a read after it, in this rea
   await inReadScope(async()=>{
    assert.equal(await prefetchReads(connection,[configOf(agent)]),true);
    await manage(connectionOf(fake,agent),'/api/env/reveal',{method:'POST',body:{key:'ANTHROPIC_API_KEY',profile:agent}});
+   const calls=fake.settings.managed.length;
+   await manage(connectionOf(fake,agent),configOf(agent));
+   assert.equal(fake.settings.managed.length,calls,'still answered from what was kept');
+  });
+  // Nor is a board's socket ticket, asked in another read while this one holds its answers (#3216); a ticket is never kept.
+  await inReadScope(async()=>{
+   assert.equal(await prefetchReads(connection,[configOf(agent)]),true);
+   const tickets=fake.settings.managed.length;
+   await inReadScope(()=>manage(connection,'/api/auth/ws-ticket',{method:'POST'}));
+   await inReadScope(()=>manage(connection,'/api/auth/ws-ticket',{method:'POST'}));
+   assert.equal(fake.settings.managed.length,tickets+2,'each ticket asked of the Engine');
    const calls=fake.settings.managed.length;
    await manage(connectionOf(fake,agent),configOf(agent));
    assert.equal(fake.settings.managed.length,calls,'still answered from what was kept');
@@ -298,7 +309,8 @@ test('an answer asked before a write is not used by a read after it, in this rea
 // #3216: the parts of one Settings page are read one after another and want the same routes (the Providers screen's five
 // asked 205 routes of a Company of 20 Agents, 113 of them different). A read takes the answer of a route another read asked
 // of the Engine since its page was drawn, and asks only the rest; a read whose page was drawn after that answer was asked,
-// a read that names no page (asked again after a failed or waiting one), or a read after a write asks the Engine itself.
+// a read that names no page (asked again after a failed or waiting one), or a read after a write asks the Engine itself; a
+// read that took landed answers is only as new as the oldest of them.
 test('a read takes the answers another read of its page asked since the page was drawn, and asks the Engine only for the rest',async()=>{
  const fake=await engineServing(company);
  try {
@@ -320,6 +332,9 @@ test('a read takes the answers another read of its page asked since the page was
   assert.deepEqual(asked(),[[...first].sort(),[configOf(other)]],'the second read asked only the route the first did not');
   assert.deepEqual(stats.map(({asked:own,landed})=>[own,landed]),[[3,0],[1,2]],'each read says what it asked and what it took as landed');
   assert.ok(stats.every(one=>one.engineMs>=0&&one.since===drawn));
+  // The second read is as new as the answers it took: asked by the first, after the drawing and before the second began.
+  assert.equal(stats[0].landedAt,0,'the first took nothing landed');
+  assert.ok(stats[1].landedAt>=drawn&&stats[1].landedAt<=Date.now(),'the second says when the answers it took were asked');
   // A read with no page, or a page drawn after the answers were asked, asks the Engine again.
   fake.settings.batches.length=0;
   await inReadScope(()=>prefetchReads(connection,second));

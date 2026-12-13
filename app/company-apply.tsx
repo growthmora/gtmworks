@@ -50,10 +50,11 @@ export function useCompanyApply<T>({agents,entries,valueOf,heldFor,request,readA
  // `restore` is the value an Undo of this apply would bring back; `undoes` says this apply is such an Undo, and of what.
  const apply=async(sent:string|null,{restore,undoes:asked}:{restore?:string|null|undefined,undoes?:ApplyUndo}={}):Promise<boolean>=>{
   const undoes=asked??(retry&&retry.value===sent?retry.undoes:undefined);
-  setRetry(null); setApplying(true); setPicked(sent); setSaved(false); setError(''); setMissed([]); setMissing([]);
+  setApplying(true); setPicked(sent); setSaved(false); setError(''); setMissed([]); setMissing([]);
   const answer=await request(sent,undoes);
   setApplying(false);
-  if(!answer.ok) { setPicked(undefined); setError(answer.error||'failed'); return false; }
+  // An Undo that failed as a whole is tried again, when the restore value is chosen again, under the same Agents (#3218).
+  if(!answer.ok) { setPicked(undefined); setError(answer.error||'failed'); if(undoes) setRetry({value:sent,undoes}); return false; }
   const outcomes=Array.isArray(answer.data?.agents)?answer.data.agents as Outcome[]:[];
   const at=savedAt(answer);
   for(const row of outcomes) {
@@ -68,7 +69,7 @@ export function useCompanyApply<T>({agents,entries,valueOf,heldFor,request,readA
   const changed=outcomes.filter(row=>row.outcome==='changed').map(row=>String(row.name||'')).filter(Boolean);
   setMissing(missing); setMissed(left); setPicked(left.length||missing.length?sent:undefined);
   const unwritten=outcomes.filter(row=>typeof row.agent==='string'&&!['written','unchanged','changed'].includes(String(row.outcome))).map(row=>String(row.agent));
-  if(undoes&&unwritten.length) setRetry({value:sent,undoes:{agents:unwritten,holds:undoes.holds}});
+  setRetry(undoes&&unwritten.length?{value:sent,undoes:{agents:unwritten,holds:undoes.holds}}:null);
   if(left.length||missing.length) return false;
   setSaved(true);
   if(tick.current) clearTimeout(tick.current);

@@ -7,8 +7,8 @@ promise: A reveal is answered from the profile's .env as the Engine's own load_e
 promise: Over the Hermes wire fake through the driver: answers are kept for the read they were asked for, each read gets its own copy, a write drops them, outside a read nothing is asked, and an Engine without the route, a wrong key, one nothing answers, or a profile whose route fails leaves the read as it was.
 promise: A revealed answer is kept for the read as an ordinary one, a variable a profile lacks is the Engine's own 404, and a reveal the Engine fails is asked again alone (#2499).
 promise: On a fake Engine whose reveal route admits five reveals per 30 seconds, as v0.23.0's does, every one of 19 profiles' keys and addresses is revealed in the one call, and asked of the route itself the sixth is refused 429 (#2478).
-promise: An answer asked before a write, in this read or another, is not used by a read after it; a call a write overlapped keeps nothing; showing a key's value is no write.
-promise, a read takes the answer of a route another read asked of the Engine since its page was drawn and asks only the rest, and says what it asked and took (#3216); a read with no page, one whose page was drawn after the answer, one after a write and one past `landedFor` ask the Engine.
+promise: An answer asked before a write, in this read or another, is not used by a read after it; a call a write overlapped keeps nothing; showing a key's value or asking a board's socket ticket is no write (#3216).
+promise, a read takes the answer of a route another read asked of the Engine since its page was drawn and asks only the rest, says what it asked and took, and says it is only as new as the oldest answer it took (#3216); a read with no page, one whose page was drawn after the answer, one after a write and one past `landedFor` ask the Engine.
 runtime: 1 s
 also guarded by: scripts/check-install-main-agent.mjs (each answer equals the route's own, on the pinned Engine)
 decision: new

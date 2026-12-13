@@ -211,14 +211,25 @@ test('choosing the restore value again after a partly failed Undo retries the Un
   expect(engine.sent[2].body).toEqual({ company: applied, setting: 'model', value: opus, undo: { agents: ['dm-1'], holds: gpt } });
   engine.answer(200, { value: opus, savedAt: Date.now(), agents: [{ agent: 'dm-1', name: 'Writer', outcome: 'refused' }] });
   await expect.element(screen.getByRole('alert')).toHaveTextContent(en.settingsApplyNotWritten.replace('{0}', 'Writer'));
-  // Any other choice drops the Undo: it is an ordinary apply, and choosing the restore value after it is one too.
-  await screen.getByRole('radio', { name: /gpt-5.5/ }).click();
+  // A retry that fails as a whole is tried again under the same Agent.
+  await screen.getByRole('radio', { name: /claude-opus-4-6/ }).click();
   await expect.poll(() => engine.sent.length).toBe(4);
-  expect(engine.sent[3].body).toEqual({ company: applied, setting: 'model', value: gpt });
-  engine.answer(200, { value: gpt, savedAt: Date.now(), agents: [{ agent: 'dm-1', name: 'Writer', outcome: 'unreachable' }] });
+  expect(engine.sent[3].body).toEqual({ company: applied, setting: 'model', value: opus, undo: { agents: ['dm-1'], holds: gpt } });
+  engine.answer(503, { error: 'engine_unreachable' });
+  await expect.element(screen.getByRole('alert')).toBeVisible();
   await screen.getByRole('radio', { name: /claude-opus-4-6/ }).click();
   await expect.poll(() => engine.sent.length).toBe(5);
-  expect(engine.sent[4].body).toEqual({ company: applied, setting: 'model', value: opus });
+  expect(engine.sent[4].body).toEqual({ company: applied, setting: 'model', value: opus, undo: { agents: ['dm-1'], holds: gpt } });
+  engine.answer(200, { value: opus, savedAt: Date.now(), agents: [{ agent: 'dm-1', name: 'Writer', outcome: 'refused' }] });
+  await expect.element(screen.getByRole('alert')).toHaveTextContent(en.settingsApplyNotWritten.replace('{0}', 'Writer'));
+  // Any other choice drops the Undo: it is an ordinary apply, and choosing the restore value after it is one too.
+  await screen.getByRole('radio', { name: /gpt-5.5/ }).click();
+  await expect.poll(() => engine.sent.length).toBe(6);
+  expect(engine.sent[5].body).toEqual({ company: applied, setting: 'model', value: gpt });
+  engine.answer(200, { value: gpt, savedAt: Date.now(), agents: [{ agent: 'dm-1', name: 'Writer', outcome: 'unreachable' }] });
+  await screen.getByRole('radio', { name: /claude-opus-4-6/ }).click();
+  await expect.poll(() => engine.sent.length).toBe(7);
+  expect(engine.sent[6].body).toEqual({ company: applied, setting: 'model', value: opus });
 });
 
 // #2705: the pickers offer only what the providers serve, by plain name, grouped by the account that serves it with that
