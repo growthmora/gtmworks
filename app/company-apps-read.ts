@@ -20,7 +20,8 @@ import { readOrder, type ReadOrder } from '@/lib/read-order';
 // `kept`: the list is the web process's last good read (#2498), shown at once while the read behind it is on its way; no
 // test has been asked for it yet.
 // `fresh`: the list came from a list read of this tab that succeeded (#3252). One the web process kept, carried forward by a
-// read that failed, is not: a refusal of this person drops any list that is not `fresh`, whatever read carried it.
+// read that failed, is not: a refusal of this person drops any list that is not `fresh`, whatever read carried it, in every
+// language of the Company (#3261).
 type Held={apps:AppItem[]|null,at:number,list:number,testing:ReadonlyMap<string,AppItem>,changed?:boolean,kept?:boolean,fresh?:boolean};
 let lists=0;
 export type Reader={company:string,person:string,language:string};
@@ -30,9 +31,10 @@ let readingFor:string|undefined;
 let signIns=0;
 // Counts the changes made to an app in this tab, so a kept list asked for before one is never shown after it (#2498).
 let changes=0;
-// The readers' keys a list read refused (401/403) in this sign-in, until a list read of theirs succeeds (#3252): a list the web
-// process kept that answers after the refusal is not drawn.
-const refusedKeys=new Set<string>();
+// The person and Company a list read refused (401, or a 403 naming them) in this sign-in (#3252), whatever language it was read
+// in (#3261): each holds the languages a list read has succeeded for since, which the refusal no longer holds back. A list the
+// web process kept that answers after the refusal, in any other language, is not drawn.
+const refusals=new Map<string,Set<string>>();
 const listeners=new Set<()=>void>();
 // The order of this tab's reads (ADR 0063, #2634): a Company's list is read once at a time, shared by every part of the page
 // that asks for it while it is on its way (`going`), and a list or an app's test answers only when no read asked after it
@@ -54,6 +56,7 @@ const orderOf=(orders:Map<string,ReadOrder>,key:string)=>{ let order=orders.get(
 // One person's reads of one Company share a prefix: a change to an app makes every language's read of it stale.
 const companyOf=({company,person}:Pick<Reader,'company'|'person'>)=>`${person}:${company}:`;
 const keyOf=(reader:Reader)=>`${companyOf(reader)}${reader.language}`;
+const refusedNow=(reader:Reader)=>{ const lifted=refusals.get(companyOf(reader)); return !!lifted&&!lifted.has(reader.language); };
 // A read this recent is shown as it is when a page is drawn; opening the sheet or changing an app reads again anyway.
 const freshFor=60_000;
 // A tab come back to after this long reads its list again (#2614); its tests answer from what the web process kept.
@@ -65,7 +68,7 @@ export function useSignedIn(person:string) {
   if(readingFor===person) return;
   readingFor=person; signIns++;
   for(const key of [...going.keys()]) retire(key); listOrders.clear(); testOrders.clear(); latestTests.clear();
-  held.clear(); refusedKeys.clear(); listeners.forEach(listener=>listener());
+  held.clear(); refusals.clear(); listeners.forEach(listener=>listener());
  },[person]);
 }
 // A part drawn without the sheet's provider (only a component test does) reads as no one and holds its own copy.
@@ -73,7 +76,8 @@ const current=({person}:Pick<Reader,'person'>)=>!person||person===readingFor;
 // A read asked under sign-in `asked` still speaks for its reader: the same person is shown and no sign-in came since.
 const stillFor=(reader:Pick<Reader,'person'>,asked:number)=>current(reader)&&!(reader.person&&asked!==signIns);
 // An answer is the reader's when the server read it for them (#3252): the request is signed in by the cookie, which another tab
-// may have changed before this tab's Shell redraws. An answer for anyone else is dropped like one from before a sign-in.
+// may have changed before this tab's Shell redraws. An answer for anyone else is not drawn:
+// it is taken as a read that failed, never as a refusal of this reader (#3261, #3262).
 const readFor=(reader:Pick<Reader,'person'>,body:unknown)=>!reader.person||(typeof body==='object'&&body!==null&&Reflect.get(body,'person')===reader.person);
 
 // Each Agent of an app given the state and reason a test gave it, the others as they were; the app's own state follows.
@@ -131,7 +135,7 @@ async function readList(reader:Reader,now:boolean,control:Going) {
   // The read landed first, an app changed while the ask was on its way (the answer may be from before the change), or
   // this is no longer the person's page: nothing is shown from it.
   // Nor is anything after a read refused this person (#3252), even one retired before the refusal landed.
-  if(!kept||landed||changes!==changesThen||!stillFor(reader,asked)||held.get(key)?.apps||refusedKeys.has(key)) return;
+  if(!kept||landed||changes!==changesThen||!stillFor(reader,asked)||held.get(key)?.apps||refusedNow(reader)) return;
   held.set(key,{apps:kept,at:0,list:++lists,testing:new Map(),kept:true}); listeners.forEach(listener=>listener());
  }).then(()=>!!held.get(key)?.apps);
  // The list is read untested, so it answers at once (#898); each app's test then waits in Settings' queue of four.
@@ -139,7 +143,7 @@ async function readList(reader:Reader,now:boolean,control:Going) {
  // to show, behind Settings' reads, unless a part that shows the list asks for it meanwhile (#3228).
  // A retired read draws nothing (#3236): one still waiting is skipped and never goes, and the answer of one already sent is
  // dropped, since the read that retired it (a change's, or the next person's) is the one that answers.
- let refused=false; let retired=false; let foreign=false;
+ let refused=false; let retired=false;
  control.retire=()=>{ retired=true; control.send(); };
  let asking:Promise<Response>|undefined;
  const ask=()=>asking??=(retired?Promise.reject(new Error('retired')):fetch(`/api/company-apps?company=${encodeURIComponent(reader.company)}`,{cache:'no-store'}));
@@ -153,13 +157,21 @@ async function readList(reader:Reader,now:boolean,control:Going) {
   const waited=shown.then(has=>has?behindReads(ask,skip.signal).catch(error=>skip.signal.aborted?ask():Promise.reject(error)):ask());
   sent=Promise.race([waited,wanted.then(ask)]);
  }
- const read=await sent
-  .then(response=>{ refused=response.status===401||response.status===403; return response.ok?response.json():null; }).then(body=>{ foreign=body!==null&&!readFor(reader,body); return Array.isArray(body?.apps)&&!foreign?body.apps as AppItem[]:null; }).catch(()=>null);
- // An answer read for another person (another tab signed in meanwhile) says nothing for this one: it is dropped as one from
- // before a sign-in is, and the Shell's next draw names the new person.
- if(foreign) return;
+ // A refusal names whom it refused (#3262): a 403 for another person (another tab signed in as someone without access) is an
+ // answer for someone else, as a list read for them is; a 401, or a 403 for this person, is the refusal of this reader.
+ // An answer for another person says nothing of this one's apps: it is taken as a read that failed (#3261), so a list this tab
+ // read stays, one only the web process kept is tested, and with nothing held the list reads as unreadable rather than being
+ // read with nothing on its way. The Shell's next draw names the new person.
+ const read=await sent.then(async response=>{
+  const body:unknown=response.ok||response.status===403?await response.json().catch(()=>null):null;
+  const named=typeof body==='object'&&body!==null&&typeof Reflect.get(body,'person')==='string';
+  const foreign=body!==null&&!readFor(reader,body)&&(response.ok||named);
+  refused=!foreign&&(response.status===401||response.status===403);
+  const apps=response.ok&&!foreign&&typeof body==='object'&&body!==null?Reflect.get(body,'apps'):undefined;
+  return Array.isArray(apps)?apps as AppItem[]:null;
+ }).catch(()=>null);
  const ours=stillFor(reader,asked);
- if(refused&&ours) refusedKeys.add(key);
+ if(refused&&ours) refuse(reader);
  // A retired read still says when the person was refused: a list this tab did not read itself is no longer theirs to see,
  // unless a read since has drawn a list of its own (it is then `fresh`).
  if(retired) { const last=held.get(key); if(refused&&ours&&last&&!last.fresh) dropKept(key); return; }
@@ -177,7 +189,7 @@ async function readList(reader:Reader,now:boolean,control:Going) {
  // A read that failed leaves a list this tab read as it is; one only the web process had read is tested as if it were
  // the read, so its apps never stay checking.
  if(!read&&last?.apps&&!last.kept) return;
- if(read) refusedKeys.delete(key);
+ if(read) refusals.get(companyOf(reader))?.add(reader.language);
  const apps=read??last?.apps??null;
  const list=++lists;
  const testing=new Map((apps??[]).filter(app=>app.state==='checking').map(app=>[app.key,app]));
@@ -190,6 +202,12 @@ async function readList(reader:Reader,now:boolean,control:Going) {
 }
 
 function dropKept(key:string) { held.set(key,{apps:null,at:0,list:++lists,testing:new Map()}); listeners.forEach(listener=>listener()); }
+// A refusal is the person's, of the Company (#3261): every language's list this tab did not read itself is dropped, a list read of
+// its own (`fresh`) stays, and no kept answer is drawn in a language until a list read of it succeeds.
+function refuse(reader:Reader) {
+ const prefix=companyOf(reader); refusals.set(prefix,new Set());
+ for(const [key,entry] of held) if(key.startsWith(prefix)&&entry.apps&&!entry.fresh) dropKept(key);
+}
 
 type TestedAgent={id:string,state:AppState|null,reason?:string};
 type Tested={state:AppState,agents:TestedAgent[]};
@@ -198,9 +216,12 @@ type Tested={state:AppState,agents:TestedAgent[]};
 const testAgain=[3000,10000,30000];
 async function testApp(reader:Reader,key:string,app:string,asked:number,list:number,tries=0) {
  const id=`${key}:${app}`; const order=orderOf(testOrders,id); const mine=order.next(); latestTests.set(id,mine);
- const answer=await settingsReads(()=>fetch(`/api/company-apps?company=${encodeURIComponent(reader.company)}&test=${encodeURIComponent(app)}`,{cache:'no-store'})
+ const read=await settingsReads(()=>fetch(`/api/company-apps?company=${encodeURIComponent(reader.company)}&test=${encodeURIComponent(app)}`,{cache:'no-store'})
   .then(response=>response.ok?response.json() as Promise<Tested>:null)).catch(()=>null);
- if(!stillFor(reader,asked)||(answer!==null&&!readFor(reader,answer))) return;
+ if(!stillFor(reader,asked)) return;
+ // A test answered for another person says nothing of this one's app: it is a test that failed (#3261), asked again a few times,
+ // then the app is left as its list read it and no longer awaited.
+ const answer=read!==null&&readFor(reader,read)?read:null;
  const entry=held.get(key);
  // A newer read listed the apps again: its own tests answer it, and this one's answer is dropped.
  if(entry?.list!==list||!entry.apps?.some(item=>item.key===app)) return;

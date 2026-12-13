@@ -23,7 +23,7 @@ import { readAppHistory } from '@/lib/app-history.mjs';
 // last good read of it, per Company, Engine, reader, Role, the Agents the reader sees and the reader's language, until a
 // write to the Company's Engine drops it. `kept=1` asks only for that, at once, with no Engine call; each read of the
 // list writes a settings_part_read line, part `apps` (docs/production-logs.md).
-// The list, the kept list and an app's test each name the person they were read for (`person`, #3252): the request is signed in
+// The list, the kept list, an app's test and a refusal each name the person they were read for (`person`, #3252, #3262): the request is signed in
 // by its cookie, which another tab may have changed, so the browser draws an answer only for the person its tab shows.
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 // The kept list is no section of Settings' own: no page is drawn with it, only the browser's store asks for it.
@@ -37,7 +37,8 @@ export async function GET(request:NextRequest) {
   if(!isUuid(company)) return reply({error:'appsInvalid'},400);
   const agent=request.nextUrl.searchParams.get('agent');
   if(agent!==null&&!isUuid(agent)) return reply({error:'appsInvalid'},400);
-  if(!await routeAllowed(db,'app/api/company-apps/route.ts','GET',company,user.id)) return reply({error:'appsNotAllowed'},403);
+  // The refusal names whom it refused (#3262), so a tab showing another person does not take it as theirs.
+  if(!await routeAllowed(db,'app/api/company-apps/route.ts','GET',company,user.id)) return reply({error:'appsNotAllowed',person:user.id},403);
   // One connected app's own test, of one Agent (#770) or of the Company's every Agent (#898): the list reads `checking`
   // until it answers.
   const test=request.nextUrl.searchParams.get('test');
