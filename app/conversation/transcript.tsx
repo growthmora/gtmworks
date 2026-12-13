@@ -11,7 +11,7 @@ import { notOwnSends } from './own-sends';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import { carriedOf, sentHere, sentTurn, takeSent, type Carried, type Sending } from '@/lib/sending';
 import { useReplyWait } from '@/lib/waits';
-import { isAsked, unanswered, type ConversationMessage } from '@/lib/conversations';
+import { isAside, isAsked, unanswered, type ConversationMessage } from '@/lib/conversations';
 import { keepsEnd, type Asked, type Seen } from '@/lib/conversation-moves';
 import { postMessage, postMessageAnswer, postMessageWithFilesAnswer } from '@/app/conversation-composer';
 import { ChatPlaceholder } from '@/app/conversation/placeholder';
@@ -429,7 +429,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
  // transcript scrolls or the history ends, so there is no history a person cannot reach (#875).
  // A last turn stopped or cut off (#1408) whose person's message is not read yet reads on too, however long the turn
  // drew: Try again sends that message.
- const answeredRead=engine.page?.messages.filter(message=>!isAsked(message));
+ const answeredRead=engine.page?.messages.filter(message=>!isAside(message));
  const askedUnread=unanswered(answeredRead?.at(-1))&&answeredRead?.at(-2)?.author!=='person';
  const fill=useRef(()=>{});
  useLayoutEffect(()=>{
@@ -463,7 +463,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
  // The session's last message is the person's and no Run of the row works (#877): the Agent gave no reply (its Run was
  // lost, or failed with the Engine). Try again asks it again with those words, as a new Run of their own.
  // A question the Agent asked (#1328) is neither, nor a limit's line (#3028): the person's message before it is still the one left with no reply.
- const drawnSaid=engine.page?.messages.filter(message=>!isAsked(message)&&message.kind!=='limit');
+ const drawnSaid=engine.page?.messages.filter(message=>!isAside(message));
  const said=drawnSaid?.at(-1);
  // The person's message the Run that did not finish carried: the last one, or the one before the turn the session holds
  // for it when it was stopped (#1330) or cut off before it replied (#1408).

@@ -15,7 +15,8 @@
 //               reached the page; a placeholder is not a start) and its end line, as the live read brought them
 // The fault, the script's argument, is the workload's deliberate check that a delayed or missing event fails the right
 // measure: `dropStart` removes every Turn's view lines before the page sees them, `delayEndMs` holds each end line that long,
-// `delayReadMs` holds each read of the Conversation's messages that long before it is sent. `holdLive` (set on the probe
+// `delayReadMs` holds each read of the Conversation's messages that long before it is sent (the page's own first read,
+// made on the server with the page, is held by the workload: tests/member-load/workload.ts). `holdLive` (set on the probe
 // by the workload, ms) holds the next live read once before it is sent: the recovery check's one delayed read.
 /** @param {{dropStart?:boolean,delayEndMs?:number,delayReadMs?:number}} fault */
 export function memberLoadProbe(fault) {

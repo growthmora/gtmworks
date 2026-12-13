@@ -84,6 +84,9 @@ export type Thought={text:string,ms?:number};
 // Agent's reply: the reply's wait, the no-reply check and Try again look past it. So are the words the Agent wrote with it,
 // or with a call that asked its person's permission (#1637), which it carries above its card, or alone.
 export const isAsked=(message:{kind?:ConversationMessage['kind']})=>message.kind==='asked';
+// A provider's limit drawn under the person's message (#1493, #3028) is neither too: Try again and the no-reply check look
+// past it, and past a question, to the person's message and the Turn that did not answer it.
+export const isAside=(message:{kind?:ConversationMessage['kind']})=>message.kind==='asked'||message.kind==='limit';
 // An Agent's turn that ended with no reply, stopped (#1330) or cut off (#1408): drawn after the person's message it
 // answered, and no answer to it, so Try again sends that message.
 export const unanswered=(message?:{author?:string,stopped?:true,cut?:true})=>message?.author==='agent'&&!!(message.stopped||message.cut);
