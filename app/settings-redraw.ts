@@ -20,7 +20,7 @@ const settle=10000;
 export const redrawMark='redrawn';
 const here=()=>`${location.pathname}${location.search}${location.hash}`;
 const settingsAddress=/^\/c\/[^/]+\/settings$/;
-export const atSettings=()=>settingsAddress.test(location.pathname);
+const atSettings=()=>settingsAddress.test(location.pathname);
 // Settings drawn over their own frame rather than over a page of the Company.
 const overFrame=()=>atSettings()&&document.querySelector('[data-settings-frame]')!==null;
 let drawn=0;
@@ -39,7 +39,7 @@ function once(ready:(at:string)=>boolean,then:(at:string)=>void) {
 let layoutBehind:ReturnType<typeof setInterval>|null=null;
 
 type Router=ReturnType<typeof useRouter>;
-export type Redraw={layout?:boolean};
+type Redraw={layout?:boolean};
 function redrawsOf(router:Router) {
  const readLayoutOnceLeft=()=>{
   if(layoutBehind) return;
