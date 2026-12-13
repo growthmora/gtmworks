@@ -146,6 +146,7 @@ case "$*" in
  'image ls --all --quiet --no-trunc') [ -z "\${LIST_FAILS:-}" ] || exit 1; [ -z "\${HELD:-}" ] || printf '%s\\n' $HELD; exit 0;;
  # Whether Docker already holds an image pinned by digest (HELD_IMAGES, references a space apart): none by default (#3195),
  # and the platform it holds those for (HELD_PLATFORM) against the one it runs (#3212).
+ 'image inspect --format present '*) case " \${HELD_IMAGES:-} " in *" $5 "*) exit 0;; esac; exit 1;;
  'image inspect --format {{.Os}}/{{.Architecture}} '*) case " \${HELD_IMAGES:-} " in *" $5 "*) echo "\${HELD_PLATFORM:-linux/amd64}"; exit 0;; esac; exit 1;;
  'version --format {{.Server.Os}}/{{.Server.Arch}}') echo linux/amd64; exit 0;;
  'image inspect --format {{.Id}} '*) printf '%s\\n' "\${PULLED_ID:-sha256:$MAIN_HEX}"; exit 0;;

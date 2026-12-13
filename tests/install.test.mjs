@@ -370,6 +370,8 @@ test('a release update pulls neither the release image nor the work sandbox imag
 printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
  # Whether Docker holds an image, answered from HELD, and the platform it holds it for (HELD_PLATFORM) and runs (#3212).
+ # Docker holds it whatever its platform, as a real Docker answers an inspection that names none.
+ 'image inspect --format present '*) case " $HELD " in *" $5 "*) exit 0;; esac; exit 1;;
  'image inspect --format {{.Os}}/{{.Architecture}} '*) case " $HELD " in *" $5 "*) echo "$HELD_PLATFORM"; exit 0;; esac; exit 1;;
  'version --format {{.Server.Os}}/{{.Server.Arch}}') echo linux/amd64;;
  *' ps -q --status running worker') echo worker-id;;
