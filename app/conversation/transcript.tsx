@@ -26,7 +26,7 @@ import { BranchConfirm, branchAsked as askedOf, useConversationBranches } from '
 import { AskingCard } from '@/app/conversation/asking-card';
 import { useView } from '@/app/conversation/chat-view';
 import { engineKey, heldAsk, useEnginePage, useReadAgain, useReadOnce, type EngineRead } from '@/app/conversation/engine-page';
-import { repliedInRead, useEngineRun, useLimitElsewhere, type MovedSteer } from '@/app/conversation/engine-run';
+import { repliedInRead, sessionAheadOfLive, useEngineRun, useLimitElsewhere, type MovedSteer } from '@/app/conversation/engine-run';
 import type { LiveStore } from '@/app/conversation/live-store';
 import { drawnRerun, useRerun } from '@/app/conversation/rerun';
 
@@ -588,7 +588,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
   {welcome&&agent&&<LeadWelcome agent={agent} askOf={owner?null:[]} suggest={writer?suggest:undefined}/>}
   {engine.mode==='missing'&&<p className="note convo-status" role="alert" data-outcome="agent-missing">{t('conversationAgentMissing')}</p>}
   {!drawnPage&&engine.mode==='unread'?<ConversationNotRead again={()=>void engine.refresh()}/>:<ConversationTurns slug={slug} company={company} record={drawnRecord} writer={writer} asked={()=>run.follow()} subagentsEnded={()=>run.follow(true)} details={!!agent} live={{...(stored||answered?{view:null,reply:'',working:false}:{view:run.view,steers:run.steers,details:run.details,reply:liveReply,thought:run.thought,thinking:run.thinking,wait:run.wait,working:run.working,noConnection:run.noConnection,
-   card:run.asking?<AskingCard key={run.asking.card.id} company={company} conversation={conversation.id} asking={run.asking} writer={writer} chips={agent?.main===true} settle={run.settle}/>:undefined}),
+   card:run.asking&&!sessionAheadOfLive(drawnPage?.messages??[],run.asking)?<AskingCard key={run.asking.card.id} company={company} conversation={conversation.id} asking={run.asking} writer={writer} chips={agent?.main===true} settle={run.settle}/>:undefined}),
    ending:ending??undefined,stopped:ending&&!rateLimited&&run.unfinished?.outcome==='stopped'?(run.unfinished.said?'reply':'before'):null,restarted:!!ending&&run.unfinished?.restarted===true,unfollowed:!!ending&&run.unfinished?.unfollowed===true,
    ...(run.retry?{retrying:{at:run.retry.at,cancel:()=>void cancelRetry()}}:{}),...(ending&&rateLimited?{limit:{...(run.unfinished?.resetsAt?{resets:run.unfinished.resetsAt}:{}),...(run.unfinished?.armable&&writer?{arm:()=>void armRetry()}:{})}}:{}),again:asking||!run.unfinished?.run||!answers(retried,run.unfinished)?undefined:()=>void askAgain(),
    retry:cutAgain&&!asking?()=>void askAgain():undefined,sendAgain:{of:sendAgainOf,busy:resending},question:run.asking?.card.kind==='question'&&!run.asking.settled?run.asking.card.run:undefined}}

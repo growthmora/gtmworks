@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { openTurn, openTurns, sendTurn, stopMarked, stopTurn, turnEvents } from '../lib/engine/turns.mjs';
 import { fake, connection, until, read, ended, liveOf, onTheFakeEngine } from './conversation-turns-helpers.mjs';
 import { isCutRow, isStopRow } from '../lib/stopped-turn.ts';
+import { turnLines } from '../lib/conversation-live.mjs';
 
 // The socket holder (lib/engine/turns.mjs, #1473) on the Hermes wire fake (tests/conversation-turns-helpers.mjs). Stop
 // (#1473): the Engine's own stop ends the running Turn and the messages queued behind it, and nothing more.
@@ -107,4 +108,31 @@ test('an Engine restart under a waiting Turn leaves the bare boundary, drawn as 
  assert.equal(fake.settings.turnStops.length,asked,'nobody pressed Stop: nothing is marked');
  assert.equal(fake.settings.sessions.get(session).messages.at(-1).display_metadata,undefined);
  assert.equal(closing(session),'did not finish');
+});
+
+// #3233: a mark slower than the read's wait leaves the read at the Turn's end drawing it as one that did not finish; the
+// live read with no Turn open waits for the mark, so the page's next read draws the Turn stopped.
+test('a Stop whose mark lands after the read stopped waiting is drawn stopped on the page\'s next read (#3233)',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:'DELAY 1\nREPLY never seen'});
+ await until(()=>openTurn(conversation),'the Turn to open');
+ let release; fake.settings.turnStopHold=new Promise(resolve=>{ release=resolve; });
+ try {
+  assert.equal(await stopTurn({conversation}),'stopped');
+  await ended(conversation);
+  await until(()=>fake.settings.turnStops.at(-1)?.session===session,'the mark to be asked for');
+  // The read at the Turn's end waits a while, then reads the Turn as it is: not marked yet.
+  await stopMarked(conversation,20);
+  assert.equal(closing(session),'did not finish');
+  // The live read the page opens after that end says no Turn is open only once the mark has landed.
+  const live=new AbortController();
+  const first=turnLines(conversation,live.signal).next();
+  const early=await Promise.race([first.then(()=>'told'),new Promise(resolve=>setTimeout(()=>resolve('waiting'),100))]);
+  assert.equal(early,'waiting','no line before the mark lands');
+  release();
+  assert.deepEqual((await first).value,{end:'none'});
+  live.abort();
+  assert.equal(closing(session),'stopped','the page\'s read after it draws the Turn stopped');
+ } finally { fake.settings.turnStopHold=null; release?.(); }
 });

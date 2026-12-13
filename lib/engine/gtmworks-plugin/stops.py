@@ -28,8 +28,6 @@ import re
 AGENT = re.compile(r"^(co|ag)-[0-9a-f]{32}$")
 SESSION = re.compile(r"^[A-Za-z0-9_.:-]{1,200}$")
 MARK = json.dumps({"interrupted": True})
-NEWEST = ("SELECT id, role, display_kind, display_metadata FROM messages WHERE session_id = ? AND active = 1 "
-          "ORDER BY id DESC LIMIT 1")
 AFTER = ("SELECT id, role, display_kind, display_metadata FROM messages WHERE session_id = ? AND active = 1 AND id > ? "
          "ORDER BY id")
 
@@ -54,10 +52,10 @@ def _bare(metadata) -> bool:
 
 
 def _closing(conn, session_id, after):
-    """The stopped Turn's closing row: with `after`, the last row before the next person's message after it (none when
-    the Turn wrote nothing after it); without, the session's newest row."""
+    """The stopped Turn's closing row: the last row before the next person's message after `after` (none when the Turn
+    wrote nothing after it, or no row is named)."""
     if after is None:
-        return conn.execute(NEWEST, (session_id,)).fetchone()
+        return None
     last = None
     for row in conn.execute(AFTER, (session_id, after)):
         if row[1] == "user":
@@ -68,7 +66,7 @@ def _closing(conn, session_id, after):
 
 def mark(profile: str, session_id: str, after=None, *, engine=None) -> bool:
     """The stopped Turn's closing row marked as its person's stop when it is a bare failed-turn boundary. Answers whether
-    it was marked; a profile or session that is not there marks nothing."""
+    it was marked; a profile or session that is not there, or an ask naming no row, marks nothing."""
     if not isinstance(profile, str) or not AGENT.match(profile):
         raise ValueError("an Agent profile is named")
     if not isinstance(session_id, str) or not SESSION.match(session_id):
