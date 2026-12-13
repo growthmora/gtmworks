@@ -5,8 +5,9 @@
 -- the Engine's own id of the chat, never words of it.
 --
 -- Only adds (ADR 0023): a receipt kept before this, or written by the previous release's functions, has the empty session and is
--- read beside every session's, as before. The previous release's writers and readers keep their signatures and meaning; this
--- release's take the session as one more argument.
+-- read beside every session's, as before. The previous release's writers and readers keep their signatures; its writers keep
+-- receipts with the empty session, and its readers read every session's receipts of the Agent, as they read every receipt
+-- before (a prompt's id may now have a row in each of two sessions). This release's take the session as one more argument.
 
 alter table public.team_chat_stops add column session_id text not null default '';
 alter table public.team_chat_stops add constraint team_chat_stops_session check (session_id ~ '^[A-Za-z0-9_.:-]{0,200}$');
