@@ -10,7 +10,7 @@ import { managedPlatforms, managedToolsets, noAgentGets } from '../lib/agent-too
 import { sharedSkillNames } from '../lib/shared-skills.mjs';
 import { ownProfile } from '../lib/engine/skills.mjs';
 import { chatSocket, labelsOf } from './fake-hermes-socket.mjs';
-import { originOf } from './lane.mjs';
+import { originOf, readLaneClock } from './lane.mjs';
 // The pinned Engine's Kanban wake text (locales/en.yaml gateway.kanban.wake, gateway/kanban_watchers_notifier.py build_wake_text).
 const kanbanWakeStatus={completed:'completed',crashed:'crashed (worker exited); dispatcher will retry',blocked:'blocked; needs attention'};
 export const kanbanWake=(task,kind,summary)=>`[kanban] Task ${task.id} ${kanbanWakeStatus[kind]??kind}.\nTitle: ${task.title}\nAssignee: @${task.assignee}\nBoard: default\n\nCheck the result or decide the next step.${summary?`\nResult: ${summary}`:''}\n\nThis is an automatic task-status notification, not a request to decompose the task again. Inspect the current board before creating follow-up tasks; do not recreate tasks or graphs that already exist.`;
@@ -686,6 +686,8 @@ function dashboardAnswer(settings,request,response) {
 // (the driver's default beside the Hermes address) takes an address of its own, so lanes never share that port. `port`
 // fixes the gateway's (tests/lane.mjs laneHermes: the address the app under test is given).
 export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) {
+ // The lane server's clock, which an earlier spec may have moved on: the socket's resets and deadlines keep its time (#3153).
+ await readLaneClock();
  // The disorderly mode (#2756, tests/fake-hermes-disorder.mjs): off unless FAKE_ENGINE_DISORDER holds a seed.
  const disorderly=disorderFromEnvironment();
  if(disorderly) console.log(`fake Engine in disorder, seed ${process.env.FAKE_ENGINE_DISORDER}`);

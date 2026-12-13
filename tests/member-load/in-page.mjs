@@ -8,6 +8,8 @@
 //   firstReal   the first real message drawn (a person's or an Agent's row read from the Engine; never the placeholder,
 //               a row still being sent or the live row of a running Turn)
 //   details     the Agent's details drawn (the details panel's tab filled with what its read gave)
+//   sendable    the page ready to send: the message box hydrated (React's handlers on it) and writable, and Send's
+//               handler in place (#3104). Hydration changes no DOM, so it is looked for every 10 ms until seen.
 //   pressed     the last press of Send
 //   marks       {[marker]: {own, reply}}: the person's row carrying the marker drawn, and the Agent's finished reply row
 //               (`done <marker>`, a row read from the session, not the live words)
@@ -21,7 +23,7 @@
 /** @param {{dropStart?:boolean,delayEndMs?:number,delayReadMs?:number}} fault */
 export function memberLoadProbe(fault) {
  const now=()=>performance.timeOrigin+performance.now();
- const state={firstReal:null,details:null,pressed:null,marks:{},lines:[],holdLive:0};
+ const state={firstReal:null,details:null,sendable:null,pressed:null,marks:{},lines:[],holdLive:0};
  const held=ms=>new Promise(resolve=>setTimeout(resolve,ms));
  Object.defineProperty(window,'__memberLoad',{value:state,configurable:true});
  const real='.turns li.msg[data-author]:not([data-live]):not(.is-sending)';
@@ -38,6 +40,11 @@ export function memberLoadProbe(fault) {
   }
  };
  new MutationObserver(look).observe(document,{childList:true,subtree:true,characterData:true});
+ const hydrated=node=>!!node&&Object.getOwnPropertyNames(node).some(name=>name.startsWith('__reactProps$'));
+ const ready=setInterval(()=>{
+  const box=document.querySelector('.composer__input'); const send=document.querySelector('.composer__send');
+  if(hydrated(box)&&!box.readOnly&&!box.disabled&&hydrated(send)) { state.sendable=now(); clearInterval(ready); }
+ },10);
  // The press, read before the page's own handler runs.
  document.addEventListener('click',event=>{ if(event.target instanceof Element&&event.target.closest('.composer__send')) state.pressed=now(); },{capture:true});
  document.addEventListener('keydown',event=>{ if(event.key==='Enter'&&!event.shiftKey&&event.target instanceof Element&&event.target.closest('.composer')) state.pressed=now(); },{capture:true});
