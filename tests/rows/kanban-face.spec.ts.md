@@ -1,12 +1,14 @@
 file: `kanban-face.spec.ts`
 promise: A Task's face and the Kanban board's toolbar on the fake Engine (spec #2118, #2156): the face shows its id, warning badge, priority above 0, Business line, children done of all, "Needs assignee", title, Agent's name and face, comment and link counts and age, and the Engine's amber or red border by its status and age; the attention strip lists the Tasks the Engine flags and opens one's window; search finds a Task by id, title or description; the Business line (from the Company's Skills) and Assignee filters offer only what the reader sees; "Lanes by profile", Clear filters and Refresh work; "Nudge dispatcher" asks the Engine for one tick for a Member who may write, a Viewer has no button and the server refuses it; a phone keeps one row of tools with the same acts in its Filter menu; and every word is in Egyptian Arabic with the board read right to left.
 promise; search also finds a Task by its result, its latest summary, its Agent or its Business line, and the header says what the board is for in one line with the Engine's `?` link to its Kanban docs, which a phone keeps without the line (#2941)
+promise; with the Plan board Add-on on, the header says work for a Member goes on the Plan board with a link to it, in English and Arabic, and with it off says nothing more (#2984)
 runtime: 60 s
 also guarded by: board-face.test.mjs (the thresholds and the age words)
 also guarded by, company-board.test.mjs (the face fields)
 also guarded by, company-board-dispatch.test.mjs (the Role rule on the server)
 decision: new (#2156)
 decision, extended (#2941)
+decision, extended (#2984)
 
 ## Cases
 
@@ -22,3 +24,4 @@ decision, extended (#2941)
 | `kanban-face.spec.ts` "a Viewer has no Nudge dispatcher, and the server refuses it before the Engine is asked" | stays | Added with #2156. The missing button and the route's 403, 404 and cross-site refusals with no tick reaching the Engine. |
 | `kanban-face.spec.ts` "on a phone the tools stay one row, and the Filter menu holds Lanes, Refresh and Nudge" | stays | Added with #2156. The phone's one row and the Filter menu's acts, at 390 wide. |
 | `kanban-face.spec.ts` "every word of the face and the toolbar is in Egyptian Arabic, and the board reads right to left" | stays | Added with #2156. The Arabic catalogue words drawn on the face and toolbar, and the right-to-left direction with ids kept left to right. |
+| `kanban-face.spec.ts` "with the Plan board on, the header says work for a Member goes there and links to it; with none it says nothing more" | stays | Added with #2984. The Add-on's row read by the page's server and the line drawn with and without it, in both languages. |

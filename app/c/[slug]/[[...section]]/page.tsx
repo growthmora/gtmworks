@@ -18,6 +18,7 @@ import Board from './board';
 import Waiting from './waiting';
 import { overlayHref } from '@/lib/settings-overlay.mjs';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
+import { catalogueAddon } from '@/lib/addons.mjs';
 
 export default async function CompanyPage({params,searchParams}:{params:Promise<{slug:string,section?:string[]}>,searchParams:Promise<{message?:string,refused?:string,failed?:string,section?:string,agent?:string,period?:string,card?:string,decided?:string,item?:string,add?:string}>}) { const {t}=await getI18n();
  const {slug,section:parts}=await params; const asked=await searchParams;
@@ -49,7 +50,12 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
  // draws and reads itself. New task (/work/new) is the board with its New task open (#836); a Viewer gets the board alone.
  // An old Task's own address (/work/board/<number>) leads to the board.
  if(oldCard) redirect(`/c/${slug}/work/kanban`);
- if(section==='work/new'||section==='work/kanban') return <Page title={title}><main className="content"><Board key={company.id} company={company.id} slug={slug} writer={canCreate} reviewer={manage} admin={canOwner} me={user.id} creating={section==='work/new'}/></main></Page>;
+ // With the Plan board Add-on on for the Company (public.addons_on, as the sidebar reads it), the board says that work
+ // for a Member goes there, with a link (#2984).
+ if(section==='work/new'||section==='work/kanban') {
+  const plan=await db.rpc('addons_on',{c:company.id}).then(({data})=>Array.isArray(data)&&data.includes('plan-board')?`/c/${slug}/${catalogueAddon('plan-board')?.path??'plan'}`:null,()=>null);
+  return <Page title={title}><main className="content"><Board key={company.id} company={company.id} slug={slug} writer={canCreate} reviewer={manage} admin={canOwner} me={user.id} creating={section==='work/new'} plan={plan}/></main></Page>;
+ }
  const {data:companyHermesAgents}=section==='agents'?await db.from('hermes_agents').select('id,connection_id,name,is_default').eq('company_id',company.id).order('name'):{data:[]};
  // The Skills page (#2039): its list, or Add a skill (`?add`) for a person who may add one, which reads no Agent's Skills.
  if(section==='skills') {

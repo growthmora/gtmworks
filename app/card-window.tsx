@@ -330,7 +330,7 @@ export function CardWindow({company,id,me,seen,writer,reviewer=false,board=[],li
   const phrase=event.kind==='assigned'?event.to?c('evAssigned',event.to.agent?.name??c('cwAnAgent')):c('evUnassigned')
    :event.kind==='edited'&&event.what?c(editedKey[event.what]):c(eventKey[event.kind]??'evStatus');
   return <li key={event.id} className="lg-row lg-row--quiet" data-event={event.kind}>{event.agent?<AgentFace agent={event.agent.id} size={20}/>:event.by?<Letter name={event.by} size={20}/>:<NoOne size={20}/>}
-   <div className="lg-body"><p className="lg-line">{phrase}</p><p className="lg-meta">{actor&&<><bdi>{actor}</bdi><span aria-hidden="true">·</span></>}<span className="lg-time num">{time(event.at)}</span></p></div></li>;
+   <div className="lg-body"><p className="lg-line">{phrase}</p>{event.note&&<div className="lg-note lg-note--md" dir={ownDirection(event.note)}><CardDescription body={event.note} ui={ui} c={c}/></div>}<p className="lg-meta">{actor&&<><bdi>{actor}</bdi><span aria-hidden="true">·</span></>}<span className="lg-time num">{time(event.at)}</span></p></div></li>;
  }):empty('cwNoActivity');
  const runs=(list:CompanyCard['runs'])=>list.length?<ol className="cw-runs">{[...list].reverse().map(run=><li key={run.id} className="cw-run">{run.by?<Letter name={run.by.person} size={28}/>:run.agent?<AgentFace agent={run.agent.id} size={28}/>:<NoOne size={28}/>}<div className="od-field">
    <span className="cw-run__t"><span className="num">#{run.n}</span> · <bdi>{run.by?.person??run.agent?.name??c('cwAnAgent')}</bdi> · <span className={`cw-run__o${run.state==='failed'?' is-fail':run.state==='running'?' is-run':''}`}>{run.state==='running'&&<span className="dot dot--working" aria-hidden="true"/>}{c(runKey[run.state])}</span></span>
@@ -356,7 +356,7 @@ export function CardWindow({company,id,me,seen,writer,reviewer=false,board=[],li
      {read.state==='missing'&&<p className="cw-said is-bad" role="alert">{c('cwMissing')}</p>}
      {card&&read.state==='failed'&&<p className="cw-said" role="status">{c('cwRefreshFailed')}</p>}
      {card?.archived&&<ArchivedCallout restore={restore&&(()=>void restore(card.id).then(read.reread))}/>}
-     {card&&card.symbol&&<CardCallout key={card.id} company={company} card={card} writer={writer} person={writer?me:''} ui={ui} c={c} sym={sym(card.symbol)} onDone={talked}/>}
+     {card&&card.symbol&&<CardCallout key={card.id} company={company} card={card} writer={writer} person={writer?me:''} ui={ui} c={c} sym={sym(card.symbol)} at={epoch=>at(epoch,{weekday:'short',hour:'numeric',minute:'2-digit'})} onDone={talked}/>}
      {card&&<ReviewCallout key={`review-${card.id}`} company={company} card={card} reviewer={reviewer} person={reviewer?me:''} ui={ui} c={c} sym={kind=>sym({kind})} label={t('symReview')} onDone={talked}/>}
      {editable&&card&&<StatusActions key={`actions:${card.id}`} company={company} card={card} c={c} columnName={value=>columnText(workflow,value,t,language==='ar')} onDone={talked} onArchive={archive?()=>archive(card.id,read.reread):undefined}/>}
      {editable&&card&&<TaskWarnings key={`warnings:${card.id}`} company={company} card={card} c={c} onDone={talked}/>}

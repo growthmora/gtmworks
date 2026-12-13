@@ -14,8 +14,12 @@ promise: A backup copies the install while it serves and holds the database, the
 promise: The installer is ready only once every Company's Engine answers, each try waiting 5 seconds at most, and its worker has finished a pass without an error since it started, and names the one that never does (#3079).
 promise: A backup's pause record goes only once every container it names runs again or is gone, and stays for the next run while Docker cannot tell; a writer Docker is restarting makes the writers stop for the held copy instead, a writer that was not healthy before the backup is named and its health not waited for, the writers are listed again right before the hold, a pause record that cannot be written or that an earlier backup left unresolved archives nothing and holds nothing, as does a pause Docker cannot confirm, and a staging volume an earlier run left that cannot be removed is never reused (#3079).
 promise: The every-Engine area reads a Conversation through the public address during a backup slowed in its copy and compression, with no gateway error page and a wait shorter than the slowed copy, and its restore brings back one moment of the database and work-folder writes made through it (#3079).
+promise: A backup that has to stop the install for a restarting writer starts again every Engine and sandbox Docker was restarting, after the held copy, naming each and waiting for no health it lacked (#3084).
+promise: An update the updater runs reports each Engine it started of all of them and its three readiness checks, each once done, on the update row only when asked and never for a restore or a person's own update (#3098).
 runtime: 8.6 s
 also guarded by: install job
 decision: keep (decision 0015)
 decision, extended (#1672)
 decision, extended (#3079)
+decision, extended (#3084)
+decision, extended (#3098)

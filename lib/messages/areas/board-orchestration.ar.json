@@ -34,5 +34,7 @@
   "orchestrationSaved": "اتحفظ.",
   "orchestrationNotLogged": "اتحفظ، بس سجل النشاط مقدرش يسجله.",
   "orchestrationSaveFailed": "مقدرناش نحفظ. جرّب تاني.",
-  "orchestrationDescribeFailed": "مقدرناش نولّد وصف: {0}"
+  "orchestrationDescribeFailed": "مقدرناش نولّد وصف: {0}",
+  "orchestrationUnconfirmed": "مش متأكدين: ممكن المحرك يكون حفظ التغيير ده وممكن لأ. متعتمدش على الإعداد ده لحد ما الإعدادات تتقري تاني.",
+  "orchestrationReadAgain": "اقرا تاني"
 }
