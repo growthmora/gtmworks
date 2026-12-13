@@ -9,6 +9,7 @@ import { useCompanyApps, retestApp, readApps, appsChanged, useSignedIn, useHeldA
 import type { AppItem } from '@/app/settings-apps-client';
 import { LanguageProvider } from '@/lib/i18n-client';
 import { apps } from '@/lib/app-catalogue.mjs';
+import { settingsReads } from '@/lib/settings-part-queue.mjs';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn(), push: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs/settings', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: object) => <a {...props}/>, pageBeingOpened: () => null }));
@@ -107,10 +108,12 @@ test('a change to an app lets go of every language\'s read still on its way, so 
  void readApps(arabic);
  await expect.poll(() => lists.length, { timeout: 4000 }).toBe(1);
  void appsChanged({ company, person: '', language: 'en' });
- await expect.poll(() => lists.length, { timeout: 4000 }).toBe(2);
- // The Arabic page asks again: that is a read of its own, not the one begun before the change.
- void readApps(arabic);
+ // The change reads its own language and asks the Arabic read again (#3236): a read of its own, not the one begun before it.
  await expect.poll(() => lists.length, { timeout: 4000 }).toBe(3);
+ // The Arabic page asking now is given that new read, never the retired one.
+ void readApps(arabic);
+ await new Promise(resolve => setTimeout(resolve, 50));
+ expect(lists.length).toBe(3);
  lists.forEach(answer => answer([item('linear', 'off')]));
 });
 
@@ -194,4 +197,145 @@ test('a change made in another tab, or a tab come back to after a while, reads t
  await new Promise(resolve => setTimeout(resolve, 50));
  expect(changes()).toBe(before + 1);
  clock.mockRestore(); other.close();
+});
+
+// #3236: a re-read that follows a change (another tab's, or a tab come back to) is read at once, never behind Settings' reads,
+// and a read a change retired while it waited is never sent.
+function heldReads() {
+ const asked = { lists: 0, list: [item('linear', 'connected')], hang: false };
+ vi.stubGlobal('fetch', (url: string) => {
+  const address = new URL(url, 'http://gtm.test');
+  if (address.searchParams.has('kept')) return Promise.resolve(Response.json({ kept: false }));
+  if (address.searchParams.has('test')) return Promise.resolve(tested('connected'));
+  asked.lists++;
+  return asked.hang ? new Promise<Response>(() => {}) : Promise.resolve(Response.json({ apps: asked.list }));
+ });
+ return asked;
+}
+test('a tab come back to reads its kept list at once while a Settings part is read, and tells what changed', async () => {
+ const asked = heldReads();
+ const company = `c-back-now-${++companies}`;
+ const reader = { company, person: '', language: 'en' };
+ function Show() { const held = useCompanyApps(reader); const changed = useAppsChanges(); return <p data-back data-changes={changed}>{held ? held.map(each => each.key).join(',') || 'none' : 'reading'}</p>; }
+ await render(<LanguageProvider language="en"><Show/></LanguageProvider>);
+ await expect.poll(() => document.querySelector('[data-back]')?.textContent, { timeout: 4000 }).toBe('linear');
+ const before = Number(document.querySelector('[data-back]')?.getAttribute('data-changes'));
+ const lists = asked.lists;
+ asked.list = [];
+ const part = settingsReads.hold();
+ const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 20_000);
+ try {
+  document.dispatchEvent(new Event('visibilitychange'));
+  await expect.poll(() => asked.lists, { timeout: 2000, message: 'the list is read at once, not behind the Settings part' }).toBe(lists + 1);
+  await expect.poll(() => document.querySelector('[data-back]')?.textContent, { timeout: 2000 }).toBe('none');
+  await expect.poll(() => Number(document.querySelector('[data-back]')?.getAttribute('data-changes')), { timeout: 2000 }).toBe(before + 1);
+ } finally { part(); clock.mockRestore(); }
+});
+
+test('a change heard from another tab reads the list at once while a Settings part is read', async () => {
+ const asked = heldReads();
+ const company = `c-heard-now-${++companies}`;
+ const reader = { company, person: '', language: 'en' };
+ await readApps(reader, { now: true });
+ // The channel listens once a part has asked for the list through the hook.
+ function Show() { useCompanyApps(reader); return null; }
+ await render(<LanguageProvider language="en"><Show/></LanguageProvider>);
+ await new Promise(resolve => setTimeout(resolve, 50));
+ const lists = asked.lists;
+ const part = settingsReads.hold();
+ const other = new BroadcastChannel('gtmworks-apps');
+ try {
+  other.postMessage({ company, person: '' });
+  await expect.poll(() => asked.lists, { timeout: 2000 }).toBe(lists + 1);
+ } finally { part(); other.close(); }
+});
+
+test('a read a change retires while it waits behind Settings\' reads is never sent, nor woken by a later read', async () => {
+ const asked = heldReads();
+ const company = `c-retired-${++companies}`;
+ const reader = { company, person: '', language: 'en' };
+ await readApps(reader, { now: true });
+ const lists = asked.lists;
+ const part = settingsReads.hold();
+ try {
+  void readApps(reader);
+  await new Promise(resolve => setTimeout(resolve, 50));
+  expect(asked.lists, 'the read waits behind the Settings part').toBe(lists);
+  // The change's own read stays on its way, so a later `now` read is given it, not the retired one.
+  asked.hang = true;
+  void appsChanged(reader);
+  await expect.poll(() => asked.lists, { timeout: 2000 }).toBe(lists + 1);
+  void readApps(reader, { now: true });
+  await new Promise(resolve => setTimeout(resolve, 50));
+  expect(asked.lists, 'a later read does not wake the retired one').toBe(lists + 1);
+ } finally { part(); }
+ await new Promise(resolve => setTimeout(resolve, 100));
+ expect(asked.lists, 'releasing the Settings part sends nothing for the retired read').toBe(lists + 1);
+});
+
+test('a read a sign-in retires while it waits behind Settings\' reads is never sent', async () => {
+ const asked = heldReads();
+ const company = `c-retired-sign-in-${++companies}`;
+ function SignedIn({ person }: { person: string }) { useSignedIn(person); return null; }
+ const screen = await render(<SignedIn person="p-before"/>);
+ const reader = { company, person: 'p-before', language: 'en' };
+ await readApps(reader, { now: true });
+ const lists = asked.lists;
+ const part = settingsReads.hold();
+ try {
+  void readApps(reader);
+  await new Promise(resolve => setTimeout(resolve, 50));
+  expect(asked.lists, 'the read waits behind the Settings part').toBe(lists);
+  await screen.rerender(<SignedIn person="p-after"/>);
+ } finally { part(); }
+ await new Promise(resolve => setTimeout(resolve, 100));
+ expect(asked.lists, 'releasing the Settings part sends nothing for the read of the person before').toBe(lists);
+});
+
+// #3236 review: a change heard while a read is on its way retires it and asks again, and a retired read refused still drops
+// what the web process kept.
+function answeredByHand(kept: AppItem[] | null) {
+ const lists: ((response: Response) => void)[] = [];
+ vi.stubGlobal('fetch', (url: string) => {
+  const address = new URL(url, 'http://gtm.test');
+  if (address.searchParams.has('kept')) return Promise.resolve(Response.json(kept ? { apps: kept, readAt: 1, kept: true } : { kept: false }));
+  if (address.searchParams.has('test')) return Promise.resolve(tested('connected'));
+  return new Promise<Response>(resolve => lists.push(resolve));
+ });
+ return lists;
+}
+test('a change heard from another tab while the first read is on its way reads the list again', async () => {
+ const lists = answeredByHand(null);
+ const company = `c-heard-first-${++companies}`;
+ const reader = { company, person: '', language: 'en' };
+ function Show() { const held = useCompanyApps(reader); return <p data-first>{held ? held.map(each => each.key).join(',') || 'none' : 'reading'}</p>; }
+ await render(<LanguageProvider language="en"><Show/></LanguageProvider>);
+ await expect.poll(() => lists.length, { timeout: 2000 }).toBe(1);
+ const other = new BroadcastChannel('gtmworks-apps');
+ try {
+  other.postMessage({ company, person: '' });
+  await expect.poll(() => lists.length, { timeout: 2000, message: 'the retired first read is asked again' }).toBe(2);
+  lists[0](Response.json({ apps: [item('notion', 'connected')] }));
+  lists[1](Response.json({ apps: [item('linear', 'connected')] }));
+  await expect.poll(() => document.querySelector('[data-first]')?.textContent, { timeout: 2000 }).toBe('linear');
+ } finally { other.close(); }
+});
+
+test('a retired read the server refuses still drops the list the web process kept', async () => {
+ const lists = answeredByHand([item('linear', 'connected')]);
+ const company = `c-retired-refused-${++companies}`;
+ const reader = { company, person: '', language: 'en' };
+ function Show() { const held = useCompanyApps(reader); return <p data-refused>{held === null ? 'unreadable' : held ? held.map(each => each.key).join(',') || 'none' : 'reading'}</p>; }
+ await render(<LanguageProvider language="en"><Show/></LanguageProvider>);
+ await expect.poll(() => document.querySelector('[data-refused]')?.textContent, { timeout: 2000 }).toBe('linear');
+ await expect.poll(() => lists.length, { timeout: 2000 }).toBe(1);
+ const other = new BroadcastChannel('gtmworks-apps');
+ try {
+  other.postMessage({ company, person: '' });
+  await expect.poll(() => lists.length, { timeout: 2000 }).toBe(2);
+  lists[0](new Response('{}', { status: 403 }));
+  await new Promise(resolve => setTimeout(resolve, 50));
+  lists[1](new Response('{}', { status: 500 }));
+  await expect.poll(() => document.querySelector('[data-refused]')?.textContent, { timeout: 2000 }).toBe('unreadable');
+ } finally { other.close(); }
 });

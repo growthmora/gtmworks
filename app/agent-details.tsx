@@ -10,7 +10,8 @@ import type { Made } from '@/lib/agent-made';
 import { onComposerFocus } from '@/lib/composer-focus';
 import { useAgentAbout } from '@/app/agent-abouts';
 import { pickTab, type DetailsTab } from '@/lib/agent-details.mjs';
-import { faceStateWords } from '@/lib/agent-face-states';
+import { faceStateWords, type AgentFaceState } from '@/lib/agent-face-states';
+import { useChatKnows } from '@/lib/live-runs';
 import { useAgentState } from '@/app/sidebar-live';
 import { overlayHref } from '@/lib/settings-overlay.mjs';
 import { rememberOpener, takeReturnFocus } from '@/app/settings-opener';
@@ -138,13 +139,17 @@ export function AgentDetails({panel,agent,details,tab:first,slug,suggest}:{panel
 const Later=memo(function Later({details,part,agent}:{details:Details,part:'face'|'state'|Tab,agent?:string}) {
  return 'then' in details?<Suspense fallback={part==='face'||part==='state'?<Part view={{status:'idle'}} part={part} agent={agent}/>:null}><Read details={details} part={part} agent={agent}/></Suspense>:<Part view={details} part={part} agent={agent}/>;
 });
+// The head's state in words: a Run the open chat sees waiting out a provider's usage limit says so (#3194), as its face does.
+function StateWords({agent,status}:{agent?:string,status:AgentFaceState}) {
+ const {t}=useI18n();
+ return <>{t(faceStateWords[useChatKnows(agent).run==='limited'?'limited':status])}</>;
+}
 const Read=({details,part,agent}:{details:Promise<AgentDetailsView>,part:'face'|'state'|Tab,agent?:string})=><Part view={use(details)} part={part} agent={agent}/>;
 function Part({view,part,agent}:{view:Pick<AgentDetailsView,'status'>&Partial<AgentDetailsView>,part:'face'|'state'|Tab,agent?:string}) {
- const {t}=useI18n();
  // The details head's face (72px) and its state in words: the state the server read, then as the sidebar's poll follows
  // it (app/sidebar-live); the face thinks while a Run is open in this Conversation.
  const status=useAgentState(agent??'',view.status);
  if(part==='face') return <AgentFace agent={agent} size={72} state={status} dot live/>;
- if(part==='state') return <>{t(faceStateWords[status])}</>;
+ if(part==='state') return <StateWords agent={agent} status={status}/>;
  return <>{view.tabs?.[part]}</>;
 }

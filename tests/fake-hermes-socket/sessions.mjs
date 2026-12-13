@@ -1,4 +1,5 @@
 import { serverRequests, autoContinueNote, usageFields, knownCommands, requestPrefix, hex } from './words.mjs';
+import { laneClock } from '../lane.mjs';
 
 // Part of the fake Engine's chat socket (tests/fake-hermes-socket.mjs, #1462), a file per concern since #1753: the live
 // sessions and their state, their events, rows and requests, and the methods that make, resume and read a session.
@@ -175,6 +176,11 @@ export function sessionsOf(ctx) {
   withdraw:(/** @type {any} */ chat,/** @type {string} */ id,/** @type {string} */ reason)=>chat.pending.get(id)?.settle({timedOut:true},reason),
  };
  const at=()=>Date.now()/1000;
+ // A rate limit's reset is the one time the server weighs against its own now, so it is told on the lane's clock (tests/lane.mjs
+ // `laneClock`, #3153): a spec may have moved that server's clock on, and the reset must lie as far ahead of its now as of
+ // the Engine's. Every other time the fake tells (a session's start, a row's) stays on the machine's clock, the one its
+ // files are stamped with, which the server weighs them against.
+ const limitAt=()=>(Date.now()+laneClock.offset)/1000;
  const open=ws=>ws&&ws.readyState===1;
  const store=chat=>settings.sessions.get(chat.stored);
  // The session's usage in its seventeen fields, counted from the model calls its turns made.
@@ -246,7 +252,7 @@ export function sessionsOf(ctx) {
   for(const ws of state.sockets) ws.terminate();
  };
  const findRequest=id=>{ for(const chat of state.live.values()) { const found=chat.pending.get(id); if(found) return found; } return null; };
- return {state,at,open,store,usageOf,infoOf,emit,broadcast,wire,history,push,liveChat,ask,findRequest};
+ return {state,at,limitAt,open,store,usageOf,infoOf,emit,broadcast,wire,history,push,liveChat,ask,findRequest};
 }
 
 /**

@@ -2,6 +2,7 @@
 import { useState, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { useAgentState } from '@/app/sidebar-live';
+import { useChatKnows } from '@/lib/live-runs';
 import type { AgentFaceState } from '@/lib/agent-face-states';
 import { FeedWhen } from '@/app/c/[slug]/log/log-client';
 import { Empty } from '@/app/agent-details-tabs';
@@ -19,6 +20,9 @@ export type OpenRun={startedAt?:string,mine:boolean};
 export function AgentActivity({agent,state,run,recent}:{agent:string,state:AgentFaceState,run?:OpenRun,recent?:ReactNode}) {
  const {t}=useI18n();
  const working=useAgentState(agent,state)==='working';
+ // A Run the open chat sees waiting out the Engine's retry of a provider's usage limit is not worked on now (#3194): the
+ // row says what it waits on.
+ const limited=useChatKnows(agent).run==='limited';
  // The start of the server's Run when the Agent was seen to stop working: that Run is over. Only a change seen here
  // counts: a Run the server draws later (a new start) gives the row its start again, also while the live state still
  // holds the state from before that draw.
@@ -28,7 +32,7 @@ export function AgentActivity({agent,state,run,recent}:{agent:string,state:Agent
  if(!working&&!recent) return <Empty text={t('agentActivityEmpty')}/>;
  return <ul className="panel-card">
   {working&&<li className="panel-row dp-now"><span className="panel-row__text">
-   <span className="panel-row__t"><span className="dot dot--working" aria-hidden="true"/>{t('agentWorkingNow')}</span>
+   <span className="panel-row__t"><span className={`dot dot--${limited?'limited':'working'}`} aria-hidden="true"/>{t(limited?'agentStatusLimited':'agentWorkingNow')}</span>
    {/* A Run of the reader's own Conversation is theirs; a teammate's says only that it is a teammate's (#141, #883). */}
    {serverRun&&!serverRun.mine&&<span className="panel-row__d">{t('agentOnTeammateRequest')}</span>}
    {serverRun?.startedAt&&<FeedWhen value={serverRun.startedAt} className="panel-row__d"/>}

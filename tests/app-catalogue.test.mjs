@@ -1,7 +1,10 @@
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { apps, appByKey, appKey, appState, appsTally, appsGroups, mergedState, appConfig, knownApp, serverKeyOf, offeredApp, presetOf, customApp, openDesignGuide, odooGuide, googleAnalyticsGuide, metaPageGuide } from '../lib/app-catalogue.mjs';
+import { apps, appByKey, appKey, appState, appsTally, appsGroups, mergedState, appConfig, knownApp, serverKeyOf, offeredApp, presetOf, customApp, openDesignGuide, odooGuide, googleAnalyticsGuide, metaPageGuide, appSearchWords } from '../lib/app-catalogue.mjs';
+import { startsWords } from '../lib/arabic-search.mjs';
+import en from '../lib/messages/apps.en.json' with { type: 'json' };
+import ar from '../lib/messages/apps.ar.json' with { type: 'json' };
 
 // #458: the apps a Company's Agents may use are the pinned Engine's whole catalogue, gtmworks's ready-made remote servers
 // and one card for the Owner's own server. Under ADR 0020 each app comes with every tool it lists, so the list holds no
@@ -49,6 +52,8 @@ test('apps that reach customer records or money are marked so their card can say
  for (const key of ['intercom','attio','close','calendly','lusha']) assert.equal(care(key),'customers',key);
  for (const key of ['stripe','paypal','square','plaid','robinhood']) assert.equal(care(key),'money',key);
  assert.equal(care('notion'),undefined);
+ // An ad app's tools start campaigns and change budgets, which is spending (#3236).
+ for (const app of apps.filter(entry=>entry.category==='ads')) assert.equal(app.care,'money',app.key);
 });
 
 test('the config written for an app turns it on and brings an OAuth sign-in back to gtmworks, with no tool filter', () => {
@@ -165,4 +170,17 @@ test('Odoo, Google Analytics and Meta Page are presets of the command card, link
     assert.deepEqual([customApp(key, { command: true }).name, customApp(key, { command: true }).docs], [expected.name, expected.docs], key);
     assert.deepEqual([customApp(key).name, customApp(key).docs], [key, undefined], key);
   }
+});
+
+// #3236: the Connect apps search reads each App's own words at word starts, never the "Can" line every App shares.
+test('searching the apps for "ads" finds the ad apps alone, and "reads" only the apps whose own line says it', () => {
+ const listed=[...apps.map(app=>({key:app.key,words:appSearchWords({name:app.name,style:app.key,category:app.category},[en,ar])})),
+  {key:'ads-tracker',words:appSearchWords({name:'Ads tracker',style:'custom',category:'more'},[en,ar])}];
+ const found=query=>listed.filter(app=>startsWords(app.words,query)).map(app=>app.key);
+ assert.deepEqual(found('ads'),['meta-ads','tiktok-ads','ads-tracker']);
+ // Their own use line says "… reads the company's …"; no App is found by the shared "reads and writes".
+ assert.deepEqual(found('reads'),['google-analytics','meta-page']);
+ assert.deepEqual(found('tiktok'),['tiktok-ads']);
+ assert.deepEqual(found('اعلانات'),['meta-ads','tiktok-ads']);
+ assert.ok(found('').length===listed.length);
 });

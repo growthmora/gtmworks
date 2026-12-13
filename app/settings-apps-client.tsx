@@ -5,7 +5,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { overlayHref } from '@/lib/settings-overlay.mjs';
 import { AppTile } from '@/components/app-tile';
 import { ShellIcon } from '@/components/shell-icon';
-import { searchFold } from '@/lib/arabic-search.mjs';
+import { searchFold, startsWords } from '@/lib/arabic-search.mjs';
 import { skillsReaching, type ReachAgent } from '@/lib/skills-reaching.mjs';
 import { partUrl, useSettingsPart, foundRead, firstReading } from './settings-part-read';
 import { ReadRegion } from './settled';
@@ -86,7 +86,7 @@ export function AppsList({place,company,owner,items:read,busy=false,text}:{place
  const [query,setQuery]=useState(''); const [category,setCategory]=useState<AppCategory|'all'>('all');
  const search=useRef<HTMLInputElement>(null);
  const needle=searchFold(query); const ownCard=items.find(item=>item.key==='own');
- const shown=items.filter(item=>(category==='all'||item.category===category)&&searchFold(item.words).includes(needle));
+ const shown=items.filter(item=>(category==='all'||item.category===category)&&startsWords(item.words,needle));
  // "Connected" holds the apps that work and those still being checked; an app that waits for its sign-in or needs
  // attention sits under "Waiting for you" (#2513, #3042).
  const groups=appsGroups(shown);
@@ -129,7 +129,7 @@ export function AppsList({place,company,owner,items:read,busy=false,text}:{place
    :!read.length?<div className="panel-card"><p className="panel-empty">{say('noneOffered')}</p></div>
    :shown.length?<>{group(say('groupOn'),groups.connected,'apps-h-on',appsTally(items).checking===0)}{group(say('groupWait'),groups.waiting,'apps-h-wait')}{group(say('groupOff'),groups.off,'apps-h-off')}</>
    :<div className="tpl-empty"><b>{needle?say('noMatch',query.trim()):say('noneHere')}</b><span>{say('emptyHint')}</span>
-    {needle&&!items.some(item=>searchFold(item.words).includes(needle))&&<Reaching place={place} company={company} owner={owner} items={items} query={query.trim()} say={say}/>}
+    {needle&&!items.some(item=>startsWords(item.words,needle))&&<Reaching place={place} company={company} owner={owner} items={items} query={query.trim()} say={say}/>}
     {needle&&<div className="tpl-empty__acts"><button type="button" className="btn btn--secondary btn--sm" onClick={()=>{setQuery('');search.current?.focus();}}>{say('clear')}</button></div>}</div>}</ReadRegion>
  </>;
 }

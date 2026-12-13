@@ -37,6 +37,15 @@ test.afterAll(async()=>{ await fake.close(); });
 
 type LiveChat={stored:string,live:string,running:boolean};
 const liveOf=(stored:string)=>([...fake.settings.chat.live.values()] as LiveChat[]).find(chat=>chat.stored===stored)!;
+// A Turn's one reply, once it ended: its Stop gone first, since the live row can hold the streamed reply before the end
+// (app/run-activity.tsx) and a reply drawn twice at the end must be seen; then exactly one Agent row, holding the reply.
+// Under a disorderly Engine the session's read can draw the reply a moment before the end line takes the live row away
+// (#3153); the array form waits for the count of rows as well as their words, where a single locator over two rows fails
+// strict mode at once.
+async function repliedOnce(page:Page,words:RegExp) {
+ await expect(page.getByRole('button',{name:'Stop Ads'})).toHaveCount(0,{timeout:20000});
+ await expect(page.locator('.msg[data-author=agent]')).toHaveText([words],{timeout:20000});
+}
 // The fake Engine answers from this worker's own process: a read of the row that blocks the worker starves its answer,
 // and the Turn then never reads as running (#1229, #1404). Every read while the page or the fake may be serving is async.
 const storedOf=async(conversation:string)=>String((await laneRowsAsync<{hermes_session_id:string|null}>(`select hermes_session_id from public.conversations where id='${conversation}'`))[0].hermes_session_id);
@@ -122,7 +131,7 @@ test('Steer is not offered when no Turn runs, and a steer naming no running Turn
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(box(page)).toBeVisible({timeout:20000});
  await send(page,'REPLY Done at once.');
- await expect(page.locator('.msg[data-author=agent]')).toHaveText(/Done at once\./,{timeout:20000});
+ await repliedOnce(page,/Done at once\./);
  await expect(page.getByRole('button',{name:'Stop Ads'})).toHaveCount(0,{timeout:20000});
  await box(page).fill('Words with no Turn to steer.');
  await expect(page.getByRole('button',{name:'Send',exact:true})).toBeEnabled();
@@ -147,7 +156,7 @@ test('a Member who may not write in the Conversation is refused a steer',async({
  const wrong=await page.request.post('/api/conversations',{data:{company,conversation,run:'t-anything',intent:'steer',text:'REPLY wrong Turn'}});
  expect(wrong.status()).toBe(409);
  fake.settings.chat.release(liveOf(await storedOf(conversation)).live);
- await expect(page.locator('.msg[data-author=agent]')).toHaveText(/mine/,{timeout:20000});
+ await repliedOnce(page,/mine/);
  const kept=(fake.settings.sessions.get(await storedOf(conversation)) as {messages:{role:string,content:string}[]}).messages;
  expect(kept.some(row=>/not theirs|wrong Turn/.test(row.content))).toBe(false);
  await expect(page.locator('.steer-in')).toHaveCount(0);

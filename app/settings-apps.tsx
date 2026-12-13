@@ -14,7 +14,7 @@ import { useAppsBusy, useCompanyApps } from './company-apps-read';
 // own test answers.
 export default function AppsSection({slug,company,owner,app,failed}:{slug:string,company:string,owner:boolean,app?:string,failed:boolean}) {
  const {language}=useI18n(); const rtl=language==='ar'; const text:Record<string,string>=language==='ar'?ar:en;
- const reader=useAppsReader(company); const items=useCompanyApps(reader); const busy=useAppsBusy(reader);
+ const reader=useAppsReader(company); const items=useCompanyApps(reader,{shows:true}); const busy=useAppsBusy(reader);
  const place:AppsPlace={kind:'address',slug};
  const item=items?.find(entry=>entry.key===app);
  if(item) return <div className="sov-apps"><AppDetail place={place} company={company} owner={owner} rtl={rtl} item={item} text={text} failed={failed}/></div>;
