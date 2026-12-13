@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withoutEngineBlocks } from '../lib/team-chat-words.mjs';
+import { withoutEngineBlocks, withWorkCopies } from '../lib/team-chat-words.mjs';
 
 // #2084, #2843: a Team chat message's words, the Engine's blocks after them taken off, in the shape the probe measured
 // (docs/engine-probes/team-chat-file.md question 3) and only where they name the message's own `@file:` lines. The words a
@@ -35,4 +35,27 @@ test('a heading the Member typed or quoted stays, with no Engine block of theirs
 test('a heading inside an attached file\'s text is not where the cut starts', () => {
  const inner=`📄 ${ref} (9 tokens)\n\`\`\`\nbefore\n\n--- Attached Context ---\n\n📄 ${ref} inside\n\n--- Context Warnings ---\n- ${ref}: y\n\`\`\``;
  assert.equal(withoutEngineBlocks(`${words}\n\n--- Attached Context ---\n\n${inner}`,[ref]),words);
+});
+
+// #3255: the block naming where the Agent's tools open each file's copy in its work folder is the Agent's to read: written
+// after the Member's words, before the Engine's blocks, and cut from what the page draws only in its exact shape.
+test('the block of work folder copies is written after the words and never drawn', () => {
+ const copy='/work/ag-3a000000000000000000000000000021/attachments/sample (1).docx';
+ const sent=withWorkCopies(words,[copy]);
+ assert.ok(sent.startsWith(`${words}\n\n--- Your copies of the attached files ---\n`));
+ assert.ok(sent.endsWith(`\n- ${copy}`),'the path whole, as the Agent opens it');
+ assert.equal(withWorkCopies(words,[]),words,'no files, no block');
+ assert.equal(withoutEngineBlocks(sent,[ref]),words);
+ assert.equal(withoutEngineBlocks(`${sent}\n\n--- Attached Context ---\n\n${file}`,[ref]),words,'before the Engine\'s blocks');
+ const two=withWorkCopies(words,[copy,copy.replace('sample (1)','تقرير')]);
+ assert.equal(withoutEngineBlocks(two,[ref,'@file:/opt/data/b']),words);
+});
+
+test('a block of copies in another shape stays the Member\'s words', () => {
+ const copy='/work/ag-3a000000000000000000000000000021/attachments/a.txt';
+ const two=withWorkCopies(words,[copy,copy]);
+ assert.equal(withoutEngineBlocks(two,[ref]),two,'one path line for each of the message\'s files, no more');
+ const elsewhere=withWorkCopies(words,['/etc/passwd']);
+ assert.equal(withoutEngineBlocks(elsewhere,[ref]),elsewhere,'a path outside an Agent\'s attachments folder');
+ assert.equal(withoutEngineBlocks(withWorkCopies(words,[copy]),[]),withWorkCopies(words,[copy]),'a message with no files');
 });

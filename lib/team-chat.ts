@@ -18,7 +18,7 @@ import { namedStops, stopWindow } from './team-chat-stops.mjs';
 import { answerWindow, namedAnswers } from './team-chat-answers.mjs';
 import { pastCards, type CardWait } from './team-chat-cards';
 import { teamChatSender } from './team-chat-sends.mjs';
-import { withoutEngineBlocks } from './team-chat-words.mjs';
+import { withoutEngineBlocks, withWorkCopies } from './team-chat-words.mjs';
 import { liveAskingOf } from './conversation-live.mjs';
 import type { PermissionChoice } from './engine.mjs';
 
@@ -300,8 +300,9 @@ export async function openTeamChat(db:Database,{company,agent}:{company:string,a
 
 /** One person's message as one Run in the chat. The server checks the send as a Conversation's is: an active Member, not a
  * Viewer, on an Agent they may see. `via` is the Outside assistant that sent it (#2137), named after the Member in the head.
- * `files` (#2084) are put on the Engine first, each answering the `@file:` line the Run's words open with; one the Engine
- * did not take stops the send (`filesRefused`), and nothing of them is kept here.
+ * `files` (#2084) are put on the Engine first, each answering the `@file:` line the Run's words open with, and copied into the
+ * Agent's work folder, whose path the words end with (#3255); one the Engine or the work folder did not take stops the send
+ * (`filesRefused`), and nothing of them is kept here.
  * The Engine's Run is what carries it, under the sender's name and the send key, so the
  * same send replays the same Run. Nothing of the words is kept here. A try with files that lost what an earlier one staged,
  * whose key the Engine refuses for other words, is `unresolved`: the message may be in the chat already (lib/team-chat-sends.mjs).
@@ -321,7 +322,7 @@ export async function sendTeamChat(db:Database,{company,agent,person,message,sen
  // A send tried again with its key sends the same Run, its files staged once (lib/team-chat-sends.mjs).
  const sent=await sendOnce({key:`${agent}:${person}:${sendKey}`,files,
   attach:files=>target.engine.teamChat.attach({session:opened.session,files}),
-  start:refs=>target.engine.botChat.send({session:opened.session,input:`${refs.length?`${refs.join('\n')}\n\n`:''}${teamChatHead(me?.name,via)}${message}`,idempotencyKey:`team-chat:${sendKey}`})});
+  start:({refs,paths})=>target.engine.botChat.send({session:opened.session,input:`${refs.length?`${refs.join('\n')}\n\n`:''}${withWorkCopies(`${teamChatHead(me?.name,via)}${message}`,paths)}`,idempotencyKey:`team-chat:${sendKey}`})});
  return sent.state==='started'?{state:'started',run:sent.run,engine:target.engine}:{state:sent.state};
 }
 const sendOnce=teamChatSender();
