@@ -72,7 +72,7 @@ test('a Viewer\'s menu has the faces and no pen', async () => {
 
 // #3139: Settings at their own address re-read only their page after a rename, so the menu, drawn by the Company's layout,
 // still lists the old name. The name the save kept is drawn at once, a second rename follows it, and once the layout is
-// read again its own name stands, even one someone else saved since.
+// read again its own name stands, even one someone else saved since, and the old name itself when it comes back.
 test('a name saved in this tab is drawn in the menu at once, until the layout draws a name of its own', async () => {
  const listed = (name: string): SidebarAgent[] => [{ id: 'renamed', name, is_default: false, fresh: false }];
  const frame = (name: string) => <LanguageProvider language="en"><AgentAboutsValue abouts={{}}><div className="gw"><aside className="sidebar is-open">
@@ -91,4 +91,7 @@ test('a name saved in this tab is drawn in the menu at once, until the layout dr
  expect(name()).toBe('Docs Corner');
  await screen.rerender(frame('Someone Else\'s Name'));
  expect(name()).toBe('Someone Else\'s Name');
+ // Renamed back to the name the tab saved over: the layout's read is drawn, not this tab's old save.
+ await screen.rerender(frame('FAQ Tuesday'));
+ expect(name()).toBe('FAQ Tuesday');
 });

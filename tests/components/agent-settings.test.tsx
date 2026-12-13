@@ -100,6 +100,21 @@ test('a Save the server refuses says so and keeps the draft', async () => {
  await expect.poll(() => bar().hidden).toBe(false);
 });
 
+// #3139: a save at Settings' own address reads the page again under a one-off address, which mounts the bar anew. The line
+// saying what was not saved is the draft's, so the bar drawn again still says it, until a new Save or Cancel.
+test('the line saying what was not saved stays when the page is drawn again and the bar is mounted anew', async () => {
+ vi.spyOn(window, 'fetch').mockResolvedValue(new Response(JSON.stringify({ error: 'agentPageFailed' }), { status: 502, headers: { 'Content-Type': 'application/json' } }));
+ const screen = await agentPage();
+ await screen.getByRole('textbox', { name: 'What Lead does' }).fill('Something else.');
+ await screen.getByRole('button', { name: 'Save', exact: true }).click();
+ await expect.element(screen.getByRole('alert')).toHaveTextContent('Could not save the settings. Try again.');
+ // The same Agent's bar, mounted anew beside the page, which then goes.
+ const again = await render(<LanguageProvider language="en"><AgentSaveBar company="10000000-0000-0000-0000-000000000001" agent={`ag-${count}`} name="Lead"/></LanguageProvider>);
+ screen.unmount();
+ await expect.element(again.getByRole('alert')).toHaveTextContent('Could not save the settings. Try again.');
+ again.unmount();
+});
+
 test('a Save that answers after another Agent is opened changes nothing on that Agent', async () => {
  let respond!: (response: Response) => void;
  const fetchSpy = vi.spyOn(window, 'fetch').mockImplementation(() => new Promise<Response>(resolve => { respond = resolve; }));

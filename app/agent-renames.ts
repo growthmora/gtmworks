@@ -5,7 +5,7 @@ import { useSyncExternalStore } from 'react';
 // reached at their own address re-read only their page after a save (app/settings-redraw.ts, #3035): the sidebar, drawn by
 // the Company's layout, would keep the old name until Settings are left. A saved name is put here, by Agent, with the name
 // the layout drew before it, and a part the layout draws shows it while the layout still draws that old name. Once the
-// layout is read again it draws the saved name, or another one someone saved since, and this one stands aside.
+// layout is read again it draws the saved name, or another one someone saved since, and the rename is let go.
 export type AgentRename={from:string,to:string};
 let renames:Readonly<Record<string,AgentRename>>={};
 const none:Readonly<Record<string,AgentRename>>={};
@@ -19,6 +19,15 @@ export function agentRenamed(agent:string,from:string,to:string) {
  const drawn=was&&was.to===from?was.from:from;
  if(was?.from===drawn&&was.to===to) return;
  renames={...renames,[agent]:{from:drawn,to}};
+ for(const listener of listeners) listener();
+}
+
+/** The layout drew the Agent as `drawn`: a rename it no longer draws the old name of is over, and is let go, so a later
+ * return to that old name, by anyone, is drawn as the layout reads it. */
+export function agentDrawn(agent:string,drawn:string) {
+ const rename=renames[agent];
+ if(!rename||rename.from===drawn) return;
+ renames=Object.fromEntries(Object.entries(renames).filter(([id])=>id!==agent));
  for(const listener of listeners) listener();
 }
 
