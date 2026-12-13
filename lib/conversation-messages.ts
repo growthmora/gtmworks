@@ -23,7 +23,7 @@ import { changedFiles, compactedMessage, delegationRow, subagentCards } from './
 import { isKanbanNotice, kanbanNotice } from './kanban-notice.mjs';
 
 export type Database=Awaited<ReturnType<typeof supabase>>;
-type Found={id:string,agent_id:string|null,agent_name:string,hermes_session_id?:string|null,lead_opening?:boolean,person_id?:string,created_at?:string};
+export type Found={id:string,agent_id:string|null,agent_name:string,hermes_session_id?:string|null,lead_opening?:boolean,person_id?:string,created_at?:string};
 type ConversationMessagesPage={state:'found',messages:ConversationMessage[],nextOffset:number,hasMore:boolean}|{state:'none'|'notSeen'|'missing'|'agentMissing'|'refused'|'unreachable'};
 const summary=/^\s*\[CONTEXT COMPACTION/i;
 /** @param {unknown} content */
@@ -431,12 +431,6 @@ export async function personImageTrust(engine:ImageTrustEngine,session:string,me
  const staged=await engine.files.socketUploads(record.startedAt*1000).catch(()=>null);
  return staged?.state==='found'?new Set<string>(staged.paths):null;
 }
-// One page of a Conversation's messages from its Agent's Engine session (#875), read through the Engine handle on the
-// profile the reader sees the Agent on. None when the Conversation has no session yet or its Company no Engine; notSeen
-// when the Agent is hidden from the reader; agentMissing when the Engine no longer holds the Agent's profile (#1058),
-// which is not made again. gtmworks keeps none of it. The Conversation the main Agent opened draws its
-// opening above the session's first message, and alone before its Owner answers, when it has no session yet (#882).
-/** @param {Database} db @param {string} company @param {Found} found @param {{offset:number,limit:number}} page */
 // Only a connections tool's answer in the newest Turn holds a sign-in, and the page with the reads back to its Turn's start
 // (`prefix`) holds that Turn whole: one with no such answer keeps nothing, so the newest messages are not held by asking
 // (#3078). Reads back that failed or ran out before the Turn's start may leave the answer unseen, and that page still asks.
@@ -444,7 +438,12 @@ export function newestTurnMaySignIn(prefix:SessionMessage[],page:SessionMessage[
  const seen=[...prefix,...page];
  return seen.some(message=>message.tool_name===connectionsTool)||(seen.length>0&&!startsTurn(seen[0]));
 }
-
+// One page of a Conversation's messages from its Agent's Engine session (#875), read through the Engine handle on the
+// profile the reader sees the Agent on. None when the Conversation has no session yet or its Company no Engine; notSeen
+// when the Agent is hidden from the reader; agentMissing when the Engine no longer holds the Agent's profile (#1058),
+// which is not made again. gtmworks keeps none of it. The Conversation the main Agent opened draws its
+// opening above the session's first message, and alone before its Owner answers, when it has no session yet (#882).
+/** @param {Database} db @param {string} company @param {Found} found @param {{offset:number,limit:number}} page */
 export async function conversationMessagesPage(db:Database,company:string,found:Found,{offset,limit}:{offset:number,limit:number}):Promise<ConversationMessagesPage> {
  if(found.agent_id) {
   const target=await agentEngine(db,{company,agent:found.agent_id});

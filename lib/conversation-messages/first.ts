@@ -1,5 +1,5 @@
 import 'server-only';
-import { conversationMessagesPage, type Database } from '../conversation-messages';
+import { conversationMessagesPage, type Database, type Found } from '../conversation-messages';
 import type { ConversationMessage } from '../conversations';
 
 // A private Conversation's first messages read as its page is drawn (#3028). Where each concern of the Conversation lives:
@@ -11,7 +11,6 @@ import type { ConversationMessage } from '../conversations';
 // member-load.md). It is the read `/api/conversations?intent=read` answers, with its checks: only the Conversation's own person
 // reads it, and an answer it cannot give is the state the browser's read would say, so the page draws nothing of its own and
 // the browser's read answers as before. The browser reads again once it runs, so the page stays as fresh as it was.
-type Found={id:string,agent_id:string|null,agent_name:string,hermes_session_id?:string|null,lead_opening?:boolean,person_id?:string,created_at?:string};
 export type FirstMessages={state:'found',messages:ConversationMessage[],nextOffset:number,hasMore:boolean}|{state:'none'|'notSeen'|'missing'|'agentMissing'|'refused'|'unreachable'|'unread'};
 
 /** @param person the reader; a Conversation of another person is not read (`refused`). */
