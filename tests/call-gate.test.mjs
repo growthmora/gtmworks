@@ -107,6 +107,8 @@ test('a Settings page of twenty Agents still loads every part within twice the l
  // setImmediate is not mocked: each turn lets every microtask the last step queued run before the clock moves.
  const drain=async()=>{ for(let turn=0;turn<5;turn++) await new Promise(resolve=>setImmediate(resolve)); };
  for(let round=0;!settled&&round<1000;round++) { await drain(); if(!settled) t.mock.timers.tick(hold); }
+ // A page that never settles fails here rather than waiting on a mocked timer nobody moves.
+ assert.ok(settled,'the page settles within 1000 held rounds');
  const answers=await loading;
  const took=Date.now()-started;
  assert.ok(answers.every(Boolean),'every part loads');
