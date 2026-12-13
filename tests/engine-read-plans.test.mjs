@@ -32,7 +32,7 @@ const seed=fake=>{
  const efforts=['high','medium','low'];
  for(const [at,name] of [space,main,...people.map(row=>row.profile)].entries()) fake.settings.profiles.set(name,{soul:'',provider:'anthropic',model:'claude-opus-4-6',key:fake.settings.key,config:{agent:{reasoning_effort:efforts[at%efforts.length]}},credentials:{},
   env:{ANTHROPIC_API_KEY:'sk-ant-test-0123456789abcdef',OPENROUTER_API_KEY:'sk-or-v1-test-0123456789abcdef'}});
- // Both sign-ins on the root, as the install keeps them (#384): no profile's own sign-in is asked (#3227).
+ // Both sign-ins on the root, as the install keeps them (#384): each profile's own is still asked in the same call, unused (#3274).
  fake.settings.defaultCredentials.anthropic='test-only-claude-oauth';
  fake.settings.defaultCredentials['openai-codex']='root-codex-token';
  fake.settings.subscriptionModels.anthropic=['claude-opus-4-6','claude-sonnet-4-6'];
