@@ -23,6 +23,8 @@ let row=0;
 const omarDelivery='a'.repeat(32);
 const nourDelivery='b'.repeat(32);
 const person=(name,text,delivery,seconds)=>({id:++row,role:'user',content:`Message from ${name}: ${text}`,platform_message_id:`bot:${delivery}`,timestamp:start+seconds});
+const call=(id,seconds)=>({id:++row,role:'assistant',content:'',finish_reason:'tool_calls',tool_calls:[{id,type:'function',function:{name:'clarify',arguments:JSON.stringify({question:'Which plan?',choices:['Starter','Team']})}}],timestamp:start+seconds});
+const result=(id,seconds)=>({id:++row,role:'tool',tool_call_id:id,tool_name:'clarify',content:JSON.stringify({responses:[{question:'Which plan?',choices_offered:['Starter','Team'],status:'answered',user_response:'Team'}],outcome:'submitted'}),timestamp:start+seconds});
 const reply=(text,seconds)=>({id:++row,role:'assistant',content:text,finish_reason:'stop',timestamp:start+seconds});
 const draw=session=>drawn({messages:session,context:session,from:0,newest:true,names:new Map(),agentName:'Mona',agents:new Map(),waits:new Map()});
 const failedOf=(session,delivery)=>{ const messages=draw(session); const id=unansweredMessageId(session,messages,delivery); return id===null?null:messages.find(message=>message.id===id)?.body??'?'; };
@@ -35,6 +37,12 @@ test('the failed Run is its own message, though another Member wrote after it',(
 test('the failed Run stays its own message once the Agent answered the other Member',()=>{
  const session=[person('Omar','lost hello',omarDelivery,0),person('Nour','my hello',nourDelivery,5),reply('Got it, Nour.',9)];
  assert.equal(failedOf(session,omarDelivery),'lost hello');
+});
+
+test('a settled question\'s card is no reply: the Run that failed after it is still its own message\'s',()=>{
+ const session=[person('Omar','pick a plan',omarDelivery,0),call('q1',2),result('q1',20),person('Nour','my hello',nourDelivery,30)];
+ assert.ok(draw(session).some(message=>message.kind==='asked'),'the card is drawn');
+ assert.equal(failedOf(session,omarDelivery),'pick a plan');
 });
 
 test('a Run whose message the Agent answered, by its reply or the Engine\'s closing line, is no failed turn',()=>{

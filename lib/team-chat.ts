@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { supabaseConfig } from './supabase-config';
 import { createHash } from 'node:crypto';
 import type { supabase } from './supabase';
-import type { ConversationMessage, MessageFile } from './conversations';
+import { isAside, type ConversationMessage, type MessageFile } from './conversations';
 import { pastedContent } from './attachments.mjs';
 import type { ConversationRecord } from './conversation-frame';
 import type { SessionMessage } from './engine.mjs';
@@ -247,7 +247,7 @@ const openTurn=(messages:ConversationMessage[])=>{
 /** The drawn message a Run delivered, by the delivery id its record names and the stored message carries as `bot:<delivery_id>`,
  * when nothing the Agent wrote answers it before the next person's message (#3250). In a shared chat the newest message can be
  * another Member's, written after it: the failed turn is the Run's own message, never the newest. Null when the Run names no
- * delivery or the page does not hold its message. */
+ * delivery or the page does not hold its message. A question's or Permission request's card is no reply. */
 export function unansweredMessageId(stored:SessionMessage[],messages:ConversationMessage[],delivery:string|undefined):number|null {
  const own=delivery?stored.find(message=>message?.role==='user'&&deliveryOf(message)===delivery):undefined;
  if(!own) return null;
@@ -256,7 +256,8 @@ export function unansweredMessageId(stored:SessionMessage[],messages:Conversatio
  if(at<0) return null;
  for(const later of messages.slice(at+1)) {
   if(later.author==='person') break;
-  if(later.author==='agent') return null;
+  // A settled question's or Permission request's card is the Turn going on, no reply to it (#2834).
+  if(later.author==='agent'&&!isAside(later)) return null;
  }
  return id;
 }
@@ -282,6 +283,9 @@ export async function teamChatPage(db:Database,{company,agent,make=true,offset=0
  // A page opened makes the chat the first time; a read while it is being written finds the one it has.
  const opened=make?await openChat(target.engine,{company,name:row.name}):await target.engine.botChat.find();
  if(opened.state!=='found') return opened.state==='missing'?{state:'missing'}:{state:'unread',agent:row};
+ // The Run the sender names is read before the chat (#3250): a Run read as ended then has its message in the read that follows,
+ // so the failed turn is never missed for a read of the chat made just before the message was stored.
+ const held=offset===0&&typeof run==='string'?await target.engine.runs.read(run).catch(()=>null):null;
  const readAt=new Date().toISOString();
  const read=await target.engine.botChat.read(opened.session,{offset,limit:50});
  if(read.state!=='found') return {state:'unread',agent:row};
@@ -297,7 +301,6 @@ export async function teamChatPage(db:Database,{company,agent,make=true,offset=0
  // A page before the newest is history: the writing line belongs to the chat's newest turn only. A Run the sender names
  // says whether it is still open and which message of theirs it ended without a reply to (#3250); without one (another
  // Member's page), a turn whose last stored message is not the Agent's and is under ten minutes old is taken as open.
- const held=offset===0&&typeof run==='string'?await target.engine.runs.read(run).catch(()=>null):null;
  const failedMessage=held&&['failed','stopped','lost'].includes(held.state)?unansweredMessageId(read.messages,messages,held.delivery):null;
  return {state:'found',agent:row,session:opened.session,writer:writable.data===true,more:read.more,nextOffset:offset+read.messages.length,readAt,
   // A Turn the Engine closed with its stop line is over, though that line may be one it hides (#2082).

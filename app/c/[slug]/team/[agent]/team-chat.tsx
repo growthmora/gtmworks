@@ -57,6 +57,8 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  const [open,setOpen]=useState(openAtFirst);
  const [more,setMore]=useState(moreAtFirst);
  const run=useRef<string|null>(null);
+ // Counted up at each send: a read begun before a send answers for the Run before it, never for the new one (#3250).
+ const sends=useRef(0);
  const [older,setOlder]=useState(false);
  const [moreFailed,setMoreFailed]=useState(false);
  const cursor=useRef(offsetAtFirst);
@@ -137,6 +139,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
    if(gone) return;
    if(document.visibilityState==='visible') {
     try {
+     const generation=sends.current;
      const body=await syncRef.current();
      if(gone) return;
      if(body) {
@@ -144,7 +147,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
       // a failed or stopped turn does not keep a page asking twice a second.
       const newestId=body.messages.at(-1)?.id??null;
       const stuck=failedTurnRef.current!==null&&newestId===failedTurnRef.current;
-      if(run.current) {
+      if(run.current&&generation===sends.current) {
        // The Run this page started is its own answer: once it ended, the session speaks for the chat again.
        if(!body.writing) {
         if(body.failedMessage!==null) { setFailedTurn(body.failedMessage); failedTurnRef.current=body.failedMessage; }
@@ -241,7 +244,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   pendingKnown.current.set(mine.id,new Set(record.messages.map(message=>message.id)));
   setSent(list=>[...list,mine]); setOpen(true);
   // A new message is the reader's try again: the turn that was not answered no longer stands over the chat (#3250).
-  setFailedTurn(null); failedTurnRef.current=null;
+  setFailedTurn(null); failedTurnRef.current=null; sends.current+=1; run.current=null;
   // Files go as a form (#2084), the same fields a message of words alone posts in JSON.
   const form=new FormData();
   if(files.length) { for(const [name,value] of Object.entries({company,agent:agent.id,message,sendKey})) form.set(name,value); for(const file of files) form.append('files',file); }
