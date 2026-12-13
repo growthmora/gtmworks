@@ -9,7 +9,7 @@ import { signIn } from './sign-in';
 
 // #28: Settings › Learning lists what each Agent learned: the Skills the Engine's learning graph marks, and no Skill is
 // offered a restore (the pinned Engine has no management route over its Skill ledger). Every Agent learns by itself
-// (#1483, ADR 0046): the section offers no mode to anyone, and the server refuses a mode, or either of the Engine's write
+// (#1483, ADR 0062): the section offers no mode to anyone, and the server refuses a mode, or either of the Engine's write
 // approvals, sent anyway. The rules an Agent was told and the Company's lessons left with the rule record (#929).
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const fixture=JSON.parse(readFileSync('tests/engine-schema.json','utf8'));

@@ -5,6 +5,8 @@ date: 2026-11-25
 
 # gtmworks carries the Screen's live stream on its own web server
 
+Numbering: written as ADR 0029, a number [a message is stored before its Run starts](0029-a-message-is-stored-before-its-run-starts.md) held first; renumbered 0060 by #3043. A mention of "ADR 0029" about a WebSocket gtmworks carries, outside this repository, means this record.
+
 Issue #713 (spec #710). A Member who takes control of an Agent's Screen works it live with their own mouse and keyboard, and anyone watching sees it move. The pinned Engine serves that stream as raw RFB over a WebSocket, `/api/display/ws`, on its management listener, which is never public (ADR 0011). gtmworks had no WebSocket of its own: Next.js route handlers answer HTTP only.
 
 ## Context

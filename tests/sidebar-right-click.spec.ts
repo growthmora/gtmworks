@@ -58,6 +58,20 @@ async function openLaunch(page:Page) {
  await picker.getByRole('button',{name:'Open as a project'}).click();
  await expect(picker).toHaveCount(0);
 }
+// The Projects section is drawn once its own read lands, above the Conversations, and moves them down as it appears
+// (#2730): a pointer aimed at a row before then lands where the row no longer is, on another row or on none. Every
+// right-click by the pointer waits for it.
+const projectsDrawn=(page:Page)=>expect(page.locator('.prj-sec')).toBeVisible({timeout:20000});
+// The project the first test opens, opened here when that test did not run, so a test after it also runs alone
+// (`flaky-repeat`, #2730).
+async function launchOpened(page:Page) {
+ await projectsDrawn(page);
+ if(![...fake.settings.chat.projects.values()].some(store=>store.list.some(project=>project.name==='launch'))) {
+  await openLaunch(page);
+  await page.goto('/c/rs-learning/chat');
+ }
+ await expect(projectRow(page,'launch')).toBeVisible({timeout:20000});
+}
 // The ⋯ menu's items of a row, then closed again.
 async function dotsItems(page:Page,row:Locator) {
  await row.hover();
@@ -101,6 +115,7 @@ test('a right-click on a Conversation or a Project opens its own ⋯ menu at the
 test('a second right-click moves the menu, a press outside closes it, and an act chosen from it is the ⋯ item\'s own',async({page})=>{
  test.setTimeout(120000);
  await signIn(page,'omar@example.com','/c/rs-learning/chat');
+ await launchOpened(page);
  await chatRow(page,1).click({button:'right'});
  const menu=page.getByRole('menu'); await expect(menu).toBeVisible();
  const first=(await menu.boundingBox())!;
@@ -168,6 +183,7 @@ test('Shift+F10 and the menu key open it on the focused row with the focus on th
 test('the browser\'s own menu stays on selected text, in a text field, with Shift held, and on an empty spot',async({page})=>{
  test.setTimeout(120000);
  await signIn(page,'omar@example.com','/c/rs-learning/chat');
+ await projectsDrawn(page);
  const row=chatRow(page,2);
  await expect(row).toBeVisible({timeout:20000});
  // Whether anything of the page took the right-click over: the browser's menu stays where nothing did.
@@ -203,6 +219,7 @@ test('a menu at the window\'s edge stays inside it',async({page})=>{
  test.setTimeout(120000);
  await page.setViewportSize({width:1100,height:460});
  await signIn(page,'omar@example.com','/c/rs-learning/chat');
+ await projectsDrawn(page);
  const row=chatRow(page,3);
  await expect(row).toBeVisible({timeout:20000});
  await row.scrollIntoViewIfNeeded();
@@ -232,6 +249,7 @@ test('"Copy link" copies the Conversation\'s address and "Open in a new tab" ope
  test.setTimeout(120000);
  await context.grantPermissions(['clipboard-read','clipboard-write']);
  await signIn(page,'omar@example.com','/c/rs-learning/chat');
+ await projectsDrawn(page);
  await chatRow(page,2).click({button:'right'});
  await page.getByRole('menuitem',{name:'Copy link'}).click();
  await expect(page.getByText('Link copied')).toBeVisible();
@@ -247,6 +265,7 @@ test('in Arabic the menu is laid out right to left and opens toward the inside o
  query(`update public.people set language='ar' where id='${omar}'`);
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/chat');
+  await projectsDrawn(page);
   const row=page.locator('.thread-row').filter({has:page.locator('a[title^="Right-click plan 2"]')}).first();
   await expect(row).toBeVisible({timeout:20000});
   expect(await page.locator('html').getAttribute('dir')).toBe('rtl');

@@ -1,0 +1,6 @@
+{
+ "issue": 3042,
+ "date": "2026-12-13",
+ "en": { "title": "Connect apps says only what is true", "body": "An app still being checked stays under Connected instead of “Waiting for you”, the line under the title says an agent publishes or spends only when a member asks for that exact thing, and adding your own tool says when it was added but its Activity log line could not be written, which adding it again writes." },
+ "ar": { "title": "ربط التطبيقات بيقول الحقيقة بس", "body": "التطبيق اللي لسه بيتفحص بيفضل تحت «متوصل» بدل «مستنيك»، والسطر اللي تحت العنوان بيقول إن الوكيل مش بينشر ولا بيصرف غير لما عضو يطلب منه الحاجة دي بالظبط، وإضافة أداتك بتقول لو اتضافت بس سطرها في سجل النشاط ماتكتبش، وإضافتها تاني بتكتبه." }
+}

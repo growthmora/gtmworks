@@ -64,7 +64,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The frame and its body (`ConversationView`) | `view.tsx`, `chat-view.ts`, `live-store.ts` | `head.css` |
 | The head: the title, its pill and the chat's menu | `head.tsx` | `head.css` |
 | The transcript once read: the Engine's page, the open Turn and the notes about them (`EngineLoaded`) | `transcript.tsx` | `thread.css` |
-| The Conversation store: every read of a Conversation takes its number from it and an answer from an older read never replaces rows a newer read drew; the view the page, the head's title and the transcript read (ADR 0055, #2754) | `conversation-store.ts` | |
+| The Conversation store: every read of a Conversation takes its number from it and an answer from an older read never replaces rows a newer read drew; the view the page, the head's title and the transcript read (ADR 0063, #2754) | `conversation-store.ts` | |
 | A send's Turn filed by the send's key, so its Steps, end and row join its message in any order (the server puts the key on every line of a Turn, `lib/conversation-live.mjs`, #2755) | `lib/turn-filing.ts` | |
 | The send's key on the Engine side: kept beside the Turn it starts, put on each of its events, let go with its end, never sent to the Engine (#2755) | `send.mjs`, `events.mjs` | |
 | The order of reads (`next`, `draw`), shared by the store and Settings › Apps (`app/company-apps-read.ts`, #2634) | `lib/read-order.ts` | |
@@ -109,7 +109,7 @@ The Turns' tests run the socket holder on the Hermes wire fake, a file per conce
 |---|---|
 | Sending and queueing | `conversation-turns-send.test.mjs` |
 | Readers, a drop and its playback | `conversation-turns-readers.test.mjs` |
-| The Conversation store: answers fed out of order, the view it gives (ADR 0055, #2754) | `components/conversation-store.test.tsx` |
+| The Conversation store: answers fed out of order, the view it gives (ADR 0063, #2754) | `components/conversation-store.test.tsx` |
 | Stop | `conversation-turns-stop.test.mjs` |
 | Steer | `conversation-turns-steer.test.mjs` |
 | The live steps: labels, a Step's detail, thinking | `conversation-turns-steps.test.mjs` |

@@ -196,7 +196,7 @@ test('a Routine the main Agent sent to the team chat is written as Settings\' ro
  assert.equal(read.cursor,5);
 });
 
-// #1568 (ADR 0046): a save an Agent made by itself (a Skill learned, improved or removed, a note saved to its memory) is
+// #1568 (ADR 0062): a save an Agent made by itself (a Skill learned, improved or removed, a note saved to its memory) is
 // kept by the plugin as an act on that Agent's own profile, with no person (lib/engine/gtmworks-plugin/saves.py). The
 // Conversation's live read of that Agent's session, and the slow check of every Agent's profile, ask the database to write
 // the Activity log row under the Agent's name (record_agent_save), once however often the act is read.

@@ -5,7 +5,7 @@
 -- Administrator of any Company, and the database refuses their request with the same updateNotAllowed.
 --
 -- The install owner's switches (`gtmworks update-button`, `gtmworks auto-update`) and the updater's results are unchanged:
--- only the updater, as postgres, writes them (ADR 0020).
+-- only the updater, as postgres, writes them (ADR 0058).
 create or replace function public.install_update() returns json language sql stable security definer set search_path='' as $$
  select case when public.is_install_owner() then
   (select json_build_object('button',coalesce(u.button,true),'state',coalesce(u.state,'idle'),'version',u.version,'changedAt',u.changed_at)

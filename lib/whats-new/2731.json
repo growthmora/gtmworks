@@ -1,0 +1,6 @@
+{
+ "issue": 2731,
+ "date": "2026-12-13",
+ "en": { "title": "A new Conversation shows its first words in the sidebar at once", "body": "A Conversation you just started is listed in the sidebar by its first words within a few seconds, where it could show only your agent’s name for up to 15 seconds, and a Team chat reply is no longer drawn twice for a moment as it lands." },
+ "ar": { "title": "المحادثة الجديدة بتبان بأول كلامها في الشريط الجانبي على طول", "body": "المحادثة اللي لسه بدأتها بتظهر في الشريط الجانبي بأول كلامها في ثواني، بعد ما كانت ممكن تفضل باسم وكيلك بس لحد 15 ثانية، ورد الوكيل في شات الفريق مابقاش بيظهر مرتين للحظة وهو بيوصل." }
+}

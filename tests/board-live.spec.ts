@@ -10,7 +10,7 @@ import { pageRequests } from './page-quiet';
 
 // Spec #831 (#840): an open board follows its Company's Engine live. A Card an Agent or another Member moves on the fake
 // Engine moves on the open board within a second, and a comment shows on it, with no reload; the board's changes come
-// through gtmworks's own web server (/api/board/events, ADR 0029), never from the Engine, and no frame the browser gets
+// through gtmworks's own web server (/api/board/events, ADR 0060), never from the Engine, and no frame the browser gets
 // holds the Engine's key or address. A board of Company A hears nothing of Company B's Engine. With the Engine's stream
 // cut the board reads again on its slow timer, and takes the stream up again when it returns. A person whose membership
 // ended stops receiving changes without reloading.
