@@ -1,4 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
+import { useEffect } from 'react';
 import { render } from 'vitest-browser-react';
 import { redrawMark, useSettingsRedraw } from '@/app/settings-redraw';
 
@@ -19,8 +20,8 @@ const at = (address: string, overFrame: boolean) => {
  if(overFrame) { frame = document.body.appendChild(document.createElement('div')); frame.setAttribute('data-settings-frame', ''); }
 };
 let redraw: ReturnType<typeof useSettingsRedraw>;
-function Part() { redraw = useSettingsRedraw(); return null; }
-const mount = async () => { await render(<Part/>); };
+function Part({ got }: { got: (it: typeof redraw) => void }) { const it = useSettingsRedraw(); useEffect(() => { got(it); }, [got, it]); return null; }
+const mount = async () => { await render(<Part got={it => { redraw = it; }}/>); };
 const asked = () => replace.mock.calls.map(([href]) => href);
 const markOf = (href: string) => new URL(href, location.href).searchParams.get(redrawMark);
 // What the router would show once it has drawn a replace.
