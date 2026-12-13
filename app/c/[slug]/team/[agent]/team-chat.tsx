@@ -6,6 +6,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { HeadPill } from '@/app/agent-details';
 import { ConversationTurns, useConversationText } from '@/app/conversation-thread';
 import { useTeamLive } from './team-live';
+import { repliesIn, withoutTurnReply } from './team-turn-reply';
 import type { Asking } from '@/app/conversation/engine-run';
 import { AskingCard, type AskingPost } from '@/app/conversation/asking-card';
 import { referenceText, sameSentWords } from '@/lib/reference-text.mjs';
@@ -35,9 +36,6 @@ const pollFor=5*60*1000;
 // trimmed. The page's own copy is cleaned the same way so it matches the one the session stores.
 const cleanText=(text:string)=>text.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]+/g,' ').trim();
 
-// The Agent's own replies in a read of the session: a Routine's result and an exchange with another Agent are no reply to a
-// Member's turn.
-const repliesIn=(messages:ConversationMessage[])=>messages.filter(message=>message.author==='agent'&&!message.kind).map(message=>message.id);
 
 // The messages just sent, after the stored ones until the session holds them: a send is answered before its turn starts,
 // and the Engine queues it behind the turn already working the chat.
@@ -168,7 +166,9 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  },[open,company,agent.id]);
 
  // The turn's live Steps. Its end reads the session: 'again' asks for it once more, as a turn's reply may land a moment later.
- const live=useTeamLive({company,agent:agent.id,began:()=>{ heldReplies.current=new Set(seenReplies.current); },ended:async()=>{
+ // The replies the page held when the open Turn began, drawn by: a reply beyond them waits for the Turn's end (#2731).
+ const [turnHeld,setTurnHeld]=useState<ReadonlySet<number>>(()=>new Set());
+ const live=useTeamLive({company,agent:agent.id,began:()=>{ heldReplies.current=new Set(seenReplies.current); setTurnHeld(heldReplies.current); },ended:async()=>{
   const body=await syncRef.current().catch(()=>null);
   if(!body) return 'again';
   // The reply is in: the session holds one the page did not when this Turn began, so the live words go at once, and are
@@ -199,8 +199,8 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  useEffect(()=>{ transcript.current?.scrollTo({top:transcript.current.scrollHeight}); },[record.messages.length,sent.length]);
 
  // A card the live read draws while its Turn is open (#2083) is drawn there alone: the session's copy of it (#2834), read by a
- // poll meanwhile, waits until the Turn's end lets the live one go.
- const shown=useMemo(()=>withoutLive(withSent(record,sent),live.asking),[record,sent,live.asking]);
+ // poll meanwhile, waits until the Turn's end lets the live one go; so does the Turn's reply (#2731, ./team-turn-reply.ts).
+ const shown=useMemo(()=>withoutLive(withSent({...record,messages:withoutTurnReply(record.messages,live.working?turnHeld:null)},sent),live.asking),[record,sent,live.asking,live.working,turnHeld]);
  // Stop (#2082): the turn running now, by the chat alone: its generation and the Engine's method are the server's. The Engine's
  // line for it and the name kept for the stop are read at once, so the stopper sees who stopped it without waiting for a poll.
  const stopTurn=async():Promise<string|null>=>{

@@ -74,7 +74,7 @@ export function disorderFindings({ runs, sha, runUrl }) {
       '',
       ...lines,
       '',
-      'Its fix makes the command above pass, at the race\'s cause in the page or the server, never by changing the mode or weakening the test, and a test proves it (a store test where the race is the Conversation store\'s order, ADR 0055).',
+      'Its fix makes the command above pass, at the race\'s cause in the page or the server, never by changing the mode or weakening the test, and a test proves it (a store test where the race is the Conversation store\'s order, ADR 0063).',
     ].join('\n'),
   }));
 }

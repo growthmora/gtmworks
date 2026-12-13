@@ -46,9 +46,11 @@ function database({owner=true,rows=[],order=[],agents=[]}={}) {
  return {db,calls,tables};
 }
 const pairs=options=>options.map(option=>`${option.provider}/${option.model}`);
+// The Default's choices, from the Company's screen, and the first Agent's own, from its own read (#2997).
 const ownerPicks=async(db,fake)=>{
  const read=await readCompanyModels(db,{company,owner:true});
- return {company:pairs(read.models.default.options),agent:pairs(read.models.agents[0].options)};
+ const own=await readCompanyModels(db,{company,agent:read.models.agents[0].id,owner:true});
+ return {company:pairs(read.models.default.options),agent:pairs(own.models.agents[0].options)};
 };
 const access=async(db,fake)=>readModelAccess(db,{company});
 
@@ -168,7 +170,7 @@ test('a partly connected subscription beside a key offers a model only a later A
   fake.settings.managementRequests.length=0;
   assert.equal(modelOffered(await access(db,fake),haiku),true);
   assert.deepEqual(listReads(fake).sort(),[space,...writers.map(row=>row.profile)].map(name=>`/api/model/options?profile=${name}`).sort(),'each profile read once');
-  const read=await readCompanyModels(db,{company,owner:true});
+  const read=await readCompanyModels(db,{company,agent:'a3',owner:true});
   const writer=read.models.agents.find(row=>row.id==='a3');
   assert.ok(pairs(writer.options).includes('anthropic/claude-haiku-4-5'),'offered on the Agent whose subscription serves it');
   // A profile that cannot be read adds nothing and takes nothing away.
@@ -259,7 +261,7 @@ test('an order that could not be read offers nothing, and an unlisted subscripti
   const broken=database(); const from=broken.db.from;
   broken.db.from=table=>table==='provider_order'?{select:()=>({eq:async()=>({data:null,error:{message:'down'}})})}:from(table);
   assert.equal(await access(broken.db,fake),null,'a switch that cannot be read never reads as on');
-  assert.equal((await readCompanyModels(broken.db,{company,owner:true})).models,null,'the Owner\'s choices are unread then, not none (#2965)');
+  assert.equal((await readCompanyModels(broken.db,{company,owner:true})).models.default.options,null,'the Owner\'s choices are unread then, not none (#2965)');
   // The Engine answers whether Claude is signed in but does not list its accounts.
   fake.settings.poolNamedFail=true;
   const ids=async order=>(await access(database({order}).db,fake)).entries.map(entry=>entry.id).sort();
@@ -315,7 +317,10 @@ test('an OpenCode Go list that cannot be read is unread in Settings, never the E
   seedGo(fake,go.base);
   const {db}=database();
   assert.equal(await readProviderModels(db,{company}),null,'the Providers\' models are unread');
-  assert.equal((await readCompanyModels(db,{company,owner:true})).models,null,'the Default, Fallback and each Agent\'s choices are unread');
+  // #3020: only the choices are unread; the part, with what each profile holds, is read.
+  const read=await readCompanyModels(db,{company,owner:true});
+  assert.equal(read.models.default.options,null,'the Default\'s and the Fallback\'s choices are unread');
+  assert.equal((await readCompanyModels(db,{company,agent:read.models.agents[0].id,owner:true})).models.agents[0].options,null,'and each Agent\'s');
  } finally { await go.close(); await fake.close(); }
 });
 

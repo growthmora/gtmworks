@@ -155,7 +155,7 @@ await main(async()=>{
  const sentGamma=await sentFor(m2d);
  const row2=await sessionRow(ALPHA,chat.id);
  const read2=await messages(ALPHA,chat.id);
- // The Run's own event stream, which carries a Conversation's live stream today (ADR 0029), for a Bot Chat turn and for
+ // The Run's own event stream, which carries a Conversation's live stream today (ADR 0060), for a Bot Chat turn and for
  // an ordinary one.
  const streamed=async(session,marker)=>{
   const run=await startRun(ALPHA,`Stream ${marker}.\nCALL skills_list {"category":"none"}\nREPLY streamed ${marker}`,{session_id:session});

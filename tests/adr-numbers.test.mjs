@@ -3,15 +3,10 @@ import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
 
 // Two ADRs shared 0053 because nothing checked that a number is used once (#2581, found building #2561). Every file in
-// docs/adr/ starts with its four-digit number, and no two share one, except the pairs already shared when this check came;
-// renumbering each is its own small ticket, as #2561 was. The list only shrinks: an entry no longer shared fails too.
-const KNOWN_SHARED = new Map([
-  ['0020', ['0020-full-power-first-limits-only-after-a-real-problem.md', '0020-the-work-sandbox-image.md', '0020-update-now-through-an-updater-on-the-host.md']],
-  ['0029', ['0029-a-message-is-stored-before-its-run-starts.md', '0029-gtmworks-carries-the-screens-live-stream-on-its-own-web-server.md']],
-  ['0038', ['0038-a-cards-business-line-is-its-engine-tenant.md', '0038-a-command-servers-keys-are-kept-in-the-engine-and-reach-the-sandbox-by-name.md']],
-  ['0046', ['0046-a-private-conversations-turns-run-on-the-engines-socket-and-gtmworks-holds-it.md', '0046-every-agent-learns-by-itself.md']],
-  ['0055', ['0055-one-conversation-store-orders-every-read-and-an-older-answer-never-replaces-a-newer-one.md', '0055-the-merge-queue-runs-a-fast-gate-and-the-whole-suite-runs-after-the-merge.md']],
-]);
+// docs/adr/ starts with its four-digit number, and no two share one. The numbers already shared when this check came were
+// renumbered by #2561 and #3043, so no pair is known; a new ADR takes the next free number.
+/** @type {Map<string,string[]>} */
+const KNOWN_SHARED = new Map();
 
 /** What is wrong with the ADR file names `files`, given the known shared numbers: one sentence a fault. @param {string[]} files @param {Map<string,string[]>} known */
 function adrNumberFaults(files, known = KNOWN_SHARED) {
@@ -35,7 +30,7 @@ function adrNumberFaults(files, known = KNOWN_SHARED) {
   return faults;
 }
 
-test('no two ADRs share a number, beyond the pairs already shared when the check came (#2581)', () => {
+test('no two ADRs share a number (#2581, #3043)', () => {
   assert.deepEqual(adrNumberFaults(readdirSync('docs/adr')), []);
 });
 

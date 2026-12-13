@@ -10,6 +10,8 @@ import { markOf, modelMarkOf } from '@/lib/app-mark.mjs';
 import { savedToast, send, useSave, useSaved, type Answer } from './settings-saved';
 import { ApplyBar, useCompanyApply } from './company-apply';
 import { sideJobName } from '@/lib/side-job-names.mjs';
+import { partUrl, useSettingsPart } from './settings-part-read';
+import { goodInShape } from '@/lib/settings-part-good.mjs';
 
 // The "Subscription and models" section's defaults and speech-to-text (#29; its Providers are settings-providers.tsx) and an Agent's "Thinks with" rows: the Engine's model options for the
 // Company's space and for each Agent's own profile, the model written to that profile and read back, and its sub-agent
@@ -21,13 +23,18 @@ export type ModelOption={provider:string,providerName:string,model:string};
 // own `openai_codex` marker for the backend that runs on a ChatGPT sign-in, and the only row gtmworks names in words.
 export type ImageOption={name:string,chatgpt:boolean};
 type ModelSetting={key:string,type:'string'|'number'|'boolean'|'select',choices:string[]|null,default:unknown,value:unknown,limits:{min?:number,max?:number,integer?:boolean}|null,label:string};
-export type AgentModels={id:string,name:string,own:boolean,choosable:boolean,model:string|null,options:ModelOption[],effort:string|null,settings:ModelSetting[],fallback?:{model:string|null}|null,image?:{name:string|null}|null,sideJobs?:Record<string,string|null>|null};
+// `options`: the choices its own profile lists, read on its own page or by its picker (#2997); null when they could not be read.
+export type AgentModels={id:string,name:string,own:boolean,choosable:boolean,model:string|null,options?:ModelOption[]|null,effort:string|null,settings:ModelSetting[],fallback?:{model:string|null}|null,image?:{name:string|null}|null,sideJobs?:Record<string,string|null>|null};
 // One of Hermes's side jobs (#1262), as the Engine's description names it: its key and its name in the Engine's words.
 export type SideJob={job:string,name:string};
-export type ModelsData={default:{options:ModelOption[]},agents:AgentModels[],images?:{options:ImageOption[]}|null,sideJobs?:{jobs:SideJob[]}|null};
+// The Default's choices are null when they could not be read (#3020): the pickers that offer them say so, and every fact
+// each profile holds is drawn as read.
+export type ModelsData={default:{options:ModelOption[]|null},agents:AgentModels[],images?:{options:ImageOption[]}|null,sideJobs?:{jobs:SideJob[]}|null};
 import type { Named } from './settings-providers';
 
 const modelOf=(option:ModelOption)=>`${option.provider}/${option.model}`;
+// A picker whose choices could not be read says so in its place (#3020); what each Agent holds is still drawn above it.
+function ChoicesUnread() { const {t}=useI18n(); return <div className="panel-card"><p className="panel-empty md-choices-unread">{t('settingsModelsUnread')}</p></div>; }
 // A provider's logo, or its first letter where it has none (#424). A key row names it (label); a model choice already
 // says its provider in words, so there it has no label and stays out of the radio's name.
 const ProviderLogo=({provider,name,label}:{provider:string,name:string,label?:string})=><AppTile app={{key:provider,mark:markOf(name)}} label={label}/>;
@@ -156,18 +163,19 @@ const modelName=(value:string|null)=>value?<bdi dir="ltr">{modelText(value)}</bd
 // Each Agent's profile holds its own model, read from the Engine; the section says whether they all run on one, or how
 // many run on another, and an Administrator picks one of the models the Company's shared space lists and applies it
 // (app/company-apply.tsx). An Agent changed on its own page keeps its model until the next apply.
-export function DefaultModel({company,owner,agents,options,readAt}:{company:string,owner:boolean,agents:AgentModels[],options:ModelOption[],readAt:number}) {
+export function DefaultModel({company,owner,agents,options:listed,readAt}:{company:string,owner:boolean,agents:AgentModels[],options:ModelOption[]|null,readAt:number}) {
  const {t}=useI18n();
  const apply=useCompanyApply<HeldModel>({agents,readAt,applied:t('settingsDefaultApplied'),
   entries:agents.map(agent=>({key:agentModelKey(company,agent.id),server:{model:agent.model}})),valueOf:held=>held.model,heldFor:model=>({model}),
   request:value=>send('/api/agent-settings',{company,setting:'model',value})});
+ const options=listed??[];
  const extra=unlisted(apply.value,options);
  const rows=[...options,...(extra?[extra]:[])];
  return <section className="dp-sec" aria-labelledby="md-h-default" id="md-default"><Label id="md-h-default" info={t('settingsModelsDefaultHint')}>{t('settingsModelsDefault')}</Label>
-  <ApplyBar apply={apply} id="md-default" owner={owner} blocked={!rows.length} ownerOnly={t('settingsModelsOwnerOnly')} nameOf={value=>modelName(value)??t('settingsModelsNoModel')} textOf={value=>value?modelText(value):''}
+  <ApplyBar apply={apply} id="md-default" owner={owner} blocked={listed===null||!rows.length} ownerOnly={t('settingsModelsOwnerOnly')} nameOf={value=>modelName(value)??t('settingsModelsNoModel')} textOf={value=>value?modelText(value):''}
    words={{all:t('settingsDefaultAll','{0}'),differKey:'settingsDefaultDiffer',unread:t('settingsDefaultUnread','{0}'),confirm:t('settingsDefaultConfirm','{0}'),
     confirmOverKey:'settingsDefaultConfirmOver',error:code=>t(code==='settingModelNotEnabled'?'settingsModelsNotEnabled':code==='settingNotAllowed'?'settingsModelsOwnerOnly':'settingsDefaultError')}}>
-   {rows.length?<div className="panel-card" role="radiogroup" aria-labelledby="md-h-default" aria-busy={apply.applying||undefined}>
+   {listed===null?<ChoicesUnread/>:rows.length?<div className="panel-card" role="radiogroup" aria-labelledby="md-h-default" aria-busy={apply.applying||undefined}>
     <ModelRows idOf={option=>option?`mdl-def-${option.provider}-${option.model}`:'mdl-def-none'} options={rows} value={apply.value} disabled={apply.applying} pick={apply.pick} extra={extra}/></div>
     :<div className="panel-card"><p className="panel-empty">{t('settingsModelsNoChoice')}</p></div>}
   </ApplyBar>
@@ -179,20 +187,21 @@ export function DefaultModel({company,owner,agents,options,readAt}:{company:stri
 // some Provider has switched on. A value no Provider offers any more stays drawn, saying Agents cannot move to it.
 type HeldFallback={model:string|null};
 const fallbackKey=(company:string,agent:string)=>`fallback:${company}:${agent}`;
-export function FallbackModel({company,owner,agents,options,readAt}:{company:string,owner:boolean,agents:AgentModels[],options:ModelOption[],readAt:number}) {
+export function FallbackModel({company,owner,agents,options:listed,readAt}:{company:string,owner:boolean,agents:AgentModels[],options:ModelOption[]|null,readAt:number}) {
  const {t}=useI18n();
  const apply=useCompanyApply<HeldFallback>({agents,readAt,applied:t('settingsFallbackApplied'),
   entries:agents.map(agent=>({key:fallbackKey(company,agent.id),server:agent.fallback??null})),valueOf:held=>held.model,heldFor:model=>({model}),
   request:value=>send('/api/fallback-model',{company,value})});
+ const options=listed??[];
  const extra=unlisted(apply.value,options);
  const rows:(ModelOption|null)[]=[null,...options,...(extra?[extra]:[])];
  return <section className="dp-sec" aria-labelledby="md-h-fallback" id="md-fallback"><Label id="md-h-fallback" info={t('settingsFallbackHint')}>{t('settingsFallback')}</Label>
-  <ApplyBar apply={apply} id="md-fallback" owner={owner} ownerOnly={t('settingsModelsOwnerOnly')} nameOf={value=>modelName(value)??t('settingsFallbackNone')} textOf={value=>value?modelText(value):t('settingsFallbackNone')}
+  <ApplyBar apply={apply} id="md-fallback" owner={owner} blocked={listed===null} ownerOnly={t('settingsModelsOwnerOnly')} nameOf={value=>modelName(value)??t('settingsFallbackNone')} textOf={value=>value?modelText(value):t('settingsFallbackNone')}
    words={{all:t('settingsFallbackAll','{0}'),differKey:'settingsFallbackDiffer',unread:t('settingsFallbackUnread','{0}'),confirm:t('settingsFallbackConfirm','{0}'),
     confirmOverKey:'settingsFallbackConfirmOver',error:code=>t(code==='settingModelNotEnabled'?'settingsModelsNotEnabled':code==='fallbackNotAllowed'?'settingsModelsOwnerOnly':'settingsFallbackError')}}>
-   <div className="panel-card" role="radiogroup" aria-labelledby="md-h-fallback" aria-busy={apply.applying||undefined}>
+   {listed===null?<ChoicesUnread/>:<div className="panel-card" role="radiogroup" aria-labelledby="md-h-fallback" aria-busy={apply.applying||undefined}>
     <ModelRows idOf={option=>option?`mdl-fb-${option.provider}-${option.model}`:'mdl-fb-none'} options={rows} value={apply.value} disabled={apply.applying} pick={apply.pick} extra={extra}
-     none={{title:t('settingsFallbackNone'),hint:t('settingsFallbackNoneHint')}}/></div>
+     none={{title:t('settingsFallbackNone'),hint:t('settingsFallbackNoneHint')}}/></div>}
   </ApplyBar>
  </section>;
 }
@@ -254,7 +263,7 @@ export function ImagesMadeWith({company,owner,agents,options,readAt}:{company:st
 // The look has no approved design: each job is a row of the section's card with its own picker and apply.
 type HeldSideJob={model:string|null};
 const sideJobKey=(company:string,agent:string,job:string)=>`side-job:${company}:${agent}:${job}`;
-export function SideJobs({company,owner,agents,jobs,options,readAt}:{company:string,owner:boolean,agents:AgentModels[],jobs:SideJob[]|null,options:ModelOption[],readAt:number}) {
+export function SideJobs({company,owner,agents,jobs,options,readAt}:{company:string,owner:boolean,agents:AgentModels[],jobs:SideJob[]|null,options:ModelOption[]|null,readAt:number}) {
  const {t}=useI18n();
  return <section className="dp-sec" aria-labelledby="md-h-jobs" id="md-jobs"><Label id="md-h-jobs" info={t('settingsSideJobsHint')}>{t('settingsSideJobs')}</Label>
   {jobs===null?<div className="panel-card"><p className="panel-empty">{t('settingsSideJobsUnreadAll')}</p></div>
@@ -263,13 +272,14 @@ export function SideJobs({company,owner,agents,jobs,options,readAt}:{company:str
   {!owner&&<p className="set-hint">{t('settingsSideJobsOwnerOnly')}</p>}
  </section>;
 }
-function SideJobRow({company,owner,agents,job:listed,options,readAt}:{company:string,owner:boolean,agents:AgentModels[],job:SideJob,options:ModelOption[],readAt:number}) {
+function SideJobRow({company,owner,agents,job:listed,options:choices,readAt}:{company:string,owner:boolean,agents:AgentModels[],job:SideJob,options:ModelOption[]|null,readAt:number}) {
  const {t}=useI18n();
  // Named in words by what it does (#2700), never by the Engine's key.
  const job={job:listed.job,name:sideJobName(t,listed)};
  const apply=useCompanyApply<HeldSideJob>({agents,readAt,applied:t('settingsSideJobsApplied',job.name),
   entries:agents.map(agent=>({key:sideJobKey(company,agent.id,job.job),server:agent.sideJobs?{model:agent.sideJobs[job.job]??null}:null})),
   valueOf:held=>held.model,heldFor:model=>({model}),request:value=>send('/api/agent-settings',{company,sideJob:job.job,value})});
+ const options=choices??[];
  const extra=unlisted(apply.value,options);
  const rows=[...options,...(extra?[extra]:[])];
  const id=`md-job-${job.job}`;
@@ -278,15 +288,15 @@ function SideJobRow({company,owner,agents,job:listed,options,readAt}:{company:st
  const choice=t('settingsSideJobsEngineChoice');
  return <div className="md-job" id={id} role="group" aria-labelledby={`${id}-name`}>
   <p className="panel-row__t" id={`${id}-name`}><bdi>{job.name}</bdi></p>
-  <ApplyBar apply={apply} id={id} owner={owner} ownerOnly="" nameOf={value=>modelName(value)??choice} textOf={value=>value?modelText(value):choice}
+  <ApplyBar apply={apply} id={id} owner={owner} blocked={choices===null} ownerOnly="" nameOf={value=>modelName(value)??choice} textOf={value=>value?modelText(value):choice}
    words={{all:t('settingsSideJobsAll','{0}'),differKey:'settingsSideJobsDiffer',unread:t('settingsSideJobsUnread','{0}'),confirm:t('settingsSideJobsConfirm','{0}',job.name),
     confirmOverKey:'settingsSideJobsConfirmOver',error:code=>t(code==='settingModelNotEnabled'?'settingsModelsNotEnabled':code==='settingNotAllowed'?'settingsSideJobsOwnerOnly':code==='settingUnknown'?'settingsSideJobsGone':'settingsSideJobsError')}}>
-   <label className="set-field"><span className="set-label">{t('settingsSideJobsModelField',job.name)}</span>
+   {choices===null?<p className="panel-empty md-choices-unread">{t('settingsModelsUnread')}</p>:<label className="set-field"><span className="set-label">{t('settingsSideJobsModelField',job.name)}</span>
     <select className="set-input" id={`${id}-model`} value={apply.value??''} disabled={apply.applying} aria-busy={apply.applying||undefined}
      onChange={event=>apply.pick(event.target.value||null)}>
      <option value="">{engine}</option>
      {rows.map(option=><option key={modelOf(option)} value={modelOf(option)}>{option===extra?option.model:`${option.model} · ${option.providerName}`}</option>)}
-    </select></label>
+    </select></label>}
   </ApplyBar>
  </div>;
 }
@@ -328,16 +338,18 @@ function Saving({id}:{id?:string}) { const {t}=useI18n(); return <span className
 
 // One Agent's model rows, for its "Thinks with" section (#29): the Engine's choices for that Agent's own profile, the main
 // Agent's `co-` one included (#425). An Agent that shares a profile it does not keep has no model of its own and says so.
-export function AgentModel({company,agent,name,model,options:listed,choosable,owner,readAt}:{company:string,agent:string,name:string,model:string|null,options:ModelOption[],choosable:boolean,owner:boolean,readAt:number}) {
+export function AgentModel({company,agent,name,model,options:listed,choosable,owner,readAt}:{company:string,agent:string,name:string,model:string|null,options:ModelOption[]|null,choosable:boolean,owner:boolean,readAt:number}) {
  const {t,language}=useI18n(); const rtl=language==='ar';
  const saved=useSave<HeldModel>(agentModelKey(company,agent),{model},readAt);
- const options=withHeld(listed,saved.value.model);
+ const options=withHeld(listed??[],saved.value.model);
  const choose=async(value:string)=>{
   const answer=await saved.save({model:value},()=>send('/api/agent-settings',{company,agent,setting:'model',value}),found=>heldModelOf(found,{model:value}));
   if(answer.ok&&answer.newest) savedToast(t,answer,t('settingsModelsSaved'));
  };
  const current=saved.value.model;
  if(!choosable||!owner) return <div className="panel-card"><p className="ro-text" id="set-model">{modelName(current)??t('settingsModelsNoModel')}</p></div>;
+ // Choices that could not be read (#3020): the model it holds, and the line that says its choices are unread.
+ if(listed===null) return <><div className="panel-card"><p className="ro-text" id="set-model">{modelName(current)??t('settingsModelsNoModel')}</p></div><ChoicesUnread/></>;
  if(!options.length) return <div className="panel-card"><p className="panel-empty">{t('settingsModelsNoChoice')}</p></div>;
  const idOf=(option:ModelOption)=>`set-model-${option.provider}-${option.model}`;
  const chosenIndex=options.findIndex(option=>modelOf(option)===current);
@@ -359,16 +371,33 @@ export function AgentModel({company,agent,name,model,options:listed,choosable,ow
 
 // Each Agent's model and its sub-agent settings. Every Agent has sub-agents (#1055), so the Engine's settings for them
 // are drawn for each, under Advanced. A member below Owner reads the value and no control.
-export function EachAgent({company,owner,models,readAt}:{company:string,owner:boolean,models:ModelsData,readAt:number}) {
+// `asked` is the drawing the section was read for: each Agent's own choices are read again with it.
+export function EachAgent({company,owner,models,readAt,asked=0}:{company:string,owner:boolean,models:ModelsData,readAt:number,asked?:number}) {
  const {t}=useI18n();
  return <section className="dp-sec" aria-labelledby="md-h-each"><Label id="md-h-each" info={t('settingsModelsEachHint')}>{t('settingsModelsEach')}</Label>
-  <div className="panel-card md-agents">{models.agents.map(agent=><AgentRow key={agent.id} company={company} owner={owner} agent={agent} readAt={readAt}/>)}</div>
+  <div className="panel-card md-agents">{models.agents.map(agent=><AgentRow key={agent.id} company={company} owner={owner} agent={agent} readAt={readAt} asked={asked}/>)}</div>
   {!owner&&<p className="set-hint">{t('settingsModelsOwnerOnly')}</p>}
  </section>;
 }
 
-function AgentRow({company,owner,agent,readAt}:{company:string,owner:boolean,agent:AgentModels,readAt:number}) {
+type OwnChoices={models:{agents:AgentModels[]}|null};
+// The choices an Agent's own profile lists (#2997): given when read with the Agent (its own page), else read by its picker
+// once the Owner reaches for it (the pointer over its row, or the focus in it, its Advanced opened so), with the one
+// Agent's part its page reads (`agentModel`). The Company's first read asks none of them: each is the Engine's own work.
+// undefined while not read yet, null when unread.
+function useOwnChoices(company:string,agent:AgentModels,asked:number,wanted:boolean):ModelOption[]|null|undefined {
+ const given=agent.options!==undefined;
+ const read=useSettingsPart<OwnChoices>(wanted&&!given?partUrl(company,'agentModel',{agent:agent.id}):null,asked,data=>goodInShape('agentModel',data));
+ if(given) return agent.options;
+ const own=read.data?.models?.agents[0];
+ return own?own.options??null:read.state==='failed'?null:undefined;
+}
+
+function AgentRow({company,owner,agent,readAt,asked}:{company:string,owner:boolean,agent:AgentModels,readAt:number,asked:number}) {
  const {t}=useI18n();
+ const [wanted,setWanted]=useState(false);
+ const reach=owner&&agent.choosable&&!wanted?()=>setWanted(true):undefined;
+ const options=useOwnChoices(company,agent,asked,owner&&agent.choosable&&wanted);
  const model=useSave<HeldModel>(agentModelKey(company,agent.id),{model:agent.model},readAt);
  const chooseModel=async(value:string)=>{
   const optimistic={model:value};
@@ -376,8 +405,8 @@ function AgentRow({company,owner,agent,readAt}:{company:string,owner:boolean,age
   if(answer.ok&&answer.newest) savedToast(t,answer,t('settingsModelsSaved'));
  };
  const held=model.value;
- const choices=withHeld(agent.options,held.model);
- return <div className="md-agent" id={`mdl-agent-${agent.id}`}>
+ const choices=withHeld(options??[],held.model);
+ return <div className="md-agent" id={`mdl-agent-${agent.id}`} onPointerEnter={reach} onFocus={reach}>
   <div className="panel-row">
    <span className="panel-row__text"><span className="panel-row__t"><bdi>{agent.name}</bdi></span>
     <span className="panel-row__d" id={`mdl-agent-${agent.id}-model`}>{modelName(held.model)??t('settingsModelsNoModel')}{agent.effort&&<> · {t(effortLabelKey(agent.effort))}</>}</span></span>
@@ -387,13 +416,15 @@ function AgentRow({company,owner,agent,readAt}:{company:string,owner:boolean,age
      onChange={event=>{ if(event.target.value) chooseModel(event.target.value); }}>
      {!held.model&&<option value="">{t('settingsModelsNoModel')}</option>}
      {choices.map(option=><option key={modelOf(option)} value={modelOf(option)}>{option.model}</option>)}
+     {wanted&&options===undefined&&<option disabled value="-reading">{t('settingsPartReading')}</option>}
+     {options===null&&<option disabled value="-unread">{t('settingsModelsUnread')}</option>}
     </select></label>
    :<span className="panel-row__meta">{modelName(held.model)??t('settingsModelsNoModel')}</span>}
   </div>
   {/* The sub-agents' own model, provider, limits and level are rarely changed (#614): under Advanced, closed at first.
       An Agent on a shared profile has no settings of its own to change, and the server refuses every write: it reads
       its state and gets no control, as a member below Owner does. */}
-  {agent.choosable&&<Advanced id={`mdl-sub-${agent.id}-advanced`}><SubagentFields company={company} owner={owner} agent={agent} settings={agent.settings} readAt={readAt}/></Advanced>}
+  {agent.choosable&&<Advanced id={`mdl-sub-${agent.id}-advanced`}><SubagentFields company={company} owner={owner} agent={agent} options={options} reading={wanted&&options===undefined} settings={agent.settings} readAt={readAt}/></Advanced>}
   {model.error&&<p className="set-err" role="alert">{t(reasonKey(model.error))}</p>}
   {!agent.choosable&&<p className="set-hint">{t('settingsModelsShared')}</p>}
  </div>;
@@ -402,7 +433,7 @@ function AgentRow({company,owner,agent,readAt}:{company:string,owner:boolean,age
 const effortLabel=(choice:string)=>choice?`settingsEffort${choice[0].toUpperCase()}${choice.slice(1)}`:'settingsEffortInherit';
 // A field's "Saving" line under its label while the Engine writes it (#661).
 function FieldSaving({on}:{on:boolean}) { const {t}=useI18n(); return on?<span className="set-hint is-saving" role="status">{t('settingsSaving')}</span>:null; }
-function SubagentFields({company,owner,agent,settings,readAt}:{company:string,owner:boolean,agent:AgentModels,settings:ModelSetting[],readAt:number}) {
+function SubagentFields({company,owner,agent,options:listed,reading,settings,readAt}:{company:string,owner:boolean,agent:AgentModels,options:ModelOption[]|null|undefined,reading:boolean,settings:ModelSetting[],readAt:number}) {
  const {t}=useI18n();
  const setting=(key:string)=>settings.find(found=>found.key===key);
  const model=setting('delegation.model'); const provider=setting('delegation.provider');
@@ -415,15 +446,17 @@ function SubagentFields({company,owner,agent,settings,readAt}:{company:string,ow
  const atOnce=useSave<unknown>(settingKey(company,agent.id,'delegation.max_concurrent_children'),children?.value??children?.default??'',readAt);
  const deep=useSave<unknown>(settingKey(company,agent.id,'delegation.max_spawn_depth'),depth?.value??depth?.default??'',readAt);
  const done=(answer:Answer&{newest:boolean})=>{ if(answer.ok&&answer.newest) savedToast(t,answer,t('settingsSubagentsSaved')); };
+ // The Agent's own choices, once its picker read them (useOwnChoices); until then only what it holds is offered.
+ const options=listed??[];
  const writePair=async(next:{provider:string,model:string})=>done(await pair.save(next,()=>send('/api/agent-settings',{company,agent:agent.id,settings:{'delegation.provider':next.provider,'delegation.model':next.model}})));
  const writeModel=(value:string)=>{
-  const chosen=agent.options.find(option=>modelOf(option)===value);
+  const chosen=options.find(option=>modelOf(option)===value);
   return writePair(chosen?{provider:chosen.provider,model:chosen.model}:{provider:'',model:''});
  };
  const heldModel=pair.value.model; const heldProvider=pair.value.provider;
- const providers=[...new Map(agent.options.map(option=>[option.provider,option.providerName])).entries()];
- const heldChoice=heldModel?agent.options.find(option=>option.model===heldModel&&(!heldProvider||option.provider===heldProvider)):undefined;
- const modelChoices=[...agent.options, ...(heldModel&&!heldChoice?[{provider:heldProvider,providerName:heldProvider,model:heldModel}]:[])];
+ const providers=[...new Map(options.map(option=>[option.provider,option.providerName])).entries()];
+ const heldChoice=heldModel?options.find(option=>option.model===heldModel&&(!heldProvider||option.provider===heldProvider)):undefined;
+ const modelChoices=[...options, ...(heldModel&&!heldChoice?[{provider:heldProvider,providerName:heldProvider,model:heldModel}]:[])];
  const providerNames=heldProvider&&!providers.some(([slug])=>slug===heldProvider)?[...providers,[heldProvider,heldProvider]]:providers;
  const numbers=[['max_concurrent_children',children,atOnce],['max_spawn_depth',depth,deep]] as const;
  const error=pair.error||level.error||atOnce.error||deep.error;
@@ -432,6 +465,8 @@ function SubagentFields({company,owner,agent,settings,readAt}:{company:string,ow
    {owner?<select className="set-input" id={`mdl-sub-${agent.id}-model`} value={heldChoice?modelOf(heldChoice):heldModel?`${heldProvider}/${heldModel}`:''} aria-busy={pair.saving||undefined} onChange={event=>writeModel(event.target.value)}>
     <option value="">{t('settingsSubagentSameModel')}</option>
     {modelChoices.map(choice=><option key={modelOf(choice)} value={modelOf(choice)}>{choice.model}</option>)}
+    {reading&&<option disabled value="-reading">{t('settingsPartReading')}</option>}
+    {listed===null&&<option disabled value="-unread">{t('settingsModelsUnread')}</option>}
    </select>:<p className="ro-text">{heldModel?<bdi dir="ltr">{heldModel}</bdi>:t('settingsSubagentSameModel')}</p>}
    <FieldSaving on={pair.saving}/>
   </div>

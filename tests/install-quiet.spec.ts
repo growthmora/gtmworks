@@ -2,7 +2,7 @@ import { test, expect } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { signIn } from './sign-in';
 
-// #2889, ADR 0020: an automatic update waits for a quiet hour, an hour with no person's action in the app. The app
+// #2889, ADR 0058: an automatic update waits for a quiet hour, an hour with no person's action in the app. The app
 // records the time of the last one on the update row the updater reads (public.install_updates.used_at): a page opened,
 // a page followed inside the app, a request that writes. An open tab that only reads on a timer is not use.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
@@ -14,7 +14,7 @@ test('a page opened, a link followed and a request that writes mark the install 
  await expect(page.locator('#sov-nav')).toBeVisible();
  await expect.poll(used,{message:'signing in and opening a page is use'}).toBe(true);
 
- // The tab stays open and reads on a timer, as the Update ready check and the sidebar do. The middleware marks a use
+ // The tab stays open and reads on a timer, as the Update ready check and the sidebar do. The proxy marks a use
  // before it answers, so once every read is answered, a mark would already be there.
  forget();
  await page.evaluate(()=>Promise.all(['/api/install-update','/api/projects?company=10000000-0000-0000-0000-000000000001','/api/install-update'].map(path=>fetch(path,{cache:'no-store'}).then(response=>response.status))));

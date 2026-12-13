@@ -1,4 +1,4 @@
-"""Every Agent learns by itself after an update (#1483, ADR 0046), run inside an Engine as its own user with HERMES_HOME
+"""Every Agent learns by itself after an update (#1483, ADR 0062), run inside an Engine as its own user with HERMES_HOME
 set to a Company profile.
 
 `stage`: the profile holds "Asks first" from a release before #1483, both write approvals on in its own config.yaml, and

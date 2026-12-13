@@ -231,6 +231,21 @@ test('a recording within 7 days of a fix\'s close reopens the issue at once; aft
   assert.equal(fixClosedAt(fixed(3, { state_reason: 'not_planned' })), undefined);
 });
 
+// #2466: its fix closed it at 2026-12-11T23:12:08Z, the old watch reopened it in `needs-info` at once, and at 08:55 the
+// recorder readied it on 12 recordings, the last at 17:13 the day before, all from before the fix's close (#2927).
+test('an open issue whose body carries a Fix closed stamp counts only the recordings after it, as a closed one counts after its close', () => {
+  const at = Date.parse('2026-12-12T08:55:00Z');
+  const fixAt = '2026-12-11T23:12:08Z';
+  const reopened = { number: 2466, title: TITLE, body: withStamp('`conversation-link.spec.ts:40` failed and then passed on CI\'s one retry.\n\nShape: test wait', fixAt), state: 'open', labels: ['flaky', 'needs-info'] };
+  const last = Date.parse('2026-12-11T17:13:00Z');
+  const before = Array.from({ length: 12 }, (_, n) => ({ ...entry(0, TITLE, n + 1), at: last - n * 4 * 60 * 60 * 1000 }));
+  assert.deepEqual(issuePlans({ entries: before, issues: [reopened], now: at }), [], '12 recordings before the fix\'s close do not ready it');
+  const after = [1, 2, 3].map(n => ({ ...entry(0, TITLE, 100 + n), at: Date.parse(fixAt) + n * 60 * 60 * 1000 }));
+  const [plan] = issuePlans({ entries: [...before, ...after], issues: [reopened], now: at });
+  assert.deepEqual([plan.action, plan.issue, plan.recordings.length], ['ready', 2466, 3], 'three after it do, and only those three are named');
+  assert.deepEqual(issuePlans({ entries: before, issues: [{ ...reopened, body: 'no stamp' }], now: at }).map(item => item.action), ['ready'], 'an open issue with no stamp counts them all, as before');
+});
+
 test('two tests one issue records are one plan for it', () => {
   const both = [entry(1, titleA, 1), entry(0.5, titleA, 2), entry(0.2, titleA, 3), entry(0.1, titleB, 4), entry(0.05, titleB, 5), entry(0.01, titleB, 6)];
   const closed = { number: 3, title: titleA, body: alsoList(titleB), state: 'closed', state_reason: 'not_planned', closed_at: new Date(now - 9 * DAY).toISOString(), labels: ['flaky'] };

@@ -13,7 +13,7 @@ import { apps } from '@/lib/app-catalogue.mjs';
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn(), push: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs/settings', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: object) => <a {...props}/>, pageBeingOpened: () => null }));
 
-// Settings › Apps (#2634, ADR 0055): the Shell's button and the section of Settings both ask for the Company's apps as the
+// Settings › Apps (#2634, ADR 0063): the Shell's button and the section of Settings both ask for the Company's apps as the
 // page draws. They share one read of the list and one test of each app, and an app's test answer that was asked before
 // another's never replaces the newer one.
 // The tests of one tab share Settings' queue of four: a test a case leaves unanswered is answered when the case ends.

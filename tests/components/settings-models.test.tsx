@@ -754,3 +754,49 @@ test('an Agent\'s page shows the Fallback model its profile holds as a fact, Non
   const unread = await renderNode(<AgentFallbackModel company={company} agent="fb-unread" fallback={null} readAt={Date.now()}/>);
   await expect.element(unread.getByText(en.settingsAgentFallbackUnread)).toBeVisible();
 });
+
+// #3020, #2997: an Owner whose model choices could not be read still sees every fact each profile holds, the sub-agent
+// limit among them; only the pickers whose choices are unread say so.
+test('choices that could not be read are said by their own pickers, and the sub-agent limit and each model are still drawn', async () => {
+  // The Agent's own choices, read once its row is reached for, are unread too.
+  vi.stubGlobal('fetch', () => Promise.resolve(new Response(JSON.stringify({ data: { models: { default: { options: [] }, agents: [{ ...agent(), options: null }] } }, readAt: Date.now() }), { status: 200 })));
+  const settings = [{ key: 'delegation.max_concurrent_children', type: 'number' as const, choices: null, default: 10, value: 4, limits: { min: 1, integer: true }, label: 'settingSubagentLimit' }];
+  const writer = agent({ settings, options: undefined, fallback: { model: null } });
+  const screen = await renderNode(<><DefaultModel readAt={Date.now()} company={company} owner agents={[writer]} options={null}/>
+    <FallbackModel readAt={Date.now()} company={company} owner agents={[writer]} options={null}/>
+    <EachAgent readAt={Date.now()} company={company} owner models={{ default: { options: null }, agents: [writer] }}/></>);
+  expect(document.querySelectorAll('.md-choices-unread')).toHaveLength(2);
+  expect(document.getElementById('md-default-held')?.textContent).toContain('gpt-5.5');
+  expect((document.getElementById('md-default-apply') as HTMLButtonElement).disabled).toBe(true);
+  expect((document.getElementById('md-fallback-apply') as HTMLButtonElement).disabled).toBe(true);
+  expect(document.getElementById('mdl-agent-a-1-model')?.textContent).toContain('gpt-5.5');
+  await screen.getByText(en.settingsAdvanced, { exact: true }).click();
+  expect((document.getElementById('mdl-sub-a-1-max_concurrent_children') as HTMLInputElement).value).toBe('4');
+  await expect.poll(() => [...(document.getElementById('mdl-sub-a-1-model') as HTMLSelectElement).options].map(option => option.value)).toEqual(['', '-unread']);
+});
+
+test('an Agent\'s page whose own choices are unread shows the model it holds and says its choices are unread', async () => {
+  await renderNode(<AgentModel readAt={Date.now()} company={company} agent="a-1" name="Writer" model="openrouter/openai/gpt-5.5" options={null} choosable owner/>);
+  expect(document.querySelectorAll('[role=radio]')).toHaveLength(0);
+  expect(document.getElementById('set-model')?.textContent).toContain('gpt-5.5');
+  expect(document.querySelector('.md-choices-unread')?.textContent).toBe(en.settingsModelsUnread);
+});
+
+// #2997: the Company's first read asks no Agent's own model list; each Agent's picker reads its own once the Owner reaches
+// for it, with the one Agent's part its page reads, and nothing before.
+test('each Agent\'s picker reads its own choices once reached for, and none is read before', async () => {
+  const asked: string[] = [];
+  vi.stubGlobal('fetch', (url: string) => {
+    asked.push(url);
+    const data = { models: { default: { options: [] }, agents: [{ ...agent(), options }] } };
+    return Promise.resolve(new Response(JSON.stringify({ data, readAt: Date.now() }), { status: 200 }));
+  });
+  const screen = await renderNode(<EachAgent readAt={Date.now()} company={company} owner asked={1} models={{ default: { options }, agents: [agent({ options: undefined }), agent({ id: 'a-2', name: 'Critic', options: undefined })] }}/>);
+  const field = screen.getByRole('combobox', { name: en.settingsModelsModelField.replace('{0}', 'Writer') });
+  await new Promise(done => setTimeout(done, 300));
+  expect(asked).toEqual([]);
+  expect([...(field.element() as HTMLSelectElement).options].map(option => option.value)).toEqual(['openrouter/openai/gpt-5.5']);
+  await field.hover();
+  await expect.poll(() => [...(field.element() as HTMLSelectElement).options].map(option => option.value)).toEqual(['openrouter/openai/gpt-5.5', 'anthropic/claude-opus-4-6']);
+  expect(asked.filter(url => !url.includes('kept=1'))).toEqual([`/api/settings-parts?company=${company}&part=agentModel&agent=a-1`]);
+});

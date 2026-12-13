@@ -1,4 +1,4 @@
--- #1023 (ADR 0038): a command server's key replaced for one Agent, and its keys removed when the server is turned off for
+-- #1023 (ADR 0061): a command server's key replaced for one Agent, and its keys removed when the server is turned off for
 -- one Agent, are named in the Activity log by key name and never by value. A replaced key is its own action,
 -- `app_keys_replaced`, which always names its keys; a disconnect may name the keys it removed. The three-argument
 -- disconnect writer stays for every app without keys and for the previous release: the four-argument one has no default,

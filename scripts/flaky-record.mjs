@@ -183,8 +183,9 @@ export function fixClosedAt(issue) {
 
 /** What the recordings ask of the issues, from the ledger as read and every flaky issue (open and closed):
  *  - a test whose issue was closed by a fix and that was recorded within 7 days of that close: `reopen`, the fix did not hold;
- *  - a test with 3 recordings within 7 days (counted after its issue's last close): `open` when it has no issue, `reopen`
- *    when its issue is closed, `ready` when its issue is open and nobody holds it;
+ *  - a test with 3 recordings within 7 days (counted after its issue's last close, or after the `Fix closed:` stamp of an
+ *    open one): `open` when it has no issue, `reopen` when its issue is closed, `ready` when its issue is open and nobody
+ *    holds it;
  *  - anything else: nothing, since a recording is no work yet, and an issue someone holds is theirs.
  * Returns `[{ action, reason: 'due' | 'fix', title, issue?, recordings }]`, one per issue. */
 export function issuePlans({ entries, issues, now }) {
@@ -197,7 +198,10 @@ export function issuePlans({ entries, issues, now }) {
     const issue = issues.find(item => item.number === number);
     let plan;
     if (issue && isOpen(issue)) {
-      const recent = mine.filter(entry => now - entry.at <= DUE_DAYS * DAY);
+      // An open issue a fix closed and a watch reopened (#2466) carries its `Fix closed:` stamp: what came before it is the
+      // fault the fix dealt with, as for a closed issue (`countsFrom`).
+      const from = stampOf(issue.body) ?? -Infinity;
+      const recent = mine.filter(entry => entry.at > from && now - entry.at <= DUE_DAYS * DAY);
       if (!isHeld(issue.labels ?? []) && recent.length >= DUE_COUNT) plan = { action: 'ready', reason: 'due', title, issue: number, recordings: recent };
     } else {
       const fix = fixClosedAt(issue);
