@@ -25,9 +25,13 @@ reserved name. A rename done is answered at every start until the worker says it
 it once.
 
 For a Company's shared space the caller names only a Skill gtmworks did not write (lib/shared-skills.mjs `owns`): the
-space's own folder is where gtmworks's shared Skills live. Read and written under the dashboard's await-safe profile scope
-(hermes_cli.web_server_profiles._config_profile_scope), as hub.py and skill_locks.py are; only a Company's or an Agent's
-profile, or a Company's shared space, is asked, and only a reserved name is renamed."""
+space's own folder is where gtmworks's shared Skills live. Read and written under the scope the Engine's own Skills routes
+use (hermes_cli.web_server_profiles._profile_scope), not the home-only `_config_profile_scope` hub.py and skill_locks.py
+read under (#3158): the Skills folder and each Skill's mutation lock come from tools.skill_manager_tool `_skills_dir()`,
+which answers that module's `SKILLS_DIR` whenever a request has retargeted it, and the Skills routes retarget it for their
+request. Under `_profile_scope` it is this profile's, held under the Engine's lock for the rename, so a rename on a profile
+at the start never reads the shared space a write beside it has in scope. Only a Company's or an Agent's profile, or a
+Company's shared space, is asked, and only a reserved name is renamed."""
 from __future__ import annotations
 
 import json
@@ -51,13 +55,14 @@ _NAME = re.compile(r"^name:[^\r\n]*", re.M)
 
 
 def _engine():
-    """The Engine's own profile scope, Skills folder, Skill locks and hub record."""
+    """The Engine's own profile scope (the one its Skills routes use, which retargets the Skills folder too), Skills
+    folder, Skill locks and hub record."""
     import types
-    from hermes_cli.web_server_profiles import _config_profile_scope
+    from hermes_cli.web_server_profiles import _profile_scope
     from tools import skill_usage
     from tools.skill_manager_tool import _skill_mutation_locks, _skills_dir
     from tools.skills_hub import HubLockFile
-    return types.SimpleNamespace(scope=_config_profile_scope, root=_skills_dir, locks=_skill_mutation_locks,
+    return types.SimpleNamespace(scope=_profile_scope, root=_skills_dir, locks=_skill_mutation_locks,
                                  usage_file=skill_usage._usage_file, usage_lock=skill_usage._usage_file_lock,
                                  hub=HubLockFile)
 

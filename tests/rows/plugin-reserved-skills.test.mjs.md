@@ -3,7 +3,9 @@ promise: #2983 (vault decision 0192, option a): the plugin renames a profile's o
 promise: #3126: a rename the Engine stops after any one of its steps (the record written, the lock record, the hub's record, the name line, the folder move, the record marked done; the process ends, no roll-back runs) is finished by the next call, the Skill renamed, unlocked and untracked by the hub, and no stop after the folder move leaves the hub tracking the reserved name; a finished rename is answered at every call until it is acknowledged as logged, and never after.
 promise: A stop right after the folder move itself (`Path.rename`, a step the code before #3126 made too, which then left the hub tracking the reserved name) is held the same way; and a written rename whose new name another Skill took meanwhile is given a name no other written rename goes to, done only once its Skill has left its origin (#3126).
 promise: A Skill a stopped rename moved is found under its new name whatever the length of its front matter (#3126).
+promise: #3158: with the plugin's own Engine handle, against stand-in Hermes modules holding v0.23.0's `_skills_dir`, `_profile_scope` and `_config_profile_scope`, a rename on a Company's profile while a request on its shared space holds the Engine's Skills scope renames that profile's Skill alone, takes its locks in that profile and leaves the space's `company-knowledge` where it is (#3158).
 runtime: 0.5 s
 also guarded by: `profile-cleanup.test.mjs` (the first start renames on a profile, from the hub and in the space, logs each once, and renames nothing at a second start), supabase/tests/reserved_skill_renamed.sql (the Activity log line)
 decision: new
 decision, extended (#3126)
+decision, extended (#3158)
