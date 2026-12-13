@@ -6,6 +6,7 @@ promise; the two answers are equal, and the second takes no call to the Engine b
 promise: The five parts of Models read together ask for each route once: a route another part is asking is waited for.
 promise: The Providers part asks for the shared space's model list and its key and address alone, and an Agent's model list only once the sign-ins say a subscription is read on that Agent (a second call); the Apps part asks for one catalogue, the Company's own profile's, and each Agent's apps read against it equal its own catalogue's for every form of a server's `enabled` (#2478, the production reading after the one call).
 promise: The Models page of a Company of 20 Agents sharing an OpenCode Go key asks the Engine for every profile's key and address in the one call (call by call it is two for each profile), reads the provider once, not again within five minutes, and offers the models it offered before (#2499).
+promise, #3274: the sign-ins of a Company of 20 Agents are one call holding the root's three routes and every profile's own, whether the root holds both sign-ins or lacks one.
 promise, the Models screen's first read for 20 Agents asks one settings description, the shared space's list alone and each profile's cheap reads, and one Agent's picker asks its own list in one call (#2997).
 runtime: 1 s
 also guarded by: settings-engine-fanout.spec.ts (the same in the browser, each call 150 ms)
@@ -13,3 +14,4 @@ decision: new
 decision, extended (#2499)
 decision, extended (#2478, the production reading)
 decision, extended (#2997)
+decision, extended (#3274)

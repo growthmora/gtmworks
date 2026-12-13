@@ -186,10 +186,14 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   // never drawn beside it. A Turn queued behind this one keeps the chat open, which says nothing of this Turn's reply.
   if(repliesIn(body.messages).some(id=>!heldReplies.current.has(id))) return 'read';
   // A reply that has not landed yet: the session's turn is still open, so the live parts stay and the read is asked again.
-  // A turn of this reader's that ended unanswered is not open, whatever the session's guess (#2434, #3250): once a read took the
+  // Nor does a Turn of the reader's that ended unanswered, whatever the session's guess (#2434, #3250): once a read took the
   // Run's answer, a read no longer names the Run, and the failed message, the chat's newest, would read as a Turn still open,
-  // keeping the live parts and Stop for every retry.
-  return body.writing&&body.failedMessage===null&&!failedNewest(body.messages)?'again':'read';
+  // keeping the live parts and Stop for every retry. The read is asked again only while the server says a Turn is writing:
+  // asking again while a later Member's message waits would hold the next Turn's live lines and prompts behind this read
+  // (#3282), and a session-only reader keeps the server's own view of an open Turn.
+  const newest=body.messages.at(-1);
+  const ownFailed=!!newest&&(newest.id===body.failedMessage||newest.id===failedTurnRef.current);
+  return body.writing&&!ownFailed?'again':'read';
  }});
 
  // One page of older messages, read when the Member asks for it; a failure says so and keeps the button.
@@ -253,7 +257,8 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   pendingKnown.current.set(mine.id,new Set(record.messages.map(message=>message.id)));
   setSent(list=>[...list,mine]); setOpen(true);
   // A new message is the reader's try again: the turn that was not answered no longer stands over the chat (#3250).
-  setFailedTurn(null); failedTurnRef.current=null; sends.current+=1; run.current=null;
+  setFailedTurn(null); failedTurnRef.current=null; sends.current+=1;
+  // The Run before stays named until the new one is: a send the server refuses leaves it followed, and its end still read.
   // Files go as a form (#2084), the same fields a message of words alone posts in JSON.
   const form=new FormData();
   if(files.length) { for(const [name,value] of Object.entries({company,agent:agent.id,message,sendKey})) form.set(name,value); for(const file of files) form.append('files',file); }

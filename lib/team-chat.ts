@@ -255,7 +255,8 @@ export function unansweredMessageId(stored:SessionMessage[],messages:Conversatio
  const at=messages.findIndex(message=>message.id===id);
  if(at<0) return null;
  for(const later of messages.slice(at+1)) {
-  if(later.author==='person') break;
+  // A person's message, or a Routine's result or failure, begins another Turn: what follows answers that one, not this.
+  if(later.author==='person'||later.kind==='routine'||later.kind==='routineFailed') break;
   // A settled question's or Permission request's card is the Turn going on, no reply to it (#2834).
   if(later.author==='agent'&&!isAside(later)) return null;
  }

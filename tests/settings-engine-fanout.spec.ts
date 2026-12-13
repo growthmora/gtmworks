@@ -51,8 +51,8 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.providerModels['opencode-go']=['mimo-v2-omni','glm-5.3','kimi-k2.5'];
  fake.settings.revealLimit=true;
  fake.settings.defaultCredentials.anthropic='test-only-claude-oauth';
- // Both sign-ins on the root, as the install keeps them: the sign-ins ask the root's three routes and no profile's (#3227).
- // The Providers test's last visit takes ChatGPT's off the root, to time the call that asks each profile's own (#3264).
+ // Both sign-ins on the root, as the install keeps them. The sign-ins ask the root's routes and every profile's own in one
+ // call wherever they are held (#3274, ADR 0065); the Providers test's last visit takes ChatGPT's off the root (#3264).
  fake.settings.defaultCredentials['openai-codex']='test-only-codex-oauth';
  fake.settings.subscriptionModels.anthropic=['claude-opus-4-6','claude-sonnet-4-6'];
  query(`do $$ begin
@@ -273,10 +273,17 @@ test('Providers shows its real controls within a second of drawing on a cold vis
  fake.settings.managedDelay=()=>150;
  fake.settings.batchedCost=5;
  // Cold: a save dropped everything the web process kept, so every part has nothing to show and reads the Engine.
- const profileSignIns=()=>fake.settings.batches.flat().filter(path=>path.startsWith('/api/providers/oauth?profile=')).length;
+ // The sign-ins' calls of a visit: each call that asked a sign-in route, the root's or a profile's own. One call holds the
+ // root's status and every profile's own (#3274): a second, after the root's answer, is a round trip the page waits on.
+ const signInCalls=()=>fake.settings.batches.filter(batch=>batch.some(path=>path==='/api/providers/oauth'||path.startsWith('/api/providers/oauth?profile=')));
+ const oneSignInCall=(name:string)=>{
+  const calls=signInCalls();
+  expect(calls.length,`${name}: the sign-ins are one call`).toBe(1);
+  expect(calls[0]?.filter(path=>path.startsWith('/api/providers/oauth?profile=')).length,`${name}: that call holds every profile's own sign-in`).toBeGreaterThanOrEqual(AGENTS);
+ };
  await dropKept(page,company,lead);
  await visit('cold');
- expect(profileSignIns(),'cold, both sign-ins on the root: no profile\'s own sign-in is asked').toBe(0);
+ oneSignInCall('cold, both sign-ins on the root');
  // Partly kept: a save dropped everything, then a visit read every part but the keys and the sign-ins (the browser's own
  // requests for them never reached the server), so the models, the Providers' lists and speech are kept and those two
  // are not.
@@ -290,13 +297,13 @@ test('Providers shows its real controls within a second of drawing on a cold vis
  // The parts with nothing to show are read first: the reads behind what the kept parts show are asked once both answered.
  const shownLast=Math.max(...kept.filter(read=>['keys','signIns'].includes(read.part)).map(read=>read.answered));
  expect(kept.filter(read=>['models','providers','speech'].includes(read.part)&&read.asked<shownLast).map(read=>read.part),'no read behind a kept part is asked before the keys and the sign-ins are read').toEqual([]);
- // Claude alone on the root (#3264): the sign-ins then ask each profile's own in a second call (#3227's fallback), and the
- // cold visit is timed with it.
+ // Claude alone on the root (#3264): the profiles' own sign-ins are then used, and were asked in the same one call (#3274),
+ // so the cold visit is timed as the one with both on the root.
  const codex=fake.settings.defaultCredentials['openai-codex'];
  delete fake.settings.defaultCredentials['openai-codex'];
  try {
   await dropKept(page,company,lead);
   await visit('cold, Claude alone on the root');
-  expect(profileSignIns(),'cold, Claude alone on the root: each profile\'s own sign-in is asked').toBeGreaterThanOrEqual(AGENTS);
+  oneSignInCall('cold, Claude alone on the root');
  } finally { fake.settings.defaultCredentials['openai-codex']=codex; }
 });
