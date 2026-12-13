@@ -28,7 +28,7 @@ good = [
     f'/api/config?profile={profile}', f'/api/config?profile={profile}&include_defaults=false', f'/api/config/schema?profile={profile}',
     f'/api/env?profile={profile}', f'/api/model/options?profile={profile}', f'/api/tools/toolsets/image_gen/config?profile={profile}',
     f'/api/providers/oauth?profile={profile}', f'/api/mcp/catalog?profile={profile}',
-    f'/api/skills?profile={profile}', f'/api/learning/graph?profile={profile}', f'/api/cron/jobs?profile={profile}',
+    f'/api/skills?profile={profile}', f'/api/skills/content?profile={profile}&name=social-post-copy', f'/api/learning/graph?profile={profile}', f'/api/cron/jobs?profile={profile}',
 ] + [f'/api/env/reveal?profile={profile}&key={name}' for name in reads.REVEALED]
 out['good'] = reads.check(good) == good
 out['revealed'] = list(reads.REVEALED)
@@ -38,7 +38,7 @@ bad = [
     '/api/env/reveal?profile=x&key=API_SERVER_KEY', '/api/env/reveal?profile=x&key=OPENROUTER_API_KEY', '/api/env/reveal?profile=x&key=',
     '/api/env/reveal?key=OPENCODE_GO_API_KEY', '/api/env/reveal?profile=x&key=OPENCODE_GO_API_KEY&x=1', '/api/env/reveal?profile=x&key=OPENCODE_GO_API_KEY_2',
     '/api/env/reveal?profile=x&key=OPENCODE_GO_API_KEY;rm', '/api/env/reveal', '/api/env/reveal?profile=x', '/api/env/reveal?profile=x&key=OPENCODE_GO_API_KEY\n',
-    '/api/mcp/servers?profile=x', '/api/model/options?profile=' + 'a' * 65, '/api/env?profile=x#y', 7, None,
+    '/api/mcp/servers?profile=x', '/api/skills/content?profile=x', '/api/skills/content?profile=x&name=../etc', '/api/skills/content?profile=x&name=a&x=1', '/api/model/options?profile=' + 'a' * 65, '/api/env?profile=x#y', 7, None,
 ]
 out['bad'] = []
 for path in bad:

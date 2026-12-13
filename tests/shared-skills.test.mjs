@@ -244,7 +244,11 @@ test('a task-drafts Skill the space held before the name was reserved is renamed
   assert.ok(fake.settings.skillLocks.has(`${space(rs)}:task-drafts`),'locked there');
   assert.equal(fake.settings.skillLocks.has(`${space(rs)}:task-drafts-own`),false,'the renamed Skill is not locked');
   assert.equal(fake.settings.hubInstalled.get(space(rs)).has('task-drafts'),false,'no hub update brings the name back');
-  assert.deepEqual(await completeSharedSpace(await companyEngine(rs),rs),{state:'held',given:[],held:sharedSkillNames,renamed:[],unfinished:[]},'a second start renames nothing');
+  // #3126: the rename is answered again until the Activity log has it, then no start names it.
+  const again={state:'held',given:[],held:sharedSkillNames,renamed:[{from:'task-drafts',to:'task-drafts-own'}],unfinished:[]};
+  assert.deepEqual(await completeSharedSpace(await companyEngine(rs),rs),again,'a start before the line is logged answers the rename again');
+  assert.deepEqual(await (await companyEngine(rs)).on('default').skills.loggedReserved({target:space(rs),renamed:again.renamed}),{state:'logged'});
+  assert.deepEqual(await completeSharedSpace(await companyEngine(rs),rs),{state:'held',given:[],held:sharedSkillNames,renamed:[],unfinished:[]},'a start after it is logged renames nothing');
   assert.equal(skillOf(fake,rs,'task-drafts-own'),theirs.replace('name: task-drafts','name: task-drafts-own'));
  } finally { await fake.close(); }
 });
@@ -399,9 +403,25 @@ test('a held Skill whose text was not read is not locked', async () => {
  const skills={
   writeShared:async({name,onlyNew,update})=>onlyNew?{state:'unchanged'}:name==='task-drafts'?{state:'unreachable'}:(update(taskDraftsSkill.replace('task-drafts',name)),{state:'unchanged'}),
   finishSpaceLock:async({skill})=>{ asked.push(skill); return {state:'unchanged'}; },
+  keptReserved:async()=>({state:'kept',renamed:[],unfinished:[]}),
   lockSpace:async()=>({state:'locked'})};
  const error=console.error; console.error=()=>{};
  try { assert.deepEqual(await completeSharedSpace({on:()=>({skills})},rs),{state:'held',given:[],held:['company-knowledge','business-lines'],renamed:[],unfinished:['task-drafts']}); }
  finally { console.error=error; }
  assert.deepEqual(asked,['company-knowledge','business-lines'],'no lock is asked for the Skill not read');
+});
+
+// #3126 (review): a rename an earlier start stopped part way in the shared space is finished at the next start, before
+// a Skill is written on its name, and answered for the Activity log.
+test('a rename stopped part way in the shared space is finished at the next start before any Skill is written', async () => {
+ const asked=[];
+ const skills={
+  keptReserved:async({target})=>{ asked.push(['kept',target]); return {state:'kept',renamed:[],unfinished:['task-drafts']}; },
+  freeReserved:async({target,names})=>{ asked.push(['free',target,names]); return {state:'freed',renamed:[{from:'task-drafts',to:'task-drafts-own'}],unfinished:[]}; },
+  writeShared:async({name,onlyNew,update})=>{ asked.push(['write',name]); if(!onlyNew) update(name==='task-drafts'?taskDraftsSkill:knowledgeSkill({}).replace('company-knowledge',name)); return {state:'unchanged'}; },
+  finishSpaceLock:async()=>({state:'unchanged'}),
+  lockSpace:async()=>({state:'locked'})};
+ const answer=await completeSharedSpace({on:()=>({skills})},rs);
+ assert.deepEqual(asked.slice(0,3),[['kept',space(rs)],['free',space(rs),['task-drafts']],['write','company-knowledge']],'finished before the first write');
+ assert.deepEqual(answer.renamed,[{from:'task-drafts',to:'task-drafts-own'}],'and handed to the Activity log once');
 });

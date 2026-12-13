@@ -203,9 +203,11 @@ test('a Member stops a Turn whose model is slow: the reply never arrives and bot
  expect(replies()).toBe(before);
  // The row names the Member by the Turn's generation, and the stop kept no text of the chat.
  let held:Record<string,unknown>[]=[];
- await expect.poll(async()=>(held=await laneRowsAsync(`select person_id,execution_generation from public.team_chat_stops where agent_id='${lead}'`)).length,{timeout:10000}).toBe(1);
+ await expect.poll(async()=>(held=await laneRowsAsync(`select person_id,execution_generation,session_id from public.team_chat_stops where agent_id='${lead}'`)).length,{timeout:10000}).toBe(1);
  expect(held[0].person_id).toBe(manager);
  expect(Number(held[0].execution_generation)).toBe(fake.settings.teamCalls[0].params.execution_generation);
+ // It is kept with the Bot Chat session the Engine stopped it in, so only that session's page names it (#3122).
+ expect(held[0].session_id).toBe(chatOf().id);
  // A reload, and a later Member, find the same line with the same name.
  await page.reload();
  await expect(page.locator('.note[data-outcome=stopped-by]')).toHaveText('Stopped by Nour');
@@ -290,9 +292,10 @@ test('an Agent\'s question and Permission request are answered in the Team chat:
  const run=runsIn().at(-1)!;
  fake.settings.writingHold=false; fake.settings.releaseWriting(run.id);
  for(const each of [page,second,viewer]) await expect(each.locator('.msg[data-author=agent] .bubble').last()).toContainText('Plan Team, publish once.',{timeout:20000});
- // Who answered is one row each, by the Engine's id of the prompt, and keeps no words of the chat.
- const rows=await laneRowsAsync(`select person_id from public.team_chat_answers where agent_id='${lead}' order by created_at`);
- expect(rows.map(row=>row.person_id)).toEqual([omar,manager]);
+ // Who answered is one row each, by the Engine's id of the prompt and the session it was answered in (#3122), and keeps no
+ // words of the chat.
+ const rows=await laneRowsAsync(`select person_id,session_id from public.team_chat_answers where agent_id='${lead}' order by created_at`);
+ expect(rows.map(row=>[row.person_id,row.session_id])).toEqual([[omar,chatOf().id],[manager,chatOf().id]]);
  await second.close(); await viewer.close();
 });
 

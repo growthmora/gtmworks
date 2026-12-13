@@ -1,5 +1,5 @@
 import { canChange, colourOf, colours, colourWords, el, say, t } from './shared.js';
-import { boardId, write } from './board.js';
+import { boardId, current, write } from './board.js';
 import { draw } from './lists.js';
 import { localDate, localTime, saveCard } from './card.js';
 import { valueWords } from './activity-words.js';
@@ -38,6 +38,7 @@ export function fieldBadges(card) {
 
 /** A card's value of a field set (or cleared, `value` null) by a Member: drawn at once, saved in the board's order of writes. */
 function setValue(card, field, value) {
+  card = current(card);
   const fields = { ...card.fields };
   if (value === null) delete fields[field.id]; else fields[field.id] = value;
   card.fields = fields;

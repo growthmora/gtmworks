@@ -386,15 +386,19 @@ test('the next page shows the count read a moment ago, with no read of its own',
 // app's new test answers, the sheet and the count keep the state its last test gave, so an app known to be connected is
 // never shown as "Checking…" again nor dropped from the count meanwhile; its new test's answer then replaces it.
 const tested = (state: AppItem['state']) => ({ state, agents: [{ id: '3a000000-0000-0000-0000-000000000011', state }] });
-function testedEngine(test: (app: string) => Promise<Response>) {
+function testedEngine(test: (app: string) => Promise<Response>, company: string) {
  const listed = items.map(entry => ['klaviyo', 'notion'].includes(entry.key) ? { ...entry, state: 'checking' as const, agents: entry.agents.map(agent => ({ ...agent, state: 'checking' as const })) } : entry);
  // `asked` is each test with the Company it was for: a retry an earlier test's page left on the real clock lands on this stub too.
+ // Such a stray is answered at once, so it ends there, and is never held, counted in `tests` or given this page's `test`:
+ // one held kept its place in Settings' queue of four, and one counted made a count of this page's tests never match.
  const seen = { lists: 0, tests: [] as string[], asked: [] as { company: string | null, app: string }[], test };
  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
   if (init?.body) return Promise.resolve(new Response(JSON.stringify({ status: 'waiting' }), { status: 200 }));
   if (url.endsWith('&kept=1')) return Promise.resolve(new Response('{"kept":false}', { status: 200 }));
   const query = new URL(url, 'http://gtm.test').searchParams, app = query.get('test');
-  if (app) { seen.tests.push(app); seen.asked.push({ company: query.get('company'), app }); return seen.test(app); }
+  if (app) seen.asked.push({ company: query.get('company'), app });
+  if (app && query.get('company') !== company) return answer(app);
+  if (app) { seen.tests.push(app); return seen.test(app); }
   seen.lists++;
   return Promise.resolve(new Response(JSON.stringify({ apps: listed }), { status: 200 }));
  });
@@ -406,7 +410,7 @@ const unanswered: (() => void)[] = [];
 const hang = () => new Promise<Response>(resolve => unanswered.push(() => resolve(new Response('{}', { status: 503 }))));
 afterEach(() => { unanswered.splice(0).forEach(answer => answer()); });
 test('opening the sheet reads the apps again and keeps each tested app\'s state and the count until its new test answers', async () => {
- const seen = testedEngine(answer);
+ const seen = testedEngine(answer, 'c-retested');
  const screen = await render(shell(true, 'c-retested'));
  await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
  const held: (() => void)[] = [];
@@ -428,7 +432,7 @@ test('opening the sheet reads the apps again and keeps each tested app\'s state 
 });
 
 test('opening the sheet again before the new tests answer keeps each tested app\'s state and the count', async () => {
- const seen = testedEngine(answer);
+ const seen = testedEngine(answer, 'c-reopened');
  const screen = await render(shell(true, 'c-reopened'));
  await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
  seen.test = hang;
@@ -445,7 +449,7 @@ test('opening the sheet again before the new tests answer keeps each tested app\
 });
 
 test('after an app is changed, each app that is on reads checking again until its new test answers', async () => {
- const seen = testedEngine(answer);
+ const seen = testedEngine(answer, 'c-changed');
  const screen = await render(shell(true, 'c-changed'));
  await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
  seen.test = hang;
@@ -459,7 +463,7 @@ test('after an app is changed, each app that is on reads checking again until it
 });
 
 test('a change made in one language keeps no state in the copy read in another', async () => {
- const seen = testedEngine(answer);
+ const seen = testedEngine(answer, 'c-changed-ar');
  const screen = await render(shell(true, 'c-changed-ar'));
  await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
  await screen.rerender(shell(true, 'c-changed-ar', 'ar'));
@@ -475,7 +479,7 @@ test('a change made in one language keeps no state in the copy read in another',
 });
 
 test('a test that never answers leaves its app checking, not the state the last test gave', async () => {
- const seen = testedEngine(answer);
+ const seen = testedEngine(answer, 'c-unanswered');
  const screen = await render(shell(true, 'c-unanswered'));
  await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
  // Only this Company's tests are counted: an earlier test's page keeps its refused tests' retries on the real clock, and one
@@ -506,10 +510,13 @@ test('a test that never answers leaves its app checking, not the state the last 
 // #2752: the list holds aria-busy="true" while the apps are read and while an app's test is still waited for, and "false" once
 // the last answer is drawn.
 test('the list is busy while the apps and their tests are read, and settles when the last answer is drawn', async () => {
- const seen = testedEngine(answer);
+ const seen = testedEngine(answer, 'c-busy');
  const held: (() => void)[] = [];
  seen.test = app => new Promise(resolve => held.push(() => void answer(app).then(resolve)));
  const screen = await render(shell(true, 'c-busy'));
+ // A retry an earlier test's page left on the real clock may land here at any moment (the queue run of #3108 met one): one
+ // is sent, so the count of this page's own tests never rests on luck.
+ void fetch('/api/company-apps?company=c-earlier&test=klaviyo');
  await screen.getByRole('button', { name: /^Connect apps/ }).click();
  await expect.poll(() => held.length).toBe(4);
  const body = dialog().querySelector('#apps-body')!;

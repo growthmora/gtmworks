@@ -1476,6 +1476,8 @@ jobs:
         if: ${{ github.event_name == 'pull_request' && steps.superseded.outputs.by == '' }}
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
+          # An unticked findings line's answer is read on its ticket (#3136).
+          GH_TOKEN: ${{ github.token }}
         run: node scripts/pr-body-ticked.mjs
       # #2747: a quarantined test leaves tests/quarantine.json only with its fix. A pull request that closes the issue of a
       # test on the list and keeps its entry fails, and so does one that removes an entry and does not close its issue; the

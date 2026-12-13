@@ -9,7 +9,7 @@ import { signIn } from './sign-in';
 // #180: an Agent's Skills live on the Agent's page in Settings, read from that Agent's own profile in the Engine and
 // switched with the page's save bar (#161). Two Agents of one Company keep their own lists (the Writer's is empty); the
 // Owner and a Manager switch, a Contributor reads On and Off and is refused by the server; the Company's shared skill
-// stays on the team's Skills page, and the Engine's essential skill is never drawn. The Engine's learning graph marks
+// stays on the team's Skills page (#2039: with every Agent's own, by plain name), and the Engine's essential skill is never drawn. The Engine's learning graph marks
 // only the skills it says the Agent wrote on its own, with no version. Each switched skill is one row of the Company log.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
@@ -81,13 +81,13 @@ test('an Agent\'s page lists its own skills in the Engine\'s order, with the lea
  await expect(rows.getByText('Learned on its own',{exact:true})).toHaveCount(1);
  await expect(rows.nth(0)).toContainText('Learned on its own');
  await expect(rows.nth(1)).not.toContainText('Learned on its own');
- // The team's page still lists the shared Skill, marked, beside the Agent's own.
+ // The team's Skills page lists them too, each in its group by its plain name, the shared one with no switch (#2039).
  await page.goto('/c/rs-learning/skills');
- const leadRow=page.getByRole('group',{name:'Lead',exact:true});
- await expect(leadRow.getByRole('listitem')).toHaveCount(5);
- await expect(leadRow.getByText('company-knowledge',{exact:true})).toBeVisible();
- await expect(leadRow.getByText('Shared with the team')).toBeVisible();
- await expect(leadRow.getByRole('switch')).toHaveCount(0);
+ for(const heading of ['Company knowledge 1','Installed by the team 2','Learned by the agent itself 1','Built into gtmworks 1']) await expect(page.getByRole('heading',{name:heading})).toBeVisible();
+ await page.getByRole('group',{name:'Show the skills of'}).getByRole('button',{name:'Lead'}).click();
+ await expect(page.getByRole('heading',{name:'Installed by the team On 1 of 2'})).toBeVisible();
+ await expect(page.getByRole('region',{name:/^Company knowledge/}).getByText('Shared with the team, so it can’t be switched for one agent')).toBeVisible();
+ await expect(page.getByRole('region',{name:/^Company knowledge/}).getByRole('switch')).toHaveCount(0);
  await page.goto(`/c/rs-learning/settings?agent=${lead}`);
 });
 

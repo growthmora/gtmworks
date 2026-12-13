@@ -115,6 +115,7 @@ The Turns' tests run the socket holder on the Hermes wire fake, a file per conce
 | The live steps: labels, a Step's detail, thinking | `conversation-turns-steps.test.mjs` |
 | The Engine's requests | `conversation-turns-requests.test.mjs` |
 | A Team chat's watch: Steps live to every Member, a late joiner, no watch with nobody on the chat (#2081) | `conversation-turns-team-watch.test.mjs` |
+| A Team chat's watch when its Agent moves: its readers follow, a Stop asks the chat the Agent has now, a call on its way is answered from the old one (#2844, #2957) | `conversation-turns-team-moves.test.mjs` |
 | A Team chat's question and Permission request: the card, the first answer counting, a later one told taken (#2083) | `conversation-turns-team-answers.test.mjs` |
 | A Team chat's past question and Permission request drawn settled with who answered (#2834) | `team-chat-past-cards.test.mjs` |
 | A Team chat message's files on the Engine (#2084) | `conversation-turns-team-files.test.mjs` |

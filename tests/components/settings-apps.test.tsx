@@ -16,13 +16,15 @@ vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'> & { replace?
 vi.mock('@/app/toast', () => ({ toast }));
 // #3063, #3035: Settings at their own address, over the Company's frame (app/c/[slug]/[[...section]] at `settings`), draw again by a replace
 // to the address they show with a one-off `redrawn` parameter, never with router.refresh(), which reloads the whole page
-// there; a move to another address is one such replace. The test page stands at that address, over that frame.
+// there; a move to another address is one such replace. The test page stands at that address, over that frame, moved inside.
 const testPage = `${location.pathname}${location.search}`;
 let frame: HTMLElement | null = null;
 beforeEach(() => {
  history.replaceState(null, '', '/c/rs-learning/settings?section=apps');
  frame = document.body.appendChild(Object.assign(document.createElement('div'), { hidden: true }));
  frame.setAttribute('data-settings-frame', '');
+ // A move inside them was drawn over that frame, where a refresh would reload the page.
+ frame.appendChild(document.createElement('i')).setAttribute('data-settings-moved', '');
 });
 // The page leaves Settings after each case: once a redraw has been read afresh that is where the router's kept copies are
 // refreshed (app/settings-redraw.ts), so the case waits for that frame before the next begins.
@@ -1140,7 +1142,7 @@ test('an Add whose Activity line was not written says added with its line missin
   await screen.getByRole('textbox', { name: /Address/ }).fill('https://crm.example/mcp');
   await userEvent.selectOptions(screen.getByRole('combobox', { name: 'How it connects' }).element() as HTMLSelectElement, 'none');
   await screen.getByRole('button', { name: 'Add' }).click();
-  await expect.poll(() => document.getElementById(`own-result-${lead}`)?.textContent).toBe('Lead: added, and it answered' + 'Its line in the Activity log wasn’t written. Add it again for Lead to write it.');
+  await expect.poll(() => document.getElementById(`own-result-${lead}`)?.textContent).toBe('Lead: added, and it answered' + 'Its line in the Activity log wasn’t written. Press Write the line to write it for Lead. Write the line');
   expect(redrawn(), 'the Apps are read again').toBe(1);
   expect(asked(), 'the App\'s page does not open over the outcome').toEqual([here()]);
   expect(toast).not.toHaveBeenCalled();
@@ -1271,4 +1273,56 @@ test('an App whose Agents hold two servers under its name shows each address', a
   const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={split} text={text} failed={false}/>);
   await expect.element(screen.getByText(text.addressSplit)).toBeVisible();
   expect([...document.querySelectorAll('#app-address li')].map(row => row.textContent)).toEqual(['https://learn.example/mcp · Lead', 'https://wiki.example/mcp · Writer']);
+});
+
+// #3111: the App's page a preset's form became has no Add for an Agent that has the server on, so an outcome whose
+// Activity line is missing carries its own step: Write the line asks the Apps route to write it for that Agent and App,
+// sending no key, and the line then says it is written; a refusal is said under it.
+test('a preset\'s missing Activity line is written from the App page it became, and a refusal is said', async () => {
+  const posted: Record<string, unknown>[] = [];
+  const records = [new Response(JSON.stringify({ error: 'appsLogNotOn' }), { status: 409 }), new Response(JSON.stringify({ log: 'written' }), { status: 200 })];
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+    if (url === '/api/company-servers') return Promise.resolve(new Response(JSON.stringify({ key: 'odoo', state: 'connected', log: 'missing' }), { status: 200 }));
+    if (url === '/api/company-apps' && init?.method === 'POST') { posted.push(JSON.parse(String(init.body))); return Promise.resolve(records.shift()!); }
+    if (url.includes('&history=')) return Promise.resolve(new Response(JSON.stringify({ history: { added: null, connected: null } }), { status: 200 }));
+    return Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 }));
+  });
+  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={item('odoo')} text={text} failed={false}/>);
+  await screen.getByRole('textbox', { name: 'Value 1' }).fill('odoo-api-key');
+  await screen.getByRole('button', { name: 'Add' }).click();
+  await expect.poll(() => document.getElementById(`own-result-log-${lead}`)?.textContent).toBe('Its line in the Activity log wasn’t written. Press Write the line to write it for Lead.');
+  const made: AppItem = { key: 'odoo', name: 'odoo', mark: 'OD', category: 'more', source: 'custom', auth: 'command', command: 'env', args: [], keys: ['ODOO_API_KEY'], state: 'connected',
+    use: text['use.command'], can: text['can.command'], words: 'odoo', agents: [agent(lead, 'Lead', true, 'connected')] };
+  await screen.rerender(<AppDetail place={settings} company="c-1" owner rtl={false} item={made} text={text} failed={false}/>);
+  await expect.element(screen.getByRole('heading', { name: 'Who uses it' })).toBeVisible();
+  await screen.getByRole('button', { name: 'Write the line' }).click();
+  await expect.poll(() => document.getElementById(`own-result-write-err-${lead}`)?.textContent).toBe('Lead doesn’t have it on anymore, so there’s no line to write.');
+  await screen.getByRole('button', { name: 'Write the line' }).click();
+  await expect.poll(() => document.getElementById(`own-result-log-${lead}`)?.textContent).toBe('Its line in the Activity log is written now.');
+  expect(document.getElementById(`own-result-write-${lead}`)).toBeNull();
+  expect(posted, 'the Agent and the App only, no key').toEqual([{ company: 'c-1', agent: lead, app: 'odoo', action: 'record' }, { company: 'c-1', agent: lead, app: 'odoo', action: 'record' }]);
+});
+
+// #3111: a Write the line answer that comes after a later step dismissed the outcomes never brings them back.
+test('a late Write the line answer leaves outcomes a later step dismissed dismissed', async () => {
+  let answer: (response: Response) => void = () => {};
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+    if (url === '/api/company-servers') {
+      const body = JSON.parse(String(init?.body));
+      return Promise.resolve(new Response(JSON.stringify(body.action === 'test' ? { key: 'my-crm', state: 'connected', tools: [] } : { key: 'my-crm', state: 'connected', log: 'missing' }), { status: 200 }));
+    }
+    if (url === '/api/company-apps' && init?.method === 'POST') return new Promise<Response>(resolve => { answer = resolve; });
+    return Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 }));
+  });
+  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={item('own')} text={text} failed={false}/>);
+  await screen.getByRole('textbox', { name: /Name/ }).fill('My CRM');
+  await screen.getByRole('textbox', { name: /Address/ }).fill('https://crm.example/mcp');
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'How it connects' }).element() as HTMLSelectElement, 'none');
+  await screen.getByRole('button', { name: 'Add' }).click();
+  await screen.getByRole('button', { name: 'Write the line' }).click();
+  await screen.getByRole('button', { name: 'Test' }).click();
+  await expect.poll(() => document.getElementById('own-results')).toBeNull();
+  answer(new Response(JSON.stringify({ log: 'written' }), { status: 200 }));
+  await new Promise(resolve => setTimeout(resolve, 50));
+  expect(document.getElementById('own-results'), 'the dismissed outcomes stay dismissed').toBeNull();
 });

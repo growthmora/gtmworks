@@ -14,6 +14,8 @@ import { hydrated } from './hydrated';
 //   added"; the Apps are read again; the next Add writes that line once, and an ordinary repeated Add writes none.
 // - A preset (Odoo) added for Lead and Writer, Writer failing, keeps each Agent's outcome when the list read after the Add
 //   turns its card into the added server's own.
+// - A preset (Open Design) whose Activity line could not be written becomes the App's own page, which has no Add for an
+//   Agent that has it on: the outcome's Write the line writes it there, once (#3111).
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
@@ -92,7 +94,7 @@ test('an Add whose Activity line could not be written says added with its line m
   const readAgain=page.waitForRequest(request=>{ const url=new URL(request.url()); return request.method()==='GET'&&url.pathname==='/api/company-apps'&&!['test','history','kept','agent'].some(name=>url.searchParams.has(name)); });
   await sheet.locator('#own-add').click();
   await expect(sheet.locator(`#own-result-${lead}`)).toContainText('Lead: added');
-  await expect(sheet.locator(`#own-result-log-${lead}`)).toHaveText('Its line in the Activity log wasn’t written. Add it again for Lead to write it.');
+  await expect(sheet.locator(`#own-result-log-${lead}`)).toHaveText('Its line in the Activity log wasn’t written. Press Write the line to write it for Lead.');
   await readAgain;
   await expect(sheet.locator(`#own-result-${lead}`)).not.toContainText('not added');
  } finally { await laneRunAsync(`grant execute on function ${fn} to authenticated`); }
@@ -124,4 +126,32 @@ test('a preset added for two Agents, one failing, keeps each Agent\'s outcome as
  await expect(page.locator(`#own-result-${writer}`)).toHaveText('Writer: not added');
  await expect(page.locator(`#own-result-${lead}`)).toContainText('Lead: added');
  await expect(page.locator('#own-results-open'),'the page is that App\'s already').toHaveCount(0);
+});
+
+test('a preset whose Activity line could not be written is finished from the App page it became',async({page})=>{
+ const fn='public.record_app_connected(uuid,text,uuid,text[],text)';
+ await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await page.goto('/c/rs-learning/settings?section=apps');
+ await page.locator('#apps-q').fill('open design');
+ await expect(page.locator('.app__name')).toHaveText(['Open Design']);
+ await page.getByRole('link',{name:'Connect Open Design'}).click();
+ await expect(page.locator('#sov-h')).toHaveText('Connect Open Design');
+ await hydrated(page.locator('#own-add'));
+ await expect(page.locator(`#own-pick-${lead}`)).toHaveAttribute('aria-checked','true');
+ await laneRunAsync(`revoke execute on function ${fn} from authenticated`);
+ try {
+  await page.locator('#own-add').click();
+  // The list read after the Add holds the server under the preset's name: the form gives way to the App's own page.
+  await expect(page.getByRole('heading',{level:4,name:'Who uses it'})).toBeVisible();
+  await expect(page.locator(`#own-result-log-${lead}`)).toHaveText('Its line in the Activity log wasn’t written. Press Write the line to write it for Lead.');
+ } finally { await laneRunAsync(`grant execute on function ${fn} to authenticated`); }
+ expect(await lines('open-design')).toBe(0);
+ expect(fake.settings.profiles.get(profile)!.config.mcp_servers?.['open-design']?.enabled,'the server is on').toBe(true);
+ await expect(page.locator('#own-add'),'the App page has no Add').toHaveCount(0);
+ await page.locator(`#own-result-write-${lead}`).click();
+ await expect(page.locator(`#own-result-log-${lead}`)).toHaveText('Its line in the Activity log is written now.');
+ await expect(page.locator(`#own-result-write-${lead}`)).toHaveCount(0);
+ expect(await lines('open-design'),'the missing line is written once').toBe(1);
+ const [{later}]=await laneRowsAsync<{later:boolean}>(`select (details->>'recorded_later')::boolean as later from public.company_log where company_id='${company}' and action='app_connected' and details->>'app'='open-design'`);
+ expect(later,'marked as written later').toBe(true);
 });

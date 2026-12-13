@@ -1,5 +1,5 @@
 import { api, boardPage, canChange, canvas, colourOf, el, failedWith, moveOf, placedAmong, putBack, rtl, say, shortcutsOn, t, visitor } from './shared.js';
-import { boardId, listOf, write } from './board.js';
+import { boardId, current, currentList, listOf, write } from './board.js';
 import { draw, warnPast } from './lists.js';
 import { archiveCard, cardOf, cardWindow, closeCard, hovered, openCard, openPopover, saveCard, toggleLabel, vote } from './card.js';
 import { watchCard } from './comments.js';
@@ -94,8 +94,10 @@ function moveBeside(card, list, toward, top) {
   const owns = moveOf(card);
   write('PATCH', () => `cards/${card.id}`, () => ({ list: beside.id, position: placed() }))
     .then(made => {
-      if (made) card.position = made.position;
-      else if (owns()) { putBack(card, list.cards, beside.cards); card.list = list.id; draw(); }
+      // The card and lists the board holds by the time the answer comes (#3082).
+      const now = current(card);
+      if (made) now.position = made.position;
+      else if (owns()) { putBack(now, currentList(list).cards, currentList(beside).cards); now.list = list.id; draw(); }
     });
   if (!held.opened) canvas.querySelector(`[data-card="${card.id}"]`)?.focus();
 }

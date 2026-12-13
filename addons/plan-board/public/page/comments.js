@@ -7,6 +7,7 @@ import { valueWords } from './activity-words.js';
 import { visiting } from './who.js';
 import { held } from './state.js';
 import { hold } from './settled.js';
+import { readOrder } from './read-order.js';
 import { icon } from '../card-icons.js';
 import { linkName, linkOption, linksFound } from './mention-links.js';
 import { showShare } from './sharing.js';
@@ -20,8 +21,17 @@ export const starts = { when: 'board' };
 const reactionSet = JSON.parse(document.getElementById('reactions')?.textContent || '[]');
 const { mentions: mentionsBox } = globalThis.planBoardMarkdown;
 /** The open card's history as last read, and what its comments' controls hold. */
-let cardHistory = null, historyFailed = false, historyTurn = 0, details = false, composing = false;
-let readingOlder = false, olderTurn = 0, loadedOlder = false;
+let cardHistory = null, historyFailed = false, details = false, composing = false;
+/**
+ * The order of the open card's history (#3082, ADR 0064): each read takes its number as it is asked, a card opened anew
+ * fences the last card's, and a change of it drawn from a write's answer (a comment posted, edited, deleted, a reaction) is
+ * drawn as the newest, so a read asked before it, which may not hold it, is never drawn over it.
+ */
+const history = readOrder();
+const drawnChange = () => history.drawNewest(history.next());
+let readingOlder = false, loadedOlder = false;
+// The older pages' reads, one at a time, in the same order: a card opened anew fences the last card's.
+const olderReads = readOrder();
 let editingComment = null, deletingComment = null, reactingTo = null, scrollToComment = false;
 let composerEditor = null, editEditor = null;
 export const historyBox = el('section', { class: 'card-history', 'aria-labelledby': 'card-activity' });
@@ -43,7 +53,7 @@ let runTimer = null;
 export const commentDrafted = () => [composerEditor, editEditor].some(editor => Boolean(editor?.area.value.trim()));
 /** The history of a card just opened (or none, the card closed): read, with a box to comment in when the person may. */
 export function startHistory(id) {
-  historyTurn++; olderTurn++;
+  history.anew(); olderReads.anew();
   cardHistory = null; historyFailed = false; editingComment = null; deletingComment = null; reactingTo = null; editEditor = null; readingOlder = false; loadedOlder = false; composing = false;
   // The box is the card's: what is typed in it is posted on it, whichever card is open when it is sent.
   composerEditor = id && mayComment() ? commentEditor({ label: t('writeComment'), save: text => postComment(id, text) }) : null;
@@ -68,24 +78,25 @@ function keepOlder(read) {
 export function readHistory() {
   const id = held.opened;
   if (!id || visiting) { drawHistory(); return; }
-  const turn = ++historyTurn;
+  const mine = history.next();
   const done = hold('card');
   api('GET', `cards/${id}/history`).then(read => {
-    if (turn !== historyTurn || held.opened !== id) return;
+    if (held.opened !== id || history.older(mine)) return;
     if (loadedOlder) {
       const kept = keepOlder(read);
       loadedOlder = kept !== null;
       if (kept) read = kept;
     }
     // A read that brings nothing new draws nothing: drawing the same history again under a press would lose it.
+    history.draw(mine);
     if (!historyFailed && JSON.stringify(read) === JSON.stringify(cardHistory)) return;
     cardHistory = read; historyFailed = false;
     drawHistory();
-  }, () => { if (turn !== historyTurn) return; historyFailed = true; drawHistory(); }).finally(() => {
+  }, () => { if (history.older(mine)) return; historyFailed = true; drawHistory(); }).finally(() => {
     done();
     // An Agent at work on the card is followed until its Run ends: what it writes, or that it failed, shows without a reload.
     // A read another card's or a later read took over leaves that one's timer as it is.
-    if (turn !== historyTurn || held.opened !== id) return;
+    if (history.older(mine) || held.opened !== id) return;
     clearTimeout(runTimer);
     if (held.opened === id && cardHistory?.runs?.some(run => run.state === 'waiting' || run.state === 'working')) runTimer = setTimeout(() => { if (held.opened === id) readHistory(); }, runPoll);
   });
@@ -97,7 +108,7 @@ export function readHistory() {
 async function readOlder(untilLinked = false) {
   const id = held.opened, from = cardHistory?.cursor;
   if (!id || !from || readingOlder) return;
-  const turn = historyTurn, mine = ++olderTurn;
+  const page = cardHistory, mine = olderReads.next();
   readingOlder = true;
   let failed = false;
   // The card is busy until the page is read and drawn (#2890).
@@ -106,15 +117,15 @@ async function readOlder(untilLinked = false) {
     try {
       const read = await api('GET', `cards/${id}/history?before=${encodeURIComponent(from)}`);
       // The card closed or another read took over meanwhile: the page read is not this card's any more, and is dropped.
-      if (held.opened === id && historyTurn === turn && cardHistory?.cursor === from) {
+      if (held.opened === id && cardHistory === page && cardHistory?.cursor === from) {
         cardHistory.comments = [...cardHistory.comments, ...read.comments.filter(one => !cardHistory.comments.some(seen => seen.id === one.id))];
         cardHistory.cursor = read.cursor;
         if (read.comments.length) loadedOlder = true;
       }
     } catch { failed = true; }
-    finally { if (mine === olderTurn) readingOlder = false; }
+    finally { if (!olderReads.older(mine)) readingOlder = false; }
     // A card left, or a request that replaced this one, draws nothing: the card open now owns the box.
-    if (mine !== olderTurn || held.opened !== id) return;
+    if (!olderReads.draw(mine) || held.opened !== id) return;
     if (failed) { say(t('loadFailed')); drawHistory(); return; }
     drawHistory();
   } finally { done(); }
@@ -413,7 +424,7 @@ async function postComment(id, text) {
   const made = await write('POST', `cards/${id}/comments`, { body: text });
   if (!made) return false;
   // A read of the history begun before this write may not hold it: it is let go when it comes.
-  historyTurn++;
+  drawnChange();
   if (cardHistory?.card === id && !cardHistory.comments.some(one => one.id === made.id)) { cardHistory.comments.unshift(made); drawHistory(); }
   // Its card's front counts it (#1378).
   countComments(id, 1);
@@ -447,7 +458,7 @@ async function deleteComment(comment) {
   // The card whose comment it was, as it is now: another may be open by the time the answer comes.
   const owner = cardHistory?.card;
   const gone = await write('DELETE', `comments/${comment.id}`);
-  if (gone) historyTurn++;
+  if (gone) drawnChange();
   if (gone && owner) countComments(owner, -1);
   if (gone && cardHistory?.card === owner) cardHistory.comments = cardHistory.comments.filter(one => one.id !== comment.id);
   drawHistory();
@@ -459,7 +470,7 @@ async function react(comment, emoji, on) {
 }
 function replaceComment(made) {
   if (!cardHistory) return;
-  historyTurn++;
+  drawnChange();
   cardHistory.comments = cardHistory.comments.map(one => one.id === made.id ? made : one);
   drawHistory();
 }

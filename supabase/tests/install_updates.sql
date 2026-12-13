@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(21);
+select plan(33);
 -- Update now (#443, #917): the install owner asks for an update and reads its state; an Owner of a second Company who is
 -- not the install owner, a Manager, a Viewer and anyone signed out are refused and read nothing; the button the install
 -- owner turned off refuses even them; and no role of the app reaches the row itself, so the switches and the state are
@@ -9,11 +9,15 @@ select plan(21);
 insert into auth.users(id,email) values ('a9170000-0000-0000-0000-000000000001','second-owner@example.com');
 insert into public.people(id,name) values ('a9170000-0000-0000-0000-000000000001','Second company owner');
 insert into public.members(company_id,person_id,role) values ('10000000-0000-0000-0000-000000000003','a9170000-0000-0000-0000-000000000001','owner');
+-- #3098: each recorded request is an attempt of its own; this test counts them from none.
+update public.install_updates set attempt=0;
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 select is(public.install_update()->>'state','idle','the install owner reads the state');
 select is(public.request_install_update(),'requested','the install owner asks for an update');
 select is(public.request_install_update(),'requested','asking again while it waits changes nothing');
+select is((public.install_update()->>'attempt')::int,1,'the request is attempt 1, and asking again is the same attempt');
+select ok(json_typeof(public.install_update()->'stage') = 'null','a request that waits for the host has no stage yet');
 select throws_ok($$update public.install_updates set auto=true$$,'42501',null,'the install owner cannot turn automatic updates on');
 select throws_ok($$select version from public.install_updates$$,'42501',null,'nor read the row itself');
 select set_config('request.jwt.claim.sub','a9170000-0000-0000-0000-000000000001',true);
@@ -36,6 +40,26 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 select is(public.install_update()->>'state','current','the install owner reads that the running version is the newest');
 select is(public.install_update()->>'version','v1.2.3','with the version still running');
+reset role;
+-- #3098: the updater writes the stage it is in and its count; the install owner reads them with the attempt, and a failed
+-- update's stage, how it ended and its reason. Only codes and counts the constraints allow reach the row.
+update public.install_updates set state='updating', stage='start', stage_done=1, stage_total=2, stage_unit='engines', stage_at=now();
+set local role authenticated;
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
+select is(public.install_update()->'stage'->>'name','start','the install owner reads the stage the update is in');
+select is((public.install_update()->'stage'->>'done')||' of '||(public.install_update()->'stage'->>'total')||' '||(public.install_update()->'stage'->>'unit'),'1 of 2 engines','with what it counts done of its total');
+reset role;
+select throws_ok($$update public.install_updates set stage_done=3$$,'23514',null,'a count never passes its total');
+select throws_ok($$update public.install_updates set stage_done=null$$,'23514',null,'a count names its total and its unit, or none of them');
+select throws_ok($$update public.install_updates set stage='Pulling ghcr.io/x: 40%'$$,'23514',null,'a stage is one of its names, never a line of the host log');
+select throws_ok($$update public.install_updates set reason='docker: permission denied'$$,'23514',null,'a reason is one of its codes, never a line of the host log');
+update public.install_updates set state='failed', stage='backup', stage_done=null, stage_total=null, stage_unit=null, recovery='kept', reason='space', changed_at=now() - interval '2 hours';
+set local role authenticated;
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
+select is(public.install_update()->>'recovery'||' '||(public.install_update()->>'reason')||' '||(public.install_update()->'stage'->>'name'),'kept space backup','the install owner reads where a failed update stopped, why, and that the previous version was kept');
+select is(public.request_install_update(),'requested','an hour after a failure the install owner asks again');
+select is((public.install_update()->>'attempt')::int,2,'which is a new attempt');
+select ok(json_typeof(public.install_update()->'stage') = 'null' and json_typeof(public.install_update()->'recovery') = 'null' and json_typeof(public.install_update()->'reason') = 'null','with nothing of the earlier attempt''s stage or outcome');
 reset role;
 update public.install_updates set button=false, state='idle';
 set local role authenticated;

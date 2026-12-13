@@ -67,6 +67,8 @@ export function liveSocket(server,{key,store}) {
     // now to whoever may see it. One before the hello may be missing from the board the page read beside the socket: a
     // board that shows a mirror is read once more when the hello comes (public/page/board.js heardFrom, #3081).
     mirror:()=>{ if(!held) send({kind:'mirror'}); },
+    // The page's name, which the store does not read: the test stack's disorder has the page that wrote read again (disorder.mjs).
+    page:ownPage,
    });
    // Unwatched once, whichever comes first: the socket closing (even while the board is read) or the read refusing it.
    let watched=true;

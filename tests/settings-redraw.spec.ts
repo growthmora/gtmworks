@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { signIn } from './sign-in';
 import { laneHermes } from './lane-hermes';
 import { drawnWithoutReload } from './drawn-without-reload';
+import { pageRequests } from './page-quiet';
 
 // #3035: a change made in Settings at their own address (/c/<slug>/settings?…) draws the part again without loading the
 // whole page (app/settings-redraw.ts). Settings reached at their address are drawn over the Company's frame, and a move
@@ -135,6 +136,35 @@ test('an Agent removed at Settings\' address leaves the Agents list it moves to,
  } finally {
   await fake.close();
   query(`do $$ begin delete from public.conversations where company_id='${company}' and (agent_id in ('${lead}','${ads}') or kept_agent_id in ('${lead}','${ads}')); delete from public.hermes_agents where id in ('${lead}','${ads}'); delete from public.agent_profiles where agent_id='${ads}'; end $$;`);
+ }
+});
+
+test('an Agent the Owner sees joining while Settings at their address are open after a move reloads nothing, and the sidebar lists it once they close',async({page})=>{
+ const joined=randomUUID(), name=`Joined ${joined.slice(0,4)}`;
+ try {
+  await signIn(page,'omar@example.com','/c/aleem/home');
+  const overlay=await movedAtAddress(page,'company','members');
+  const reloads:string[]=[];
+  page.on('request',request=>{ if(request.isNavigationRequest()&&request.frame()===page.mainFrame()) reloads.push(request.url()); });
+  // The sidebar's poll finds the Agents the Owner sees changed (app/sidebar-live.tsx): it once called router.refresh(),
+  // which loads the whole page again here.
+  const requests=await pageRequests(page);
+  const sidebarAnswer=(seen:(body:string)=>boolean)=>page.waitForResponse(async response=>new URL(response.url()).pathname==='/api/sidebar'&&seen(JSON.stringify(await response.json().catch(()=>null))),{timeout:20000});
+  const polled=sidebarAnswer(body=>body.includes(joined));
+  query(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${joined}','${company}','${randomUUID()}','${name}',false,'ag-${joined.replaceAll('-','')}')`);
+  await polled;
+  // What that answer made the page do is over by the poll after it.
+  await sidebarAnswer(()=>true);
+  await requests.quiet('the page after the sidebar\'s answers');
+  expect(reloads,'the page is never loaded again').toEqual([]);
+  await expect(overlay.locator('#sov-nav-members')).toHaveAttribute('aria-current','page');
+  await drawnWithoutReload(page,async()=>{
+   await overlay.locator('#sov-close').click();
+   await expect(overlay).toHaveCount(0);
+  });
+  await expect(page.locator('.sidebar').getByText(name,{exact:true})).toBeVisible();
+ } finally {
+  query(`delete from public.hermes_agents where id='${joined}'`);
  }
 });
 

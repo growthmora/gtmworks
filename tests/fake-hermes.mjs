@@ -57,7 +57,7 @@ const catalogServerOn=(/** @type {unknown} */ server)=>{
 const pluginRouteSeconds=Number(/^SECONDS\s*=\s*([0-9.]+)/m.exec(readFileSync('lib/engine/gtmworks-plugin/profile_reads.py','utf8'))?.[1]);
 if(!(pluginRouteSeconds>0)) throw new Error('profile_reads.py: SECONDS is no longer a number the fake Engine can read');
 const batchableProfile='profile=[a-z0-9][a-z0-9_-]{0,63}';
-const batchableRead=new RegExp(`^/api/(?:config(?:/schema)?(?:\\?${batchableProfile}(?:&include_defaults=false)?)?|config/defaults|(?:env|model/options|tools/toolsets/image_gen/config|providers/oauth|credentials/pool|mcp/catalog|skills|learning/graph|cron/jobs)(?:\\?${batchableProfile})?|profiles|env/reveal\\?${batchableProfile}&key=(?:${servedEnvs().join('|')}))$`);
+const batchableRead=new RegExp(`^/api/(?:config(?:/schema)?(?:\\?${batchableProfile}(?:&include_defaults=false)?)?|config/defaults|(?:env|model/options|tools/toolsets/image_gen/config|providers/oauth|credentials/pool|mcp/catalog|skills|learning/graph|cron/jobs)(?:\\?${batchableProfile})?|profiles|skills/content\\?${batchableProfile}&name=[a-z0-9][a-z0-9_.-]{0,63}|env/reveal\\?${batchableProfile}&key=(?:${servedEnvs().join('|')}))$`);
 const pluginLoaded=(settings,name)=>settings.bundledPlugin===true||settings.pluginsLoaded.has(name);
 // #1384: the three Plan card tools the plugin registers on every profile it loads on, the main Agent's among them.
 // #1385: the cover image an AI act's Run hands: a 1×1 PNG.
@@ -950,7 +950,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // A sign-in start that fails inside Hermes itself, with its own words (a fault of the Engine, not the vendor's).
   appAuthFailure:/** @type {{status:number,detail:string}|null} */(null),
   // Each profile's own Skills by name (their SKILL.md text), and the Skills each profile locked, as `profile:name`.
-  skills:/** @type {Map<string,Map<string,string>>} */(new Map()),skillLocks:/** @type {Set<string>} */(new Set()),skillLockRecords:/** @type {Map<string,boolean>} */(new Map()),skillsOff:/** @type {Set<string>} */(new Set()),skillLockFail:false,reservedRenameFail:false,reservedRenameCalls:/** @type {{target:string,names:string[]}[]} */([]),skillLockFailOn:/** @type {Set<string>} */(new Set()),skillLockRecordFail:false,skillLockRecordFailOn:/** @type {Set<string>} */(new Set()),reservedRenameUnfinished:/** @type {Set<string>} */(new Set()),lineSkillRemoveFail:false,
+  skills:/** @type {Map<string,Map<string,string>>} */(new Map()),skillLocks:/** @type {Set<string>} */(new Set()),skillLockRecords:/** @type {Map<string,boolean>} */(new Map()),skillsOff:/** @type {Set<string>} */(new Set()),skillLockFail:false,reservedRenameFail:false,reservedRenameCalls:/** @type {{target:string,names:string[]}[]} */([]),skillLockFailOn:/** @type {Set<string>} */(new Set()),skillLockRecordFail:false,skillLockRecordFailOn:/** @type {Set<string>} */(new Set()),reservedRenameUnfinished:/** @type {Set<string>} */(new Set()),reservedJournal:/** @type {Map<string,{from:string,to:string}[]>} */(new Map()),reservedRenameLoseOn:/** @type {Set<string>} */(new Set()),reservedLoggedFail:false,lineSkillRemoveFail:false,
   // #1923: each refresh of the Agent profiles' stored prompts, by the profiles it reached; promptRefreshFail answers 500.
   promptRefreshes:/** @type {string[][]} */([]),promptRefreshFail:false,
   // Skills whose rewrite the Engine refuses, by name, as a disk that fills mid-change does.
@@ -2414,7 +2414,28 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      settings.hubInstalled.get(target)?.delete(folder);
      renamed.push({from:name,to});
     }
-    return send(response,200,{ok:true,renamed,unfinished:[...unfinished]});
+    // #3126: each rename is kept on the profile's record until the worker says it logged it, and answered until then.
+    const kept=settings.reservedJournal.get(target)||[];
+    kept.push(...renamed);
+    settings.reservedJournal.set(target,kept);
+    if(settings.reservedRenameLoseOn.delete(target)) { request.socket.destroy(); return; }
+    return send(response,200,{ok:true,renamed:kept.filter(row=>names.includes(row.from)),unfinished:[...unfinished]});
+   }
+   if(url.pathname==='/api/plugins/gtmworks/reserved-skills'&&request.method==='GET') {
+    const target=url.searchParams.get('target')??'';
+    if(!/^(co|ag|cs)-[0-9a-f]{32}$/.test(target)) return send(response,422,{detail:'target must be a Company\'s or an Agent\'s profile, or a Company\'s shared space'});
+    if(!settings.profiles.has(target)) return send(response,404,{detail:`Profile '${target}' does not exist.`});
+    return send(response,200,{ok:true,renamed:settings.reservedJournal.get(target)||[],unfinished:[]});
+   }
+   if(url.pathname==='/api/plugins/gtmworks/reserved-skills/logged'&&request.method==='POST') {
+    const target=String(body?.target??'');
+    if(!settings.profiles.has(target)) return send(response,404,{detail:`Profile '${target}' does not exist.`});
+    if(settings.reservedLoggedFail) return send(response,500,{detail:'Permission denied'});
+    const logged=Array.isArray(body?.renamed)?body.renamed:[];
+    const kept=settings.reservedJournal.get(target)||[];
+    const left=kept.filter(row=>!logged.some(done=>done?.from===row.from&&done?.to===row.to));
+    settings.reservedJournal.set(target,left);
+    return send(response,200,{ok:true,logged:kept.length-left.length});
    }
    // #1259: a profile's hub Skills with whether each has an update and was changed where it is installed, and the update
    // of one of them, as the plugin's routes answer (gtmworks-plugin/hub.py).
@@ -3656,7 +3677,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   chat.call(ws,'session.resume',{session_id:bot.id,omit_messages:true},result=>{ snapshot=result; return true; },()=>true);
   if(!snapshot) return refuse('no_chat');
   const earlier=snapshot.running&&!settings.chat.watch.trimmed(bot.id)?settings.chat.watch.frames(bot.id).filter(event=>event.seq<=snapshot.last_sequence&&[undefined,snapshot.execution_generation].includes(event.execution_generation)):[];
-  ws.send(JSON.stringify({method:'event',params:{type:'watch.attached',payload:{running:snapshot.running,execution_generation:snapshot.execution_generation,last_sequence:snapshot.last_sequence,prompts:snapshot.prompts,replayed:snapshot.running&&!settings.chat.watch.trimmed(bot.id)}}}));
+  ws.send(JSON.stringify({method:'event',params:{type:'watch.attached',payload:{running:snapshot.running,execution_generation:snapshot.execution_generation,last_sequence:snapshot.last_sequence,prompts:snapshot.prompts,replayed:snapshot.running&&!settings.chat.watch.trimmed(bot.id),session:bot.id}}}));
   for(const event of earlier) ws.send(JSON.stringify({method:'event',params:event}));
   ws.on('message',raw=>{
    let call; try { call=JSON.parse(String(raw)); } catch { return; }

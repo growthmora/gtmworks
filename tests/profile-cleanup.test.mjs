@@ -494,3 +494,100 @@ test('a Skill the plugin could not move off a reserved name leaves the profile p
   assert.ok(fake.settings.skillLocks.has(`${agent}:task-drafts`),'and locks the Agent on the shared rule');
  } finally { fake.settings.reservedRenameUnfinished.clear(); await fake.close(); }
 });
+
+// #3126: the Engine renamed the Skill but its answer was lost, so the worker logged nothing. The rename stays on the
+// profile's record in the Engine until the worker says it logged it: the second start logs it once, a log call that failed
+// is logged by the start after, and a start after that adds no line. The database writes one line per rename, as
+// record_reserved_skill_renamed does.
+test('a reserved-name rename whose answer was lost, or whose line failed, is logged by a later start exactly once', async () => {
+ const fake=await engineServing(company);
+ try {
+  const space=`cs-${main.slice(3)}`;
+  const own='---\nname: task-drafts\ndescription: My own way with drafts\n---\nKeep drafts in drafts/.\n';
+  const lines='---\nname: business-lines\ndescription: Mine too\n---\nMine.\n';
+  fake.settings.profiles.set(space,profile());
+  fake.settings.skills.set(space,new Map([['company-knowledge',knowledgeSkill({})],['business-lines',noBusinessLines],['task-drafts',taskDraftsSkill]]));
+  for(const skill of ['company-knowledge','business-lines','task-drafts']) fake.settings.skillLocks.add(`${space}:${skill}`);
+  for(const name of [main,agent]) {
+   fake.settings.profiles.set(name,{...profile(),config:{skills:{external_dirs:[`/opt/data/profiles/${space}/skills`]}}});
+   for(const skill of ['company-knowledge','business-lines','task-drafts']) fake.settings.skillLocks.add(`${name}:${skill}`);
+  }
+  fake.settings.skills.set(agent,new Map([['task-drafts',own]]));
+  const lines_=new Set();
+  let failNext=false;
+  const db={rpc:async(name,args)=>{
+   if(name==='record_reserved_skill_renamed') {
+    if(failNext) { failNext=false; return {data:null,error:{message:'connection reset'}}; }
+    const key=`${args.profile}:${args.new_name}`;
+    if(lines_.has(key)) return {data:false,error:null};
+    lines_.add(key);
+    return {data:true,error:null};
+   }
+   return database([agent],[main]).rpc(name,args);
+  }};
+  const error=console.error; console.error=()=>{};
+  try {
+   fake.settings.reservedRenameLoseOn.add(agent);
+   const lost=await cleanUpProfiles(db);
+   assert.ok(lost.pending>0,'the start whose answer was lost ends pending');
+   assert.equal(lines_.size,0,'and has logged nothing');
+   assert.equal(fake.settings.skills.get(agent).has('task-drafts-own'),true,'though the Engine did rename the Skill');
+   const second=await cleanUpProfiles(db);
+   assert.equal(second.renamed,1,'the second start logs the rename it was not told of');
+   assert.deepEqual([...lines_],[`${agent}:task-drafts-own`]);
+   assert.deepEqual(fake.settings.reservedJournal.get(agent),[],'and the Engine is told it was logged');
+   const third=await cleanUpProfiles(db);
+   assert.deepEqual([third.renamed,third.pending],[0,0],'a third start adds no line');
+   assert.equal(lines_.size,1);
+   // A log call that fails leaves the rename on the record, and the next start logs it once.
+   fake.settings.skills.get(agent).set('business-lines',lines);
+   failNext=true;
+   const failed=await cleanUpProfiles(db);
+   assert.equal(failed.renamed,0);
+   assert.ok(failed.pending>0);
+   assert.deepEqual(fake.settings.reservedJournal.get(agent),[{from:'business-lines',to:'business-lines-own'}],'kept until it is logged');
+   const after=await cleanUpProfiles(db);
+   assert.equal(after.renamed,1);
+   assert.deepEqual([...lines_].sort(),[`${agent}:business-lines-own`,`${agent}:task-drafts-own`]);
+   // The Engine not told the line was written answers the rename again; the database adds no second line.
+   fake.settings.skills.get(agent).set('company-knowledge','---\nname: company-knowledge\ndescription: Mine\n---\nMine.\n');
+   fake.settings.reservedLoggedFail=true;
+   const untold=await cleanUpProfiles(db);
+   assert.equal(untold.renamed,1);
+   assert.ok(untold.pending>0,'a start whose acknowledgement failed ends pending');
+   fake.settings.reservedLoggedFail=false;
+   const retold=await cleanUpProfiles(db);
+   assert.deepEqual([retold.renamed,retold.pending],[0,0],'answered again, it adds no line');
+   assert.equal(lines_.size,3);
+   assert.deepEqual(fake.settings.reservedJournal.get(agent),[]);
+  } finally { console.error=error; }
+ } finally { fake.settings.reservedRenameLoseOn.clear(); fake.settings.reservedLoggedFail=false; await fake.close(); }
+});
+
+// #3126: a rename the Engine made in a Company's shared space, whose answer was lost, is read from the space's record by
+// the next start and logged once.
+test('a rename in the shared space whose answer was lost is logged by the next start once', async () => {
+ const fake=await engineServing(company);
+ try {
+  const space=`cs-${main.slice(3)}`;
+  fake.settings.profiles.set(space,profile());
+  fake.settings.skills.set(space,new Map([['company-knowledge',knowledgeSkill({})],['business-lines',noBusinessLines],['task-drafts',taskDraftsSkill],['task-drafts-own','---\nname: task-drafts-own\ndescription: Theirs\n---\nTheirs.\n']]));
+  for(const skill of ['company-knowledge','business-lines','task-drafts']) fake.settings.skillLocks.add(`${space}:${skill}`);
+  fake.settings.profiles.set(main,{...profile(),config:{skills:{external_dirs:[`/opt/data/profiles/${space}/skills`]}}});
+  for(const skill of ['company-knowledge','business-lines','task-drafts']) fake.settings.skillLocks.add(`${main}:${skill}`);
+  // What an earlier start renamed in the space and never heard back about.
+  fake.settings.reservedJournal.set(space,[{from:'task-drafts',to:'task-drafts-own'}]);
+  const logged=[];
+  const db={rpc:async(name,args)=>{
+   if(name==='record_reserved_skill_renamed') { logged.push(args); return {data:true,error:null}; }
+   return database([],[main]).rpc(name,args);
+  }};
+  const first=await cleanUpProfiles(db);
+  assert.deepEqual([first.renamed,first.pending],[1,0]);
+  assert.deepEqual(logged.map(({profile,old_name,new_name})=>[profile,old_name,new_name]),[[space,'task-drafts','task-drafts-own']]);
+  assert.deepEqual(fake.settings.reservedJournal.get(space),[]);
+  const again=await cleanUpProfiles(db);
+  assert.equal(again.renamed,0);
+  assert.equal(logged.length,1);
+ } finally { await fake.close(); }
+});

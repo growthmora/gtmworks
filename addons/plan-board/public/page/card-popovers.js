@@ -1,6 +1,6 @@
 import { api, between, boardPage, drawerBoard, el, failedWith, moveOf, putBack, qrCode, say, t } from './shared.js';
 import { drawLocationPopover } from './map.js';
-import { listOf, write } from './board.js';
+import { current, currentList, listOf, write } from './board.js';
 import { draw } from './lists.js';
 import { cardOf, cardWindow, closeCard, colourBlindSwitch, drawCard, drawPlace, initials, placeByPosition, saveCard, toggleLabel, toggleMember } from './card.js';
 import { labelText, when } from './activity-words.js';
@@ -78,7 +78,7 @@ export function drawPopover(card, list) {
       redraw: drawCard, root: () => cardWindow, back, backInHead: true,
       // A label made here is put on the card as one of its changes, so an answer to an earlier change does not take
       // it off the page.
-      made: label => { card.labels.push(label.id); saveCard(card, '/labels', 'POST', () => ({ label: label.id }), { draw: false }); } }));
+      made: label => { const now = current(card); now.labels.push(label.id); saveCard(now, '/labels', 'POST', () => ({ label: label.id }), { draw: false }); } }));
   }
   if (held.popover === 'dates') return drawDatesPopover(card, close);
   // The Table's List cell (#2453): the board's lists, to put the card at the end of one.
@@ -129,8 +129,10 @@ export function drawPopover(card, list) {
       const owns = moveOf(moving);
       write('PATCH', () => `cards/${moving.id}`, () => ({ list: target.id, position: chosen.position() }))
         .then(made => {
-          if (made) moving.position = made.position;
-          else if (owns()) { putBack(moving, from.cards, target.cards); moving.list = from.id; draw(); }
+          // The card and its lists as the board holds them now (#3082).
+          const now = current(moving);
+          if (made) now.position = made.position;
+          else if (owns()) { putBack(now, currentList(from).cards, currentList(target).cards); now.list = from.id; draw(); }
         });
       cardWindow.querySelector('.card-list, [data-focus="move-action"]')?.focus();
     };
@@ -257,6 +259,8 @@ export function drawPopover(card, list) {
 function merge(card, other) {
   const found = cardOf(other.id);
   if (!found) return;
+  // The card merged in as the board holds it now: the one drawn in the list may be a copy a read since dropped.
+  other = found.card;
   found.list.cards.splice(found.list.cards.indexOf(other), 1);
   other.archivedAt = new Date().toISOString();
   held.board.archivedCards.unshift(other);
@@ -269,7 +273,7 @@ function merge(card, other) {
 }
 /** An archived card deleted for good: it leaves the board and the card closes. */
 function deleteCard(card) {
-  held.board.archivedCards = held.board.archivedCards.filter(one => one !== card);
+  held.board.archivedCards = held.board.archivedCards.filter(one => one.id !== card.id);
   held.popover = null;
   closeCard();
   draw();

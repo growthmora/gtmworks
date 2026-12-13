@@ -1,8 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { DAY, gh, ghLines, readLedger, recordingLines, writeLedger } from './flaky-ledger.mjs';
-import { stampOf } from './flaky-shape.mjs';
+import { DAY, gh, ghLines, readLedger, recordingLines, stampOf, writeLedger } from './flaky-ledger.mjs';
 
 // CI retries a failed browser test once (playwright.config.ts). A test that failed and then passed on that retry is a
 // recording, made on main and in the merge queue only (#1220): a pull request's own run records nothing, so a fault it

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withDriver, engineServing } from './engine-records.mjs';
 import { readSkills, writeSkill, setSkillEnabled, readLearningGraph } from '../lib/engine/skills.mjs';
-import { readCompanySkills, readAgentSkills, changeCompanySkill, changeCompanySkillEnabled } from '../lib/company-skills.mjs';
+import { readCompanySkills, readSkillsPage, readAgentSkills, changeCompanySkill, changeCompanySkillEnabled } from '../lib/company-skills.mjs';
 import { companyProfile } from '../lib/agent-toolsets.mjs';
 import { heldChanges } from './held-changes.mjs';
 import { logHeldAgentChanges } from '../lib/agent-change-log.mjs';
@@ -263,5 +263,40 @@ test('the Agent page reads that Agent\'s own profile only, leaves the team\'s an
   assert.equal(await withDriver(DRIVER,driver,()=>readAgentSkills(db,{company,agent:'not-an-id'})),null);
   const unread=await withDriver(DRIVER,{read:async()=>({state:'unreachable',skills:null}),learned:async()=>({state:'found',learned:[]})},()=>readAgentSkills(db,{company,agent:writer}));
   assert.deepEqual(unread,{state:'unreachable',own:true,skills:null});
+ } finally { await fake.close(); }
+});
+
+// #2039: the Skills page reads every Agent's Skills, the shared folder's too, each named by its own SKILL.md and marked
+// when the Agent learned it, main Agent first, in one batched call for the lists and one for the SKILL.md texts; a SKILL.md
+// of the shared folder or of the Engine's own is read once, not once per profile.
+test('the Skills page reads each Agent\'s Skills with their plain names from their own SKILL.md, in two batched calls', async () => {
+ const fake=await engineServing(company);
+ try {
+  const shared={skills:{external_dirs:[`/opt/data/profiles/${space}/skills`]}};
+  for(const name of [companyProfile(company),agentProfile(writer)]) profileOn(fake,name,shared);
+  profileOn(fake,space);
+  fake.settings.skills.set(space,new Map([['brand-voice','---\nname: brand-voice\ndescription: How we sound\n---\n\n# صوت البراند\n']]));
+  fake.settings.skills.set(agentProfile(writer),new Map([['humanizer','---\nname: humanizer\ntitle: Write like a person\ndescription: Makes text human\n---\nBody.\n'],['excel-ideas','---\nname: excel-ideas\ndescription: Ideas\n---\nNo heading.\n']]));
+  fake.settings.skillProvenance.set(`${agentProfile(writer)}:humanizer`,'hub');
+  fake.settings.learnedSkills.set(agentProfile(writer),new Set(['excel-ideas']));
+  fake.settings.skillsOff.add(`${agentProfile(writer)}:humanizer`);
+  const {db}=sessions(fake,{agents:[rows[1],rows[0]]});
+  const batches=fake.settings.batches.length;
+  const read=await readSkillsPage(db,{company});
+  assert.deepEqual(read.map(agent=>[agent.name,agent.own]),[['Lead',true],['Writer',true]],'the main Agent first');
+  assert.deepEqual(read[1].skills,[
+   {name:'humanizer',title:'Write like a person',description:'Makes text human',provenance:'hub',shared:false,enabled:false,learned:false},
+   {name:'excel-ideas',title:'Excel ideas',description:'Ideas',provenance:'agent',shared:false,enabled:true,learned:true},
+   {name:'brand-voice',title:'صوت البراند',description:'How we sound',provenance:'external',shared:true,enabled:true,learned:false},
+  ]);
+  assert.deepEqual(read[0].skills.map(skill=>[skill.name,skill.title]),[['brand-voice','صوت البراند']],'the Engine\'s own essential Skill is never drawn');
+  const asked=fake.settings.batches.slice(batches);
+  assert.equal(asked.length,2,'one call for the lists, one for the texts');
+  assert.equal(asked[1].filter(path=>path.includes('name=brand-voice')).length,1,'a shared SKILL.md is read once');
+  fake.settings.skills.delete(agentProfile(writer));
+  fake.settings.profiles.delete(agentProfile(writer));
+  const half=await readSkillsPage(db,{company});
+  assert.equal(half[1].skills,null,'an Agent whose profile cannot be read now');
+  assert.equal(half[0].skills.length,1);
  } finally { await fake.close(); }
 });

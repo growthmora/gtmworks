@@ -1,3 +1,4 @@
+import { current } from './board.js';
 import { drawPopoverAct } from './acts.js';
 import { moveOf, placedAmong, putBack, canChange, el, say, t } from './shared.js';
 import { saved } from './changes.js';
@@ -20,14 +21,14 @@ export const forgetChecklists = () => { held.addingItem = null; held.editingItem
 const hiddenKey = 'plan-board:hide-checked';
 const hidden = new Set((() => { try { const kept = JSON.parse(localStorage.getItem(hiddenKey) || '[]'); return Array.isArray(kept) ? kept : []; } catch { return []; } })());
 const keepHidden = () => { try { localStorage.setItem(hiddenKey, JSON.stringify([...hidden].slice(-500))); } catch { /* kept for this page alone */ } };
-/** The card the board holds now: a part drawn before the board was read again carries the card it was drawn from (#2546). */
-const liveCard = card => cardOf(card.id)?.card ?? card;
+/** An item of the card the board holds now, by its id (#2546, #3082): a part drawn before the board was read again carries the one it was drawn from. */
+const itemOf = (card, id) => card.checklists.flatMap(one => one.items).find(one => one.id === id);
 /**
  * A checklist dragged and let go over `over`, an element of the open card, at the height `y`: before or after the
  * checklist it is over. Let go over itself, or over no checklist, it stays where it is.
  */
 function dropChecklistOver(card, carried, over, y) {
-  card = liveCard(card);
+  card = current(card);
   // A checklist added just before it was dragged may have been saved since, under its own id (#1887).
   const dragged = savedId(carried);
   const section = over?.closest('section.checklist');
@@ -43,7 +44,7 @@ function dropChecklistOver(card, carried, over, y) {
  * item's checklist, or at the end of a checklist let go over none of its items. Over itself, or no checklist, it stays.
  */
 function dropItemOver(card, dragged, over, y) {
-  card = liveCard(card);
+  card = current(card);
   const section = over?.closest('section.checklist');
   const checklist = section && card.checklists.find(one => one.id === section.dataset.checklist);
   if (!checklist) return;
@@ -154,7 +155,8 @@ function drawItem(card, checklist, item) {
       left = true;
       const text = name.value.replace(/\s*[\r\n]+\s*/g, ' ').trim();
       held.editingItem = null;
-      if (keep && text && text !== item.name) { item.name = text; checklistsSave(card, () => `items/${item.id}`, 'PATCH', { name: text }); }
+      const now = current(card), named = itemOf(now, item.id) ?? item;
+      if (keep && text && text !== named.name) { named.name = text; checklistsSave(now, () => `items/${item.id}`, 'PATCH', { name: text }); }
       else drawCard();
       cardWindow.querySelector(`[data-focus="item-${item.id}"]`)?.focus();
     };
@@ -163,7 +165,10 @@ function drawItem(card, checklist, item) {
       if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); finish(true); }
       else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finish(false); }
     });
-    name.addEventListener('blur', () => finish(true));
+    // A blur from the box being drawn over (a read of the board redraws the card, and a removed box loses its focus) is
+    // not the person leaving it: the editor drawn in its place goes on with what they typed (#3082). A box taken away with
+    // no editor in its place (the card closed, or another opened) keeps what was typed, as leaving it does.
+    name.addEventListener('blur', () => queueMicrotask(() => { if (name.isConnected || held.editingItem?.id !== item.id) finish(true); }));
   } else if (changes) {
     name = el('button', { type: 'button', class: 'item-name', dir: 'auto', 'data-focus': `item-${item.id}`, 'aria-label': t('editItem', item.name), text: item.name,
       onclick: () => {
@@ -174,7 +179,7 @@ function drawItem(card, checklist, item) {
       } });
   } else name = el('span', { class: 'item-name', dir: 'auto', text: item.name });
   const tick = el('input', { type: 'checkbox', checked: item.checked, disabled: !changes, 'data-focus': `tick-${item.id}`, 'aria-label': item.name,
-    onchange: event => { item.checked = event.target.checked; checklistsSave(card, () => `items/${item.id}`, 'PATCH', { checked: item.checked }); } });
+    onchange: event => { const now = current(card), ticked = itemOf(now, item.id) ?? item; ticked.checked = event.target.checked; checklistsSave(now, () => `items/${item.id}`, 'PATCH', { checked: ticked.checked }); } });
   const due = item.due || changes ? (changes
     ? el('button', { type: 'button', class: `item-due${item.due ? ' set' : ''}${overdue ? ' overdue' : ''}`, 'data-focus': `due-${item.id}`, 'data-anchor': `item-due:${item.id}`, 'aria-haspopup': 'dialog',
       'aria-label': item.due ? t('itemDueIs', item.name, when(item.due)) : t('itemDue', item.name), onclick: () => openPopover('item-due', item.id) }, icon('clock', 14), el('span', { text: item.due ? day(item.due) : '' }))
@@ -250,7 +255,7 @@ function drawItemComposer(card, checklist) {
  * found by the id it was saved with. A move the store refuses puts it back, so a later move anchors on saved ones (#1908).
  */
 function moveChecklist(card, id, index) {
-  card = liveCard(card);
+  card = current(card);
   const checklist = card.checklists.find(one => one.id === savedId(id));
   if (!checklist) return;
   const from = card.checklists.indexOf(checklist);
@@ -269,7 +274,7 @@ function moveChecklist(card, id, index) {
  * move the store refuses puts it back, so a later move anchors on saved ones (#1908).
  */
 function moveItem(card, id, to, index) {
-  card = liveCard(card);
+  card = current(card);
   const from = card.checklists.find(one => one.items.some(item => item.id === id)), target = card.checklists.find(one => one.id === savedId(to));
   if (!from || !target || target.id.startsWith('pending-')) return;
   const item = from.items.find(one => one.id === id);
@@ -342,7 +347,11 @@ export function drawChecklistPopover(card, list, shell, close, searchBox, matche
   }
   if (held.popover === 'delete-checklist' && checklist) {
     const remove = () => {
-      card.checklists.splice(card.checklists.indexOf(checklist), 1);
+      const card = cardNow();
+      if (!card) return close();
+      const at = card.checklists.findIndex(one => one.id === checklist.id);
+      if (at < 0) return close();
+      card.checklists.splice(at, 1);
       held.popover = null; held.popoverFor = null;
       if (held.addingItem?.checklist === checklist.id) held.addingItem = null;
       checklistsSave(card, () => `checklists/${checklist.id}`, 'DELETE');
@@ -356,6 +365,8 @@ export function drawChecklistPopover(card, list, shell, close, searchBox, matche
   if (held.popover === 'item-member') {
     const people = held.board.people.filter(person => matches(person.name));
     const pick = person => {
+      const card = cardNow(), item = itemNow(found.item.id);
+      if (!item) return close();
       item.member = item.member === person ? null : person;
       held.popover = null; held.popoverFor = null;
       checklistsSave(card, () => `items/${item.id}`, 'PATCH', { member: item.member });
@@ -385,11 +396,11 @@ export function drawChecklistPopover(card, list, shell, close, searchBox, matche
     const save = () => {
       if (!dueDay.value) return dueDay.focus();
       // The item as the page has it now: its due date may have been changed while the form was open.
-      const current = itemNow(found.item.id);
-      if (!current) return close();
+      const now = itemNow(found.item.id);
+      if (!now) return close();
       // A date left as shown keeps what the item has now, cleared meanwhile included; one shown as a default for an
       // item with none is set.
-      set((hadDue || current.due) && dueDay.value === shown.day && dueTime.value === shown.time ? current.due : new Date(`${dueDay.value}T${dueTime.value || '12:00'}`).toISOString());
+      set((hadDue || now.due) && dueDay.value === shown.day && dueTime.value === shown.time ? now.due : new Date(`${dueDay.value}T${dueTime.value || '12:00'}`).toISOString());
     };
     return shell(t('itemDueTitle'), el('div', { class: 'row' }, dueDay, dueTime), el('p', { class: 'hint', text: t('itemReminderHint') }),
       el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: t('save'), onclick: save }),
@@ -397,8 +408,10 @@ export function drawChecklistPopover(card, list, shell, close, searchBox, matche
   }
   if (held.popover === 'item-actions') {
     const convert = () => {
-      const at = found.checklist.items.indexOf(item);
-      found.checklist.items.splice(at, 1);
+      const card = cardNow(), item = itemNow(found.item.id), list = card && cardOf(card.id)?.list;
+      if (!item || !list) return close();
+      const checklist = card.checklists.find(one => one.items.includes(item));
+      checklist.items.splice(checklist.items.indexOf(item), 1);
       held.popover = null; held.popoverFor = null;
       // The new card is on its list at once, at its end, with the item's member and due date.
       const made = { id: `pending-${++held.pending}`, list: list.id, name: item.name, start: null, due: item.due, complete: false, repeat: null, reminder: null,
