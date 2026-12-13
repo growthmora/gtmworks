@@ -1,0 +1,6 @@
+{
+ "issue": 2997,
+ "date": "2026-12-13",
+ "en": { "title": "Subscription and models opens faster and shows what it could read", "body": "Subscription and models now opens about three times faster for a company with many agents, shows a newly connected account even while a key’s usage can’t be checked, says when the company’s agent engine has stopped, and keeps showing each agent’s model, thinking level and sub-agent settings when only the model choices can’t be read." },
+ "ar": { "title": "الاشتراك والموديلات بتفتح أسرع وبتوريك اللي اتقرا", "body": "صفحة الاشتراك والموديلات بقت بتفتح أسرع بحوالي تلات مرات للشركة اللي عندها وكلاء كتير، وبتوريك الحساب اللي لسه موصّله حتى لو استهلاك مفتاح مش عارفين نشوفه، وبتقول لما محرك الوكلاء بتاع الشركة يقف، وبتفضل توريك موديل كل وكيل ومستوى تفكيره وإعدادات الوكلاء الفرعيين لو اختيارات الموديل بس هي اللي مقدرناش نقراها." }
+}

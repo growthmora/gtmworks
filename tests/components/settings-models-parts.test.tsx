@@ -18,6 +18,7 @@ afterEach(() => { vi.unstubAllGlobals(); });
 const options = [{ provider: 'anthropic', providerName: 'Anthropic', model: 'claude-opus-4-6' }];
 const read = {
   signIns: { profile: 'default', profiles: ['default'], signIns: { 'openai-codex': { state: 'notConnected', flow: 'device_code' }, anthropic: { state: 'notConnected', flow: 'external' } }, accounts: [], keysOut: [] },
+  keysOut: { keysOut: [] },
   models: { models: { default: { model: 'anthropic/claude-opus-4-6', options }, agents: [] } },
   keys: { keys: [{ provider: 'anthropic', label: 'Anthropic', set: true }], waiting: null, leftover: null, unknown: null },
   providers: { anthropic: [{ model: 'claude-opus-4-6', enabled: true }] },
@@ -65,11 +66,11 @@ test('a slow Engine\'s unknown sign-ins are read again, never told as an Engine 
   expect(document.body.textContent).not.toContain(en.noEngine);
 });
 
-// #2965: a sign-in read whose key pool could not be read is not a finished read: it is asked again, and the key it
-// found out of quota is then said to be.
-test('a sign-in read whose key pool was unread is read again until the pool answers', async () => {
+// #2965, #2997: a sign-in read whose key pool could not be read is a whole read of the sign-ins; the keys' quota alone is
+// asked again, and the key it found out of quota is then said to be.
+test('the keys\' quota whose pool was unread is read again until the pool answers', async () => {
   let pool: string[] | null = null;
-  stub(part => part === 'signIns' ? { ...read.signIns as object, keysOut: pool } : read[part] as object);
+  stub(part => part === 'keysOut' ? { keysOut: pool } : part === 'signIns' ? { ...read.signIns as object, keysOut: null } : read[part] as object);
   const screen = await draw('co-pool-2965');
   await expect.element(screen.getByText(en.providersKeySaved).first()).toBeVisible();
   await expect.element(screen.getByRole('status').filter({ hasText: en.settingsPartReadAgain })).toBeVisible();
@@ -78,11 +79,44 @@ test('a sign-in read whose key pool was unread is read again until the pool answ
   await expect.poll(() => document.querySelector('#pv-read-again'), { timeout: 8000 }).toBeNull();
 });
 
+// #2997: the quota is its own read, so a pool that does not answer holds back no subscription row: an account connected
+// since the last good read shows while the quota is read again.
+test('an account added while the key pool fails shows at once, and only the quota is read again', async () => {
+  const company = 'co-pool-2997';
+  stub(part => read[part] as object);
+  const first = await draw(company);
+  await expect.element(first.getByText(en.providersKeySaved).first()).toBeVisible();
+  expect(document.querySelector('[id^="pv-row-sub-anthropic"]')).toBeNull();
+  await first.unmount();
+  const connected = { ...read.signIns as object, signIns: { 'openai-codex': { state: 'notConnected', flow: 'device_code' }, anthropic: { state: 'connected', flow: 'external' } },
+    accounts: [{ provider: 'anthropic', account: 'acct-1', exhausted: false }], keysOut: null };
+  stub(part => part === 'keysOut' ? { keysOut: null } : part === 'signIns' ? connected : read[part] as object);
+  const again = await draw(company, 'en', 2);
+  await expect.poll(() => document.querySelector('#pv-row-sub-anthropic-acct-1'), { timeout: 8000 }).not.toBeNull();
+  await expect.element(again.getByRole('status').filter({ hasText: en.settingsPartReadAgain })).toBeVisible();
+  // Its quota is still read again behind the list: the tree goes, so it holds no read of the next test's.
+  await again.unmount();
+});
+
+// #2997: a stopped Engine's answer is definite: it replaces the list this browser kept, and says the Engine is not running.
+test('a stopped Engine\'s answer replaces a kept list and says the Engine is not running', async () => {
+  const company = 'co-stopped-2997';
+  stub(part => read[part] as object);
+  const first = await draw(company);
+  await expect.element(first.getByText(en.providersKeySaved).first()).toBeVisible();
+  await first.unmount();
+  stub(part => part === 'signIns' ? { profile: null, profiles: null, signIns: null, noEngine: true } : part === 'keysOut' ? { keysOut: null, noEngine: true } : read[part] as object);
+  const again = await draw(company, 'en', 2);
+  await expect.poll(() => document.querySelector('#sub-no-engine')?.textContent, { timeout: 8000 }).toBe(en.noEngine);
+  expect(document.querySelector('#pv-read-again')).toBeNull();
+  await again.unmount();
+});
+
 test('a failed read keeps the last good read and says it is read again', async () => {
   stub(part => read[part] as object);
   const first = await draw('co-kept');
   await expect.element(first.getByText('claude-opus-4-6').first()).toBeVisible();
-  first.unmount();
+  await first.unmount();
   stub(part => part === 'models' ? 'fail' : read[part] as object);
   const again = await draw('co-kept', 'en', 2);
   await expect.element(again.getByRole('status').filter({ hasText: en.settingsPartReadAgain })).toBeVisible();
