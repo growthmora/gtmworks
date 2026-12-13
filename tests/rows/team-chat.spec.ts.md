@@ -5,6 +5,7 @@ promise, which still has live steps and Stop; no text of any message is in the d
 promise; since #2082 any Member who may write stops a Turn through the watch and every Member's chat says who stopped it, and a Viewer has no Stop and the route refuses one; since #2080 pressing an Agent opens its Team chat and the pen on its face opens that private Conversation, and a Viewer has no pen.
 promise; since #2083 an Agent's question and Permission request are drawn as cards for every Member and answered there, the first of two answers at once counts and both Members see who answered, a Viewer sees the cards with no way to answer and the route refuses one; since #2084 a Member attaches, pastes or drops a file with a message, the Agent reads it, every Member sees it, a Viewer cannot and gtmworks keeps no copy.
 promise; since #3122 the stored stop and answer rows name the Bot Chat session the Engine took them in.
+promise; since #2434 a failed turn says it was not answered and drops its Stop at once, whichever read sees the Run end first (the page's own or the live Turn's end), and a read that named no Run never ends it.
 runtime: 60 s
 also guarded by: conversation-socket.spec.ts (a Turn on the Engine session and Stop)
 also guarded by, fake-hermes.mjs (the Bot Chat as the probe measured it)
