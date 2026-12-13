@@ -36,8 +36,8 @@ const againAfter=5000; const runningAfter=3000;
 // reaches the Engine, and no Turn's live read tells this tab, so it would show the old goal until the next Turn.
 const idleAfter=15000;
 
-// The Turn's live read (app/conversation/engine-run.ts) says when the shelf changed (`{shelf}`, #3028): the shelf of that
-// Conversation is read again then.
+// The Turn's live read (app/conversation/engine-run.ts) says when the shelf changed (`{shelf}`, #3028), and once as it opens,
+// for a change heard before it opened: the shelf of that Conversation is read again then.
 const changes=new Map<string,Set<()=>void>>();
 export function shelfChanged(conversation:string) { for(const heard of changes.get(conversation)??[]) heard(); }
 function onShelfChange(conversation:string,heard:()=>void) {

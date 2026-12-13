@@ -204,6 +204,26 @@ test('a message on its way is no draft: leaving mid-send brings none of it back,
  await expect.poll(() => JSON.parse(kept() ?? '{}').drafts?.c1?.text).toBe('On its way');
 });
 
+// #3028: the page's first messages come with its HTML, so a message can be sent before the transcript is drawn: the box keeps
+// it while it goes, and the transcript drawn meanwhile makes the box one that draws its message. A refusal then changes
+// nothing the box shows, and its key is still kept with the draft, so the message sent again after a reload replays its Run.
+test('a send refused after the box began drawing its message keeps its key with the draft', async () => {
+ let refuse: (failure: string | null) => void = () => {};
+ const send = vi.fn<Send>(() => new Promise(done => { refuse = done; }));
+ const tree = (draws: boolean) => <div className="gw"><LanguageProvider language="en"><ComposerPlaceProvider place={{ company: 'co-1', owner: false, person: 'p1' }}>
+  <MessageBox placeholder="Write" draft="c1" drawn={draws} send={send}/>
+ </ComposerPlaceProvider></LanguageProvider></div>;
+ const screen = await render(tree(false));
+ drawn.push(screen);
+ await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'Draft the Friday post{Enter}');
+ await expect.poll(() => send.mock.calls.length).toBe(1);
+ await screen.rerender(tree(true));
+ await expect.poll(() => drafts().c1?.text).toBe('Draft the Friday post');
+ refuse('conversationFailed');
+ await expect.element(screen.getByRole('alert')).toBeVisible();
+ await expect.poll(() => drafts().c1?.key).toBe(send.mock.calls[0][1]);
+});
+
 test('a refused message sent again from its restored draft keeps its send key until it is changed', async () => {
  const send = vi.fn<Send>(async () => 'conversationHermesFailed');
  let screen = await box({ place: 'c1', send });

@@ -107,6 +107,20 @@ test('a to-do list written while the socket was away, whose event the playback n
  assert.deepEqual((await shelfOf(conversation)).shelf.todos.map(todo=>todo.state),['done']);
 });
 
+// #3028: the page reads its shelf as a Turn begins and opens the Turn's live read beside it; a change heard between that read
+// and the live read's opening is told by the live read's first line, or the page would show the shelf it read before.
+test('a live read opened after the shelf changed tells the page to read it again before any line of its own',async()=>{
+ const {conversation}=await opened();
+ await sendTurn({conversation,text:`${call('tool_call',{name:'todo_list',arguments:{todos:[{id:'1',content:'Draft the posts',status:'in_progress'}]}})}\nREPLY planned`});
+ await ended(conversation);
+ const stop=new AbortController();
+ const read=withShelf((async function*(){ yield 'own line'; })(),conversation,stop.signal);
+ const first=await read.next();
+ assert.ok(typeof first.value==='object'&&'shelf' in first.value,'the change before the opening is told first');
+ assert.deepEqual(await read.next(),{done:false,value:'own line'});
+ stop.abort();
+});
+
 // #3028: the shelf's read answers at once, and its changes ride the Turn's live read the page holds: a `{shelf}` line
 // each time it changed, between the Turn's own lines, none of which is lost or asked twice.
 test('the live read says when the shelf changed, between its own lines, and keeps the line it was waiting for',async()=>{
@@ -115,8 +129,9 @@ test('the live read says when the shelf changed, between its own lines, and keep
  const lines=(async function*(){ yield await new Promise(resolve=>{ give=resolve; }); yield 'last'; })();
  const stop=new AbortController();
  const read=withShelf(lines,conversation,stop.signal);
- const first=read.next();
  const {seen}=await shelfOf(conversation);
+ assert.deepEqual(await read.next(),{done:false,value:{shelf:seen}},'the opening line');
+ const first=read.next();
  await sendTurn({conversation,text:`${call('tool_call',{name:'todo_list',arguments:{todos:[{id:'1',content:'Draft the posts',status:'in_progress'}]}})}\nREPLY planned`});
  const told=await first;
  assert.equal(told.done,false);

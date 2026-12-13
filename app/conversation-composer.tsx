@@ -430,7 +430,10 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // as text, which runs the same Skill when sent.
  // While a queued message is in the box (#1500, `editing`) the kept draft stays the person's own unsent words, set aside
  // until it is saved or left: a reload meanwhile brings those back, never the queued message.
- useEffect(()=>{ if(keeping&&keepPerson&&keepPlace&&!editingQueued) keepDraft(keepPerson,keepPlace,sending?'':withPicked(text),sending?[]:[...files.map(file=>file.name),...pendingNames.current,...lost],sending?undefined:refusedKey(withPicked(text),files),sending?undefined:heldAfter.current||undefined,sending?[]:links,sending?[]:linking.chats); },[keeping,keepPerson,keepPlace,text,files,links,linking.chats,sending,lost,chips,referencesSent,editingQueued]); // eslint-disable-line react-hooks/exhaustive-deps -- refusedKey reads the refused message, set with the text it goes with
+ // A send's end (`busy`) keeps it again: a message sent before the transcript was drawn stays in the box while it goes,
+ // and the transcript drawn meanwhile ends `sending` with the box unchanged, so its refusal, which sets the refused
+ // message's key and nothing the box shows, is kept with that key all the same (#3028).
+ useEffect(()=>{ if(keeping&&keepPerson&&keepPlace&&!editingQueued) keepDraft(keepPerson,keepPlace,sending?'':withPicked(text),sending?[]:[...files.map(file=>file.name),...pendingNames.current,...lost],sending?undefined:refusedKey(withPicked(text),files),sending?undefined:heldAfter.current||undefined,sending?[]:links,sending?[]:linking.chats); },[keeping,keepPerson,keepPlace,text,files,links,linking.chats,sending,busy,lost,chips,referencesSent,editingQueued]); // eslint-disable-line react-hooks/exhaustive-deps -- refusedKey reads the refused message, set with the text it goes with or as the send ends
  useEffect(()=>{ if(keepingFiles&&keepPerson&&keepPlace&&!editingQueued) void keepDraftFiles(keepPerson,keepPlace,sending?[]:files); },[keepingFiles,keepPerson,keepPlace,files,sending,editingQueued]);
  useEffect(()=>{ if(!cleared) return; const timer=setTimeout(()=>setCleared(false),5000); return ()=>clearTimeout(timer); },[cleared]);
  // The person's next change to the box takes the lines away: Undo is offered only while the draft is as it came back.
