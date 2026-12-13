@@ -17,8 +17,9 @@ import { readOrder, type ReadOrder } from '@/lib/read-order';
 // `testing` holds, for each app whose test that list still waits for, the app as the list read it (`checking`), whether
 // it shows that or a kept state (#1948). `changed`: an app was changed since this list was read, so no state of it is
 // kept by the next one.
-// `kept`: the list is the web process's last good read (#2498), shown at once while the read behind it is on its way; no
-// test has been asked for it yet.
+// `kept`: the list is the web process's last good read (#2498), shown at once while the read behind it is on its way, and
+// no read of this tab has confirmed it yet: a failed read that tests it leaves it kept, so a refusal landing later still
+// drops it (#3247).
 type Held={apps:AppItem[]|null,at:number,list:number,testing:ReadonlyMap<string,AppItem>,changed?:boolean,kept?:boolean};
 let lists=0;
 export type Reader={company:string,person:string,language:string};
@@ -166,7 +167,7 @@ async function readList(reader:Reader,now:boolean,control:Going) {
  const apps=read??last?.apps??null;
  const list=++lists;
  const testing=new Map((apps??[]).filter(app=>app.state==='checking').map(app=>[app.key,app]));
- held.set(key,{apps:keepTestedStates(last,apps),at:read?Date.now():0,list,testing});
+ held.set(key,{apps:keepTestedStates(last,apps),at:read?Date.now():0,list,testing,...(!read&&last?.kept?{kept:true}:{})});
  listeners.forEach(listener=>listener());
  // Each app that is on reads `checking` until its own test answers (#898, ADR 0030): the list is drawn at once, each
  // test is its own request, in Settings' queue of four, and no row waits for another to be drawn; the Engine still

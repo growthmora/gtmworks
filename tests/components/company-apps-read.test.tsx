@@ -324,6 +324,26 @@ test('a change heard from another tab while the first read is on its way reads t
  } finally { other.close(); }
 });
 
+test('a retired read the server refuses after its replacement failed still drops the list the web process kept', async () => {
+ const lists = answered([item('linear', 'connected')]);
+ const company = `c-refused-late-${++companies}`;
+ const reader = { company, person: '', language: 'en' };
+ function Show() { const held = useCompanyApps(reader, { shows: true }); return <p data-late>{held ? held.map(each => each.key).join(',') || 'none' : held === null ? 'unreadable' : 'reading'}</p>; }
+ await render(<LanguageProvider language="en"><Show/></LanguageProvider>);
+ await expect.poll(() => document.querySelector('[data-late]')?.textContent, { timeout: 4000 }).toBe('linear');
+ await expect.poll(() => lists.length, { timeout: 2000 }).toBe(1);
+ const other = new BroadcastChannel('gtmworks-apps');
+ try {
+  other.postMessage({ company, person: '' });
+  await expect.poll(() => lists.length, { timeout: 2000 }).toBe(2);
+  lists[1](new Response(null, { status: 500 }));
+  await new Promise(resolve => setTimeout(resolve, 50));
+  expect(document.querySelector('[data-late]')?.textContent, 'a failed read tests the kept list').toBe('linear');
+  lists[0](new Response(null, { status: 403 }));
+  await expect.poll(() => document.querySelector('[data-late]')?.textContent, { timeout: 2000 }).toBe('unreadable');
+ } finally { other.close(); }
+});
+
 test('a retired read the server refuses still drops the list the web process kept', async () => {
  const lists = answered([item('linear', 'connected')]);
  const company = `c-refused-kept-${++companies}`;
