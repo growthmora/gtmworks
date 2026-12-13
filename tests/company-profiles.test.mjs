@@ -10,7 +10,8 @@ import { prepareApp } from '../lib/engine/apps.mjs';
 import { keepCompanyProfiles, keepLeadSouls, leadSoul, baselineSoul } from '../lib/company-profiles.mjs';
 import { knowledgeSkill } from '../lib/company-knowledge-skill.mjs';
 import { hermesEngine as engineFor } from '../lib/engine/contract.mjs';
-import { changeCompanySignIn, readCompanySignIns } from '../lib/company-sign-in.mjs';
+import { changeCompanySignIn, readCompanyKeysOut, readCompanySignIns } from '../lib/company-sign-in.mjs';
+import { measuredRead } from '../lib/settings-part-kept.mjs';
 import { describeEntry } from '../lib/activity-log.mjs';
 import { i18n } from '../lib/i18n.mjs';
 import { fakeHermes } from './fake-hermes.mjs';
@@ -652,7 +653,19 @@ test('the Providers list\'s sign-in read names each provider whose keys the shar
   const read=await withDriver(SIGNINS,driver,()=>readCompanySignIns(owner.db,{company:two,keysOut:true}));
   assert.deepEqual(read.keysOut,['opencode-go'],'OpenRouter still has a key left, and DeepSeek\'s is out only in the root\'s pool');
   assert.equal('keysOut' in await withDriver(SIGNINS,driver,()=>readCompanySignIns(owner.db,{company:two})),false,'a read that does not ask does not read the pool');
+  // The quota alone, as the Providers list reads it again while the pool was not read (#2997).
+  assert.deepEqual(await withDriver(SIGNINS,driver,()=>readCompanyKeysOut(owner.db,{company:two})),{keysOut:['opencode-go']});
   fake.settings.poolNamedFail=true;
   assert.equal((await withDriver(SIGNINS,driver,()=>readCompanySignIns(owner.db,{company:two,keysOut:true}))).keysOut,null,'an unread pool is unread, not none out');
+  assert.deepEqual(await withDriver(SIGNINS,driver,()=>readCompanyKeysOut(owner.db,{company:two})),{keysOut:null});
+  // #2997: the shared space's pool failing alone leaves the sign-in read whole: a good read the web process keeps, its
+  // quota unread, and the quota read alone is no good read.
+  fake.settings.poolNamedFail=false; fake.settings.poolFailAt.add(space);
+  const whole=await measuredRead(()=>withDriver(SIGNINS,driver,()=>readCompanySignIns(owner.db,{company:two,keysOut:true})));
+  assert.equal(whole.value.keysOut,null);
+  assert.ok(whole.value.signIns&&whole.value.accounts,'the sign-ins and the accounts are read');
+  assert.equal(whole.good,true,'the pool\'s failure is said by the quota alone');
+  const alone=await measuredRead(()=>withDriver(SIGNINS,driver,()=>readCompanyKeysOut(owner.db,{company:two})));
+  assert.deepEqual([alone.value,alone.good],[{keysOut:null},false]);
  } finally { await fake.close(); }
 });

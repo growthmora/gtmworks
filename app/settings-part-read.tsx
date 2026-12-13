@@ -35,8 +35,8 @@ const DrawnWith=createContext<Drawn|null>(null);
 export function DrawnParts({kept:drawn,children}:{kept:Drawn,children:ReactNode}) {
  return <DrawnWith.Provider value={drawn}>{children}</DrawnWith.Provider>;
 }
-const drawnRead=(drawn:Drawn|null,url:string)=>{
- if(!drawn||!url.startsWith(settingsPartsPath)) return undefined;
+const drawnRead=(drawn:Drawn|null,url:string|null)=>{
+ if(!drawn||!url?.startsWith(settingsPartsPath)) return undefined;
  const asked=new URLSearchParams(url.slice(settingsPartsPath.length));
  if(asked.get('company')!==drawn.company) return undefined;
  return drawn.reads[[asked.get('part'),asked.get('agent')??'',asked.get('skill')??'',asked.get('period')==='30'?30:7].join('|')];
@@ -67,8 +67,10 @@ export const partUrl=(company:string,part:string,with_:Record<string,string|unde
 // `asked` is when the overlay was last drawn on the server: a save that draws it again (router.refresh) reads the part
 // again. `good` says whether an answer is a good read: the shape a part comes back in when the Engine did not answer is
 // a failed read, never one to keep.
-const first=<T,>(url:string,drawn?:{data:unknown,readAt:number}):PartRead<T>=>{ const entry=keptOf(url)??drawn; return {data:entry?.data as T|undefined,readAt:entry?.readAt??0,asked:0,state:'reading',kept:!!entry}; };
-export function useSettingsPart<T>(url:string,asked:number,good:(data:T)=>boolean):PartRead<T> {
+const first=<T,>(url:string|null,drawn?:{data:unknown,readAt:number}):PartRead<T>=>{ const entry=(url?keptOf(url):undefined)??drawn; return {data:entry?.data as T|undefined,readAt:entry?.readAt??0,asked:0,state:'reading',kept:!!entry}; };
+// A part no one needs yet (`url` null, #2997: an Agent's model choices before its picker is reached for) reads nothing and
+// is never busy; it reads once it is given its address.
+export function useSettingsPart<T>(url:string|null,asked:number,good:(data:T)=>boolean):PartRead<T> {
  // Each read belongs to its reader and its address: a part drawn again for another person, Agent or period never shows
  // the one before's.
  const id=`${readerOf}|${url}`;
@@ -89,6 +91,7 @@ export function useSettingsPart<T>(url:string,asked:number,good:(data:T)=>boolea
  useEffect(()=>{ latest.current=read; });
  const setRead=(next:PartRead<T>|((was:PartRead<T>)=>PartRead<T>))=>setHeld(was=>({id,read:typeof next==='function'?next(was.id===id?was.read:first<T>(url,drawn)):next}));
  useEffect(()=>{
+  if(url===null) return;
   // The reader this read is made for, fixed when it is asked (PartsReader names the reader before any part draws).
   const reader=readerOf;
   let stopped=false; let timer:ReturnType<typeof setTimeout>|undefined; let tries=0; let leave=()=>{};
@@ -126,7 +129,7 @@ export function useSettingsPart<T>(url:string,asked:number,good:(data:T)=>boolea
   return ()=>{ stopped=true; probe.abort(); clearTimeout(timer); leave(); };
  },[id,asked]); // eslint-disable-line react-hooks/exhaustive-deps
  // The region this part is in is busy while its read is open (#2752): a first read, or a newer drawing's read asked behind the one shown.
- useReadOpen(out||answeredFor!==`${id}|${asked}`||read.state==='reading'||read.state==='read'&&read.asked!==asked);
+ useReadOpen(url!==null&&(out||answeredFor!==`${id}|${asked}`||read.state==='reading'||read.state==='read'&&read.asked!==asked));
  return read;
 }
 
