@@ -32,13 +32,14 @@ export function PeriodSwitch({slug,period}:{slug:string,period:Period}) {
  </div>;
 }
 
-// The figures while they load (#172; design-reference: renderDashboard's loading branch): four tiles, then the chart
-// beside the waiting list, then the channels beside the agents' week.
+// The figures while they load (#172; design-reference: renderDashboard's loading branch): four tiles, then the Agents'
+// work (#3369), then the chart beside the waiting list, then the channels beside the agents' week.
 export function NumbersPlaceholder() {
  const {t}=useI18n();
  const block=(height:number,key?:number)=><div key={key} className="sk" style={{height,borderRadius:'var(--gw-r-lg)'}}/>;
  return <div className="dash__inner sk-hold" aria-busy="true"><span className="sr-only">{t('numbersLoading')}</span>
   <div className="kpis" aria-hidden="true">{[0,1,2,3].map(index=>block(118,index))}</div>
+  <div aria-hidden="true">{block(150)}</div>
   <div className="dash-row" aria-hidden="true">{block(340)}{block(220)}</div>
   <div className="dash-row" aria-hidden="true">{block(280)}{block(280)}</div>
  </div>;

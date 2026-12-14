@@ -7,8 +7,9 @@ import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 
 // #347 (decision 0042): token use is the Engine's own, never counted by gtmworks. #32: each Agent's profile also answers
-// by_model, which the Usage section keeps per model with no price; only the Owner and the Managers see and open Usage,
-// checked on the server. RS Learning and Aleem run on their own profiles in a fake Engine whose management listener
+// by_model, which the Usage section keeps per model. #3369: the Engine's estimated cost is shown in total, per day and per
+// model, its actual cost when it has one, and "cost" or "spend" finds Usage in the search; only the Owner and the Managers
+// see and open Usage, checked on the server. RS Learning and Aleem run on their own profiles in a fake Engine whose management listener
 // answers a profile's usage analytics as the pinned release does; RS Learning's Writer has a profile of its own.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const rs='10000000-0000-0000-0000-000000000001';
@@ -73,9 +74,9 @@ test('a chat shows its Engine session\'s token use, cached input included, and n
  await expect(page.locator('[data-usage]'),'usage the Engine cannot read is never shown as zero').toHaveCount(0);
 });
 
-test('the Owner reads each Agent\'s tokens and each model\'s own count from the Engine, changes the period, and reads no price',async({page})=>{
+test('the Owner reads each Agent\'s tokens and cost and each model\'s own count and estimate from the Engine, and changes the period',async({page})=>{
  const now=Date.now()/1000;
- fake.settings.sessions.set(`u-${randomUUID()}`,{profile:profileOf(rs),messages:[],input_tokens:1200,output_tokens:34,model:opus,started_at:now-3600});
+ fake.settings.sessions.set(`u-${randomUUID()}`,{profile:profileOf(rs),messages:[],input_tokens:1200,output_tokens:34,model:opus,started_at:now-3600,actual_cost:0.6});
  fake.settings.sessions.set(`u-${randomUUID()}`,{profile:profileOf(rs),messages:[],input_tokens:800,output_tokens:6,model:opus,started_at:now-2*86400});
  fake.settings.sessions.set(`u-${randomUUID()}`,{profile:writerProfile,messages:[],input_tokens:5000,output_tokens:60,model:gpt,started_at:now-3600});
  fake.settings.sessions.set(`u-${randomUUID()}`,{profile:writerProfile,messages:[],input_tokens:9000,output_tokens:90,model:gpt,started_at:now-20*86400});
@@ -84,27 +85,43 @@ test('the Owner reads each Agent\'s tokens and each model\'s own count from the 
  const model=(viewer:Page,model:string)=>viewer.locator('.usage-models tbody tr').filter({hasText:model});
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  await page.goto('/c/rs-learning/settings');
+ // #3369: a search for what the work cost finds Usage, in plain words.
+ const find=page.locator('#sov-find');
+ await find.fill('cost');
+ await expect(page.getByRole('link',{name:'Usage',exact:true})).toBeVisible();
+ await find.fill('spend');
+ await expect(page.getByRole('link',{name:'Usage',exact:true})).toBeVisible();
+ await find.fill('');
  await page.getByRole('link',{name:'Usage',exact:true}).click();
  // Usage is a section of the settings overlay (#26): the last 7 days by default, each Agent's profile's own count.
  await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=usage$/);
  await expect(row(page,'RS Learning','Lead').getByRole('cell')).toHaveText(['RS Learning','Lead','2,000','40','2']);
  await expect(row(page,'RS Learning','Writer').getByRole('cell')).toHaveText(['RS Learning','Writer','5,000','60','1']);
  await expect(row(page,'Aleem','Lead').getByRole('cell')).toHaveText(['Aleem','Lead','700','7','1']);
- await expect(page.locator('.use-kpis .kpi__val')).toHaveText(['7,100','3','Writer']);
- // The per-model table is the chosen Company's own, each model once, its own count from the Engine's by_model rows.
- await expect(model(page,opus).getByRole('cell')).toHaveText(['2,000','40','2']);
- await expect(model(page,gpt).getByRole('cell')).toHaveText(['5,000','60','1']);
+ // #3369: the total is the Engine's estimate in dollars, with the actual cost beside it when it reports one.
+ await expect(page.locator('.use-kpis .kpi__val')).toHaveText(['7,100','$4.41','3','Writer']);
+ await expect(page.getByText('The Engine’s estimate, from the model prices it knows.',{exact:true})).toBeVisible();
+ await expect(page.getByText('The Engine also reports an actual cost of $0.60.',{exact:true})).toBeVisible();
+ // Each Per agent row opens that Agent's conversations (#3369).
+ await expect(row(page,'RS Learning','Lead').getByRole('link',{name:'Lead',exact:true})).toHaveAttribute('href',`/c/rs-learning/chat/${rsLead}`);
+ await expect(row(page,'RS Learning','Writer').getByRole('link',{name:'Writer',exact:true})).toHaveAttribute('href',`/c/rs-learning/chat/${writer}`);
+ // The per-model table is the chosen Company's own, each model once, its own count and estimate from the Engine's by_model rows.
+ await expect(model(page,opus).getByRole('cell')).toHaveText(['2,000','40','$1.27']);
+ await expect(model(page,gpt).getByRole('cell')).toHaveText(['5,000','60','$3.14']);
+ await expect(page.getByText('This table’s estimate is above the total: the Engine counts its auxiliary work here too, like reading an image or compressing a conversation.',{exact:true})).toBeVisible();
  await expect(page.locator('.usage-models tbody tr'),'another Company\'s model is not in this Company\'s table').toHaveCount(2);
  expect(fake.settings.managementRequests.some(request=>request.path===`/api/analytics/usage?profile=${writerProfile}&days=7`),'read from the Agent\'s own profile').toBe(true);
- // No currency or price anywhere in the section's figures, and none of the Engine's estimated cost reaches the page.
- const shown=await page.locator('.sov-page--usage .kpis, .sov-page--usage .usage-table').allInnerTexts();
- expect(shown.join('\n')).not.toMatch(/EGP|جنيه|\$|USD|EUR|€|ج\.م|ر\.س/);
- expect(shown.join('\n'),'no price with two decimals').not.toMatch(/\b\d+\.\d{2}\b/);
+ // The Engine's own days, newest first: the Lead's two sessions today and its one two days ago.
+ await expect(page.getByRole('heading',{name:'Per day',exact:true})).toBeVisible();
+ await expect(page.locator('.usage-days tbody tr')).toHaveCount(2);
+ await expect(page.locator('.usage-days tbody tr').first()).toContainText('$3.91');
+ await expect(page.locator('.usage-days tbody tr').last()).toContainText('$0.50');
  await page.getByRole('link',{name:'Last 30 days'}).click();
  await expect(row(page,'RS Learning','Writer').getByRole('cell')).toHaveText(['RS Learning','Writer','14,000','150','2']);
- await expect(page.locator('.use-kpis .kpi__val')).toHaveText(['16,190','4','Writer']);
- await expect(model(page,gpt).getByRole('cell')).toHaveText(['14,000','150','2']);
+ await expect(page.locator('.use-kpis .kpi__val')).toHaveText(['16,190','$10.05','4','Writer']);
+ await expect(model(page,gpt).getByRole('cell')).toHaveText(['14,000','150','$8.78']);
  await expect(page.locator('.usage-models tbody tr')).toHaveCount(2);
+ await expect(page.locator('.usage-days tbody tr')).toHaveCount(3);
 });
 
 test('the Manager opens Usage, the Contributor and the Viewer cannot, and the server reads usage for neither',async({browser})=>{

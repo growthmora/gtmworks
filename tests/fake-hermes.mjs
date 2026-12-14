@@ -1191,7 +1191,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   turnStops:/** @type {{profile:string,session:string,after?:number|null}[]} */([]),
   // #3233: while set, a promise the plugin's turn-stops route waits on before it marks (a slow mark).
   turnStopHold:/** @type {Promise<unknown>|null} */(null),
-  sessions:/** @type {Map<string,{profile:string,messages:any[],input_tokens?:unknown,cache_read_tokens?:unknown,cache_write_tokens?:unknown,output_tokens?:unknown,model?:string,started_at?:number,ended_at?:number}>} */(new Map()),
+  sessions:/** @type {Map<string,{profile:string,messages:any[],input_tokens?:unknown,cache_read_tokens?:unknown,cache_write_tokens?:unknown,output_tokens?:unknown,model?:string,started_at?:number,ended_at?:number,estimated_cost?:unknown,actual_cost?:unknown}>} */(new Map()),
   // A ChatGPT sign-in on the root, as the pinned Engine with scripts/engine-codex-accounts.sh saves it (#618): the first
   // account is the singleton and its `device_code` pool row; another account is a `manual:device_code` row of its own
   // and the first stays as it was. `account` names the ChatGPT account the person signed in with; the same one again
@@ -2741,21 +2741,32 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     return send(response,200,{session_id:id,profile:found.profile,messages:page,pagination:{limit,offset,order:latest?'latest':'oldest',returned:page.length}});
    }
    // A profile's usage over the last `days` (#347): the sums of its sessions started since then, null with none, as
-   // the pinned release's SQL sums are. #32: by_model groups the sessions that named a model, tokens descending, with
-   // the price the pinned release answers beside them so a reader can prove it drops it; the release also merges
-   // auxiliary usage in, which this fake does not keep.
+   // the pinned release's SQL sums are. #3369: the estimated and actual cost the pinned release answers, in total, per
+   // local day and per model (by_model carries the estimate only); a session may name its own `estimated_cost` and
+   // `actual_cost`, else the estimate is the pinned release's sample price and no actual cost is reported. The release
+   // also merges auxiliary usage into by_model, which this fake does not keep.
    if(url.pathname==='/api/analytics/usage'&&request.method==='GET') {
     const since=Date.now()/1000-Number(url.searchParams.get('days')??30)*86400; const profile=url.searchParams.get('profile')||'default';
     const counted=[...settings.sessions.values()].filter(found=>found.profile===profile&&(found.started_at??Date.now()/1000)>since);
     const sum=(/** @type {'input_tokens'|'output_tokens'} */ key)=>counted.length?counted.reduce((total,found)=>total+Number(found[key]??0),0):null;
+    const costOf=(/** @type {any} */ found)=>typeof found.estimated_cost==='number'?found.estimated_cost:Math.round((Number(found.input_tokens??0)+Number(found.output_tokens??0))/1000*0.62*100)/100;
+    const actualOf=(/** @type {any} */ found)=>Number(found.actual_cost??0);
     const byModel=[...counted.reduce((grouped,found)=>{
      if(typeof found.model!=='string'||!found.model) return grouped;
      const row=grouped.get(found.model)||{model:found.model,input_tokens:0,output_tokens:0,estimated_cost:0,sessions:0,api_calls:0};
-     row.input_tokens+=Number(found.input_tokens??0); row.output_tokens+=Number(found.output_tokens??0); row.sessions+=1; row.api_calls+=1;
+     row.input_tokens+=Number(found.input_tokens??0); row.output_tokens+=Number(found.output_tokens??0); row.estimated_cost+=costOf(found); row.sessions+=1; row.api_calls+=1;
      return grouped.set(found.model,row);
-    },new Map()).values()].map(row=>({...row,estimated_cost:Math.round((row.input_tokens+row.output_tokens)/1000*0.62*100)/100}))
+    },new Map()).values()].map(row=>({...row,estimated_cost:Math.round(row.estimated_cost*100)/100}))
      .sort((a,b)=>(b.input_tokens+b.output_tokens)-(a.input_tokens+a.output_tokens));
-    return send(response,200,{daily:[],by_model:byModel,by_task:[],totals:{total_input:sum('input_tokens'),total_output:sum('output_tokens'),total_sessions:counted.length},period_days:Number(url.searchParams.get('days')??30),skills:[],tools:[]});
+    const daily=[...counted.reduce((grouped,found)=>{
+     const day=new Date((found.started_at??Date.now()/1000)*1000).toISOString().slice(0,10);
+     const row=grouped.get(day)||{day,input_tokens:0,output_tokens:0,estimated_cost:0,actual_cost:0,sessions:0,api_calls:0};
+     row.input_tokens+=Number(found.input_tokens??0); row.output_tokens+=Number(found.output_tokens??0); row.estimated_cost+=costOf(found); row.actual_cost+=actualOf(found); row.sessions+=1; row.api_calls+=1;
+     return grouped.set(day,row);
+    },new Map()).values()].map(row=>({...row,estimated_cost:Math.round(row.estimated_cost*100)/100,actual_cost:Math.round(row.actual_cost*100)/100})).sort((a,b)=>a.day.localeCompare(b.day));
+    const estimated=Math.round(counted.reduce((total,found)=>total+costOf(found),0)*100)/100;
+    const actual=Math.round(counted.reduce((total,found)=>total+actualOf(found),0)*100)/100;
+    return send(response,200,{daily,by_model:byModel,by_task:[],totals:{total_input:sum('input_tokens'),total_output:sum('output_tokens'),total_estimated_cost:estimated,total_actual_cost:actual,total_sessions:counted.length},period_days:Number(url.searchParams.get('days')??30),skills:[],tools:[]});
    }
    const sessionDetail=url.pathname.match(/^\/api\/sessions\/([^/]+)$/);
    if(sessionDetail&&request.method==='GET') {

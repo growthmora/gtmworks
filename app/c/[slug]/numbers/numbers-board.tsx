@@ -5,7 +5,10 @@ import { useI18n } from '@/lib/i18n-client';
 import { useEveryBoardCards, useWaitingCards, type BoardCard } from '@/app/board-read';
 import { cardAddress } from '@/app/board-card';
 import { AgentFace } from '@/components/agent-face';
-import { agentsWeek } from '@/lib/numbers.mjs';
+import { agentCounts, agentsWeek } from '@/lib/numbers.mjs';
+import { overlayHref, usageMoney, usageRead, usageTotals } from '@/lib/settings-overlay.mjs';
+import { partUrl, useSettingsPart } from '@/app/settings-part-read';
+import type { UsageRow } from '@/lib/company-app-items';
 import { FeedWhen } from '../log/log-client';
 import { quoteIn } from '../log/entries';
 
@@ -41,6 +44,42 @@ function WaitingCard({card,slug,writer}:{card:BoardCard,slug:string,writer:boole
  return <Link className="panel-row" data-card={card.id} href={href}>{face(card.agent)}
   <span className="panel-row__text"><bdi className="panel-row__t">{card.title}</bdi>{card.agent&&<bdi className="panel-row__d">{card.agent.name}</bdi>}{card.board&&<span className="panel-row__d"><bdi>{card.board.name}</bdi></span>}</span>
   <span className="panel-row__meta panel-row__meta--wait"><span className="dot dot--waiting" aria-hidden="true"/>{t(writer?'numbersWaitingOnYou':'numbersWaiting')}</span></Link>;
+}
+
+// The Agents' own figures for the page's period (#3369, decision 0199 س4): the Tasks they finished and stopped on from
+// the board's one week read (lib/numbers.mjs agentCounts), and the Conversations, tokens and the Engine's estimated cost
+// from the same usage read Settings' Usage makes (app/settings-part-read.tsx, the `usage` part). A reader who may not open
+// Usage is shown none of it, as #32 keeps that screen to the Owner and the Managers; every figure unknown to its read is
+// drawn as unavailable, never as a zero. The link opens Usage for the same period.
+export function AgentsFigures({company,slug,period,canUsage}:{company:string,slug:string,period:'7'|'30',canUsage:boolean}) {
+ const {t,locale}=useI18n();
+ const read=useSettingsPart<UsageRow[]>(canUsage?partUrl(company,'usage',{period:String(period)}):null,0,usageRead);
+ const every=useEveryBoardCards(company,true);
+ // A figure waits blank while its read is on its way, and reads unavailable when the read failed with nothing kept.
+ const usageWaiting=read.state==='reading'&&!read.data;
+ const totals=read.data?usageTotals(read.data,company):null;
+ const counts=every.cards?agentCounts(every.cards,every.archivedDone,Number(period)):null;
+ const boardFailed=!every.cards&&every.state==='failed';
+ const count=(value:number)=>new Intl.NumberFormat(locale).format(value);
+ const figure=(name:'finished'|'stopped'|'conversations'|'tokens'|'cost',label:string,value:number|null|undefined,money=false)=>{
+  const shown=value===undefined?'':value===null?'—':money?usageMoney(value,locale):count(value);
+  return <div className="agent-work__figure" data-figure={name} key={name}><dt>{label}</dt>
+   <dd className={value===null?'num agent-work__none':'num'} aria-label={value===null?t('unavailable'):undefined}>{shown}</dd></div>;
+ };
+ if(!canUsage) return null;
+ return <section className="panel agent-work" aria-labelledby="h-agents-work">
+  <div className="panel__h"><h2 id="h-agents-work">{t('numbersAgentsWork')}</h2>
+   <Link className="agents-link" href={overlayHref(slug,'usage')}>{t('numbersUsageLink')}</Link></div>
+  <p className="agent-work__sub">{t('numbersAgentsWorkSub')}</p>
+  <dl className="agent-work__figures">
+   {figure('finished',t('numbersTasksFinished'),counts?counts.finished:boardFailed?null:undefined)}
+   {figure('stopped',t('numbersTasksStopped'),counts?counts.stopped:boardFailed?null:undefined)}
+   {figure('conversations',t('numbersConversations'),totals?totals.sessions:usageWaiting?undefined:null)}
+   {figure('tokens',t('numbersTokens'),totals?totals.tokens:usageWaiting?undefined:null)}
+   {figure('cost',t('numbersCost'),totals&&totals.cost!==null?totals.cost:totals?null:usageWaiting?undefined:null,true)}
+  </dl>
+  <p className="agent-work__note">{t('numbersCostNote')}</p>
+ </section>;
 }
 
 // How many lines the agents' week shows, as before it read the board.
