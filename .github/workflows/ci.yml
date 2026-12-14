@@ -414,14 +414,32 @@ jobs:
           PLAYWRIGHT_JSON_OUTPUT_FILE: playwright-report/times.json
           GTMWORKS_QUARANTINE: ${{ github.event_name == 'merge_group' && 'true' || 'false' }}
         run: ./ci.sh smoke
+      # The report's upload ends at a finalize call whose answer can be lost after its bytes are stored (#3211): a reset there
+      # failed the job and a whole passing run was repeated for it. The first upload may fail without failing the job; a
+      # second one, from the same files on this runner, then replaces whatever copy the first left, so the run holds this
+      # attempt's report once, and the job fails when that one fails too. The tests' own step decides the job either way.
       - name: upload Playwright report
+        id: report
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report-smoke
           path: playwright-report/html/
           if-no-files-found: ignore
           retention-days: 30
+      - name: wait before the report's second upload
+        if: ${{ always() && steps.report.outcome == 'failure' }}
+        run: sleep 15
+      - name: upload Playwright report, second upload
+        if: ${{ always() && steps.report.outcome == 'failure' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-smoke
+          path: playwright-report/html/
+          if-no-files-found: ignore
+          retention-days: 30
+          overwrite: true
       - name: upload the smoke set's test times
         if: always()
         uses: actions/upload-artifact@v4
@@ -557,14 +575,32 @@ jobs:
           path: playwright-report/*.log
           if-no-files-found: ignore
           retention-days: 14
+      # The report's upload ends at a finalize call whose answer can be lost after its bytes are stored (#3211): a reset there
+      # failed the job and a whole passing run was repeated for it. The first upload may fail without failing the job; a
+      # second one, from the same files on this runner, then replaces whatever copy the first left, so the run holds this
+      # attempt's report once, and the job fails when that one fails too. The tests' own step decides the job either way.
       - name: upload the Playwright report
+        id: report
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report-budgets
           path: playwright-report/html/
           if-no-files-found: ignore
           retention-days: 30
+      - name: wait before the report's second upload
+        if: ${{ always() && steps.report.outcome == 'failure' }}
+        run: sleep 15
+      - name: upload the Playwright report, second upload
+        if: ${{ always() && steps.report.outcome == 'failure' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-budgets
+          path: playwright-report/html/
+          if-no-files-found: ignore
+          retention-days: 30
+          overwrite: true
       # One open issue holds the latest failure on main: a new failure comments on it, or opens it when none is open. It opens
       # with a category and a state, as every issue does (docs/agents/triage-labels.md), and at p0 like the full suite's
       # tickets (#2927): GITHUB_TOKEN's issue starts no issue-state run that would give it one. So it opens with an acceptance
@@ -839,14 +875,32 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
       # Playwright's own HTML report: every failure, and each test that passed only on its retry marked flaky.
+      # The report's upload ends at a finalize call whose answer can be lost after its bytes are stored (#3211): a reset there
+      # failed the job and a whole passing run was repeated for it. The first upload may fail without failing the job; a
+      # second one, from the same files on this runner, then replaces whatever copy the first left, so the run holds this
+      # attempt's report once, and the job fails when that one fails too. The tests' own step decides the job either way.
       - name: upload Playwright report
+        id: report
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report-${{ matrix.shard }}
           path: playwright-report/html/
           if-no-files-found: ignore
           retention-days: 30
+      - name: wait before the report's second upload
+        if: ${{ always() && steps.report.outcome == 'failure' }}
+        run: sleep 15
+      - name: upload Playwright report, second upload
+        if: ${{ always() && steps.report.outcome == 'failure' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-${{ matrix.shard }}
+          path: playwright-report/html/
+          if-no-files-found: ignore
+          retention-days: 30
+          overwrite: true
       # The shard's Playwright JSON report: what `node scripts/browser-shards.mjs times` reads to measure the split again.
       - name: upload the shard's test times
         if: ${{ always() && needs.changes.outputs.repeat != 'true' }}
@@ -952,14 +1006,32 @@ jobs:
           GTMWORKS_TEST_LANES: "4"
           SUPABASE_IMAGES_ARCHIVE: ${{ runner.temp }}/supabase-images/images.tar
         run: ./ci.sh specs "$BASE_SHA"
+      # The report's upload ends at a finalize call whose answer can be lost after its bytes are stored (#3211): a reset there
+      # failed the job and a whole passing run was repeated for it. The first upload may fail without failing the job; a
+      # second one, from the same files on this runner, then replaces whatever copy the first left, so the run holds this
+      # attempt's report once, and the job fails when that one fails too. The tests' own step decides the job either way.
       - name: upload Playwright report
+        id: report
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report-specs
           path: playwright-report/html/
           if-no-files-found: ignore
           retention-days: 30
+      - name: wait before the report's second upload
+        if: ${{ always() && steps.report.outcome == 'failure' }}
+        run: sleep 15
+      - name: upload Playwright report, second upload
+        if: ${{ always() && steps.report.outcome == 'failure' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-specs
+          path: playwright-report/html/
+          if-no-files-found: ignore
+          retention-days: 30
+          overwrite: true
       # Each lane's app server and stack write their output to files, not the job log: a server that never answers its
       # web-server check (Playwright's 240 s) says why only there. The stacks run on local test credentials only.
       - name: upload the lanes' server logs
@@ -1046,14 +1118,32 @@ jobs:
         run: |
           printf '%s' "$FLAKY_TESTS" > "$RUNNER_TEMP/flaky-tests.json"
           ./ci.sh flaky-repeat "$RUNNER_TEMP/flaky-tests.json"
+      # The report's upload ends at a finalize call whose answer can be lost after its bytes are stored (#3211): a reset there
+      # failed the job and a whole passing run was repeated for it. The first upload may fail without failing the job; a
+      # second one, from the same files on this runner, then replaces whatever copy the first left, so the run holds this
+      # attempt's report once, and the job fails when that one fails too. The tests' own step decides the job either way.
       - name: upload Playwright reports
+        id: report
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report-flaky-repeat
           path: playwright-report/html*/
           if-no-files-found: ignore
           retention-days: 30
+      - name: wait before the report's second upload
+        if: ${{ always() && steps.report.outcome == 'failure' }}
+        run: sleep 15
+      - name: upload Playwright reports, second upload
+        if: ${{ always() && steps.report.outcome == 'failure' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-flaky-repeat
+          path: playwright-report/html*/
+          if-no-files-found: ignore
+          retention-days: 30
+          overwrite: true
       - name: upload the lanes' server logs
         if: failure()
         uses: actions/upload-artifact@v4
@@ -1175,14 +1265,32 @@ jobs:
           GTMWORKS_QUARANTINE: ${{ github.event_name == 'merge_group' && 'true' || 'false' }}
           SUPABASE_IMAGES_ARCHIVE: ${{ runner.temp }}/supabase-images/images.tar
         run: ./ci.sh chat-open
+      # The report's upload ends at a finalize call whose answer can be lost after its bytes are stored (#3211): a reset there
+      # failed the job and a whole passing run was repeated for it. The first upload may fail without failing the job; a
+      # second one, from the same files on this runner, then replaces whatever copy the first left, so the run holds this
+      # attempt's report once, and the job fails when that one fails too. The tests' own step decides the job either way.
       - name: upload Playwright report
+        id: report
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report-chat-open
           path: playwright-report/html/
           if-no-files-found: ignore
           retention-days: 30
+      - name: wait before the report's second upload
+        if: ${{ always() && steps.report.outcome == 'failure' }}
+        run: sleep 15
+      - name: upload Playwright report, second upload
+        if: ${{ always() && steps.report.outcome == 'failure' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-chat-open
+          path: playwright-report/html/
+          if-no-files-found: ignore
+          retention-days: 30
+          overwrite: true
 
   # The walk a cloud session runs before a push (`npm run cloud:verify`, docs/agents/cloud-verify.md) as a stage of its own
   # (#1221, vault decision 0100), so main cannot fail it unseen: `./ci.sh cloud-verify` brings the cloud stack up with its fake
