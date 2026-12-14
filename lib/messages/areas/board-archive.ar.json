@@ -20,6 +20,7 @@
   "boardArchiveAll": "أرشف الكل",
   "cardsArchivedToast": "{0} اتأرشفوا",
   "cardsRestoredToast": "{0} رجعوا",
+  "boardArchiveNotLogged": "اتعمل، بس سجل النشاط مش مسمّي {0}. التغيير نفسه حصل.",
   "boardArchiveLeftOne": "ماتأرشفتش: {0}. يمكن اتغيّرت في الوقت ده، أو مش مسموح لك تأرشفها.",
   "boardArchiveLeftMany": "ماتأرشفوش: {0}. يمكن اتغيّروا في الوقت ده، أو مش مسموح لك تأرشفهم.",
   "cardArchiveFailedRetry": "ده ماتمّش. البورد اتقرا تاني: بص عليه وبعدين جرّب تاني.",
