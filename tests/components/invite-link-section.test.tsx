@@ -16,7 +16,7 @@ afterEach(() => { make.mockReset(); vi.unstubAllGlobals(); });
 const link = `http://127.0.0.1:3000/join#code=${'c'.repeat(64)}`;
 const agents = [{ id: 'a-2', name: 'Meta Ads' }, { id: 'a-3', name: 'SEO' }];
 const show = (language: Language = 'en') => render(<LanguageProvider language={language}>
- <div className="gw"><div className="sov"><InviteLinkSection agents={agents} make={make}/></div></div><ToastHost/>
+ <div className="gw"><div className="sov"><InviteLinkSection company="co-1" agents={agents} make={make}/></div></div><ToastHost/>
 </LanguageProvider>);
 
 test('the form takes a name, a Role without Administrator and the Agents, and shows the made link once with a copy button', async () => {
@@ -98,4 +98,77 @@ for (const language of ['en', 'ar'] as const) test(`on a phone in ${language} th
   expect(area.reach, `${control.id || control.textContent} reaches 44px`).toBeGreaterThanOrEqual(44);
   expect(area.seen, `${control.id || control.textContent} keeps at least 22px`).toBeGreaterThanOrEqual(22);
  }
+});
+
+// #3171: the page drawn again after a make (app/settings-redraw.ts) can answer with its tree drawn anew above the section,
+// so React mounts a new section in the old one's place in the same commit. The link is shown only once: the new section
+// still shows it, until Done. Another Company's section, or a section drawn later (the page left and opened again), shows none.
+test('a made link stays shown when its section is drawn anew in the same place, and another Company\'s section or one drawn later shows none', async () => {
+ make.mockResolvedValue({ link });
+ const drawn = (key: string, company = 'co-1') => <LanguageProvider language="en"><div className="gw"><div className="sov" key={key}><InviteLinkSection company={company} agents={agents} make={make}/></div></div><ToastHost/></LanguageProvider>;
+ const screen = await render(drawn('before'));
+ await screen.getByRole('button', { name: 'Make an invite link' }).click();
+ await userEvent.type(document.getElementById('lnk-label')!, 'Nour Salah');
+ await screen.getByRole('button', { name: 'Make the link' }).click();
+ await expect.element(screen.getByLabelText('Invite link for Nour Salah')).toHaveValue(link);
+ const before = document.getElementById('lnk-link');
+ // The page's redraw: a new section where the old one was.
+ await screen.rerender(drawn('after'));
+ await expect.element(screen.getByLabelText('Invite link for Nour Salah')).toHaveValue(link);
+ expect(document.getElementById('lnk-link'), 'the section was drawn anew').not.toBe(before);
+ await screen.getByRole('button', { name: 'Done' }).click();
+ expect(document.body.textContent).not.toContain('c'.repeat(64));
+ // Made again and left: a section drawn afterwards starts closed.
+ await screen.getByRole('button', { name: 'Make an invite link' }).click();
+ await userEvent.type(document.getElementById('lnk-label')!, 'Nour Salah');
+ await screen.getByRole('button', { name: 'Make the link' }).click();
+ await expect.element(screen.getByLabelText('Invite link for Nour Salah')).toHaveValue(link);
+ // Another Company's section drawn in its place takes none of it.
+ await screen.rerender(drawn('other', 'co-2'));
+ await expect.element(screen.getByRole('button', { name: 'Make an invite link' })).toBeVisible();
+ expect(document.body.textContent).not.toContain('c'.repeat(64));
+ await screen.rerender(drawn('back'));
+ await screen.getByRole('button', { name: 'Make an invite link' }).click();
+ await userEvent.type(document.getElementById('lnk-label')!, 'Nour Salah');
+ await screen.getByRole('button', { name: 'Make the link' }).click();
+ await expect.element(screen.getByLabelText('Invite link for Nour Salah')).toHaveValue(link);
+ screen.unmount();
+ // The drop waits one task: the next one finds nothing carried.
+ await new Promise(resolve => setTimeout(resolve, 0));
+ const later = await render(drawn('later'));
+ await expect.element(later.getByRole('button', { name: 'Make an invite link' })).toBeVisible();
+ expect(document.body.textContent).not.toContain('c'.repeat(64));
+});
+
+// #3171: the focus on Copy is kept when the section is drawn anew.
+test('a section drawn anew keeps the focus on Copy', async () => {
+ const drawn = (key: string) => <LanguageProvider language="en"><div className="gw"><div className="sov" key={key}><InviteLinkSection company="co-1" agents={agents} make={make}/></div></div><ToastHost/></LanguageProvider>;
+ make.mockResolvedValue({ link });
+ const screen = await render(drawn('one'));
+ await screen.getByRole('button', { name: 'Make an invite link' }).click();
+ await userEvent.type(document.getElementById('lnk-label')!, 'Nour Salah');
+ await screen.getByRole('button', { name: 'Make the link' }).click();
+ await expect.poll(() => document.activeElement?.id).toBe('lnk-copy');
+ const before = document.getElementById('lnk-copy');
+ await screen.rerender(drawn('two'));
+ await expect.element(screen.getByLabelText('Invite link for Nour Salah')).toHaveValue(link);
+ expect(document.getElementById('lnk-copy')).not.toBe(before);
+ await expect.poll(() => document.activeElement?.id).toBe('lnk-copy');
+});
+
+// #3171: a second section of the same Company drawn beside one still showing a link (Members reached again with the Team
+// dialog open) takes none of it.
+test('a second section drawn beside one still showing a made link shows none', async () => {
+ make.mockResolvedValue({ link });
+ const both = (second: boolean) => <LanguageProvider language="en"><div className="gw"><div className="sov"><InviteLinkSection company="co-1" agents={agents} make={make}/></div>
+  {second && <div className="sov" id="second"><InviteLinkSection company="co-1" agents={agents} make={make}/></div>}</div><ToastHost/></LanguageProvider>;
+ const screen = await render(both(false));
+ await screen.getByRole('button', { name: 'Make an invite link' }).click();
+ await userEvent.type(document.getElementById('lnk-label')!, 'Nour Salah');
+ await screen.getByRole('button', { name: 'Make the link' }).click();
+ await expect.element(screen.getByLabelText('Invite link for Nour Salah')).toHaveValue(link);
+ await screen.rerender(both(true));
+ await expect.element(screen.getByLabelText('Invite link for Nour Salah')).toHaveValue(link);
+ expect(document.getElementById('second')!.textContent).not.toContain('c'.repeat(64));
+ expect(document.getElementById('second')!.querySelector('.inv-open')).not.toBeNull();
 });
