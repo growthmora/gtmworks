@@ -495,4 +495,32 @@ test('an extension that is orphaned, malformed, repeated or clashing is named, a
   assert.deepEqual(named({ 'a.spec.ts.extensions/4.md': 'case "no such case": Changed (#4).\n' }), [
     'tests/rows/a.spec.ts.extensions/4.md: adds to a case a.spec.ts has no row for: case "no such case": Changed (#4).',
   ]);
+  assert.deepEqual(named({ 'a.spec.ts.extensions/4.md': 'case "the page draws": New (#1): the page.\ndecision, extended (#4)\n' }), [
+    'tests/rows/a.spec.ts.extensions/4.md: evidence already written in the case\'s reason: case "the page draws": New (#1): the page.',
+  ]);
+  // A guard the row has as — is replaced in the row file, never continued; a cell the row lacks begins with a colon.
+  assert.deepEqual(named({ 'a.spec.ts.extensions/4.md': 'also guarded by: b.test.mjs (#4)\n' }), [
+    'tests/rows/a.spec.ts.extensions/4.md: the row\'s also guarded by is —; write it in the row file in its place: also guarded by: b.test.mjs (#4)',
+  ]);
+  // A case title holding `": ` and a line with trailing spaces are read whole.
+  writeFileSync(join(rows, 'a.spec.ts.md'), extensionRow.replace('"the page draws"', '"the page says ": hi"'));
+  const odd = read({ 'a.spec.ts.extensions/4.md': 'case "the page says ": hi": Changed (#4): odd.   \n' });
+  assert.deepEqual(odd.problems, []);
+  assert.deepEqual(odd.entry.cases, ['| `a.spec.ts` "the page says ": hi" | stays | New (#1): the page. Changed (#4): odd. |']);
+  // A row file with only case rows, or a row still one table line, takes no cell line; the conversion then reads it in.
+  writeFileSync(join(rows, 'a.spec.ts.md'), '| `a.spec.ts` "the page draws" | moved | Moved (#1). |\n');
+  assert.ok(named({ 'a.spec.ts.extensions/4.md': 'decision, extended (#4)\n' })
+    .includes('tests/rows/a.spec.ts.extensions/4.md: extends a row that a.spec.ts does not have: decision, extended (#4)'));
+  writeFileSync(join(rows, 'a.spec.ts.md'), '| `a.spec.ts` | The page draws (#1). | 1 s | — | new (#1) |\n');
+  assert.match(named({ 'a.spec.ts.extensions/4.md': 'decision, extended (#4)\n' }).join('\n'), /extends a row written as one table line .*: decision, extended \(#4\)/);
+  const convert = spawnSync(process.execPath, [resolve('scripts/testing-rows-lines.mjs')], { cwd: dir, encoding: 'utf8' });
+  assert.equal(convert.status, 0, convert.stderr);
+  const converted = read({ 'a.spec.ts.extensions/4.md': 'decision, extended (#4)\n' });
+  assert.deepEqual(converted.problems, []);
+  assert.equal(converted.entry.row, '| `a.spec.ts` | The page draws (#1). | 1 s | — | new (#1), extended (#4) |');
+  // The CLI fails on an extension it cannot read, and names it.
+  read({ 'gone.spec.ts.extensions/4.md': extensionOf(4) });
+  const cli = spawnSync(process.execPath, [resolve('scripts/testing-doc.mjs')], { cwd: dir, encoding: 'utf8' });
+  assert.equal(cli.status, 1);
+  assert.match(cli.stderr, /gone\.spec\.ts\.extensions\/4\.md: extends tests\/rows\/gone\.spec\.ts\.md, which does not exist/);
 });

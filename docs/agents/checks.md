@@ -12,7 +12,7 @@ The React Compiler builds the whole app, in Next (`reactCompiler`) and in the co
 
 ## A test's row
 
-A ticket that extends a test adds its own line to the test's row, in the promise and in the decision, and never edits another ticket's line, so two tickets that extend one test merge without a conflict (#2522). How a row is written: `docs/testing.md`, "How a row is written".
+A ticket that extends a test adds its own lines, in the promise and in the decision, and never edits another ticket's line (#2522); it writes them in a file of its own beside the row, `tests/rows/<test>.extensions/<n>.md`, so two tickets that extend one test never add at one place and merge without a conflict (#3278). How a row is written: `docs/testing.md`, "How a row is written".
 
 ## Interface text
 

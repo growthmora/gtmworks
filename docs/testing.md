@@ -875,6 +875,7 @@ decision, extended (#370)
 
   `./ci.sh static` names an extension of no row file, one not named `<n>.md` or naming no `#n` of its own, a line
   that is no such line or touches the `file` or `runtime`, evidence written twice, a case another entry already has, and
-  a reason added to a case with no row. The file and runtime, and any rewording, stay edits to the row file itself.
+  a reason added to a case with no row or already in it, a continuation (`,` or `;`) of a cell the row lacks, and an addition
+  to a cell the row has as `—`. The file and runtime, replacing a `—`, and any rewording stay edits to the row file itself.
 - `./ci.sh static` names a row that is one table line, a line out of its cell's place, and text that is no row line.
   A branch that wrote its row the old way converts it with `node scripts/testing-rows-lines.mjs`.
