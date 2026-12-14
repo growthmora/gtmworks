@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { agentSeers, seenBy } from '../lib/agent-seers.mjs';
+import { agentSeers, seenBy, teamMembers } from '../lib/agent-seers.mjs';
 
 // #1548: who sees a made Agent, as its card says it. A database that answers each table with one fixed result, as a
 // Supabase query resolves it, and records what each read asked.
@@ -64,4 +64,29 @@ test('a Company past the 1,000 rows PostgREST answers at once is read a page at 
  assert.deepEqual(asked.filter(row => row[0] === 'members' && row[1] === 'range').map(row => row.slice(2)), [[0, 999], [1000, 1999]]);
  assert.deepEqual(asked.filter(row => row[0] === 'member_agent_access' && row[1] === 'range').map(row => row.slice(2)), [[0, 999], [1000, 1999]]);
  assert.ok(['members', 'member_agent_access'].every(table => asked.some(row => row[0] === table && row[1] === 'order' && row[2] === 'person_id')), 'each read in a stable order');
+});
+
+// #3371: the main Agent's read of the Company's Members, each with their Role and the Agents they may talk to: agent_visible_to
+// read the other way, from the Members' side.
+const seats = {
+ members: { data: [
+  { person_id: 'p-mona', role: 'contributor', people: { name: 'Mona' } },
+  { person_id: 'p-omar', role: 'owner', people: { name: 'Omar' } },
+  { person_id: 'p-sara', role: 'manager', people: { name: 'Sara' } },
+ ], error: null },
+ hermes_agents: { data: [
+  { id: 'ag-writer', name: 'Writer', is_default: false },
+  { id: 'ag-main', name: 'Lead', is_default: true },
+  { id: 'ag-ads', name: 'Ads', is_default: false },
+ ], error: null },
+ member_agent_access: { data: [{ person_id: 'p-mona', agent_id: 'ag-ads' }], error: null },
+};
+
+test('every Member is read with a name, a Role and the Agents they may talk to: an Administrator all, another Member the main Agent and those chosen for them', async () => {
+ assert.deepEqual(await teamMembers(fake(seats), { company: 'co-1' }), [
+  { name: 'Omar', role: 'Administrator', agents: ['Lead', 'Ads', 'Writer'] },
+  { name: 'Sara', role: 'Manager', agents: ['Lead'] },
+  { name: 'Mona', role: 'Contributor', agents: ['Lead', 'Ads'] },
+ ], 'Administrators first and Agents main first, then by name; nothing but a name, a Role and Agent names');
+ await assert.rejects(teamMembers(fake({ ...seats, member_agent_access: refused }), { company: 'co-1' }), { message: 'permission denied' }, 'a refused read throws, never answers a Company of no Members');
 });
