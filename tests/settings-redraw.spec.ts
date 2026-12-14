@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { signIn } from './sign-in';
 import { laneHermes } from './lane-hermes';
@@ -12,11 +11,10 @@ import { pageRequests } from './page-quiet';
 // cutting off a click made meanwhile. Each case loads Settings at their address, moves inside them, then makes one kind of
 // change: one only the page shows, one the sidebar shows too (the Company's new name), and one that moves to another
 // address (an Agent removed). Settings opened over a page read the sidebar at once.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000003';
 const overlayOf=(page:Page)=>page.getByRole('dialog',{name:'Settings'});
 const switcher=(page:Page)=>page.locator('.sidebar').getByRole('button',{name:'Choose company'});
-const nameOf=()=>JSON.parse(query(`select name from public.companies where id='${company}'`))[0].name as string;
+const nameOf=async()=>(await laneRowsAsync<{name:string}>(`select name from public.companies where id='${company}'`))[0].name;
 
 test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{ freshSeed(testInfo); });
@@ -58,7 +56,7 @@ const kept=(page:Page,selector:string,mark:string)=>page.evaluate(([selector,mar
 const markOf=(page:Page,selector:string)=>page.evaluate(selector=>document.querySelector(selector)?.getAttribute('data-kept'),selector);
 
 test('a save at Settings\' address moves nothing of the person\'s: the dialog, the section\'s form and the focus stay, before a move inside and after',async({page})=>{
- const original=nameOf(), renamed=`In place ${Date.now()}`, label=`In place ${Date.now()}`;
+ const original=await nameOf(), renamed=`In place ${Date.now()}`, label=`In place ${Date.now()}`;
  try {
   // Settings' own page, no move inside: the Company's name is saved by Enter, the field keeping the focus.
   await signIn(page,'omar@example.com','/c/aleem/settings?section=company');
@@ -105,7 +103,7 @@ test('a save at Settings\' address moves nothing of the person\'s: the dialog, t
   await expect(overlay.getByLabel(`Invite link for ${label}`)).toHaveCount(0);
   await expect(page).toHaveURL(/\/c\/aleem\/settings\?section=members$/);
  } finally {
-  query(`do $$ begin update public.companies set name='${original.replaceAll("'","''")}' where id='${company}'; update public.members set role='contributor' where company_id='${company}' and person_id='20000000-0000-0000-0000-000000000005'; end $$;`);
+  await laneRunAsync(`do $$ begin update public.companies set name='${original.replaceAll("'","''")}' where id='${company}'; update public.members set role='contributor' where company_id='${company}' and person_id='20000000-0000-0000-0000-000000000005'; end $$;`);
  }
 });
 
@@ -131,7 +129,7 @@ test('an Invite link made in Members loaded at Settings\' address, before any mo
 });
 
 test('the Company renamed at Settings\' address shows its new name in Settings at once and in the sidebar once they close, with no reload',async({page})=>{
- const original=nameOf(), renamed=`Aleem ${Date.now()}`;
+ const original=await nameOf(), renamed=`Aleem ${Date.now()}`;
  try {
   await signIn(page,'omar@example.com','/c/aleem/home');
   const overlay=await movedAtAddress(page,'members','company');
@@ -144,7 +142,7 @@ test('the Company renamed at Settings\' address shows its new name in Settings a
   await expect(overlay.locator('.sov__co'),'Settings read the page again').toHaveText(renamed);
   await expect(field).toHaveValue(renamed);
   await expect(page).toHaveURL(addressOf('company'));
-  expect(nameOf()).toBe(renamed);
+  expect(await nameOf()).toBe(renamed);
   // The sidebar is the Company's layout, which Next reads only with a refresh: it is read as Settings close.
   await drawnWithoutReload(page,async()=>{
    await overlay.locator('#sov-close').click();
@@ -152,12 +150,12 @@ test('the Company renamed at Settings\' address shows its new name in Settings a
   });
   await expect(switcher(page)).toContainText(renamed);
  } finally {
-  query(`update public.companies set name='${original.replaceAll("'","''")}' where id='${company}'`);
+  await laneRunAsync(`update public.companies set name='${original.replaceAll("'","''")}' where id='${company}'`);
  }
 });
 
 test('a section seen before a change at Settings\' address is read afresh when reached again, with no reload',async({page})=>{
- const original=nameOf(), renamed=`Aleem ${Date.now()}`;
+ const original=await nameOf(), renamed=`Aleem ${Date.now()}`;
  try {
   await signIn(page,'omar@example.com','/c/aleem/home');
   // Company is seen, and kept by the router, before the change is made in Members.
@@ -171,21 +169,21 @@ test('a section seen before a change at Settings\' address is read afresh when r
   await overlay.getByRole('button',{name:'Make the link'}).click();
   await expect(overlay.getByRole('row',{name:new RegExp(`^${label} `)})).toBeVisible();
   // Meanwhile the Company is renamed elsewhere: the copy the router kept of Company is from before.
-  query(`update public.companies set name='${renamed}' where id='${company}'`);
+  await laneRunAsync(`update public.companies set name='${renamed}' where id='${company}'`);
   await drawnWithoutReload(page,async()=>{
    await overlay.locator('#sov-nav-company').click();
    await expect(page).toHaveURL(addressOf('company'));
    await expect(overlay.locator('.sov__co'),'the section reached is read again').toHaveText(renamed);
   });
  } finally {
-  query(`update public.companies set name='${original.replaceAll("'","''")}' where id='${company}'`);
+  await laneRunAsync(`update public.companies set name='${original.replaceAll("'","''")}' where id='${company}'`);
  }
 });
 
 test('an Agent removed at Settings\' address leaves the Agents list it moves to, with no reload',async({page})=>{
  const [first,second,lead,ads]=[randomUUID(),randomUUID(),randomUUID(),randomUUID()];
  const adsProfile=`ag-${ads.replaceAll('-','')}`;
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${company}');
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${first}','Lead',true,'co-${company.replaceAll('-','')}'),('${ads}','${company}','${second}','Ads',false,'${adsProfile}');
  end $$;`);
@@ -216,7 +214,7 @@ test('an Agent removed at Settings\' address leaves the Agents list it moves to,
   await expect(page.locator('.sidebar').getByText('Ads',{exact:true})).toHaveCount(0);
  } finally {
   await fake.close();
-  query(`do $$ begin delete from public.conversations where company_id='${company}' and (agent_id in ('${lead}','${ads}') or kept_agent_id in ('${lead}','${ads}')); delete from public.hermes_agents where id in ('${lead}','${ads}'); delete from public.agent_profiles where agent_id='${ads}'; end $$;`);
+  await laneRunAsync(`do $$ begin delete from public.conversations where company_id='${company}' and (agent_id in ('${lead}','${ads}') or kept_agent_id in ('${lead}','${ads}')); delete from public.hermes_agents where id in ('${lead}','${ads}'); delete from public.agent_profiles where agent_id='${ads}'; end $$;`);
  }
 });
 
@@ -232,7 +230,7 @@ test('an Agent the Owner sees joining while Settings at their address are open a
   const requests=await pageRequests(page);
   const sidebarAnswer=(seen:(body:string)=>boolean)=>page.waitForResponse(async response=>new URL(response.url()).pathname==='/api/sidebar'&&seen(JSON.stringify(await response.json().catch(()=>null))),{timeout:20000});
   const polled=sidebarAnswer(body=>body.includes(joined));
-  query(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${joined}','${company}','${randomUUID()}','${name}',false,'ag-${joined.replaceAll('-','')}')`);
+  await laneRunAsync(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${joined}','${company}','${randomUUID()}','${name}',false,'ag-${joined.replaceAll('-','')}')`);
   await polled;
   // What that answer made the page do is over by the poll after it.
   await sidebarAnswer(()=>true);
@@ -245,12 +243,12 @@ test('an Agent the Owner sees joining while Settings at their address are open a
   });
   await expect(page.locator('.sidebar').getByText(name,{exact:true})).toBeVisible();
  } finally {
-  query(`delete from public.hermes_agents where id='${joined}'`);
+  await laneRunAsync(`delete from public.hermes_agents where id='${joined}'`);
  }
 });
 
 test('the Company renamed in Settings opened over a page shows its new name in the sidebar at once, with no reload',async({page})=>{
- const original=nameOf(), renamed=`Aleem over ${Date.now()}`;
+ const original=await nameOf(), renamed=`Aleem over ${Date.now()}`;
  try {
   await signIn(page,'omar@example.com','/c/aleem/home');
   // Opened by the sidebar's link to the Company knowledge: drawn over the page, which stays under them.
@@ -265,6 +263,6 @@ test('the Company renamed in Settings opened over a page shows its new name in t
   });
   await expect(switcher(page)).toContainText(renamed);
  } finally {
-  query(`update public.companies set name='${original.replaceAll("'","''")}' where id='${company}'`);
+  await laneRunAsync(`update public.companies set name='${original.replaceAll("'","''")}' where id='${company}'`);
  }
 });
