@@ -9,6 +9,7 @@ cd "$(dirname "$0")/.."
 #            mailbox, the app's build bases and the checks' helper images
 #   start    start the machine on 127.0.0.1:2375, removing what an earlier run on a reused runner left first; it reads
 #            Docker Hub through Google's mirror for availability, not speed (#3159), unlike the cache rejected above
+#   load     load the run's app and work sandbox images, which the job downloaded into RUNNER_TEMP, into the machine
 #   stop     remove the machine, whatever of it is there
 machine=tcp://127.0.0.1:2375
 
@@ -53,9 +54,27 @@ start() {
   docker --host "$machine" info > /dev/null || { echo 'install check failed: DinD readiness' >&2; exit 1; }
 }
 
+# The images the run's image job made (#403, #2485), loaded at once, the app image under the tag the compose file's `web`
+# service names (#411), read from it, so a tag change there is the one place to make it: a hard-coded tag would leave
+# the install building its own image silently. The work sandbox image keeps the tag a source install's work sandbox
+# names (scripts/install.sh work_sandbox_tag), so the install builds no sandbox image either. Both loads end before
+# this does, so a failed one leaves no other still loading, and nothing is tagged: a download that ended early leaves a
+# cut-short archive (#3293), which the install machine action's checked download (#3305) catches before this load.
+load() {
+  local web_image app sandbox status=0
+  web_image=$(sed -n '/^  web:$/,/^  [a-z]/s/^    image: //p' docker-compose.install.yml | head -n 1)
+  docker --host "$machine" load --input "$RUNNER_TEMP/gtmworks-image.tar" & app=$!
+  docker --host "$machine" load --input "$RUNNER_TEMP/gtmworks-sandbox-image.tar" & sandbox=$!
+  wait "$app" || status=$?
+  wait "$sandbox" || status=$?
+  (( status == 0 )) || return "$status"
+  docker --host "$machine" tag gtmworks:ci "$web_image"
+}
+
 case ${1:-} in
  images) images ;;
  start) start ;;
+ load) load ;;
  stop) stop ;;
- *) echo 'usage: scripts/ci-install-machine.sh images | start | stop' >&2; exit 2;;
+ *) echo 'usage: scripts/ci-install-machine.sh images | start | load | stop' >&2; exit 2;;
 esac
