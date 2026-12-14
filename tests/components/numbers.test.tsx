@@ -249,16 +249,16 @@ const figureCards = () => {
     { id: 't_old', title: 'Old', column: 'done', symbol: null, agent: ads, comments: 0, createdAt: now - 41 * 86400, completedAt: now - 40 * 86400, stoppedAt: null, board: { slug: 'default', name: 'Default' } },
   ];
 };
-const figureRows = (company: string): UsageRow[] => [{ company_id: company, company_name: 'RS Learning', agents: [{ id: 'a-lead', name: 'Lead' }],
+const figureRows = (company: string): UsageRow[] => [{ company_id: company, company_name: 'RS Learning', company_slug: 'rs-learning', agents: [{ id: 'a-lead', name: 'Lead' }],
   input: 6200, output: 94, sessions: 3, cost: 3.91, actual: 0.6, daily: [], models: [] }];
-const stubFigures = (cards = figureCards(), archivedDone: unknown[] = []) => {
+const stubFigures = (cards = figureCards(), archivedDone: unknown[] = [], rows?: (company: string) => UsageRow[]) => {
   const company = `30000000-0000-0000-0000-${String(++figureCompany).padStart(12, '0')}`;
   vi.stubGlobal('WebSocket', Socket);
   vi.stubGlobal('fetch', async (url: string) => {
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
     if (url.startsWith('/api/board/every?')) return json({ cards, archivedDone, boards: [] });
     if (url.includes('kept=1')) return json({ kept: false });
-    if (url.startsWith('/api/settings-parts?')) return json({ data: figureRows(company), readAt: 1 });
+    if (url.startsWith('/api/settings-parts?')) return json({ data: rows ? rows(company) : figureRows(company), readAt: 1 });
     return new Response('{}', { status: 404, headers: { 'Content-Type': 'application/json' } });
   });
   return company;
@@ -307,8 +307,29 @@ test('the figures follow the page’s period', async () => {
   const company = stubFigures(figureCards(), [archived]);
   const screen = await render(agentsScreen(company, '7', 'en'));
   await expect.poll(() => figureValues()[0]).toEqual(['Tasks finished', '1']);
+  await expect.element(screen.getByRole('link', { name: 'See usage' })).toHaveAttribute('href', '/c/rs-learning/settings?section=usage');
   await screen.rerender(agentsScreen(company, '30', 'en'));
   await expect.poll(() => figureValues()[0]).toEqual(['Tasks finished', '2']);
+  // #3369: the link opens Usage on the same period the figures count.
+  await expect.element(screen.getByRole('link', { name: 'See usage' })).toHaveAttribute('href', '/c/rs-learning/settings?section=usage&period=30');
+});
+
+// #3369: one profile the Engine did not answer makes the usage figures unknown, never a subtotal of the other profiles.
+test('a partial usage read shows the usage figures as unavailable, never a subtotal', async () => {
+  await page.viewport(1440, 900);
+  const company = stubFigures(figureCards(), [], id => [
+    ...figureRows(id),
+    { company_id: id, company_name: 'RS Learning', company_slug: 'rs-learning', agents: [{ id: 'a-other', name: 'Other' }], input: null, output: null, sessions: null, cost: null, actual: null, daily: null, models: null },
+  ]);
+  const screen = await render(agentsScreen(company, '7', 'en'));
+  await expect.poll(() => figureValues()).toEqual([
+    ['Tasks finished', '1'],
+    ['Tasks stopped', '1'],
+    ['Conversations', '—'],
+    ['Tokens', '—'],
+    ['Estimated cost', '—'],
+  ]);
+  expect(screen.getByLabelText('Unavailable').elements().map(node => node.textContent)).toEqual(['—', '—', '—', '—', '—', '—', '—']);
 });
 
 test('a reader who may not open Usage sees no Agents’ figures, and no usage is asked of the server', async () => {

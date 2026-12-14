@@ -27,8 +27,8 @@ export type UsageModel={model:string,input:number,output:number,sessions:number,
 export type UsageDay={day:string,sessions:number,cost:number|null};
 export type UsageCountRow={company_id:string,input:number|null,output:number|null,sessions:number|null,cost?:number|null,actual?:number|null,daily?:UsageDay[]|null,models?:UsageModel[]|null};
 export function usageTotals(rows: UsageCountRow[], company: string): { tokens: number, sessions: number, cost: number|null, actual: number|null, unknown: number };
-export function usageModels(rows: UsageCountRow[], company: string): UsageModel[];
-export function usageDays(rows: UsageCountRow[], company: string): UsageDay[];
+export function usageModels(rows: UsageCountRow[], company: string): UsageModel[] | null;
+export function usageDays(rows: UsageCountRow[], company: string): UsageDay[] | null;
 export function usageMoney(value: number, locale: string): string;
 export function usageHeaviest<T extends UsageCountRow>(rows: T[], company: string): T | null;
 export function usageEmpty(rows: UsageCountRow[]): boolean;

@@ -22,8 +22,10 @@ export async function GET(request:NextRequest) {
   const allowed=await routePermission(db,'app/api/board/route.ts','GET',company,user.id);
   if(allowed==='failed') return reply({error:'boardUnreachable'},503);
   if(allowed!=='allowed') return reply({error:'boardNotFound'},404);
-  // `week=1` asks for the agents' week's own reads (#3339): archived Tasks finished this week and each stopped Task's
-  // stop. Only Numbers' week asks for them; the board and everything else that reads it pay for neither.
+  // `week=1` asks for the agents' week's own reads (#3339): archived Tasks finished in the last 30 days (the two periods
+  // Numbers counts, #3369) and each stopped Task's stop. The last seven days are the Agents' week's, the rest Numbers'
+  // figures. Every Member may read them, as the board and its archive are the Company's own and the same hidden-Agent
+  // rule filters both; the board and everything else that reads it pay for neither.
   const week=request.nextUrl.searchParams.get('week')==='1';
   const read=await readCompanyBoard(db,{company,me:user.id,board,week});
   if(read.state==='found') return reply({cards:read.cards,...(week?{archivedDone:read.archivedDone}:{}),main:read.main,lines:read.lines,columns:read.columns,manual:read.manual});

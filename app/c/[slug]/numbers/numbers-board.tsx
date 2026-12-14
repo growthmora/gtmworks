@@ -58,6 +58,8 @@ export function AgentsFigures({company,slug,period,canUsage}:{company:string,slu
  // A figure waits blank while its read is on its way, and reads unavailable when the read failed with nothing kept.
  const usageWaiting=read.state==='reading'&&!read.data;
  const totals=read.data?usageTotals(read.data,company):null;
+ // A read one profile did not answer is partial: its money and counts are unknown, never a subtotal of the rest (#3369).
+ const usage=totals&&totals.unknown===0?totals:null;
  const counts=every.cards?agentCounts(every.cards,every.archivedDone,Number(period)):null;
  const boardFailed=!every.cards&&every.state==='failed';
  const count=(value:number)=>new Intl.NumberFormat(locale).format(value);
@@ -69,14 +71,14 @@ export function AgentsFigures({company,slug,period,canUsage}:{company:string,slu
  if(!canUsage) return null;
  return <section className="panel agent-work" aria-labelledby="h-agents-work">
   <div className="panel__h"><h2 id="h-agents-work">{t('numbersAgentsWork')}</h2>
-   <Link className="agents-link" href={overlayHref(slug,'usage')}>{t('numbersUsageLink')}</Link></div>
+   <Link className="agents-link" href={overlayHref(slug,'usage',period==='30'?{period:'30'}:{})}>{t('numbersUsageLink')}</Link></div>
   <p className="agent-work__sub">{t('numbersAgentsWorkSub')}</p>
   <dl className="agent-work__figures">
    {figure('finished',t('numbersTasksFinished'),counts?counts.finished:boardFailed?null:undefined)}
    {figure('stopped',t('numbersTasksStopped'),counts?counts.stopped:boardFailed?null:undefined)}
-   {figure('conversations',t('numbersConversations'),totals?totals.sessions:usageWaiting?undefined:null)}
-   {figure('tokens',t('numbersTokens'),totals?totals.tokens:usageWaiting?undefined:null)}
-   {figure('cost',t('numbersCost'),totals&&totals.cost!==null?totals.cost:totals?null:usageWaiting?undefined:null,true)}
+   {figure('conversations',t('numbersConversations'),usage?usage.sessions:totals?null:usageWaiting?undefined:null)}
+   {figure('tokens',t('numbersTokens'),usage?usage.tokens:totals?null:usageWaiting?undefined:null)}
+   {figure('cost',t('numbersCost'),usage&&usage.cost!==null?usage.cost:usage?null:totals?null:usageWaiting?undefined:null,true)}
   </dl>
   <p className="agent-work__note">{t('numbersCostNote')}</p>
  </section>;

@@ -47,12 +47,12 @@ export function UsagePart({slug,company,period,asked}:{slug:string,company:strin
  return <>{head}
   {/* The Engine not answering keeps the last good read on the page and says it is read again (#900). */}
   {read.state==='failed'&&read.kept&&<p className="set-hint" role="status">{t('settingsPartReadAgain')}</p>}
-  {usageEmpty(rows)?<div className="panel-card"><p className="panel-empty">{t('usageNone')}</p></div>:<UsageSection t={t} locale={locale} slug={slug} company={company} rows={rows}/>}</>;
+  {usageEmpty(rows)?<div className="panel-card"><p className="panel-empty">{t('usageNone')}</p></div>:<UsageSection t={t} locale={locale} company={company} rows={rows}/>}</>;
 }
 
 // The Usage section's figures, drawn from one period's rows: the total, the Engine's per-day cost, each Agent's and each
 // model's share (#3369). It is apart from UsagePart's read so a test draws it as the page does.
-export function UsageSection({t,locale,slug,company,rows}:{t:ReturnType<typeof useI18n>['t'],locale:string,slug:string,company:string,rows:UsageRow[]}) {
+export function UsageSection({t,locale,company,rows}:{t:ReturnType<typeof useI18n>['t'],locale:string,company:string,rows:UsageRow[]}) {
  const totals=usageTotals(rows,company);
  const models=usageModels(rows,company);
  const days=usageDays(rows,company);
@@ -66,13 +66,13 @@ export function UsageSection({t,locale,slug,company,rows}:{t:ReturnType<typeof u
   <div className="kpis use-kpis">{kpi(t('settingsTokens'),count(totals.tokens))}{kpi(t('usageCost'),totals.cost===null?t('unavailable'):usageMoney(totals.cost,locale),actual)}{kpi(t('usageSessions'),count(totals.sessions))}{kpi(t('usageHeaviest'),<bdi>{heaviestName}</bdi>)}</div>
   <p className="set-hint use-estimate">{t('usageEngineEstimate')}</p>
   <section className="dp-sec" aria-labelledby="use-h"><Label id="use-h">{t('settingsPerAgent')}</Label>
-   <div className="sov-ta"><UsageTable t={t} locale={locale} slug={slug} rows={rows}/></div></section>
+   <div className="sov-ta"><UsageTable t={t} locale={locale} rows={rows}/></div></section>
   {/* The Engine's cost day by day, as its own daily rows answer it (#3369). */}
-  {days.length>0&&<section className="dp-sec" aria-labelledby="use-h-day"><Label id="use-h-day">{t('usagePerDay')}</Label>
+  {days&&days.length>0&&<section className="dp-sec" aria-labelledby="use-h-day"><Label id="use-h-day">{t('usagePerDay')}</Label>
    <div className="sov-ta"><UsageDays t={t} locale={locale} days={days}/></div></section>}
   {/* Each model's own count and estimate, apart from the totals: Hermes merges auxiliary usage into these rows (#32), so
       the line under the table says why its sum can pass them (#3369). */}
-  {models.length>0&&<section className="dp-sec" aria-labelledby="use-h-model"><Label id="use-h-model">{t('settingsPerModel')}</Label>
+  {models&&models.length>0&&<section className="dp-sec" aria-labelledby="use-h-model"><Label id="use-h-model">{t('settingsPerModel')}</Label>
    <div className="sov-ta"><UsageModels t={t} locale={locale} models={models}/></div>
    <p className="set-hint use-model-sum">{t('usageModelSum')}</p></section>}
  </>;

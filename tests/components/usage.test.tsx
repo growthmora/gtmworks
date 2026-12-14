@@ -19,15 +19,18 @@ afterEach(async () => { document.documentElement.dir = ''; await page.viewport(1
 // #3369: the Usage section's total, its per-day and its per-model cost, each Agent's way to its chat, and the line that
 // says why the Per model table adds up to more than the totals. Two profiles of one company: the Lead's and the Writer's.
 const rows: UsageRow[] = [
-  { company_id: 'rs', company_name: 'RS Learning', agents: [{ id: 'a-lead', name: 'Lead' }], input: 1200, output: 34, sessions: 2, cost: 0.77, actual: 0.6,
+  { company_id: 'rs', company_name: 'RS Learning', company_slug: 'rs-learning', agents: [{ id: 'a-lead', name: 'Lead' }], input: 1200, output: 34, sessions: 2, cost: 0.77, actual: 0.6,
     daily: [{ day: '2026-12-14', sessions: 2, cost: 0.77 }], models: [{ model: 'anthropic/claude-opus-4.6', input: 1200, output: 34, sessions: 2, cost: 0.77 }] },
-  { company_id: 'rs', company_name: 'RS Learning', agents: [{ id: 'a-writer', name: 'Writer' }], input: 5000, output: 60, sessions: 1, cost: 3.14, actual: 0,
+  { company_id: 'rs', company_name: 'RS Learning', company_slug: 'rs-learning', agents: [{ id: 'a-writer', name: 'Writer' }], input: 5000, output: 60, sessions: 1, cost: 3.14, actual: 0,
     daily: [{ day: '2026-12-13', sessions: 1, cost: 3.14 }], models: [{ model: 'openai/gpt-5.5', input: 5000, output: 60, sessions: 1, cost: 3.14 }] },
+  // A second Company the reader manages: its Agent's link carries its own Company, not the one Settings was opened in.
+  { company_id: 'aleem', company_name: 'Aleem', company_slug: 'aleem', agents: [{ id: 'a-aleem', name: 'Aleem Lead' }], input: 0, output: 0, sessions: 0, cost: 0, actual: 0,
+    daily: [{ day: '2026-12-13', sessions: 0, cost: 0 }], models: [{ model: 'openai/gpt-5.5', input: 0, output: 0, sessions: 0, cost: 0 }] },
 ];
 const draw = (language: Language) => {
   const { t } = i18n(language);
   return <LanguageProvider language={language}><div className="gw sov-root" dir={language === 'ar' ? 'rtl' : 'ltr'}><div className="sov"><div className="sov-page sov-page--usage">
-    <UsageSection t={t} locale={localeFor(language)} slug="rs-learning" company="rs" rows={rows}/>
+    <UsageSection t={t} locale={localeFor(language)} company="rs" rows={rows}/>
   </div></div></div></LanguageProvider>;
 };
 const values = () => [...document.querySelectorAll('.use-kpis .kpi__val')].map(node => node.textContent);
@@ -42,6 +45,7 @@ test('the Total, the day and the model each name the Engine\'s estimated cost, t
   // Each Per agent row opens that Agent's conversations: each name is its own way there, a shared profile included.
   await expect.element(screen.getByRole('link', { name: 'Lead' })).toHaveAttribute('href', '/c/rs-learning/chat/a-lead');
   await expect.element(screen.getByRole('link', { name: 'Writer' })).toHaveAttribute('href', '/c/rs-learning/chat/a-writer');
+  await expect.element(screen.getByRole('link', { name: 'Aleem Lead' })).toHaveAttribute('href', '/c/aleem/chat/a-aleem');
   // Per day: the Engine's own calendar days, newest first, each with its sessions and estimate.
   const days = [...document.querySelectorAll('.usage-days tbody tr')].map(row => row.textContent);
   expect(days).toHaveLength(2);

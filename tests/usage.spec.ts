@@ -103,6 +103,8 @@ test('the Owner reads each Agent\'s tokens and cost and each model\'s own count 
  // Each Per agent row opens that Agent's conversations (#3369).
  await expect(row(page,'RS Learning','Lead').getByRole('link',{name:'Lead',exact:true})).toHaveAttribute('href',`/c/rs-learning/chat/${rsLead}`);
  await expect(row(page,'RS Learning','Writer').getByRole('link',{name:'Writer',exact:true})).toHaveAttribute('href',`/c/rs-learning/chat/${writer}`);
+ // One read holds every Company the reader manages: each Agent's link carries its own Company slug (#3369).
+ await expect(row(page,'Aleem','Lead').getByRole('link',{name:'Lead',exact:true})).toHaveAttribute('href',`/c/aleem/chat/${aleemLead}`);
  // The per-model table is the chosen Company's own, each model once, its own count and estimate from the Engine's by_model rows.
  await expect(model(page,opus).getByRole('cell')).toHaveText(['2,000','40','$1.27']);
  await expect(model(page,gpt).getByRole('cell')).toHaveText(['5,000','60','$3.14']);

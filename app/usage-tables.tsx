@@ -12,8 +12,9 @@ type T=ReturnType<typeof i18n>['t'];
 // A Company column only when the rows are of more than one Company (#3284): opened inside one, it would say the same name
 // on every row and push the figures off a phone. On a narrow panel (app/settings.css) the Company is drawn under the
 // Agent's name instead of in a column of its own, so every figure is beside its name with no sideways scroll.
-// Each Agent's name opens that Agent's chat (#3369): a profile two Agents share gives each its own way there.
-export function UsageTable({t,locale,slug,rows}:{t:T,locale:string,slug:string,rows:UsageRow[]}) {
+// Each Agent's name opens that Agent's chat in its own Company (#3369), found by the row's Company slug because one
+// read may hold the rows of every Company the reader manages: a profile two Agents share gives each its own way there.
+export function UsageTable({t,locale,rows}:{t:T,locale:string,rows:UsageRow[]}) {
  const count=(value:number)=>new Intl.NumberFormat(locale).format(value);
  const names=new Intl.ListFormat(locale,{type:'unit'});
  const manyCompanies=new Set(rows.map(row=>row.company_id)).size>1;
@@ -22,7 +23,7 @@ export function UsageTable({t,locale,slug,rows}:{t:T,locale:string,slug:string,r
   return names.formatToParts(row.agents.map(agent=>agent.name)).map(part=>{
    if(part.type!=='element') return part.value;
    const agent=row.agents[next++];
-   return <Link key={agent.id} href={`/c/${slug}/chat/${agent.id}`}>{part.value}</Link>;
+   return <Link key={agent.id} href={`/c/${row.company_slug}/chat/${agent.id}`}>{part.value}</Link>;
   });
  };
  return <div className="panel table-wrap section-title"><table className="table usage-table"><thead><tr>{manyCompanies&&<th scope="col" className="usage-co">{t('usageCompany')}</th>}<th scope="col">{t('usageAgent')}</th><th scope="col">{t('usageInput')}</th><th scope="col">{t('usageOutput')}</th><th scope="col">{t('usageSessions')}</th></tr></thead>

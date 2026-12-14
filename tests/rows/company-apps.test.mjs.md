@@ -7,7 +7,7 @@ promise: (#30)
 promise: Per Agent (#30): each Agent's state is read from its own profile with the fake Engine (connected, needing attention, off, unreadable)
 promise, each profile once, and an app connected in the Company's profile is the main Agent's; the card's state is the Agents' merged, a refusal outranking a test that did not run and unchecked never reading off; connecting and disconnecting for one Agent asks the Engine at that Agent's profile only and leaves the other profile's servers as they were, and a disconnect with no Agent turns it off for every Agent that has it, each logged with its Agent; an Agent on the main profile, one not listed, a bad id or a Member is refused before the Engine is asked.
 promise: (#32)
-promise: An Owner and a Manager read each Agent's token use and cost from its own profile with its per-day and per-model rows, a profile two Agents share is one row, a profile the Engine cannot answer for is unknown, and anyone else reads none.
+promise: An Owner and a Manager read each Agent's token use from its own profile with its per-model rows, a profile two Agents share is one row, a profile the Engine cannot answer for is unknown, and anyone else reads none.
 promise: (#459)
 promise: A command server is added for one Agent as ssh into the work sandbox from that Agent's own folder, reads back as its card's command, is turned on for another Agent from its command (each copy in its own Agent's folder)
 promise, is probed by Test without staying, and is replaced when its command changes; a command beside an address, or one that is not one program, is refused before the Engine is asked.

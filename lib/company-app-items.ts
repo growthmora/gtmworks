@@ -74,15 +74,16 @@ export const agentToolTest=cache(async(company:string,agent:string,app:string)=>
  try { return await testAgentTool(await supabase(),{company,agent,app}); } catch { return null; }
 });
 
-// The token use of every Company this person manages (Owner or Manager) over the last `days` (#347, #32), each Agent's
-// Hermes profile's own with its per-model rows, for the usage screens: one row per profile, by Company name. A Company
-// whose Engine or database does not answer has no rows; a profile Hermes does not answer for has unknown usage (nulls).
-export type UsageRow=AgentsUsage&{company_id:string,company_name:string};
+// The token use and cost of every Company this person manages (Owner or Manager) over the last `days` (#347, #32,
+// #3369), each Agent's Hermes profile's own with its per-day and per-model rows, for the usage screens: one row per
+// profile, by Company name, with its slug for the Agent's own chat. A Company whose Engine or database does not answer
+// has no rows; a profile Hermes does not answer for has unknown usage (nulls).
+export type UsageRow=AgentsUsage&{company_id:string,company_name:string,company_slug:string};
 export const managedUsage=cache(async(person:string,days:number):Promise<UsageRow[]>=>{
  const db=await supabase();
- const {data}=await db.from('members').select('company_id,companies(name)').eq('person_id',person).in('role',['owner','manager']).is('removed_at',null);
- const managed=((data||[]) as unknown as {company_id:string,companies:{name:string}|null}[]).sort((a,b)=>(a.companies?.name||'').localeCompare(b.companies?.name||''));
+ const {data}=await db.from('members').select('company_id,companies(name,slug)').eq('person_id',person).in('role',['owner','manager']).is('removed_at',null);
+ const managed=((data||[]) as unknown as {company_id:string,companies:{name:string,slug:string}|null}[]).sort((a,b)=>(a.companies?.name||'').localeCompare(b.companies?.name||''));
  // One read for every Company, its profiles a few calls at a time across them all (#899).
  const reads=await readCompaniesUsage(db,{companies:managed.map(({company_id})=>company_id),days});
- return managed.flatMap(({company_id,companies},at)=>(reads[at]||[]).map(entry=>({...entry,company_id,company_name:companies?.name||''})));
+ return managed.flatMap(({company_id,companies},at)=>(reads[at]||[]).map(entry=>({...entry,company_id,company_name:companies?.name||'',company_slug:companies?.slug||''})));
 });

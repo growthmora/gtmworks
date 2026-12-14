@@ -178,10 +178,13 @@ test('usage totals add up only this company’s profiles, and count the ones Her
     { company_id: 'rs', input: null, output: null, sessions: null, cost: null, actual: null },
     { company_id: 'other', input: 5000, output: 0, sessions: 9, cost: 9, actual: 9 },
   ];
-  assert.deepEqual(usageTotals(rows, 'rs'), { tokens: 135, sessions: 3, cost: 0.15, actual: 0.1, unknown: 1 });
+  assert.deepEqual(usageTotals(rows, 'rs'), { tokens: 135, sessions: 3, cost: null, actual: null, unknown: 1 }, 'one unread profile leaves the money unknown, never a subtotal');
   assert.deepEqual(usageTotals([], 'rs'), { tokens: 0, sessions: 0, cost: 0, actual: 0, unknown: 0 });
   const unknownCost = [{ company_id: 'rs', input: 10, output: 5, sessions: 1, cost: null, actual: null }];
   assert.deepEqual(usageTotals(unknownCost, 'rs'), { tokens: 15, sessions: 1, cost: null, actual: null, unknown: 0 }, 'a cost the Engine did not answer is unknown, never zero');
+  // A profile the Engine did not answer has null costs as well as null tokens: the cost is unknown, never a subtotal (#3369).
+  assert.deepEqual(usageTotals([...rows, { company_id: 'rs', input: null, output: null, sessions: null, cost: null, actual: null }], 'rs'),
+   { tokens: 135, sessions: 3, cost: null, actual: null, unknown: 2 }, 'the tokens count what was read, and the money stays unknown');
 });
 
 // #32: Hermes's by_model rows are each model's own count, added across the profiles that ran on it, and always their
@@ -191,7 +194,6 @@ test('the per-model table adds each model across the company’s profiles, apart
   const rows = [
     { company_id: 'rs', input: 100, output: 20, sessions: 2, models: [{ model: 'opus', input: 160, output: 10, sessions: 1, cost: 0.2 }, { model: 'gpt', input: 40, output: 10, sessions: 1, cost: 0.08 }] },
     { company_id: 'rs', input: 10, output: 5, sessions: 1, models: [{ model: 'opus', input: 10, output: 5, sessions: 1, cost: 0.03 }] },
-    { company_id: 'rs', input: null, output: null, sessions: null, models: null },
     { company_id: 'other', input: 5000, output: 0, sessions: 9, models: [{ model: 'gemini', input: 9000, output: 0, sessions: 9, cost: 4 }] },
   ];
   const models = usageModels(rows, 'rs');
@@ -205,6 +207,8 @@ test('the per-model table adds each model across the company’s profiles, apart
   // A model whose cost one profile did not answer reads unknown, never a partial sum.
   const unknown = [{ company_id: 'rs', input: 1, output: 1, sessions: 1, models: [{ model: 'opus', input: 1, output: 1, sessions: 1, cost: 0.2 }, { model: 'opus', input: 1, output: 1, sessions: 1, cost: null }] }];
   assert.deepEqual(usageModels(unknown, 'rs'), [{ model: 'opus', input: 2, output: 2, sessions: 2, cost: null }]);
+  // A profile the Engine did not answer has no model rows: the table would be a subtotal, so it is unknown (#3369).
+  assert.equal(usageModels([...unknown, { company_id: 'rs', input: null, output: null, sessions: null, models: null }], 'rs'), null);
 });
 
 // #3369: the Engine's per-day rows are each day's own, added across the company's profiles and read newest first.
@@ -221,7 +225,10 @@ test('the per-day table adds each calendar day across the company’s profiles, 
     { day: '2026-12-11', sessions: 1, cost: null },
   ]);
   assert.deepEqual(usageDays([], 'rs'), []);
-  assert.deepEqual(usageDays([{ company_id: 'rs', input: 0, output: 0, sessions: 0, daily: null }], 'rs'), []);
+  // A profile whose days the Engine did not answer makes the table unknown, never a subtotal of the rest (#3369); a read
+  // that answered an empty list is an empty table.
+  assert.equal(usageDays([{ company_id: 'rs', input: 0, output: 0, sessions: 0, daily: null }], 'rs'), null);
+  assert.deepEqual(usageDays([{ company_id: 'rs', input: 0, output: 0, sessions: 0, daily: [] }], 'rs'), []);
 });
 
 // #3369: the Engine counts dollars, so the cost is written in the reader's language but never as another currency.
