@@ -5,7 +5,7 @@ import { companyReader } from '@/lib/company-reader';
 import Page from '@/app/page-frame';
 import { isNewFor, orderAgents } from '@/lib/sidebar.mjs';
 import { madeColumns, madeOf } from '@/lib/agent-made';
-import { isRoleId, newAgentStart, readyRoleLooks, readyRoles } from '@/lib/ready-roles';
+import { isRoleId, newAgentStart, readyRoleLooks, readyRoleNames, readyRoles } from '@/lib/ready-roles';
 import { readyRoleMarks } from '@/lib/ready-role-marks';
 import { emptyChatFacts, type EmptyChatFacts } from '@/lib/empty-chat.mjs';
 import { agentDetails } from '@/app/agent-details-server';
@@ -92,7 +92,7 @@ export default async function AgentChatPage({params,searchParams}:{params:Promis
  // Another project, or none, is another new Conversation: the chat starts again, with no Agent picked from its chips and
  // no Conversation id kept from a send that failed in the one before.
  return <Page title={t('chats')} agent={agent?.id}>
-  <main className="convo-page h-full"><AgentChat key={inProject??''} project={inProject} slug={slug} company={company.id} agent={agent?{id:agent.id,connection_id:agent.connection_id,name:agent.name,main:agent.is_default,made:madeOf(agent,user.id)}:null} details={details} writer={!!writer} team={company.work_mode==='team'} empty={empty} newAgent={newAgent} askOf={askOf} gallery={gallery} isNew={!!agent&&isNewFor(agent,user.id)} agents={pickers??[]} first={first==='alone'||first==='team'?first:undefined} invites={Number.parseInt(invites||'0',10)||0} noModel={await modelRead===false?{owner}:null} importable={!inProject}/></main>
+  <main className="convo-page h-full"><AgentChat key={inProject??''} project={inProject} slug={slug} company={company.id} agent={agent?{id:agent.id,connection_id:agent.connection_id,name:agent.name,main:agent.is_default,made:madeOf(agent,user.id)}:null} details={details} writer={!!writer} team={company.work_mode==='team'} empty={empty} newAgent={newAgent} askOf={askOf} gallery={gallery} isNew={!!agent&&isNewFor(agent,user.id)} agents={pickers??[]} roles={!inProject&&owner&&writer&&agent?.is_default?readyRoleNames(language):undefined} first={first==='alone'||first==='team'?first:undefined} invites={Number.parseInt(invites||'0',10)||0} noModel={await modelRead===false?{owner}:null} importable={!inProject}/></main>
  </Page>;
 }
 

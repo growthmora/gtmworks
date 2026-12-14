@@ -3,6 +3,7 @@ import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import type { ComponentProps } from 'react';
 import AgentChat from '@/app/c/[slug]/chat/[[...agent]]/agent-chat';
+import { CallableAgentsProvider } from '@/app/conversation-composer';
 import { ShellPlace, useShellPlace } from '@/app/shell-place';
 import type { EmptyChat } from '@/app/agent-empty-chat';
 import type { AgentDetailsView } from '@/app/agent-details-server';
@@ -426,6 +427,44 @@ test('in Arabic the known empty chat speaks Egyptian Arabic, its picker and its 
  expect(box(chips(screen)[0]).left).toBeGreaterThan(box(chips(screen)[1]).left);
  await screen.getByRole('button', { name: 'قولي بتعرف تعمل إيه', exact: false }).click();
  await expect.element(screen.getByRole('textbox')).toHaveValue('قولي بتعرف تعمل إيه: والأدوات اللي محتاجها');
+});
+
+// #3238: a new chat's words that call another Agent say so before Send, in the private line and the box, and Lead's
+// words come back once the mention is gone. The first message goes to the Agent it calls (ROADMAP area 8).
+test('a new chat that calls another Agent names it before Send, and Lead again once the mention is gone', async () => {
+ await page.viewport(1440, 900);
+ const screen = await render(<div className="gw"><LanguageProvider language="en"><AgentAboutsValue abouts={engineAbouts}>
+  <CallableAgentsProvider agents={[lead, metaAds]}><AgentChat slug="rs-learning" company="co-1" agent={lead} details={null} writer team empty={{ state: 'known', example: null }} agents={seenKnown}/></CallableAgentsProvider>
+ </AgentAboutsValue></LanguageProvider></div>);
+ const field = screen.getByRole('textbox', { name: 'Message' });
+ const line = () => screen.container.querySelector('.priv-line')?.textContent;
+ await expect.poll(line).toBe('This chat is just between you and Lead');
+ await expect.element(field).toHaveAttribute('placeholder', 'Write to Lead…');
+ await userEvent.type(field, '@Meta');
+ await screen.getByRole('option', { name: /Meta Ads/ }).click();
+ await expect.element(field).toHaveValue('@Meta Ads ');
+ await userEvent.type(field, 'Plan the launch');
+ await expect.element(field).toHaveValue('@Meta Ads Plan the launch');
+ await expect.poll(line).toBe('This chat is just between you and Meta Ads');
+ await expect.element(field).toHaveAttribute('placeholder', 'Write to Meta Ads…');
+ await userEvent.clear(field);
+ await expect.poll(line).toBe('This chat is just between you and Lead');
+ await expect.element(field).toHaveAttribute('placeholder', 'Write to Lead…');
+});
+
+// #3238: a new chat's "@" that names no Agent says so, and a word the ready-made gallery answers to opens that card.
+test('a word no Agent answers to says so, and a ready-made role it names opens its card', async () => {
+ await page.viewport(1440, 900);
+ const screen = await render(<div className="gw"><LanguageProvider language="en"><AgentAboutsValue abouts={engineAbouts}>
+  <CallableAgentsProvider agents={[lead]}><AgentChat slug="rs-learning" company="co-1" agent={lead} details={null} writer team empty={{ state: 'known', example: null }} roles={[{ id: 'meta', name: 'Meta ads manager', words: 'Meta ads manager Reach' }]}/></CallableAgentsProvider>
+ </AgentAboutsValue></LanguageProvider></div>);
+ const field = screen.getByRole('textbox', { name: 'Message' });
+ await userEvent.type(field, '@ads');
+ const menu = screen.getByRole('listbox', { name: 'Suggestions' });
+ await expect.element(menu.getByText('No agent named “ads”')).toBeVisible();
+ await expect.element(menu.getByRole('option', { name: 'Meta ads manager' })).toBeVisible();
+ await userEvent.keyboard('{Enter}');
+ expect(push).toHaveBeenCalledWith('/c/rs-learning/chat?new=ready&role=meta');
 });
 
 // The Agent picked from the chips is the page's Agent for the Shell too (#1476): the search box's Ask then names, and

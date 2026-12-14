@@ -90,5 +90,7 @@
   "chatDictationOpening": "بنفتح الميكروفون…",
   "chatDictationNothingHeard": "مسمعناش حاجة. جرّب تاني.",
   "plusPartLink": "ضيف لينك",
-  "plusPartApps": "ربط التطبيقات"
+  "plusPartApps": "ربط التطبيقات",
+  "mentionNone": "مفيش وكيل اسمه «{0}»",
+  "mentionReady": "ضيف واحد من الجاهزين"
 }
