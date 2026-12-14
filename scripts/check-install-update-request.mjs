@@ -21,7 +21,11 @@ if(step==='request') {
  assert.ok(named.status>=400,`a request that names a version is refused (${named.status})`);
  const asked=await rpc('request_install_update_receipt');
  assert.equal(asked.status,200,`the install owner's request is recorded (${asked.status})`);
- console.log(await asked.json());
+ // The receipt answers the request's state, attempt and generation; the install check compares the state alone, as the
+ // request function answered it before #3168.
+ const receipt=await asked.json();
+ assert.equal(receipt.state,'requested',`the request is recorded (${JSON.stringify(receipt)})`);
+ console.log(receipt.state);
 } else if(step==='refused') {
  const asked=await rpc('request_install_update_receipt');
  assert.equal(asked.status,403,`the request is refused (${asked.status})`);

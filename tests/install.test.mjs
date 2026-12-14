@@ -990,8 +990,9 @@ esac
   assert.match(unlisted.result.stderr,/^Could not list what runs, so nothing was archived\.$/m,label);
   assert.doesNotMatch(unlisted.ran,/^stop gtmworks-engine-first/m,`no Engine stopped when its ${label} listing failed`);
  }
- // The install's services are listed with the state each is in too, in one query for all of them.
- assert.ok(engineRestarting.ran.includes("compose --env-file .env.install -f docker-compose.install.yml ps --format {{.ID}} {{.State}} --status running --status restarting"),'one listing of the install\'s services');
+ // The install's services are listed with the state each is in too, in one query for all of them, by the project Docker
+ // gives them (compose v2.20 has no state-bearing template for `compose ps`).
+ assert.ok(engineRestarting.ran.includes("ps --filter label=com.docker.compose.project=gtmworks-install --filter status=running --filter status=restarting --format {{.ID}} {{.State}}"),'one listing of the install\'s services');
  // An Engine that kept failing its health check before the backup is held like the others, named, and not waited for.
  const unhealthy=backup('unhealthy',{fake:` *'{{.State.Running}} {{.State.Paused}}'*storage-id) echo 'true false unhealthy';;
  *'{{if .State.Health}}'*storage-id) echo unhealthy;;`});

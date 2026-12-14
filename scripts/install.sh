@@ -2399,7 +2399,7 @@ started_again() {
 # sandbox, one listing per container so none can slip between two (#3084, #3168). It fails when any listing fails, so
 # nothing stops that would not be started again.
 stop_listed() {
-  compose ps --format '{{.ID}} {{.State}}' --status running --status restarting || return 1
+  docker ps --filter 'label=com.docker.compose.project=gtmworks-install' --filter status=running --filter status=restarting --format '{{.ID}} {{.State}}' || return 1
   for name in $(engine_names); do
     docker ps --filter "name=^$(engine_project "$name")$" --filter status=running --filter status=restarting --format '{{.ID}} {{.State}}' || return 1
     docker ps --filter "name=^$(sandbox_container "$name")$" --filter status=running --filter status=restarting --format '{{.ID}} {{.State}}' || return 1

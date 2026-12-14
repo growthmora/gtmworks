@@ -16,7 +16,6 @@ promise: An automatic update reads each Engine's own live work, asked inside the
 promise: Automatic updates that wait after their backup keep one archive for their target: a later wait for the same target removes the archive the earlier wait kept, and an archive taken by hand, named by a person or kept for another target stays (#3084).
 promise: Update now writes the stage it is in on the update row while it runs (download, backup, install), an automatic update and a person's own update write none there, and a failure records where it stopped, why (too little space, interrupted) and whether the previous version was kept, put back or cannot be confirmed, put back only when the update said the previous release serves again (#3098).
 promise: The quiet hour's minutes are counted on one clock the test and its updater runs share, so they read exactly: 60 to go at the instant work was last seen, 59 a second on, 0 a second before the hour, and the update runs at the hour (#3138).
-promise: One Update now attempt has one identity (#3168): the updater's result names the attempt it read, so an automatic update's result never lands on a request recorded while it ran, a request's result lands on its own attempt, and every restore writes the install's next generation onto the restored row.
 promise: An automatic update downloads only the images Docker does not already hold by their pinned digest, so a warm host's update neither waits on the registry nor fails while it does not answer (#3195).
 runtime: 15.1 s
 also guarded by: install job

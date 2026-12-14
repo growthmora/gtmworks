@@ -636,6 +636,7 @@ op_install() {
       install_command
       install_updater
       own_data
+      publish_generation_pending
       return
     fi
     refuse_older "$target" "$applied" "$target_compose"
@@ -653,6 +654,7 @@ op_install() {
   run_installer
   record_target "$target"
   own_data
+  publish_generation_pending
 }
 
 op_update() {
@@ -754,7 +756,7 @@ keep_waiting_backup() {
 # the database does not answer.
 last_use() {
   row=$(updates read 2> /dev/null) || return 1
-  IFS='|' read -r _ _ _ used _ <<ROW
+  IFS='|' read -r _ _ _ used _ _ <<ROW
 $row
 ROW
   case "$used" in *[!0-9]*) used=;; esac
@@ -991,6 +993,7 @@ op_restore() {
   restore_archive=$(readlink -f "$archive" 2> /dev/null) || restore_archive=$archive
   lock_update
   check_project_owner
+  incomplete=
   if [ -z "$version" ]; then run_installer restore "$archive"; stamp_generation; return; fi
   # Going back to a release: the archive is checked, and the current data backed up, before this install is made anew
   # with that release's files, the archive restored into it, and that release's migrations applied. The agent engine's
@@ -1043,24 +1046,68 @@ op_restore() {
   # The archive may predate migrations $version carries: its update applies them, as an update to it would.
   run_installer update
   # The database this go-back put back is a history of its own, which the install owner's window must tell from a late
-  # answer of the one it followed (#3168).
-  stamp_generation
+  # answer of the one it followed (#3168). A generation that could not be recorded yet is retried, so the go-back goes on.
+  stamp_generation || incomplete=yes
   record_target "$version"
   place_command
   own_data
   say "gtmworks $version is running with the data of $archive.${archive_made:+ The data from before is in $archive_made.}"
+  [ -z "$incomplete" ] || return 1
 }
 # #3168: a restore replaces the database with a snapshot whose attempt can be lower than the one the install owner's
 # window follows, so every read of the restored history would look stale to it. The generation is kept here, outside the
-# database a restore replaces, and the restore writes the next one onto the restored row: the window then knows the
-# history changed and takes the row's lower attempt. A database from before the column, or a release before this one,
-# takes no write, and nothing of the restore changes.
+# database a restore replaces, and the restore publishes the next one, greater than both the number this host reached and
+# the restored row's own, on the restored row: the window then knows the history changed and takes the row's lower
+# attempt, even if it read the restored row before the publication. Until the row takes it the number waits in
+# .gtmworks-generation-pending and the updater publishes it, so a restore never has to replace the data again. A database
+# from before the column has no window to tell and takes no write, and the restore is unchanged.
 stamp_generation() {
-  generation=$(cat "$dir/.gtmworks-generation" 2> /dev/null || echo 0)
-  case "$generation" in ''|*[!0-9]*) generation=0;; esac
+  reached=$(cat "$dir/.gtmworks-generation" 2> /dev/null || echo 0)
+  case "$reached" in ''|*[!0-9]*) reached=0;; esac
+  restored=
+  if row=$(updates read 2> /dev/null); then
+    IFS='|' read -r _ _ _ _ _ restored <<ROW
+$row
+ROW
+  fi
+  case "$restored" in *[!0-9]*) restored=;; esac
+  generation=$reached
+  [ -z "$restored" ] || [ "$restored" -le "$generation" ] || generation=$restored
   generation=$((generation + 1))
-  printf '%s\n' "$generation" > "$dir/.gtmworks-generation" || return 0
-  updates generation "$generation" > /dev/null 2>&1 || true
+  if ! printf '%s\n' "$generation" > "$dir/.gtmworks-generation"; then
+    echo "The restore finished, but the install's generation could not be written: run the install command again." >&2
+    return 1
+  fi
+  publish_generation "$generation"
+}
+# The generation a restore published onto its row, or one an earlier restore could not: the updater tries it on every run
+# (#3168). A database from before the generation column takes no write, and nothing waits.
+publish_generation() {
+  generation=${1:-$(cat "$dir/.gtmworks-generation-pending" 2> /dev/null || true)}
+  case "$generation" in ''|*[!0-9]*) return 0;; esac
+  if updates generation "$generation" > /dev/null 2>&1; then
+    rm -f "$dir/.gtmworks-generation-pending"
+    return 0
+  fi
+  # A database that has the column but refused the write keeps the number for the updater; one from before it has no
+  # window to tell (#3168), and nothing waits. A database that cannot tell keeps the number too.
+  column=$(updates generation-column 2> /dev/null) || column=t
+  if [ "$column" != t ]; then
+    rm -f "$dir/.gtmworks-generation-pending"
+    return 0
+  fi
+  if printf '%s\n' "$generation" > "$dir/.gtmworks-generation-pending"; then
+    echo "The restore finished, but its generation could not be recorded yet: the updater records it on its next run, or run gtmworks install." >&2
+  else
+    echo "The restore finished, but its generation could not be recorded: run the install command again." >&2
+  fi
+  return 1
+}
+# A generation an earlier restore could not publish is finished on the updater's next run, under its lock, without
+# replacing the data again (#3168).
+publish_generation_pending() {
+  [ -f "$dir/.gtmworks-generation-pending" ] || return 0
+  publish_generation || return 0
 }
 
 op_backup() { check_prerequisites; in_install; check_project_owner; run_installer backup "${destination:-$dir/backups}"; }
@@ -1089,7 +1136,7 @@ op_status() {
   fi
   say "Backups: $count archives, $size in $backups."
   if row=$(updates read 2> /dev/null); then
-    IFS='|' read -r button auto _ used _ <<ROW
+    IFS='|' read -r button auto _ used _ _ <<ROW
 $row
 ROW
     automatic=off
@@ -1161,9 +1208,10 @@ updates() {
   else v_version=${2:-} v_stage=${3:-} v_recovery=${4:-} v_reason=${5:-}; fi
   claimed=; [ -z "$v_attempt" ] || claimed=" where attempt=:'attempt'"
   case "$1" in
-    # The seconds since a person last acted in the app (#2889), empty when none is recorded, and the attempt the row is
-    # at (#3168). Both are read through the row as JSON so a database from before either column still answers the rest.
-    read) sql="select button, auto, state, coalesce(floor(extract(epoch from now() - (to_jsonb(u)->>'used_at')::timestamptz))::bigint::text, ''), coalesce(to_jsonb(u)->>'attempt','') from public.install_updates u;";;
+    # The seconds since a person last acted in the app (#2889), empty when none is recorded, the attempt the row is at
+    # (#3168), and the generation its history is (#3168). All are read through the row as JSON so a database from before
+    # any column still answers the rest.
+    read) sql="select button, auto, state, coalesce(floor(extract(epoch from now() - (to_jsonb(u)->>'used_at')::timestamptz))::bigint::text, ''), coalesce(to_jsonb(u)->>'attempt',''), coalesce(to_jsonb(u)->>'generation','') from public.install_updates u;";;
     button-on|button-off|auto-on|auto-off)
       column=${1%-*} value=false
       [ "${1#*-}" = off ] || value=true
@@ -1193,6 +1241,8 @@ update public.install_updates set state='failed', version=nullif(:'version',''),
     # The install's generation, written onto the row a restore brought back (#3168). A database from before the column
     # fails alone, and the restore itself is untouched.
     generation) sql="update public.install_updates set generation=:'generation';";;
+    # Whether the database has the generation column at all (#3168): a release from before it has no window to tell.
+    generation-column) sql="select exists(select 1 from information_schema.columns where table_schema='public' and table_name='install_updates' and column_name='generation');";;
     *) echo "gtmworks knows no updater step $1." >&2; return 2;;
   esac
   # step names the statement in psql's own log (and to the tests' stand-in for the database); no statement reads it.
@@ -1470,11 +1520,14 @@ op_updater() {
     ( flock -n 9 || exit 0; ( check_project_owner ) > /dev/null 2>&1 || exit 0
       run_installer images > "$dir/.gtmworks-images.log" 2>&1 || true ) 9>> "$update_lock"
   fi
+  # A restore whose generation could not be written onto its row is finished here, without replacing the data again
+  # (#3168).
+  publish_generation_pending
   # No database, or one from before #443: nothing to read, nothing to do.
   row=$(updates read 2> /dev/null) || return 0
   # #2119's wait file, replaced by the quiet hour's (#2889).
   rm -f "$dir/.gtmworks-auto-wait"
-  IFS='|' read -r button auto state used attempt <<ROW
+  IFS='|' read -r button auto state used attempt _ <<ROW
 $row
 ROW
   case "$used" in *[!0-9]*) used=;; esac

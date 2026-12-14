@@ -43,18 +43,25 @@ test('a confirmed request opens one window, waiting for the server, with one req
 });
 
 test('a read sent before Update now and answered late never replaces the request, even when its answer has no attempt', async () => {
+ let release: () => void = () => {};
+ const held = new Promise<void>(resolve => { release = resolve; });
  let gets = 0;
  vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
   if (init?.method === 'POST') return Response.json({ state: 'requested' });
-  // The page's first read is slow and answers what was there before the request; every read after it is lost (#3168).
-  if (++gets === 1) { await new Promise(resolve => setTimeout(resolve, 1500)); return Response.json(idle); }
+  // The page's first read is held until the request is recorded, so its answer is certainly from before it; every read
+  // after it is lost (#3168).
+  if (++gets === 1) { await held; return Response.json(idle); }
   return new Response('', { status: 502 });
  }));
  const screen = await render(shown('en', undefined, true));
+ await expect.poll(() => gets).toBe(1);
  await screen.getByRole('button', { name: 'Update now' }).click();
  await screen.getByRole('group').getByRole('button', { name: 'Update now' }).click();
  await expect.element(screen.getByRole('heading', { name: 'Waiting for the server' })).toBeVisible();
- await new Promise(resolve => setTimeout(resolve, 2000));
+ // The held answer arrives after the request is recorded, and is dropped rather than taken. A macrotask runs after the
+ // answer's continuation, so the check below sees what taking it would have drawn.
+ release();
+ await new Promise(resolve => setTimeout(resolve, 0));
  await expect.element(screen.getByRole('heading', { name: 'Waiting for the server' })).toBeVisible();
 }, 20000);
 
