@@ -809,6 +809,14 @@ package_plugin() {
     rm -rf "$staged"
     return 0
   fi
+  # A Company added never replaces the package the running Engines mount (#3353): only an install or an update writes a
+  # changed one, and an update keeps the previous one first for its rollback. A package on disk that is not this source's
+  # stops the Company here, before its Engine's file is written, and the running Engines keep theirs whole.
+  if [ "${operation:-}" = company ] && [ -f "$plugin_package/plugin.yaml" ]; then
+    rm -rf "$staged"
+    echo "The plugin the running Engines load is not this release's: run the install command first, then add the Company." >&2
+    return 1
+  fi
   mkdir -p "$plugin_package" || return 1
   find "$plugin_package" -mindepth 1 -exec rm -rf {} + || return 1
   cp -R "$staged/." "$plugin_package/" || return 1

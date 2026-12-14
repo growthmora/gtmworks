@@ -88,6 +88,18 @@ test('a Company added on the same release leaves the mounted package untouched, 
  assert.deepEqual(readFileSync(yaml),before,'the mounted package is whole');
  assert.doesNotMatch(readFileSync(join(packaged(dir),'marks.py'),'utf8'),/# changed/);
  assert.equal(existsSync(join(dir,'.engines/.gtmworks-plugin-staged')),false,'nothing staged is left behind');
+ // Staging succeeds, but the package differs from the one the running Engines mount: a Company add never replaces it,
+ // so no final copy can leave it half written (#3353). It stops before its Engine's file, saying what to run.
+ const refused=attempt(dir,'operation=company; write_engine_env fourth key-4 volume-4 network-4');
+ assert.notEqual(refused.status,0);
+ assert.match(refused.stderr,/run the install command first, then add the Company/);
+ assert.equal(existsSync(join(dir,'.engines/fourth/.env')),false);
+ assert.deepEqual(readFileSync(yaml),before,'the mounted package is still the one the Engines loaded');
+ assert.equal(statSync(yaml).ino,held);
+ assert.equal(existsSync(join(dir,'.engines/.gtmworks-plugin-staged')),false);
+ // The install or update that brings the changed plugin writes it.
+ run(dir,'write_plugin_revisions');
+ assert.match(readFileSync(join(packaged(dir),'marks.py'),'utf8'),/# changed/);
 });
 
 test('a plugin-only update names a new revision, and its rollback brings the previous package and revision back byte for byte', async t => {
