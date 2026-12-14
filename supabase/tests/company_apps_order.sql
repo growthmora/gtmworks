@@ -1,12 +1,14 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 create extension if not exists dblink with schema extensions;
-select plan(6);
+select plan(12);
 -- #3180: every Activity line about one Company, Agent and App is written under the same lock, and stamped with the time
 -- it is written: a turn-off that waited for a repair's lock can no longer be stamped after a later re-Add's On, which
 -- would leave Activity on Off while Hermes has the App on. Each order is run for real in other sessions (dblink), since
 -- one transaction cannot race itself: what they write is committed, so it is made on seeded Company 1 and an Agent of its
--- own, and taken away again at the end (and at the start, should an earlier run have stopped half way).
+-- own, and taken away again at the end (and at the start, should an earlier run have stopped half way). The Write the
+-- line step's correction is then checked on that Agent's lines: an Off is written only after the repaired On it belongs
+-- to, never over a later Add's On, and is marked as written later.
 
 -- The other sessions sign in as this test's own role, by password over the network address it reached the server on: the
 -- server lets only a superuser use a trusted (loopback) connection from dblink.
@@ -94,6 +96,29 @@ select is((select jsonb_agg(g.action order by g.created_at,g.id) from public.com
   where g.company_id='10000000-0000-0000-0000-000000000001' and g.details->>'app'='line-order-3180'),
  jsonb_build_array('app_connected','app_disconnected','app_connected'),
  'the lines are the order Hermes saw: the repair''s On, the turn-off, then the re-Add''s On, so the log ends on On');
+
+-- The Write the line step's correction (#3180): the Off an interrupted turn-off left out is written only after the
+-- repaired On it belongs to, never over a later Add's own On, and is marked as written later, a correction of the state
+-- rather than a turn-off the person who pressed performed.
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
+set local role authenticated;
+select is((select public.record_app_disconnected_missing('10000000-0000-0000-0000-000000000001','line-order-3180','a3180000-0000-4000-8000-000000000001',array[]::text[],'on','off')),false,
+ 'the re-Add''s own On is a later Add: no Off is written over it');
+select public.record_app_disconnected('10000000-0000-0000-0000-000000000001','line-order-3180','a3180000-0000-4000-8000-000000000001',array[]::text[],'on','off');
+select is((select public.record_app_connected_missing('10000000-0000-0000-0000-000000000001','line-order-3180','a3180000-0000-4000-8000-000000000001','{}',now()+interval '1 minute')),true,
+ 'the App turned off again, its missing On is written');
+select is((select public.record_app_disconnected_missing('10000000-0000-0000-0000-000000000001','line-order-3180','a3180000-0000-4000-8000-000000000001',array[]::text[],'on','off')),true,
+ 'and the Off the App had without a line is written after it');
+select is((select jsonb_build_array(g.action,g.details->>'recorded_later') from public.company_log g
+  where g.company_id='10000000-0000-0000-0000-000000000001' and g.details->>'app'='line-order-3180'
+  order by g.created_at desc,g.id desc limit 1),
+ jsonb_build_array('app_disconnected','true'),'marked as written later, never as a turn-off by whoever pressed');
+select is((select public.record_app_disconnected_missing('10000000-0000-0000-0000-000000000001','line-order-3180','a3180000-0000-4000-8000-000000000001',array[]::text[],'on','off')),false,
+ 'a second press writes none');
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
+select throws_ok($$select public.record_app_disconnected_missing('10000000-0000-0000-0000-000000000001','line-order-3180','a3180000-0000-4000-8000-000000000001',array[]::text[],'on','off')$$,
+ '42501','appsNotAllowed','a Manager cannot correct the log');
+reset role;
 
 select pg_temp.clean();
 select extensions.dblink_disconnect('repair');

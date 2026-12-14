@@ -46,6 +46,8 @@ const helperRow={agent:helper,name:'Helper',connection:'f0000000-0000-0000-0000-
 // functions, and the sign-ins row-level security shows an Owner. The service role only reads the Connection's key.
 function sessions(fake,{person,isOwner,canManage=isOwner,signIns,agents=[leadRow]}) {
  const asked=[]; const logged=[]; const calls=[]; const loggedAt=new WeakMap();
+ // The rows `record_app_connected_missing` wrote (#3042, #3111): the only ones a correction may follow (#3180).
+ const repaired=new WeakSet();
  // #3042: `logFails` Activity log writes fail before one is written again.
  const control={logFails:0};
  const db={rpc:async(name,args)=>{
@@ -70,7 +72,7 @@ function sessions(fake,{person,isOwner,canManage=isOwner,signIns,agents=[leadRow
    if(name==='record_app_disconnected'&&control.logFails>0) { control.logFails-=1; return {data:null,error:{message:'the log did not answer'}}; }
    if(name==='record_app_disconnected') { const row=['app_disconnected',args.app_key,args.agent,...(args.env_names?.length?[args.env_names]:[])]; loggedAt.set(row,Date.now()); logged.push(row); return {data:null,error:null}; }
    if(name==='record_app_keys_replaced') { logged.push(['app_keys_replaced',args.app_key,args.agent,args.env_names]); return {data:null,error:null}; }
-   if((name==='record_app_connected'||name==='record_app_connected_missing')&&control.logFails>0) { control.logFails-=1; return {data:null,error:{message:'the log did not answer'}}; }
+   if((name==='record_app_connected'||name==='record_app_connected_missing'||name==='record_app_disconnected_missing')&&control.logFails>0) { control.logFails-=1; return {data:null,error:{message:'the log did not answer'}}; }
    if(name==='record_app_connected') { logged.push(['app_connected',args.app_key,args.agent,...(args.env_names?.length?[args.env_names]:[])]); return {data:null,error:null}; }
    // As the database decides it (#3042): the line is written only when the latest app line for that Agent and App is none
    // or a turn-off.
@@ -79,7 +81,15 @@ function sessions(fake,{person,isOwner,canManage=isOwner,signIns,agents=[leadRow
     if(latest?.[0]==='app_connected') return {data:false,error:null};
     // #3111: a turn-off logged since the step began writes no line.
     if(latest&&typeof args.began==='string'&&(loggedAt.get(latest)??0)>=Date.parse(args.began)-5000) return {data:null,error:null};
-    logged.push(['app_connected',args.app_key,args.agent,...(args.env_names?.length?[args.env_names]:[])]); return {data:true,error:null};
+    const row=['app_connected',args.app_key,args.agent,...(args.env_names?.length?[args.env_names]:[])];
+    logged.push(row); repaired.add(row); return {data:true,error:null};
+   }
+   // As the database decides it (#3180): a correction only while the latest line is the repaired On this step wrote.
+   if(name==='record_app_disconnected_missing') {
+    const latest=logged.filter(row=>(row[0]==='app_connected'||row[0]==='app_disconnected')&&row[1]===args.app_key&&row[2]===args.agent).at(-1);
+    if(latest?.[0]!=='app_connected'||!repaired.has(latest)) return {data:false,error:null};
+    const row=['app_disconnected',args.app_key,args.agent,...(args.env_names?.length?[args.env_names]:[])];
+    loggedAt.set(row,Date.now()); logged.push(row); return {data:true,error:null};
    }
    return {data:null,error:{message:'unexpected'}};
   },
