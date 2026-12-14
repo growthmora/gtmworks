@@ -91,7 +91,7 @@ export default function AgentChat({project:projectId=null,slug,company,agent,det
  // its way the words leave the box, and the line keeps naming its Agent: a send whose answer was lost may have opened the
  // Conversation with it, and the next send then cannot move it (start_engine_conversation keeps the row's Agent), so the
  // box follows the words until a send is attempted and no later draft may change the name.
- const [called,setCalled]=useState<CallableAgent|null>(null); const sentIn=useRef(false);
+ const [called,setCalled]=useState<CallableAgent|null>(null); const sentIn=useRef(false); const maybeBound=useRef(false);
  const takeCalled=useCallback((agent:CallableAgent|null)=>{ if(!sentIn.current) setCalled(agent); },[]);
  const named=!projectId&&called&&called.id!==current?.id?called:null;
  const chip=useRef<HTMLButtonElement|null>(null); const pickingAgent=useRef(false);
@@ -146,8 +146,9 @@ export default function AgentChat({project:projectId=null,slug,company,agent,det
     if(files.length) { const answer=await postMessageWithFilesAnswer({company,conversation,agent:current.id,message,sendKey,...inProject},files); failure=answer.failure; run=answer.answer?.run; }
     else { const answer=await postMessageAnswer({company,conversation,agent:current.id,message,sendKey,...inProject}); failure=answer.failure; run=answer.answer?.run; }
     // A send whose answer was lost may have been taken: its Conversation holds the Agent it named, so the line keeps that
-    // Agent. A refusal read from the server refused the message whole, and the box may follow the words again.
-    if(failure) { if(failure!=='conversationFailed') sentIn.current=false; answered(failure); setSending(false); return failure; }
+    // Agent for good. A refusal read from the server may leave that row dropped, so the box may follow the words again,
+    // unless an earlier lost answer may have bound it.
+    if(failure) { if(failure==='conversationFailed') maybeBound.current=true; else if(!maybeBound.current) sentIn.current=false; answered(failure); setSending(false); return failure; }
     // The page moves to the Conversation just started; until it has, the box stays busy, so neither a suggestion nor a
     // second Enter can start another one, and the message stays drawn here as on its way: it is handed to the
     // Conversation, which keeps it, never this page.
