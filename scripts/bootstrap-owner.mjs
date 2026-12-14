@@ -17,12 +17,16 @@ export function bootstrapSql(email) {
  return `do $bootstrap$
 declare
  mail text := convert_from(decode('${hex}','hex'),'UTF8');
- person uuid; company uuid; owners integer; engine uuid;
+ person uuid; company uuid; owners integer; engine uuid; banned timestamptz;
 begin
  -- Serialize the check and assignment, including competing membership writes.
  lock table public.companies, public.members in share row exclusive mode;
  select id into person from auth.users where lower(email)=mail;
  if person is null then raise exception 'Auth user must exist before bootstrap'; end if;
+ -- A closed (deleted) account is nobody's Owner (#3127, #3155): the lock orders this against its Delete account, and the
+ -- ban is read under it, as create_company_with_owner does.
+ select u.banned_until into banned from auth.users u where u.id=person for share;
+ if banned>now() then raise exception 'accountClosed' using errcode='42501'; end if;
  select id into company from public.companies where slug='rs-learning';
  select count(*) into owners from public.members where company_id=company and role='owner' and removed_at is null;
  if owners>0 then

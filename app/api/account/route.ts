@@ -68,8 +68,12 @@ export async function DELETE(request: NextRequest) {
    if (error.message?.includes(installOwnerMessage)) return reply({ error: 'installOwner' }, 409);
    if (!error.message?.includes(lastOwnerMessage)) { logActionFailure('deleteAccount', { code: error.code, message: 'delete_my_account refused' }); return reply({ error: 'accountDeleteFailed' }, 500); }
    // The Companies the person alone administers, named in the refusal so they know whom to make an Administrator first.
+   // Read again now (#3155): a Company that named the person while the deletion waited on their lock was not in the list
+   // read before it, and the refusal can be for that Company. If the read fails, the earlier list still names the ones it
+   // knew.
+   const current = await companiesOf(db, user.id) ?? before;
    const sole: string[] = [];
-   for (const company of before.filter(row => roleAtLeast(row.role, 'owner'))) {
+   for (const company of current.filter(row => roleAtLeast(row.role, 'owner'))) {
     const { count } = await db.from('members').select('person_id', { count: 'exact', head: true }).eq('company_id', company.id).eq('role', 'owner').is('removed_at', null);
     if ((count ?? 0) <= 1) sole.push(company.name);
    }
