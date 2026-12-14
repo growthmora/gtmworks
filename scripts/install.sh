@@ -1104,8 +1104,8 @@ engines_up() {
 # start (#554). Nothing is kept for an install that has none.
 keep_previous_engine() {
   # A snapshot another run already keeps stays while it is still the release these Engines run (#3358): one an update left
-  # when it was killed hard, its folder inherited by the installer it downloaded, is not taken again from the files that
-  # update had put on disk.
+  # when it was killed hard (clear_lock_folder keeps it over the runs since) is not taken again from the files that update
+  # had put on disk.
   if previous_engine_kept; then return 0; fi
   # What such a run left on disk must be one release before it is kept as the previous one (#3358).
   refuse_plugin_not_one_release || return 1
