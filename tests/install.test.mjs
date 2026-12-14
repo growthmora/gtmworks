@@ -967,15 +967,31 @@ esac
  assert.doesNotMatch(restarting.ran,/^pause /m,'nothing paused');
  assert.match(restarting.ran,/BACKUP_PASS=live[\s\S]*\ncompose [^\n]* stop\n[\s\S]*BACKUP_PASS=held[\s\S]*\ncompose [^\n]* start\n/);
  // #3084: an Engine in its restart backoff when the backup begins is stopped with the others, so the backup starts it
- // again after the held copy, names it, and does not wait for a health it did not have.
- const engineRestarting=backup('engine-restarting',{prepare:directory=>{ mkdirSync(join(directory,'.engines/first'),{recursive:true}); writeFileSync(join(directory,'.engines/first/.env'),'ENGINE_KEY=k\nENGINE_VOLUME=gtmworks-install_hermes\n'); writeFileSync(join(directory,'.work-sandbox-image'),'gtmworks-work-sandbox:local\n'); },
-  fake:` *'name=^gtmworks-engine-first$ --filter status=restarting') echo engine-restarting-id;;
+ // again after the held copy, names it, and does not wait for a health it did not have. #3168: the container is listed
+ // once, with the state it is in, so it cannot move between two listings and be stopped unrecorded.
+ const engineDir=directory=>{ mkdirSync(join(directory,'.engines/first'),{recursive:true}); writeFileSync(join(directory,'.engines/first/.env'),'ENGINE_KEY=k\nENGINE_VOLUME=gtmworks-install_hermes\n'); writeFileSync(join(directory,'.work-sandbox-image'),'gtmworks-work-sandbox:local\n'); };
+ const engineRestarting=backup('engine-restarting',{prepare:engineDir,
+  fake:` *'name=^gtmworks-engine-first$ --filter status=running --filter status=restarting'*) echo 'engine-restarting-id restarting';;
+ *'name=^gtmworks-engine-first$ --filter status=restarting') echo engine-restarting-id;;
  *'{{.State.Running}}'*engine-restarting-id) [ -f "$COMMANDS.started" ] && echo true || echo false;;
  'start engine-restarting-id') touch "$COMMANDS.started";;`});
  assert.match(engineRestarting.ran,/^stop gtmworks-engine-first gtmworks-sandbox-first$/m,'every Engine and sandbox stopped');
  assert.match(engineRestarting.ran,/BACKUP_PASS=held[\s\S]*\nstart engine-restarting-id\n/,'started again after the held copy');
  assert.match(engineRestarting.result.stdout,/^The container engine-restarting-id was restarting before the backup stopped it, so the backup starts it again and does not wait for its health\.$/m);
  assert.match(engineRestarting.result.stderr,/The backup could not compress the archive/,'the backup went on to its compression');
+ // A listing that fails for one container fails the backup before anything stops, even when the listings after it
+ // answer: an Engine stopped without being listed would not be started again (#3168). The writers stop for a restarting
+ // one, so the stop path's own listings are the ones that fail here.
+ for(const [label,fake] of [['Engine',` *'name=^gtmworks-engine-first$ --filter status=running --filter status=restarting'*) exit 1;;
+ *'ps -q --status restarting storage') echo storage-id;;`],['sandbox',` *'name=^gtmworks-sandbox-first$ --filter status=running --filter status=restarting'*) exit 1;;
+ *'ps -q --status restarting storage') echo storage-id;;`]]) {
+  const unlisted=backup(`unlisted-${label.toLowerCase()}`,{prepare:engineDir,fake});
+  assert.notEqual(unlisted.result.status,0,label);
+  assert.match(unlisted.result.stderr,/^Could not list what runs, so nothing was archived\.$/m,label);
+  assert.doesNotMatch(unlisted.ran,/^stop gtmworks-engine-first/m,`no Engine stopped when its ${label} listing failed`);
+ }
+ // The install's services are listed with the state each is in too, in one query for all of them.
+ assert.ok(engineRestarting.ran.includes("compose --env-file .env.install -f docker-compose.install.yml ps --format {{.ID}} {{.State}} --status running --status restarting"),'one listing of the install\'s services');
  // An Engine that kept failing its health check before the backup is held like the others, named, and not waited for.
  const unhealthy=backup('unhealthy',{fake:` *'{{.State.Running}} {{.State.Paused}}'*storage-id) echo 'true false unhealthy';;
  *'{{if .State.Health}}'*storage-id) echo unhealthy;;`});

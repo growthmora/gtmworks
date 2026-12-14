@@ -42,6 +42,28 @@ test('a confirmed request opens one window, waiting for the server, with one req
  await expect.element(screen.getByRole('button', { name: 'Update now' })).not.toBeInTheDocument();
 });
 
+test('a read sent before Update now and answered late never replaces the request, even when its answer has no attempt', async () => {
+ let gets = 0;
+ vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+  if (init?.method === 'POST') return Response.json({ state: 'requested' });
+  // The page's first read is slow and answers what was there before the request; every read after it is lost (#3168).
+  if (++gets === 1) { await new Promise(resolve => setTimeout(resolve, 1500)); return Response.json(idle); }
+  return new Response('', { status: 502 });
+ }));
+ const screen = await render(shown('en', undefined, true));
+ await screen.getByRole('button', { name: 'Update now' }).click();
+ await screen.getByRole('group').getByRole('button', { name: 'Update now' }).click();
+ await expect.element(screen.getByRole('heading', { name: 'Waiting for the server' })).toBeVisible();
+ await new Promise(resolve => setTimeout(resolve, 2000));
+ await expect.element(screen.getByRole('heading', { name: 'Waiting for the server' })).toBeVisible();
+}, 20000);
+
+test('a first read that fails is tried again until the server answers', async () => {
+ answering(['lost', updating('start', [1, 3, 'engines'])]);
+ const screen = await render(shown('en'));
+ await expect.element(screen.getByRole('heading', { name: 'Updating gtmworks' }), { timeout: 20000 }).toBeVisible();
+}, 30000);
+
 test('the host\'s stage shows with a bar measured from its count, or with no percentage when it has no total, and the steps done', async () => {
  answering([updating('start', [1, 3, 'engines'])]);
  const measured = await render(shown('en'));

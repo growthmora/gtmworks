@@ -76,6 +76,8 @@ ${lockBlock}[ ! -f .install-restore ] || printf 'held\\n' >> "$RESTORE_LOG"
 printf '%s %s\\n' "\${release_image##*:}" "$*" >> "$INSTALLER_LOG"
 case "$op" in
  backup) [ -f .install-release ] || { echo 'This install does not run it yet: run sh install.sh update first.' >&2; exit 1; }
+  # A backup that stopped the install and could not start all of it again says so, as the real one does (#3098).
+  [ -z "\${BACKUP_LEFT_STOPPED:-}" ] || { echo 'Not everything the backup stopped started again: run the install command again.' >&2; exit 1; }
   # AT_BACKUP is what happens on the install while the backup copies: a Member comes back, an Agent begins working (#3079).
   [ -z "\${AT_BACKUP:-}" ] || sh -c "$AT_BACKUP"
   # BACKUP_NAME names the archive as the real installer does (gtmworks-<UTC time>Z-<pid>.tgz), for the tests that prune.
@@ -183,26 +185,31 @@ case "$*" in
  *' ls /addon/migrations') cat "$FIXTURE/addon-migrations/\${3##*:}";;
  *'exec -T db psql'*' -v step='*)
   # The updater's row (#443): each step of get.sh is one fixed statement, played here on a file of four values; used is
-  # the seconds since a person last acted in the app (#2889), empty for none.
-  cat > /dev/null
+  # the seconds since a person last acted in the app (#2889), empty for none, and attempt is the row's attempt (#3168).
+  sql=$(cat)
   [ -z "\${UPDATES_MISSING:-}" ] || { echo 'ERROR:  relation "public.install_updates" does not exist' >&2; exit 3; }
-  step= version= stage= recovery= reason= done= total= unit=
+  step= version= stage= recovery= reason= done= total= unit= claimed=
   for arg; do case "$arg" in step=*) step=\${arg#step=};; version=*) version=\${arg#version=};; stage=*) stage=\${arg#stage=};;
-   recovery=*) recovery=\${arg#recovery=};; reason=*) reason=\${arg#reason=};; done=*) done=\${arg#done=};; total=*) total=\${arg#total=};; unit=*) unit=\${arg#unit=};; esac; done
+   recovery=*) recovery=\${arg#recovery=};; reason=*) reason=\${arg#reason=};; done=*) done=\${arg#done=};; total=*) total=\${arg#total=};; unit=*) unit=\${arg#unit=};; attempt=*) claimed=\${arg#attempt=};; esac; done
+  button=t auto=f state=idle used= attempt=
+  [ ! -f "$UPDATES_FILE" ] || . "$UPDATES_FILE"
+  # A result names the attempt of the run that wrote it (#3168): a statement written for another attempt updates no row.
+  case "$step" in
+   updated|current|failed) if printf '%s' "$sql" | grep -q "where attempt=:'attempt'"; then [ -z "$claimed" ] || [ "$claimed" = "\${attempt:-}" ] || exit 0; fi;;
+  esac
   # Update now's stages (#3098) go to a log of their own, written only while the row says updating, as the statement does;
   # a failed update's stage, recovery and reason too.
-  if [ "$step" = stage ]; then [ ! -f "$UPDATES_FILE" ] || . "$UPDATES_FILE"; [ "\${state:-}" != updating ] || printf '%s %s %s %s\n' "$stage" "$done" "$total" "$unit" >> "$UPDATES_LOG.stages"; exit 0; fi
+  if [ "$step" = stage ]; then [ "\${state:-}" != updating ] || printf '%s %s %s %s\n' "$stage" "$done" "$total" "$unit" >> "$UPDATES_LOG.stages"; exit 0; fi
   [ "$step" != failed ] || printf '%s %s %s\n' "$stage" "$recovery" "$reason" >> "$UPDATES_LOG.outcome"
   printf '%s %s\n' "$step" "$version" >> "$UPDATES_LOG"
-  button=t auto=f state=idle used=
-  [ ! -f "$UPDATES_FILE" ] || . "$UPDATES_FILE"
   case "$step" in
-   read) if [ -n "\${READ_ROW:-}" ]; then printf '%s\n' "$READ_ROW"; else echo "$button|$auto|$state|$used"; fi;;
+   read) if [ -n "\${READ_ROW:-}" ]; then printf '%s\n' "$READ_ROW"; else echo "$button|$auto|$state|$used|$attempt"; fi;;
    button-on) button=t;; button-off) button=f;; auto-on) auto=t;; auto-off) auto=f;;
    ignore) state=idle;; updating) state=updating;; checked) ;; updated|failed|current) state=$step;;
    requested) [ "$state" != updating ] || state=requested;;
   esac
-  printf 'button=%s auto=%s state=%s used=%s\n' "$button" "$auto" "$state" "$used" > "$UPDATES_FILE";;
+  if [ -n "\${attempt:-}" ]; then printf 'button=%s auto=%s state=%s used=%s attempt=%s\n' "$button" "$auto" "$state" "$used" "$attempt" > "$UPDATES_FILE"
+  else printf 'button=%s auto=%s state=%s used=%s\n' "$button" "$auto" "$state" "$used" > "$UPDATES_FILE"; fi;;
  *'exec -T db psql'*' -v addon='*)
   # The Add-ons' rows (#1367): the waiting requests come from ADDON_ROWS, every write is logged with its values.
   sql=$(cat)
@@ -1307,6 +1314,10 @@ test('gtmworks restore --version goes back: backs up the current data, makes the
  assert.deepEqual(m.installer(),[`${hex('c')} restore ${archive}`]);
  // A plain restore is one installer run under install.sh's own lock and holds no restore marker.
  assert.equal(m.restoreLog(),'');
+ // #3168: a restore is a new history for the progress window: the install's generation is kept outside the database the
+ // restore replaces, and written onto the row it brought back.
+ assert.equal(m.file('.gtmworks-generation'),'1\n');
+ assert.equal(m.updates().at(-1),'generation ');
  m.clear();
  const back=m.gtmworks(['restore',archive,'--version','v1.2.3','--yes'],{extra:{ARCHIVE_ADDON_MIGRATIONS:'0001_boards.sql'}});
  ok(back);
@@ -1316,6 +1327,8 @@ test('gtmworks restore --version goes back: backs up the current data, makes the
  assert.equal(existsSync(join(m.dir,'.install-restore')),false,'the restore marker is removed when the go-back ends');
  // After the restore, v1.2.3's update applies its migrations the archive predates.
  assert.deepEqual(m.installer(),[`${hex('c')} backup ${join(m.dir,'backups')}`,`${hex('a')} `,`${hex('a')} restore ${archive}`,`${hex('a')} update`]);
+ // A go-back that replaces the database is the next generation of the install too.
+ assert.equal(m.file('.gtmworks-generation'),'2\n');
  const docker=m.docker().split('\n');
  // The archive is read before anything stops: its entries, then the migrations its database applied.
  const firstChange=docker.findIndex(line=>/ (down|stop)$/.test(line)||/^volume rm /.test(line));
@@ -1715,6 +1728,28 @@ test('gtmworks updater: an Owner\'s request runs gtmworks update to the newest o
  assert.deepEqual(m.installer(),[]);
 });
 
+// #3168: one update attempt has one identity. A result names the attempt the run that wrote it read, so an automatic
+// update's result can never land on an Owner's request recorded while it ran; the request then runs as its own attempt,
+// and its result lands on it.
+test('an update\'s result names the attempt it ran for, so an automatic result never lands on a request recorded meanwhile (#3168)', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ m.setRow('button=t auto=t state=idle used=7200 attempt=4');
+ m.idle();
+ m.clear(); m.clearUpdates();
+ // The Owner asks while the automatic update copies its backup: the row becomes the request's attempt 5.
+ const run=m.gtmworks(['updater'],{extra:{AT_BACKUP:`printf 'button=t auto=t state=requested used=7200 attempt=5\\n' > "$UPDATES_FILE"`}});
+ ok(run);
+ assert.equal(m.file('.gtmworks-version'),'v1.10.0\n','the automatic update ran');
+ assert.equal(m.row(),'button=t auto=t state=requested used=7200 attempt=5','its result is not written on the request');
+ assert.doesNotMatch(m.updates().join('\n'),/^updated /m,'and is not recorded as the request\'s result');
+ // The request runs as its own attempt, and its own result lands on it.
+ m.clear(); m.clearUpdates();
+ ok(m.gtmworks(['updater']));
+ assert.deepEqual(m.updates(),['read ','updating ','current v1.10.0']);
+ assert.equal(m.row(),'button=t auto=t state=current used=7200 attempt=5');
+});
+
 // After the server starts again, no Company's Engine or sandbox can start until its work disk is mounted (#507, ADR
 // 0032): every run of the updater asks the install's own installer to mount them, before it reads the database, so a
 // machine whose database is not up yet gets its disks too.
@@ -1885,8 +1920,8 @@ test('an update whose installer meets an install lock held past its own wait lea
 });
 
 test('a request that names a version or anything else changes nothing beyond the normal update', t => {
- // The updater reads four values and passes none of them to the update: it runs `gtmworks update` with no option.
- assert.match(getText,/read\) sql="select button, auto, state, coalesce\(floor\(extract\(epoch from now\(\) - \(to_jsonb\(u\)->>'used_at'\)::timestamptz\)\)::bigint::text, ''\) from public\.install_updates u;";;/);
+ // The updater reads five values and passes none of them to the update: it runs `gtmworks update` with no option.
+ assert.match(getText,/read\) sql="select button, auto, state, coalesce\(floor\(extract\(epoch from now\(\) - \(to_jsonb\(u\)->>'used_at'\)::timestamptz\)\)::bigint::text, ''\), coalesce\(to_jsonb\(u\)->>'attempt',''\) from public\.install_updates u;";;/);
  assert.match(getText,/sh "\$dir\/gtmworks\.sh" --command --dir "\$dir" update >> "\$log" 2>&1/);
  const m=machine(t);
  ok(m.line(['--version','v1.2.3']));
@@ -2548,7 +2583,7 @@ test('a failed update shows the version still running: put back by the update, o
  // The update's own backup is the data from before; the half-started install is not backed up again (it cannot be).
  assert.equal(m.installer().filter(line=>/ backup /.test(line)).length,1,m.installer().join('\n'));
  assert.match(restored.stdout,/gtmworks v1\.2\.3 is back, with the data from before the update\./);
- assert.deepEqual(m.updates(),['read ','updating ','failed v1.2.3']);
+ assert.deepEqual(m.updates(),['read ','updating ','generation ','failed v1.2.3'],'the restore is a new generation before the result is written');
  assert.deepEqual(m.outcomes(),['install restored '],'the backup put back restored it (#3098)');
  assert.equal(m.file('.gtmworks-version'),'v1.2.3\n');
  assert.equal(m.file('.install-release'),`${ref('v1.2.3')}\n`);
@@ -2617,6 +2652,12 @@ test('Update now writes its stages on the row while it runs, and a failure says 
  assert.deepEqual(failing.stages(),['download   ','backup   ']);
  assert.deepEqual(failing.outcomes(),['backup kept space']);
  rmSync(join(failing.root,'bin/df'));
+ // A backup that stopped the install and could not start all of it again: nothing was switched, but that the previous
+ // version runs cannot be confirmed.
+ failing.setRow('button=t auto=f state=requested used=');
+ failing.clear(); failing.clearUpdates();
+ assert.equal(failing.gtmworks(['updater'],{extra:{BACKUP_LEFT_STOPPED:'1'}}).status,1);
+ assert.deepEqual(failing.outcomes(),['backup unconfirmed ']);
  // The new version fails after its migrations ran, and the update took no backup to put back (Update now always takes
  // one; here the archive it names is gone): the window is told the previous version cannot be confirmed.
  const lost=machine(t);

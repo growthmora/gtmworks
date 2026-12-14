@@ -5946,7 +5946,7 @@ CREATE FUNCTION public.install_update() RETURNS json
     AS $$
  select case when public.is_install_owner() then
   (select json_build_object('button',coalesce(u.button,true),'state',coalesce(u.state,'idle'),'version',u.version,'changedAt',u.changed_at,
-    'attempt',coalesce(u.attempt,0),
+    'attempt',coalesce(u.attempt,0),'generation',coalesce(u.generation,0),
     'stage',case when u.stage is not null then json_build_object('name',u.stage,'done',u.stage_done,'total',u.stage_total,'unit',u.stage_unit,'at',u.stage_at) end,
     'recovery',u.recovery,'reason',u.reason)
    from (select 1) one left join public.install_updates u on u.singleton)
@@ -10911,14 +10911,14 @@ $$;
 ALTER FUNCTION public.reply_hands_files(files jsonb, missed text[]) OWNER TO postgres;
 
 --
--- Name: request_install_update(); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: request_install_update_receipt(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.request_install_update() RETURNS text
+CREATE FUNCTION public.request_install_update_receipt() RETURNS json
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-declare now_state text;
+declare now_state text; now_attempt integer; now_generation integer;
 begin
  if not public.is_install_owner() then
   raise exception 'updateNotAllowed' using errcode='42501';
@@ -10931,11 +10931,11 @@ begin
  update public.install_updates set state='requested', requested_by=auth.uid(), changed_at=now(), attempt=attempt+1,
   stage=null, stage_done=null, stage_total=null, stage_unit=null, stage_at=null, recovery=null, reason=null
   where state not in ('requested','updating');
- select state into now_state from public.install_updates;
- return now_state;
+ select state, attempt, generation into now_state, now_attempt, now_generation from public.install_updates;
+ return json_build_object('state',now_state,'attempt',now_attempt,'generation',now_generation);
 end $$;
 
-ALTER FUNCTION public.request_install_update() OWNER TO postgres;
+ALTER FUNCTION public.request_install_update_receipt() OWNER TO postgres;
 
 --
 -- Name: reserve_channel_files(uuid, uuid, uuid, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
@@ -14764,7 +14764,9 @@ CREATE TABLE public.install_updates (
     stage_at timestamp with time zone,
     recovery text,
     reason text,
+    generation integer DEFAULT 0 NOT NULL,
     CONSTRAINT install_updates_attempt_check CHECK ((attempt >= 0)),
+    CONSTRAINT install_updates_generation_check CHECK ((generation >= 0)),
     CONSTRAINT install_updates_reason_check CHECK ((reason = ANY (ARRAY['space'::text, 'interrupted'::text]))),
     CONSTRAINT install_updates_recovery_check CHECK ((recovery = ANY (ARRAY['kept'::text, 'restored'::text, 'unconfirmed'::text]))),
     CONSTRAINT install_updates_singleton_check CHECK (singleton),
@@ -23205,11 +23207,11 @@ REVOKE ALL ON FUNCTION public.reply_files_valid(files jsonb, missed text[]) FROM
 REVOKE ALL ON FUNCTION public.reply_hands_files(files jsonb, missed text[]) FROM PUBLIC;
 
 --
--- Name: FUNCTION request_install_update(); Type: ACL; Schema: public; Owner: postgres
+-- Name: FUNCTION request_install_update_receipt(); Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON FUNCTION public.request_install_update() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.request_install_update() TO authenticated;
+REVOKE ALL ON FUNCTION public.request_install_update_receipt() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.request_install_update_receipt() TO authenticated;
 
 --
 -- Name: FUNCTION reserve_channel_files(ch uuid, c uuid, message_key uuid, files jsonb); Type: ACL; Schema: public; Owner: postgres

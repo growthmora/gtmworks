@@ -2095,18 +2095,11 @@ backup_archive() {
     # Docker could not pause one of them: everything stops for the held copy and starts again as it was, as every backup
     # did before #3079.
     echo 'Docker could not pause every container the backup holds, so gtmworks, every Engine and work sandbox stop for the second copy and start again as they were.'
-    { compose ps -q --status running && for name in $(engine_names); do
-        docker ps -q --filter "name=^$(engine_project "$name")$" --filter status=running
-        docker ps -q --filter "name=^$(sandbox_container "$name")$" --filter status=running
-      done; } > .install-lock/backup-stopped \
+    # Every container the stop path stops is listed once, with the state it is in: one listing per container, so none can
+    # move from restarting to running between two listings, be stopped by name, and never be started again (#3168). A
+    # listing that fails stops the backup before anything stops, so nothing stops without being recorded.
+    stop_listed > .install-lock/backup-stopped \
       || { echo 'Could not list what runs, so nothing was archived.' >&2; return 1; }
-    # Those Docker was restarting stop too (engine_stop stops every Engine and sandbox, and a stopped container is not
-    # restarted by its policy), so they are listed apart and started again with the rest (#3084).
-    { compose ps -q --status restarting && for name in $(engine_names); do
-        docker ps -q --filter "name=^$(engine_project "$name")$" --filter status=restarting
-        docker ps -q --filter "name=^$(sandbox_container "$name")$" --filter status=restarting
-      done; } > .install-lock/backup-restarting \
-      || { echo 'Could not list what Docker is restarting, so nothing was archived.' >&2; return 1; }
     backup_stopped=yes
     engine_stop
     engines_stopped || return 1
@@ -2379,21 +2372,19 @@ started_again() {
   backup_stopped=no
   compose start > /dev/null || true
   status_again=0
-  while read -r container; do
+  # Start every container the backup stopped, and name the ones Docker was restarting: they are started again and not
+  # waited for, as they were not healthy before (#3084).
+  while read -r container state; do
     [ -n "$container" ] || continue
+    if [ "$state" = restarting ]; then
+      echo "The container $container was restarting before the backup stopped it, so the backup starts it again and does not wait for its health."
+    fi
     [ "$(docker inspect -f '{{.State.Running}}' "$container" 2> /dev/null)" = true ] || docker start "$container" > /dev/null || status_again=1
   done < .install-lock/backup-stopped
-  # What Docker was restarting when the backup stopped it starts again too, and is not waited for: it was not healthy
-  # before (#3084), as backup_ready waits for no health a writer lacked.
-  if [ -f .install-lock/backup-restarting ]; then
-    while read -r container; do
-      [ -n "$container" ] || continue
-      echo "The container $container was restarting before the backup stopped it, so the backup starts it again and does not wait for its health."
-      [ "$(docker inspect -f '{{.State.Running}}' "$container" 2> /dev/null)" = true ] || docker start "$container" > /dev/null || status_again=1
-    done < .install-lock/backup-restarting
-  fi
-  while read -r container; do
+  # Each container that ran before must run again, and healthy where it has a health check.
+  while read -r container state; do
     [ -n "$container" ] || continue
+    [ "$state" != restarting ] || continue
     seconds=${GTMWORKS_ENGINE_WAIT:-300}
     until [ "$(docker inspect -f '{{.State.Running}} {{if .State.Health}}{{.State.Health.Status}}{{else}}healthy{{end}}' "$container" 2> /dev/null)" = 'true healthy' ]; do
       seconds=$((seconds-1))
@@ -2401,7 +2392,18 @@ started_again() {
       sleep 1
     done
   done < .install-lock/backup-stopped
-  [ "$status_again" = 0 ] || return 1
+  # The updater reads this line as proof the backup left something stopped (#3098), so it is said once, word for word.
+  [ "$status_again" = 0 ] || { echo 'Not everything the backup stopped started again: run the install command again.' >&2; return 1; }
+}
+# The containers the stop path stops, each with the state it is in: the install's services, then every Engine and its work
+# sandbox, one listing per container so none can slip between two (#3084, #3168). It fails when any listing fails, so
+# nothing stops that would not be started again.
+stop_listed() {
+  compose ps --format '{{.ID}} {{.State}}' --status running --status restarting || return 1
+  for name in $(engine_names); do
+    docker ps --filter "name=^$(engine_project "$name")$" --filter status=running --filter status=restarting --format '{{.ID}} {{.State}}' || return 1
+    docker ps --filter "name=^$(sandbox_container "$name")$" --filter status=running --filter status=restarting --format '{{.ID}} {{.State}}' || return 1
+  done
 }
 # The one check of a backup archive, made before anything stops or changes: only the backup's own entries, none outside
 # it, each of them present, and every Company's Engine with its data and a usable key (#378, T4). It sets engines_layout,

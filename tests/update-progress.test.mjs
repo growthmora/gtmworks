@@ -19,6 +19,14 @@ test('a read of an earlier attempt never replaces the attempt the page follows; 
  const older = { button: true, state: 'updated', version: 'v1.4.0', changedAt: at };
  assert.equal(followRead(followed, older), older);
  assert.equal(followRead(null, same), same);
+ // #3168: a restore brings back an older database, whose attempt is lower, in a later generation of the install.
+ const restored = state({ generation: 6, attempt: 2, state: 'idle' });
+ const before = state({ generation: 5, attempt: 4 });
+ assert.equal(followRead(before, restored), restored, 'a later generation is taken, whatever its attempt');
+ assert.equal(followRead(restored, before), restored, 'a read of the earlier generation is kept out, even with a higher attempt');
+ const stillRestored = state({ generation: 6, attempt: 3, state: 'updating' });
+ assert.equal(followRead(restored, stillRestored), stillRestored, 'in one generation, a later attempt is still taken');
+ assert.equal(followRead(restored, state({ generation: 6, attempt: 1 })), restored, 'and an earlier one is still kept out');
 });
 
 test('the bar is measured only where the host says what it has done of a known total; anything else has no percentage', () => {

@@ -754,7 +754,7 @@ keep_waiting_backup() {
 # the database does not answer.
 last_use() {
   row=$(updates read 2> /dev/null) || return 1
-  IFS='|' read -r _ _ _ used <<ROW
+  IFS='|' read -r _ _ _ used _ <<ROW
 $row
 ROW
   case "$used" in *[!0-9]*) used=;; esac
@@ -991,7 +991,7 @@ op_restore() {
   restore_archive=$(readlink -f "$archive" 2> /dev/null) || restore_archive=$archive
   lock_update
   check_project_owner
-  if [ -z "$version" ]; then run_installer restore "$archive"; return; fi
+  if [ -z "$version" ]; then run_installer restore "$archive"; stamp_generation; return; fi
   # Going back to a release: the archive is checked, and the current data backed up, before this install is made anew
   # with that release's files, the archive restored into it, and that release's migrations applied. The agent engine's
   # volume is kept.
@@ -1042,10 +1042,25 @@ op_restore() {
   run_installer restore "$archive"
   # The archive may predate migrations $version carries: its update applies them, as an update to it would.
   run_installer update
+  # The database this go-back put back is a history of its own, which the install owner's window must tell from a late
+  # answer of the one it followed (#3168).
+  stamp_generation
   record_target "$version"
   place_command
   own_data
   say "gtmworks $version is running with the data of $archive.${archive_made:+ The data from before is in $archive_made.}"
+}
+# #3168: a restore replaces the database with a snapshot whose attempt can be lower than the one the install owner's
+# window follows, so every read of the restored history would look stale to it. The generation is kept here, outside the
+# database a restore replaces, and the restore writes the next one onto the restored row: the window then knows the
+# history changed and takes the row's lower attempt. A database from before the column, or a release before this one,
+# takes no write, and nothing of the restore changes.
+stamp_generation() {
+  generation=$(cat "$dir/.gtmworks-generation" 2> /dev/null || echo 0)
+  case "$generation" in ''|*[!0-9]*) generation=0;; esac
+  generation=$((generation + 1))
+  printf '%s\n' "$generation" > "$dir/.gtmworks-generation" || return 0
+  updates generation "$generation" > /dev/null 2>&1 || true
 }
 
 op_backup() { check_prerequisites; in_install; check_project_owner; run_installer backup "${destination:-$dir/backups}"; }
@@ -1074,7 +1089,7 @@ op_status() {
   fi
   say "Backups: $count archives, $size in $backups."
   if row=$(updates read 2> /dev/null); then
-    IFS='|' read -r button auto _ used <<ROW
+    IFS='|' read -r button auto _ used _ <<ROW
 $row
 ROW
     automatic=off
@@ -1135,10 +1150,20 @@ op_signin() {
 # lock. The request names nothing: the update always goes to the newest version of the install's own channel. The row is
 # read and written here as postgres inside the database container, by one fixed statement per step.
 updates() {
+  # A result names the attempt of the run that writes it (#3168): an automatic update's result can never land on an
+  # install owner's request another run recorded meanwhile. A database from before #3098 has no attempt, and its
+  # statements stay as they were.
+  v_version= v_stage= v_recovery= v_reason= v_done= v_total= v_unit= v_attempt= v_generation=
+  if [ "$1" = stage ]; then v_stage=${2:-} v_done=${3:-} v_total=${4:-} v_unit=${5:-}
+  elif [ "$1" = updated ] || [ "$1" = current ]; then v_version=${2:-} v_attempt=${3:-}
+  elif [ "$1" = failed ]; then v_version=${2:-} v_stage=${3:-} v_recovery=${4:-} v_reason=${5:-} v_attempt=${6:-}
+  elif [ "$1" = generation ]; then v_generation=${2:-}
+  else v_version=${2:-} v_stage=${3:-} v_recovery=${4:-} v_reason=${5:-}; fi
+  claimed=; [ -z "$v_attempt" ] || claimed=" where attempt=:'attempt'"
   case "$1" in
-    # The seconds since a person last acted in the app (#2889), empty when none is recorded. It is read through the row
-    # as JSON so a database from before the column still answers the rest.
-    read) sql="select button, auto, state, coalesce(floor(extract(epoch from now() - (to_jsonb(u)->>'used_at')::timestamptz))::bigint::text, '') from public.install_updates u;";;
+    # The seconds since a person last acted in the app (#2889), empty when none is recorded, and the attempt the row is
+    # at (#3168). Both are read through the row as JSON so a database from before either column still answers the rest.
+    read) sql="select button, auto, state, coalesce(floor(extract(epoch from now() - (to_jsonb(u)->>'used_at')::timestamptz))::bigint::text, ''), coalesce(to_jsonb(u)->>'attempt','') from public.install_updates u;";;
     button-on|button-off|auto-on|auto-off)
       column=${1%-*} value=false
       [ "${1#*-}" = off ] || value=true
@@ -1149,27 +1174,33 @@ updates() {
     requested) sql="update public.install_updates set state='requested', changed_at=now() where state='updating';";;
     updating) sql="update public.install_updates set state='updating', changed_at=now(), auto_checked_at=now();";;
     checked) sql="update public.install_updates set auto_checked_at=now();";;
-    updated|current) sql="update public.install_updates set state='$1', version=nullif(:'version',''), changed_at=now(), auto_checked_at=now();";;
+    updated|current) sql="update public.install_updates set state='$1', version=nullif(:'version',''), changed_at=now(), auto_checked_at=now()$claimed;";;
     # A failed update also says the stage it failed in, whether the previous version was kept, put back or could not be
     # confirmed, and a reason code (#3098). Those columns came with #3098: on a database from before it that statement
     # fails alone, and the one after it records the failure as before.
-    failed) sql="\\set ON_ERROR_STOP off
+    failed)
+      if [ -n "$v_attempt" ]; then
+        sql="update public.install_updates set state='failed', version=nullif(:'version',''), changed_at=now(), auto_checked_at=now(), stage=nullif(:'stage',''), stage_done=null, stage_total=null, stage_unit=null, stage_at=now(), recovery=nullif(:'recovery',''), reason=nullif(:'reason','')$claimed;"
+      else
+        sql="\\set ON_ERROR_STOP off
 update public.install_updates set state='failed', version=nullif(:'version',''), changed_at=now(), auto_checked_at=now(), stage=nullif(:'stage',''), stage_done=null, stage_total=null, stage_unit=null, stage_at=now(), recovery=nullif(:'recovery',''), reason=nullif(:'reason','');
 \\set ON_ERROR_STOP on
-update public.install_updates set state='failed', version=nullif(:'version',''), changed_at=now(), auto_checked_at=now();";;
+update public.install_updates set state='failed', version=nullif(:'version',''), changed_at=now(), auto_checked_at=now();"
+      fi;;
     # The stage an update the install owner asked for is in (#3098), with its count where it has a known total; only while
     # that update runs, so a late write never lands on a later attempt.
     stage) sql="update public.install_updates set stage=:'stage', stage_done=nullif(:'done','')::int, stage_total=nullif(:'total','')::int, stage_unit=nullif(:'unit',''), stage_at=now() where state='updating';";;
+    # The install's generation, written onto the row a restore brought back (#3168). A database from before the column
+    # fails alone, and the restore itself is untouched.
+    generation) sql="update public.install_updates set generation=:'generation';";;
     *) echo "gtmworks knows no updater step $1." >&2; return 2;;
   esac
   # step names the statement in psql's own log (and to the tests' stand-in for the database); no statement reads it.
-  # A stage step's values are its stage, done, total and unit; any other step's its version, then a failed one's stage,
-  # recovery and reason.
-  v_version= v_stage= v_recovery= v_reason= v_done= v_total= v_unit=
-  if [ "$1" = stage ]; then v_stage=${2:-} v_done=${3:-} v_total=${4:-} v_unit=${5:-}
-  else v_version=${2:-} v_stage=${3:-} v_recovery=${4:-} v_reason=${5:-}; fi
+  # A stage step's values are its stage, done, total and unit; a result its version and the attempt it names; a failed
+  # one its stage, recovery and reason; a generation its number.
   printf '%s\n' "$sql" | compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -v "step=$1" -v "version=$v_version" \
-    -v "stage=$v_stage" -v "recovery=$v_recovery" -v "reason=$v_reason" -v "done=$v_done" -v "total=$v_total" -v "unit=$v_unit"
+    -v "stage=$v_stage" -v "recovery=$v_recovery" -v "reason=$v_reason" -v "done=$v_done" -v "total=$v_total" -v "unit=$v_unit" \
+    -v "attempt=$v_attempt" -v "generation=$v_generation"
 }
 # Update now's progress (#3098): the stage this update is in, with what it has done of a known total where it has one
 # (`report_stage <stage> [done total unit]`). The updater asks for it in GTMWORKS_UPDATE_PROGRESS: `file` writes it to
@@ -1443,10 +1474,11 @@ op_updater() {
   row=$(updates read 2> /dev/null) || return 0
   # #2119's wait file, replaced by the quiet hour's (#2889).
   rm -f "$dir/.gtmworks-auto-wait"
-  IFS='|' read -r button auto state used <<ROW
+  IFS='|' read -r button auto state used attempt <<ROW
 $row
 ROW
   case "$used" in *[!0-9]*) used=;; esac
+  case "$attempt" in *[!0-9]*) attempt=;; esac
   due_file=$dir/.gtmworks-auto-due
   busy_file=$dir/.gtmworks-busy-at
   checked_file=$dir/.gtmworks-auto-checked
@@ -1455,7 +1487,7 @@ ROW
   # holds the automatic update for an hour from now, as any failed update does (ADR 0058).
   # Where it stopped is the last stage it reported, and whether the previous version serves again cannot be told (#3098).
   if [ "$state" = updating ]; then
-    updates failed "$(running_version)" "$(reported_stage)" unconfirmed interrupted > /dev/null
+    updates failed "$(running_version)" "$(reported_stage)" unconfirmed interrupted "$attempt" > /dev/null
     date +%s > "$failed_file"
     return 0
   fi
@@ -1519,10 +1551,10 @@ ROW
       [ -z "$probed" ] || printf '%s\n' "$probed" > "$checked_file"
       # A request that finds nothing newer is recorded as `current`, with the version still running, so the Owner is told
       # they are already on the newest instead of the offer coming back (#468).
-      [ "$why" = auto ] || updates current "$back" > /dev/null
+      [ "$why" = auto ] || updates current "$back" "$attempt" > /dev/null
       say "gtmworks ${back:-(unrecorded)} is the newest of its channel: nothing to update."
     else
-      updates updated "$(running_version)" > /dev/null
+      updates updated "$(running_version)" "$attempt" > /dev/null
       say "Updated to gtmworks $(running_version)."
     fi
     return 0
@@ -1532,22 +1564,23 @@ ROW
   # run, so the backup it took goes back with the version from before.
   after=$(cat .install-release 2> /dev/null || true)
   if [ -n "$after" ] && [ "$after" != "$before" ]; then
-    updates updated "$(running_version)" > /dev/null || true
+    updates updated "$(running_version)" "$attempt" > /dev/null || true
     say "gtmworks $(running_version) came up healthy, then the update stopped on a later step: see $log." >&2
     return 1
   fi
   # How it ended, for the install owner (#3098), told only from what the update did: a failure before the release's
-  # installer ran switched nothing (kept); after it ran, the previous release is restored only when the update said it
-  # serves again on its own files (its put-back finished: the record alone stays the same when both runs stopped before
-  # switching anything); no record means the updater puts the backup back, which restores it when it finishes, and
-  # anything else cannot be confirmed. A backup that found too little space says so.
+  # installer ran switched nothing (kept), unless its backup said it left something stopped; after it ran, the previous
+  # release is restored only when the update said it serves again on its own files (its put-back finished: the record alone
+  # stays the same when both runs stopped before switching anything); no record means the updater puts the backup back,
+  # which restores it when it finishes, and anything else cannot be confirmed. A backup that found too little space says so.
   failed_stage=$(reported_stage)
   recovery=unconfirmed
   reason=
   ! grep -q '^Not enough free space in ' "$log" || reason=space
   if [ -n "$after" ] && [ "$after" = "$before" ]; then
     case "$failed_stage" in
-      ''|download|backup) recovery=kept;;
+      ''|download) recovery=kept;;
+      backup) grep -q '^Not everything the backup stopped started again' "$log" || recovery=kept;;
       *) ! grep -q 'keeps serving, on its own files again\.$' "$log" || recovery=restored;;
     esac
   fi
@@ -1561,7 +1594,7 @@ ROW
       say "The new version did not come up healthy, and putting gtmworks ${back:-(unrecorded)} back did not finish: run gtmworks install." >&2
     fi
   fi
-  updates failed "$(running_version)" "$failed_stage" "$recovery" "$reason" > /dev/null || true
+  updates failed "$(running_version)" "$failed_stage" "$recovery" "$reason" "$attempt" > /dev/null || true
   say "The update failed; gtmworks $(running_version | grep . || echo '(unrecorded)') runs. See $log." >&2
   return 1
 }

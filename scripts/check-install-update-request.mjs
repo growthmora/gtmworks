@@ -1,5 +1,6 @@
 // Update now (#443, #917) on a real install: the install owner, the first run's Owner, signed in with their password
-// through the gateway, asks for an update exactly as /api/install-update does (request_install_update, as that person).
+// through the gateway, asks for an update exactly as /api/install-update does (request_install_update_receipt, as that
+// person), and reads the state, attempt and generation that one request recorded (#3168).
 // Run with node from the install machine's network: `request` asks and prints the state it left; `refused` expects the
 // switch to refuse it; `read` prints the state the install owner reads; `use` marks the install used, as the app's
 // proxy does on each of a person's actions (#2889). A request that tries to name a version is refused
@@ -16,13 +17,13 @@ const {access_token:token}=await signIn.json();
 const rpc=(name,body={})=>fetch(`${origin}/rest/v1/rpc/${name}`,{method:'POST',headers:{apikey:anon,authorization:`Bearer ${token}`,'content-type':'application/json'},body:JSON.stringify(body)});
 const step=process.argv[2];
 if(step==='request') {
- const named=await rpc('request_install_update',{version:'v0.0.0',channel:'main'});
+ const named=await rpc('request_install_update_receipt',{version:'v0.0.0',channel:'main'});
  assert.ok(named.status>=400,`a request that names a version is refused (${named.status})`);
- const asked=await rpc('request_install_update');
+ const asked=await rpc('request_install_update_receipt');
  assert.equal(asked.status,200,`the install owner's request is recorded (${asked.status})`);
  console.log(await asked.json());
 } else if(step==='refused') {
- const asked=await rpc('request_install_update');
+ const asked=await rpc('request_install_update_receipt');
  assert.equal(asked.status,403,`the request is refused (${asked.status})`);
  assert.match(await asked.text(),/updateButtonOff/);
  console.log('refused');
