@@ -55,11 +55,16 @@ export async function settled(region: Region, name: string, { timeout = 15000, a
     const until = realNow() + timeout;
     let last: string | null = null;
     for (;;) {
-      const within = Math.max(0, until - realNow());
-      const held = await region.evaluate(untilSettled, { within, follow: true }, { timeout: within + 1000 }).catch((error: unknown) => {
+      // One deadline bounds the locator's lookup and the page's wait together: Playwright's own limit covers only the
+      // lookup, so the time it takes is never added to the wait, and a region that settles after the limit fails.
+      const within = Math.max(0, Math.floor(until - realNow()));
+      const read = region.evaluate(untilSettled, { within, follow: true }, { timeout: within + 1000 }).catch((error: unknown) => {
         throw new Error(`${fail(last).message} (${error instanceof Error ? error.message.split('\n')[0] : String(error)})`);
       });
-      if (held.value === 'false') return;
+      read.catch(() => {});
+      const held = await Promise.race([read, deadline(within).then((): Held => ({ value: last }))]);
+      if (held.value === 'false' && realNow() <= until) return;
+      if (held.value === 'false') throw fail(last);
       last = held.value;
       if (!held.gone || realNow() >= until) throw fail(held.value);
     }

@@ -36,11 +36,16 @@ test('the helper fails naming the region that never settles, and the one that ne
 test('the helper follows a locator to the region that replaced the stand-in it first found', async () => {
  const screen = await render(<div id="host"><section className="swapped" aria-busy="true"/></div>);
  const host = screen.container.querySelector('#host')!;
- const locator = { evaluate: <R, A>(run: (element: Element, arg: A) => R | Promise<R>, arg: A) => Promise.resolve(run(host.querySelector('.swapped')!, arg)) };
+ let reads = 0;
+ const locator = { evaluate: <R, A>(run: (element: Element, arg: A) => R | Promise<R>, arg: A) => { reads += 1; return Promise.resolve(run(host.querySelector('.swapped')!, arg)); } };
  const region = locator as unknown as Parameters<typeof settled>[0];
- const waiting = settled(region, 'the swapped region', { timeout: 3000 });
+ let done = false;
+ const waiting = settled(region, 'the swapped region', { timeout: 3000 }).then(() => { done = true; });
  const hydrated = document.createElement('section'); hydrated.className = 'swapped'; hydrated.setAttribute('aria-busy', 'true');
  host.replaceChildren(hydrated);
+ // The helper reads the locator again and waits on the replacement, still busy: the stand-in's leaving is not a settle.
+ await expect.poll(() => reads).toBe(2);
+ expect(done).toBe(false);
  hydrated.setAttribute('aria-busy', 'false');
  await waiting;
  // A region that stays and never settles still fails, naming it.
