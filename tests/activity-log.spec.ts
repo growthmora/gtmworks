@@ -187,22 +187,24 @@ test('an Activity log line opens the App, Routine, Agent setting and Member it i
  try {
   const log=`/c/${slug}/log?who=p:${owner}`;
   await signIn(page,'omar@example.com',log);
-  await page.getByRole('link',{name:/Airtable/}).click();
+  // The row's own links: the sidebar also names the Agent and the Owner, so every press stays in the log's body.
+  const rows=page.locator('.lgp-body');
+  await rows.getByRole('link',{name:/Airtable/}).click();
   await expect(page).toHaveURL(new RegExp(`/c/${slug}/settings\\?section=apps&app=airtable$`));
   await page.goto(log);
-  await page.getByRole('link',{name:/Weekly report/}).click();
+  await rows.getByRole('link',{name:/Weekly report/}).click();
   await expect(page).toHaveURL(new RegExp(`/c/${slug}/settings\\?section=routines&agent=${agent}&routine=Weekly\\+report$`));
   await page.goto(log);
   // The setting changed on the Agent's own page, so the Agent's name opens it.
-  await page.getByRole('link',{name:'Logs Desk'}).click();
+  await rows.getByRole('link',{name:'Logs Desk',exact:true}).click();
   await expect(page).toHaveURL(new RegExp(`/c/${slug}/settings\\?agent=${agent}$`));
   await page.goto(log);
-  await page.getByRole('link',{name:/عمر/}).click();
+  await rows.getByRole('link',{name:/عمر/}).click();
   await expect(page).toHaveURL(new RegExp(`/c/${slug}/settings\\?section=members#member-${owner}$`));
   await expect(page.locator(`#member-${owner}`)).toBeVisible();
   // The deleted Routine's line says it was deleted and offers no link to it.
   await page.goto(log);
-  await expect(page.getByRole('link',{name:/Old report/})).toHaveCount(0);
+  await expect(rows.getByRole('link',{name:/Old report/})).toHaveCount(0);
  } finally {
   await asAdmin(`delete from public.company_log where company_id='${company}';
    delete from public.hermes_agents where id='${agent}';
