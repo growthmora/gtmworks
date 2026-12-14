@@ -34,7 +34,8 @@ test.beforeAll(async({},testInfo)=>{
   end $$;`);
  fake.settings.profiles.set(rsProfile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  // #3369: one Conversation of the period, its tokens and the Engine's estimate and actual cost, for "The Agents' work".
- fake.settings.sessions.set('n-usage',{profile:rsProfile,messages:[],input_tokens:6000,output_tokens:100,model:'anthropic/claude-opus-4.6',started_at:now-3600,actual_cost:0.6});
+ // It is the Ads Agent's own profile, the one Agent this Company's Engine holds in this lane.
+ fake.settings.sessions.set('n-usage',{profile:adsProfile,messages:[],input_tokens:6000,output_tokens:100,model:'anthropic/claude-opus-4.6',started_at:now-3600,actual_cost:0.6});
  await giveSharedSpace(fake,rs,{key:null});
  fake.settings.skills.set(space,new Map(lockedSkills.map(({name,content})=>[name,content])));
  fake.settings.skills.get(space)!.set('business-lines',businessLinesSkill([{slug:'rs-learning',name:'RS Learning',description:'The online platform.'}]));
