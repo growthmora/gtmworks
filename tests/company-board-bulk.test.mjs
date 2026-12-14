@@ -21,6 +21,7 @@ const me='3a000000-0000-0000-0000-000000000001';
 const reader=(seen=agents)=>({rpc:async name=>{
  if(name==='company_engine_target') return {data:[{profile:companyProfile,profiles:[companyProfile,profileOf(ads),profileOf(seo)]}],error:null};
  if(name==='company_app_agents') return {data:seen,error:null};
+ if(name==='log_board_task') return {data:null,error:null};
  return {data:null,error:{message:`unexpected ${name}`}};
 },from:table=>{
  const answer=table==='kanban_cards'?[]:table==='members'?[{person_id:me,role:'owner',people:{name:'Omar Abdo'}}]:null;

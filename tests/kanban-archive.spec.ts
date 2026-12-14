@@ -11,6 +11,9 @@ import { signIn } from './sign-in';
 // archived list it starts nothing. A Card that waited for an archived Card no longer waits. A Viewer has no control to
 // archive or restore, and the server refuses them both.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
+// #3339: the Engine's own `archived` event names no actor, so gtmworks writes one Activity row a Task under the person.
+const taskLog=(task:string)=>rows(`select actor_name,action,details->>'title' as title from public.company_log where source='board_task' and details->>'task'='${task}' order by id`);
 const rs='10000000-0000-0000-0000-000000000001';
 const rsProfile=`co-${rs.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
@@ -67,6 +70,8 @@ test('a Contributor archives a Card from its window\'s More menu with the keyboa
  await expect(more).toBeFocused();
  await expect(toast(page)).toContainText('Archived');
  expect(status(cards.copy)).toBe('archived');
+ // The Activity log says who archived it and when, with the Task's title as it was (#3339).
+ await expect.poll(()=>taskLog(cards.copy)).toContainEqual({actor_name:'مراجع',action:'task_archived',title:'December ad copy'});
  await expect(sheet.getByRole('button',{name:/^Assignee/})).toHaveCount(0);
  await sheet.getByRole('button',{name:'Close the task',exact:true}).click();
  await expect(onBoard(page,cards.copy)).toHaveCount(0);
@@ -76,6 +81,7 @@ test('a Contributor archives a Card from its window\'s More menu with the keyboa
  await expect(inColumn(page,'ready',cards.copy)).toBeVisible();
  await expect(countOf(page,'ready')).toHaveText(String(ready));
  expect(status(cards.copy)).toBe('ready');
+ await expect.poll(()=>taskLog(cards.copy)).toContainEqual({actor_name:'مراجع',action:'task_restored',title:'December ad copy'});
 });
 
 test('a Card an Agent works on asks once; Cancel archives nothing, "Archive and stop" stops its Run, and Restore from the list starts nothing',async({page})=>{

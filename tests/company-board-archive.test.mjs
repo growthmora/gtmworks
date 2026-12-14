@@ -22,9 +22,10 @@ const agents=[{agent:lead,name:'Lead',profile:companyProfile,main:true},{agent:a
 const me='3a000000-0000-0000-0000-000000000001';
 // The reader's own session, Seo among the Company's profiles but hidden from this reader. `rows` are the task ids that
 // have gtmworks's row beside them.
-const reader=(seen=agents,{role='owner',rows=[]}={})=>({rpc:async name=>{
+const reader=(seen=agents,{role='owner',rows=[],logged=null}={})=>({rpc:async (name,args)=>{
  if(name==='company_engine_target') return {data:[{profile:companyProfile,profiles:[companyProfile,profileOf(ads),profileOf(seo)]}],error:null};
  if(name==='company_app_agents') return {data:seen,error:null};
+ if(name==='log_board_task') { logged?.push(args); return {data:null,error:null}; }
  return {data:null,error:{message:`unexpected ${name}`}};
 },from:table=>{
  // The rows beside the Tasks, which say who made them (#2155), and the active Members whom a Task may wait on (#841):
@@ -58,6 +59,36 @@ test('an archived Card leaves the board and its column, and Restore puts it back
   assert.equal(kanban.ticks,0);
   assert.equal(kanban.tasks.find(task=>task.id===planned).status,'ready');
   assert.ok(!kanbanAsked(fake).some(route=>route.startsWith('DELETE')));
+ } finally { await fake.close(); }
+});
+
+// #3339: the Engine's own `archived` event names no actor, so each Task archived or restored through gtmworks writes one
+// row of the Activity log under the person's name (log_board_task), with its id, its title as it was and its Agent. The
+// rows are written once the Engine has done the act, one for each Task, and a refused archive writes none.
+test('archiving writes one Activity row a Task under the person, and restoring one a Task (#3339)', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const idea=kanban.task({title:'A podcast',status:'triage'}).id;
+  const done=kanban.task({title:'Weekly report',status:'done',assignee:profileOf(ads)}).id;
+  const logged=[];
+  assert.deepEqual(await archiveCompanyCards(reader(agents,{logged}),{company,me,cards:[idea,done]}),{state:'archived',archived:[idea,done],left:[]});
+  assert.deepEqual(logged.map(row=>({act:row.act,agent:row.agent,task:row.task,title:row.title})),[
+   {act:'task_archived',agent:null,task:idea,title:'A podcast'},
+   {act:'task_archived',agent:ads,task:done,title:'Weekly report'},
+  ]);
+  for(const row of logged) assert.match(row.change,/^[0-9a-f-]{36}$/);
+  // A refused archive (a Card an Agent works on, not confirmed) writes nothing.
+  const running=kanban.task({title:'Meta campaign',status:'running',assignee:profileOf(ads)}).id;
+  kanban.run(running,{profile:profileOf(ads)});
+  assert.equal((await archiveCompanyCards(reader(agents,{logged}),{company,me,cards:[running]})).state,'stops');
+  assert.equal(logged.length,2);
+  // Restoring writes one row a Task, with the title as it was.
+  logged.length=0;
+  assert.deepEqual(await restoreCompanyCards(reader(agents,{logged}),{company,me,cards:[done]}),{state:'restored',restored:[done],left:[]});
+  assert.deepEqual(logged.map(row=>({act:row.act,agent:row.agent,task:row.task,title:row.title})),[
+   {act:'task_restored',agent:ads,task:done,title:'Weekly report'},
+  ]);
  } finally { await fake.close(); }
 });
 

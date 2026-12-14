@@ -73,6 +73,18 @@ test('a Task an Agent finished two days ago and one it stopped on are its week, 
  await expect(page.getByRole('dialog')).toContainText('Write the reel script');
 });
 
+// #3339: the end-of-week cleanup must not erase the week. A Task the Engine finished two days ago and a person has since
+// archived is still the agents' week, its line opening the archived Card.
+test('a Task finished this week and archived since is still the agents\' week',async({page})=>{
+ await page.setViewportSize({width:1440,height:900});
+ put('archived',{title:'Sent the weekly report',status:'done',assignee:adsProfile,created_at:now-3*day,completed_at:now-2*day});
+ fake.settings.kanban.status(cards.archived,'archived');
+ const main=await open(page);
+ const week=main.locator('section[aria-labelledby="h-feed"]');
+ await expect(week.locator(`a[data-card="${cards.archived}"]`)).toBeVisible();
+ await expect(week.locator(`a[data-card="${cards.archived}"]`)).toContainText('Sent the weekly report');
+});
+
 test('at 390 the By channel empty state and its button lie inside their panel',async({page})=>{
  await page.setViewportSize({width:390,height:844});
  const main=await open(page);

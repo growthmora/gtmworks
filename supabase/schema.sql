@@ -6800,7 +6800,7 @@ declare me uuid := auth.uid(); named text;
 begin
  if me is null or not exists(select 1 from public.members m where m.company_id=c and m.person_id=me and m.removed_at is null and m.role in ('owner','manager','contributor'))
   then raise exception 'boardTaskNotAllowed' using errcode='42501'; end if;
- if change is null or act is null or act not in ('task_reclaimed','task_reassigned','run_terminated')
+ if change is null or act is null or act not in ('task_reclaimed','task_reassigned','run_terminated','task_archived','task_restored')
   or task is null or task !~ '^[A-Za-z0-9_-]{1,64}$' then raise exception 'boardTaskLineUnknown' using errcode='22023'; end if;
  if agent is not null then
   select a.name into named from public.hermes_agents a where a.id=agent and a.company_id=c;
@@ -6814,6 +6814,12 @@ begin
 end $_$;
 
 ALTER FUNCTION public.log_board_task(c uuid, act text, agent uuid, task text, title text, change uuid) OWNER TO postgres;
+
+--
+-- Name: FUNCTION log_board_task(c uuid, act text, agent uuid, task text, title text, change uuid); Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON FUNCTION public.log_board_task(c uuid, act text, agent uuid, task text, title text, change uuid) IS 'One Activity row of an act on a Kanban Task: a reclaim, a reassign, an ended Run, an archive or a restore, under the person''s name, with the Task''s id and its title and Agent (#2159, #3339).';
 
 --
 -- Name: log_business_line(uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres

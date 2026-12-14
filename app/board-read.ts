@@ -25,7 +25,7 @@ type Agent={id:string,name:string};
 // that carries none (a write's answer drawn before the board read it) keeps the lines last read.
 export type BoardLine={slug:string,name:string};
 export type BoardColumn={key:string,label:string,icon:string,dragTarget:boolean};
-export type Board={cards:BoardCard[],main:Agent|null,lines?:BoardLine[],columns?:BoardColumn[],manual?:Record<string,string[]>};
+export type Board={cards:BoardCard[],archivedDone?:BoardCard[],main:Agent|null,lines?:BoardLine[],columns?:BoardColumn[],manual?:Record<string,string[]>};
 export type BoardRead={board:Board|null,state:'reading'|'read'|'failed'};
 
 // A read that failed is asked again after a pause, longer each time; a good one is read again when the board's live
@@ -83,6 +83,7 @@ function readerOf(company:string,board:string):Reader {
    const board=given.board?{...given.board,
     lines:Array.isArray(given.board.lines)?given.board.lines:before?.lines??[],
     columns:Array.isArray(given.board.columns)?given.board.columns:before?.columns??[],
+    archivedDone:Array.isArray(given.board.archivedDone)?given.board.archivedDone:before?.archivedDone??[],
     manual:given.board.manual??before?.manual??{}}:null;
    const read={...given,board};
    if(read.board) kept.set(key,read.board); made.read=read; made.listeners.forEach(listener=>listener()); }};
@@ -101,12 +102,13 @@ function start(company:string,board:string,reader:Reader) {
   asking=true; stale=false;
   void fetch(`/api/board?company=${encodeURIComponent(company)}&board=${encodeURIComponent(board)}`,{cache:'no-store',signal:controller.signal})
    // The answer is read whole either way, so a refused read leaves no response open behind it.
-   .then(async response=>{ const body=await response.json().catch(()=>null) as {cards?:unknown,main?:Agent|null,lines?:unknown,columns?:unknown,manual?:unknown}|null; return response.ok?body:null; },()=>null)
+   .then(async response=>{ const body=await response.json().catch(()=>null) as {cards?:unknown,archivedDone?:unknown,main?:Agent|null,lines?:unknown,columns?:unknown,manual?:unknown}|null; return response.ok?body:null; },()=>null)
    .then(body=>{
     asking=false;
     if(stopped) return;
     if(body&&Array.isArray(body.cards)) {
      tries=0; reader.set({board:{cards:body.cards as BoardCard[],main:body.main??null,...Array.isArray(body.lines)?{lines:body.lines as BoardLine[]}:{},
+      ...Array.isArray(body.archivedDone)?{archivedDone:body.archivedDone as BoardCard[]}:{},
       ...Array.isArray(body.columns)?{columns:body.columns as BoardColumn[]}:{},...body.manual&&typeof body.manual==='object'?{manual:body.manual as Record<string,string[]>}:{}},state:'read'});
      const due=dueIn(body.cards as BoardCard[]);
      if(stale) ask(); else if(live) { clearTimeout(timer); if(due!==null) next(due); } else next(due===null?slowRead:Math.min(slowRead,due));

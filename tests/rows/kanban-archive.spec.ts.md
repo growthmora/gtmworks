@@ -1,10 +1,12 @@
 file: `kanban-archive.spec.ts`
 promise: A Card on the Company's Engine's own Kanban board is archived from its window's More menu with the Engine's archived status (spec #831, #842): with the keyboard it leaves the board and its column's count, the window stays on it archived and read only, and Undo puts it back in its column; a Card an Agent works on asks once, naming the Run, Cancel archives nothing and "Archive and stop" stops the Run, which the Card's Runs tab reads as stopped, and Restore from the archived list puts it back in Planned, stopped with its Agent, where the Engine's own tick never starts it, with no Run started and no tick asked; a Card that waited for an archived Card no longer waits, and waits again after Undo; a Viewer reads the archived list and an archived Card with no control to archive or restore, and the server refuses both from them.
+promise: A Task archived and restored from its window writes one Activity row a Task under the person's name, with its title as it was, read from the Company's log (#3339).
 runtime: 25 s
 also guarded by: company-board-archive.test.mjs (the same through the handle)
 also guarded by; route-permissions.test.mjs (the route's Role)
 also guarded by; engine-routes.test.mjs (the Engine's delete never asked across the browser suite)
 decision: new (#842)
+decision, extended (#3339)
 
 ## Cases
 

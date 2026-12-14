@@ -85,13 +85,13 @@ test('no demo figure from the reference is in the build', () => {
 // Agent and when. A Task with no Agent, one finished before the week, and one still moving are none of it.
 test('the agents\' week is the board\'s Tasks an Agent finished or stopped on in the last seven days, newest first', () => {
  const now = 1_800_000_000, day = 86400, ads = { id: 'a1', name: 'Ads' };
- const card = fields => ({ id: 't_0', title: '', column: 'ready', symbol: null, agent: ads, comments: 0, createdAt: now - 9 * day, completedAt: null, warnings: null, ...fields });
+ const card = fields => ({ id: 't_0', title: '', column: 'ready', symbol: null, agent: ads, comments: 0, createdAt: now - 9 * day, completedAt: null, stoppedAt: null, warnings: null, ...fields });
  const cards = [
   card({ id: 't_done', title: 'Post copy', column: 'done', completedAt: now - 2 * day }),
   card({ id: 't_old', title: 'Old post', column: 'done', completedAt: now - 8 * day }),
-  card({ id: 't_failed', title: 'Weekly report', column: 'blocked', symbol: { kind: 'failed' }, warnings: { count: 2, severity: 'error', kinds: ['gave_up'], latestAt: now - day } }),
-  card({ id: 't_asks', title: 'Which tone?', column: 'blocked', symbol: { kind: 'question' }, createdAt: now - 3 * day }),
-  card({ id: 't_stale', title: 'Long stuck', column: 'blocked', symbol: { kind: 'question' }, createdAt: now - 20 * day }),
+  card({ id: 't_failed', title: 'Weekly report', column: 'blocked', symbol: { kind: 'failed' }, stoppedAt: now - day, warnings: { count: 2, severity: 'error', kinds: ['gave_up'], latestAt: now - day } }),
+  card({ id: 't_asks', title: 'Which tone?', column: 'blocked', symbol: { kind: 'question' }, createdAt: now - 3 * day, stoppedAt: now - 3 * day }),
+  card({ id: 't_stale', title: 'Long stuck', column: 'blocked', symbol: { kind: 'question' }, createdAt: now - 20 * day, stoppedAt: now - 20 * day }),
   card({ id: 't_loose', title: 'No agent', column: 'done', agent: null, completedAt: now - day }),
   card({ id: 't_run', title: 'Running', column: 'running', symbol: { kind: 'working' }, createdAt: now - day }),
  ];
@@ -101,4 +101,24 @@ test('the agents\' week is the board\'s Tasks an Agent finished or stopped on in
   ['t_asks', 'asks', now - 3 * day, 'Ads'],
  ]);
  assert.deepEqual(agentsWeek([], now * 1000), []);
+});
+
+// #3339: a stop is dated by when the Engine stopped the Task, never by its warnings, which the Engine recomputes at every
+// read and so name the moment of the read; a Task the Engine finished this week and a person has since archived
+// (archivedDone, lib/company-board.mjs) is still the week's finished work.
+test('a stop reads at the Engine\'s own stop time, an old one leaves the week, and a finished Task stays after it is archived (#3339)', () => {
+ const now = 1_800_000_000, day = 86400, ads = { id: 'a1', name: 'Ads' };
+ const card = fields => ({ id: 't_0', title: '', column: 'ready', symbol: null, agent: ads, comments: 0, createdAt: now - 9 * day, completedAt: null, stoppedAt: null, ...fields });
+ // The warnings name this read's moment; the stop two days ago does not move.
+ const fresh = card({ id: 't_fresh', column: 'blocked', symbol: { kind: 'failed' }, stoppedAt: now - 2 * day, warnings: { latestAt: now } });
+ assert.deepEqual(agentsWeek([fresh], now * 1000).map(line => [line.id, line.kind, line.at]), [['t_fresh', 'failed', now - 2 * day]]);
+ // Nine days on, the stop has left the week even while a read flags it now.
+ const old = card({ id: 't_old', column: 'blocked', symbol: { kind: 'failed' }, stoppedAt: now - 9 * day, warnings: { latestAt: now } });
+ assert.deepEqual(agentsWeek([old], now * 1000), []);
+ // A question made eight days ago that asked today reads today, not when it was made.
+ const asked = card({ id: 't_asked', column: 'blocked', symbol: { kind: 'question' }, createdAt: now - 8 * day, stoppedAt: now - 60 });
+ assert.deepEqual(agentsWeek([asked], now * 1000).map(line => [line.kind, line.at]), [['asks', now - 60]]);
+ // A Task finished this week and archived since is the week's finished work, as the archived list hands it to the browser.
+ const archived = card({ id: 't_archived', title: 'Weekly report', column: 'done', completedAt: now - 2 * day });
+ assert.deepEqual(agentsWeek([archived], now * 1000).map(line => [line.id, line.kind, line.at]), [['t_archived', 'finished', now - 2 * day]]);
 });

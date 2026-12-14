@@ -82,6 +82,32 @@ test('every Card on the Engine is in its column with its title, its Agent and it
  } finally { await fake.close(); }
 });
 
+// #3339: Numbers' agents' week reads the board with `week`: each stopped Card whole for when the Engine stopped it (its
+// latest `blocked` event, not its warning, which the Engine recomputes at every read), and the Engine's archived list for
+// the Tasks finished this week a person has since archived. A read that does not show the week pays for neither.
+test('the week read dates a stop by its own event and keeps a finished Task once archived (#3339)', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const question=kanban.task({title:'Which month?',status:'ready',assignee:profileOf(ads)}).id;
+  kanban.block(question,{reason:'Which month should the campaign start?',kind:'needs_input'});
+  const stopped=kanban.events.filter(event=>event.task_id===question&&event.kind==='blocked').at(-1).created_at;
+  const done=kanban.task({title:'Weekly report',status:'done',assignee:profileOf(ads)}).id;
+  kanban.status(done,'archived');
+  // The board alone says nothing of a stop or of the archive.
+  const plain=await readCompanyBoard(reader(),{company,me:omar});
+  assert.deepEqual(plain.archivedDone,[]);
+  assert.equal(plain.cards.find(card=>card.id===question).stoppedAt,null);
+  // The week reads both, and a stopped Card's time is the Engine's own stop, never its warning's latest read.
+  const read=await readCompanyBoard(reader(),{company,me:omar,week:true});
+  assert.equal(read.cards.find(card=>card.id===question).stoppedAt,stopped);
+  assert.deepEqual(read.archivedDone.map(({id,column,completedAt,agent})=>[id,column,!!completedAt,agent?.name]),[[done,'done',true,'Ads']]);
+  const asked=fake.settings.managementRequests.map(request=>`${request.method} ${request.path}`);
+  assert.ok(asked.includes(`GET /api/plugins/kanban/tasks/${question}?board=default`),'the stopped Card is read whole');
+  assert.ok(asked.some(path=>path.startsWith('GET /api/plugins/kanban/board?include_archived=true')),'the archived list is read');
+ } finally { await fake.close(); }
+});
+
 test('a Card of an Agent hidden from the reader is not on their board; a Card for a profile no Agent of theirs runs shows no Agent', async () => {
  const fake=await engineServing(company);
  try {
