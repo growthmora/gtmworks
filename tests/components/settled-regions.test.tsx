@@ -37,14 +37,15 @@ test('the helper follows a locator to the region that replaced the stand-in it f
  const screen = await render(<div id="host"><section className="swapped" aria-busy="true"/></div>);
  const host = screen.container.querySelector('#host')!;
  const locator = { evaluate: <R, A>(run: (element: Element, arg: A) => R | Promise<R>, arg: A) => Promise.resolve(run(host.querySelector('.swapped')!, arg)) };
- const waiting = settled(locator as unknown as Parameters<typeof settled>[0], 'the swapped region', { timeout: 3000 });
+ const region = locator as unknown as Parameters<typeof settled>[0];
+ const waiting = settled(region, 'the swapped region', { timeout: 3000 });
  const hydrated = document.createElement('section'); hydrated.className = 'swapped'; hydrated.setAttribute('aria-busy', 'true');
  host.replaceChildren(hydrated);
  hydrated.setAttribute('aria-busy', 'false');
  await waiting;
  // A region that stays and never settles still fails, naming it.
  hydrated.setAttribute('aria-busy', 'true');
- await expect(settled(locator as unknown as Parameters<typeof settled>[0], 'the swapped region', { timeout: 100 })).rejects.toThrow('the swapped region never settled: its aria-busy is "true" after 100 ms');
+ await expect(settled(region, 'the swapped region', { timeout: 100 })).rejects.toThrow('the swapped region never settled: its aria-busy is "true" after 100 ms');
 });
 
 test('the helper waits for the change itself, and a region already settled returns at once', async () => {

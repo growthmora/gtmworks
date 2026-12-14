@@ -50,18 +50,24 @@ export async function settled(region: Region, name: string, { timeout = 15000, a
   const fail = (held: string | null) => new Error(`${name} never settled: its aria-busy is ${held === null ? 'missing, so it never says it reads' : `"${held}"`} after ${timeout} ms`);
   if ('evaluate' in region) {
     // The locator is read again each time its element leaves the page, until the one it finds settles or the time is up.
+    // Between the swap's two halves the locator can find none, or both for a moment: Playwright's own error then says so,
+    // and the failure still names the region, with the value its last element held.
     const until = realNow() + timeout;
+    let last: string | null = null;
     for (;;) {
       const within = Math.max(0, until - realNow());
-      const held = await region.evaluate(untilSettled, { within, follow: true }, { timeout: within + 5000 });
+      const held = await region.evaluate(untilSettled, { within, follow: true }, { timeout: within + 1000 }).catch((error: unknown) => {
+        throw new Error(`${fail(last).message} (${error instanceof Error ? error.message.split('\n')[0] : String(error)})`);
+      });
       if (held.value === 'false') return;
+      last = held.value;
       if (!held.gone || realNow() >= until) throw fail(held.value);
     }
   }
   const element = 'element' in region ? region.element() : region;
   if (!advance) {
     // The page's own timer may be a test's fake one: the limit is the real clock's.
-    const held = await Promise.race([untilSettled(element, { within: timeout, follow: false }).then(each => each.value), deadline(timeout).then(() => element.getAttribute('aria-busy'))]);
+    const held = await Promise.race([untilSettled(element, { within: timeout, follow: false }).then(held => held.value), deadline(timeout).then(() => element.getAttribute('aria-busy'))]);
     if (held !== 'false') throw fail(held);
     return;
   }
