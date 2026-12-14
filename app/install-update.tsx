@@ -11,9 +11,11 @@ export type { InstallUpdateState };
 // nothing; a failed read shows nothing.
 // The result the install owner closed in the window, by its time, kept in this browser.
 export const seenKey='gtmworks-update-seen';
-// Said when a request is recorded (its state and attempt), and when the install owner closes a result.
+// Said when a request is recorded (its state, attempt and generation), and when the install owner closes a result.
 export const askedEvent='gtmworks:update-asked', seenEvent='gtmworks:update-seen';
-export type AskedDetail={state:'requested'|'updating',attempt?:number};
+// A request is recorded and answers the one it recorded: its state, and the attempt and generation the progress window
+// follows (#3098, #3168).
+export type AskedDetail={state:'requested'|'updating',attempt?:number,generation?:number};
 // A release by its tag; a main build by the start of its digest.
 export const versionName=(version:string|null)=>version?.startsWith('main@sha256:')?`main · ${version.slice(12,19)}`:version||'';
 async function readState():Promise<InstallUpdateState|null> {
@@ -47,10 +49,10 @@ export default function InstallUpdate({initial,onAsked}:{initial?:InstallUpdateS
   setPending(true); setProblem(null);
   try {
    const response=await fetch('/api/install-update',{method:'POST',headers:{'content-type':'application/json'},body:'{}'});
-   const body=await response.json().catch(()=>({})) as {state?:InstallUpdateState['state'],attempt?:number,error?:string};
+   const body=await response.json().catch(()=>({})) as {state?:InstallUpdateState['state'],attempt?:number,generation?:number,error?:string};
    if(response.ok&&(body.state==='requested'||body.state==='updating')) {
-    setAsking(false); setUpdate({...update,state:body.state,attempt:body.attempt});
-    window.dispatchEvent(new CustomEvent<AskedDetail>(askedEvent,{detail:{state:body.state,attempt:body.attempt}}));
+    setAsking(false); setUpdate({...update,state:body.state,attempt:body.attempt,generation:body.generation??update.generation});
+    window.dispatchEvent(new CustomEvent<AskedDetail>(askedEvent,{detail:{state:body.state,attempt:body.attempt,generation:body.generation}}));
     onAsked?.();
    } else setProblem(body.error==='updateButtonOff'||body.error==='updateFailedRecently'?body.error:'updateRequestFailed');
   } catch { setProblem('updateRequestFailed'); }

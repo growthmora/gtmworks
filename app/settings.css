@@ -166,6 +166,8 @@
 .gw :is(.sov, .modal.team-dlg) .ta-table th[scope="row"] { padding: var(--s3) var(--s2); border-bottom: 0.5px solid var(--gw-border-3); color: var(--gw-text-1); }
 .gw :is(.sov, .modal.team-dlg) .ta-ag { display: inline-flex; align-items: center; gap: 6px; color: var(--gw-text-2); }
 .gw :is(.sov, .modal.team-dlg) .ta-who { display: flex; align-items: center; gap: var(--s2); }
+/* A Member an Activity log line opened (#3370): the row the link names reads as the one in view. */
+.gw :is(.sov, .modal.team-dlg) .ta-member:target { background: var(--gw-bg-active); }
 .gw :is(.sov, .modal.team-dlg) .ta-name { font-size: var(--gw-fs-sm); color: var(--gw-text-1); font-weight: var(--gw-fw-regular); }
 .gw :is(.sov, .modal.team-dlg) .ta-role { font-size: var(--gw-fs-xs); color: var(--gw-text-3); font-weight: var(--gw-fw-regular); }
 .gw :is(.sov, .modal.team-dlg) .ta-all { font-size: var(--gw-fs-xs); color: var(--gw-text-3); white-space: nowrap; }

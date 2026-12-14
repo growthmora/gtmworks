@@ -3,7 +3,7 @@ import type { LogRow } from '@/lib/activity-log.mjs';
 import { entryLine, whoOf, type LogPeople, type Who } from '@/lib/activity-log-read';
 import type { I18n, Language } from '@/lib/i18n.mjs';
 import Link from '@/lib/link';
-import { learningSkillHref } from '@/lib/settings-overlay.mjs';
+import { activityLogHref, learningSkillHref } from '@/lib/settings-overlay.mjs';
 import { ReaderTime } from '@/app/agent-made';
 import { PageIcon, SystemMark } from './icons';
 
@@ -18,11 +18,19 @@ export const quoteIn=(language:Language)=>(text:string)=>language==='ar'?`«${te
 // The page a row's quoted object opens (#2066): a learned or improved Skill's page, for a reader whose Role may read it.
 const skillHrefOf=(skill:{agent:string,name:string}|undefined,slug?:string,role?:string)=>
  skill&&slug&&role?learningSkillHref(slug,role,skill):undefined;
+// What the row is about opens its page (#3370): an App, a Routine, an Agent's settings or a Member. The Agent's name sits
+// inside the act's own words for a setting, so that one occurrence becomes the link; every other row links its object.
+function ActText({line,href}:{line:ReturnType<typeof entryLine>,href?:string}) {
+ const text=line.link?.inAct;
+ const at=href&&text?line.act.indexOf(text):-1;
+ return at<0?<>{line.act}</>:<>{line.act.slice(0,at)}<Link href={href!}>{text}</Link>{line.act.slice(at+text!.length)}</>;
+}
 
 export function FeedText({row,people,t,language,slug,role}:{row:LogRow,people:LogPeople,t:I18n['t'],language:Language,slug?:string,role?:string}) {
  const who=whoOf(row,people,t); const line=entryLine(row,people,t,language);
- const href=skillHrefOf(line.skill,slug,role);
- return <><b><bdi>{who.name}</bdi></b> {line.act}{line.obj&&<> <bdi>{href?<Link href={href}>{quoteIn(language)(line.obj)}</Link>:quoteIn(language)(line.obj)}</bdi></>}{line.to&&<>: <bdi>{line.to}</bdi></>}</>;
+ const href=skillHrefOf(line.skill,slug,role)??activityLogHref(slug??'',role??'',line.link);
+ const objHref=line.link?.inAct?undefined:href;
+ return <><b><bdi>{who.name}</bdi></b> <ActText line={line} href={line.link?.inAct?href:undefined}/>{line.obj&&<> <bdi>{objHref?<Link href={objHref}>{quoteIn(language)(line.obj)}</Link>:quoteIn(language)(line.obj)}</bdi></>}{line.to&&<>: <bdi>{line.to}</bdi></>}</>;
 }
 
 // A Member's note on an old Card (#22) is its text, as it was written: the old board is switched off (#846), so it is
@@ -30,14 +38,16 @@ export function FeedText({row,people,t,language,slug,role}:{row:LogRow,people:Lo
 export function LogEntry({row,people,me,t,language,faceSize,slug,role}:{row:LogRow,people:LogPeople,me:string,t:I18n['t'],language:Language,faceSize?:number,slug?:string,role?:string}) {
  const who=whoOf(row,people,t);
  const line=entryLine(row,people,t,language);
- const href=skillHrefOf(line.skill,slug,role);
+ const href=skillHrefOf(line.skill,slug,role)??activityLogHref(slug??'',role??'',line.link);
+ const objHref=line.link?.inAct?undefined:href;
  const quote=quoteIn(language);
  const note=line.note??(row.actor_kind==='person'&&row.body?row.body:null);
  return <>
   <WhoFace who={who} size={faceSize}/>
   <div className="lg-body">
-   <p className="lg-line"><b className="lg-name"><bdi>{who.name}</bdi></b>{who.id===me&&<> <span className="lg-you">{t('logYou')}</span></>} <span className="lg-act">{line.act}</span>{line.obj&&<> <span className="lg-obj"><bdi>{href?<Link href={href}>{quote(line.obj)}</Link>:quote(line.obj)}</bdi></span></>}</p>
+   <p className="lg-line"><b className="lg-name"><bdi>{who.name}</bdi></b>{who.id===me&&<> <span className="lg-you">{t('logYou')}</span></>} <span className="lg-act"><ActText line={line} href={line.link?.inAct?href:undefined}/></span>{line.obj&&<> <span className="lg-obj"><bdi>{objHref?<Link href={objHref}>{quote(line.obj)}</Link>:quote(line.obj)}</bdi></span></>}</p>
    {line.to!=null&&<p className="lg-change">{line.from!=null&&<><span className="sr-only">{t('logFrom')}</span><span className="lg-val lg-val--old" dir="auto">{line.from}</span><PageIcon name="arrow" className="lg-arrow"/><span className="sr-only">{t('logTo')}</span></>}<span className="lg-val" dir="auto">{line.to}</span></p>}
+   {line.auto&&<p className="lg-auto">{t(line.auto)}</p>}
    {note!=null&&<p className="lg-note" dir="auto">{note}</p>}<p className="lg-meta"><ReaderTime at={row.created_at} className="lg-time num" hour="numeric"/>{row.via&&<span className="lg-via" data-via={row.via} dir="auto">{t('logVia',row.via)}</span>}</p>
   </div>
  </>;

@@ -27,7 +27,7 @@ const gone = 'a:ffffffff-ffff-ffff-ffff-ffffffffffff';
 const people = [{ value: 'p:20000000-0000-0000-0000-000000000002', label: 'مدير' }];
 const agents = [{ value: 'a:30000000-0000-0000-0000-000000000001', label: 'وكيل المحتوى' }];
 const log = (who: string, total: number) => <LanguageProvider language="en">
- <LogFilters slug="rs-learning" who={who} people={people} agents={agents} count={0}/>
+ <LogFilters slug="rs-learning" filters={{who,kind:'all',period:'all'}} people={people} agents={agents} count={0}/>
  <div className="lgp-body"><LogEmpty t={i18n('en').t} slug="rs-learning" note={logEmptyNote({ companyRows: total })}/></div>
 </LanguageProvider>;
 
@@ -204,4 +204,85 @@ test('a row an Outside assistant made says it came from that assistant, in Engli
  };
  expect(await lines('en')).toEqual(['from Claude', null]);
  expect(await lines('ar')).toEqual(['من Claude', null]);
+});
+
+// #3370: the period and kind choices load the log with every filter in its address, Who included; a chosen range names
+// its two days, and the days are the reader's own zone.
+test('the kind and period filters load the log with every filter in its address (#3370)', async () => {
+ const who = people[0].value;
+ const filters = (next: Record<string, string | undefined> = {}) => ({ who, kind: 'all', period: 'all', ...next });
+ const view = (state: ReturnType<typeof filters>) => <LanguageProvider language="en">
+  <LogFilters slug="rs-learning" filters={state} people={people} agents={agents} count={3}/>
+ </LanguageProvider>;
+ const screen = await render(view(filters()));
+ await screen.getByLabelText('Kind').selectOptions('apps');
+ expect(push.mock.calls.at(-1)).toEqual([`/c/rs-learning/log?who=${encodeURIComponent(who)}&kind=apps`]);
+ push.mockClear();
+ await screen.rerender(view(filters({ kind: 'apps' })));
+ await screen.getByLabelText('Period').selectOptions('7');
+ expect(push.mock.calls.at(-1)![0]).toMatch(new RegExp(`^/c/rs-learning/log\\?who=${encodeURIComponent(who)}&kind=apps&period=7&tz=`));
+ push.mockClear();
+ await screen.rerender(view(filters({ kind: 'apps', period: 'range', from: '2026-12-08', to: '2026-12-14', zone: 'UTC' })));
+ await screen.getByLabelText('From').fill('2026-12-09');
+ expect(push.mock.calls.at(-1)![0]).toContain('from=2026-12-09');
+ expect(push.mock.calls.at(-1)![0]).toContain('to=2026-12-14');
+ expect(push.mock.calls.at(-1)![0]).toContain('tz=UTC');
+ // Everything clears every filter, not only the one in view.
+ expect(screen.getByRole('link', { name: 'Show everything' }).element().getAttribute('href')).toBe('/c/rs-learning/log');
+});
+
+// #3370: a line opens its App, Routine, Agent setting or Member, and a thing that is gone stays plain text. A Viewer
+// opens no App or Routine page, so those rows stay plain for them too.
+test('an App, Routine, Agent setting and Member line open it, and a gone thing has no link (#3370)', async () => {
+ const agent = '30000000-0000-0000-0000-000000003370';
+ const member = '20000000-0000-0000-0000-000000003370';
+ const people = { members: [{ person_id: member, removed_at: null, people: { name: 'Nour' } }],
+  agents: [{ id: agent, name: 'Lead', connection_id: 'c', is_default: true }] };
+ const row = (id: number, action: string, details: Record<string, unknown>, over: Record<string, unknown> = {}) => ({ id, created_at: `2026-12-14T09:0${id}:00Z`,
+  actor_kind: 'person', actor_id: member, actor_name: 'Nour', subject: 'agent', agent_id: agent, action, details, body: null, source: 'hermes_agent_audit', source_id: id, ...over });
+ const rows = [
+  row(1, 'app_connected', { app: 'airtable' }, { subject: 'company', agent_id: null }),
+  row(2, 'routine_changed', { agent_name: 'Lead', routine: 'Weekly report' }),
+  row(3, 'agent_setting_changed', { agent_name: 'Lead', setting: 'memory.memory_enabled', old: true, new: false }),
+  row(4, 'member_changed', { person_name: 'Nour', old_role: 'viewer', new_role: 'manager' }, { subject: 'member', person_id: member, agent_id: null }),
+  row(5, 'routine_deleted', { agent_name: 'Lead', routine: 'Weekly report' }),
+  row(6, 'member_removed', { person_name: 'Nour' }, { subject: 'member', person_id: member, agent_id: null }),
+  row(7, 'app_connected', { app: 'gone-app' }, { subject: 'company', agent_id: null }),
+ ];
+ const view = (role: string) => <LanguageProvider language="en">{rows.map(each => <div className="lg-row" key={each.id}>
+  <LogEntry row={each as never} people={people} me="" t={i18n('en').t} language="en" slug="rs-learning" role={role}/></div>)}</LanguageProvider>;
+ const screen = await render(view('owner'));
+ const links = [...document.querySelectorAll<HTMLAnchorElement>('.lg-row .lg-obj a')].map(link => [link.textContent, link.getAttribute('href')]);
+ expect(links).toEqual([
+  ['“Airtable”', '/c/rs-learning/settings?section=apps&app=airtable'],
+  ['“Weekly report”', `/c/rs-learning/settings?section=routines&agent=${agent}&routine=Weekly+report`],
+  ['“Nour”', `/c/rs-learning/settings?section=members#member-${member}`],
+ ]);
+ expect([...document.querySelectorAll<HTMLAnchorElement>('.lg-act a')].map(link => [link.textContent, link.getAttribute('href')]))
+  .toEqual([['Lead', `/c/rs-learning/settings?agent=${agent}&tab=advanced`]]);
+ await screen.unmount();
+ await render(view('viewer'));
+ expect([...document.querySelectorAll('.lg-obj a')].map(link => link.getAttribute('href'))).toEqual([`/c/rs-learning/settings?section=members#member-${member}`]);
+ expect([...document.querySelectorAll<HTMLAnchorElement>('.lg-act a')].map(link => link.getAttribute('href'))).toEqual([`/c/rs-learning/settings?agent=${agent}`]);
+});
+
+// #3370: an automatic line says what happened and whether the reader must act, in the words of the language it draws in;
+// a person's own line says nothing of the kind.
+test('an automatic line says in plain words whether the reader must act (#3370)', async () => {
+ const agent = '30000000-0000-0000-0000-000000003371';
+ const people = { members: [], agents: [{ id: agent, name: 'Lead', connection_id: 'c', is_default: true }] };
+ const row = (actor_kind: string, id = 1) => ({ id, created_at: '2026-12-14T09:00:00Z', actor_kind, actor_id: actor_kind === 'system' ? null : agent,
+  actor_name: actor_kind === 'system' ? 'gtmworks' : 'Lead', subject: 'agent', agent_id: agent, action: 'reserved_skill_renamed',
+  details: { agent_name: 'Lead', skill: 'task-drafts', renamed_to: 'task-drafts-own' }, body: null, source: 'hermes_agent_audit', source_id: id });
+ for (const [language, words] of [['en', 'Nothing broke: the skill is still there under its new name, and nothing is needed from you.'],
+  ['ar', 'مفيش حاجة اتكسرت: المهارة لسه موجودة باسمها الجديد، ومش مطلوب منك حاجة.']] as const) {
+  const screen = await render(<LanguageProvider language={language}><div className="lg-row">
+   <LogEntry row={row('system') as never} people={people} me="" t={i18n(language).t} language={language} slug="rs-learning" role="owner"/></div></LanguageProvider>);
+  expect(document.querySelector('.lg-auto')?.textContent).toBe(words);
+  await screen.unmount();
+ }
+ const screen = await render(<LanguageProvider language="en"><div className="lg-row">
+  <LogEntry row={row('agent') as never} people={people} me="" t={i18n('en').t} language="en" slug="rs-learning" role="owner"/></div></LanguageProvider>);
+ expect(document.querySelector('.lg-auto')).toBeNull();
+ await screen.unmount();
 });

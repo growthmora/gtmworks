@@ -46,6 +46,8 @@ const helperRow={agent:helper,name:'Helper',connection:'f0000000-0000-0000-0000-
 // functions, and the sign-ins row-level security shows an Owner. The service role only reads the Connection's key.
 function sessions(fake,{person,isOwner,canManage=isOwner,signIns,agents=[leadRow]}) {
  const asked=[]; const logged=[]; const calls=[]; const loggedAt=new WeakMap();
+ // The rows `record_app_connected_missing` wrote (#3042, #3111): the only ones a correction may follow (#3180).
+ const repaired=new WeakSet();
  // #3042: `logFails` Activity log writes fail before one is written again.
  const control={logFails:0};
  const db={rpc:async(name,args)=>{
@@ -67,9 +69,10 @@ function sessions(fake,{person,isOwner,canManage=isOwner,signIns,agents=[leadRow
    }
    if(name==='finish_app_sign_in') { const open=signIns.find(row=>row.app===args.app_key&&row.flow_id===args.flow&&row.started_by===person&&!row.finished_at); if(open) { open.finished_at='now'; logged.push(['app_connected',open.app,open.agent_id]); } return {data:open?[{company_id:open.company_id,slug:'rs-consultations'}]:[],error:null}; }
    // As the database writes it: an empty key list is no keys (nullif, #2908).
+   if(name==='record_app_disconnected'&&control.logFails>0) { control.logFails-=1; return {data:null,error:{message:'the log did not answer'}}; }
    if(name==='record_app_disconnected') { const row=['app_disconnected',args.app_key,args.agent,...(args.env_names?.length?[args.env_names]:[])]; loggedAt.set(row,Date.now()); logged.push(row); return {data:null,error:null}; }
    if(name==='record_app_keys_replaced') { logged.push(['app_keys_replaced',args.app_key,args.agent,args.env_names]); return {data:null,error:null}; }
-   if((name==='record_app_connected'||name==='record_app_connected_missing')&&control.logFails>0) { control.logFails-=1; return {data:null,error:{message:'the log did not answer'}}; }
+   if((name==='record_app_connected'||name==='record_app_connected_missing'||name==='record_app_disconnected_missing')&&control.logFails>0) { control.logFails-=1; return {data:null,error:{message:'the log did not answer'}}; }
    if(name==='record_app_connected') { logged.push(['app_connected',args.app_key,args.agent,...(args.env_names?.length?[args.env_names]:[])]); return {data:null,error:null}; }
    // As the database decides it (#3042): the line is written only when the latest app line for that Agent and App is none
    // or a turn-off.
@@ -78,7 +81,15 @@ function sessions(fake,{person,isOwner,canManage=isOwner,signIns,agents=[leadRow
     if(latest?.[0]==='app_connected') return {data:false,error:null};
     // #3111: a turn-off logged since the step began writes no line.
     if(latest&&typeof args.began==='string'&&(loggedAt.get(latest)??0)>=Date.parse(args.began)-5000) return {data:null,error:null};
-    logged.push(['app_connected',args.app_key,args.agent,...(args.env_names?.length?[args.env_names]:[])]); return {data:true,error:null};
+    const row=['app_connected',args.app_key,args.agent,...(args.env_names?.length?[args.env_names]:[])];
+    logged.push(row); repaired.add(row); return {data:true,error:null};
+   }
+   // As the database decides it (#3180): a correction only while the latest line is the repaired On this step wrote.
+   if(name==='record_app_disconnected_missing') {
+    const latest=logged.filter(row=>(row[0]==='app_connected'||row[0]==='app_disconnected')&&row[1]===args.app_key&&row[2]===args.agent).at(-1);
+    if(latest?.[0]!=='app_connected'||!repaired.has(latest)) return {data:false,error:null};
+    const row=['app_disconnected',args.app_key,args.agent,...(args.env_names?.length?[args.env_names]:[])];
+    loggedAt.set(row,Date.now()); logged.push(row); return {data:true,error:null};
    }
    return {data:null,error:{message:'unexpected'}};
   },
@@ -909,6 +920,31 @@ test('the App page finishes an Add whose line is missing: written once while on,
   // A member who is not an Owner writes nothing.
   const someone=sessions(fake,{person:member,isOwner:false,signIns:[],agents:[leadRow]});
   assert.deepEqual(await changeCompanyApp(someone.db,{company,agent:lead,person:member,app:'my-crm',action:'record'}),{status:403,body:{error:'appsNotAllowed'}});
+ } finally { await fake.close(); }
+});
+
+// #3180: an Off that changed Hermes but could not write its line between this step's profile read and its write leaves the
+// log saying On while the App is off: the profile is read again, and the Off it finds is logged after the repaired line.
+test('a Write the line whose App was turned off before its write ends the log on Off', async () => {
+ const fake=await engineServing(company);
+ try {
+  makeProfile(fake,companyProfile(company));
+  const omar=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow]});
+  omar.control.logFails=1;
+  assert.equal((await changeCompanyServer(omar.db,{company,person:owner,agent:lead,action:'add',name:'My CRM',url:'https://crm.example/mcp',kind:'none'})).body.log,'missing','added, its line not written');
+  const rpc=omar.db.rpc;
+  // The Off lands between the step's profile read and its write: Hermes has the App off, and the Off's own line fails.
+  omar.db.rpc=async(name,args)=>{
+   if(name==='record_app_connected_missing') {
+    omar.control.logFails=1;
+    assert.deepEqual(await changeCompanyApp(omar.db,{company,agent:lead,person:owner,app:'my-crm',action:'disconnect'}),{status:502,body:{error:'appsFailed'}},'the Off is made in Hermes and its line is lost');
+   }
+   return rpc(name,args);
+  };
+  assert.deepEqual(await changeCompanyApp(omar.db,{company,agent:lead,person:owner,app:'my-crm',action:'record'}),{status:200,body:{log:'written'}});
+  omar.db.rpc=rpc;
+  assert.equal(serversOf(fake,companyProfile(company))['my-crm']?.enabled,false,'the App is off');
+  assert.deepEqual(omar.logged,[['app_connected','my-crm',lead],['app_disconnected','my-crm',lead]],'the log ends on Off, the App\'s real state');
  } finally { await fake.close(); }
 });
 

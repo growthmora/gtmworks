@@ -187,6 +187,12 @@
   "logActKanbanPassed": "وافق على مهمة في المراجعة",
   "logActKanbanSentBack": "رجّع مهمة",
   "logActAppGivenOnMake": "خلّى {1} يعمل {0}، و{1} ادّاه",
-  "logActReservedSkillRenamed": "غيّر اسم مهارة لـ{0}، عشان كل الوكلاء يقروا المهارة المشتركة اللي بنفس الاسم:",
-  "logActReservedSharedSkillRenamed": "غيّر اسم مهارة مشتركة للشركة كلها، عشان كل الوكلاء يقروا مهارة gtmworks المشتركة اللي بنفس الاسم:"
+  "logActReservedSkillRenamed": "غيّر اسم مهارة لـ{0} عشان المهارة المشتركة بتاعة الشركة تبقى متاحة لكل الوكلاء:",
+  "logActReservedSharedSkillRenamed": "غيّر اسم المهارة المشتركة بتاعة الشركة عشان مهارة gtmworks المشتركة تبقى متاحة لكل الوكلاء:",
+  "logAutoNothingNeeded": "gtmworks عمل ده لوحده، ومش مطلوب منك حاجة.",
+  "logAutoSkillRenamed": "مفيش حاجة اتكسرت: المهارة لسه موجودة باسمها الجديد، ومش مطلوب منك حاجة.",
+  "logAutoProviderSwitched": "الطلب كمّل على الحساب اللي بعده، ومش مطلوب منك حاجة.",
+  "logAutoFallbackUsed": "الطلب اترد عليه بموديل الاحتياطي. مش مطلوب منك حاجة دلوقتي؛ ضيف حساب تاني للموديل ده لو عايزه يرد كل مرة.",
+  "logAutoChannelCardAdded": "المهمة اتضافت لوحدها، ومش مطلوب منك حاجة.",
+  "logAutoPasswordLinkMade": "اللينك جاهز تبعته للشخص اللي هو ليه."
 }

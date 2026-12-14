@@ -187,6 +187,12 @@
   "logActKanbanPassed": "passed a Task in review",
   "logActKanbanSentBack": "sent a Task back",
   "logActAppGivenOnMake": "had {1} make {0}, and {1} gave it",
-  "logActReservedSkillRenamed": "renamed a skill of {0}, so every agent reads the shared skill of that name:",
-  "logActReservedSharedSkillRenamed": "renamed a skill the whole company shares, so every agent reads gtmworks’s shared skill of that name:"
+  "logActReservedSkillRenamed": "renamed a skill of {0} so the company’s shared skill can be used by every agent:",
+  "logActReservedSharedSkillRenamed": "renamed the company’s own skill so gtmworks’s shared skill can be used by every agent:",
+  "logAutoNothingNeeded": "gtmworks did this on its own, and nothing is needed from you.",
+  "logAutoSkillRenamed": "Nothing broke: the skill is still there under its new name, and nothing is needed from you.",
+  "logAutoProviderSwitched": "The request carried on with your next account, and nothing is needed from you.",
+  "logAutoFallbackUsed": "The request was answered on the Fallback model. Nothing is needed now; add another account for that model if you want it to answer every time.",
+  "logAutoChannelCardAdded": "The task was added on its own, and nothing is needed from you.",
+  "logAutoPasswordLinkMade": "The link is ready to send to the person it is for."
 }

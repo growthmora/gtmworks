@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dayOf, daysBack, describeEntry, groupByDay, logCursor, logEmptyNote, matchesFilters, parseBefore, parseWho } from '../lib/activity-log.mjs';
+import { actionsOfKind, automaticLineKey, dayOf, daysBack, describeEntry, groupByDay, logCursor, logEmptyNote, logKindLabels, logKinds, matchesFilters, parseBefore, parseKind, parseLogPeriod, parseWho } from '../lib/activity-log.mjs';
 import { i18n } from '../lib/i18n.mjs';
 
 // One log for the Company (#11): what each kind of row says, the page's filters and its days.
@@ -478,17 +478,18 @@ test('a Company rename names the old name and the new one, in both languages', (
 
 test('an app connected or disconnected names the app and its state before and after, in both languages', () => {
  const connected = describeEntry({ subject: 'company', action: 'app_connected', details: { app: 'klaviyo' } });
- assert.deepEqual(connected, { act: ['logActAppConnected'], obj: 'Klaviyo', from: { key: 'logAppOff' }, to: { key: 'logAppOn' }, note: undefined });
+ assert.deepEqual(connected, { act: ['logActAppConnected'], obj: 'Klaviyo', from: { key: 'logAppOff' }, to: { key: 'logAppOn' }, note: undefined, link: { kind: 'app', key: 'klaviyo' } });
  const disconnected = describeEntry({ subject: 'company', action: 'app_disconnected', details: { app: 'notion' } });
  assert.deepEqual([disconnected.act, disconnected.obj, disconnected.from, disconnected.to], [['logActAppDisconnected'], 'Notion', { key: 'logAppOn' }, { key: 'logAppOff' }]);
- assert.equal(describeEntry({ subject: 'company', action: 'app_connected', details: { app: 'retired-app' } }).obj, 'retired-app');
+ const retired = describeEntry({ subject: 'company', action: 'app_connected', details: { app: 'retired-app' } });
+ assert.deepEqual([retired.obj, retired.link], ['retired-app', undefined], 'an App the catalogue no longer holds keeps its words and no link (#3370)');
  assert.deepEqual(['logActAppConnected', 'logActAppDisconnected', 'logAppOn', 'logAppOff'].map(key => i18n('en').t(key)), ['connected', 'disconnected', 'Connected', 'Not connected']);
  assert.deepEqual(['logActAppConnected', 'logActAppDisconnected', 'logAppOn', 'logAppOff'].map(key => i18n('ar').t(key)), ['وصّل', 'فصل', 'متوصل', 'مش متوصل']);
 });
 
 test('an app connected or disconnected for one Agent names the Agent as it was called then, in both languages', () => {
  assert.deepEqual(describeEntry({ subject: 'company', action: 'app_connected', details: { app: 'klaviyo', agent_name: 'Writer' } }),
-  { act: ['logActAppConnectedFor', { text: 'Writer' }], obj: 'Klaviyo', from: { key: 'logAppOff' }, to: { key: 'logAppOn' }, note: undefined });
+  { act: ['logActAppConnectedFor', { text: 'Writer' }], obj: 'Klaviyo', from: { key: 'logAppOff' }, to: { key: 'logAppOn' }, note: undefined, link: { kind: 'app', key: 'klaviyo' } });
  const disconnected = describeEntry({ subject: 'company', action: 'app_disconnected', details: { app: 'notion', agent_name: 'Writer' } });
  assert.deepEqual([disconnected.act, disconnected.obj, disconnected.from, disconnected.to], [['logActAppDisconnectedFor', { text: 'Writer' }], 'Notion', { key: 'logAppOn' }, { key: 'logAppOff' }]);
  assert.deepEqual(describeEntry({ subject: 'company', action: 'app_connected', details: { app: 'klaviyo', agent_name: '' } }).act, ['logActAppConnected']);
@@ -863,5 +864,70 @@ test('a Skill renamed off a reserved name says whose it was, why, and its two na
  const spaceRow = describeEntry(row('company', { skill: 'task-drafts', renamed_to: 'task-drafts-own', private: 'owners' }));
  assert.deepEqual([spaceRow.act, spaceRow.from, spaceRow.to], [['logActReservedSharedSkillRenamed'], { text: 'task-drafts' }, { text: 'task-drafts-own' }]);
  for (const language of ['en', 'ar']) for (const words of ['logActReservedSkillRenamed', 'logActReservedSharedSkillRenamed']) assert.ok(i18n(language).t(words, 'Faye').trim() && i18n(language).t(words, 'Faye') !== words, `${language} ${words}`);
- assert.match(i18n('en').t('logActReservedSkillRenamed', 'Faye'), /^renamed a skill of Faye, so every agent reads the shared skill of that name:$/);
+ assert.match(i18n('en').t('logActReservedSkillRenamed', 'Faye'), /^renamed a skill of Faye so the company’s shared skill can be used by every agent:$/);
+});
+
+// #3370: the period is read from the address as calendar days in the reader's zone, and the kind is the acts it holds.
+test('the period reads today, the last 7 or 30 days, or the two days chosen, in the reader\'s zone (#3370)', () => {
+ const now = new Date('2026-12-14T10:00:00Z');
+ assert.deepEqual(parseLogPeriod({}, now), { key: 'all' });
+ assert.deepEqual(parseLogPeriod({ period: 'today', tz: 'UTC' }, now),
+  { key: 'today', zone: 'UTC', fromDay: '2026-12-14', toDay: '2026-12-14', from: '2026-12-14T00:00:00.000Z', to: '2026-12-15T00:00:00.000Z' });
+ assert.deepEqual([parseLogPeriod({ period: '7', tz: 'UTC' }, now).fromDay, parseLogPeriod({ period: '7', tz: 'UTC' }, now).toDay], ['2026-12-08', '2026-12-14']);
+ assert.equal(parseLogPeriod({ period: '30', tz: 'UTC' }, now).fromDay, '2026-11-15');
+ // Cairo is two hours ahead in December, so at 23:30 UTC the reader is already on the 15th, and the day starts at 22:00 UTC.
+ const cairo = parseLogPeriod({ period: 'today', tz: 'Africa/Cairo' }, new Date('2026-12-14T23:30:00Z'));
+ assert.deepEqual([cairo.fromDay, cairo.from, cairo.to], ['2026-12-15', '2026-12-14T22:00:00.000Z', '2026-12-15T22:00:00.000Z']);
+ // A chosen range is both days, in either order; a day that does not exist, an unknown period or zone is the whole log or UTC.
+ const range = parseLogPeriod({ from: '2026-12-03', to: '2026-12-01', tz: 'UTC' }, now);
+ assert.deepEqual([range.key, range.fromDay, range.toDay, range.from, range.to], ['range', '2026-12-01', '2026-12-03', '2026-12-01T00:00:00.000Z', '2026-12-04T00:00:00.000Z']);
+ assert.deepEqual(parseLogPeriod({ from: '2026-02-30', to: '2026-12-01', period: 'later', tz: 'Mars/Olympus' }, now), { key: 'all' });
+ assert.equal(parseLogPeriod({ period: '7', tz: 'Mars/Olympus' }, now).zone, 'UTC');
+});
+
+test('the kind filter names the kinds the log holds, and each act is one kind (#3370)', () => {
+ assert.deepEqual(logKinds, ['apps', 'agents', 'routines', 'skills', 'members', 'settings', 'tasks', 'conversations']);
+ for (const kind of logKinds) {
+  assert.ok(actionsOfKind(kind)?.length, kind);
+  for (const language of ['en', 'ar']) assert.notEqual(i18n(language).t(logKindLabels[kind]), logKindLabels[kind], `${language} ${kind}`);
+ }
+ assert.equal(parseKind('apps'), 'apps');
+ assert.equal(parseKind('nope'), 'all');
+ assert.equal(parseKind(undefined), 'all');
+ for (const [kind, action] of [['apps', 'app_connected'], ['agents', 'agent_setting_changed'], ['routines', 'routine_changed'],
+  ['skills', 'reserved_skill_renamed'], ['members', 'member_changed'], ['settings', 'provider_key_set'], ['tasks', 'card_changed'],
+  ['conversations', 'conversation_deleted']]) assert.ok(actionsOfKind(kind).includes(action), `${action} is ${kind}`);
+ const all = logKinds.flatMap(kind => actionsOfKind(kind));
+ assert.equal(new Set(all).size, all.length, 'no act is read by two kinds');
+});
+
+// #3370: a line says what it can open, and a thing that is gone (a deleted Routine, a removed Member, an App this version
+// no longer knows) keeps its own words and no link.
+test('an App, a Routine, an Agent setting or a Member line says what it opens, and a gone thing says so with no link (#3370)', () => {
+ const agent = 'a0000000-0000-0000-0000-000000003370', member = '20000000-0000-0000-0000-000000003370';
+ assert.deepEqual(describeEntry({ subject: 'company', action: 'app_connected', details: { app: 'klaviyo' } }).link, { kind: 'app', key: 'klaviyo' });
+ assert.deepEqual(describeEntry({ subject: 'company', action: 'app_keys_replaced', details: { app: 'odoo' } }).link, { kind: 'app', key: 'odoo' });
+ assert.equal(describeEntry({ subject: 'company', action: 'app_connected', details: { app: 'gone-app' } }).link, undefined, 'an App the catalogue no longer holds');
+ const routine = describeEntry({ subject: 'agent', action: 'routine_changed', agent_id: agent, details: { agent_name: 'Lead', routine: 'Weekly report' } });
+ assert.deepEqual(routine.link, { kind: 'routine', agent, name: 'Weekly report' });
+ assert.equal(describeEntry({ subject: 'agent', action: 'routine_deleted', agent_id: agent, details: { agent_name: 'Lead', routine: 'Weekly report' } }).link, undefined, 'a deleted Routine');
+ const setting = describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: agent, details: { agent_name: 'Lead', setting: 'memory.memory_enabled', old: true, new: false } });
+ assert.deepEqual(setting.link, { kind: 'agent', id: agent, tab: 'advanced', inAct: 'Lead' });
+ assert.deepEqual(describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: agent, details: { agent_name: 'Lead', field: 'about' } }).link, { kind: 'agent', id: agent, inAct: 'Lead' });
+ const changed = describeEntry({ subject: 'member', action: 'member_changed', person_id: member, details: { person_name: 'Nour', old_role: 'viewer', new_role: 'manager' } });
+ assert.deepEqual(changed.link, { kind: 'member', id: member });
+ assert.equal(describeEntry({ subject: 'member', action: 'member_removed', person_id: member, details: { person_name: 'Nour' } }).link, undefined, 'a removed Member');
+});
+
+test('an automatic line says in plain words whether the reader must act (#3370)', () => {
+ assert.equal(automaticLineKey('reserved_skill_renamed'), 'logAutoSkillRenamed');
+ assert.equal(automaticLineKey('provider_switched'), 'logAutoProviderSwitched');
+ assert.equal(automaticLineKey('fallback_model_used'), 'logAutoFallbackUsed');
+ assert.equal(automaticLineKey('channel_card_added'), 'logAutoChannelCardAdded');
+ assert.equal(automaticLineKey('password_link_made'), 'logAutoPasswordLinkMade');
+ assert.equal(automaticLineKey('app_connected'), 'logAutoNothingNeeded');
+ assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logAutoSkillRenamed')),
+  ['Nothing broke: the skill is still there under its new name, and nothing is needed from you.', 'مفيش حاجة اتكسرت: المهارة لسه موجودة باسمها الجديد، ومش مطلوب منك حاجة.']);
+ assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logAutoNothingNeeded')),
+  ['gtmworks did this on its own, and nothing is needed from you.', 'gtmworks عمل ده لوحده، ومش مطلوب منك حاجة.']);
 });
