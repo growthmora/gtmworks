@@ -1,0 +1,6 @@
+{
+ "issue": 3336,
+ "date": "2026-12-14",
+ "en": { "title": "An agent now tells you to sign in an app that waits for it, not that it is missing", "body": "When an app on an agent’s Apps screen is waiting for a sign-in, the agent now names it and tells you to press Sign in for it on the Apps screen, instead of sending you to add an app that is already there." },
+ "ar": { "title": "الوكيل بقى يقولك ادخل للتطبيق اللي مستني الدخول، مش إنه مش موجود", "body": "لما يبقى فيه تطبيق على شاشة التطبيقات بتاعة الوكيل ومستني الدخول، الوكيل بقى يسميه ويقولك ادخل له من شاشة التطبيقات، بدل ما يبعتك تضيف تطبيق موجود أصلاً." }
+}
