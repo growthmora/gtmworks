@@ -807,12 +807,16 @@ package_plugin() {
     chmod -R a+rX "$staged"; } || { rm -rf "$staged" "$staged.yaml"; return 1; }
   if [ -d "$plugin_package" ] && diff -r "$staged" "$plugin_package" > /dev/null 2>&1; then
     rm -rf "$staged"
+    # The same bytes, but a run stopped between its copy and its chmod may have left them unreadable to the Engine's
+    # user (diff compares no modes): the modes are repaired in place, the files themselves kept.
+    chmod -R a+rX "$plugin_package" || return 1
     return 0
   fi
   # A Company added never replaces the package the running Engines mount (#3353): only an install or an update writes a
   # changed one, and an update keeps the previous one first for its rollback. A package on disk that is not this source's
-  # stops the Company here, before its Engine's file is written, and the running Engines keep theirs whole.
-  if [ "${operation:-}" = company ] && [ -f "$plugin_package/plugin.yaml" ]; then
+  # stops the Company here, before its Engine's file is written, and the running Engines keep theirs whole. So does a
+  # missing or incomplete one (an update stopped mid-copy): its repair is the install's, which writes every Engine's file.
+  if [ "${operation:-}" = company ]; then
     rm -rf "$staged"
     echo "The plugin the running Engines load is not this release's: run the install command first, then add the Company." >&2
     return 1

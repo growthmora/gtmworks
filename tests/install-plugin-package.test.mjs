@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync, appendFileSync, existsSync } from 'node:fs';
+import { chmodSync, cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync, appendFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -100,6 +100,26 @@ test('a Company added on the same release leaves the mounted package untouched, 
  // The install or update that brings the changed plugin writes it.
  run(dir,'write_plugin_revisions');
  assert.match(readFileSync(join(packaged(dir),'marks.py'),'utf8'),/# changed/);
+ // A mount left without its plugin.yaml (an update stopped mid-copy) is not the Company add's to repair either.
+ rmSync(yaml);
+ const incomplete=attempt(dir,'operation=company; write_engine_env fifth key-5 volume-5 network-5');
+ assert.notEqual(incomplete.status,0);
+ assert.equal(existsSync(join(dir,'.engines/fifth/.env')),false);
+ assert.equal(existsSync(yaml),false,'nothing is published into the mount the running Engines name');
+});
+
+test('a run stopped between its copy and its chmod leaves nothing unreadable: the next run repairs the modes in place', t => {
+ const dir=installFolder(t);
+ run(dir,'write_engine_env first key-1 volume-1 network-1');
+ const file=join(packaged(dir),'acts.py');
+ const held=statSync(file).ino;
+ chmodSync(file,0o600);
+ chmodSync(join(packaged(dir),'dashboard'),0o700);
+ // The same bytes: nothing is rewritten, but the Engine's user reads every file again.
+ run(dir,'write_plugin_revisions');
+ assert.equal(statSync(file).ino,held,'the file itself is kept');
+ assert.equal(statSync(file).mode&0o777,0o644);
+ assert.equal(statSync(join(packaged(dir),'dashboard')).mode&0o777,0o755);
 });
 
 test('a plugin-only update names a new revision, and its rollback brings the previous package and revision back byte for byte', async t => {

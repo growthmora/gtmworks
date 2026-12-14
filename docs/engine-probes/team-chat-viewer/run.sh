@@ -14,7 +14,8 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../../.." && pwd)
 # The plugin as an install mounts it: its package, written from the checkout's source with its revision in plugin.yaml
 # (lib/engine/plugin-package.mjs, #3206), into a new folder of this run's own that no other run writes.
-PLUGIN_PACKAGE=$(mktemp -d "${TMPDIR:-/tmp}/gtmworks-team-chat-viewer-plugin.XXXXXX")
+# An absolute path, as Docker takes a volume's source, whatever TMPDIR names.
+PLUGIN_PACKAGE=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/gtmworks-team-chat-viewer-plugin.XXXXXX")" && pwd)
 node "$REPO/lib/engine/plugin-package-write.mjs" write "$REPO/lib/engine/gtmworks-plugin" "$PLUGIN_PACKAGE" > /dev/null
 export STACK_MOUNTS="$REPO/scripts/engine-managed.yml:/etc/hermes/config.yaml:ro
 $REPO/scripts/engine-managed.env:/etc/hermes/.env:ro
