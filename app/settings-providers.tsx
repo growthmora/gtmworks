@@ -69,7 +69,8 @@ export function CompanyProviders({company,companyName,owner,subscriptions:subs,k
  const gate={waiting:ordering!==null,saved:setOrdering,unread:read===null};
  // Which row is open, and whether the Add an account dialog is (false: closed; null: open on its grid; a provider: open
  // on that provider's step). The page holds both when the status part opens them too; a list drawn alone holds its own.
- // Both outlive the remount a save's redraw makes (app/visit-state.ts), as does the list last seen.
+ // Both outlive a remount of the list, where a section is reached again or the tree above it changes (app/visit-state.ts),
+ // as does the list last seen; a save's redraw keeps them (tests/drawn-without-reload.ts, #3160).
  const [ownOpen,setOwnOpen]=useVisitState<string|null>(`pv-open-own:${company}`,null); const [ownAdding,setOwnAdding]=useVisitState<string|null|false>(`pv-adding-own:${company}`,false);
  const opened=open!==undefined?open:ownOpen; const setOpened=onOpen??setOwnOpen;
  const adding=addingShown!==undefined?addingShown:ownAdding; const setAdding=onAdding??setOwnAdding;

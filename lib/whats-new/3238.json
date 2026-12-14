@@ -1,0 +1,6 @@
+{
+ "issue": 3238,
+ "date": "2026-12-14",
+ "en": { "title": "A new chat says where its first message goes", "body": "Typing @ in a new chat now says when no Agent answers to the word, and a word a ready-made role answers to opens that role’s card; naming an Agent there shows its name in the private line and the box before you send." },
+ "ar": { "title": "المحادثة الجديدة بتقول رسالتها الأولى رايحة لمين", "body": "لما تكتب @ في محادثة جديدة ومفيش وكيل بالاسم ده، بتقولك؛ ولو الاسم بيطابق دور جاهز بتفتح كرته. ولما تنادي وكيل، اسمه يظهر في سطر الخصوصية وفي مربع الكتابة قبل ما تبعت." }
+}

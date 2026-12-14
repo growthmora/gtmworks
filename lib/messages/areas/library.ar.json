@@ -35,5 +35,6 @@
   "libraryKindDocument": "مستند",
   "libraryKindCode": "كود",
   "libraryKindVideoScript": "سكريبت فيديو",
-  "libraryKindFile": "ملف"
+  "libraryKindFile": "ملف",
+  "libraryArchived": "مؤرشفة"
 }

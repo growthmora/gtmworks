@@ -65,7 +65,8 @@ const boxedAgain:Record<string,string>={conversationRerunFailed:'againFailEngine
 // gets the message that asks for it with the role's instructions, built on the server from the role's id, as the
 // Owner's own message, so the Agent made starts with them (#993). The gallery is the Owner's alone: no other Member
 // adds an Agent or asks for one (#1012).
-// Leaving returns to ?new=agent, where the composer takes the focus. Every way out plays the dialog's leave first and moves the
+// Leaving returns to ?new=agent, where the composer takes the focus, or to the chat a card was opened from (`back`, #3238),
+// whose box still holds its words. Every way out plays the dialog's leave first and moves the
 // page after it (#130; design-reference: closeModal, tpl-open); the scrim stays until the leave ends. It loads in its
 // own chunk with its strings (ready-made.en.json and ready-made.ar.json).
 // A role's ask outlives the gallery (#2878): its Conversation and send key are kept in this browser (ready-made-asks.ts),
@@ -78,7 +79,7 @@ const boxedAgain:Record<string,string>={conversationRerunFailed:'againFailEngine
 // Each App tile says whether the Company connected that App, as Connect apps reads it, and opens Connect apps on it
 // (#2983): the gallery leaves first, as the "+" menu closes first (app/plus-menu-apps.tsx), and the sheet opens over Lead's
 // chat.
-export default function ReadyMade({slug,company,person,agent,companyName,alone,lead,roles,marks={},picked=null}:{slug:string,company:string,person:string,agent:string,companyName:string,alone:boolean,lead:string,roles:ReadyRole[],marks?:RoleMarks,picked?:string|null}) {
+export default function ReadyMade({slug,company,person,agent,companyName,alone,lead,roles,marks={},picked=null,back=false}:{slug:string,company:string,person:string,agent:string,companyName:string,alone:boolean,lead:string,roles:ReadyRole[],marks?:RoleMarks,picked?:string|null,back?:boolean}) {
  const {t:say,language}=useI18n(); const text:Record<string,string>=language==='ar'?arText:enText;
  const t=(key:string,...values:string[])=>text[key].replace(/\{(\d+)\}/g,(whole,index:string)=>values[Number(index)]??whole);
  const router=useRouter(); const search=useRef<HTMLInputElement>(null);
@@ -101,6 +102,9 @@ export default function ReadyMade({slug,company,person,agent,companyName,alone,l
  useEffect(()=>{ active.current=true; return ()=>{ active.current=false; }; },[]);
  // The page moves once the gallery has left: a send that comes back meanwhile changes nothing.
  const leave=(to=`/c/${slug}/chat?new=agent`,then?:()=>void)=>{ active.current=false; leaving.close(()=>{ router.replace(to); then?.(); }); };
+ // Closing (the X, Escape, the scrim) goes back to the chat a card was opened from (`back`, #3238); the ways out that ask
+ // for an Agent from scratch keep the new-agent address.
+ const close=()=>leave(back?`/c/${slug}/chat`:`/c/${slug}/chat?new=agent`);
  const openApp=(key:string)=>leave(undefined,()=>openApps?.(null,key));
  // An App's state as Connect apps holds it: unknown until its list is read and while the App is still being checked.
  const appLabel=(app:ReadyRole['apps'][number])=>{
@@ -153,13 +157,13 @@ export default function ReadyMade({slug,company,person,agent,companyName,alone,l
  // Each chip counts the roles the search finds (#2983): a search that finds nothing reads 0 on every chip.
  const found=roles.filter(role=>role.search.includes(needle));
  const shown=found.filter(role=>category==='all'||role.category===category);
- return <Dialog open onOpenChange={next=>{if(!next) leave();}}>
+ return <Dialog open onOpenChange={next=>{if(!next) close();}}>
   <DialogContent showCloseButton={false} className={`gw modal${leaving.closing?' is-closing':''}`} inert={leaving.closing||undefined} overlayClassName="gw-scrim-still" onOpenAutoFocus={event=>{event.preventDefault();search.current?.focus();}} onCloseAutoFocus={event=>event.preventDefault()}>
    <div className="modal__inner">
     <header className="modal__head">
      <div className="modal__titles"><DialogTitle className="modal__title">{t('title')} <bdi>{companyName}</bdi></DialogTitle>
       <DialogDescription className="modal__sub">{alone?t('subAlone',lead):t('subTeam',companyName)}</DialogDescription></div>
-     <button type="button" className="circle-btn" aria-label={t('close')} onClick={()=>leave()}><ShellIcon name="x"/></button>
+     <button type="button" className="circle-btn" aria-label={t('close')} onClick={close}><ShellIcon name="x"/></button>
     </header>
     <div className="modal__tools">
      <label className="tpl-search"><ShellIcon name="search"/><span className="sr-only">{t('search')}</span><input ref={search} id="tpl-q" type="search" autoComplete="off" placeholder={t('searchHint')} value={query} onChange={event=>setQuery(event.target.value)}/></label>

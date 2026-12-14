@@ -14,8 +14,9 @@ let state: DraftState | null = null;
 // value, or Cancel puts the saved values back, so a late answer to an older draft is ignored rather than drawn.
 let generation = 0;
 let flashes = 0;
-// Why the draft's last save failed, as a message key, kept with the draft rather than by the bar that shows it: a save at
-// Settings' own address reads the page again under a one-off address, which mounts the bar anew (#3139).
+// Why the draft's last save failed, as a message key, kept with the draft rather than by the bar that shows it: the bar may
+// be mounted anew by a read of the section, and the line must outlive it (#3139; the redraw keeps the dialog, but not every
+// tree above a part is the same, #3160).
 let failure: { agent: string, key: string } | null = null;
 const listeners = new Set<() => void>();
 let saveButton: HTMLElement | null = null;

@@ -144,8 +144,6 @@
 /* A skill the Engine says the Agent learned on its own (#180; design-reference: .sk-learned). No version: the Engine
    numbers none. Its link to the steps comes with #181. */
 .gw .sov .sk-learned { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 2px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); --od-icon-size: 12px; }
-/* Not built yet: the reference's control, quieter, saying "Soon". */
-.gw :is(.sov, .modal.team-dlg) .switch[aria-disabled="true"] { opacity: .55; }
 .gw .sov .danger-confirm { display: grid; gap: var(--s2); padding: var(--s2); }
 .gw .sov .danger-confirm p { font-size: var(--gw-fs-sm); line-height: 1.7; color: var(--gw-text-1); }
 /* The Add-ons page (#1367): an Add-on's acts stay together beside it, and wrap under it on a narrow screen. */
@@ -436,7 +434,7 @@
   .gw .modal.team-dlg .btn--sm::before { content: ""; position: absolute; inset: -7px 0; }
   .gw .sov .sov-password :is(input, button[type="submit"]) { height: 44px; }
 }
-@media (prefers-reduced-motion: reduce) { .gw .sov { animation: none; } .gw :is(.sov, .modal.team-dlg) .switch::after, .gw .sov .chip { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .gw .sov { animation: none; } .gw .sov .chip { transition: none; } }
 .gw .sov .co-name-form { display: grid; gap: 6px; }
 .gw .sov .co-name-form p:empty { display: none; }
 

@@ -386,9 +386,11 @@ async function keptByServer(write:'write_team_chat_stop'|'write_team_chat_answer
  * through the watch this process holds on the chat, with the Turn's execution generation (never the Run's stop, which cannot
  * end a Bot Chat's Turn); the Member's name is then kept against that generation, so every Member's chat draws who stopped it.
  * `over`: the Turn had ended already. `none`: no Turn is open as the watch knows it. `unreachable`: the Engine cannot be asked.
+ * `declined`: the place read here was read while the watch's own latest read was, and is another, so which chat is the Agent's
+ * is not settled: nothing is sent to a chat the Agent may have left (#3156), and the person presses Stop again.
  * @param {Database} db @param {{company:string,agent:string,person:string}} stop
- * @returns {Promise<{state:'stopped'|'over'|'none'|'notFound'|'notAllowed'|'unreachable'|'failed'}>} */
-export async function stopTeamChat(db:Database,{company,agent,person}:{company:string,agent:string,person:string}):Promise<{state:'stopped'|'over'|'none'|'notFound'|'notAllowed'|'unreachable'|'failed'}> {
+ * @returns {Promise<{state:'stopped'|'over'|'none'|'declined'|'notFound'|'notAllowed'|'unreachable'|'failed'}>} */
+export async function stopTeamChat(db:Database,{company,agent,person}:{company:string,agent:string,person:string}):Promise<{state:'stopped'|'over'|'none'|'declined'|'notFound'|'notAllowed'|'unreachable'|'failed'}> {
  if(!isUuid(company)||!isUuid(agent)) return {state:'notFound'};
  const target=await agentEngine(db,{company,agent});
  if(target.state==='invalid'||target.state==='missing'||target.state==='profileMissing') return {state:'notFound'};
@@ -420,10 +422,12 @@ export type TeamChatGiven={choice:number|number[]}|{text:string};
  * process holds on the chat, and a pick names a choice by its place among those the card draws, as a private Conversation's.
  * The answer is the session's own reply method through the watch; the first settles it, and the Member's name is then kept
  * against the prompt's id, so every Member's card says who answered. `taken`: another answer settled it first, with who
- * answered when it was answered here; `gone`: the Turn no longer waits on it.
+ * answered when it was answered here; `gone`: the Turn no longer waits on it. `declined`: the place read here was read while
+ * the watch's own latest read was, and is another, so which chat is the Agent's is not settled: nothing is sent to a chat
+ * the Agent may have left (#3156), and the person answers again.
  * @param {Database} db
- * @returns {Promise<{state:'answered',answer?:string|string[],choice?:PermissionChoice,name:string|null}|{state:'taken',name:string|null}|{state:'gone'|'notFound'|'notAllowed'|'invalid'|'unreachable'|'failed'}>} */
-export async function answerTeamChat(db:Database,{company,agent,person,prompt,given,choice}:{company:string,agent:string,person:string,prompt:string,given?:TeamChatGiven,choice?:PermissionChoice}):Promise<{state:'answered',answer?:string|string[],choice?:PermissionChoice,name:string|null}|{state:'taken',name:string|null}|{state:'gone'|'notFound'|'notAllowed'|'invalid'|'unreachable'|'failed'}> {
+ * @returns {Promise<{state:'answered',answer?:string|string[],choice?:PermissionChoice,name:string|null}|{state:'taken',name:string|null}|{state:'gone'|'declined'|'notFound'|'notAllowed'|'invalid'|'unreachable'|'failed'}>} */
+export async function answerTeamChat(db:Database,{company,agent,person,prompt,given,choice}:{company:string,agent:string,person:string,prompt:string,given?:TeamChatGiven,choice?:PermissionChoice}):Promise<{state:'answered',answer?:string|string[],choice?:PermissionChoice,name:string|null}|{state:'taken',name:string|null}|{state:'gone'|'declined'|'notFound'|'notAllowed'|'invalid'|'unreachable'|'failed'}> {
  if(!isUuid(company)||!isUuid(agent)) return {state:'notFound'};
  const target=await agentEngine(db,{company,agent});
  if(target.state==='invalid'||target.state==='missing'||target.state==='profileMissing') return {state:'notFound'};
@@ -435,6 +439,10 @@ export async function answerTeamChat(db:Database,{company,agent,person,prompt,gi
   const {data:may}=await db.rpc('permission_choices',{c:company});
   if(!teamChatChoices.includes(choice)||!((may as PermissionChoice[]|null)??[]).includes(choice)) return {state:'notAllowed'};
  }
+ // The Agent's place read here was read while the watch's own latest read was, and is another: which chat is the Agent's is
+ // not settled, so the answer is declined rather than sent to a chat the Agent may have left (#3156). The live route's next
+ // check moves the watch, and the person answers again.
+ if(target.engine.teamChat.unsettled(agent)) return {state:'declined'};
  // The words of a pick are the ones the card drew, read from what this process holds of the prompt, never from the page.
  let answer:string|string[]|undefined;
  if(given!==undefined) {

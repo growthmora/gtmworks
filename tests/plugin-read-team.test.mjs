@@ -137,6 +137,10 @@ out['unchanged_refused'] = snapshot() == before
 out['repaired_refused'] = list(repaired)
 
 module.marks.read = lambda session: {'person': 'owner-1', 'until': 9e9, 'tools': ['make', 'connections']}
+out['team_without_members'] = json.loads(module.read_team({}, session_id='s'))
+team_members = [{'name': 'Omar', 'role': 'Administrator', 'agents': ['Lead', 'Writer']},
+                {'name': 'Mona', 'role': 'Contributor', 'agents': ['Lead']}]
+module.marks.read = lambda session: {'person': 'owner-1', 'until': 9e9, 'tools': ['make', 'connections'], 'members': team_members}
 before = snapshot()
 out['team'] = json.loads(module.read_team({}, session_id='s'))
 out['unchanged'] = snapshot() == before
@@ -210,6 +214,38 @@ test('the prompt section and the tool\'s description say to read the team before
  assert.match(team_rule,/A Card the person asked for never waits on the read: when the tool refuses, make the Card as they asked/);
  assert.match(description,/before you make an Agent, put a Routine on an Agent, or make a Card for "the right Agent"/);
  assert.match(description,/use an Agent that already does the job instead of making another/);
+});
+
+// #3371: asked "will Mona see it?", the main Agent answered a Member reads what it does not see. The read answers the
+// Company's Members too, each with a name, a Role and the Agents they may talk to, so its answer is true.
+test('the read tool answers the Company\'s Members, each with a name, a Role and the Agents they may talk to, never anything else', () => {
+ const {team}=run();
+ assert.deepEqual(team.members,[{name:'Omar',role:'Administrator',agents:['Lead','Writer']},
+  {name:'Mona',role:'Contributor',agents:['Lead']}]);
+ for(const member of team.members) assert.deepEqual(Object.keys(member),['name','role','agents'],'no email, no id, no sign-in');
+});
+
+test('a Contributor who cannot see an Agent is not among its readers, and every Member may talk to the main Agent', () => {
+ const {team}=run();
+ const readers=agent=>team.members.filter(member=>member.agents.includes(agent)).map(member=>member.name);
+ assert.deepEqual(readers('Writer'),['Omar'],'the Agent is chosen for no Contributor, so Mona does not read its team chat');
+ assert.ok(!readers('Writer').includes('Mona'));
+ assert.deepEqual(readers('Lead'),['Omar','Mona'],'the main Agent is every Member\'s');
+});
+
+test('a mark that carries no Members says they could not be read, never that the Company has none', () => {
+ const {team_without_members}=run();
+ assert.equal(team_without_members.success,true,JSON.stringify(team_without_members));
+ assert.equal('members' in team_without_members,false);
+ assert.match(team_without_members.members_error,/could not be read just now/);
+ assert.match(team_without_members.members_error,/never guess who sees an Agent/);
+});
+
+test('the prompt section and the description say the read answers the Members and where a Member\'s Agents are read from', () => {
+ const {team_rule,description}=run();
+ assert.match(team_rule,/the Company's Members: each one's name, Role and the Agents they may talk to/);
+ assert.match(team_rule,/a Member reads an Agent's team chat only when that Agent is one they may talk to, and you say so from the read, never from a guess/);
+ assert.match(description,/It also answers the Company's Members: each one's name, Role and the Agents they may talk to/);
 });
 
 test('the read tool is registered on the main Agent\'s profile alone, as the other team tools are', () => {

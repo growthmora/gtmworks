@@ -51,6 +51,9 @@ export async function POST(request:NextRequest) {
    :reply({answer:[answered.answer],...(answered.name?{by:answered.name}:{})});
   case 'taken': return refuse('teamChatAnswerTaken',409,answered.name?{by:answered.name}:{});
   case 'gone': return refuse(chosen?'permissionClosed':'questionClosed',409);
+  // The place read here and the watch's own latest read overlap without agreeing: the answer is declined, kept in the card
+  // for a press once the live route's next check settles the chat (#3156).
+  case 'declined': return refuse('teamChatUnsettled',409);
   case 'notFound': return refuse('teamChatNotFound',404);
   case 'notAllowed': return refuse('teamChatNotAllowed',403);
   case 'invalid': return refuse('teamChatAnswerFailed',400);

@@ -276,6 +276,7 @@ spacing:
   gw-details-w: 320px
   gw-chat-col: 620px
   gw-head-h: 64px
+  gw-switch-travel: 12px
 shadows:
   hint: 0 1px 2px 0 rgb(0 0 0 / 0.05)
   card-hover: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)
@@ -307,6 +308,7 @@ motion:
   gw-dur-fast: 150ms
   gw-dur: 200ms
   gw-dur-slow: 280ms
+  gw-switch-dur: 320ms
   gw-ease-out: cubic-bezier(0.2, 0, 0, 1)
   gw-ease-in: cubic-bezier(0.4, 0, 1, 1)
   gw-ease-spring: cubic-bezier(0.34, 1.45, 0.64, 1)
@@ -533,6 +535,13 @@ One radius knob, `--radius: 0.5rem` (8px), drives a multiplicative ladder: `sm` 
 - **Panel:** `surface` fill, 1px hairline, `lg` radius, 24px padding (16px for the Home role tiles). Title 16px semibold, body in muted ink.
 - **Table:** full-width panel, header cells on `muted-fill` with muted-ink 500 text, 10px 12px cell padding, row hover on `accent`.
 
+### Switch
+
+The product's one on/off switch (#3160), drawn once by `app/switch.css` and used by Settings (the overlay and the Team dialog), an Agent's details and its card, the Apps sheet and the Skills page. A page may widen the tap area around it; it never restyles the track or the thumb.
+
+- **Track:** 32 by 20px, `gw-r-full` radius, 2px padding, `gw-border-1` fill; 16px round thumb, white with the small shadow beside it. Checked fills `gw-primary`, the thumb follows `gw-bg-pane` (and `gw-on-primary` in the dark theme).
+- **Travel:** the thumb moves the way the language reads, `gw-switch-travel` (12px) to the inline end, on `gw-ease-spring` in `gw-switch-dur` (320ms); the track's colour fades on `gw-dur-fast`. A switch that cannot be used is at 55% and does not take the pointer; one that waits is at 60%. Under reduced motion neither moves.
+
 ### Settings copy
 
 Settings shows names and controls, not a manual above each one (#614, spec #610). Only Settings follows this rule for now; another screen adopts it when its own issue says so.
@@ -562,7 +571,7 @@ Settings shows names and controls, not a manual above each one (#614, spec #610)
 
 ### Motion
 
-The screens ported from the approved reference move on its six tokens, set on `.gw` in `app/tokens.css`. Three are durations: `--gw-dur-fast` 150ms for hover and colour, `--gw-dur` 200ms for panes and fades, and `--gw-dur-slow` 280ms for what rises into view. Three are curves: `--gw-ease-out` `cubic-bezier(0.2, 0, 0, 1)` for what arrives, `--gw-ease-in` `cubic-bezier(0.4, 0, 1, 1)` for what leaves, and `--gw-ease-spring` `cubic-bezier(0.34, 1.45, 0.64, 1)` for a small overshoot. These screens are the shell (sidebar, drawer and frame), the Conversation and its details panel, the settings overlay, first run, the dialog (the ready-made gallery), the board, the toast, and the Activity log and Numbers pages. The reference's shared keyframes are written once in `app/shell.css`, as `gw-fade-in`, `gw-rise`, `gw-breathe` and `gw-modal-out`. Each part's match with the reference was checked once, when it was delivered (`design/DELIVERY.md`); no standing test compares with the reference (#271). `tests/motion-table.mjs` lists every part that moves. `tests/components/motion.test.tsx` draws each one inside the app's stylesheets and checks that it moves and that it stops under reduced motion, `tests/design-values.test.mjs` holds the six tokens to the front matter's `motion` entries, and `tests/motion-tokens.test.mjs` keeps each keyframe written once.
+The screens ported from the approved reference move on its six tokens, set on `.gw` in `app/tokens.css` (the switch's own `gw-switch-dur` is the seventh, above). Three are durations: `--gw-dur-fast` 150ms for hover and colour, `--gw-dur` 200ms for panes and fades, and `--gw-dur-slow` 280ms for what rises into view. Three are curves: `--gw-ease-out` `cubic-bezier(0.2, 0, 0, 1)` for what arrives, `--gw-ease-in` `cubic-bezier(0.4, 0, 1, 1)` for what leaves, and `--gw-ease-spring` `cubic-bezier(0.34, 1.45, 0.64, 1)` for a small overshoot. These screens are the shell (sidebar, drawer and frame), the Conversation and its details panel, the settings overlay, first run, the dialog (the ready-made gallery), the board, the toast, and the Activity log and Numbers pages. The reference's shared keyframes are written once in `app/shell.css`, as `gw-fade-in`, `gw-rise`, `gw-breathe` and `gw-modal-out`. Each part's match with the reference was checked once, when it was delivered (`design/DELIVERY.md`); no standing test compares with the reference (#271). `tests/motion-table.mjs` lists every part that moves. `tests/components/motion.test.tsx` draws each one inside the app's stylesheets and checks that it moves and that it stops under reduced motion, `tests/design-values.test.mjs` holds each of its motion tokens to the front matter's `motion` entries, and `tests/motion-tokens.test.mjs` keeps each keyframe written once.
 
 **The Listed Transition Rule.** A transition names the properties it moves. No stylesheet under `app/` gives a part `transition: all`, a `transition` shorthand with no property, or `transition-property: all`, and our own components do not use Tailwind's `transition-all`; `transition: none` is allowed. A broad transition would fade whatever a later rule changes on every part it reaches under `.gw`. The scoped Paperclip copies in `components/paperclip/` keep their upstream classes (the sidebar section caret's `transition-all`). `tests/motion-tokens.test.mjs` holds the rule (#566).
 

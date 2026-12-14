@@ -118,7 +118,7 @@ function Origin({file}:{file:LibraryFile}) {
  return <span className="lib-origin"><ShellIcon name={file.origin.type==='task'?'board':'chat'}/><bdi>{t(file.origin.type==='task'?'libraryFromTask':'libraryFromConversation',file.origin.name)}</bdi></span>;
 }
 
-function LibraryRow({file,language,onOpen}:{file:LibraryFile,language:string,onOpen:()=>void}) {
+export function LibraryRow({file,language,onOpen}:{file:LibraryFile,language:string,onOpen:()=>void}) {
  const {t}=useI18n();
  return <li className="lib-row" data-file={libraryKey(file)}>
   <button type="button" className="lib-open" onClick={onOpen}>
@@ -126,7 +126,7 @@ function LibraryRow({file,language,onOpen}:{file:LibraryFile,language:string,onO
    <span className="lib-text">
     <span className="lib-t" dir="auto">{file.name}</span>
     <span className="lib-meta"><span className="lib-line"><span className="lib-who"><AgentFace agent={file.agent.id} name={file.agent.name} size={16}/><bdi>{file.agent.name}</bdi></span>
-     <When at={file.at} language={language}/></span><Origin file={file}/></span>
+     <When at={file.at} language={language}/></span><Origin file={file}/>{file.archived&&<span className="lib-archived">{t('libraryArchived')}</span>}</span>
    </span>
    {file.waiting&&<span className="lib-wait">{t('libraryWaiting')}</span>}
   </button>
@@ -173,7 +173,7 @@ function LibraryFileDialog({slug,company,file,onClosed}:{slug:string,company:str
  return <PreviewDialog title={<bdi dir="auto">{file.name}</bdi>} focus={first} onClosed={onClosed}
   thumb={<span className="lib-thumb lib-thumb--lg"><ShellIcon name={kindIcons[file.kind]}/></span>}
   sub={<p className="modal__sub lib-sub"><span className="lib-who"><AgentFace agent={file.agent.id} name={file.agent.name} size={16}/><bdi>{file.agent.name}</bdi></span>
-   <When at={file.at} language={language}/><Origin file={file}/>{file.waiting&&<span className="lib-wait">{t('libraryWaiting')}</span>}</p>}
+   <When at={file.at} language={language}/><Origin file={file}/>{file.waiting&&<span className="lib-wait">{t('libraryWaiting')}</span>}{file.archived&&<span className="lib-archived">{t('libraryArchived')}</span>}</p>}
   foot={<footer className="modal__foot lib-foot">
    {copyable!==null&&<button ref={first as RefObject<HTMLButtonElement>} type="button" className="btn" onClick={()=>void writeClipboard(copyable).then(done=>{ if(done) toast(t('libraryCopied')); })}><ShellIcon name="copy"/><span>{t('libraryCopy')}</span></button>}
    {(copyable===null||cut)&&<a ref={copyable===null?first as RefObject<HTMLAnchorElement>:undefined} className="btn" href={href} download><ShellIcon name="download"/><span>{t('libraryDownload')}</span></a>}

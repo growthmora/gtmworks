@@ -14,8 +14,9 @@ type Made={label:string,link:string};
 type State={step:'closed'}|{step:'form',label:string,role:string,agents:string[],error:string,pending:boolean};
 const fresh:State={step:'form',label:'',role:'contributor',agents:[],error:'',pending:false};
 // The made link, held outside the section that shows it (#3171). The page is drawn again after a make
-// (app/settings-redraw.ts), and an answer whose tree differs above the section makes React mount a new section where the
-// old one was, in the same commit: held in the old one's state, the link, shown only once, would be lost with it. Here
+// (app/settings-redraw.ts) and keeps this section in place (tests/drawn-without-reload.ts, #3160), but an answer whose tree
+// differs above the section makes React mount a new section where the old one was, in the same commit: held in the old
+// one's state, the link, shown only once, would be lost with it. Here
 // it has an owner, the section that shows it, which draws it while it owns it. The owner's unmount lets it go, with the
 // control that had the focus, and a section of the same Company mounted in that commit takes it; otherwise it is dropped
 // once the task ends, so a section drawn later (the page left and opened again), or a second one beside the owner,

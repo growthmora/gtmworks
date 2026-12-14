@@ -24,13 +24,13 @@ const sent = vi.fn<(body: { conversation: string, role?: string, message?: strin
 afterEach(() => { vi.useRealTimers(); replace.mockReset(); push.mockReset(); toast.mockReset(); sent.mockReset(); vi.unstubAllGlobals(); localStorage.clear(); });
 // The Company's apps as Connect apps reads them (GET /api/company-apps, app/company-apps-read.ts): none can be read unless
 // a test gives them. The read is kept per Company, so a test that gives apps names a Company of its own.
-const gallery = async ({ language = 'en', person = 'p-1', company = 'c-1', apps, marks }: { language?: Language, person?: string, company?: string, apps?: { key: string, state: string }[], marks?: RoleMarks } = {}) => {
+const gallery = async ({ language = 'en', person = 'p-1', company = 'c-1', apps, marks, back = false }: { language?: Language, person?: string, company?: string, apps?: { key: string, state: string }[], marks?: RoleMarks, back?: boolean } = {}) => {
  vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
   if (String(url).startsWith('/api/company-apps')) return Promise.resolve(apps && !String(url).includes('kept=1') ? Response.json({ apps: apps.map(app => ({ ...app, name: app.key, agents: [] })) }) : new Response('', { status: 404 }));
   sent(JSON.parse(String(init.body))); return new Promise<Response>((resolve, reject) => { answer = resolve; lose = () => reject(new TypeError('Failed to fetch')); });
  });
  const lead = language === 'ar' ? 'ليد' : 'Lead';
- return render(<LanguageProvider language={language}><ReadyMade slug="rs-learning" company={company} person={person} agent="lead-1" companyName="RS Learning" alone={false} lead={lead} roles={readyRoles(language, false)} marks={marks}/></LanguageProvider>);
+ return render(<LanguageProvider language={language}><ReadyMade slug="rs-learning" company={company} person={person} agent="lead-1" companyName="RS Learning" alone={false} lead={lead} roles={readyRoles(language, false)} marks={marks} back={back}/></LanguageProvider>);
 };
 
 test('Add it asks Lead for the role and opens the Conversation once the message is sent', async () => {
@@ -170,6 +170,16 @@ test('closing keeps the gallery and its scrim in the page while its leave runs, 
  expect(document.querySelector('[data-slot="dialog-overlay"]')).toBeNull();
  await vi.advanceTimersByTimeAsync(1000);
  expect(replace).toHaveBeenCalledOnce();
+});
+
+// #3238: a card a new chat's "@" opened (back=chat) closes back to that chat, whose box still holds its words; every
+// other opening keeps the new-agent address.
+test('a gallery a new chat opened on a role closes back to that chat', async () => {
+ const screen = await gallery({ back: true });
+ fakeClock();
+ (screen.getByRole('button', { name: 'Close' }).element() as HTMLButtonElement).click();
+ await vi.advanceTimersByTimeAsync(190);
+ expect(replace.mock.calls).toEqual([['/c/rs-learning/chat']]);
 });
 
 test('after Add the gallery leaves first and the new Conversation opens after it', async () => {

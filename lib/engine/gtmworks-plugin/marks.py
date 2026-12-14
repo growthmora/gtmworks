@@ -8,7 +8,9 @@ A mark has a short life: gtmworks marks a session again before each Run it start
 
 A mark names the tools it lets the session use (#1133): an Owner's Conversation with any Agent may start an App's
 sign-in, and only the Owner's Conversation with the main Agent may use the team tools: make an Agent, change an Agent's setting or
-remove an Agent (#885, #1134, #1136). A mark written by an earlier release names no tool, and lets every one.
+remove an Agent (#885, #1134, #1136). A mark written by an earlier release names no tool, and lets every one. It also
+carries the Company's offered models and Members for the tools to answer from (#1134, #3371), never kept past the mark's
+life.
 
 When a mark was written tells the removal tool which turn a new message from the Administrator started (#1136): gtmworks
 marks the session before each Run it starts for their message, and the plugin keeps the mark each turn began under
@@ -33,7 +35,7 @@ def _db():
     db = plugin_db(NAME)
     db.execute("CREATE TABLE IF NOT EXISTS owner_sessions (session_id TEXT PRIMARY KEY, person TEXT NOT NULL, "
                "marked REAL NOT NULL, until REAL NOT NULL, tools TEXT NOT NULL DEFAULT '', access TEXT, "
-               "unread INTEGER NOT NULL DEFAULT 0)")
+               "unread INTEGER NOT NULL DEFAULT 0, members TEXT)")
     # A mark set before #1133 or #1134 has no tool list, access list or unread flag; a release adds them to the
     # profile's own store in place.
     columns = {row[1] for row in db.execute("PRAGMA table_info(owner_sessions)")}
@@ -43,6 +45,9 @@ def _db():
         db.execute("ALTER TABLE owner_sessions ADD COLUMN access TEXT")
     if "unread" not in columns:
         db.execute("ALTER TABLE owner_sessions ADD COLUMN unread INTEGER NOT NULL DEFAULT 0")
+    # The Company's Members and the Agents each may talk to (#3371), as gtmworks read them for this turn's mark.
+    if "members" not in columns:
+        db.execute("ALTER TABLE owner_sessions ADD COLUMN members TEXT")
     return db
 
 
@@ -77,17 +82,37 @@ def _access(access):
     return rows
 
 
-def mark(session_id: str, person: str, seconds=None, tools=None, access=None, unread=False) -> float:
+def _members(members):
+    """The Company's Members gtmworks sent with the mark (#3371): each one's name, Role and the Agents they may talk to,
+    short and plain; None means it did not say. shortcut: a Company past 1,000 Members, or past 200 Agents for one, is
+    read up to there; upgrade when a Company that size talks to the main Agent."""
+    if members is None:
+        return None
+    rows = []
+    for entry in list(members)[:1000]:
+        if not isinstance(entry, dict):
+            continue
+        name = str(entry.get("name") or "")[:100]
+        role = str(entry.get("role") or "")[:40]
+        agents = [str(agent)[:100] for agent in list(entry.get("agents") or [])[:200] if isinstance(agent, str)]
+        if name and role:
+            rows.append({"name": name, "role": role, "agents": agents})
+    return rows
+
+
+def mark(session_id: str, person: str, seconds=None, tools=None, access=None, unread=False, members=None) -> float:
     now = time.time()
     until = now + life(seconds)
     offered = _access(access)
+    team = _members(members)
     db = _db()
     try:
         with db:
-            db.execute("INSERT OR REPLACE INTO owner_sessions (session_id, person, marked, until, tools, access, unread) "
-                       "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            db.execute("INSERT OR REPLACE INTO owner_sessions (session_id, person, marked, until, tools, access, unread, "
+                       "members) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                        (session_id, person, now, until, _named(tools),
-                        None if offered is None else json.dumps(offered, separators=(",", ":")), 1 if unread else 0))
+                        None if offered is None else json.dumps(offered, separators=(",", ":")), 1 if unread else 0,
+                        None if team is None else json.dumps(team, separators=(",", ":"), ensure_ascii=False)))
     finally:
         db.close()
     return until
@@ -99,18 +124,21 @@ def read(session_id: str) -> dict | None:
         return None
     db = _db()
     try:
-        row = db.execute("SELECT person, until, tools, access, unread, marked FROM owner_sessions WHERE session_id = ?",
-                         (session_id,)).fetchone()
+        row = db.execute("SELECT person, until, tools, access, unread, marked, members FROM owner_sessions "
+                         "WHERE session_id = ?", (session_id,)).fetchone()
     finally:
         db.close()
     if not row or row[1] <= time.time():
         return None
-    try:
-        access = json.loads(row[3]) if isinstance(row[3], str) else None
-    except ValueError:
-        access = None
+
+    def kept(value):
+        try:
+            return json.loads(value) if isinstance(value, str) else None
+        except ValueError:
+            return None
+
     return {"person": row[0], "until": row[1], "tools": [tool for tool in (row[2] or "").split(",") if tool],
-            "access": access, "unread": bool(row[4]), "marked": row[5]}
+            "access": kept(row[3]), "unread": bool(row[4]), "marked": row[5], "members": kept(row[6])}
 
 
 def allows(mark_: dict | None, tool: str) -> bool:
