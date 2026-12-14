@@ -1,7 +1,5 @@
-import { test, expect, freshSeed, laneRows } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
 import type { APIRequestContext, Browser, FrameLocator, Page } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
-import { dbContainerOf } from './lane.mjs';
 import { holdErasure } from './plan-board-erasure';
 import { settled } from './settled';
 import { signIn } from './sign-in';
@@ -19,7 +17,6 @@ const owner='20000000-0000-0000-0000-000000000001', reviewer='20000000-0000-0000
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const en=catalogues.en;
 const ar=catalogues.ar;
-const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 
 test.describe.configure({mode:'serial'});
@@ -59,7 +56,7 @@ test('through the gate, a Member\'s Drawer is theirs alone: a card is added at i
   expect(drawer).toMatchObject({cards:[]});
   expect(drawer.labels).toHaveLength(6);
   expect((await drawerOf(request)).board).toBe(drawer.board);
-  expect(laneRows(`select visibility,drawer_of::text as owner from plan_board.boards where id='${drawer.board}'`)).toEqual([{visibility:'private',owner:reviewer}]);
+  expect((await laneRowsAsync(`select visibility,drawer_of::text as owner from plan_board.boards where id='${drawer.board}'`))).toEqual([{visibility:'private',owner:reviewer}]);
   // A card goes in at its top.
   const one=(await call(request,'POST',`lists/${drawer.list}/cards`,{name:'Idea one',at:'top'})).body as Card;
   const two=(await call(request,'POST',`lists/${drawer.list}/cards`,{name:'Idea two',at:'top'})).body as Card;
@@ -107,16 +104,16 @@ test('through the gate, a Member\'s Drawer is theirs alone: a card is added at i
   // Theirs while they may have one: made a Company Viewer, they no longer reach it, by its read, its card or the
   // Planner; made a Member again, it is theirs again as it was.
   await call(request,'PATCH',`cards/${two.id}`,{dates:{start:null,due:'2027-03-01T08:00:00.000Z',repeat:null,reminder:null}});
-  const [{role}]=laneRows(`select role from public.members where company_id='${company}' and person_id='${reviewer}'`) as {role:string}[];
+  const [{role}]=(await laneRowsAsync(`select role from public.members where company_id='${company}' and person_id='${reviewer}'`)) as {role:string}[];
   try {
-   query(`update public.members set role='viewer' where company_id='${company}' and person_id='${reviewer}'`);
+   await query(`update public.members set role='viewer' where company_id='${company}' and person_id='${reviewer}'`);
    expect((await call(request,'GET',`boards/${drawer.board}`)).status).toBe(404);
    // A Viewer changes nothing anywhere: the write is refused before the card is looked for.
    expect((await call(request,'PATCH',`cards/${two.id}`,{name:'Still mine?'})).status).toBe(403);
    expect((await request.get(`${addon}/c/${two.id}`)).status()).toBe(404);
    expect(await call(request,'GET','me/drawer')).toEqual({status:403,body:{error:'noDrawer'}});
    expect((await plannerOf(request)).cards.some(card=>card.id===two.id)).toBe(false);
-  } finally { query(`update public.members set role='${role}' where company_id='${company}' and person_id='${reviewer}'`); }
+  } finally { await query(`update public.members set role='${role}' where company_id='${company}' and person_id='${reviewer}'`); }
   expect((await plannerOf(request)).cards.some(card=>card.id===two.id)).toBe(true);
   expect((await drawerOf(request)).cards.map(card=>card.name)).toEqual(['Idea two']);
   await call(request,'PATCH',`cards/${two.id}`,{dates:{start:null,due:null,repeat:null,reminder:null}});
@@ -180,7 +177,7 @@ test('through the gate, the Planner shows a person\'s dated cards and items of a
   // A block for an item, sent with `card` null, is the item's, and names its card through it.
   const forItem=await call(request,'POST','me/focus',{start:'2027-03-01T20:00:00.000Z',end:'2027-03-01T20:30:00.000Z',card:null,item});
   expect(forItem).toMatchObject({status:201,body:{card:{id:theirs.id,name:'Someone else\'s'},item:{id:item,name:'Write the caption'}}});
-  expect(laneRows(`select card_id from plan_board.focus_blocks where id='${forItem.body.id}'`)).toEqual([{card_id:null}]);
+  expect((await laneRowsAsync(`select card_id from plan_board.focus_blocks where id='${forItem.body.id}'`))).toEqual([{card_id:null}]);
   expect((await call(request,'DELETE',`me/focus/${forItem.body.id}`)).status).toBe(200);
   const hidden=(await call(other.page.request,'POST','boards',{name:'Not yours',visibility:'private'})).body.id as string;
   const hiddenList=(await call(other.page.request,'POST',`boards/${hidden}/lists`,{name:'L'})).body.id as string;
@@ -212,7 +209,7 @@ test('through the gate, the Planner shows a person\'s dated cards and items of a
   expect(await call(request,'DELETE',`me/focus/${titled.body.id}`)).toEqual({status:200,body:{removed:titled.body.id}});
   expect((await plannerOf(request)).blocks).toHaveLength(4);
   // A block names a card only while its owner reads the card's board: taken off a private board, it is untitled to them.
-  expect(laneRows(`select count(*)::int as n from plan_board.focus_blocks where person_id='${reviewer}'`)).toEqual([{n:4}]);
+  expect((await laneRowsAsync(`select count(*)::int as n from plan_board.focus_blocks where person_id='${reviewer}'`))).toEqual([{n:4}]);
 
   // A Company Viewer reads their Planner and lays their own focus time, which is theirs.
   expect((await call(viewer.page.request,'GET',`me/planner?${day}`)).status).toBe(200);
@@ -236,7 +233,7 @@ test('through the gate, the split screen\'s layout is the person\'s own, kept an
   expect(await (await viewer.page.request.get(`${addon}/`)).text()).toContain('data-drawer="false"');
   // Kept apart from the colour-blind mode, which changes nothing of it.
   expect((await call(page.request,'PUT','me/settings',{colourBlind:true})).status).toBe(200);
-  expect(laneRows(`select layout from plan_board.person_settings where person_id='${reviewer}'`)).toEqual([{layout:{open:['drawer','planner'],widths:{drawer:300,planner:420}}}]);
+  expect((await laneRowsAsync(`select layout from plan_board.person_settings where person_id='${reviewer}'`))).toEqual([{layout:{open:['drawer','planner'],widths:{drawer:300,planner:420}}}]);
  } finally { await Promise.all([context.close(),viewer.context.close()]); }
 });
 
@@ -290,7 +287,7 @@ test('a Drawer card\'s page offers only its cards\' acts on the list menu, and t
   for(const card of drawer.cards) await call(request,'PATCH',`cards/${card.id}`,{archived:true});
   const made:Card[]=[];
   for(const name of ['Cherry','apple','Banana']) made.push((await call(request,'POST',`lists/${drawer.list}/cards`,{name,at:'top'})).body as Card);
-  query(`update public.people set language='en' where id='${reviewer}'`);
+  await query(`update public.people set language='en' where id='${reviewer}'`);
   await page.goto(`${frame}/c/${made[0].id}`);
   const inner=page.frameLocator('iframe');
   await expect(inner.getByRole('dialog').first()).toBeVisible();
@@ -316,7 +313,7 @@ test('a Drawer card\'s page offers only its cards\' acts on the list menu, and t
 });
 
 test('a Drawer panel open on a Drawer card\'s page follows the board beside it: a card renamed, sorted, archived or added there shows without reopening the panel (#1815)',async({browser})=>{
- query(`update public.people set language='en' where id='${reviewer}'`);
+ await query(`update public.people set language='en' where id='${reviewer}'`);
  const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1400,height:900});
  const request=page.request;
  try {
@@ -391,7 +388,7 @@ test('a Drawer panel open on a Drawer card\'s page follows the board beside it: 
 
 test('a Drawer card\'s page shows its name and no Share, Join board, role or visibility, in English and in Arabic (#1810)',async({browser})=>{
  // A layout left by a test before it may keep the board's panel closed, which hides the shared board's own tools.
- query(`update plan_board.person_settings set layout=null where person_id='${reviewer}'`);
+ await query(`update plan_board.person_settings set layout=null where person_id='${reviewer}'`);
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const request=page.request;
  try {
@@ -399,7 +396,7 @@ test('a Drawer card\'s page shows its name and no Share, Join board, role or vis
   for(const card of drawer.cards) await call(request,'PATCH',`cards/${card.id}`,{archived:true});
   const card=(await call(request,'POST',`lists/${drawer.list}/cards`,{name:'Mine alone',at:'top'})).body as Card;
   for(const [language,t] of [['en',en],['ar',ar]] as const) {
-   query(`update public.people set language='${language}' where id='${reviewer}'`);
+   await query(`update public.people set language='${language}' where id='${reviewer}'`);
    await page.goto(`${frame}/c/${card.id}`);
    const inner=inside(page);
    await expect(inner.getByRole('dialog').first()).toBeVisible();
@@ -417,7 +414,7 @@ test('a Drawer card\'s page shows its name and no Share, Join board, role or vis
    await page.keyboard.press('Escape');
   }
   // A board that is not a Drawer keeps them.
-  query(`update public.people set language='en' where id='${reviewer}'`);
+  await query(`update public.people set language='en' where id='${reviewer}'`);
   const board=(await call(request,'POST','boards',{name:'Still shared'})).body.id as string;
   await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'});
   await page.goto(`${frame}/b/${board}`);
@@ -428,7 +425,7 @@ test('a Drawer card\'s page shows its name and no Share, Join board, role or vis
   await shared.locator('#board-menu-button').click();
   await expect(shared.locator('#menu-visibility')).toBeVisible();
  } finally {
-  query(`update public.people set language='en' where id='${reviewer}'`);
+  await query(`update public.people set language='en' where id='${reviewer}'`);
   await context.close();
  }
 });
@@ -437,8 +434,8 @@ const edgeOf=(inner:FrameLocator,panel:string)=>inner.locator(`.split-edge[data-
 
 for(const [language,t] of [['en',en],['ar',ar]] as const) {
  test(`a Member adds to their Drawer, filters it, moves a card to a board from it, plans their day and keeps the split screen they left, in ${language==='en'?'English':'Arabic'} (#1394)`,async({browser})=>{
-  query(`update public.people set language='${language}' where id='${reviewer}'`);
-  query(`update plan_board.person_settings set layout=null where person_id='${reviewer}'`);
+  await query(`update public.people set language='${language}' where id='${reviewer}'`);
+  await query(`update plan_board.person_settings set layout=null where person_id='${reviewer}'`);
   // Wide enough for the Drawer, the Planner and the board side by side at the widths the journey sets.
   const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1800,height:900});
   const request=page.request;
@@ -564,7 +561,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(drawer).toBeVisible();
 
    // Kept: on the Company's boards and on reload, the Drawer and the Planner open as they were left, as wide.
-   await expect.poll(()=>laneRows(`select layout from plan_board.person_settings where person_id='${reviewer}'`)[0]?.layout)
+   await expect.poll(async ()=>(await laneRowsAsync(`select layout from plan_board.person_settings where person_id='${reviewer}'`))[0]?.layout)
     .toEqual({open:['drawer','planner'],widths:{drawer:354,planner:402}});
    await page.goto(frame);
    const home=inside(page);
@@ -590,7 +587,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
 test('the Inbox, the Planner and Switch boards are drawn at Trello\'s sizes in every state, in English and Arabic, light and dark (#2359)',async({browser})=>{
  test.setTimeout(240000);
  const states=async(page:Page,open:string[],widths={drawer:274,planner:402})=>{
-  query(`insert into plan_board.person_settings(company_id,person_id,layout) values('${company}','${reviewer}','${JSON.stringify({open,widths})}')
+  await query(`insert into plan_board.person_settings(company_id,person_id,layout) values('${company}','${reviewer}','${JSON.stringify({open,widths})}')
    on conflict (company_id,person_id) do update set layout=excluded.layout`);
   await page.reload();
  };
@@ -598,8 +595,8 @@ test('the Inbox, the Planner and Switch boards are drawn at Trello\'s sizes in e
  const near=(got:number,want:number,what:string)=>expect(Math.abs(got-want),`${what}: ${got} against ${want}`).toBeLessThanOrEqual(2);
  const style=async(page:Page,selector:string,property:string)=>page.locator(selector).first().evaluate((element,property)=>(getComputedStyle(element) as unknown as Record<string,string>)[property],property);
  for(const [language,t] of [['en',en],['ar',ar]] as const) {
-  query(`update public.people set language='${language}',theme='device' where id='${reviewer}'`);
-  query(`update plan_board.person_settings set layout=null where person_id='${reviewer}'`);
+  await query(`update public.people set language='${language}',theme='device' where id='${reviewer}'`);
+  await query(`update plan_board.person_settings set layout=null where person_id='${reviewer}'`);
   const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1440,height:741});
   const request=page.request;
   let dueCard: string | undefined;
@@ -687,8 +684,8 @@ test('the Inbox, the Planner and Switch boards are drawn at Trello\'s sizes in e
 });
 
 test('on a narrow window the Drawer and the Planner give way and the board keeps its room, their widths kept as left (#1394, #1801)',async({browser})=>{
- query(`update public.people set language='en' where id='${reviewer}'`);
- query(`insert into plan_board.person_settings(company_id,person_id,layout) values('${company}','${reviewer}','{"open":["drawer","planner","board"],"widths":{"drawer":400,"planner":360}}')
+ await query(`update public.people set language='en' where id='${reviewer}'`);
+ await query(`insert into plan_board.person_settings(company_id,person_id,layout) values('${company}','${reviewer}','{"open":["drawer","planner","board"],"widths":{"drawer":400,"planner":360}}')
   on conflict (company_id,person_id) do update set layout=excluded.layout`);
  const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1000,height:800});
  try {
@@ -703,8 +700,8 @@ test('on a narrow window the Drawer and the Planner give way and the board keeps
 });
 
 test('on a phone\'s width the split screen shows one panel at a time (#1394)',async({browser})=>{
- query(`update public.people set language='en' where id='${reviewer}'`);
- query(`update plan_board.person_settings set layout=null where person_id='${reviewer}'`);
+ await query(`update public.people set language='en' where id='${reviewer}'`);
+ await query(`update plan_board.person_settings set layout=null where person_id='${reviewer}'`);
  const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:390,height:844});
  try {
   const inner=inside(page);
@@ -720,17 +717,17 @@ test('on a phone\'s width the split screen shows one panel at a time (#1394)',as
   // The panel shown is the phone's whole width, with nothing to scroll sideways.
   expect(await inner.locator('html').evaluate(root=>root.scrollWidth<=root.clientWidth)).toBe(true);
   // The panel chosen is kept: the page opened again shows it alone.
-  await expect.poll(()=>laneRows(`select layout->'open' as open from plan_board.person_settings where person_id='${reviewer}'`)).toEqual([{open:['planner']}]);
+  await expect.poll(async ()=>(await laneRowsAsync(`select layout->'open' as open from plan_board.person_settings where person_id='${reviewer}'`))).toEqual([{open:['planner']}]);
   await page.reload();
   await expect(inner.locator('#planner-panel')).toBeVisible();
   await expect(inner.locator('#board-panel')).toBeHidden();
   // A layout left on a wider window with several panels open shows one of them; pressing it keeps it, alone.
-  query(`update plan_board.person_settings set layout='{"open":["drawer","board"],"widths":{"drawer":320,"planner":360}}' where person_id='${reviewer}'`);
+  await query(`update plan_board.person_settings set layout='{"open":["drawer","board"],"widths":{"drawer":320,"planner":360}}' where person_id='${reviewer}'`);
   await page.reload();
   await expect(inner.locator('#board-panel')).toBeVisible();
   await bar.getByRole('button',{name:en.splitBoards,exact:true}).click();
   await expect(inner.locator('#board-panel')).toBeVisible();
-  await expect.poll(()=>laneRows(`select layout->'open' as open from plan_board.person_settings where person_id='${reviewer}'`)).toEqual([{open:['board']}]);
+  await expect.poll(async ()=>(await laneRowsAsync(`select layout->'open' as open from plan_board.person_settings where person_id='${reviewer}'`))).toEqual([{open:['board']}]);
  } finally { await context.close(); }
 });
 
@@ -744,7 +741,7 @@ test('through the gate, a Drawer is in none of the Company\'s collections, and o
   const drawer=(await call(request,'GET','me/drawer')).body as Drawer;
   const collection=(await call(request,'POST','collections',{name:'Launch'})).body as {id:string};
   expect((await call(request,'PUT',`collections/${collection.id}/boards/${drawer.board}`)).status).toBe(400);
-  expect(laneRows(`select count(*)::int as n from plan_board.collection_boards where board_id='${drawer.board}'`)).toEqual([{n:0}]);
+  expect((await laneRowsAsync(`select count(*)::int as n from plan_board.collection_boards where board_id='${drawer.board}'`))).toEqual([{n:0}]);
   // A card of the Drawer with a checklist item, made before the request: the item turned into a card is the other way a
   // card is made on a Drawer (#1811).
   const kept=(await call(request,'POST',`lists/${drawer.list}/cards`,{name:'Before the request',at:'top'})).body as Card;
@@ -754,11 +751,11 @@ test('through the gate, a Drawer is in none of the Company\'s collections, and o
   const added=await call(request,'POST',`lists/${drawer.list}/cards`,{name:'Too late',at:'top'});
   expect(added).toMatchObject({status:409,body:{error:'erasing'}});
   expect((await call(request,'GET','me/drawer')).status).toBe(409);
-  expect(laneRows(`select count(*)::int as n from plan_board.cards where name='Too late'`)).toEqual([{n:0}]);
+  expect((await laneRowsAsync(`select count(*)::int as n from plan_board.cards where name='Too late'`))).toEqual([{n:0}]);
   const converted=await call(request,'POST',`items/${step}/card`);
   expect(converted).toMatchObject({status:409,body:{error:'erasing'}});
-  expect(laneRows(`select count(*)::int as n from plan_board.cards where name='Turn me into a card'`)).toEqual([{n:0}]);
-  expect(laneRows(`select count(*)::int as n from plan_board.checklist_items where id='${step}'`)).toEqual([{n:1}]);
+  expect((await laneRowsAsync(`select count(*)::int as n from plan_board.cards where name='Turn me into a card'`))).toEqual([{n:0}]);
+  expect((await laneRowsAsync(`select count(*)::int as n from plan_board.checklist_items where id='${step}'`))).toEqual([{n:1}]);
  } finally {
   await hold?.dispose();
   await context.close();
@@ -773,14 +770,14 @@ test('through the gate, a Drawer is in none of the Company\'s collections, and o
 test('the Planner\'s days ahead and its settings, an Inbox card dragged to a list or a day, and Switch boards\' sections (#2597, #2598)',async({browser})=>{
  test.setTimeout(240000);
  const localDate=(at:Date)=>`${at.getFullYear()}-${String(at.getMonth()+1).padStart(2,'0')}-${String(at.getDate()).padStart(2,'0')}`;
- const settings=()=>laneRows(`select planner_weekends as weekends from plan_board.person_settings where person_id='${reviewer}'`);
+ const settings=async ()=>(await laneRowsAsync(`select planner_weekends as weekends from plan_board.person_settings where person_id='${reviewer}'`));
  const administrator=await signedIn(browser,'omar@example.com');
  const hidden=(await call(administrator.page.request,'POST','boards',{name:'Not the reviewer\'s'})).body.id as string;
  expect((await call(administrator.page.request,'PATCH',`boards/${hidden}`,{visibility:'private'})).status).toBe(200);
  await administrator.context.close();
  for(const [language,t] of [['en',en],['ar',ar]] as const) {
-  query(`update public.people set language='${language}',theme='device' where id='${reviewer}'`);
-  query(`insert into plan_board.person_settings(company_id,person_id,layout) values('${company}','${reviewer}','{"open":["drawer","planner","board"],"widths":{"drawer":274,"planner":402}}')
+  await query(`update public.people set language='${language}',theme='device' where id='${reviewer}'`);
+  await query(`insert into plan_board.person_settings(company_id,person_id,layout) values('${company}','${reviewer}','{"open":["drawer","planner","board"],"widths":{"drawer":274,"planner":402}}')
    on conflict (company_id,person_id) do update set layout=excluded.layout,planner_weekends=true`);
   const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1440,height:900});
   const request=page.request;
@@ -917,7 +914,7 @@ test('the Planner\'s days ahead and its settings, an Inbox card dragged to a lis
    await page.screenshot({path:test.info().outputPath(`planner-days-${language}.png`)});
 
    // Switch boards: Recent boards, the board viewed before first after this one, and the Company with only boards the person may see.
-   query(`update plan_board.person_settings set layout='{"open":["board"],"widths":{"drawer":274,"planner":402}}' where person_id='${reviewer}'`);
+   await query(`update plan_board.person_settings set layout='{"open":["board"],"widths":{"drawer":274,"planner":402}}' where person_id='${reviewer}'`);
    await page.reload();
    const seen=((await call(request,'GET','boards')).body as {id:string}[]).map(one=>one.id);
    expect(seen).not.toContain(hidden);
@@ -941,7 +938,7 @@ test('the Planner\'s days ahead and its settings, an Inbox card dragged to a lis
    await page.emulateMedia({colorScheme:'light'});
 
    // On a phone, the days ahead fit its width.
-   query(`update plan_board.person_settings set layout='{"open":["planner"],"widths":{"drawer":274,"planner":402}}' where person_id='${reviewer}'`);
+   await query(`update plan_board.person_settings set layout='{"open":["planner"],"widths":{"drawer":274,"planner":402}}' where person_id='${reviewer}'`);
    await page.setViewportSize({width:390,height:844});
    await page.reload();
    await planner.getByRole('button',{name:t.plannerView}).click();
@@ -953,8 +950,8 @@ test('the Planner\'s days ahead and its settings, an Inbox card dragged to a lis
    await page.screenshot({path:test.info().outputPath(`planner-phone-${language}.png`)});
   } finally {
    for(const card of dated) await call(request,'PATCH',`cards/${card}`,{archived:true}).catch(()=>{});
-   query(`update plan_board.person_settings set layout=null,planner_weekends=true where person_id='${reviewer}'`);
-   query(`update public.people set language='en' where id='${reviewer}'`);
+   await query(`update plan_board.person_settings set layout=null,planner_weekends=true where person_id='${reviewer}'`);
+   await query(`update public.people set language='en' where id='${reviewer}'`);
    await context.close();
   }
  }

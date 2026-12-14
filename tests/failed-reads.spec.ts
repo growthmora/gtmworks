@@ -12,8 +12,8 @@ const failing = (table: string) => ({
 
 test.describe.configure({ mode: 'serial' });
 test.beforeAll(async ({}, testInfo) => { freshSeed(testInfo); });
-test.afterEach(() => {
- for (const table of ['companies', 'members']) failing(table).off();
+test.afterEach(async () => {
+ for (const table of ['companies', 'members']) await failing(table).off();
 });
 
 // #776: the sidebar's poll answers only for the reader it was drawn for. After another tab signed in as someone else, the
@@ -36,14 +36,14 @@ test('a sidebar poll for another reader than the one signed in gets nothing', as
 test('a Company that cannot be read shows could not be read on every page, never not found', async ({ page, clientErrors }) => {
  clientErrors.expect({ source: 'error-page' }); // every page the broken read sends to the error page
  await signIn(page, 'omar@example.com', '/c/rs-learning/home');
- const companies = failing('companies'); companies.on();
+ const companies = failing('companies'); await companies.on();
  for (const path of ['/c/rs-learning/work/kanban', '/c/rs-learning/conversations', '/c/rs-learning/work/new', '/c/rs-learning/numbers', '/c/rs-learning/log']) {
   const opened = await page.goto(path);
   expect(opened?.status(), path).toBe(500);
   await expect(page.getByRole('heading', { name: 'Could not load this page' }), path).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Page not found' }), path).toHaveCount(0);
  }
- companies.off();
+ await companies.off();
  await page.getByRole('button', { name: 'Try again' }).click();
  await expect(page.getByRole('heading', { name: 'Could not load this page' })).toHaveCount(0);
  await expect(page).toHaveURL(/\/c\/rs-learning\/log$/);
@@ -54,12 +54,12 @@ test('an Owner whose membership cannot be read is not shown the page without the
  // Settings › Members, where an Administrator changes a Member's Role (#1351).
  await signIn(page, 'omar@example.com', '/c/rs-learning/settings?section=members');
  await expect(page.getByRole('button', { name: 'Save · مشاهد' })).toBeVisible();
- const members = failing('members'); members.on();
+ const members = failing('members'); await members.on();
  const opened = await page.goto('/c/rs-learning/settings?section=members');
  expect(opened?.status()).toBe(500);
  await expect(page.getByRole('heading', { name: 'Could not load this page' })).toBeVisible();
  await expect(page.getByRole('combobox', { name: 'Member role · مشاهد' })).toHaveCount(0);
- members.off();
+ await members.off();
  await page.getByRole('button', { name: 'Try again' }).click();
  await expect(page.getByRole('button', { name: 'Save · مشاهد' })).toBeVisible();
 });

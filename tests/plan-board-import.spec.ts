@@ -1,8 +1,9 @@
-import { test, expect, freshSeed, laneRows } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
 import type { APIRequestContext, Browser } from '@playwright/test';
 import { createServer, type Server } from 'node:http';
 import { readFileSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { dbContainerOf, photosHostOf, serverLogOf } from './lane.mjs';
 import { signIn } from './sign-in';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
@@ -20,7 +21,6 @@ const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const catalogues=cataloguesOf('addons/plan-board/messages');
 const en=catalogues.en;
 const ar=catalogues.ar;
-const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qAtc',sql],{encoding:'utf8'});
 const fill=(said:string,...values:Array<string|number>)=>said.replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)]??''));
 const fixture='tests/fixtures/plan-board-import/lab-board.json';
 const exported=JSON.parse(readFileSync(fixture,'utf8'));
@@ -70,7 +70,7 @@ async function call(request:APIRequestContext,method:string,path:string,body?:un
  const answer=await request.fetch(`${addon}/api/${path}`,{method,headers:{...(body===undefined?{}:{'content-type':'application/json'}),...headers},data:body===undefined?undefined:JSON.stringify(body)});
  return {status:answer.status(),body:read(await answer.text())};
 }
-const count=(sql:string)=>Number(laneRows(`select count(*)::int as n from ${sql}`)[0].n);
+const count=async (sql:string)=>Number((await laneRowsAsync(`select count(*)::int as n from ${sql}`))[0].n);
 /** Claims a Guest link as a new person, as the join page's form sends it: the context is then signed in as them. */
 async function claimed(browser:Browser,secret:string,name:string,email:string) {
  const context=await browser.newContext({viewport:{width:1280,height:800}});
@@ -83,8 +83,8 @@ test('through the gate, the Company\'s Administrator matches an export\'s people
  const manager=await signedIn(browser,'manager@example.com');
  const contexts=[owner.context,manager.context];
  try {
-  const boards=()=>count('plan_board.boards');
-  const before=boards();
+  const boards=async ()=>(await count('plan_board.boards'));
+  const before=await boards();
   // Only the Company's Administrator reads or imports an export: a Manager is refused, and nothing is written.
   expect(await call(manager.request,'POST','imports/preview',exported)).toEqual({status:403,body:{error:'adminOnly'}});
   expect(await call(manager.request,'POST','imports',{exported,matches:{},name:'Lab'})).toEqual({status:403,body:{error:'adminOnly'}});
@@ -97,13 +97,13 @@ test('through the gate, the Company\'s Administrator matches an export\'s people
   expect(preview.body.counts.cards).toEqual({in:7,out:0});
   // The install lists the export's host (PLAN_BOARD_IMPORT_HOSTS, playwright.config.ts): a key may go there.
   expect([preview.body.host,preview.body.keys]).toEqual(['boards.example',true]);
-  expect(boards()).toBe(before);
+  expect(await boards()).toBe(before);
 
   // A person left unmatched, a Guest's bad email or someone of the Company named as a Guest refuse the whole import.
   expect(await call(owner.request,'POST','imports',{exported,matches:{...matches,[personNamed('Hady Samir')]:undefined},name:'Lab'})).toEqual({status:400,body:{error:'matchMissing'}});
   expect(await call(owner.request,'POST','imports',{exported,matches:{...matches,[personNamed('Karim Fawzy')]:{guest:'not an email',role:'member'}},name:'Lab'})).toEqual({status:400,body:{error:'emailInvalid'}});
   expect(await call(owner.request,'POST','imports',{exported,matches:{...matches,[personNamed('Karim Fawzy')]:{guest:'MANAGER@example.com',role:'member'}},name:'Lab'})).toEqual({status:409,body:{error:'personInCompany'}});
-  expect(boards()).toBe(before);
+  expect(await boards()).toBe(before);
 
   const made=await call(owner.request,'POST','imports',{exported,matches,name:'Lab content plan'});
   expect(made.status).toBe(201);
@@ -114,25 +114,25 @@ test('through the gate, the Company\'s Administrator matches an export\'s people
 
   // What came in: the lists (one archived) in order, the open and archived cards, labels, checklists and their items, the
   // comments at their own dates by the person they were matched to or by name, the attachments and the field values.
-  const lists=laneRows(`select name,archived_at is not null as archived from plan_board.lists where board_id='${board}' order by position`);
+  const lists=(await laneRowsAsync(`select name,archived_at is not null as archived from plan_board.lists where board_id='${board}' order by position`));
   expect(lists).toEqual([{name:'Ideas',archived:false},{name:'Doing',archived:false},{name:'Review',archived:false},{name:'Old ideas',archived:true}]);
   // Doing brought a card limit, so List Limits comes in on and the limit shows as it did (#2449).
-  expect(laneRows(`select b.list_limits,l.card_limit from plan_board.boards b join plan_board.lists l on l.board_id=b.id where b.id='${board}' and l.name='Doing'`)).toEqual([{list_limits:true,card_limit:5}]);
-  expect(count(`plan_board.cards where board_id='${board}'`)).toBe(7);
-  expect(count(`plan_board.cards where board_id='${board}' and archived_at is not null`)).toBe(1);
+  expect((await laneRowsAsync(`select b.list_limits,l.card_limit from plan_board.boards b join plan_board.lists l on l.board_id=b.id where b.id='${board}' and l.name='Doing'`))).toEqual([{list_limits:true,card_limit:5}]);
+  expect((await count(`plan_board.cards where board_id='${board}'`))).toBe(7);
+  expect((await count(`plan_board.cards where board_id='${board}' and archived_at is not null`))).toBe(1);
   // A card is added when Trello says it was (#2940): Podcast idea's id holds 3 June 2025, 08:15, the time Share's footer
   // says (plan-board-card-actions.spec.ts reads it there); one whose id holds no time is added now.
-  expect(laneRows(`select to_char(created_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS') as at from plan_board.cards where board_id='${board}' and name='Podcast idea'`)[0].at).toBe('2025-06-03T08:15:00');
-  expect(count(`plan_board.cards where board_id='${board}' and name='Ramadan series' and created_at > now() - interval '1 hour'`)).toBe(1);
-  expect(count(`plan_board.labels where board_id='${board}'`)).toBe(5);
-  expect(count(`plan_board.checklists where board_id='${board}'`)).toBe(2);
-  expect(count(`plan_board.attachments where board_id='${board}'`)).toBe(4);
-  const comments=laneRows(`select c.person_id as person,c.author_name as name,c.made_at as at,c.body from plan_board.comments c where c.board_id='${board}' order by c.made_at`);
+  expect((await laneRowsAsync(`select to_char(created_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS') as at from plan_board.cards where board_id='${board}' and name='Podcast idea'`))[0].at).toBe('2025-06-03T08:15:00');
+  expect((await count(`plan_board.cards where board_id='${board}' and name='Ramadan series' and created_at > now() - interval '1 hour'`))).toBe(1);
+  expect((await count(`plan_board.labels where board_id='${board}'`))).toBe(5);
+  expect((await count(`plan_board.checklists where board_id='${board}'`))).toBe(2);
+  expect((await count(`plan_board.attachments where board_id='${board}'`))).toBe(4);
+  const comments=(await laneRowsAsync(`select c.person_id as person,c.author_name as name,c.made_at as at,c.body from plan_board.comments c where c.board_id='${board}' order by c.made_at`));
   expect(comments.map(one=>[one.person,one.name,new Date(String(one.at)).toISOString()])).toEqual([
    [null,'Karim Fawzy','2026-11-12T10:15:00.000Z'],[people.manager,null,'2026-11-13T11:00:00.000Z'],[null,'Hady Samir','2026-11-14T12:00:00.000Z'],[null,'Salma Reda','2026-11-16T09:45:00.000Z']]);
   // The Administrator who imported it is its Admin, and the person Nour was matched to is on it.
-  expect(laneRows(`select person_id as person from plan_board.members where board_id='${board}' order by person_id`).map(one=>one.person)).toEqual([people.owner,people.manager]);
-  expect(laneRows(`select kind,after->>'from' as "from" from plan_board.activity where board_id='${board}' and kind<>'guest.invited'`)).toEqual([{kind:'board.imported',from:'Lab content plan'}]);
+  expect((await laneRowsAsync(`select person_id as person from plan_board.members where board_id='${board}' order by person_id`)).map(one=>one.person)).toEqual([people.owner,people.manager]);
+  expect((await laneRowsAsync(`select kind,after->>'from' as "from" from plan_board.activity where board_id='${board}' and kind<>'guest.invited'`))).toEqual([{kind:'board.imported',from:'Lab content plan'}]);
 
   // The report: counts in and out, and every item that did not come in with why.
   const report=await call(owner.request,'GET',`imports/${board}`);
@@ -141,8 +141,8 @@ test('through the gate, the Company\'s Administrator matches an export\'s people
   expect(report.body.report.missed).toEqual(expect.arrayContaining([{part:'comments',name:'Deleted card',why:'noCard'},{part:'files',name:'old upload.png',why:'fileElsewhere'},
    {part:'votes',name:'Ramadan series',why:'votesOut'}]));
   expect(report.body.files).toHaveLength(2);
-  const fileOf=(name:string)=>String(laneRows(`select id from plan_board.attachments where board_id='${board}' and name='${name}'`)[0].id);
-  const [cover,script]=[fileOf('brief cover.png'),fileOf('script.pdf')];
+  const fileOf=async (name:string)=>String((await laneRowsAsync(`select id from plan_board.attachments where board_id='${board}' and name='${name}'`))[0].id);
+  const [cover,script]=[await fileOf('brief cover.png'),await fileOf('script.pdf')];
   expect(report.body.files.map((file:{id:string})=>file.id).sort()).toEqual([cover,script].sort());
   expect(report.body.files.every((file:{failed:string|null})=>file.failed===null)).toBe(true);
   // Where a key given for them is sent: the host of the export's own board, shown beside the key.
@@ -166,8 +166,8 @@ test('through the gate, the Company\'s Administrator matches an export\'s people
   const scriptPath=`/1/cards/00000000000000000000002c/attachments/000000000000000000000049/download/script.pdf`;
   expect(asked.map(one=>one.path)).toEqual([scriptPath,`/1/cards/000000000000000000000029/attachments/000000000000000000000047/download/brief%20cover.png`,scriptPath]);
   expect(asked[1].authorization).toBe(`OAuth oauth_consumer_key="${key}", oauth_token="${token}"`);
-  const files=laneRows(`select a.name,a.file is not null as stored,a.url is null as "noLink",coalesce(c.cover_attachment=a.id,false) as cover from plan_board.attachments a join plan_board.cards c on c.id=a.card_id
-   where a.board_id='${board}' and a.name in ('brief cover.png','script.pdf') order by a.name`);
+  const files=(await laneRowsAsync(`select a.name,a.file is not null as stored,a.url is null as "noLink",coalesce(c.cover_attachment=a.id,false) as cover from plan_board.attachments a join plan_board.cards c on c.id=a.card_id
+   where a.board_id='${board}' and a.name in ('brief cover.png','script.pdf') order by a.name`));
   expect(files).toEqual([{name:'brief cover.png',stored:true,noLink:true,cover:true},{name:'script.pdf',stored:true,noLink:true,cover:false}]);
   const after=await call(owner.request,'GET',`imports/${board}`);
   expect(after.body.files).toEqual([]);
@@ -178,7 +178,7 @@ test('through the gate, the Company\'s Administrator matches an export\'s people
   expect(asked).toHaveLength(3);
 
   // The key and the token are kept nowhere: not in any row of the database, nor in the app's or the Add-on's log.
-  const dump=execFileSync('docker',['exec','-i',dbContainerOf(),'pg_dump','-U','supabase_admin','-d','postgres','--data-only','-n','plan_board','-n','public'],{encoding:'utf8',maxBuffer:256*1024*1024});
+  const dump=(await promisify(execFile)('docker',['exec','-i',dbContainerOf(),'pg_dump','-U','supabase_admin','-d','postgres','--data-only','-n','plan_board','-n','public'],{encoding:'utf8',maxBuffer:256*1024*1024,timeout:60000})).stdout;
   expect(dump).toContain('Lab content plan');
   for(const secretPart of [key,token,'wrong-key-1398']) {
    expect(dump.includes(secretPart),secretPart).toBe(false);
@@ -202,13 +202,13 @@ test('through the gate, the Company\'s Administrator matches an export\'s people
   const {context:guestContext,answer}=await claimed(browser,secret,'Karim Fawzy','karim.import@example.com');
   contexts.push(guestContext);
   expect(answer.status()).toBe(303);
-  const guest=String(laneRows(`select id from auth.users where email='karim.import@example.com'`)[0].id);
+  const guest=String((await laneRowsAsync(`select id from auth.users where email='karim.import@example.com'`))[0].id);
   // Their first read of the Add-on settles their arrival, as for any Guest a board invited.
   expect((await call(guestContext.request,'GET',`boards/${board}`)).status).toBe(200);
-  expect(laneRows(`select person_id as person,author_name as name,author_link as link from plan_board.comments where board_id='${board}' and made_at='2026-11-12T10:15:00Z'`))
+  expect((await laneRowsAsync(`select person_id as person,author_name as name,author_link as link from plan_board.comments where board_id='${board}' and made_at='2026-11-12T10:15:00Z'`)))
    .toEqual([{person:guest,name:null,link:null}]);
-  expect(count(`plan_board.card_members m join plan_board.cards c on c.id=m.card_id where c.board_id='${board}' and c.name='Ramadan series' and m.person_id='${guest}'`)).toBe(1);
-  expect(count(`plan_board.import_card_guests where board_id='${board}'`)).toBe(0);
+  expect((await count(`plan_board.card_members m join plan_board.cards c on c.id=m.card_id where c.board_id='${board}' and c.name='Ramadan series' and m.person_id='${guest}'`))).toBe(1);
+  expect((await count(`plan_board.import_card_guests where board_id='${board}'`))).toBe(0);
  } finally {
   for(const context of contexts) await context.close();
  }
@@ -226,23 +226,23 @@ test('a Guest the import invited who is made a Member before their first request
   const {context,answer}=await claimed(browser,secret,'Karim Fawzy',email);
   contexts.push(context);
   expect(answer.status()).toBe(303);
-  const person=String(laneRows(`select id from auth.users where email='${email}'`)[0].id);
-  const company=String(laneRows(`select company_id from plan_board.boards where id='${board}'`)[0].company_id);
+  const person=String((await laneRowsAsync(`select id from auth.users where email='${email}'`))[0].id);
+  const company=String((await laneRowsAsync(`select company_id from plan_board.boards where id='${board}'`))[0].company_id);
   // Made a Member before they ever reach the Plan board: no invitation puts them on the board.
-  query(`insert into public.members(company_id,person_id,role) values('${company}','${person}','contributor')`);
+  await query(`insert into public.members(company_id,person_id,role) values('${company}','${person}','contributor')`);
   const ramadan=`plan_board.card_members m join plan_board.cards c on c.id=m.card_id where c.board_id='${board}' and c.name='Ramadan series' and m.person_id='${person}'`;
   expect((await call(context.request,'GET','boards')).status).toBe(200);
   // What they wrote is theirs at once; the card they were on waits, as a card holds only people on its board.
-  expect(laneRows(`select person_id as person,author_name as name,author_link as link from plan_board.comments where board_id='${board}' and made_at='2026-11-12T10:15:00Z'`))
+  expect((await laneRowsAsync(`select person_id as person,author_name as name,author_link as link from plan_board.comments where board_id='${board}' and made_at='2026-11-12T10:15:00Z'`)))
    .toEqual([{person,name:null,link:null}]);
-  expect(count(`plan_board.members where board_id='${board}' and person_id='${person}'`)).toBe(0);
-  expect(count(ramadan)).toBe(0);
-  expect(count(`plan_board.import_card_guests where board_id='${board}'`)).toBe(1);
+  expect((await count(`plan_board.members where board_id='${board}' and person_id='${person}'`))).toBe(0);
+  expect((await count(ramadan))).toBe(0);
+  expect((await count(`plan_board.import_card_guests where board_id='${board}'`))).toBe(1);
   // Added to the board, their next request puts them on that card.
-  query(`insert into plan_board.members(company_id,board_id,person_id,role,added_by) values('${company}','${board}','${person}','member','${people.owner}')`);
+  await query(`insert into plan_board.members(company_id,board_id,person_id,role,added_by) values('${company}','${board}','${person}','member','${people.owner}')`);
   expect((await call(context.request,'GET',`boards/${board}`)).status).toBe(200);
-  expect(count(ramadan)).toBe(1);
-  expect(count(`plan_board.import_card_guests where board_id='${board}'`)).toBe(0);
+  expect((await count(ramadan))).toBe(1);
+  expect((await count(`plan_board.import_card_guests where board_id='${board}'`))).toBe(0);
  } finally {
   for(const context of contexts) await context.close();
  }
@@ -269,7 +269,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
  test(`the Company's Administrator imports a board on its page, matching its people, and reads what came in, in ${language==='en'?'English':'Arabic'} (#1398)`,async({browser})=>{
   // The journey is 20 s on a quiet runner; the board's cold load at its end may take 45 s of its own on a loaded one.
   test.setTimeout(120_000);
-  query(`update public.people set language='${language}' where id='${people.owner}'`);
+  await query(`update public.people set language='${language}' where id='${people.owner}'`);
   const owner=await signedIn(browser,'omar@example.com');
   try {
    const inner=owner.page.frameLocator('iframe');
@@ -324,7 +324,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await owner.page.screenshot({path:test.info().outputPath(`import-board-${language}.png`)});
   } finally {
    await owner.context.close();
-   query(`update public.people set language='en' where id='${people.owner}'`);
+   await query(`update public.people set language='en' where id='${people.owner}'`);
   }
  });
 }

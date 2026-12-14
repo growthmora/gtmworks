@@ -1,7 +1,5 @@
-import { test, expect, freshSeed, laneRows } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
-import { dbContainerOf } from './lane.mjs';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { signIn } from './sign-in';
 import { settled } from './settled';
@@ -15,7 +13,6 @@ import { settled } from './settled';
 const people={owner:'20000000-0000-0000-0000-000000000001',manager:'20000000-0000-0000-0000-000000000002',reviewer:'20000000-0000-0000-0000-000000000003',viewer:'20000000-0000-0000-0000-000000000004',multi:'20000000-0000-0000-0000-000000000005'};
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const catalogues=cataloguesOf('addons/plan-board/messages');
-const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 
 test.describe.configure({mode:'serial'});
@@ -135,7 +132,7 @@ test('through the gate, the search finds cards and boards with every operator, A
   expect(await search(member.request,'')).toEqual({search:{terms:[],sort:'edited',unknown:[]},cards:[],boards:[],most:200});
  // Past the most cards a search gives, a larger limit is not given more, and the answer says the most (#1878).
  expect(((await call(member.request,'GET','search?q=reel&limit=500')).body as {most:number}).most).toBe(200);
-  expect(laneRows(`select count(*)::int as n from plan_board.cards where board_id='${board}'`)).toEqual([{n:4}]);
+  expect((await laneRowsAsync(`select count(*)::int as n from plan_board.cards where board_id='${board}'`))).toEqual([{n:4}]);
  } finally { await Promise.all([owner,member,viewer].map(one=>one.context.close())); }
 });
 
@@ -192,10 +189,10 @@ for(const language of ['en','ar'] as const) {
   test.setTimeout(120000);
   // The people's names are the board filter's order: the first three as checkboxes and the last two in Select members
   // (#1866). Every test in this file is its own data, so the names are set again for each language.
-  query(`update public.people set name=case id when '${people.owner}' then 'Omar Owner' when '${people.manager}' then 'Karim Manager' when '${people.reviewer}' then 'Mona Reviewer'
+  await query(`update public.people set name=case id when '${people.owner}' then 'Omar Owner' when '${people.manager}' then 'Karim Manager' when '${people.reviewer}' then 'Mona Reviewer'
    when '${people.viewer}' then 'Vic Viewer' when '${people.multi}' then 'Nour Multi' end where id in ('${people.owner}','${people.manager}','${people.reviewer}','${people.viewer}','${people.multi}')`);
-  query(`update public.people set language='${language}' where id='${person}'`);
-  query(`delete from plan_board.board_views where person_id='${person}'`);
+  await query(`update public.people set language='${language}' where id='${person}'`);
+  await query(`delete from plan_board.board_views where person_id='${person}'`);
   const {context,page,request}=await signedIn(browser,email);
   try {
    const board=(await call(request,'POST','boards',{name:`Filter ${language}`})).body.id as string;
@@ -513,13 +510,13 @@ for(const language of ['en','ar'] as const) {
    await inner.locator('#search-cards .search-card-name').click();
    await expect.poll(()=>new URL(page.url()).pathname).toBe(`${frame}/c/${plain}`);
   } finally {
-   query(`update public.people set language='en' where id='${person}'`);
+   await query(`update public.people set language='en' where id='${person}'`);
    await context.close();
   }
  });
 
  test(`a Member's filter keeps a dropped card's place, finds a mirror by its title and follows the time, in ${language==='en'?'English':'Arabic'} (#1878)`,async({browser})=>{
-  query(`update public.people set language='${language}' where id='${person}'`);
+  await query(`update public.people set language='${language}' where id='${person}'`);
   const {context,page,request}=await signedIn(browser,email);
   try {
    const make=async(at:string,name:string)=>(await call(request,'POST',`lists/${at}/cards`,{name})).body.id as string;
@@ -573,7 +570,7 @@ for(const language of ['en','ar'] as const) {
    await page.clock.fastForward('02:00');
    await expect(names).toHaveText(['due soon']);
   } finally {
-   query(`update public.people set language='en' where id='${person}'`);
+   await query(`update public.people set language='en' where id='${person}'`);
    await context.close();
   }
  });

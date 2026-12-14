@@ -35,7 +35,10 @@ const item: WaitingItem = { kind: 'test_kind', id: 9, title: 'Another kind', bod
 beforeEach(() => {
  company = `10000000-0000-0000-0000-${String(++companies).padStart(12, '0')}`;
  vi.stubGlobal('WebSocket', Socket);
- vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url.startsWith(`/api/board?company=${company}`) ? { cards: [mine, theirs, planned], main: null, columns, manual } : {}), { status: url.startsWith('/api/board?') ? 200 : 404, headers: { 'Content-Type': 'application/json' } }));
+ vi.stubGlobal('fetch', async (url: string) => {
+  const every=url.startsWith(`/api/board/every?company=${company}`), one=url.startsWith(`/api/board?company=${company}`);
+  return new Response(JSON.stringify(every ? { cards: [mine, theirs, planned], boards: [{ slug: 'default', name: 'Default' }], columns, manual } : one ? { cards: [mine, theirs, planned], main: null, columns, manual } : {}), { status: every || one ? 200 : 404, headers: { 'Content-Type': 'application/json' } });
+ });
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 const show = (which: 'board' | 'waiting') => render(<LanguageProvider language="en"><LooksProvider looks={{ agents: {}, removed: {} }}><main className="content">

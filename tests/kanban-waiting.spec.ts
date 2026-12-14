@@ -116,7 +116,7 @@ test('Waiting on you is its own page: each reader\'s list and bell hold the boar
     for(const name of waitsOn[who]) await expect(list(page).locator(`.kcard[data-card="${cards[name]}"] [data-sym="onYou"]`)).toHaveCount(1);
     if(waitsOn[who][0]) {
      await list(page).locator(`.kcard[data-card="${cards[waitsOn[who][0]]}"] a`).click();
-     await expect(page).toHaveURL(new RegExp(`/approvals\\?card=${cards[waitsOn[who][0]]}$`));
+     await expect(page).toHaveURL(new RegExp(`/approvals\\?card=${cards[waitsOn[who][0]]}&board=default$`));
      await expect(page.getByRole('dialog')).toBeVisible();
     }
    } finally { fake.settings.managedDelay=null; await page.close(); }
@@ -199,7 +199,7 @@ test('with the Engine stopped the bell keeps its last count, and the list its Ta
   const count=await holds(page,['given','hiddenReview']);
   fake.settings.managementStatus=503;
   // The board is read again (the window comes back to it) and the Engine does not answer.
-  const refused=page.waitForResponse(response=>response.url().includes('/api/board?')&&response.status()===503);
+  const refused=page.waitForResponse(response=>/\/api\/board(\/every)?\?/.test(response.url())&&response.status()===503);
   await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
   await refused;
   await expect(bell(page).locator('.sb-count__n')).toHaveText(String(count));

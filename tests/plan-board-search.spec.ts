@@ -1,7 +1,5 @@
-import { test, expect, freshSeed, laneRows } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
-import { dbContainerOf } from './lane.mjs';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { signIn } from './sign-in';
 
@@ -12,7 +10,6 @@ import { signIn } from './sign-in';
 const people={reviewer:'20000000-0000-0000-0000-000000000003',manager:'20000000-0000-0000-0000-000000000002',multi:'20000000-0000-0000-0000-000000000005'};
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const catalogues=cataloguesOf('addons/plan-board/messages');
-const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 const password='guest-password-1865';
 
@@ -88,13 +85,13 @@ test('through the gate, a person\'s saved searches are their own: kept once each
   for(let index=2;index<=50;index++) expect((await call(member.request,'POST','saved-searches',{query:`q=word${index}`})).status).toBe(201);
   expect(await call(member.request,'POST','saved-searches',{query:'q=one+too+many'})).toEqual({status:409,body:{error:'tooManySavedSearches'}});
   expect((await call(member.request,'POST','saved-searches',{query:'q=word50'})).status).toBe(200);
-  expect(laneRows(`select count(*)::int as n from plan_board.saved_searches where person_id='${people.reviewer}'`)).toEqual([{n:50}]);
+  expect((await laneRowsAsync(`select count(*)::int as n from plan_board.saved_searches where person_id='${people.reviewer}'`))).toEqual([{n:50}]);
   // Deleted, one is gone for good, and makes room for another.
   expect((await call(member.request,'DELETE',`saved-searches/${first.body.id}`)).status).toBe(200);
   expect(await call(member.request,'DELETE',`saved-searches/${first.body.id}`)).toEqual({status:404,body:{error:'notFound'}});
   expect((await call(member.request,'POST','saved-searches',{query:'q=one+too+many'})).status).toBe(201);
  } finally {
-  query(`delete from plan_board.saved_searches`);
+  await query(`delete from plan_board.saved_searches`);
   for(const context of contexts) await context.close();
  }
 });
@@ -104,7 +101,7 @@ for(const language of ['en','ar'] as const) {
  const t=catalogues[language];
  const [email,person]=language==='en'?['manager@example.com',people.manager]:['multi@example.com',people.multi];
  test(`a Member saves a search with its filters, opens it and deletes it, in ${language==='en'?'English':'Arabic'} (#1865)`,async({browser})=>{
-  query(`update public.people set language='${language}' where id='${person}'`);
+  await query(`update public.people set language='${language}' where id='${person}'`);
   const {context,page,request}=await signedIn(browser,email);
   // A word of each run's own, so neither finds the other's cards.
   const tag=language==='en'?'kiwi':'mango';
@@ -167,9 +164,9 @@ for(const language of ['en','ar'] as const) {
    await expect(inner.locator('#search-cards .search-card-name')).toHaveText(found);
    await expect(inner.locator('#saved-searches')).toBeHidden();
    await expect(inner.getByRole('button',{name:t.savedSearchSave})).toBeVisible();
-   expect(laneRows(`select count(*)::int as n from plan_board.saved_searches where person_id='${person}'`)).toEqual([{n:0}]);
+   expect((await laneRowsAsync(`select count(*)::int as n from plan_board.saved_searches where person_id='${person}'`))).toEqual([{n:0}]);
   } finally {
-   query(`update public.people set language='en' where id='${person}'`);
+   await query(`update public.people set language='en' where id='${person}'`);
    await context.close();
   }
  });

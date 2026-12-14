@@ -32,7 +32,8 @@ const answer = (body: unknown, status = 200) => new Response(JSON.stringify(body
 beforeEach(() => {
  company = `10000000-0000-0000-0000-${String(++companies).padStart(12, '0')}`;
  vi.stubGlobal('WebSocket', Socket);
- vi.stubGlobal('fetch', async (url: string) => url.startsWith('/api/board?') ? answer({ cards, main: null }) : answer({}, 404));
+ vi.stubGlobal('fetch', async (url: string) => url.startsWith('/api/board/every?') ? answer({ cards, boards: [{ slug: 'default', name: 'Default' }] })
+  : url.startsWith('/api/board?') ? answer({ cards, main: null }) : answer({}, 404));
 });
 afterEach(async () => { vi.unstubAllGlobals(); Object.assign(document.documentElement, { lang: 'en', dir: 'ltr' }); await page.viewport(1440, 900); });
 const show = (language: Language, rows: number | null = 0) => render(<LanguageProvider language={language}><div className="gw"><main className="content"><div className="home-dashboard">
@@ -53,6 +54,16 @@ test('with the board unreadable Stopped tasks says it could not be read, as Wait
  await expect.poll(() => statOf('Stopped tasks').textContent).toContain(i18n('en').t('unavailable'));
  expect(statOf('Waiting on you').textContent).toContain(i18n('en').t('unavailable'));
  expect(statOf('Stopped tasks').querySelector('a')?.getAttribute('href')).toBe('/c/rs-learning/work/kanban');
+});
+
+// #3338: while the board's read is on its way the figure says nothing; when it failed with nothing kept it says the figure
+// is unavailable, never a zero it does not know.
+test('a board read that never answered makes the waiting figure unavailable, not a zero', async () => {
+ vi.stubGlobal('fetch', async (url: string) => url.startsWith('/api/board/every?') ? answer({}, 503)
+  : url.startsWith('/api/board?') ? answer({ cards: [], main: null }) : answer({}, 404));
+ await show('en', 0);
+ await expect.poll(() => statOf('Waiting on you').querySelector('strong')?.textContent).toBe(i18n('en').t('unavailable'));
+ expect(statOf('Waiting on you').querySelector('strong')?.textContent).not.toBe('0');
 });
 
 test('Published this week and Bookings this week say why they have no number, never a bare Unavailable', async () => {

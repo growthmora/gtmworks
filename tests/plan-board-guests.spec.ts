@@ -1,6 +1,6 @@
-import { test, expect, freshSeed, laneRows, type BrowserContext } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, type BrowserContext, laneRunAsync as query } from './fresh-seed';
 import type { APIRequestContext, Browser } from '@playwright/test';
-import { execFile, execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { request as httpRequest } from 'node:http';
 import WebSocket from 'ws';
@@ -30,13 +30,12 @@ const app={en:appMessages.en,ar:appMessages.ar};
 /** An email as the page writes it inside a sentence: isolated, so it keeps its own direction. */
 const isolated=(text:string)=>`\u2068${text}\u2069`;
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
-const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
 /** Runs SQL in a session of its own and holds its transaction open for `seconds` before it commits, so what another session
  * does meanwhile meets it mid-way. Answers when it has committed. */
 const holding=(sql:string,seconds:number)=>new Promise<void>((done,failed)=>execFile('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',
  `begin; ${sql}; select pg_sleep(${seconds}); commit;`],error=>error?failed(error):done()));
 /** Whether a session holding a transaction has begun to: its advisory locks are taken once `pg_sleep` runs. */
-const sleeping=()=>Number(laneRows("select count(*)::int as n from pg_stat_activity where query like 'begin;%pg_sleep%' and state='active' and wait_event='PgSleep'")[0].n)>0;
+const sleeping=async ()=>Number((await laneRowsAsync("select count(*)::int as n from pg_stat_activity where query like 'begin;%pg_sleep%' and state='active' and wait_event='PgSleep'"))[0].n)>0;
 const password='guest-password-1371';
 
 test.describe.configure({mode:'serial'});
@@ -98,7 +97,7 @@ async function claimed(browser:Browser,secret:string,name:string,email:string) {
  const answer=await context.request.post('/join/submit',{form:{code:secret,name,email,password,confirm:password,language:'en'},maxRedirects:0});
  return {context,answer};
 }
-const guestStanding=(email:string)=>laneRows(`select g.removed_at is null as active,g.person_id as id from public.company_guests g join auth.users u on u.id=g.person_id where lower(u.email)='${email}'`)[0] as {active:boolean,id:string}|undefined;
+const guestStanding=async (email:string)=>(await laneRowsAsync(`select g.removed_at is null as active,g.person_id as id from public.company_guests g join auth.users u on u.id=g.person_id where lower(u.email)='${email}'`))[0] as {active:boolean,id:string}|undefined;
 
 test('through the gate, a board Admin invites a Guest by email, who lands on that board alone and reaches nothing else of gtmworks; a Company Administrator lists and removes them, and their sockets close within five seconds',async({browser})=>{
  const admin=await signedIn(browser,'reviewer@example.com',home);
@@ -118,7 +117,7 @@ test('through the gate, a board Admin invites a Guest by email, who lands on tha
   // An email of nobody in the Company is no person to add; it is a Guest to invite, as a Member or an Observer alone.
   const email='sara.guest@example.com';
   expect(await call(admin.request,'POST',`boards/${board}/members`,{email,role:'member'})).toEqual({status:404,body:{error:'noSuchPerson'}});
-  const before=Number(laneRows(`select count(*)::int as n from plan_board.activity where board_id='${board}'`)[0].n);
+  const before=Number((await laneRowsAsync(`select count(*)::int as n from plan_board.activity where board_id='${board}'`))[0].n);
   for(const [body,refused] of [[{email,role:'admin'},{status:400,body:{error:'guestNotAdmin'}}],[{email:'not an email',role:'member'},{status:400,body:{error:'emailInvalid'}}],
    [{email:'MANAGER@example.com',role:'member'},{status:409,body:{error:'personInCompany'}}],[{email,role:'owner'},{status:400,body:{error:'roleInvalid'}}]] as const) {
    expect(await call(admin.request,'POST',`boards/${board}/guests`,body),JSON.stringify(body)).toEqual(refused);
@@ -126,7 +125,7 @@ test('through the gate, a board Admin invites a Guest by email, who lands on tha
   // Only a board Admin invites: a Member and an Observer of the board are refused, and so is a Member of the Company not on it.
   expect(await call(member.request,'POST',`boards/${board}/guests`,{email,role:'member'})).toEqual({status:403,body:{error:'adminOnly'}});
   expect(await call(observer.request,'POST',`boards/${board}/guests`,{email,role:'member'})).toEqual({status:403,body:{error:'adminOnly'}});
-  expect(Number(laneRows(`select count(*)::int as n from plan_board.activity where board_id='${board}'`)[0].n)).toBe(before);
+  expect(Number((await laneRowsAsync(`select count(*)::int as n from plan_board.activity where board_id='${board}'`))[0].n)).toBe(before);
   const invited=await call(admin.request,'POST',`boards/${board}/guests`,{email:` ${email.toUpperCase()} `,role:'member'});
   expect(invited.status).toBe(201);
   expect({...invited.body,link:undefined}).toEqual({email,role:'member',link:undefined});
@@ -134,12 +133,12 @@ test('through the gate, a board Admin invites a Guest by email, who lands on tha
   expect(secret).toHaveLength(64);
   // gtmworks keeps the link's hash alone, of the Guest kind, with no Role, its label the email; the Add-on keeps the board
   // and the role it gives. The invitation is in the activity its Admins read, and in no one else's.
-  expect(laneRows(`select kind,role,label,used_at is null as unused,made_by from public.company_links where kind='guest'`)).toEqual([{kind:'guest',role:null,label:email,unused:true,made_by:people.reviewer}]);
-  expect(laneRows(`select board_id,role,email from plan_board.guest_invitations`)).toEqual([{board_id:board,role:'member',email}]);
+  expect((await laneRowsAsync(`select kind,role,label,used_at is null as unused,made_by from public.company_links where kind='guest'`))).toEqual([{kind:'guest',role:null,label:email,unused:true,made_by:people.reviewer}]);
+  expect((await laneRowsAsync(`select board_id,role,email from plan_board.guest_invitations`))).toEqual([{board_id:board,role:'member',email}]);
   // A second invitation for the same email, to another board, waits on a link of its own: claiming one link puts them on
   // its board alone, and the other link still waits.
   const pending=secretOf((await call(admin.request,'POST',`boards/${publicBoard}/guests`,{email,role:'observer'})).body.link);
-  expect(laneRows(`select count(*)::int as n from public.company_links where secret_hash like '%${secret}%'`)[0].n).toBe(0);
+  expect((await laneRowsAsync(`select count(*)::int as n from public.company_links where secret_hash like '%${secret}%'`))[0].n).toBe(0);
   expect((await call(admin.request,'GET',`boards/${board}/activity`)).body.map((entry:{kind:string})=>entry.kind)).toContain('guest.invited');
   expect((await call(member.request,'GET',`boards/${board}/activity`)).body.map((entry:{kind:string})=>entry.kind)).not.toContain('guest.invited');
 
@@ -151,8 +150,8 @@ test('through the gate, a board Admin invites a Guest by email, who lands on tha
   expect(answer.status()).toBe(303);
   expect(new URL(answer.headers().location).pathname).toBe(frame);
   const guest=guestContext.request;
-  expect(guestStanding(email)?.active).toBe(true);
-  const guestId=guestStanding(email)!.id;
+  expect((await guestStanding(email))?.active).toBe(true);
+  const guestId=(await guestStanding(email))!.id;
   // A link is spent once.
   expect((await (await browser.newContext()).request.post('/join/submit',{form:{code:secret,name:'Again',email:'again@example.com',password,confirm:password,language:'en'},maxRedirects:0})).status()).toBe(410);
   // An active Member of the Company is told so and spends nothing (a second link, for an email typed before they joined).
@@ -166,8 +165,8 @@ test('through the gate, a board Admin invites a Guest by email, who lands on tha
   expect((await call(guest,'GET','me')).body.role).toBe('guest');
   expect((await call(guest,'GET','boards')).body.map((one:{id:string})=>one.id)).toEqual([board]);
   expect((await call(guest,'GET',`boards/${board}`)).body.you).toMatchObject({role:'member',member:true,mayAdd:false});
-  expect(laneRows(`select kind,after from plan_board.activity where board_id='${board}' and kind='member.joined'`)).toEqual([{kind:'member.joined',after:{person:guestId,role:'member',guest:true}}]);
-  expect(laneRows('select board_id,email from plan_board.guest_invitations order by email')).toEqual([{board_id:companyBoard,email:'later@example.com'},{board_id:publicBoard,email}]);
+  expect((await laneRowsAsync(`select kind,after from plan_board.activity where board_id='${board}' and kind='member.joined'`))).toEqual([{kind:'member.joined',after:{person:guestId,role:'member',guest:true}}]);
+  expect((await laneRowsAsync('select board_id,email from plan_board.guest_invitations order by email'))).toEqual([{board_id:companyBoard,email:'later@example.com'},{board_id:publicBoard,email}]);
   expect((await call(guest,'POST',`boards/${board}/lists`,{name:'From Sara'})).status).toBe(201);
   const draft=await call(guest,'POST',`lists/${list}/cards`,{name:'First draft'});
   expect(draft.status).toBe(201);
@@ -181,10 +180,10 @@ test('through the gate, a board Admin invites a Guest by email, who lands on tha
   expect(await call(guest,'PATCH',`boards/${board}`,{visibility:'company'})).toEqual({status:403,body:{error:'adminOnly'}});
   expect(await call(guest,'POST','boards',{name:'Mine'})).toEqual({status:403,body:{error:'readOnly'}});
   // Nor a copy of the board they read, which would make them its Admin (#1768): no board, membership or entry is made.
-  const counted=()=>laneRows(`select (select count(*) from plan_board.boards where made_by='${guestId}')::int as boards,(select count(*) from plan_board.members where person_id='${guestId}')::int as memberships,(select count(*) from plan_board.activity where person_id='${guestId}')::int as entries`)[0];
-  const had=counted();
+  const counted=async ()=>(await laneRowsAsync(`select (select count(*) from plan_board.boards where made_by='${guestId}')::int as boards,(select count(*) from plan_board.members where person_id='${guestId}')::int as memberships,(select count(*) from plan_board.activity where person_id='${guestId}')::int as entries`))[0];
+  const had=await counted();
   expect(await call(guest,'POST',`boards/${board}/copy`,{name:'Mine',visibility:'company'})).toEqual({status:403,body:{error:'readOnly'}});
-  expect(counted()).toEqual(had);
+  expect(await counted()).toEqual(had);
   for(const other of [companyBoard,publicBoard]) {
    for(const [method,path,body] of [['GET',`boards/${other}`],['GET',`boards/${other}/members`],['GET',`boards/${other}/activity`],['POST',`boards/${other}/lists`,{name:'x'}],['POST',`boards/${other}/requests`]] as Array<[string,string,unknown]>) {
     expect((await call(guest,method,path,body)).status,`${method} ${path}`).toBe(404);
@@ -252,7 +251,7 @@ test('through the gate, a board Admin invites a Guest by email, who lands on tha
   await expect.poll(sleeping).toBe(true);
   expect(await call(admin.request,'POST',`boards/${publicBoard}/members`,{person:guestId,role:'observer'})).toEqual({status:404,body:{error:'noSuchPerson'}});
   await removing;
-  query(`update public.company_guests set removed_at=null where person_id='${guestId}'`);
+  await query(`update public.company_guests set removed_at=null where person_id='${guestId}'`);
   expect((await call(guest,'GET','boards')).body.map((one:{id:string})=>one.id).sort()).toEqual([board,companyBoard].sort());
   // A Plan card's members are picked from those who read its board: a Guest on the boards they are on alone.
   for(const [on,reads] of [[board,true],[companyBoard,true],[publicBoard,false]] as const) {
@@ -285,10 +284,10 @@ test('through the gate, a board Admin invites a Guest by email, who lands on tha
   await expect.poll(sleeping).toBe(true);
   expect(await call(owner.request,'DELETE',`guests/${guestId}`)).toEqual({status:404,body:{error:'notFound'}});
   await promoting;
-  expect(laneRows(`select board_id from plan_board.members where person_id='${guestId}' order by board_id`)).toEqual([board,companyBoard].sort().map(one=>({board_id:one})));
-  expect(laneRows(`select count(*)::int as n from public.company_log where action='guest_removed'`)[0].n).toBe(0);
-  query(`update public.members set removed_at=now() where company_id='${company}' and person_id='${guestId}'`);
-  query(`update public.company_guests set removed_at=null where person_id='${guestId}'`);
+  expect((await laneRowsAsync(`select board_id from plan_board.members where person_id='${guestId}' order by board_id`))).toEqual([board,companyBoard].sort().map(one=>({board_id:one})));
+  expect((await laneRowsAsync(`select count(*)::int as n from public.company_log where action='guest_removed'`))[0].n).toBe(0);
+  await query(`update public.members set removed_at=now() where company_id='${company}' and person_id='${guestId}'`);
+  await query(`update public.company_guests set removed_at=null where person_id='${guestId}'`);
 
   // Removed, every socket the Guest holds closes within five seconds; they are on no board, and the gate lets them in nowhere.
   const sockets=[await openSocket(guestContext,'live'),await openSocket(guestContext,`live?board=${board}`),await openSocket(guestContext,`live?board=${companyBoard}`)];
@@ -305,60 +304,60 @@ test('through the gate, a board Admin invites a Guest by email, who lands on tha
    await expect.poll(()=>live.closedAt,{timeout:line+2000}).not.toBeNull();
    expect(live.closedAt!-removedAt).toBeLessThan(line);
   }
-  expect(guestStanding(email)?.active).toBe(false);
-  expect(laneRows(`select count(*)::int as n from plan_board.members where person_id='${guestId}'`)[0].n).toBe(0);
-  expect(laneRows(`select board_id,kind from plan_board.activity where kind='member.removed' and before->>'person'='${guestId}' order by board_id`)).toEqual([board,companyBoard,publicBoard].sort().map(one=>({board_id:one,kind:'member.removed'})));
-  expect(laneRows(`select action,actor_id from public.company_log where action like 'guest_%' order by id`)).toEqual([
+  expect((await guestStanding(email))?.active).toBe(false);
+  expect((await laneRowsAsync(`select count(*)::int as n from plan_board.members where person_id='${guestId}'`))[0].n).toBe(0);
+  expect((await laneRowsAsync(`select board_id,kind from plan_board.activity where kind='member.removed' and before->>'person'='${guestId}' order by board_id`))).toEqual([board,companyBoard,publicBoard].sort().map(one=>({board_id:one,kind:'member.removed'})));
+  expect((await laneRowsAsync(`select action,actor_id from public.company_log where action like 'guest_%' order by id`))).toEqual([
    {action:'guest_link_made',actor_id:people.reviewer},{action:'guest_link_made',actor_id:people.reviewer},{action:'guest_link_used',actor_id:guestId},{action:'guest_link_made',actor_id:people.reviewer},{action:'guest_removed',actor_id:people.omar}]);
   // The link that still waited for their email is cancelled with their standing, and its invitation is gone: it brings no
   // one back. Another email's invitation stays.
   expect((await (await browser.newContext()).request.post('/join/submit',{form:{code:pending,check:'1'},maxRedirects:0})).status()).toBe(410);
-  expect(laneRows('select email from plan_board.guest_invitations')).toEqual([{email:'later@example.com'}]);
+  expect((await laneRowsAsync('select email from plan_board.guest_invitations'))).toEqual([{email:'later@example.com'}]);
   for(const path of [`${addon}`,`${addon}/b/${board}`,`${addon}/api/me`,`${frame}/b/${board}`]) expect((await guest.get(path,{maxRedirects:0})).status(),path).toBe(404);
   expect(await upgrade(`${origin()}${addon}/live`,cookie)).toBe(404);
   expect(await call(owner.request,'DELETE',`guests/${guestId}`)).toEqual({status:404,body:{error:'notFound'}});
   expect(await call(owner.request,'GET','guests')).toEqual({status:200,body:[]});
   // Someone who was a Guest and becomes a Member is a Guest no longer, so a later removal leaves them with no standing.
-  query(`update public.company_guests set removed_at=null,removed_by=null where person_id='${guestId}'`);
-  expect(guestStanding(email)?.active).toBe(true);
-  query(`update public.members set removed_at=null where company_id='${company}' and person_id='${guestId}'`);
-  expect(guestStanding(email)?.active).toBe(false);
-  query(`update public.members set removed_at=now() where company_id='${company}' and person_id='${guestId}'`);
+  await query(`update public.company_guests set removed_at=null,removed_by=null where person_id='${guestId}'`);
+  expect((await guestStanding(email))?.active).toBe(true);
+  await query(`update public.members set removed_at=null where company_id='${company}' and person_id='${guestId}'`);
+  expect((await guestStanding(email))?.active).toBe(false);
+  await query(`update public.members set removed_at=now() where company_id='${company}' and person_id='${guestId}'`);
   expect(await call(owner.request,'GET','guests')).toEqual({status:200,body:[]});
   expect((await guest.get(`${addon}/api/me`,{maxRedirects:0})).status()).toBe(404);
   // A Guest link claimed while the same person becomes a Member: the claim waits for the Member's transaction and is
   // refused, so no Guest standing is left behind their Role.
   const raced='ab'.repeat(32);
-  query(`select public.plan_board_guest_link('${company}','${people.reviewer}','${email}','${raced}')`);
+  await query(`select public.plan_board_guest_link('${company}','${people.reviewer}','${email}','${raced}')`);
   const joining=holding(`update public.members set removed_at=null where company_id='${company}' and person_id='${guestId}'`,2);
   await expect.poll(sleeping).toBe(true);
-  expect(()=>query(`select public.claim_invite_link('${raced}','${guestId}',null,null)`)).toThrow(/alreadyMember/);
+  await expect(query(`select public.claim_invite_link('${raced}','${guestId}',null,null)`)).rejects.toThrow(/alreadyMember/);
   await joining;
-  expect(guestStanding(email)?.active).toBe(false);
+  expect((await guestStanding(email))?.active).toBe(false);
   // A Member removed from the Company and invited back as a Guest is on the board they were invited to alone: a board they
   // were on as a Member is not theirs, and they are taken off it when they arrive.
-  query(`update public.members set removed_at=now() where company_id='${company}' and person_id='${people.multi}'`);
+  await query(`update public.members set removed_at=now() where company_id='${company}' and person_id='${people.multi}'`);
   const back=secretOf((await call(admin.request,'POST',`boards/${companyBoard}/guests`,{email:'multi@example.com',role:'observer'})).body.link);
   // Their claim waits on a lock while a row of their old board is written: the standing begins once the claim holds the
   // lock, so that row is still from before it.
   const writing=holding(`select pg_advisory_xact_lock(hashtext('${company}'),hashtext('${people.multi}')); select pg_sleep(1);
    update plan_board.members set added_at=clock_timestamp() where person_id='${people.multi}' and board_id='${board}'`,1);
   await expect.poll(sleeping).toBe(true);
-  query(`select public.claim_invite_link('${createHash('sha256').update(back).digest('hex')}','${people.multi}',null,null)`);
+  await query(`select public.claim_invite_link('${createHash('sha256').update(back).digest('hex')}','${people.multi}',null,null)`);
   await writing;
-  expect(laneRows(`select g.added_at>m.added_at as after from public.company_guests g join plan_board.members m on m.person_id=g.person_id
-   where g.person_id='${people.multi}' and m.board_id='${board}'`)).toEqual([{after:true}]);
+  expect((await laneRowsAsync(`select g.added_at>m.added_at as after from public.company_guests g join plan_board.members m on m.person_id=g.person_id
+   where g.person_id='${people.multi}' and m.board_id='${board}'`))).toEqual([{after:true}]);
   // Their old board's row 400 microseconds before their Guest standing began, in the same millisecond: still before it.
-  query(`update public.company_guests set added_at=date_trunc('milliseconds',added_at)+interval '900 microseconds' where person_id='${people.multi}';
+  await query(`update public.company_guests set added_at=date_trunc('milliseconds',added_at)+interval '900 microseconds' where person_id='${people.multi}';
    update public.company_links set used_at=(select added_at from public.company_guests where person_id='${people.multi}') where kind='guest' and used_by='${people.multi}';
    update plan_board.members set added_at=(select added_at from public.company_guests where person_id='${people.multi}')-interval '400 microseconds' where person_id='${people.multi}' and board_id='${board}'`);
   expect((await call(observer.request,'GET','boards')).body.map((one:{id:string})=>one.id)).toEqual([companyBoard]);
   expect((await call(observer.request,'GET',`boards/${board}`)).status).toBe(404);
-  expect(laneRows(`select board_id from plan_board.members where person_id='${people.multi}' order by board_id`)).toEqual([{board_id:companyBoard}]);
-  expect(laneRows(`select after is null as gone from plan_board.activity where board_id='${board}' and kind='member.removed' and before->>'person'='${people.multi}'`)).toEqual([{gone:true}]);
+  expect((await laneRowsAsync(`select board_id from plan_board.members where person_id='${people.multi}' order by board_id`))).toEqual([{board_id:companyBoard}]);
+  expect((await laneRowsAsync(`select after is null as gone from plan_board.activity where board_id='${board}' and kind='member.removed' and before->>'person'='${people.multi}'`))).toEqual([{gone:true}]);
   // A Member again, they are a Guest no longer, and the next journey starts with no Guest.
-  query(`update public.members set removed_at=null where company_id='${company}' and person_id='${people.multi}'`);
-  expect(guestStanding('multi@example.com')?.active).toBe(false);
+  await query(`update public.members set removed_at=null where company_id='${company}' and person_id='${people.multi}'`);
+  expect((await guestStanding('multi@example.com'))?.active).toBe(false);
  } finally { for(const context of contexts) await context.close(); }
 });
 
@@ -367,7 +366,7 @@ test('through the gate, a board Admin invites a Guest by email, who lands on tha
 async function journey(browser:Browser,language:'en'|'ar') {
  const words=language==='ar'?ar:en, own=app[language];
  const email=`guest-${language}@example.com`, name=language==='ar'?'سارة الضيفة':'Sara Guest', boardName=language==='ar'?'خطة العميل':'Client plan';
- query(`update public.people set language='${language}' where id in ('${people.reviewer}','${people.omar}')`);
+ await query(`update public.people set language='${language}' where id in ('${people.reviewer}','${people.omar}')`);
  const admin=await signedIn(browser,'reviewer@example.com');
  let guestContext:BrowserContext|null=null;
  const owner=await signedIn(browser,'omar@example.com');
@@ -451,7 +450,7 @@ async function journey(browser:Browser,language:'en'|'ar') {
   expect(Date.now()-removed).toBeLessThan(line+1000);
   expect((await page.reload())?.status()).toBe(404);
  } finally {
-  query(`update public.people set language='en' where id in ('${people.reviewer}','${people.omar}')`);
+  await query(`update public.people set language='en' where id in ('${people.reviewer}','${people.omar}')`);
   await admin.context.close(); await owner.context.close(); await guestContext?.close();
  }
 }
@@ -478,7 +477,7 @@ test('a Guest opens Your cards, Your activity and Settings through the frame, ea
   const {context,answer}=await claimed(browser,secret,'Page Guest',email);
   contexts.push(context);
   expect(answer.status()).toBe(303);
-  const guestId=guestStanding(email)!.id;
+  const guestId=(await guestStanding(email))!.id;
   // Their first request lands them on the board they were invited to.
   expect((await call(context.request,'POST',`boards/${board}/lists`,{name:'Guest list'})).status).toBe(201);
   expect((await call(admin.request,'POST',`cards/${guestCard}/members`,{person:guestId})).status).toBe(200);
@@ -486,8 +485,8 @@ test('a Guest opens Your cards, Your activity and Settings through the frame, ea
   expect((await call(admin.request,'POST',`cards/${leftCard}/members`,{person:guestId})).status).toBe(200);
   expect((await call(context.request,'POST',`boards/${other}/lists`,{name:'Guest list elsewhere'})).status).toBe(201);
   expect((await call(admin.request,'DELETE',`boards/${other}/members/${guestId}`)).status).toBe(200);
-  expect(laneRows(`select count(*)::int as n from plan_board.card_members where person_id='${guestId}'`)[0].n).toBe(2);
-  expect(Number(laneRows(`select count(*)::int as n from plan_board.activity where board_id='${other}' and person_id='${guestId}'`)[0].n)).toBeGreaterThan(0);
+  expect((await laneRowsAsync(`select count(*)::int as n from plan_board.card_members where person_id='${guestId}'`))[0].n).toBe(2);
+  expect(Number((await laneRowsAsync(`select count(*)::int as n from plan_board.activity where board_id='${other}' and person_id='${guestId}'`))[0].n)).toBeGreaterThan(0);
 
   // Their own pages open through the frame; any other address that is not theirs is the missing page, as before.
   for(const path of ['cards','activity','settings']) expect((await context.request.get(`${frame}/${path}`)).status(),path).toBe(200);
@@ -519,7 +518,7 @@ test('a Guest opens Your cards, Your activity and Settings through the frame, ea
   await expect(box).not.toBeChecked();
   await box.check();
   await expect(inside.locator('#mine')).toHaveClass(/colour-blind/);
-  await expect.poll(()=>laneRows(`select colour_blind from plan_board.person_settings where person_id='${guestId}'`)).toEqual([{colour_blind:true}]);
+  await expect.poll(async ()=>(await laneRowsAsync(`select colour_blind from plan_board.person_settings where person_id='${guestId}'`))).toEqual([{colour_blind:true}]);
   await page.reload();
   await expect(inside.getByRole('checkbox',{name:en.colourBlind})).toBeChecked();
   await page.screenshot({path:test.info().outputPath('plan-board-guest-settings.png')});
@@ -550,8 +549,8 @@ test('a Guest opens Your cards, Your activity and Settings through the frame, ea
   expect((await page.reload())?.status()).toBe(200);
   await expect(inside.getByRole('heading',{name:en.planBoards,exact:true})).toBeVisible();
  } finally {
-  const id=guestStanding('pages.guest@example.com')?.id;
-  if(id) query(`update public.company_guests set removed_at=now() where person_id='${id}'`);
+  const id=(await guestStanding('pages.guest@example.com'))?.id;
+  if(id) await query(`update public.company_guests set removed_at=now() where person_id='${id}'`);
   for(const one of contexts) await one.close();
  }
 });

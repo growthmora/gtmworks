@@ -1,8 +1,7 @@
-import { test, expect, freshSeed, laneRows } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
 import type { APIRequestContext, Browser, FrameLocator, Page } from '@playwright/test';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
-import { execFileSync } from 'node:child_process';
-import { dbContainerOf, mailHostOf, portOf, receivingDomain, receivingSecret } from './lane.mjs';
+import { mailHostOf, portOf, receivingDomain, receivingSecret } from './lane.mjs';
 import { smtpCatcher } from './smtp-catcher.mjs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -22,7 +21,6 @@ const people={
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const company='10000000-0000-0000-0000-000000000001';
 const {en,ar}=cataloguesOf('addons/plan-board/messages');
-const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 const allEvents=['mentions','comments','dueDates','removedFromCard','attachments','cardsCreated','cardsMoved','cardsArchived'];
 
@@ -75,7 +73,7 @@ async function deliver(request:APIRequestContext,to:string,{from,subject,text,fi
 /** The emails the catcher took for one address, as their reader reads them. */
 const mailsTo=(address:string)=>catcher.mails.filter(mail=>mail.to.includes(address)).map(mail=>({...readMessage(Buffer.from(mail.message)),raw:mail.message}));
 /** The files of one Company in the storage bucket. */
-const storedFiles=(of='10000000-0000-0000-0000-000000000001')=>laneRows(`select name from storage.objects where bucket_id='plan-board' and name like '${of}/%' order by name`).map(row=>String(row.name).split('/')[1]);
+const storedFiles=async (of='10000000-0000-0000-0000-000000000001')=>(await laneRowsAsync(`select name from storage.objects where bucket_id='plan-board' and name like '${of}/%' order by name`)).map(row=>String(row.name).split('/')[1]);
 /** Files made here: a one-page PDF and a one-pixel PNG. */
 const planPdf=Buffer.from(`%PDF-1.4
 1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
@@ -113,12 +111,12 @@ test('through the gate, notifications are emailed as each person chose and only 
   expect((await call(admin.request,'POST',`cards/${brief}/comments`,{body:'Draft by Friday'})).status).toBe(201);
   expect((await call(admin.request,'PATCH',`cards/${brief}`,{list:doing,position:4096})).status).toBe(200);
   await expect.poll(()=>mailsTo('manager@example.com').length,{timeout:20000}).toBeGreaterThan(0);
-  await expect.poll(()=>laneRows(`select count(*)::int as n from plan_board.notifications where person_id='${people.manager}' and mail_pending`)[0].n,{timeout:20000}).toBe(0);
+  await expect.poll(async ()=>(await laneRowsAsync(`select count(*)::int as n from plan_board.notifications where person_id='${people.manager}' and mail_pending`))[0].n,{timeout:20000}).toBe(0);
   const sent=mailsTo('manager@example.com').map(mail=>mail.text).join('\n');
   expect(sent).toContain(fill(en.noteBoardGroup,'Mailroom'));
   expect(sent).toContain(`/c/rs-learning/plan/c/${brief}`);
   expect(sent).toContain('Draft by Friday');
-  expect(laneRows(`select kind from plan_board.notifications where person_id='${people.manager}' order by id`).map(row=>row.kind)).toContain('cardMoved');
+  expect((await laneRowsAsync(`select kind from plan_board.notifications where person_id='${people.manager}' order by id`)).map(row=>row.kind)).toContain('cardMoved');
   expect(sent).not.toContain(fill(en.noteCardMoved,'مراجع','Brief','Doing'));
   for(const mail of mailsTo('manager@example.com')) expect(mail.raw).toMatch(/^Content-Language: en$/m);
 
@@ -127,16 +125,16 @@ test('through the gate, notifications are emailed as each person chose and only 
   expect((await call(observer.request,'PUT',`cards/${brief}/watch`,{watching:true})).status).toBe(200);
   expect((await call(admin.request,'POST',`cards/${brief}/comments`,{body:'Second thought'})).status).toBe(201);
   // Periodically, their notifications wait to be sent: put on the board, and the comment.
-  expect(laneRows(`select kind from plan_board.notifications where person_id='${people.multi}' and mail_pending order by id`)).toEqual([{kind:'addedToBoard'},{kind:'commented'}]);
+  expect((await laneRowsAsync(`select kind from plan_board.notifications where person_id='${people.multi}' and mail_pending order by id`))).toEqual([{kind:'addedToBoard'},{kind:'commented'}]);
   expect((await call(admin.request,'DELETE',`boards/${board}/members/${people.multi}`)).status).toBeLessThan(300);
   expect((await call(observer.request,'PUT','email',{frequency:'instantly'})).status).toBe(200);
-  await expect.poll(()=>laneRows(`select count(*)::int as n from plan_board.notifications where person_id='${people.multi}' and mail_pending`)[0].n,{timeout:20000}).toBe(0);
+  await expect.poll(async ()=>(await laneRowsAsync(`select count(*)::int as n from plan_board.notifications where person_id='${people.multi}' and mail_pending`))[0].n,{timeout:20000}).toBe(0);
   expect(mailsTo('multi@example.com')).toEqual([]);
   expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.multi,role:'observer'})).status).toBe(201);
   // Never: nothing is marked to be sent.
   expect((await call(member.request,'PUT','email',{frequency:'never'})).status).toBe(200);
   expect((await call(admin.request,'POST',`cards/${brief}/comments`,{body:'Third'})).status).toBe(201);
-  expect(laneRows(`select count(*)::int as n from plan_board.notifications where person_id='${people.manager}' and mail_pending`)[0].n).toBe(0);
+  expect((await laneRowsAsync(`select count(*)::int as n from plan_board.notifications where person_id='${people.manager}' and mail_pending`))[0].n).toBe(0);
 
   // Email-to-board: the Member's own address for the board, made when first asked for: no list chosen yet (the first),
   // at the bottom. An Observer, who adds no cards, has none.
@@ -150,17 +148,17 @@ test('through the gate, notifications are emailed as each person chose and only 
   // by its text without the signature, made by the Member; its activity says it was emailed.
   expect(await deliver(request,first.address,{from:'Manager <MANAGER@example.com>',subject:'Fwd: Launch post',text:'Draft the launch post.\n\n-- \nManager'}))
    .toEqual({status:201,body:{card:expect.any(String)}});
-  const emailed=laneRows(`select name,description,created_by,position<(select min(position) from plan_board.cards where list_id='${doing}' and name<>'Launch post') as top
-   from plan_board.cards where list_id='${doing}' and name='Launch post'`);
+  const emailed=(await laneRowsAsync(`select name,description,created_by,position<(select min(position) from plan_board.cards where list_id='${doing}' and name<>'Launch post') as top
+   from plan_board.cards where list_id='${doing}' and name='Launch post'`));
   expect(emailed).toEqual([{name:'Launch post',description:'Draft the launch post.',created_by:people.manager,top:true}]);
-  expect(laneRows(`select after->>'emailed' as emailed from plan_board.activity where kind='card.created' and after->>'name'='Launch post'`)).toEqual([{emailed:'true'}]);
+  expect((await laneRowsAsync(`select after->>'emailed' as emailed from plan_board.activity where kind='card.created' and after->>'name'='Launch post'`))).toEqual([{emailed:'true'}]);
 
   // From anyone else, the address's message is dropped: answered so the mail service sends nothing back, nothing written.
-  const cards=()=>laneRows(`select count(*)::int as n from plan_board.cards where board_id='${board}'`)[0].n;
-  const before=cards();
+  const cards=async ()=>(await laneRowsAsync(`select count(*)::int as n from plan_board.cards where board_id='${board}'`))[0].n;
+  const before=await cards();
   expect(await deliver(request,first.address,{from:'reviewer@example.com',subject:'Sneaky',text:'x'})).toEqual({status:202,body:{dropped:'unknownSender'}});
   expect(await deliver(request,first.address,{from:'stranger@example.com',subject:'Spam',text:'x'})).toEqual({status:202,body:{dropped:'unknownSender'}});
-  expect(cards()).toBe(before);
+  expect(await cards()).toBe(before);
   // Without the install's secret, or with another, it is the missing page; an address that is nobody's is answered so.
   expect((await deliver(request,first.address,{from:'manager@example.com',subject:'x',text:'x'},'not-the-secret-0123456789abcdef-0123')).status).toBe(404);
   const bare=await request.fetch(`/api/plan-board-email?to=${encodeURIComponent(first.address)}`,{method:'POST',data:'From: manager@example.com\r\n\r\nx'});
@@ -170,7 +168,7 @@ test('through the gate, notifications are emailed as each person chose and only 
    data:`From: manager@example.com\r\nTo: ${first.address}\r\nSubject: Proxied\r\n\r\nx`});
   expect(throughProxy.status()).toBe(404);
   expect(await deliver(request,`zzzzzzzzzzzzzzzzzzzzzzzz@${receivingDomain}`,{from:'manager@example.com',subject:'x',text:'x'})).toEqual({status:404,body:{error:'noSuchAddress'}});
-  expect(cards()).toBe(before);
+  expect(await cards()).toBe(before);
 
   // Reset: a new address, and the old one is nobody's.
   const renewed=(await call(member.request,'PUT',`boards/${board}/email`,{renew:true})).body as {address:string};
@@ -179,20 +177,20 @@ test('through the gate, notifications are emailed as each person chose and only 
   // A message that arrives while its list moves to another board (#1836): both are taken, one waiting for the other,
   // and the card is made on the address's board: in the list before it goes, or in the board's first list after.
   const elsewhere=(await call(admin.request,'POST','boards',{name:'Elsewhere',visibility:'private'})).body.id as string;
-  const cardOf=(name:string)=>laneRows(`select c.board_id as now,(select a.board_id from plan_board.activity a where a.kind='card.created' and a.card_id=c.id) as made
-   from plan_board.cards c where c.name='${name}'`);
+  const cardOf=async (name:string)=>(await laneRowsAsync(`select c.board_id as now,(select a.board_id from plan_board.activity a where a.kind='card.created' and a.card_id=c.id) as made
+   from plan_board.cards c where c.name='${name}'`));
   // Each order, one after the other: the list gone first, the card goes to the board's first open list; the card first,
   // it is made in the list and leaves with it.
   const gone=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Gone first'})).body.id as string;
   expect((await call(member.request,'PUT',`boards/${board}/email`,{list:gone})).status).toBe(200);
   expect((await call(admin.request,'PATCH',`lists/${gone}`,{board:elsewhere,position:1024})).status).toBe(200);
   expect((await deliver(request,renewed.address,{from:'manager@example.com',subject:'After the move',text:'x'})).status).toBe(201);
-  expect(cardOf('After the move')).toEqual([{now:board,made:board}]);
+  expect(await cardOf('After the move')).toEqual([{now:board,made:board}]);
   const later=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Moved later'})).body.id as string;
   expect((await call(member.request,'PUT',`boards/${board}/email`,{list:later})).status).toBe(200);
   expect((await deliver(request,renewed.address,{from:'manager@example.com',subject:'Before the move',text:'x'})).status).toBe(201);
   expect((await call(admin.request,'PATCH',`lists/${later}`,{board:elsewhere,position:2048})).status).toBe(200);
-  expect(cardOf('Before the move')).toEqual([{now:elsewhere,made:board}]);
+  expect(await cardOf('Before the move')).toEqual([{now:elsewhere,made:board}]);
   // And at the same moment, three times over.
   for(const round of [1,2,3]) {
    const moving=(await call(admin.request,'POST',`boards/${board}/lists`,{name:`Moving ${round}`})).body.id as string;
@@ -203,7 +201,7 @@ test('through the gate, notifications are emailed as each person chose and only 
    ]);
    expect(sent).toEqual({status:201,body:{card:expect.any(String)}});
    expect(moved.status).toBe(200);
-   expect(laneRows(`select board_id from plan_board.activity where kind='card.created' and after->>'name'='Race ${round}'`)).toEqual([{board_id:board}]);
+   expect((await laneRowsAsync(`select board_id from plan_board.activity where kind='card.created' and after->>'name'='Race ${round}'`))).toEqual([{board_id:board}]);
   }
   // Email me this address: sent to the Member's own email, in their language.
   expect(await call(member.request,'POST',`boards/${board}/email/send`)).toEqual({status:200,body:{sent:true}});
@@ -216,12 +214,12 @@ test('through the gate, notifications are emailed as each person chose and only 
   expect((await call(admin.request,'GET',`cards/${brief}`)).body.email).not.toBe(exported.email);
   expect(await deliver(request,exported.email,{from:'manager@example.com',subject:'Re: Brief',text:'Done, see the draft.\n\nOn Friday, Sara wrote:\n> Draft by Friday'}))
    .toEqual({status:201,body:{comment:expect.any(String),card:brief}});
-  expect(laneRows(`select body,person_id from plan_board.comments where card_id='${brief}' order by made_at desc limit 1`)).toEqual([{body:'Done, see the draft.',person_id:people.manager}]);
+  expect((await laneRowsAsync(`select body,person_id from plan_board.comments where card_id='${brief}' order by made_at desc limit 1`))).toEqual([{body:'Done, see the draft.',person_id:people.manager}]);
   // Anyone else's message to the Member's card address is dropped.
-  const comments=()=>laneRows(`select count(*)::int as n from plan_board.comments where card_id='${brief}'`)[0].n;
-  const had=comments();
+  const comments=async ()=>(await laneRowsAsync(`select count(*)::int as n from plan_board.comments where card_id='${brief}'`))[0].n;
+  const had=await comments();
   expect(await deliver(request,exported.email,{from:'reviewer@example.com',subject:'Re: Brief',text:'As someone else'})).toEqual({status:202,body:{dropped:'unknownSender'}});
-  expect(comments()).toBe(had);
+  expect(await comments()).toBe(had);
  } finally {
   await Promise.all([admin.context.close(),member.context.close(),observer.context.close()]);
  }
@@ -240,11 +238,11 @@ test('a notification left to be sent when its person turned its event off is not
   expect((await call(member.request,'PUT',`boards/${board}/watch`,{watching:true})).status).toBe(200);
   // A comment by someone else is of the event they turned off: its notification is made, and not to be sent.
   expect((await call(admin.request,'POST',`cards/${brief}/comments`,{body:'Second thought'})).status).toBe(201);
-  const [raced]=laneRows(`select id from plan_board.notifications where person_id='${people.manager}' and card_id='${brief}' and kind='commented'`);
+  const [raced]=(await laneRowsAsync(`select id from plan_board.notifications where person_id='${people.manager}' and card_id='${brief}' and kind='commented'`));
   const note=Number(raced.id);
-  expect(laneRows(`select mail_pending from plan_board.notifications where id=${note}`)).toEqual([{mail_pending:false}]);
+  expect((await laneRowsAsync(`select mail_pending from plan_board.notifications where id=${note}`))).toEqual([{mail_pending:false}]);
   // The notification a transaction that read their choice before the save and committed after it leaves: still to be sent.
-  query(`update plan_board.notifications set mail_pending=true where id=${note}`);
+  await query(`update plan_board.notifications set mail_pending=true where id=${note}`);
   // The read mailOut makes just before it sends, against the real schema: still to be sent and unread, but not of an event
   // they are emailed, so not due — even when the pass before it had already chosen this notification (#2003). Its send is
   // the running pass's below: mail-out reads the page's words, which this spec loads as Playwright compiles it.
@@ -294,30 +292,30 @@ test('through the gate, a message\'s files become the card\'s attachments and a 
   // Their bytes are in the install's storage under the Company, read by their names, and took them off the upload list.
   for(const [name,bytes] of [['Launch plan.pdf',planPdf],['Logo.png',planPng]] as const) {
    const attachment=attached(name)!;
-   expect(storedFiles()).toContain(attachment.file);
+   expect((await storedFiles())).toContain(attachment.file);
    expect(Buffer.compare(await (await member.request.get(`${addon}/api/files/${attachment.file}`)).body(),bytes)).toBe(0);
-   expect(laneRows(`select count(*)::int as n from public.plan_board_file_drops where file='${attachment.file}'`)).toEqual([{n:0}]);
+   expect((await laneRowsAsync(`select count(*)::int as n from public.plan_board_file_drops where file='${attachment.file}'`))).toEqual([{n:0}]);
   }
-  expect(laneRows(`select kind,card_id from plan_board.activity where card_id='${card}' and kind='card.attachment_added'`)).toHaveLength(2);
+  expect((await laneRowsAsync(`select kind,card_id from plan_board.activity where card_id='${card}' and kind='card.attachment_added'`))).toHaveLength(2);
 
   // A file on the card's own address: the comment is theirs, and the file goes on the card's attachments.
   const emailed=(await call(member.request,'GET',`cards/${card}`)).body.email as string;
   expect(await deliver(request,emailed,{from:'manager@example.com',subject:'Re: Launch plan',text:'A note.',files:[{name:'notes.txt',type:'text/plain',bytes:Buffer.from('Notes for the launch.')}]}))
    .toEqual({status:201,body:{comment:expect.any(String),card}});
-  expect(laneRows(`select body,person_id from plan_board.comments where card_id='${card}' order by made_at desc limit 1`)).toEqual([{body:'A note.',person_id:people.manager}]);
-  expect(laneRows(`select name,created_by as "by" from plan_board.attachments where card_id='${card}' and name='notes.txt'`)).toEqual([{name:'notes.txt',by:people.manager}]);
+  expect((await laneRowsAsync(`select body,person_id from plan_board.comments where card_id='${card}' order by made_at desc limit 1`))).toEqual([{body:'A note.',person_id:people.manager}]);
+  expect((await laneRowsAsync(`select name,created_by as "by" from plan_board.attachments where card_id='${card}' and name='notes.txt'`))).toEqual([{name:'notes.txt',by:people.manager}]);
   // A message with only a file: its comment names the file, whose words the sender did not write, and the file is on the card.
   expect(await deliver(request,emailed,{from:'manager@example.com',subject:'Re: Launch plan',text:'',files:[{name:'agenda.txt',type:'text/plain',bytes:Buffer.from('Agenda.')}]}))
    .toEqual({status:201,body:{comment:expect.any(String),card}});
-  expect(laneRows(`select body,person_id from plan_board.comments where card_id='${card}' order by made_at desc limit 1`)).toEqual([{body:'agenda.txt',person_id:people.manager}]);
-  expect(laneRows(`select name from plan_board.attachments where card_id='${card}' and name='agenda.txt'`)).toEqual([{name:'agenda.txt'}]);
+  expect((await laneRowsAsync(`select body,person_id from plan_board.comments where card_id='${card}' order by made_at desc limit 1`))).toEqual([{body:'agenda.txt',person_id:people.manager}]);
+  expect((await laneRowsAsync(`select name from plan_board.attachments where card_id='${card}' and name='agenda.txt'`))).toEqual([{name:'agenda.txt'}]);
 
   // A file over 10 MiB is left out, and the card is still made with the other file and the text.
   const tooLarge=Buffer.alloc(largestFile+1,0x61);
   expect((await deliver(request,address,{from:'manager@example.com',subject:'Mostly huge',text:'The small one counts.',
    files:[{name:'small.txt',type:'text/plain',bytes:Buffer.from('Small.')},{name:'huge.bin',type:'application/octet-stream',bytes:tooLarge}]})).status).toBe(201);
-  expect(laneRows(`select c.name,c.description,a.name as attachment from plan_board.cards c left join plan_board.attachments a on a.card_id=c.id
-   where c.board_id='${board}' and c.name='Mostly huge'`)).toEqual([{name:'Mostly huge',description:'The small one counts.',attachment:'small.txt'}]);
+  expect((await laneRowsAsync(`select c.name,c.description,a.name as attachment from plan_board.cards c left join plan_board.attachments a on a.card_id=c.id
+   where c.board_id='${board}' and c.name='Mostly huge'`))).toEqual([{name:'Mostly huge',description:'The small one counts.',attachment:'small.txt'}]);
 
   // As the Member sees it: the card opens with its file, its Member and its label.
   await member.page.goto(`${frame}/b/${board}`);
@@ -342,19 +340,19 @@ test('a handover tried again writes its card or comment once, by the message\'s 
   expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.manager,role:'member'})).status).toBe(201);
   await call(admin.request,'POST',`boards/${board}/lists`,{name:'Ideas'});
   const address=(await call(member.request,'GET',`boards/${board}/email`)).body.address as string;
-  const cards=()=>Number(laneRows(`select count(*)::int as n from plan_board.cards where board_id='${board}'`)[0].n);
-  const comments=(card:string)=>Number(laneRows(`select count(*)::int as n from plan_board.comments where card_id='${card}'`)[0].n);
+  const cards=async ()=>Number((await laneRowsAsync(`select count(*)::int as n from plan_board.cards where board_id='${board}'`))[0].n);
+  const comments=async (card:string)=>Number((await laneRowsAsync(`select count(*)::int as n from plan_board.comments where card_id='${card}'`))[0].n);
 
   // The same message twice at a board's address: one card, and the second handover answers the first card's id.
   const one={from:'manager@example.com',subject:'One card',text:'Once.',headers:['Message-ID: <1840-one@example.com>']};
   const first=await deliver(request,address,one);
   expect(first).toEqual({status:201,body:{card:expect.any(String)}});
   expect(await deliver(request,address,one)).toEqual({status:201,body:{card:first.body.card}});
-  expect(cards()).toBe(1);
+  expect(await cards()).toBe(1);
   // The board closed after the first handover: the retry still answers 201 with the first card, and writes nothing.
   expect((await call(admin.request,'PATCH',`boards/${board}`,{closed:true})).status).toBe(200);
   expect(await deliver(request,address,one)).toEqual({status:201,body:{card:first.body.card}});
-  expect(cards()).toBe(1);
+  expect(await cards()).toBe(1);
   expect((await call(admin.request,'PATCH',`boards/${board}`,{closed:false})).status).toBe(200);
 
   // Two messages with different Message-IDs to that address are two cards.
@@ -362,7 +360,7 @@ test('a handover tried again writes its card or comment once, by the message\'s 
   const other=await deliver(request,address,{from:'manager@example.com',subject:'Two cards',text:'x',headers:['Message-ID: <1840-two-b@example.com>']});
   expect(other.status).toBe(201);
   expect(other.body.card).not.toBe(first.body.card);
-  expect(cards()).toBe(3);
+  expect(await cards()).toBe(3);
 
   // A message with no Message-ID, handed over twice, is one card by the digest of its bytes; one byte different another.
   const digest=await deliver(request,address,{from:'manager@example.com',subject:'Digest',text:'x'});
@@ -371,7 +369,7 @@ test('a handover tried again writes its card or comment once, by the message\'s 
   const changed=await deliver(request,address,{from:'manager@example.com',subject:'Digest',text:'y'});
   expect(changed.status).toBe(201);
   expect(changed.body.card).not.toBe(digest.body.card);
-  expect(cards()).toBe(5);
+  expect(await cards()).toBe(5);
 
   // The same message at another board's address is that board's own card.
   const elsewhere=(await call(admin.request,'POST','boards',{name:'Again elsewhere',visibility:'private'})).body.id as string;
@@ -381,8 +379,8 @@ test('a handover tried again writes its card or comment once, by the message\'s 
   const written=await deliver(request,secondAddress,one);
   expect(written.status).toBe(201);
   expect(written.body.card).not.toBe(first.body.card);
-  expect(laneRows(`select count(*)::int as n from plan_board.cards where board_id='${elsewhere}'`)).toEqual([{n:1}]);
-  expect(cards()).toBe(5);
+  expect((await laneRowsAsync(`select count(*)::int as n from plan_board.cards where board_id='${elsewhere}'`))).toEqual([{n:1}]);
+  expect(await cards()).toBe(5);
 
   // A card's address: the same message twice is one comment, and the second handover answers the first comment's id.
   const emailed=(await call(member.request,'GET',`cards/${first.body.card}`)).body.email as string;
@@ -390,8 +388,8 @@ test('a handover tried again writes its card or comment once, by the message\'s 
   const commented=await deliver(request,emailed,said);
   expect(commented).toEqual({status:201,body:{comment:expect.any(String),card:first.body.card}});
   expect(await deliver(request,emailed,said)).toEqual({status:201,body:{comment:commented.body.comment,card:first.body.card}});
-  expect(comments(first.body.card)).toBe(1);
-  expect(laneRows(`select body from plan_board.comments where card_id='${first.body.card}'`)).toEqual([{body:'Done, see the draft.'}]);
+  expect(await comments(first.body.card)).toBe(1);
+  expect((await laneRowsAsync(`select body from plan_board.comments where card_id='${first.body.card}'`))).toEqual([{body:'Done, see the draft.'}]);
  } finally {
   await Promise.all([admin.context.close(),member.context.close()]);
  }
@@ -407,8 +405,8 @@ async function openPanel(inner:FrameLocator,t:Record<string,string>,item:string)
 for(const language of ['en','ar'] as const) {
  const t=language==='ar'?ar:en;
  test(`a Member chooses their email notifications in the bell and reads their board's email address, in ${language==='en'?'English':'Arabic'}`,async({browser,request})=>{
-  query(`update public.people set language='${language}' where id in ('${people.reviewer}','${people.manager}','${people.multi}')`);
-  query(`delete from plan_board.email_settings where person_id='${people.manager}'`);
+  await query(`update public.people set language='${language}' where id in ('${people.reviewer}','${people.manager}','${people.multi}')`);
+  await query(`delete from plan_board.email_settings where person_id='${people.manager}'`);
   const admin=await signedIn(browser,'reviewer@example.com');
   const member=await signedIn(browser,'manager@example.com');
   const observer=await signedIn(browser,'multi@example.com');

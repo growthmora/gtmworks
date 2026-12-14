@@ -1,20 +1,18 @@
-import { test, expect, freshSeed, laneRows } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
 import { signIn } from './sign-in';
 import { appOrigin } from './lane.mjs';
 
 // The Owner changes an Agent's look in its window (#698): from the Look row in Settings and the pencil on the details'
 // face; every face of the Agent behind it changes at once, the change is kept and in the Activity log, and a Manager
 // sees it on their next read with no way to change it.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const reach='69800000-0000-0000-0000-000000000001';
 const sidebarFace=(page:import('@playwright/test').Page)=>page.locator(`.agent-tile[data-agent="${reach}"] .face`);
 
 test.describe.configure({mode:'serial'});
-test.beforeAll(({},testInfo)=>{
+test.beforeAll(async ({},testInfo)=>{
  freshSeed(testInfo);
- query(`do $$ begin insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ await query(`do $$ begin insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
   ('${reach}','${company}','69800000-0000-0000-0000-0000000000c1','Reach',false,'look-reach');
   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','20000000-0000-0000-0000-000000000002','${reach}'); end $$`);
 });
@@ -41,7 +39,7 @@ test('the Owner changes a look from Settings and the details; it is kept, logged
  await expect(row.getByRole('button',{name:'Change Reach’s look'})).toBeFocused();
  // Kept: a new page reads it back. The face changes at once and the save follows it (lib/agent-look-saves), so the page is
  // read again only once the database keeps the pick: a reload while the save is on its way cancels it (#3038).
- await expect.poll(()=>laneRows(`select picked_colour from public.agent_looks where agent_id='${reach}'`)[0]?.picked_colour??null,{timeout:10000}).toBe(colour.toLowerCase());
+ await expect.poll(async ()=>(await laneRowsAsync(`select picked_colour from public.agent_looks where agent_id='${reach}'`))[0]?.picked_colour??null,{timeout:10000}).toBe(colour.toLowerCase());
  await page.reload();
  await expect(sidebarFace(page)).toHaveAttribute('data-colour',colour.toLowerCase());
  // The Activity log names the part and the values.
@@ -69,7 +67,7 @@ test('the Owner changes a look from Settings and the details; it is kept, logged
  await expect(page.locator('#dp-look')).toBeFocused();
  // The face changes at once and the reset is saved after it (lib/agent-look-saves); a reload while it is still on its way
  // cancels it, so the new page is read once the database keeps it (#754: the reload's read is now quick enough to win).
- await expect.poll(()=>laneRows(`select picked_colour from public.agent_looks where agent_id='${reach}'`)[0]?.picked_colour??null,{timeout:10000}).toBeNull();
+ await expect.poll(async ()=>(await laneRowsAsync(`select picked_colour from public.agent_looks where agent_id='${reach}'`))[0]?.picked_colour??null,{timeout:10000}).toBeNull();
  await page.reload();
  await expect(sidebarFace(page)).toHaveAttribute('data-colour',before!);
 });

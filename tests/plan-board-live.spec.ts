@@ -1,7 +1,5 @@
-import { test, expect, freshSeed, laneRows } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
 import type { APIRequestContext, Browser, FrameLocator, Page } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
-import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
 import { settled } from './settled';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
@@ -17,15 +15,14 @@ const reviewer='20000000-0000-0000-0000-000000000003', manager='20000000-0000-00
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const en=catalogues.en;
 const ar=catalogues.ar;
-const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 // The line: a change made by one person is on the other's board within a second of being saved.
 const second=1000;
 
 test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{ freshSeed(testInfo); });
-const speaking=(language:'en'|'ar')=>query(`update public.people set language='${language}' where id in ('${reviewer}','${manager}')`);
-test.afterEach(()=>{ speaking('en'); });
+const speaking=async (language:'en'|'ar')=>(await query(`update public.people set language='${language}' where id in ('${reviewer}','${manager}')`));
+test.afterEach(async ()=>{ await speaking('en'); });
 
 async function signedIn(browser:Browser,email:string,path=frame) {
  const context=await browser.newContext({viewport:{width:1600,height:800}});
@@ -98,7 +95,7 @@ test('through the gate, a Plan card is renamed, an activity entry with its name 
 
 for(const [language,t] of [['en',en],['ar',ar]] as const) {
  test(`two people on one board: what one adds, moves, renames or archives appears for the other within a second, without a reload, in ${language==='en'?'English':'Arabic'}`,async({browser})=>{
-  speaking(language);
+  await speaking(language);
   const one=await signedIn(browser,'reviewer@example.com');
   const other=await signedIn(browser,'manager@example.com');
   try {
@@ -188,19 +185,28 @@ test('every change reaches the board\'s socket only once it is written and in th
   const {board,lists,card}=await boardWith(one.page.request,'Recorded first',['Ideas','Doing']);
   // What the second person's board is sent, each checked against the database the moment it arrives.
   const arrived:Array<{id:number,kind:string,inActivity:boolean,written:boolean}>=[];
+  // A frame's place is its arrival's, and its check keeps going after the listener returns: each page read is async now,
+  // so two frames' checks may overlap and finish in either order, while the frames themselves arrive in order.
+  const verified:Promise<void>[]=[];
+  let checked=0;
   other.page.on('websocket',socket=>{
    if(!socket.url().includes(`${addon}/live?board=${board}`)) return;
    socket.on('framereceived',({payload})=>{
     const message=JSON.parse(String(payload));
     if(message.kind!=='change') return;
     const {entry}=message;
-    const [row]=laneRows(`select kind,after from plan_board.activity where id=${Number(entry.id)} and board_id='${board}'`) as Array<{kind:string,after:Record<string,unknown>}>;
-    const [state]=entry.card
-     ? laneRows(`select name,list_id as list,position from plan_board.cards where id='${entry.card}'`) as Array<Record<string,unknown>>
-     : laneRows(`select name,position,archived_at is not null as archived from plan_board.lists where id='${entry.list}'`) as Array<Record<string,unknown>>;
-    const after=entry.after as Record<string,unknown>;
-    arrived.push({id:entry.id,kind:entry.kind,inActivity:row?.kind===entry.kind&&JSON.stringify(row.after)===JSON.stringify(after),
-     written:Boolean(state)&&Object.keys(after).every(field=>(field==='archived'?state.archived:state[field])===after[field])});
+    const position=arrived.length;
+    arrived.length=position+1;
+    verified.push((async()=>{
+     const [row]=(await laneRowsAsync(`select kind,after from plan_board.activity where id=${Number(entry.id)} and board_id='${board}'`)) as Array<{kind:string,after:Record<string,unknown>}>;
+     const [state]=entry.card
+      ? (await laneRowsAsync(`select name,list_id as list,position from plan_board.cards where id='${entry.card}'`)) as Array<Record<string,unknown>>
+      : (await laneRowsAsync(`select name,position,archived_at is not null as archived from plan_board.lists where id='${entry.list}'`)) as Array<Record<string,unknown>>;
+     const after=entry.after as Record<string,unknown>;
+     arrived[position]={id:entry.id,kind:entry.kind,inActivity:row?.kind===entry.kind&&JSON.stringify(row.after)===JSON.stringify(after),
+      written:Boolean(state)&&Object.keys(after).every(field=>(field==='archived'?state.archived:state[field])===after[field])};
+     checked++;
+    })());
    });
   });
   await other.page.goto(`${frame}/b/${board}`);
@@ -213,9 +219,10 @@ test('every change reaches the board\'s socket only once it is written and in th
   // Refused, and so neither written nor sent: the next change sent is the one made after it.
   expect((await call(one.page.request,'PATCH',`cards/${card}`,{name:'x'.repeat(16385)})).status).toBe(400);
   // Doing is renamed again only once its first rename has been checked against the database.
-  await expect.poll(()=>arrived.length,{timeout:5000}).toBe(5);
+  await expect.poll(()=>checked,{timeout:5000}).toBe(5);
   await call(one.page.request,'PATCH',`lists/${lists.Doing}`,{name:'Doing, after'});
-  await expect.poll(()=>arrived.length,{timeout:5000}).toBe(6);
+  await expect.poll(()=>checked,{timeout:5000}).toBe(6);
+  await Promise.all(verified);
   expect(arrived.map(({kind})=>kind)).toEqual(['card.created','card.moved','card.renamed','list.renamed','list.archived','list.renamed']);
   expect(arrived.every(({inActivity,written})=>inActivity&&written)).toBe(true);
   // In the order they were made.
@@ -227,7 +234,7 @@ test('every change reaches the board\'s socket only once it is written and in th
 
 for(const [language,t] of [['en',en],['ar',ar]] as const) {
  test(`a person whose connection dropped sees, once it is back, every change made meanwhile, in ${language==='en'?'English':'Arabic'}`,async({browser})=>{
-  speaking(language);
+  await speaking(language);
   const one=await signedIn(browser,'reviewer@example.com');
   const other=await signedIn(browser,'manager@example.com');
   try {

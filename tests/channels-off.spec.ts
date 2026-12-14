@@ -1,4 +1,5 @@
 import { test, expect, freshSeed } from './fresh-seed';
+import { laneHermes } from './lane-hermes';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { signIn } from './sign-in';
@@ -24,9 +25,14 @@ const launch=randomUUID();
 const waitingKinds=()=>rows(`select w.kind from (select set_config('request.jwt.claims','{"sub":"${omar}","role":"authenticated"}',false) as claims) s
  cross join lateral public.waiting_list(case when s.claims is not null then '${company}'::uuid end) w order by w.kind`).map(row=>row.kind as string);
 
+// The lane's fake Engine (#342): the seed's Companies point their board reads at it, so what waits on the reader is a
+// read that answers — an empty board here — and not a read that failed, which says it does not know (#3338).
+let fake:Awaited<ReturnType<typeof laneHermes>>;
 test.describe.configure({mode:'serial'});
-test.beforeAll(({},testInfo)=>{
+test.afterAll(async()=>{ await fake?.close(); });
+test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
+ fake=await laneHermes();
  query(`do $$ begin
   update public.people set language='en' where id in ('20000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002');
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'co-${company.replaceAll('-','')}');

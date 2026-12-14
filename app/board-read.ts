@@ -6,8 +6,11 @@ import { boardSlugOf } from '@/lib/board-slug.mjs';
 
 // The board's read in the browser (spec #831, #834; the Kanban board #2154): the Company's Engine's own Kanban board,
 // asked of gtmworks's own /api/board after the page has drawn (ADR 0030). One read for each Company is shared by
-// everything on the page that shows it: the board, its list and calendar (#845), and what waits on the reader beside the
-// sidebar's Inbox and in Waiting on you (#841), so one change the Engine reports is read once.
+// everything on the page that shows it: the board, its list and calendar (#845).
+//
+// What waits on the reader is the Company's, not that one board's (#3338): the menu's count, Waiting on you, Home and
+// Numbers read every board at once through /api/board/every, one read for all of them, and Numbers' Agents' week with
+// them. Each Card names its board there and opens on it. The board a person works on stays their own choice.
 //
 // The last good read stays: it is shown while the board reads again and kept when the Engine does not answer. It lives in
 // this browser's memory only, never in storage, and never in a table.
@@ -25,8 +28,12 @@ type Agent={id:string,name:string};
 // that carries none (a write's answer drawn before the board read it) keeps the lines last read.
 export type BoardLine={slug:string,name:string};
 export type BoardColumn={key:string,label:string,icon:string,dragTarget:boolean};
-export type Board={cards:BoardCard[],archivedDone?:BoardCard[],main:Agent|null,lines?:BoardLine[],columns?:BoardColumn[],manual?:Record<string,string[]>};
+export type Board={cards:BoardCard[],main:Agent|null,lines?:BoardLine[],columns?:BoardColumn[],manual?:Record<string,string[]>};
 export type BoardRead={board:Board|null,state:'reading'|'read'|'failed'};
+// Every board of the Company's Engine, read at once (#3338): the Cards of all of them, each naming its board. What waits
+// on the reader and the Agents' week read this, not the one board this browser chose, so a question on another board is
+// never missed. It is whole: a board that does not answer leaves the last good read standing, as the board's own read does.
+export type EveryBoardRead={cards:BoardCard[]|undefined,archivedDone?:BoardCard[],lines?:BoardLine[],columns?:BoardColumn[],manual?:Record<string,string[]>,state:'reading'|'read'|'failed'};
 
 // A read that failed is asked again after a pause, longer each time; a good one is read again when the board's live
 // stream reports a change, when the window comes back to the board, and on a slow timer while the stream is down. A
@@ -37,16 +44,14 @@ const slowRead=30000;
 // second after the soonest one is due, never sooner than every five seconds and never later than every hour.
 const dueIn=(cards:BoardCard[])=>{ const soonest=Math.min(...cards.map(card=>card.staleIn??Infinity)); return Number.isFinite(soonest)?Math.min(Math.max(soonest*1000+1000,5000),3600000):null; };
 
-type Reader={read:BoardRead,listeners:Set<()=>void>,set:(read:BoardRead)=>void,stop?:()=>void,again?:()=>void};
+type Reader={read:BoardRead,listeners:Set<()=>void>,set:(read:BoardRead)=>void,stop?:()=>void,again?:()=>void,generation:number};
 type Selection={value:string,listeners:Set<()=>void>};
 const kept=new Map<string,Board>();
 const readers=new Map<string,Reader>();
 const selections=new Map<string,Selection>();
-// The week's read (#3339) is a read of its own, asked for only where Numbers draws the agents' week: it carries the stop
-// time of each stopped Card and the Tasks finished this week that a person has archived, and no other part pays for them.
-const readerKey=(company:string,board:string,week=false)=>`${company}\n${board}${week?'\nweek':''}`;
+const readerKey=(company:string,board:string)=>`${company}\n${board}`;
 const storageKey=(company:string)=>`gtmworks.kanban.${company}`;
-const reading=(company:string,board:string,week=false):BoardRead=>({board:kept.get(readerKey(company,board,week))??null,state:'reading'});
+const reading=(company:string,board:string):BoardRead=>({board:kept.get(readerKey(company,board))??null,state:'reading'});
 
 // The board this browser last chose for the Company, `default` when it never did. A choice is a slug the Engine reads.
 function storedBoard(company:string):string {
@@ -76,16 +81,15 @@ export function useBoardChoice(company:string):string {
  },[company]),()=>selectionOf(company).value,()=>'default');
 }
 
-function readerOf(company:string,board:string,week=false):Reader {
- const key=readerKey(company,board,week);
+function readerOf(company:string,board:string):Reader {
+ const key=readerKey(company,board);
  let reader=readers.get(key);
  if(!reader) {
-  const made:Reader={read:reading(company,board,week),listeners:new Set(),set:given=>{
+  const made:Reader={read:reading(company,board),listeners:new Set(),generation:0,set:given=>{
    const before=kept.get(key);
    const board=given.board?{...given.board,
     lines:Array.isArray(given.board.lines)?given.board.lines:before?.lines??[],
     columns:Array.isArray(given.board.columns)?given.board.columns:before?.columns??[],
-    archivedDone:Array.isArray(given.board.archivedDone)?given.board.archivedDone:before?.archivedDone??[],
     manual:given.board.manual??before?.manual??{}}:null;
    const read={...given,board};
    if(read.board) kept.set(key,read.board); made.read=read; made.listeners.forEach(listener=>listener()); }};
@@ -94,29 +98,30 @@ function readerOf(company:string,board:string,week=false):Reader {
  return reader;
 }
 
-function start(company:string,board:string,week:boolean,reader:Reader) {
+function start(company:string,board:string,reader:Reader) {
  let stopped=false; let timer:ReturnType<typeof setTimeout>|undefined; let tries=0; let asking=false; let stale=false; let live=false;
  const controller=new AbortController();
  const next=(after:number)=>{ clearTimeout(timer); timer=setTimeout(ask,after); };
  function ask() {
   if(stopped) return;
   if(asking) { stale=true; return; }
-  asking=true; stale=false;
-  void fetch(`/api/board?company=${encodeURIComponent(company)}&board=${encodeURIComponent(board)}${week?'&week=1':''}`,{cache:'no-store',signal:controller.signal})
+  asking=true; stale=false; const at=reader.generation;
+  void fetch(`/api/board?company=${encodeURIComponent(company)}&board=${encodeURIComponent(board)}`,{cache:'no-store',signal:controller.signal})
    // The answer is read whole either way, so a refused read leaves no response open behind it.
-   .then(async response=>{ const body=await response.json().catch(()=>null) as {cards?:unknown,archivedDone?:unknown,main?:Agent|null,lines?:unknown,columns?:unknown,manual?:unknown}|null; return response.ok?body:null; },()=>null)
+   .then(async response=>{ const body=await response.json().catch(()=>null) as {cards?:unknown,main?:Agent|null,lines?:unknown,columns?:unknown,manual?:unknown}|null; return response.ok?body:null; },()=>null)
    .then(body=>{
     asking=false;
     if(stopped) return;
+    // An answer read for another person signed in on this tab is not drawn: read again (#3338).
+    if(reader.generation!==at) { ask(); return; }
     if(body&&Array.isArray(body.cards)) {
      tries=0; reader.set({board:{cards:body.cards as BoardCard[],main:body.main??null,...Array.isArray(body.lines)?{lines:body.lines as BoardLine[]}:{},
-      ...Array.isArray(body.archivedDone)?{archivedDone:body.archivedDone as BoardCard[]}:{},
       ...Array.isArray(body.columns)?{columns:body.columns as BoardColumn[]}:{},...body.manual&&typeof body.manual==='object'?{manual:body.manual as Record<string,string[]>}:{}},state:'read'});
      const due=dueIn(body.cards as BoardCard[]);
      if(stale) ask(); else if(live) { clearTimeout(timer); if(due!==null) next(due); } else next(due===null?slowRead:Math.min(slowRead,due));
      return;
     }
-    reader.set({board:kept.get(readerKey(company,board,week))??null,state:'failed'});
+    reader.set({board:kept.get(readerKey(company,board))??null,state:'failed'});
     next(againAfter[Math.min(tries++,againAfter.length-1)]);
    });
  }
@@ -131,50 +136,158 @@ function start(company:string,board:string,week:boolean,reader:Reader) {
 // The first part that shows a Company's board starts its read, and the last one to go stops it; one that comes later
 // starts from the read as it stands. A read starts afresh each time, from the last good read kept.
 // No Company (a part drawn outside one) reads nothing.
-function subscribe(company:string,board:string,week:boolean,listener:()=>void) {
+function subscribe(company:string,board:string,listener:()=>void) {
  if(!company) return ()=>{};
- const reader=readerOf(company,board,week);
+ const reader=readerOf(company,board);
  reader.listeners.add(listener);
- if(!reader.stop) { reader.read=reading(company,board,week); reader.stop=start(company,board,week,reader); }
+ if(!reader.stop) { reader.read=reading(company,board); reader.stop=start(company,board,reader); }
  return ()=>{
   reader.listeners.delete(listener);
   if(reader.listeners.size) return;
-  reader.stop?.(); reader.stop=undefined; readers.delete(readerKey(company,board,week));
+  reader.stop?.(); reader.stop=undefined; readers.delete(readerKey(company,board));
  };
 }
 
 const serverRead:BoardRead={board:null,state:'reading'};
 
-/** The `board` of a request, read as it is sent: every Kanban call carries it (#2162). */
-export const boardQuery=(company:string)=>`board=${encodeURIComponent(boardChoice(company))}`;
+/** The `board` of a request, read as it is sent: every Kanban call carries it (#2162). `board` names the Card's own board
+ * when the part drawn is not the board page's (#3338): a Card opened from Waiting on you or Numbers writes on its board. */
+export const boardQuery=(company:string,board:string=boardChoice(company))=>`board=${encodeURIComponent(board)}`;
 
 // A change the board's live stream does not report, made on this page (a Business line made in Settings, #1158), reads
 // the Company's board again at once where a part shows it; a part that starts later reads afresh anyway. `board` names the
 // board the change was made on, when an answer may come after a switch (#3103): another board's read is left as it is.
-export function rereadBoard(company:string,board:string=boardChoice(company)) {
- for(const key of [readerKey(company,board),readerKey(company,board,true)]) readers.get(key)?.again?.();
-}
+export function rereadBoard(company:string,board:string=boardChoice(company)) { readers.get(readerKey(company,board))?.again?.(); }
 
 // `accept` takes the board a write answered with (#836): it is a read like any other, for every part that shows it.
-// `week` reads the week's own extras too (#3339), for the Numbers page's agents' week alone.
-export function useBoard(company:string,week=false):BoardRead&{accept:(board:Board)=>void} {
+export function useBoard(company:string):BoardRead&{accept:(board:Board)=>void} {
  const board=useBoardChoice(company);
- const read=useSyncExternalStore(useCallback((listener:()=>void)=>subscribe(company,board,week,listener),[company,board,week]),()=>readerOf(company,board,week).read,()=>serverRead);
+ const read=useSyncExternalStore(useCallback((listener:()=>void)=>subscribe(company,board,listener),[company,board]),()=>readerOf(company,board).read,()=>serverRead);
  const accept=useCallback((made:Board)=>readerOf(company,board).set({board:made,state:'read'}),[company,board]);
  return {...read,accept};
 }
 
 /**
- * The Cards of the Company's board that wait on the reader (#841): a question or a review they may decide, or a Card
- * given to them, in the board's order; worked out on the server for each read and never written anywhere. Undefined
- * while the first read is on its way; while the Engine does not answer, those of the last good read, and none when there
- * has been none. `company` empty reads nothing.
+ * The Cards of the Company's Engine's every board that wait on the reader (#841, #3338): a question or a review they
+ * may decide, or a Card given to them, newest first (ADR 0013); worked out on the server for each read and never written
+ * anywhere. Undefined while the first read is on its way, and while the Engine does not answer with nothing kept before:
+ * no screen may say nothing waits when it does not know (#3338). `company` empty reads nothing.
  */
 export function useWaitingCards(company:string):BoardCard[]|undefined {
- const read=useBoard(company);
+ const {cards}=useEveryBoardCards(company);
  if(!company) return noCards;
- // Waiting on you lists the newest first (ADR 0013): the board keeps the Engine's order, this list its own.
- if(read.board) return read.board.cards.filter(card=>card.waits?.mine).sort((a,b)=>(b.createdAt??0)-(a.createdAt??0));
- return read.state==='failed'?noCards:undefined;
+ if(!cards) return undefined;
+ return cards.filter(card=>card.waits?.mine).sort((a,b)=>(b.createdAt??0)-(a.createdAt??0));
+}
+
+// Every board's read (#3338): one for each Company, shared by what waits on the reader, and a second for Numbers' Agents'
+// week (#3339), which alone asks each board for its stop times and its archived finished Tasks. Each is followed live on
+// the boards its answer names, as the board's own read is; a read that failed keeps the last good one.
+type EveryReader={read:EveryBoardRead,listeners:Set<()=>void>,set:(read:EveryBoardRead)=>void,stop?:()=>void,again?:()=>void,generation:number};
+const everyReaders=new Map<string,EveryReader>();
+const everyKept=new Map<string,EveryBoardRead>();
+const everyKey=(company:string,week:boolean)=>`${company}${week?'\nweek':''}`;
+const everyReading=(key:string):EveryBoardRead=>everyKept.get(key)??{cards:undefined,state:'reading'};
+
+function everyReaderOf(key:string):EveryReader {
+ let reader=everyReaders.get(key);
+ if(!reader) {
+  const made:EveryReader={read:everyReading(key),listeners:new Set(),generation:0,set:given=>{
+   const before=everyKept.get(key);
+   const read={...given,...!given.archivedDone&&before?.archivedDone?{archivedDone:before.archivedDone}:{},
+    ...!given.lines&&before?.lines?{lines:before.lines}:{},...!given.columns&&before?.columns?{columns:before.columns}:{},
+    ...!given.manual&&before?.manual?{manual:before.manual}:{}};
+   if(read.cards) everyKept.set(key,read);
+   made.read=read; made.listeners.forEach(listener=>listener()); }};
+  everyReaders.set(key,made); reader=made;
+ }
+ return reader;
+}
+
+function startEvery(company:string,week:boolean,reader:EveryReader) {
+ let stopped=false; let timer:ReturnType<typeof setTimeout>|undefined; let tries=0; let asking=false; let stale=false;
+ const controller=new AbortController();
+ const following=new Map<string,()=>void>();
+ // Each board the answer names is followed live: a change on any of them reads every board again at once. A board the
+ // answer no longer names is let go, so a board deleted elsewhere holds no socket or retry (#3338).
+ const follow=(boards:string[])=>{
+  const wanted=new Set(boards);
+  for(const [board,unfollow] of following) if(!wanted.has(board)) { unfollow(); following.delete(board); }
+  for(const board of boards) if(!following.has(board)) following.set(board,followBoard(company,board,{changed:()=>ask()}));
+ };
+ const next=(after:number)=>{ clearTimeout(timer); timer=setTimeout(ask,after); };
+ function ask() {
+  if(stopped) return;
+  if(asking) { stale=true; return; }
+  asking=true; stale=false; const at=reader.generation;
+  void fetch(`/api/board/every?company=${encodeURIComponent(company)}${week?'&week=1':''}`,{cache:'no-store',signal:controller.signal})
+   .then(async response=>{ const body=await response.json().catch(()=>null) as {cards?:unknown,archivedDone?:unknown,boards?:unknown,lines?:unknown,columns?:unknown,manual?:unknown}|null; return response.ok?body:null; },()=>null)
+   .then(body=>{
+    asking=false;
+    if(stopped) return;
+    // An answer read for another person signed in on this tab is not drawn: read again (#3338).
+    if(reader.generation!==at) { ask(); return; }
+    if(body&&Array.isArray(body.cards)) {
+     tries=0;
+     reader.set({cards:body.cards as BoardCard[],...Array.isArray(body.archivedDone)?{archivedDone:body.archivedDone as BoardCard[]}:{},
+      ...Array.isArray(body.lines)?{lines:body.lines as BoardLine[]}:{},
+      ...Array.isArray(body.columns)?{columns:body.columns as BoardColumn[]}:{},
+      ...body.manual&&typeof body.manual==='object'?{manual:body.manual as Record<string,string[]>}:{},state:'read'});
+     follow(Array.isArray(body.boards)?body.boards.flatMap((board:{slug?:unknown})=>typeof board?.slug==='string'?[board.slug]:[]):[]);
+     if(stale) ask(); else next(slowRead);
+     return;
+    }
+    reader.set({...reader.read,state:'failed'});
+    next(againAfter[Math.min(tries++,againAfter.length-1)]);
+   });
+ }
+ const back=()=>{ if(document.visibilityState==='visible') ask(); };
+ reader.again=ask;
+ ask();
+ window.addEventListener('focus',ask); document.addEventListener('visibilitychange',back);
+ return ()=>{ stopped=true; reader.again=undefined; clearTimeout(timer); controller.abort(); for(const unfollow of following.values()) unfollow(); window.removeEventListener('focus',ask); document.removeEventListener('visibilitychange',back); };
+}
+
+function subscribeEvery(key:string,company:string,week:boolean,listener:()=>void) {
+ if(!company) return ()=>{};
+ const reader=everyReaderOf(key);
+ reader.listeners.add(listener);
+ if(!reader.stop) { reader.read=everyReading(key); reader.stop=startEvery(company,week,reader); }
+ return ()=>{
+  reader.listeners.delete(listener);
+  if(reader.listeners.size) return;
+  reader.stop?.(); reader.stop=undefined; everyReaders.delete(key);
+ };
+}
+
+const serverEveryRead:EveryBoardRead={cards:undefined,state:'reading'};
+
+/**
+ * Every board of the Company's Engine, read once (#3338): the Cards of all of them, each naming its board in `board`, for
+ * what waits on the reader, and with `week` the board's week's own reads too (#3339): each stopped Card's stop and the
+ * Tasks finished this week that a person has since archived, each naming its board. Undefined Cards while the first read
+ * is on its way; while the Engine does not answer, the last good read, and none when there has been none. The chosen
+ * board plays no part: this is the Company's, not the one board this browser chose. `company` empty reads nothing.
+ */
+export function useEveryBoardCards(company:string,week=false):EveryBoardRead&{reread:()=>void} {
+ const key=everyKey(company,week);
+ const read=useSyncExternalStore(useCallback((listener:()=>void)=>subscribeEvery(key,company,week,listener),[key,company,week]),()=>everyReaderOf(key).read,()=>serverEveryRead);
+ const reread=useCallback(()=>rereadEveryBoard(company,week),[company,week]);
+ return {...read,reread};
+}
+
+/** Reads every board again at once, where a part shows one (#3338): a write's answer, or a page's own change. */
+function rereadEveryBoard(company:string,week=false) { everyReaders.get(everyKey(company,week))?.again?.(); }
+
+/**
+ * Drops every Card a read kept and reads again (#3338): the server answers each person its own Cards, so what one account
+ * read must never be drawn to the next one signed in on this tab (CWE-524). `app/company-apps-read.ts` calls it where the
+ * Shell sees a different person signed in; a read still on its way for the person before is not drawn either.
+ */
+export function forgetBoardReads() {
+ kept.clear();
+ for(const reader of readers.values()) { reader.generation+=1; reader.read={board:null,state:'reading'}; reader.listeners.forEach(listener=>listener()); reader.again?.(); }
+ everyKept.clear();
+ for(const reader of everyReaders.values()) { reader.generation+=1; reader.read={cards:undefined,state:'reading'}; reader.listeners.forEach(listener=>listener()); reader.again?.(); }
 }
 const noCards:BoardCard[]=[];

@@ -1,9 +1,8 @@
-import { test, expect, freshSeed, laneRows } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { createServer, type Server } from 'node:http';
 import { readFileSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
-import { dbContainerOf, photosHostOf } from './lane.mjs';
+import { photosHostOf } from './lane.mjs';
 import { signIn } from './sign-in';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 
@@ -21,12 +20,11 @@ const company='10000000-0000-0000-0000-000000000001';
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const en=catalogues.en;
 const ar=catalogues.ar;
-const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
 // Aleem, another Company, with the Add-on on too (#1367): through its own gate, multi@example.com reaches nothing of RS
 // Learning's boards (multi is a Member of both, so RS Learning's gate would let it in).
 const theirs='/c/aleem/plan/addon';
-const theirGateOn=()=>query(`insert into public.company_addons(company_id,addon,turned_on) values ('10000000-0000-0000-0000-000000000003','plan-board',true)
- on conflict (company_id,addon) do update set turned_on=true`);
+const theirGateOn=async ()=>(await query(`insert into public.company_addons(company_id,addon,turned_on) values ('10000000-0000-0000-0000-000000000003','plan-board',true)
+ on conflict (company_id,addon) do update set turned_on=true`));
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64');
 
@@ -70,11 +68,11 @@ async function call(request:APIRequestContext,method:string,path:string,body?:un
  const answer=await request.fetch(`${addon}/api/${path}`,{method,headers:{...(body===undefined?{}:{'content-type':'application/json'}),...headers},data:body===undefined?undefined:JSON.stringify(body)});
  return {status:answer.status(),body:read(await answer.text()),headers:answer.headers()};
 }
-const stored=()=>laneRows(`select name from storage.objects where bucket_id='plan-board' and name like '${company}/%'`).map(row=>String(row.name).split('/')[1]);
+const stored=async ()=>(await laneRowsAsync(`select name from storage.objects where bucket_id='plan-board' and name like '${company}/%'`)).map(row=>String(row.name).split('/')[1]);
 /** A file replaced goes from storage: listed to be deleted (public.plan_board_file_drops), the lane's worker deletes it and
  * takes it off the list, on a pass every 5 s (worker/index.mjs). A read of the list alone met the pass that emptied it
  * (#1887), so what is read is the file gone, which only its listing brings. */
-const goes=(file:string)=>expect.poll(()=>stored().includes(file),{timeout:15000}).toBe(false);
+const goes=(file:string)=>expect.poll(async ()=>(await stored()).includes(file),{timeout:15000}).toBe(false);
 type Entry={kind:string,before:{background:unknown}|null,after:{background:unknown}|null};
 
 test('through the gate, a board\'s background is a colour, an uploaded image or a library photo with its credit, changed by its Members alone (#1382)',async({browser,playwright})=>{
@@ -103,9 +101,9 @@ test('through the gate, a board\'s background is a colour, an uploaded image or 
   const first=await upload(png,'image/png');
   expect(first.status()).toBe(200);
   const image=(await first.json()).background.image as string;
-  expect(stored()).toContain(image);
+  expect((await stored())).toContain(image);
   for(const [reader,status] of [[viewer.page.request,200],[visitor,200]] as const) expect((await reader.get(`${addon}/api/files/${image}`)).status(),String(status)).toBe(status);
-  theirGateOn();
+  await theirGateOn();
   expect((await other.page.request.get(`${theirs}/api/files/${image}`)).status()).toBe(404);
   // Not an image: refused, and nothing kept; a Viewer stores nothing.
   expect((await upload(Buffer.from('<svg/>'),'image/svg+xml')).status()).toBe(400);
@@ -114,7 +112,7 @@ test('through the gate, a board\'s background is a colour, an uploaded image or 
   const second=(await (await upload(png,'image/png')).json()).background.image as string;
   expect(second).not.toBe(image);
   await goes(image);
-  expect(stored()).toContain(second);
+  expect((await stored())).toContain(second);
 
   // The photo library, searched through the gate with the install owner's key, which no answer carries.
   const found=await call(request,'GET','photos?q=sea');
@@ -201,7 +199,7 @@ test('through the gate, a Plan card\'s cover is a photo of the install\'s librar
   expect([viewerPhoto.status,viewerPhoto.body]).toEqual([403,{error:'readOnly'}]);
   expect(asked.length).toBe(before);
   // Another Company gets the missing page, and so does a visitor, who reads the public board alone.
-  theirGateOn();
+  await theirGateOn();
   expect((await other.page.request.fetch(`${theirs}/api/cards/${card}/cover`,{method:'PUT',headers:{'x-plan-board-photo':'sea1'}})).status()).toBe(404);
   expect((await visitor.fetch(`${addon}/api/cards/${card}/cover`,{method:'PUT',headers:{'x-plan-board-photo':'sea1'}})).status()).toBe(404);
   // A Viewer reads the cover with the board.
@@ -231,7 +229,7 @@ test('through the gate, a copied board\'s uploaded background is a file of its o
   const upload=await request.post(`${addon}/api/boards/${source}/background`,{headers:{'content-type':'image/png','x-plan-board-upload':'ground.png'},data:png});
   expect(upload.status()).toBe(200);
   const image=(await upload.json()).background.image as string;
-  expect(stored()).toContain(image);
+  expect((await stored())).toContain(image);
   // A copy gets a file of its own, in the Company's folder, written by gtmworks's worker: deleting the copy deletes its
   // file alone, and the board it was copied from keeps its image.
   const copy=(await call(request,'POST',`boards/${source}/copy`,{name:'Grounds copied'})).body.id as string;
@@ -239,21 +237,21 @@ test('through the gate, a copied board\'s uploaded background is a file of its o
   expect(copied).not.toBe(image);
   // Read at once, before the worker writes it: answered from the file it is copied from, then from its own (#1774).
   expect(await file(copied)).toBe(200);
-  await expect.poll(()=>stored().includes(copied),{timeout:15000}).toBe(true);
+  await expect.poll(async ()=>(await stored()).includes(copied),{timeout:15000}).toBe(true);
   expect(await file(copied)).toBe(200);
   await erased(copy);
   await goes(copied);
-  expect(stored()).toContain(image);
+  expect((await stored())).toContain(image);
   expect(await file(image)).toBe(200);
   // And deleting the board a copy was made from deletes its own file, the copy keeping its image.
   const kept=(await call(request,'POST',`boards/${source}/copy`,{name:'Grounds kept'})).body.id as string;
   const keptImage=await ground(kept);
   expect(keptImage).not.toBe(image);
   expect(await file(keptImage)).toBe(200);
-  await expect.poll(()=>stored().includes(keptImage),{timeout:15000}).toBe(true);
+  await expect.poll(async ()=>(await stored()).includes(keptImage),{timeout:15000}).toBe(true);
   await erased(source);
   await goes(image);
-  expect(stored()).toContain(keptImage);
+  expect((await stored())).toContain(keptImage);
   expect(await file(keptImage)).toBe(200);
   expect(await ground(kept)).toBe(keptImage);
  } finally { await context.close(); }
@@ -292,7 +290,7 @@ test('through the gate, a board is exported as JSON and as CSV by whoever reads 
   expect(text).toContain(`${shelved},2,Shelved,${origin}${frame}/c/${shelved},,Old,`);
   // A Viewer reads the board, so exports it; another Company gets the missing page.
   expect((await call(viewer.page.request,'GET',`boards/${board}/export.json`)).status).toBe(200);
-  theirGateOn();
+  await theirGateOn();
   for(const kind of ['json','csv']) expect((await other.page.request.get(`${theirs}/api/boards/${board}/export.${kind}`)).status(),kind).toBe(404);
  } finally { await Promise.all([context.close(),viewer.context.close(),other.context.close()]); }
 });
@@ -302,7 +300,7 @@ const inside=(page:Page)=>page.frameLocator('iframe');
 
 for(const [language,t] of [['en',en],['ar',ar]] as const) {
  test(`a Member changes a board's background to a colour, a gradient, an upload and a library photo, prints it, exports it and shows its QR code, in ${language==='en'?'English':'Arabic'} (#1382)`,async({browser})=>{
-  query(`update public.people set language='${language}' where id='${reviewer}'`);
+  await query(`update public.people set language='${language}' where id='${reviewer}'`);
   const {context,page}=await signedIn(browser,'reviewer@example.com');
   const watcher=await signedIn(browser,'omar@example.com');
   const request=page.request;
@@ -439,7 +437,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(again.locator('#board-credit')).toBeHidden();
    await expect(theirs.locator('body')).toHaveAttribute('data-ground','none');
   } finally {
-   query(`update public.people set language='en' where id='${reviewer}'`);
+   await query(`update public.people set language='en' where id='${reviewer}'`);
    await Promise.all([context.close(),watcher.context.close()]);
   }
  });
@@ -447,7 +445,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
 
 for(const [language,t] of [['en',en],['ar',ar]] as const) {
  test(`a Member sets a Plan card's cover from the photo library, with its credit on the open card, in ${language==='en'?'English':'Arabic'} (#1775)`,async({browser})=>{
-  query(`update public.people set language='${language}' where id='${reviewer}'`);
+  await query(`update public.people set language='${language}' where id='${reviewer}'`);
   const {context,page}=await signedIn(browser,'reviewer@example.com');
   const request=page.request;
   try {
@@ -486,7 +484,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(inside(page).getByRole('dialog',{name:'Launch poster'}).locator('.card-window-cover .photo-credit')).toContainText(fill(t.photoBy,'Mona Ali',t.photoLibraryName));
    await expect(inside(page).locator(`#canvas [data-card="${card}"]`)).toHaveClass(/cover-full/);
   } finally {
-   query(`update public.people set language='en' where id='${reviewer}'`);
+   await query(`update public.people set language='en' where id='${reviewer}'`);
    await context.close();
   }
  });
@@ -512,7 +510,7 @@ test('a Viewer reads a board\'s background and its credit, prints and exports it
 // (as on this lane); the board is made with the photo chosen as its background, read from the library by the gate.
 for(const [language,t] of [['en',en],['ar',ar]] as const) {
  test(`a Member makes a board in Create new board with a library photo as its background, in ${language==='en'?'English':'Arabic'} (#2458)`,async({browser})=>{
-  query(`update public.people set language='${language}' where id='20000000-0000-0000-0000-000000000003'`);
+  await query(`update public.people set language='${language}' where id='20000000-0000-0000-0000-000000000003'`);
   const {context,page}=await signedIn(browser,'reviewer@example.com');
   try {
    await page.goto(frame);

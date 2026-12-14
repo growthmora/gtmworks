@@ -56,9 +56,23 @@ test('in a Company the pill adds the board\'s Cards that wait on the reader once
 });
 
 test('in a Company with no board to read, the pill counts the list\'s rows alone', async () => {
- const fetched = vi.spyOn(window, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ error: 'boardNoEngine' }), { status: 503, headers: { 'content-type': 'application/json' } }));
+ // A Company with no Engine has no board and no Card on one: the read is known empty, never a read that failed (#3338).
+ const fetched = vi.spyOn(window, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ cards: [], boards: [] }), { headers: { 'content-type': 'application/json' } }));
  try {
   const screen = await render(<div className="gw"><ApprovalsCount slug="rs-learning" company="co-841-none" count={1}/></div>);
   await expect.element(screen.getByRole('link', { name: 'One thing waiting on you' })).toHaveTextContent('1');
+ } finally { fetched.mockRestore(); }
+});
+
+// #3338: a read that failed with nothing kept is not "nothing waits": the pill holds its place with no count, as it does
+// while the first read is on its way, until a read answers.
+test('a read that never answered holds the pill\'s place with no count, never a zero', async () => {
+ const fetched = vi.spyOn(window, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ error: 'boardUnreachable' }), { status: 503, headers: { 'content-type': 'application/json' } }));
+ try {
+  const screen = await render(<div className="gw"><ApprovalsCount slug="rs-learning" company="co-841-unknown" count={0}/></div>);
+  await expect.poll(() => fetched.mock.calls.some(([url]) => String(url).startsWith('/api/board/every?'))).toBe(true);
+  await expect.element(screen.getByRole('link', { name: 'Approvals' })).toHaveTextContent('');
+  await new Promise(resolve => setTimeout(resolve, 50));
+  expect(document.querySelector('.sb-count')?.textContent).toBe('');
  } finally { fetched.mockRestore(); }
 });

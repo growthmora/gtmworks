@@ -1,10 +1,11 @@
-import { test, expect, freshSeed, type Locator, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync, type Locator, type Page } from './fresh-seed';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { createClient } from '@supabase/supabase-js';
 import { signIn } from './sign-in';
 import { laneHermes } from './lane-hermes';
 
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const execFileAsync=promisify(execFile);
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const viewer='20000000-0000-0000-0000-000000000004';
@@ -35,7 +36,7 @@ test.beforeAll(async({browser},testInfo)=>{
   cardIds[name]=fake.settings.kanban.task({title:name,status,assignee:profileOf(agent)}).id;
  // Copy, Lead and SEO are made today, so none of them is asleep (#699: an Agent made over 7 days ago with no work for 7
  // days sleeps): the states below are waiting, working and idle.
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
     insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${company}'),('${copy}','${company}');
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,created_at,requested_by,profile) values
    ('${copy}','${company}','${copyConnection}','Copy',false,now(),null,'${profileOf(copy)}'),
@@ -75,7 +76,7 @@ test.beforeAll(async({browser},testInfo)=>{
 const liveChats=()=>[...fake.settings.chat.live.values()] as {live:string,running:boolean}[];
 // The bytes go into the Company's folder with the local stack's service key, as an upload leaves them.
 const serviceStorage=async()=>{
- const status=execFileSync('npx',['--no-install','supabase','status','-o','env'],{encoding:'utf8'});
+ const status=(await execFileAsync('npx',['--no-install','supabase','status','-o','env'],{encoding:'utf8',timeout:30000})).stdout;
  const value=(name:string)=>status.match(new RegExp(`^${name}="(.*)"$`,'m'))![1];
  return createClient(value('API_URL'),value('SERVICE_ROLE_KEY'),{auth:{persistSession:false}}).storage.from('creatives');
 };
@@ -174,7 +175,7 @@ test('the Files tab lists no file the Agent handed over in a channel, even to a 
  const [replied,sent,general]=[`${company}/channels/${id(14)}/reply-details`,`${company}/channels/${id(14)}/sent-details`,`${company}/channels/${generalChannel}/reply-details`];
  const storage=await serviceStorage();
  for(const path of [replied,sent,general]) expect((await storage.upload(path,bytes,{contentType:'text/plain',upsert:true})).error).toBeNull();
- query(`do $$ declare m bigint; said bigint; asked bigint; told bigint; begin
+ await laneRunAsync(`do $$ declare m bigint; said bigint; asked bigint; told bigint; begin
   insert into public.channels(id,company_id,kind,name,created_by,create_key) values ('${id(14)}','${company}','team','launch','${omar}','${id(15)}');
   insert into public.channel_people(channel_id,company_id,person_id,added_by) values ('${id(14)}','${company}','${omar}','${omar}'),('${id(14)}','${company}','${reviewer}','${omar}');
   insert into public.channel_agents(channel_id,company_id,agent_id,added_by) values ('${id(14)}','${company}','${copy}','${omar}');

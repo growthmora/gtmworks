@@ -394,6 +394,10 @@
    links and its age at the end. The Engine's own amber and red borders mark a Task that sat too long (lib/board-stale.mjs). */
 .gw .kcard > .kt-top { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; min-width: 0; margin-bottom: 2px; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
 .gw .kt-id { font-family: var(--gw-font-mono); direction: ltr; unicode-bidi: isolate; color: var(--gw-text-3); }
+/* The board a Card of Waiting on you is on (#3338), named above its title: those places read every board of the Company. */
+.gw .kt-board { display: inline-flex; align-items: center; gap: 3px; min-width: 0; max-width: 100%; height: 18px; padding: 0 6px; border-radius: var(--gw-r-full); background: var(--gw-bg-tertiary); color: var(--gw-text-2); white-space: nowrap; overflow: hidden; }
+.gw .kt-board .gw-icon { width: 13px; height: 13px; flex: none; }
+.gw .kt-board bdi { overflow: hidden; text-overflow: ellipsis; }
 .gw .kt-warn { display: inline-flex; align-items: center; flex: none; }
 .gw .kt-warn .gw-icon { width: 14px; height: 14px; }
 .gw .kt-warn--warning { color: var(--gw-wait-text); }

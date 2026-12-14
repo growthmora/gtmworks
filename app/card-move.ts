@@ -26,11 +26,11 @@ const refusals:Record<string,string>={cardMoveWaits:'cardMoveWaits',cardMoveRefu
  * Moves a Task into a column of the Engine's workflow (design-reference-card: boardMove, cwSetCol): told with "Undo" for
  * six seconds when the Engine's manual allow-list takes the Task back, so Undo asks for its old status again (a move
  * `fromWindow` has none, as the Task window has none). A move the Engine does not take leaves the Task where it was, and says why in one line. Answers whether it moved.
+ * `board` is the Task's own board when the place that opened it reads every board (#3338), the choice on the board page.
  */
-export async function moveCard({company,card,from,to,t,columnName,workflow,onBoard,fromWindow=false,summary}:{company:string,card:string,from:string,to:string,t:(key:string,...values:unknown[])=>string,
- columnName:(column:string)=>string,workflow:{columns?:BoardColumn[],manual?:Record<string,string[]>}|null,onBoard:(answer:ChangeAnswer)=>void,fromWindow?:boolean,summary?:string}):Promise<boolean> {
+export async function moveCard({company,card,from,to,t,columnName,workflow,onBoard,fromWindow=false,summary,board=boardChoice(company)}:{company:string,card:string,from:string,to:string,t:(key:string,...values:unknown[])=>string,
+ columnName:(column:string)=>string,workflow:{columns?:BoardColumn[],manual?:Record<string,string[]>}|null,onBoard:(answer:ChangeAnswer)=>void,fromWindow?:boolean,summary?:string,board?:string}):Promise<boolean> {
  if(from===to) return false;
- const board=boardChoice(company);
  // A move a Task window's act makes (the right-click menu's, #2535) is written as the window writes it: the person's name on the Task's Activity log,
  // and, as the window has none, no Undo: a later write by another person would be walked over by it.
  const as=fromWindow?{fromWindow:true}:{};
