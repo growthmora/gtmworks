@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import { counted } from '@/lib/i18n.mjs';
-import { dayOf, daysBack, groupByDay } from '@/lib/activity-log.mjs';
+import { dayOf, daysBack, groupByDay, logKindLabels, logKinds } from '@/lib/activity-log.mjs';
 import { workDate } from '@/lib/work-date.mjs';
 import Link from '@/lib/link';
 import { clockOf, useZone } from '@/app/agent-made';
@@ -48,13 +48,30 @@ export function FeedDay({value,className}:{value:string,className?:string}) {
 }
 
 type Option={value:string,label:string};
-// Who did it (design-reference: lgp-tools). A choice reloads the page with the filter in its address, so a filtered log
-// can be shared and the server reads only the matching rows. The reference's Card filter named the old board's Cards,
-// which are switched off (#846); a Card of the Engine's board keeps its own Activity.
-export function LogFilters({slug,who,people,agents,about=[],count}:{slug:string,who:string,people:Option[],agents:Option[],about?:Option[],count:number}) {
+export type LogFilterState={who:string,kind:string,period:string,from?:string,to?:string,zone?:string};
+// The zone the period's days are counted in: the reader's own, as the log's day headings are (#3370).
+const browserZone=()=>{ try { return Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC'; } catch { return 'UTC'; } };
+// The last `days` calendar days in a zone, today included: the chosen range a person starts from.
+const pastDays=(days:number,zone:string)=>{ const today=dayOf(new Date().toISOString(),zone);
+ const first=dayOf(new Date(Date.parse(`${today}T12:00:00Z`)-(days-1)*86400000).toISOString(),zone); return {from:first,to:today}; };
+// Who did it, which kind of act, and when (design-reference: lgp-tools; the period and kind added by #3370). A choice
+// reloads the page with every filter in its address, so a filtered log can be shared and the server reads only the
+// matching rows. The reference's Card filter named the old board's Cards, which are switched off (#846); a Card of the
+// Engine's board keeps its own Activity.
+export function LogFilters({slug,filters,people,agents,about=[],count}:{slug:string,filters:LogFilterState,people:Option[],agents:Option[],about?:Option[],count:number}) {
  const {t}=useI18n(); const router=useRouter();
- const go=(nextWho:string)=>router.push(`/c/${slug}/log${nextWho!=='all'?`?${new URLSearchParams({who:nextWho})}`:''}`);
- const filtered=who!=='all';
+ const {who,kind,period}=filters;
+ const go=(next:Partial<LogFilterState>)=>{
+  const all={...filters,...next};
+  const params=new URLSearchParams();
+  if(all.who!=='all') params.set('who',all.who);
+  if(all.kind!=='all') params.set('kind',all.kind);
+  // A chosen range is its two days; a named period re-counts them in the reader's zone, kept in the address with it.
+  if(all.period==='range'&&all.from&&all.to){ params.set('from',all.from); params.set('to',all.to); params.set('tz',all.zone||browserZone()); }
+  else if(all.period!=='all'&&all.period!=='range'){ params.set('period',all.period); params.set('tz',all.zone||browserZone()); }
+  router.push(`/c/${slug}/log${params.size?`?${params}`:''}`);
+ };
+ const filtered=who!=='all'||kind!=='all'||period!=='all';
  // A choice made before the page finished loading still applies once it has: a field whose value differs from what the
  // page was drawn with. A filter with no option of its own (an Agent no longer listed) is drawn on a 'No longer listed'
  // option of its own, so the field shows the filter in force and choosing Everyone clears it.
@@ -62,12 +79,21 @@ export function LogFilters({slug,who,people,agents,about=[],count}:{slug:string,
  useEffect(()=>{
   const field=whoField.current; if(!field) return;
   const drawn=[...field.options].find(option=>option.defaultSelected)??field.options[0];
-  if(field.value!==drawn?.value&&field.value!==who) go(field.value);
+  if(field.value!==drawn?.value&&field.value!==who) go({who:field.value});
  // eslint-disable-next-line react-hooks/exhaustive-deps
  },[]);
+ const pickPeriod=(value:string)=>{
+  if(value==='range'){ const zone=browserZone(); const {from,to}=pastDays(7,zone); go({period:'range',from,to,zone}); }
+  else go({period:value,from:undefined,to:undefined,zone:value==='all'?undefined:browserZone()});
+ };
+ const pickDay=(which:'from'|'to',value:string)=>{
+  if(!value) return;
+  const other=which==='from'?filters.to:filters.from;
+  go(which==='from'?{period:'range',from:value,to:other||value}:{period:'range',from:other||value,to:value});
+ };
  return <div className="lgp-tools" role="group" aria-label={t('logFilters')}>
   <div className="lgp-field"><label htmlFor="lg-who">{t('logWho')}</label>
-   <select ref={whoField} key={who} className="set-input" id="lg-who" defaultValue={who} onChange={event=>go(event.target.value)}>
+   <select ref={whoField} key={who} className="set-input" id="lg-who" defaultValue={who} onChange={event=>go({who:event.target.value})}>
     <option value="all">{t('logEveryone')}</option>
     {people.length>0&&<optgroup label={t('logPeople')}>{people.map(person=><option key={person.value} value={person.value}>{person.label}</option>)}</optgroup>}
     {agents.length>0&&<optgroup label={t('logAgents')}>{agents.map(agent=><option key={agent.value} value={agent.value}>{agent.label}</option>)}</optgroup>}
@@ -75,6 +101,25 @@ export function LogFilters({slug,who,people,agents,about=[],count}:{slug:string,
     <option value="s">{t('logSystem')}</option>
     {who!=='all'&&who!=='s'&&![...people,...agents,...about].some(option=>option.value===who)&&<option value={who}>{t('logNotListed')}</option>}
    </select></div>
+  <div className="lgp-field"><label htmlFor="lg-kind">{t('logKind')}</label>
+   <select key={kind} className="set-input" id="lg-kind" defaultValue={kind} onChange={event=>go({kind:event.target.value})}>
+    <option value="all">{t('logKindAll')}</option>
+    {logKinds.map(each=><option key={each} value={each}>{t(logKindLabels[each])}</option>)}
+   </select></div>
+  <div className="lgp-field"><label htmlFor="lg-period">{t('logPeriod')}</label>
+   <select key={period} className="set-input" id="lg-period" defaultValue={period} onChange={event=>pickPeriod(event.target.value)}>
+    <option value="all">{t('logPeriodAll')}</option>
+    <option value="today">{t('logPeriodToday')}</option>
+    <option value="7">{t('logPeriod7')}</option>
+    <option value="30">{t('logPeriod30')}</option>
+    <option value="range">{t('logPeriodRange')}</option>
+   </select></div>
+  {period==='range'&&<>
+   <div className="lgp-field"><label htmlFor="lg-from">{t('logFromDay')}</label>
+    <input key={`from-${filters.from}`} className="set-input" id="lg-from" type="date" defaultValue={filters.from} max={filters.to} onChange={event=>pickDay('from',event.target.value)}/></div>
+   <div className="lgp-field"><label htmlFor="lg-to">{t('logToDay')}</label>
+    <input key={`to-${filters.to}`} className="set-input" id="lg-to" type="date" defaultValue={filters.to} min={filters.from} onChange={event=>pickDay('to',event.target.value)}/></div>
+  </>}
   {filtered&&<Link className="link-btn lgp-clear" href={`/c/${slug}/log`}>{t('logShowAll')}</Link>}
   <span className="lgp-count num" aria-live="polite">{t(...counted('logEntries',count))}</span>
  </div>;
