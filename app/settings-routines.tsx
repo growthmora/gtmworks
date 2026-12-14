@@ -36,9 +36,9 @@ export function revealRoutine(row:HTMLElement|null,focus=false) {
 }
 
 // The Routine an add in Settings just made, until its row is drawn and marked (#1782). Kept out of the list's own state:
-// the read that draws the row is, at Settings' own address, the page read afresh under a new address (app/settings-redraw.ts),
-// which draws the list anew and would forget a ref of its own (#3140). One add at a time; a row not drawn within
-// `madeFor` (the person left, or the read failed) is not marked later, on another visit.
+// the read that draws the row is the page read afresh (app/settings-redraw.ts), and a list mounted anew, as when a section
+// is reached again or the tree above it changes, would forget a ref of its own (#3140, #3160). One add at a time; a row
+// not drawn within `madeFor` (the person left, or the read failed) is not marked later, on another visit.
 const madeFor=30000;
 let justMade:{company:string,id:string,at:number}|null=null;
 

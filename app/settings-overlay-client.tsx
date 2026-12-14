@@ -26,9 +26,10 @@ export function AccountChoices({theme}:{theme:string}) {
 }
 
 // Your voice (settings-your-voice.tsx), its saves drawn by the page in place once kept, so a section kept from before is
-// not shown as it was (#3121).
-export function OwnVoice({preferences}:{preferences:VoicePreferences}) {
- return <YourVoice preferences={preferences} save={useRedrawnSave(saveVoicePreferences)}/>;
+// not shown as it was (#3121). `asked` is when this drawing was read on the server (#3160): a read drawn after the last
+// kept save is the one that may replace the choices.
+export function OwnVoice({preferences,asked}:{preferences:VoicePreferences,asked:number}) {
+ return <YourVoice preferences={preferences} asked={asked} save={useRedrawnSave(saveVoicePreferences)}/>;
 }
 
 type Agent={id:string,name:string,is_default:boolean};
