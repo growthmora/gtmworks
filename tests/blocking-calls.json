@@ -136,7 +136,6 @@
  "tests/settings-models-once.spec.ts",
  "tests/settings-own-choices.spec.ts",
  "tests/settings-part-kept.spec.ts",
- "tests/settings-redraw.spec.ts",
  "tests/settings-reveal-held.spec.ts",
  "tests/settings-routines.spec.ts",
  "tests/settings-tool-keys.spec.ts",

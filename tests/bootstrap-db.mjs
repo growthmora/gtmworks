@@ -7,7 +7,7 @@ const quote=sql=>`'${sql.replaceAll("'","''")}'`;
 // Run the production SQL with real triggers and constraints, without changing seeded data.
 const sql=`begin;
 create extension if not exists pgtap with schema extensions;
-select plan(14);
+select plan(16);
 update public.companies set slug='bootstrap-original' where slug='rs-learning';
 insert into auth.users(id,email) values
  ('90000000-0000-0000-0000-000000000001','${owner}'),
@@ -40,6 +40,20 @@ select is((select count(*)::int from public.people where id='90000000-0000-0000-
 select is((select count(*)::int from public.members m join public.companies c on c.id=m.company_id where c.slug='rs-learning' and m.role='owner' and m.removed_at is null),1,'refusal leaves one Owner');
 update public.members set role='viewer' where person_id='90000000-0000-0000-0000-000000000001';
 update public.companies set name='Existing RS' where slug='rs-learning';
+-- #3155: a closed (deleted) account is nobody's Owner: the bootstrap refuses it and changes no row.
+update auth.users set banned_until='2999-12-31 00:00:00+00' where id='90000000-0000-0000-0000-000000000001';
+select set_config('test.bootstrap_banned_before', (select md5(jsonb_build_object(
+ 'person',(select to_jsonb(p) from public.people p where id='90000000-0000-0000-0000-000000000001'),
+ 'member',(select to_jsonb(m) from public.members m where person_id='90000000-0000-0000-0000-000000000001'),
+ 'audit',(select jsonb_agg(to_jsonb(a) order by id) from public.member_audit a where person_id='90000000-0000-0000-0000-000000000001')
+)::text)),true);
+select throws_ok(${quote(bootstrapSql(owner))},'42501','accountClosed','a closed (deleted) account is refused');
+select is((select md5(jsonb_build_object(
+ 'person',(select to_jsonb(p) from public.people p where id='90000000-0000-0000-0000-000000000001'),
+ 'member',(select to_jsonb(m) from public.members m where person_id='90000000-0000-0000-0000-000000000001'),
+ 'audit',(select jsonb_agg(to_jsonb(a) order by id) from public.member_audit a where person_id='90000000-0000-0000-0000-000000000001')
+)::text)),current_setting('test.bootstrap_banned_before'),'refusal changes no row');
+update auth.users set banned_until=null where id='90000000-0000-0000-0000-000000000001';
 ${bootstrapSql(owner)}
 select is((select role::text from public.members where person_id='90000000-0000-0000-0000-000000000001'),'owner','existing membership promoted when no Owner exists');
 select is((select name from public.companies where slug='rs-learning'),'Existing RS','existing company kept');

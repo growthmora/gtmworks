@@ -2259,9 +2259,13 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(request.method==='GET') return send(response,200,{sessions:[...held].filter(([,mark])=>mark.until>now).map(([session_id,mark])=>({session_id,...mark}))});
     if(request.method==='POST') {
      if(typeof body?.session_id!=='string'||!body.session_id||typeof body?.person!=='string'||!body.person) return send(response,422,{detail:'session_id, person'});
+     // #3371: the Company's Members and the Agents each may talk to, as the plugin's route takes them; a malformed list
+     // is refused for the whole call, as the route's own model refuses it.
+     const members=body.members===undefined||body.members===null?undefined:body.members;
+     if(members!==undefined&&(!Array.isArray(members)||!members.every(one=>one&&typeof one.name==='string'&&typeof one.role==='string'&&Array.isArray(one.agents)&&one.agents.every(agent=>typeof agent==='string')))) return send(response,422,{detail:'members'});
      const until=now+Math.min(Math.max(Number.isInteger(body.seconds)?body.seconds:900,1),3600);
      const tools=Array.isArray(body.tools)&&body.tools.every(tool=>['make','connections'].includes(tool))?body.tools:undefined;
-     held.set(body.session_id,{person:body.person,until,...(tools?{tools}:{})});
+     held.set(body.session_id,{person:body.person,until,...(tools?{tools}:{}),...(members?{members}:{})});
      return send(response,200,{ok:true,session_id:body.session_id,until});
     }
     // #886: a person's every mark taken off, as the plugin's DELETE route does.

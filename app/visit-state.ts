@@ -2,8 +2,10 @@
 import { useCallback, useState, type SetStateAction } from 'react';
 
 // State that outlives a part's remount for as long as the page does. A save in Settings draws the section again from the
-// server (app/settings-redraw.ts), which mounts its parts anew; what the person had open (a row, a dialog) is held here by
-// `key` so the part drawn next shows it as they left it (as app/agent-grid.tsx keeps what the grid held).
+// server (app/settings-redraw.ts), which keeps its parts in place (tests/drawn-without-reload.ts, #3160); a part mounted
+// anew where a section is reached again, or an answer draws the tree above it anew, would lose what the person had open (a
+// row, a dialog), so it is held here by `key` and the part drawn next shows it as they left it (as app/agent-grid.tsx
+// keeps what the grid held).
 const kept=new Map<string,unknown>();
 export function useVisitState<T>(key:string,first:T):[T,(next:SetStateAction<T>)=>void] {
  // The first value is kept too: a part that only compares (the accounts last seen) never sets one before a remount.

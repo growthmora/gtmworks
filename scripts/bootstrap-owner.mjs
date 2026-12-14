@@ -17,12 +17,16 @@ export function bootstrapSql(email) {
  return `do $bootstrap$
 declare
  mail text := convert_from(decode('${hex}','hex'),'UTF8');
- person uuid; company uuid; owners integer; engine uuid;
+ person uuid; company uuid; owners integer; engine uuid; banned timestamptz;
 begin
+ -- The person's lock first (#3127, #3155): Delete account takes it before it updates members, so taking it here before the
+ -- table locks keeps that order and cannot close a deadlock with a deletion under way. The ban is read under it, as
+ -- create_company_with_owner does.
+ select u.id,u.banned_until into person,banned from auth.users u where lower(u.email)=mail for share;
+ if person is null then raise exception 'Auth user must exist before bootstrap'; end if;
+ if banned>now() then raise exception 'accountClosed' using errcode='42501'; end if;
  -- Serialize the check and assignment, including competing membership writes.
  lock table public.companies, public.members in share row exclusive mode;
- select id into person from auth.users where lower(email)=mail;
- if person is null then raise exception 'Auth user must exist before bootstrap'; end if;
  select id into company from public.companies where slug='rs-learning';
  select count(*) into owners from public.members where company_id=company and role='owner' and removed_at is null;
  if owners>0 then

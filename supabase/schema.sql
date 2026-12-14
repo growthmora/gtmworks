@@ -6754,16 +6754,17 @@ end $_$;
 ALTER FUNCTION public.log_board_act(c uuid, act text, slug text, name text, old_name text) OWNER TO postgres;
 
 --
--- Name: log_board_orchestration(uuid, text, uuid, text, text, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: log_board_orchestration(uuid, text, uuid, text, text, uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.log_board_orchestration(c uuid, act text, agent uuid, setting text, value text, change uuid) RETURNS void
+CREATE FUNCTION public.log_board_orchestration(c uuid, act text, agent uuid, setting text, value text, change uuid, person uuid DEFAULT NULL::uuid) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-declare me uuid := auth.uid(); named text; kept uuid;
+declare named text; kept uuid;
 begin
- if me is null or not public.is_company_owner(c) then raise exception 'boardOrchestrationNotAllowed' using errcode='42501'; end if;
+ if person is null or not exists(select 1 from public.members m where m.company_id=c and m.person_id=person and m.removed_at is null and m.role='owner')
+  then raise exception 'boardOrchestrationNotAllowed' using errcode='42501'; end if;
  if change is null then raise exception 'boardOrchestrationLineUnknown' using errcode='22023'; end if;
  if act is distinct from 'orchestration_changed' then raise exception 'boardOrchestrationLineUnknown' using errcode='22023'; end if;
  if setting is null or setting not in ('orchestrator_profile','default_assignee','auto_decompose','auto_promote_children')
@@ -6779,14 +6780,20 @@ begin
   end if;
  end if;
  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at)
-  values(c,me,public.log_actor_kind(c,me),(select name from public.people where id=me),'company',
+  values(c,person,public.log_actor_kind(c,person),(select name from public.people where id=person),'company',
    case when setting in ('orchestrator_profile','default_assignee') then kept else null end,
    act,jsonb_strip_nulls(jsonb_build_object('setting',setting,'value',value,'agent_name',named,'change',change,'private','owners')),
    'board_orchestration',nextval('public.board_orchestration_log_ids'),now())
   on conflict do nothing;
 end $$;
 
-ALTER FUNCTION public.log_board_orchestration(c uuid, act text, agent uuid, setting text, value text, change uuid) OWNER TO postgres;
+ALTER FUNCTION public.log_board_orchestration(c uuid, act text, agent uuid, setting text, value text, change uuid, person uuid) OWNER TO postgres;
+
+--
+-- Name: FUNCTION log_board_orchestration(c uuid, act text, agent uuid, setting text, value text, change uuid, person uuid); Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON FUNCTION public.log_board_orchestration(c uuid, act text, agent uuid, setting text, value text, change uuid, person uuid) IS 'One Activity row of a change to the Kanban board''s orchestration settings: the setting, what it went to and the Agent it names, under the Owner''s name the server names (#2163); the server''s alone (#3365).';
 
 --
 -- Name: log_board_task(uuid, text, uuid, text, text, uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -21927,11 +21934,11 @@ REVOKE ALL ON FUNCTION public.log_board_act(c uuid, act text, slug text, name te
 GRANT ALL ON FUNCTION public.log_board_act(c uuid, act text, slug text, name text, old_name text) TO authenticated;
 
 --
--- Name: FUNCTION log_board_orchestration(c uuid, act text, agent uuid, setting text, value text, change uuid); Type: ACL; Schema: public; Owner: postgres
+-- Name: FUNCTION log_board_orchestration(c uuid, act text, agent uuid, setting text, value text, change uuid, person uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON FUNCTION public.log_board_orchestration(c uuid, act text, agent uuid, setting text, value text, change uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.log_board_orchestration(c uuid, act text, agent uuid, setting text, value text, change uuid) TO authenticated;
+REVOKE ALL ON FUNCTION public.log_board_orchestration(c uuid, act text, agent uuid, setting text, value text, change uuid, person uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.log_board_orchestration(c uuid, act text, agent uuid, setting text, value text, change uuid, person uuid) TO service_role;
 
 --
 -- Name: FUNCTION log_board_task(c uuid, act text, agent uuid, task text, title text, change uuid, person uuid); Type: ACL; Schema: public; Owner: postgres
