@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { BLOCKING_BASELINE, SEED_RESTORE, blockingBaseline, blockingCalls, blockingFaults, changedSpecs, treeBlocking } from '../scripts/blocking-calls.mjs';
+import { BLOCKING_BASELINE, SEED_RESTORE, blockingBaseline, blockingCalls, blockingFaults, pullState, reachableFiles, treeBlocking } from '../scripts/blocking-calls.mjs';
 import { browserTestFiles } from '../scripts/fixed-waits.mjs';
 
 // #2659: the fake Engine answers from the Playwright worker's own process, so a spec that starts a synchronous child
@@ -26,7 +26,20 @@ test('each of the three synchronous child processes is found, by name or alias, 
   assert.equal(found[0].line, 4);
 });
 
-test('a use the baseline lacks fails, a baseline line whose use is gone fails, and a changed spec still listed fails', () => {
+test('a helper a spec imports is scanned, a .mjs under scripts/ included, from a stand-in tree', () => {
+  const files = new Map([
+    ['tests/sample.spec.ts', "import { query } from '../scripts/query-db.mjs';\nimport { signIn } from './sign-in';\n"],
+    ['tests/sign-in.ts', 'export const signIn = () => 1;\n'],
+    ['scripts/query-db.mjs', "import { execFileSync } from 'node:child_process';\nexport const query = sql => execFileSync('npx', ['supabase', 'db', 'query', sql], { encoding: 'utf8' });\n"],
+  ]);
+  const reached = reachableFiles(['tests/sample.spec.ts'], file => files.get(file), file => files.has(file));
+  assert.deepEqual(reached.sort(), ['scripts/query-db.mjs', 'tests/sample.spec.ts', 'tests/sign-in.ts']);
+  const calls = treeBlocking(reached, file => files.get(file));
+  assert.deepEqual([...calls.keys()], ['scripts/query-db.mjs']);
+  assert.equal(calls.get('scripts/query-db.mjs')[0].name, 'execFileSync');
+});
+
+test('a use the baseline lacks fails, a baseline line whose use is gone fails, an entry the base lacked fails, and a comparison that could not be made fails', () => {
   const calls = new Map([
     ['tests/new.spec.ts', [{ name: 'execFileSync', line: 12, text: "execFileSync('npx', [])" }]],
     ['tests/helper.ts', [{ name: 'spawnSync', line: 3, text: "spawnSync('git', ['status'])" }]],
@@ -39,6 +52,13 @@ test('a use the baseline lacks fails, a baseline line whose use is gone fails, a
   assert.deepEqual(blockingFaults({ calls: new Map(), listed: ['tests/old.spec.ts'], changed: [] }),
     [`tests/old.spec.ts: no synchronous child process is left, and tests/old.spec.ts is still in ${BLOCKING_BASELINE}: remove its line`]);
   assert.deepEqual(blockingFaults({ calls: new Map([['tests/new.spec.ts', calls.get('tests/new.spec.ts')]]), listed: ['tests/new.spec.ts'], changed: [] }), []);
+  // An entry the base did not hold is a list that grew, even when the file does hold a call.
+  assert.deepEqual(blockingFaults({ calls, listed: ['tests/new.spec.ts', 'tests/helper.ts'], changed: [], wasListed: ['tests/new.spec.ts'] }), [
+    `tests/helper.ts: it is in ${BLOCKING_BASELINE} and was not in the base's, and the list only shrinks: convert its calls instead of adding its line`,
+  ]);
+  // A comparison that could not be made is never a pass.
+  assert.deepEqual(blockingFaults({ calls: new Map(), listed: [], changed: [], error: 'the guard cannot compare this pull request with the base' }),
+    ['the guard cannot compare this pull request with the base']);
 });
 
 test('a changed spec still in the baseline fails the guard, proved with a stand-in base', () => {
@@ -46,19 +66,23 @@ test('a changed spec still in the baseline fails the guard, proved with a stand-
   // A pull request's base names its changed specs; the guard itself asks git, so the test stands in for git's answer.
   // The checkout of a pull request is its merge commit, whose first parent is the base it merged into.
   const asked = [];
-  const changed = changedSpecs(base, args => {
+  const state = pullState(base, args => {
     asked.push(args);
     if (args[0] === 'log') return 'Merge ' + 'b'.repeat(40) + ' into ' + 'c'.repeat(40) + '\n';
+    if (args[0] === 'show') {
+      assert.deepEqual(args, ['show', `HEAD^1:${BLOCKING_BASELINE}`]);
+      return '["tests/plan-board-board.spec.ts"]';
+    }
     assert.deepEqual(args, ['diff', '--no-ext-diff', '--no-renames', '--name-only', '--diff-filter=d', 'HEAD^1...HEAD', '--', 'tests/']);
     return 'tests/plan-board-board.spec.ts\ntests/helper.ts\n';
   });
-  assert.deepEqual(asked.map(args => args[0]), ['log', 'diff']);
-  assert.deepEqual(changed, ['tests/plan-board-board.spec.ts']);
-  assert.deepEqual(changedSpecs(null, () => 'tests/a.spec.ts'), []);
-  assert.deepEqual(changedSpecs('main', () => 'tests/a.spec.ts'), []);
+  assert.deepEqual(asked.map(args => args[0]), ['log', 'diff', 'show']);
+  assert.deepEqual(state, { changed: ['tests/plan-board-board.spec.ts'], wasListed: ['tests/plan-board-board.spec.ts'] });
+  assert.deepEqual(pullState(null, () => 'tests/a.spec.ts'), { changed: [], wasListed: null });
+  assert.deepEqual(pullState('main', () => 'tests/a.spec.ts'), { changed: [], wasListed: null });
   const listed = ['tests/plan-board-board.spec.ts'];
   const calls = new Map([['tests/plan-board-board.spec.ts', [{ name: 'execFileSync', line: 18, text: 'execFileSync(...)' }]]]);
-  assert.deepEqual(blockingFaults({ calls, listed, changed }), [
+  assert.deepEqual(blockingFaults({ calls, listed, ...state }), [
     `tests/plan-board-board.spec.ts: this pull request changes it and it still starts a synchronous child process: convert its calls to laneRowsAsync and laneRunAsync and remove its line from ${BLOCKING_BASELINE} (#2659)`,
   ]);
 });
@@ -73,8 +97,6 @@ test('the seed restore is the one synchronous call a spec tree may reach, and on
 test('the browser specs and the helpers they import hold no synchronous child process past the baseline', t => {
   const calls = treeBlocking();
   const listed = blockingBaseline();
-  assert.deepEqual(blockingFaults({ calls, listed, changed: changedSpecs() }), []);
-  // Helpers are read too, not only the spec files: a helper a spec imports still holds one today.
-  assert.ok(calls.has('tests/spec-engine-records.ts'), 'a helper imported by specs is scanned');
+  assert.deepEqual(blockingFaults({ calls, listed, ...pullState() }), []);
   t.diagnostic(`synchronous child processes: ${calls.size} files, ${listed.length} in the baseline`);
 });

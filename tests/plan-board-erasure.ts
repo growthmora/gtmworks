@@ -45,8 +45,9 @@ export async function holdErasure(company: string, requestedAt = 'now()') {
     async release() { await end('rollback;\n'); },
     /** Cleans up however the case ended: one still held is made done before it is let go, so the eraser never takes it, then the row is removed. */
     async dispose() {
-      await laneRunAsync(`update public.addon_erasures set erased_at=now() where id=${id}`);
-      await end('rollback;\n');
+      // Marked done in the session that holds it, and committed: the row lock is kept until the mark is, so no pending
+      // request is left for the eraser however slowly the statement runs, and no timeout can strand the session's lock.
+      await end(`update public.addon_erasures set erased_at=now() where id=${id};\ncommit;\n`);
       await laneRunAsync(`delete from public.addon_erasures where id=${id}`);
     },
   };

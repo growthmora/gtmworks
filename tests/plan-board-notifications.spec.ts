@@ -275,7 +275,7 @@ test('the database keeps each Company to its own notifications and browsers (row
  expect(Number((await asAddon(rs,'select count(*) from plan_board.notifications')))).toBeGreaterThan(0);
  expect((await asAddon(aleem,'select count(*) from plan_board.notifications'))).toBe('0');
  expect((await asAddon(null,'select count(*) from plan_board.notifications'))).toBe('0');
- await expect(await asAddon(aleem,`insert into plan_board.push_subscriptions(company_id,person_id,endpoint,p256dh,auth,language) values ('${rs}','${people.manager}','https://push.example.com/x','${'A'.repeat(87)}','${'A'.repeat(22)}','en')`)).rejects.toThrow(/row-level security/);
+ await expect(asAddon(aleem,`insert into plan_board.push_subscriptions(company_id,person_id,endpoint,p256dh,auth,language) values ('${rs}','${people.manager}','https://push.example.com/x','${'A'.repeat(87)}','${'A'.repeat(22)}','en')`)).rejects.toThrow(/row-level security/);
 });
 
 for(const language of ['en','ar'] as const) {

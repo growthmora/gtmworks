@@ -1,4 +1,5 @@
 [
+ "scripts/first-run-db.mjs",
  "tests/addons.spec.ts",
  "tests/agent-advanced-settings.spec.ts",
  "tests/agent-archive.spec.ts",

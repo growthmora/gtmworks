@@ -46,7 +46,7 @@ test('older rows are reached page by page in a stable order, each row once',asyn
  // Viewer reads them, filtered to their own, and is removed again at the end, which hides the Company from everyone.
  const stamp=Date.now(), slug=`paged-${stamp}`, viewer='20000000-0000-0000-0000-000000000004';
  const total=logPageSize+2, moment=Math.floor(logPageSize*0.4);
- const company=(await laneRowsAsync(`with engine as (insert into public.company_engines(address,key_encrypted) values ('http://127.0.0.1:8642','paged') returning id) insert into public.companies(id,slug,name,engine_id) select gen_random_uuid(),'${slug}','Paged ${stamp}',id from engine returning id`))[0].id as string;
+ const company=await laneRunAsync(`with engine as (insert into public.company_engines(address,key_encrypted) values ('http://127.0.0.1:8642','paged') returning id) insert into public.companies(id,slug,name,engine_id) select gen_random_uuid(),'${slug}','Paged ${stamp}',id from engine returning id`);
  await laneRunAsync(`insert into public.members(company_id,person_id,role) values ('${company}','${viewer}','viewer')`);
  try {
   await laneRunAsync(`insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,action,details,source,source_id,created_at)

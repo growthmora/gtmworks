@@ -215,7 +215,7 @@ test('the database keeps each Company to its own comments, reactions and watcher
  expect((await asAddon(aleem,seen))).toBe('0/0/0/0');
  expect((await asAddon(null,seen))).toBe('0/0/0/0');
  const [row]=(await laneRowsAsync('select board_id,card_id,person_id from plan_board.comments limit 1')) as Array<{board_id:string,card_id:string,person_id:string}>;
- await expect(await asAddon(aleem,`insert into plan_board.comments(company_id,board_id,card_id,person_id,body) values ('${rs}','${row.board_id}','${row.card_id}','${row.person_id}','Theirs')`)).rejects.toThrow(/row-level security/);
+ await expect(asAddon(aleem,`insert into plan_board.comments(company_id,board_id,card_id,person_id,body) values ('${rs}','${row.board_id}','${row.card_id}','${row.person_id}','Theirs')`)).rejects.toThrow(/row-level security/);
 });
 
 for(const language of ['en','ar'] as const) {

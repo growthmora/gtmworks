@@ -641,7 +641,7 @@ test('the database keeps each Company to its own boards too: the Add-on\'s role 
   expect((await asAddon(aleem,`select count(*) from plan_board.people where company_id='${rs}'`))).toBe('0');
   expect((await asAddon(null,people))).toBe('0/0');
   // Nor can it write a row of another Company than the one it named.
-  await expect(await asAddon(aleem,`insert into plan_board.boards(company_id,name,made_by) values ('${rs}','Theirs','${reviewer}')`)).rejects.toThrow(/row-level security/);
+  await expect(asAddon(aleem,`insert into plan_board.boards(company_id,name,made_by) values ('${rs}','Theirs','${reviewer}')`)).rejects.toThrow(/row-level security/);
  } finally { await context.close(); }
 });
 
