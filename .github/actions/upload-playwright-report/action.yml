@@ -1,0 +1,65 @@
+# A Playwright HTML report's upload, recovered at the upload when the store loses its answer (#3211), written once so every
+# job that uploads a report recovers it alike. An upload ends at a finalize call whose answer can be lost after the bytes
+# are stored (an ECONNRESET in run 49078899856, shard 3): that failed a shard whose 147 tests had passed, and the whole
+# shard ran again for one lost answer. Here the first upload may fail; one more upload of the same files on this runner
+# follows, and when that one fails too, the copy the store holds under the name is read back and must be these very files,
+# or the step fails. Nothing is deleted or replaced: a copy the first upload committed stays, and a copy that is not this
+# attempt's report is never counted as it. The tests' own step decides the job either way; this step can only add a failure.
+# The caller gives the step `if: always()` (or `failure()`), as the plain upload had; every step here runs under always(),
+# because inside the action a failed test step would otherwise skip them.
+name: Upload Playwright report
+description: Upload a Playwright HTML report as an artifact, with one more upload and a read-back when the store loses its answer.
+inputs:
+  name:
+    description: The artifact's name.
+    required: true
+  path:
+    description: The report's folder, or a glob of folders, as upload-artifact takes it.
+    required: true
+  retention-days:
+    description: How many days the artifact is kept.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: upload the report
+      id: first
+      if: always()
+      continue-on-error: true
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ inputs.path }}
+        if-no-files-found: ignore
+        retention-days: ${{ inputs.retention-days }}
+    # A short pause before the second call; the reset it follows was a single one (#3211), so no longer wait is measured.
+    - name: wait before the report's second upload
+      if: ${{ always() && steps.first.outcome == 'failure' }}
+      shell: bash
+      run: sleep 15
+    # No overwrite: when the first upload committed, this one is refused by name and the copy it committed stays.
+    - name: upload the report again
+      id: again
+      if: ${{ always() && steps.first.outcome == 'failure' }}
+      continue-on-error: true
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ inputs.path }}
+        if-no-files-found: ignore
+        retention-days: ${{ inputs.retention-days }}
+    - name: read back the copy the store holds
+      id: stored
+      if: ${{ always() && steps.first.outcome == 'failure' && steps.again.outcome == 'failure' }}
+      continue-on-error: true
+      uses: actions/download-artifact@v4
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ runner.temp }}/stored-report/${{ inputs.name }}
+    - name: the stored copy is this attempt's report
+      if: ${{ always() && steps.first.outcome == 'failure' && steps.again.outcome == 'failure' }}
+      shell: bash
+      env:
+        REPORT_PATH: ${{ inputs.path }}
+        STORED: ${{ steps.stored.outcome == 'success' && format('{0}/stored-report/{1}', runner.temp, inputs.name) || '' }}
+      run: bash scripts/ci-report-stored.sh

@@ -1,28 +1,62 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { load } from 'js-yaml';
 
 // A reset while the Playwright HTML report's upload is finalized is recovered at the upload, from the same files on the
-// same runner, never by running the tests again (#3211). These checks read the steps from ci.yml and walk them against
-// an artifact store whose faults are injected: the bytes stored or not before the answer is lost, a store that stays
-// down, a copy already there, and a test step that failed or was cancelled.
-const ci = load(readFileSync('.github/workflows/ci.yml', 'utf8'));
-const jobsWithReport = Object.entries(ci.jobs).filter(([, job]) => job.steps?.some(step => step.id === 'report'));
+// same runner, never by running the tests again (#3211). These checks read the action's steps and walk them against an
+// artifact store whose faults are injected (the bytes stored or not before the answer is lost, a store that stays down,
+// a copy already held under the name, a test step that failed or was cancelled), and run the read-back script itself.
+const ACTION = './.github/actions/upload-playwright-report';
+const action = load(readFileSync('.github/actions/upload-playwright-report/action.yml', 'utf8'));
+const workflows = Object.fromEntries(['ci', 'disorder'].map(name => [name, load(readFileSync(`.github/workflows/${name}.yml`, 'utf8'))]));
 
-/** The report's steps: the first upload, the wait and the second upload, as they stand in the job. */
-function reportSteps(job) {
-  const first = job.steps.findIndex(step => step.id === 'report');
-  return job.steps.slice(first, first + 3);
-}
+test('every Playwright HTML report a workflow uploads goes through the action, with the inputs the plain upload had', () => {
+  const callers = [];
+  for (const [workflow, { jobs }] of Object.entries(workflows)) {
+    for (const [name, job] of Object.entries(jobs)) {
+      for (const step of job.steps ?? []) {
+        assert.ok(!(step.uses?.startsWith('actions/upload-artifact@') && /^playwright-report/.test(step.with.name)),
+          `${workflow}/${name} uploads a report without the action`);
+        if (step.uses !== ACTION) continue;
+        callers.push(`${workflow}/${name}`);
+        assert.match(step.with.name, /^playwright-report-/);
+        assert.match(step.with.path, /^playwright-report\/html\*?\/$/);
+        assert.deepEqual(Object.keys(step.with).sort(), ['name', 'path', 'retention-days']);
+        assert.ok(['always()', 'failure()'].includes(step.if), `${workflow}/${name}: ${step.if}`);
+        // The action is read from the checkout.
+        assert.ok(job.steps.findIndex(s => s.uses?.startsWith('actions/checkout@')) < job.steps.indexOf(step));
+      }
+    }
+  }
+  assert.deepEqual(callers.sort(), ['ci/budgets', 'ci/chat-open', 'ci/flaky-repeat', 'ci/integration', 'ci/smoke', 'ci/specs', 'disorder/run']);
+});
 
-/** GitHub's `if` for the forms these steps use; any other form is refused, so a new one is read here before it is trusted. */
+test('the action deletes and replaces nothing, asks for no token, and only its last check can fail it', () => {
+  const steps = action.runs.steps;
+  assert.equal(action.runs.using, 'composite');
+  for (const step of steps) {
+    assert.equal(step.with?.overwrite, undefined, step.name);
+    assert.doesNotMatch(JSON.stringify(step), /token|secrets|delete/i, step.name);
+  }
+  const uploads = steps.filter(step => step.uses?.startsWith('actions/upload-artifact@'));
+  assert.equal(uploads.length, 2, 'two uploads at most');
+  assert.deepEqual(uploads[0].with, uploads[1].with, 'the second upload is the first one again');
+  assert.equal(uploads[0].with['if-no-files-found'], 'ignore');
+  assert.deepEqual(steps.filter(step => step['continue-on-error'] !== true).map(step => step.name),
+    ['wait before the report\'s second upload', 'the stored copy is this attempt\'s report']);
+  assert.equal(steps.at(-1).run, 'bash scripts/ci-report-stored.sh');
+});
+
+/** GitHub's `if` for the forms the action uses; any other form is refused, so a new one is read here before it is trusted. */
 function condition(expression, state) {
   const text = (expression ?? 'success()').replace(/^\$\{\{\s*|\s*\}\}$/g, '');
   return text.split('&&').map(term => term.trim()).every(term => {
     if (term === 'always()') return true;
-    if (term === 'success()') return !state.failed && !state.cancelled;
-    if (term === 'failure()') return state.failed;
+    if (term === 'success()') return !state.failed;
     const outcome = term.match(/^steps\.([\w-]+)\.outcome == '(\w+)'$/);
     if (outcome) return state.outcomes[outcome[1]] === outcome[2];
     throw new Error(`an expression this walk does not read: ${term}`);
@@ -30,124 +64,112 @@ function condition(expression, state) {
 }
 
 /**
- * An artifact store as upload-artifact@v4 meets it: each call takes the next injected fault. `reset-after-commit` stores
- * the artifact and loses the answer; `reset-before-commit` loses both; `down` refuses. A name already held is refused
- * unless the call overwrites it.
+ * Walks the tests' step (its outcome given, run once) and then the action's steps against an artifact store as
+ * upload-artifact@v4 meets it: each upload takes the next injected fault, `reset-after-commit` stores the artifact and
+ * loses the answer, `reset-before-commit` loses both, `down` refuses, and a name already held is refused. The read-back
+ * check is the script's rule: the stored copy must be this attempt's bytes (its real run is proved below).
  */
-function store(faults, held = []) {
-  const artifacts = new Map(held);
+function walk({ tests = 'success', faults = [], held } = {}) {
+  const artifacts = new Map(held ? [['report', held]] : []);
   const calls = [];
-  return {
-    artifacts,
-    calls,
-    upload({ name, overwrite }, bytes) {
-      const fault = faults[calls.length] ?? 'ok';
-      calls.push({ name, overwrite: overwrite === true });
-      if (fault === 'down') return 'failure';
-      if (artifacts.has(name) && overwrite !== true) return 'failure';
-      artifacts.delete(name);
-      if (fault === 'reset-before-commit') return 'failure';
-      artifacts.set(name, bytes);
-      return fault === 'reset-after-commit' ? 'failure' : 'success';
-    },
-  };
-}
-
-/** Walks the tests' step (given its outcome, run once) and then the report's steps, and returns the job's conclusion. */
-function walk(steps, { tests = 'success', faults = [], held = [] } = {}) {
-  const artifacts = store(faults, held);
-  const state = { failed: tests === 'failure', cancelled: tests === 'cancelled', outcomes: { tests } };
-  let testRuns = 1;
-  for (const step of steps) {
+  // The job is failed or cancelled by its tests before the action runs; the action runs under the caller's always().
+  const state = { failed: tests !== 'success', outcomes: {} };
+  let actionFailed = false;
+  let download;
+  for (const step of action.runs.steps) {
     if (!condition(step.if, state)) continue;
-    let outcome;
-    if (step.uses?.startsWith('actions/upload-artifact@')) outcome = artifacts.upload(step.with, 'this attempt');
-    else if (/^sleep \d+$/.test(step.run)) outcome = 'success';
-    else { testRuns += 1; outcome = 'success'; }
+    let outcome = 'success';
+    if (step.uses?.startsWith('actions/upload-artifact@')) {
+      const fault = faults[calls.length] ?? 'ok';
+      calls.push(step.id);
+      if (fault === 'down' || artifacts.has('report')) outcome = 'failure';
+      else {
+        if (fault !== 'reset-before-commit') artifacts.set('report', 'this attempt');
+        if (fault !== 'ok') outcome = 'failure';
+      }
+    } else if (step.uses?.startsWith('actions/download-artifact@')) {
+      download = artifacts.get('report');
+      outcome = download === undefined ? 'failure' : 'success';
+    } else if (step.run === 'bash scripts/ci-report-stored.sh') {
+      outcome = download === 'this attempt' ? 'success' : 'failure';
+    } else assert.match(step.run, /^sleep \d+$/, 'the action runs no test');
     if (step.id) state.outcomes[step.id] = outcome;
-    if (outcome === 'failure' && step['continue-on-error'] !== true) state.failed = true;
+    if (outcome === 'failure' && step['continue-on-error'] !== true) { actionFailed = true; state.failed = true; }
   }
-  const conclusion = state.cancelled ? 'cancelled' : state.failed ? 'failure' : 'success';
-  return { conclusion, testRuns, calls: artifacts.calls, artifacts: artifacts.artifacts };
+  const conclusion = tests === 'cancelled' ? 'cancelled' : tests === 'failure' || actionFailed ? 'failure' : 'success';
+  return { conclusion, uploads: calls.length, report: artifacts.get('report') };
 }
 
-test('every job that uploads a Playwright HTML report recovers it at the upload', () => {
-  assert.deepEqual(jobsWithReport.map(([name]) => name).sort(),
-    ['budgets', 'chat-open', 'flaky-repeat', 'integration', 'smoke', 'specs']);
-  for (const [name, job] of Object.entries(ci.jobs)) {
-    const uploads = (job.steps ?? []).filter(step => step.uses?.startsWith('actions/upload-artifact@') && /^playwright-report/.test(step.with.name));
-    if (uploads.length) assert.equal(uploads.length, 2, `${name} uploads its report once and once again`);
-  }
+test('a normal upload is one call and leaves the job green', () => {
+  assert.deepEqual(walk(), { conclusion: 'success', uploads: 1, report: 'this attempt' });
 });
 
-test('the second upload is the first one again, from the same files, kept as long, and replacing what the first left', () => {
-  for (const [name, job] of jobsWithReport) {
-    const [first, wait, second] = reportSteps(job);
-    assert.equal(first.if, 'always()', name);
-    assert.equal(first['continue-on-error'], true, name);
-    assert.equal(first.with.overwrite, undefined, `${name}: the first upload replaces nothing`);
-    assert.equal(wait.run, 'sleep 15', name);
-    assert.equal(second.uses, first.uses, name);
-    assert.deepEqual({ ...second.with, overwrite: undefined }, { ...first.with, overwrite: undefined }, name);
-    assert.equal(second.with.overwrite, true, name);
-    // The second upload's failure is the job's: no blanket suppression.
-    assert.equal(second['continue-on-error'], undefined, name);
-    for (const step of [wait, second]) assert.equal(step.if, "${{ always() && steps.report.outcome == 'failure' }}", name);
-    assert.equal(first.with['retention-days'], 30, name);
-    assert.equal(first.with['if-no-files-found'], 'ignore', name);
-  }
-  // The recovery asks for nothing new: no permission and no token.
-  for (const [name, job] of jobsWithReport) {
-    assert.ok(!job.permissions || Object.keys(job.permissions).every(key => ['contents', 'issues'].includes(key)), name);
-    for (const step of reportSteps(job)) assert.doesNotMatch(JSON.stringify(step), /token|secrets/i, name);
-  }
+test('a reset before the store commits is recovered by the second upload, with the tests run once', () => {
+  assert.deepEqual(walk({ faults: ['reset-before-commit'] }), { conclusion: 'success', uploads: 2, report: 'this attempt' });
 });
 
-for (const [name, job] of jobsWithReport) {
-  const steps = reportSteps(job);
-  const artifact = steps[0].with.name;
+test('a reset after the store committed keeps the committed copy, read back as this attempt\'s', () => {
+  assert.deepEqual(walk({ faults: ['reset-after-commit'] }), { conclusion: 'success', uploads: 2, report: 'this attempt' });
+  // The second upload failing for its own reason deletes nothing: the committed copy still counts.
+  assert.deepEqual(walk({ faults: ['reset-after-commit', 'down'] }), { conclusion: 'success', uploads: 2, report: 'this attempt' });
+});
 
-  test(`${name}: a normal upload is one call and leaves the job green`, () => {
-    const run = walk(steps);
-    assert.deepEqual(run, { conclusion: 'success', testRuns: 1, calls: [{ name: artifact, overwrite: false }], artifacts: new Map([[artifact, 'this attempt']]) });
-  });
+test('a copy that is not this attempt\'s is left as it is and never counted: the job fails', () => {
+  assert.deepEqual(walk({ held: 'an earlier attempt' }), { conclusion: 'failure', uploads: 2, report: 'an earlier attempt' });
+});
 
-  for (const fault of ['reset-before-commit', 'reset-after-commit']) {
-    test(`${name}: a ${fault} is recovered by a second upload, with the tests run once and one current report`, () => {
-      const run = walk(steps, { faults: [fault] });
-      assert.equal(run.conclusion, 'success');
-      assert.equal(run.testRuns, 1);
-      assert.deepEqual(run.calls, [{ name: artifact, overwrite: false }, { name: artifact, overwrite: true }]);
-      assert.deepEqual(run.artifacts, new Map([[artifact, 'this attempt']]));
-    });
+test('a store that stays down fails the job after two uploads', () => {
+  assert.deepEqual(walk({ faults: ['down', 'down'] }), { conclusion: 'failure', uploads: 2, report: undefined });
+  assert.deepEqual(walk({ faults: ['reset-before-commit', 'down'] }), { conclusion: 'failure', uploads: 2, report: undefined });
+});
+
+test('failed tests stay red and a cancelled run stays cancelled, whatever the report\'s upload, and the report is kept', () => {
+  for (const faults of [[], ['reset-after-commit'], ['reset-before-commit'], ['down', 'down']]) {
+    assert.equal(walk({ tests: 'failure', faults }).conclusion, 'failure', faults.join());
+    assert.equal(walk({ tests: 'cancelled', faults }).conclusion, 'cancelled', faults.join());
   }
+  assert.equal(walk({ tests: 'failure', faults: ['reset-after-commit'] }).report, 'this attempt');
+});
 
-  test(`${name}: a copy held before this attempt is replaced, never counted as this attempt's report`, () => {
-    const run = walk(steps, { held: [[artifact, 'an earlier attempt']] });
-    assert.equal(run.conclusion, 'success');
-    assert.equal(run.calls.length, 2);
-    assert.deepEqual(run.artifacts, new Map([[artifact, 'this attempt']]));
-  });
-
-  test(`${name}: a store that stays down fails the job after two calls`, () => {
-    const run = walk(steps, { faults: ['down', 'down'] });
-    assert.equal(run.conclusion, 'failure');
-    assert.equal(run.calls.length, 2);
-    assert.equal(run.artifacts.size, 0);
-  });
-
-  test(`${name}: a reset followed by a store that stays down fails the job after two calls`, () => {
-    const run = walk(steps, { faults: ['reset-before-commit', 'down'] });
-    assert.equal(run.conclusion, 'failure');
-    assert.equal(run.calls.length, 2);
-  });
-
-  test(`${name}: failed tests stay red and a cancelled run stays cancelled, whatever the report's upload`, () => {
-    for (const faults of [[], ['reset-after-commit'], ['down', 'down']]) {
-      assert.equal(walk(steps, { tests: 'failure', faults }).conclusion, 'failure', faults.join());
-      assert.equal(walk(steps, { tests: 'cancelled', faults }).conclusion, 'cancelled', faults.join());
+// The read-back script, run on real folders: the runner's report and the copy the store gave back.
+function stored(files, { report = { 'html/index.html': '<p>report</p>', 'html/data/a.zip': 'zip' }, path = 'playwright-report/html/' } = {}) {
+  const root = mkdtempSync(join(tmpdir(), 'report-stored-'));
+  const write = (base, tree) => {
+    for (const [file, text] of Object.entries(tree)) {
+      mkdirSync(dirname(join(base, file)), { recursive: true });
+      writeFileSync(join(base, file), text);
     }
-    const recovered = walk(steps, { tests: 'failure', faults: ['reset-after-commit'] });
-    assert.deepEqual(recovered.artifacts, new Map([[artifact, 'this attempt']]), 'the failure\'s report is still there');
-  });
+  };
+  write(join(root, 'playwright-report'), report);
+  if (files) write(join(root, 'stored'), files);
+  try {
+    const out = execFileSync('bash', [join(process.cwd(), 'scripts/ci-report-stored.sh')], {
+      cwd: root, encoding: 'utf8', stdio: 'pipe', env: { ...process.env, REPORT_PATH: path, STORED: files ? join(root, 'stored') : '' },
+    });
+    return { status: 0, out };
+  } catch (error) {
+    return { status: error.status, out: error.stdout };
+  }
 }
+
+test('the read-back passes for this attempt\'s report, stored relative to its folder', () => {
+  const result = stored({ 'index.html': '<p>report</p>', 'data/a.zip': 'zip' });
+  assert.equal(result.status, 0, result.out);
+  // Several folders, as flaky-repeat and disorder upload them, stored under their common parent; hidden files are not uploaded.
+  const many = stored({ 'html/index.html': 'one', 'html-2/index.html': 'two' },
+    { report: { 'html/index.html': 'one', 'html-2/index.html': 'two', 'html/.last-run.json': '{}' }, path: 'playwright-report/html*/' });
+  assert.equal(many.status, 0, many.out);
+});
+
+test('the read-back fails clearly for no stored copy, another attempt\'s copy, a partial copy, or a report that is gone', () => {
+  const none = stored(null);
+  assert.equal(none.status, 1);
+  assert.match(none.out, /::error::the Playwright report was not uploaded/);
+  const other = stored({ 'index.html': '<p>an earlier report</p>', 'data/a.zip': 'zip' });
+  assert.equal(other.status, 1);
+  assert.match(other.out, /::error::the store holds a Playwright report under this name that is not this attempt's/);
+  assert.equal(stored({ 'index.html': '<p>report</p>' }).status, 1, 'a partial copy');
+  const gone = stored({ 'index.html': 'x' }, { report: {}, path: 'playwright-report/html/' });
+  assert.equal(gone.status, 1);
+  assert.match(gone.out, /::error::the Playwright report's folder/);
+});
