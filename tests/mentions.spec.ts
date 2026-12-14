@@ -44,8 +44,8 @@ test('a Contributor\'s "@" in a Conversation offers the Agents they see, with ea
  await expect(page.getByRole('option').filter({ hasText: 'Visible Agent' })).toContainText('Plans the work');
  await expect(page.getByRole('option').filter({ hasText: 'Hidden Agent' })).toHaveCount(0);
  await expect(box).toHaveAttribute('aria-expanded', 'true');
- // Each letter narrows the list by the name. A new chat's "@" that names no Agent the Contributor sees says so and
- // offers nothing (#3238): the hidden Agent's own name finds no line, and its name is never written back.
+ // Each letter narrows the list by the name. In an Agent's chat, an "@" that names no Agent the Contributor sees says so
+ // and offers nothing (#3238): the hidden Agent's own name finds no line, and the list never shows its name.
  await box.fill('@vis');
  await expect(page.getByRole('option')).toHaveCount(1);
  await box.fill('@hidden');
