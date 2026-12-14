@@ -21,7 +21,7 @@ type Send = (text: string, sendKey: string, files: File[]) => Promise<string | n
 // What the Engine's profile list holds as each Agent's description, the About the list shows under a name (#2104).
 const engineAbouts = { a1: 'General', a2: 'Runs Meta ads', a3: 'الكتابة' };
 // `administrator`: the composer is in a Company whose Administrator writes, the only one offered Commands (#1202).
-const box = ({ administrator, ...props }: { send: Send, stop?: { label: string, run: () => Promise<string | null> }, ref?: Ref<MessageBoxHandle>, seen?: CallableAgent[], administrator?: boolean }, language: Language = 'en') =>
+const box = ({ administrator, ...props }: { send: Send, stop?: { label: string, run: () => Promise<string | null> }, ref?: Ref<MessageBoxHandle>, seen?: CallableAgent[], administrator?: boolean, mention?: ComponentProps<typeof MessageBox>['mention'] }, language: Language = 'en') =>
  render(<LanguageProvider language={language}><AgentAboutsValue abouts={engineAbouts}><CallableAgentsProvider agents={props.seen ?? []}><ComposerPlaceProvider place={administrator === undefined ? null : { company: 'co-1', owner: administrator }}><MessageBox placeholder="Write" {...props}/></ComposerPlaceProvider></CallableAgentsProvider></AgentAboutsValue></LanguageProvider>);
 
 // #154, the "@" and "/" suggestion list (design-reference: tokenAtCaret, updatePop, mentionMenu, the composer's keys).
@@ -526,6 +526,36 @@ test('in Arabic the list speaks the reference\'s words', async () => {
  const menu = screen.getByRole('listbox').element();
  expect([...menu.querySelectorAll('.menu__label')].map(label => label.textContent)).toEqual(['نادي وكيل']);
  expect(screen.getByRole('option').elements().map(option => option.textContent)).toEqual(['Reachشغال · Runs Meta ads']);
+});
+
+// #3238: a new chat's "@" says the word names no Agent, and a word a ready-made role answers to offers that role's card
+// in the gallery's own words (`@meta`, `@ads` for "Meta ads manager"), which a pick opens.
+test('"@" that names no Agent says so, and a ready-made role it names is offered and opens its card', async () => {
+ const send = vi.fn<Send>(async () => null);
+ const open = vi.fn();
+ const screen = await box({ send, seen: agents, mention: { ready: [{ id: 'meta', name: 'Meta ads manager', words: 'Meta ads manager Reach' }, { id: 'hook', name: 'Ad critic', words: 'Ad critic Hook' }], open } });
+ const field = screen.getByRole('textbox', { name: 'Message' });
+ await userEvent.type(field, '@zzz');
+ await expect.element(list(screen)).toBeVisible();
+ await expect.element(list(screen).getByText('No agent named “zzz”')).toBeVisible();
+ expect(screen.getByRole('option').elements()).toEqual([]);
+ await userEvent.keyboard('{Escape}');
+ await expect.element(list(screen)).not.toBeInTheDocument();
+ await userEvent.clear(field);
+ await userEvent.type(field, '@ads');
+ await expect.element(list(screen).getByText('No agent named “ads”')).toBeVisible();
+ expect(screen.getByRole('option').elements().map(option => option.textContent)).toEqual(['Meta ads manager']);
+ expect(screen.getByRole('listbox').element().querySelector('.menu__label')?.textContent).toBe('Add a ready-made one');
+ await userEvent.keyboard('{Enter}');
+ expect(open).toHaveBeenCalledWith('meta');
+ await expect.element(field).toHaveValue('@ads');
+});
+
+test('in Arabic the word after "@" that names no Agent says so', async () => {
+ const screen = await box({ send: async () => null, seen: agents, mention: {} }, 'ar');
+ const field = screen.getByRole('textbox', { name: 'الرسالة' });
+ await userEvent.type(field, '@زز');
+ await expect.element(screen.getByRole('listbox', { name: 'اقتراحات' }).getByText('مفيش وكيل اسمه «زز»')).toBeVisible();
 });
 // #160: voice dictation. The browser records, the Engine turns one recording into text for the Agent's own profile, and
 // the words go in where the caret was (design-reference: the mic press and click, Escape, the cross, 60 seconds, send,

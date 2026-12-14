@@ -90,5 +90,7 @@
   "chatDictationOpening": "Opening the microphone…",
   "chatDictationNothingHeard": "Nothing was heard. Try again.",
   "plusPartLink": "add a link",
-  "plusPartApps": "connect apps"
+  "plusPartApps": "connect apps",
+  "mentionNone": "No agent named “{0}”",
+  "mentionReady": "Add a ready-made one"
 }
