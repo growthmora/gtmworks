@@ -26,7 +26,8 @@ problem.
 
 1. **While the given place is another and its read overlaps the watch's own latest read, a Stop and an answer are declined.**
    Nothing is sent to any chat. `stopTeamChatTurn` and `answerTeamChatPrompt` answer `declined`, and the server's routes
-   answer it `409` with the words `teamChatUnsettled`.
+   answer it `409` with the words `teamChatUnsettled`. The watch's own read is the newest start of any read of its place and
+   the latest answer, so a read that began before an answered one never widens it back over a Stop older than that one.
 2. **The page says it as a short try-again line beside the control**, in English and Arabic. The stop's line is the composer's
    error; the card's line is its own, and the person's answer stays in place to send again.
 3. **The live route's next check moves the watch as it does today**, so the next press asks the chat the Agent has now.
@@ -44,4 +45,5 @@ problem.
 
 - A person who presses Stop or answers in that window presses once more. The Agent's Turn or its question is not acted on
   by mistake.
-- A Stop read that ended before the watch's latest read began is not ambiguous, and asks the watch's chat as before.
+- A Stop read that ended before the watch's latest read began is not ambiguous, and asks the watch's chat as before; a slow
+  read of the watch's place that began before an answered one is recorded by its start, so it never makes that Stop ambiguous.

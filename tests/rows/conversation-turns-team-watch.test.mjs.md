@@ -12,7 +12,7 @@ promise: A Stop whose Turn ends while its row is read is told over: the Engine i
 promise: A Stop that reaches the Engine after the Turn ended, answered idle, is told over and names no Member; a Stop waiting for the Engine's answer keeps the watch past the last reader and lets it go when answered (#2725).
 promise: A Stop with no watch attached is told unreachable, never none, and one reaches a Turn that replaced the followed one and was followed from the attach without its start (#2745).
 promise: A Stop asked while the watch is still attaching waits for the attach and is told the chat is idle, and one whose attach fails is told unreachable, never left waiting (#2838).
-promise: A read that confirms the watch's place is recorded, so a Stop that read the place the Agent left between a move and a move back never moves the watch there nor stops that chat's Turn; a Stop names the Bot Chat session the Engine answered from (#3122).
+promise: A read that confirms the watch's place is recorded, so a Stop that read the place the Agent left between a move and a move back never moves the watch there nor stops that chat's Turn, and a slow read that began before an answered one never widens the watch's read back over a Stop older than that one (#3122, #3156); a Stop names the Bot Chat session the Engine answered from (#3122).
 runtime: 3 s
 also guarded by: plugin-team-watch.test.mjs (the Engine's route itself)
 also guarded by, conversation-turns-team-moves.test.mjs (the watch when its Agent moves, #2844, #2957)
@@ -26,4 +26,5 @@ decision, extended (#2838)
 decision, extended (#2844)
 decision, extended (#2957)
 decision, extended (#3122)
+decision, extended (#3156): a slow read of the watch's own place that began before an answered one never widens it back, so a Stop older than the answered read is not declined
 decision, extended (#3225)
