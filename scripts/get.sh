@@ -1103,8 +1103,8 @@ publish_generation() {
   fi
   return 1
 }
-# A generation an earlier restore could not publish is finished on the updater's next run, under its lock, without
-# replacing the data again (#3168).
+# A generation an earlier restore could not publish is finished on the updater's next run, under the update lock a
+# restore holds, so it can never write an older number over a restore's newer one (#3168).
 publish_generation_pending() {
   [ -f "$dir/.gtmworks-generation-pending" ] || return 0
   publish_generation || return 0
@@ -1520,9 +1520,9 @@ op_updater() {
     ( flock -n 9 || exit 0; ( check_project_owner ) > /dev/null 2>&1 || exit 0
       run_installer images > "$dir/.gtmworks-images.log" 2>&1 || true ) 9>> "$update_lock"
   fi
-  # A restore whose generation could not be written onto its row is finished here, without replacing the data again
-  # (#3168).
-  publish_generation_pending
+  # A restore whose generation could not be written onto its row is finished here, under the update lock a restore takes,
+  # without replacing the data again (#3168).
+  ( flock -n 9 || exit 0; publish_generation_pending ) 9>> "$update_lock"
   # No database, or one from before #443: nothing to read, nothing to do.
   row=$(updates read 2> /dev/null) || return 0
   # #2119's wait file, replaced by the quiet hour's (#2889).
