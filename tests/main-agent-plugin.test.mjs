@@ -6,13 +6,14 @@ import { companyProfile, publishingRule, doingWorkRule, reviewRule, connectingRu
 import { provideProfile } from '../lib/engine/agents.mjs';
 import { releasePlugin, pluginRevision, readOfferedPlugin, readProfilePluginState } from '../lib/engine/plugin.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
+import { packagedFiles } from '../lib/engine/plugin-package.mjs';
 
 // gtmworks's plugin (#884; #1056, spec #1054) against the Hermes wire fake: it arrives with the install, mounted where the
 // Engine scans its bundled plugins and enabled by the managed configuration, so the Engine loads it for every profile at
 // its start. Its toolset is offered to the main Agent's profile with its own tools, and to every other Agent's with the
 // three Plan card tools alone (#1384), and its route (the Owner marks) answers on every
-// profile it is loaded for. plugin.yaml names the revision of the plugin's other files, which the Engine reports for what
-// it loaded.
+// profile it is loaded for. The package an install mounts states the revision of the plugin's other files in plugin.yaml's
+// description (lib/engine/plugin-package.mjs, #3206), which the Engine reports for what it loaded.
 const company='10000000-0000-0000-0000-000000000084';
 const main=companyProfile(company);
 const own='ag-a0000000000000000000000000000084';
@@ -26,7 +27,8 @@ const provided=async(fake,profile)=>{
  const config=profileConfig(profile);
  assert.equal((await provideProfile(install(fake),{name:profile,soul:'',config})).state,'configured');
 };
-const descriptionOf=async()=>/^description: "(.*)"$/m.exec((await releasePlugin()).find(file=>file.path==='plugin.yaml').data.toString())[1];
+// The description the Engine reports for the plugin it loaded: the package's, as an install mounts it.
+const descriptionOf=async files=>/^description: "(.*)"$/m.exec((files??packagedFiles(await releasePlugin()).files).find(file=>file.path==='plugin.yaml').data.toString())[1];
 
 test('the install\'s plugin is offered on the main Agent\'s profile with its own tools, at this release\'s revision, and its route answers there', async () => {
  const fake=await engineServing(company);
@@ -110,14 +112,37 @@ test('the install checks read a profile\'s plugin state in one place: no copy, n
  } finally { await fake.close(); }
 });
 
-test('plugin.yaml states the revision of the plugin\'s other files, which the Engine reports for what it loaded', async () => {
- // A change to any file of the plugin changes its revision; plugin.yaml must then name the new one, or an install could
- // never tell a loaded earlier release from this one.
+test('the package states the revision of the plugin\'s other files, which the Engine reports for what it loaded, and the source states none', async () => {
+ // A change to any file of the plugin changes its revision; the package then names the new one, or an install could never
+ // tell a loaded earlier release from this one. The source's plugin.yaml names none, so two changes to two plugin files
+ // never both write one line (#3206).
  const files=await releasePlugin();
- const yaml=files.find(file=>file.path==='plugin.yaml').data.toString();
- assert.match(yaml,new RegExp(`^description: ".* Revision ${pluginRevision(files)}\\."$`,'m'),`plugin.yaml names revision ${pluginRevision(files)}`);
+ const source=files.find(file=>file.path==='plugin.yaml').data.toString();
+ assert.doesNotMatch(source,/Revision [0-9a-f]{12}\./,'the source plugin.yaml states no revision');
+ const {revision,files:packaged}=packagedFiles(files);
+ assert.equal(revision,pluginRevision(files));
+ const yaml=packaged.find(file=>file.path==='plugin.yaml').data.toString();
+ assert.match(yaml,new RegExp(`^description: ".* Revision ${revision}\\."$`,'m'),`the package's plugin.yaml names revision ${revision}`);
+ assert.equal(yaml.replace(` Revision ${revision}.`,''),source,'the package changes nothing of plugin.yaml but the revision');
  assert.notEqual(pluginRevision(files.map(file=>file.path==='marks.py'?{...file,data:Buffer.from('# changed')}:file)),pluginRevision(files));
  assert.equal(pluginRevision(files.map(file=>file.path==='plugin.yaml'?{...file,data:Buffer.from('changed')}:file)),pluginRevision(files));
+});
+
+test('a loaded plugin with no revision, or another release\'s, is not this release\'s', async () => {
+ const fake=await engineServing(company);
+ try {
+  await provided(fake,main);
+  const connection={...install(fake),profile:main};
+  const files=await releasePlugin();
+  // The source's own description, mounted unpackaged: no revision at all.
+  fake.settings.bundledPluginDescription=await descriptionOf(files);
+  assert.deepEqual(await readOfferedPlugin(connection),{state:'found',offered:true,current:false},'a plugin loaded with no revision is not current');
+  // An earlier release's package: its own revision, not this one's.
+  fake.settings.bundledPluginDescription=await descriptionOf(packagedFiles(files.map(file=>file.path==='marks.py'?{...file,data:Buffer.from('# an earlier release')}:file)).files);
+  assert.deepEqual(await readOfferedPlugin(connection),{state:'found',offered:true,current:false},'an earlier release\'s plugin still loaded is not current');
+  fake.settings.bundledPluginDescription=await descriptionOf();
+  assert.deepEqual(await readOfferedPlugin(connection),{state:'found',offered:true,current:true});
+ } finally { await fake.close(); }
 });
 
 test('gtmworks names a mark\'s life of its own, zero included, and leaves the plugin\'s default when it names none', async () => {

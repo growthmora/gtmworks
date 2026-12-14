@@ -17,7 +17,9 @@ const fn = name => {
   if (install.slice(start + 1).match(/^[a-z_]+\(\) \{ [^\n]*\}\n/)) return install.slice(start + 1, install.indexOf('\n', start + 1) + 1);
   return install.slice(start + 1, install.indexOf('\n}\n', start) + 3);
 };
-const helpers = ['engine_folder', 'sandbox_container', 'exit_container', 'screen_driver_container', 'exit_network', 'work_volume', 'old_work_volume', 'work_network', 'host_key_volume',
+// The plugin's package folder (#3206), as the installer names it once for every function.
+const pluginPackage = `${/^plugin_package=.*$/m.exec(install)[0]}\n`;
+const helpers = pluginPackage + ['engine_folder', 'sandbox_container', 'exit_container', 'screen_driver_container', 'exit_network', 'work_volume', 'old_work_volume', 'work_network', 'host_key_volume',
   'engine_names', 'work_sandbox_ref', 'keep_previous_engine', 'keep_previous_release', 'keep_sandbox_parts', 'previous_engine_files_back', 'previous_engine_files_kept_back', 'new_engine_files_removed', 'remove_new_sandbox_parts'].map(fn).join('');
 
 // The stand-in: `volume ls`, `network ls`, `inspect`, `rm` over two files, every call written to a log on one line, and a failing
@@ -196,7 +198,7 @@ test('a repeated rollback writes the previous plugin into the folder itself, not
   const folder = join(dir, 'lib/engine/gtmworks-plugin');
   const mounted = statSync(folder).ino;
   const restore = () => spawnSync('sh', ['-c',
-    `${fn('engine_folder')}${fn('engine_names')}${fn('previous_engine_files_kept_back')}previous_engine_files_kept_back`],
+    `${pluginPackage}${fn('engine_folder')}${fn('engine_names')}${fn('previous_engine_files_kept_back')}previous_engine_files_kept_back`],
   { cwd: dir, encoding: 'utf8' });
   for (const attempt of [1, 2]) {
     const done = restore();

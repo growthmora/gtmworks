@@ -21,8 +21,10 @@ test('the Team chat probe is recorded on the Engine image the pin names, with ev
 
 test('the probe runs the plugin from the install\'s own mount, and the pin bump\'s checklist names it',()=>{
  const script=read('docs/engine-probes/team-chat-viewer/run.sh');
- assert.ok(script.includes('$REPO/lib/engine/gtmworks-plugin:/opt/hermes/plugins/gtmworks:ro'),'the plugin is mounted where scripts/engine-template.yml mounts it');
- assert.ok(read('scripts/engine-template.yml').includes('../lib/engine/gtmworks-plugin:/opt/hermes/plugins/gtmworks:ro'));
+ // The plugin's package, as the install mounts it (#3206): written from the source by the one contract.
+ assert.ok(script.includes('node "$REPO/lib/engine/plugin-package-write.mjs" write "$REPO/lib/engine/gtmworks-plugin" "$PLUGIN_PACKAGE"'),'the probe writes the plugin\'s package as the install does');
+ assert.ok(script.includes('$PLUGIN_PACKAGE:/opt/hermes/plugins/gtmworks:ro'),'the plugin is mounted where scripts/engine-template.yml mounts it');
+ assert.ok(read('scripts/engine-template.yml').includes('../.engines/.gtmworks-plugin:/opt/hermes/plugins/gtmworks:ro'));
  assert.match(read('docs/agents/checks.md'),/Every Engine pin bump: the Team chat probe[\s\S]*team-chat-viewer\/run\.sh/);
  assert.match(read('docs/agents/checks.md'),/tests\/team-chat-probe-pin\.test\.mjs/);
 });
