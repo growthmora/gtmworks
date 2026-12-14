@@ -33,7 +33,7 @@ export type BoardRead={board:Board|null,state:'reading'|'read'|'failed'};
 // Every board of the Company's Engine, read at once (#3338): the Cards of all of them, each naming its board. What waits
 // on the reader and the Agents' week read this, not the one board this browser chose, so a question on another board is
 // never missed. It is whole: a board that does not answer leaves the last good read standing, as the board's own read does.
-export type EveryBoardRead={cards:BoardCard[]|undefined,lines?:BoardLine[],columns?:BoardColumn[],manual?:Record<string,string[]>,state:'reading'|'read'|'failed'};
+export type EveryBoardRead={cards:BoardCard[]|undefined,archivedDone?:BoardCard[],lines?:BoardLine[],columns?:BoardColumn[],manual?:Record<string,string[]>,state:'reading'|'read'|'failed'};
 
 // A read that failed is asked again after a pause, longer each time; a good one is read again when the board's live
 // stream reports a change, when the window comes back to the board, and on a slow timer while the stream is down. A
@@ -180,28 +180,31 @@ export function useWaitingCards(company:string):BoardCard[]|undefined {
  return cards.filter(card=>card.waits?.mine).sort((a,b)=>(b.createdAt??0)-(a.createdAt??0));
 }
 
-// Every board's read (#3338): one for each Company, shared by what waits on the reader and Numbers' Agents' week, and
-// followed live on each board the answer names, as the board's own read is. A read that failed keeps the last good one.
+// Every board's read (#3338): one for each Company, shared by what waits on the reader, and a second for Numbers' Agents'
+// week (#3339), which alone asks each board for its stop times and its archived finished Tasks. Each is followed live on
+// the boards its answer names, as the board's own read is; a read that failed keeps the last good one.
 type EveryReader={read:EveryBoardRead,listeners:Set<()=>void>,set:(read:EveryBoardRead)=>void,stop?:()=>void,again?:()=>void,generation:number};
 const everyReaders=new Map<string,EveryReader>();
 const everyKept=new Map<string,EveryBoardRead>();
-const everyReading=(company:string):EveryBoardRead=>everyKept.get(company)??{cards:undefined,state:'reading'};
+const everyKey=(company:string,week:boolean)=>`${company}${week?'\nweek':''}`;
+const everyReading=(key:string):EveryBoardRead=>everyKept.get(key)??{cards:undefined,state:'reading'};
 
-function everyReaderOf(company:string):EveryReader {
- let reader=everyReaders.get(company);
+function everyReaderOf(key:string):EveryReader {
+ let reader=everyReaders.get(key);
  if(!reader) {
-  const made:EveryReader={read:everyReading(company),listeners:new Set(),generation:0,set:given=>{
-   const before=everyKept.get(company);
-   const read={...given,...!given.lines&&before?.lines?{lines:before.lines}:{},...!given.columns&&before?.columns?{columns:before.columns}:{},
+  const made:EveryReader={read:everyReading(key),listeners:new Set(),generation:0,set:given=>{
+   const before=everyKept.get(key);
+   const read={...given,...!given.archivedDone&&before?.archivedDone?{archivedDone:before.archivedDone}:{},
+    ...!given.lines&&before?.lines?{lines:before.lines}:{},...!given.columns&&before?.columns?{columns:before.columns}:{},
     ...!given.manual&&before?.manual?{manual:before.manual}:{}};
-   if(read.cards) everyKept.set(company,read);
+   if(read.cards) everyKept.set(key,read);
    made.read=read; made.listeners.forEach(listener=>listener()); }};
-  everyReaders.set(company,made); reader=made;
+  everyReaders.set(key,made); reader=made;
  }
  return reader;
 }
 
-function startEvery(company:string,reader:EveryReader) {
+function startEvery(company:string,week:boolean,reader:EveryReader) {
  let stopped=false; let timer:ReturnType<typeof setTimeout>|undefined; let tries=0; let asking=false; let stale=false;
  const controller=new AbortController();
  const following=new Map<string,()=>void>();
@@ -217,8 +220,8 @@ function startEvery(company:string,reader:EveryReader) {
   if(stopped) return;
   if(asking) { stale=true; return; }
   asking=true; stale=false; const at=reader.generation;
-  void fetch(`/api/board/every?company=${encodeURIComponent(company)}`,{cache:'no-store',signal:controller.signal})
-   .then(async response=>{ const body=await response.json().catch(()=>null) as {cards?:unknown,boards?:unknown,lines?:unknown,columns?:unknown,manual?:unknown}|null; return response.ok?body:null; },()=>null)
+  void fetch(`/api/board/every?company=${encodeURIComponent(company)}${week?'&week=1':''}`,{cache:'no-store',signal:controller.signal})
+   .then(async response=>{ const body=await response.json().catch(()=>null) as {cards?:unknown,archivedDone?:unknown,boards?:unknown,lines?:unknown,columns?:unknown,manual?:unknown}|null; return response.ok?body:null; },()=>null)
    .then(body=>{
     asking=false;
     if(stopped) return;
@@ -226,7 +229,8 @@ function startEvery(company:string,reader:EveryReader) {
     if(reader.generation!==at) { ask(); return; }
     if(body&&Array.isArray(body.cards)) {
      tries=0;
-     reader.set({cards:body.cards as BoardCard[],...Array.isArray(body.lines)?{lines:body.lines as BoardLine[]}:{},
+     reader.set({cards:body.cards as BoardCard[],...Array.isArray(body.archivedDone)?{archivedDone:body.archivedDone as BoardCard[]}:{},
+      ...Array.isArray(body.lines)?{lines:body.lines as BoardLine[]}:{},
       ...Array.isArray(body.columns)?{columns:body.columns as BoardColumn[]}:{},
       ...body.manual&&typeof body.manual==='object'?{manual:body.manual as Record<string,string[]>}:{},state:'read'});
      follow(Array.isArray(body.boards)?body.boards.flatMap((board:{slug?:unknown})=>typeof board?.slug==='string'?[board.slug]:[]):[]);
@@ -244,15 +248,15 @@ function startEvery(company:string,reader:EveryReader) {
  return ()=>{ stopped=true; reader.again=undefined; clearTimeout(timer); controller.abort(); for(const unfollow of following.values()) unfollow(); window.removeEventListener('focus',ask); document.removeEventListener('visibilitychange',back); };
 }
 
-function subscribeEvery(company:string,listener:()=>void) {
+function subscribeEvery(key:string,company:string,week:boolean,listener:()=>void) {
  if(!company) return ()=>{};
- const reader=everyReaderOf(company);
+ const reader=everyReaderOf(key);
  reader.listeners.add(listener);
- if(!reader.stop) { reader.read=everyReading(company); reader.stop=startEvery(company,reader); }
+ if(!reader.stop) { reader.read=everyReading(key); reader.stop=startEvery(company,week,reader); }
  return ()=>{
   reader.listeners.delete(listener);
   if(reader.listeners.size) return;
-  reader.stop?.(); reader.stop=undefined; everyReaders.delete(company);
+  reader.stop?.(); reader.stop=undefined; everyReaders.delete(key);
  };
 }
 
@@ -260,18 +264,20 @@ const serverEveryRead:EveryBoardRead={cards:undefined,state:'reading'};
 
 /**
  * Every board of the Company's Engine, read once (#3338): the Cards of all of them, each naming its board in `board`, for
- * what waits on the reader and Numbers' Agents' week. Undefined Cards while the first read is on its way; while the Engine
- * does not answer, the last good read, and none when there has been none. The chosen board plays no part: this is the
- * Company's, not the one board this browser chose. `company` empty reads nothing.
+ * what waits on the reader, and with `week` the board's week's own reads too (#3339): each stopped Card's stop and the
+ * Tasks finished this week that a person has since archived, each naming its board. Undefined Cards while the first read
+ * is on its way; while the Engine does not answer, the last good read, and none when there has been none. The chosen
+ * board plays no part: this is the Company's, not the one board this browser chose. `company` empty reads nothing.
  */
-export function useEveryBoardCards(company:string):EveryBoardRead&{reread:()=>void} {
- const read=useSyncExternalStore(useCallback((listener:()=>void)=>subscribeEvery(company,listener),[company]),()=>everyReaderOf(company).read,()=>serverEveryRead);
- const reread=useCallback(()=>rereadEveryBoard(company),[company]);
+export function useEveryBoardCards(company:string,week=false):EveryBoardRead&{reread:()=>void} {
+ const key=everyKey(company,week);
+ const read=useSyncExternalStore(useCallback((listener:()=>void)=>subscribeEvery(key,company,week,listener),[key,company,week]),()=>everyReaderOf(key).read,()=>serverEveryRead);
+ const reread=useCallback(()=>rereadEveryBoard(company,week),[company,week]);
  return {...read,reread};
 }
 
 /** Reads every board again at once, where a part shows one (#3338): a write's answer, or a page's own change. */
-function rereadEveryBoard(company:string) { everyReaders.get(company)?.again?.(); }
+function rereadEveryBoard(company:string,week=false) { everyReaders.get(everyKey(company,week))?.again?.(); }
 
 /**
  * Drops every Card a read kept and reads again (#3338): the server answers each person its own Cards, so what one account

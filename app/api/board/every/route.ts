@@ -20,12 +20,13 @@ export async function GET(request:NextRequest) {
   const allowed=await routePermission(db,'app/api/board/every/route.ts','GET',company,user.id);
   if(allowed==='failed') return reply({error:'boardUnreachable'},503);
   if(allowed!=='allowed') return reply({error:'boardNotFound'},404);
-  const read=await readCompanyCards(db,{company,me:user.id});
-  if(read.state==='found') {
-   // The search text the board page reads is left out: these screens draw none of it.
-   const cards=read.cards.map(card=>{ const shown={...card}; delete shown.description; delete shown.result; delete shown.summary; return shown; });
-   return reply({cards,boards:read.boards,lines:read.lines,columns:read.columns,manual:read.manual});
-  }
+  // `week=1` asks for the agents' week's own reads of every board (#3339): archived Tasks finished this week and each
+  // stopped Task's stop. Only Numbers' week asks for them; the menu, Waiting on you and Home pay for neither.
+  const week=request.nextUrl.searchParams.get('week')==='1';
+  const read=await readCompanyCards(db,{company,me:user.id,week});
+  // The search text the board page reads is left out: these screens draw none of it.
+  const shown=(card:{description?:unknown,result?:unknown,summary?:unknown})=>{ const kept={...card}; delete kept.description; delete kept.result; delete kept.summary; return kept; };
+  if(read.state==='found') return reply({cards:read.cards.map(shown),...(week?{archivedDone:(read.archivedDone??[]).map(shown)}:{}),boards:read.boards,lines:read.lines,columns:read.columns,manual:read.manual});
   // A Company with no Engine to read has no board and no Card on one, so nothing waits on the reader: a read that is
   // known empty, never a read that failed, so the screens can tell "nothing" from "not known" (#3338).
   if(read.state==='noEngine') return reply({cards:[],boards:[]});

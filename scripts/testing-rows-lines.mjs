@@ -9,7 +9,8 @@ import { declaredPath, isTableRow, readRows, renderTables, rowFiles, rowLines } 
 // before and after, and the files are put back when they differ by a single byte. Run `node scripts/testing-rows-lines.mjs`.
 
 const root = process.cwd();
-const before = renderTables(readRows(root));
+// The row files alone: an extension of a row still one table line is read only once it is converted (#3278).
+const before = renderTables(readRows(root, { extensions: false }));
 const converted = new Map();
 for (const name of rowFiles(root)) {
   const file = join(root, name);
@@ -20,7 +21,7 @@ for (const name of rowFiles(root)) {
 }
 // Every row is converted before one file is written, so a row that cannot be (rowLines throws) leaves them all as they were.
 for (const [file, { lines }] of converted) writeFileSync(file, lines);
-if (renderTables(readRows(root)) === before) {
+if (renderTables(readRows(root, { extensions: false })) === before) {
   console.log(`${converted.size} row files written a line to each thing they say; the printed tables are byte-identical`);
 } else {
   for (const [file, { text }] of converted) writeFileSync(file, text);

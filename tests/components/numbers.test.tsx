@@ -4,6 +4,7 @@ import { cdp, page } from 'vitest/browser';
 // Gives cdp() Playwright's session type (its send), as the config's provider does at run time.
 import type {} from '@vitest/browser-playwright';
 import type { ComponentProps } from 'react';
+import { AgentsWeek } from '@/app/c/[slug]/numbers/numbers-board';
 import { NoApp, NumbersFigures, NumbersHead, WaitingRow } from '@/app/c/[slug]/numbers/parts';
 import { LogFilters } from '@/app/c/[slug]/log/log-client';
 import { LanguageProvider } from '@/lib/i18n-client';
@@ -18,7 +19,23 @@ import '@/app/numbers.css';
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }) }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 const reducedMotion = (on: boolean) => cdp().send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: on ? 'reduce' : 'no-preference' }] });
-afterEach(async () => { document.documentElement.dir = ''; vi.restoreAllMocks(); await reducedMotion(false); });
+afterEach(async () => { document.documentElement.dir = ''; vi.restoreAllMocks(); vi.unstubAllGlobals(); await reducedMotion(false); });
+
+// "What the agents did this week" (#3339) draws from the board's one read: the board's Cards and the Tasks the Engine
+// finished this week that a person has since archived (`archivedDone`). The live socket is stood in for by one that
+// never opens, as WaitingBoard's test does.
+class Socket extends EventTarget { readyState = 0; close() { this.readyState = 3; } }
+let weekCompany = 0;
+const week = (answer: { cards?: unknown[], archivedDone?: unknown[] }) => {
+ const company = `20000000-0000-0000-0000-${String(++weekCompany).padStart(12, '0')}`;
+ vi.stubGlobal('WebSocket', Socket);
+ vi.stubGlobal('fetch', async (url: string) => url.startsWith('/api/board/every?')
+  ? new Response(JSON.stringify({ cards: [], archivedDone: [], boards: [{ slug: 'default', name: 'Default' }], ...answer }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  : new Response('{}', { status: 404, headers: { 'Content-Type': 'application/json' } }));
+ return render(<LanguageProvider language="en"><div className="gw"><main className="numbers-page"><div className="dash"><div className="dash__inner">
+  <AgentsWeek company={company} slug="rs-learning" logged={[]}/>
+ </div></div></main></div></LanguageProvider>);
+};
 
 // The Numbers page of a Company with no app connected, as the page draws it.
 // With readings, the figures of the apps that report them; the figures are drawn again for each period, as the page's
@@ -96,6 +113,32 @@ for (const language of ['en', 'ar'] as const) test(`in ${language} an Agent wait
  await expect.element(row.getByText('Writer', { exact: true })).toBeVisible();
  await expect.element(row.getByText(t('waitingAgentKeyReason'), { exact: true })).toBeVisible();
  await expect.element(row.getByText(t('numbersWaitingOnYou'), { exact: true })).toBeVisible();
+});
+
+// #3339: a stopped Task is drawn at the Engine's own stop (its latest blocked/gave_up event, handed over as `stoppedAt`),
+// never at the moment of the read, which the Engine's warnings name.
+test('a stop is drawn at the Engine\'s own stop time, never at the moment of the read (#3339)', async () => {
+ const now = Math.floor(Date.now() / 1000), at = now - 3 * 86400;
+ await week({ cards: [{ id: 't_stop', title: 'Weekly report', column: 'blocked', symbol: { kind: 'failed' }, agent: { id: 'a1', name: 'Ads' }, comments: 0,
+  createdAt: now - 9 * 86400, completedAt: null, stoppedAt: at, warnings: { count: 2, severity: 'error', kinds: ['gave_up'], latestAt: now } }] });
+ await expect.poll(() => document.querySelector('.feed time')?.getAttribute('datetime')).toBe(new Date(at * 1000).toISOString());
+ expect(document.querySelector('.feed')?.textContent).toContain('gave up after repeated failures on');
+ expect(document.querySelector('.feed')?.textContent).not.toContain('Today');
+});
+
+// #3339: a Task the Engine finished this week and a person has since archived stays the week's finished work: the board's
+// answer carries it beside the live Cards (`archivedDone`), and its line still opens its Card.
+test('a Task finished this week stays in the week after it is archived, and an archive landing between the read\'s lists draws it once (#3339)', async () => {
+ const at = Math.floor(Date.now() / 1000) - 2 * 86400;
+ const card = { id: 't_archived', title: 'Weekly report', column: 'done', symbol: null, agent: { id: 'a1', name: 'Ads' }, comments: 0,
+  createdAt: at - 86400, completedAt: at, stoppedAt: null, board: { slug: 'default', name: 'Default' } };
+ // The same Task in both lists, as a read taken while its archive landed can hold it; the week draws one line.
+ const screen = await week({ cards: [card], archivedDone: [card] });
+ await expect.element(screen.getByText(/Weekly report/)).toBeVisible();
+ expect(document.querySelectorAll('.feed li')).toHaveLength(1);
+ expect(document.querySelector('.feed')?.textContent).toContain('task is done');
+ expect(document.querySelector('.feed a')?.getAttribute('href')).toBe('/c/rs-learning/work/kanban?card=t_archived&board=default');
+ await expect.poll(() => document.querySelector('.feed time')?.getAttribute('datetime')).toBe(new Date(at * 1000).toISOString());
 });
 
 // #134: the figures count to their value (design-reference: countUp). The clock is the test's: performance.now() reads

@@ -3,7 +3,7 @@
 Every file under `tests/` keeps its row beside it, in `tests/rows/` (#69, #229): the product promise it guards, how long it
 runs, the other test that also guards that promise, and the decision. `node scripts/testing-doc.mjs --print` prints those
 rows as two tables, sorted by path, and `./ci.sh static` fails when a test file has no row, a row names no file, a row
-file keeps two rows for its own file, or a row is one long table line (below). A test is removed or merged only when another test
+file keeps two rows for its own file, a row is one long table line, or an extension of a row is not its ticket's own new evidence (below). A test is removed or merged only when another test
 already proves its promise, when it checks only implementation detail or wording nobody depends on, or when it re-proves a
 step every other test walks through. The first-run setup link (#50), the release install and update (vault decision 0015),
 contrast, and the English/Arabic direction checks are never removed.
@@ -857,6 +857,25 @@ decision, extended (#370)
 - **A ticket that extends a test adds its own lines and edits no line of another ticket**: a clause for what it added
   to the promise, next to the line it extends rather than after the last one, and `decision, extended (#n)` for the
   decision. Rewording another ticket's line is the conflict this shape exists to avoid: if it is wrong, open an issue.
-  Two lines added at exactly the same place (both after the last line of a cell) still conflict in git: keep both.
+  Two lines added at exactly the same place (both after the last line of a cell) still conflict in git; an extension
+  file (below) never does.
+- **An extension file keeps a ticket's additions apart from every other ticket's** (#3278): instead of editing the row
+  file, write your lines in `tests/rows/<test>.extensions/<n>.md`, n your ticket. It holds only your own new evidence:
+  lines of the promise, the other guards and the decision, new case rows, and `case "<title>": <text>` lines that add
+  to an existing case's reason. `--print` reads each extension's lines after their cell's own, its cases after the row
+  file's, and its added reason at the end of that case's, in ticket order, so two tickets extending one test add two
+  files and merge in either order. For #3244 extending `team-chat.spec.ts`, `tests/rows/team-chat.spec.ts.extensions/3244.md`:
+
+  ```
+  promise: Since #3244 the other Member's name is waited for as long as the message.
+  decision, extended (#3244)
+  | `team-chat.spec.ts` "a Member's name lands after the send" | stays | New (#3244): the writer's row is waited for. |
+  case "two Members write in one team chat and each sees both messages with the right names": Changed (#3244): the name is waited for.
+  ```
+
+  `./ci.sh static` names an extension of no row file, one not named `<n>.md` or naming no `#n` of its own, a line
+  that is no such line or touches the `file` or `runtime`, evidence written twice, a case another entry already has, and
+  a reason added to a case with no row or already in it, a continuation (`,` or `;`) of a cell the row lacks, and an addition
+  to a cell the row has as `—`. The file and runtime, replacing a `—`, and any rewording stay edits to the row file itself.
 - `./ci.sh static` names a row that is one table line, a line out of its cell's place, and text that is no row line.
   A branch that wrote its row the old way converts it with `node scripts/testing-rows-lines.mjs`.

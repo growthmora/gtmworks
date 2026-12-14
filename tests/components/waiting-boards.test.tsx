@@ -28,8 +28,8 @@ const columns = ['triage', 'todo', 'scheduled', 'ready', 'running', 'blocked', '
  .map(key => ({ key, label: key[0].toUpperCase() + key.slice(1), icon: '', dragTarget: true }));
 const card = (more: Partial<BoardCard> & { id: string, title: string, board: { slug: string, name: string } }): BoardCard =>
  ({ column: 'blocked', symbol: { kind: 'question' }, agent: null, waits: { mine: true, person: null }, comments: 0, createdAt: now - 3600, ...more });
-const here = card({ id: 't_here0001', title: 'Plan the launch', agent: { id: 'a1', name: 'Ads' }, board: { slug: 'default', name: 'Default' } });
-const there = card({ id: 't_there002', title: 'The client asked which month', agent: { id: 'a2', name: 'Seo' }, createdAt: now - 7200, board: { slug: 'nile', name: 'Nile Academy' } });
+const here = card({ id: 't_here0001', title: 'Plan the launch', agent: { id: 'a1', name: 'Ads' }, stoppedAt: now - 600, board: { slug: 'default', name: 'Default' } });
+const there = card({ id: 't_there002', title: 'The client asked which month', agent: { id: 'a2', name: 'Seo' }, createdAt: now - 7200, stoppedAt: now - 1200, board: { slug: 'nile', name: 'Nile Academy' } });
 const answer = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
 let company = '';

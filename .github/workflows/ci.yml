@@ -414,13 +414,13 @@ jobs:
           PLAYWRIGHT_JSON_OUTPUT_FILE: playwright-report/times.json
           GTMWORKS_QUARANTINE: ${{ github.event_name == 'merge_group' && 'true' || 'false' }}
         run: ./ci.sh smoke
+      # Recovered at the upload when the store loses its answer, never by running the tests again (#3211).
       - name: upload Playwright report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: ./.github/actions/upload-playwright-report
         with:
           name: playwright-report-smoke
           path: playwright-report/html/
-          if-no-files-found: ignore
           retention-days: 30
       - name: upload the smoke set's test times
         if: always()
@@ -557,13 +557,13 @@ jobs:
           path: playwright-report/*.log
           if-no-files-found: ignore
           retention-days: 14
+      # Recovered at the upload when the store loses its answer, never by running the tests again (#3211).
       - name: upload the Playwright report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: ./.github/actions/upload-playwright-report
         with:
           name: playwright-report-budgets
           path: playwright-report/html/
-          if-no-files-found: ignore
           retention-days: 30
       # One open issue holds the latest failure on main: a new failure comments on it, or opens it when none is open. It opens
       # with a category and a state, as every issue does (docs/agents/triage-labels.md), and at p0 like the full suite's
@@ -839,13 +839,13 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
       # Playwright's own HTML report: every failure, and each test that passed only on its retry marked flaky.
+      # Recovered at the upload when the store loses its answer, never by running the tests again (#3211).
       - name: upload Playwright report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: ./.github/actions/upload-playwright-report
         with:
           name: playwright-report-${{ matrix.shard }}
           path: playwright-report/html/
-          if-no-files-found: ignore
           retention-days: 30
       # The shard's Playwright JSON report: what `node scripts/browser-shards.mjs times` reads to measure the split again.
       - name: upload the shard's test times
@@ -952,13 +952,13 @@ jobs:
           GTMWORKS_TEST_LANES: "4"
           SUPABASE_IMAGES_ARCHIVE: ${{ runner.temp }}/supabase-images/images.tar
         run: ./ci.sh specs "$BASE_SHA"
+      # Recovered at the upload when the store loses its answer, never by running the tests again (#3211).
       - name: upload Playwright report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: ./.github/actions/upload-playwright-report
         with:
           name: playwright-report-specs
           path: playwright-report/html/
-          if-no-files-found: ignore
           retention-days: 30
       # Each lane's app server and stack write their output to files, not the job log: a server that never answers its
       # web-server check (Playwright's 240 s) says why only there. The stacks run on local test credentials only.
@@ -1046,13 +1046,13 @@ jobs:
         run: |
           printf '%s' "$FLAKY_TESTS" > "$RUNNER_TEMP/flaky-tests.json"
           ./ci.sh flaky-repeat "$RUNNER_TEMP/flaky-tests.json"
+      # Recovered at the upload when the store loses its answer, never by running the tests again (#3211).
       - name: upload Playwright reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: ./.github/actions/upload-playwright-report
         with:
           name: playwright-report-flaky-repeat
           path: playwright-report/html*/
-          if-no-files-found: ignore
           retention-days: 30
       - name: upload the lanes' server logs
         if: failure()
@@ -1175,13 +1175,13 @@ jobs:
           GTMWORKS_QUARANTINE: ${{ github.event_name == 'merge_group' && 'true' || 'false' }}
           SUPABASE_IMAGES_ARCHIVE: ${{ runner.temp }}/supabase-images/images.tar
         run: ./ci.sh chat-open
+      # Recovered at the upload when the store loses its answer, never by running the tests again (#3211).
       - name: upload Playwright report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: ./.github/actions/upload-playwright-report
         with:
           name: playwright-report-chat-open
           path: playwright-report/html/
-          if-no-files-found: ignore
           retention-days: 30
 
   # The walk a cloud session runs before a push (`npm run cloud:verify`, docs/agents/cloud-verify.md) as a stage of its own

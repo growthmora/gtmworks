@@ -22,7 +22,7 @@ import { readOrder } from '@/lib/read-order';
 // they were, and a Card left as it was is named. The archived list, in place of the columns, reads the Engine fifty
 // Cards at a time, newest made first, and its search asks the server.
 
-type Answer=BoardAnswer&{archived?:string[],restored?:string[],left?:string[],stops?:ArchiveStop[],error?:string};
+type Answer=BoardAnswer&{archived?:string[],restored?:string[],left?:string[],unlogged?:string[],stops?:ArchiveStop[],error?:string};
 async function send(company:string,board:string,method:'POST'|'PATCH',body:object):Promise<{status:number,answer:Answer|null}> {
  try {
   const response=await fetch(`/api/board/archive?board=${encodeURIComponent(board)}`,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
@@ -45,23 +45,26 @@ export function useArchive({company,cards,onBoard,onChange}:{company:string,card
  const {t,language}=useI18n();
  const [confirming,setConfirming]=useState<{ids:string[],stops:ArchiveStop[],done?:()=>void,board?:string}|null>(null);
  const [left,setLeft]=useState<{restore:boolean,titles:string[]}|null>(null);
+ const [notLogged,setNotLogged]=useState<{titles:string[]}|null>(null);
  // Every title the board has shown, so a Card that left it meanwhile is still named.
  const titles=useRef(new Map<string,string>());
  useEffect(()=>{ for(const card of cards) titles.current.set(card.id,card.title); },[cards]);
  const named=(ids:string[],restore:boolean)=>setLeft(ids.length?{restore,titles:ids.map(id=>titles.current.get(id)??'')}:null);
+ const unlogged=(ids:string[])=>setNotLogged(ids.length?{titles:ids.map(id=>titles.current.get(id)??'')}:null);
  async function restore(ids:string[],{undo=false,board=boardChoice(company)}:{undo?:boolean,board?:string}={}) {
-  setLeft(null);
+  setLeft(null); setNotLogged(null);
   const {status,answer}=await send(company,board,'PATCH',{company,cards:ids,undo});
   if(status!==200||!answer) { toast(t('cardRestoreRefused'),{icon:'x'}); return []; }
   onBoard(answer); onChange();
   const done=answer.restored??[];
   named(answer.left??[],true);
+  unlogged(answer.unlogged??[]);
   if(done.length) toast(done.length>1?t('cardsRestoredToast',done.length):t('cardRestoredToast'),{icon:'restore'});
   return done;
  }
  /** Archives the Cards, asking once first when something stops; `done` runs once they are archived. */
  async function archive(ids:string[],{stop=false,done,board=boardChoice(company)}:{stop?:boolean,done?:()=>void,board?:string}={}) {
-  setLeft(null);
+  setLeft(null); setNotLogged(null);
   if(!stop) {
    const stops=stopsOf(ids.flatMap(id=>cards.filter(card=>card.id===id)));
    if(stops.length) { setConfirming({ids,stops,done,board}); return; }
@@ -72,17 +75,20 @@ export function useArchive({company,cards,onBoard,onChange}:{company:string,card
   onBoard(answer); onChange();
   const archived=answer.archived??[];
   named(answer.left??[],false);
+  unlogged(answer.unlogged??[]);
   if(archived.length) {
    done?.();
    toast(archived.length>1?t('cardsArchivedToast',archived.length):t('cardArchivedToast'),{icon:'archive',action:{label:t('cardUndo'),run:()=>void restore(archived,{undo:true,board})}});
   }
  }
  const quoted=(title:string)=>language==='ar'?<>«<bdi>{title}</bdi>»</>:<>“<bdi>{title}</bdi>”</>;
- const leftLine=left&&(()=>{ const [before,after]=t(`board${left.restore?'Restore':'Archive'}Left${left.titles.length>1?'Many':'One'}`,'\u0000').split('\u0000');
-  return <p role="alert" className="work-error bsel-left">{before}{left.titles.map((title,n)=><Fragment key={n}>{n>0&&t('boardNamesJoin')}{quoted(title)}</Fragment>)}{after}</p>; })();
+ const namedLine=(key:string,list:string[])=>{ const [before,after]=t(key,'\u0000').split('\u0000');
+  return <p role="alert" className="work-error bsel-left">{before}{list.map((title,n)=><Fragment key={n}>{n>0&&t('boardNamesJoin')}{quoted(title)}</Fragment>)}{after}</p>; };
+ const leftLine=left&&namedLine(`board${left.restore?'Restore':'Archive'}Left${left.titles.length>1?'Many':'One'}`,left.titles);
+ const notLoggedLine=notLogged&&namedLine('boardArchiveNotLogged',notLogged.titles);
  const confirm=confirming&&<ArchiveConfirm stops={confirming.stops} heading={t(...counted('archiveConfirm',confirming.ids.length))}
   confirm={()=>{ const {ids,done,board}=confirming; setConfirming(null); void archive(ids,{stop:true,done,board}); }} cancel={()=>setConfirming(null)}/>;
- return {archive,restore,confirm,left:leftLine,clearLeft:()=>setLeft(null)};
+ return {archive,restore,confirm,left:<>{notLoggedLine}{leftLine}</>,clearLeft:()=>{ setLeft(null); setNotLogged(null); }};
 }
 
 /**

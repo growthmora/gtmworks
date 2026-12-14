@@ -49,18 +49,23 @@ const weekLineKey={finished:'numbersAgentFinished',failed:'numbersAgentGaveUp',a
 
 // "What the agents did this week": the Tasks an Agent finished or stopped on in the last seven days on every board of the
 // Company's Engine (lib/numbers.mjs agentsWeek), each naming its board and opening its Card on it, among the log lines the
-// server drew (`logged`, an Agent's own acts gtmworks writes, a Skill it improved), newest first. A done Task says its
-// Agent's task is done, not who finished it: a person may have moved it to Done while the Agent stays assigned. The week
-// is seven days whatever period the page shows.
+// server drew (`logged`, an Agent's own acts gtmworks writes, a Skill it improved), newest first. The week's own read
+// (#3339) says when each stopped Task stopped, and carries the Tasks the Engine finished this week that a person has
+// since archived, so the week's cleanup takes none of them out. A done Task says its Agent's task is done, not who
+// finished it: a person may have moved it to Done while the Agent stays assigned. The week is seven days whatever
+// period the page shows.
 export function AgentsWeek({company,slug,logged}:{company:string,slug:string,logged:{id:number,at:string,node:ReactNode}[]}) {
  const {t,language}=useI18n();
- const every=useEveryBoardCards(company);
+ // The week's own read of every board: only this part asks for each stop's time and the archived finished Tasks.
+ const every=useEveryBoardCards(company,true);
  const quote=quoteIn(language);
- // Two boards may hold Cards with one id (an import keeps them), so a line reads its own board's Card, never another's.
- const cards=new Map((every.cards??[]).map(card=>[`${card.board?.slug??''}:${card.id}`,card]));
- const tasks=agentsWeek(every.cards??[]).map(line=>{ const at=new Date(line.at*1000).toISOString(); const card=cards.get(`${line.board??''}:${line.id}`); return {key:`card:${line.board??''}:${line.id}`,at,node:<>
+ // One line a Task: an archive landing between the read's own lists never draws it twice, a live Card's newer data wins,
+ // and two boards may hold Cards with one id (an import keeps them), so the key is the board's and the id's.
+ const weekCards=new Map([...(every.archivedDone??[]),...(every.cards??[])].map(card=>[`${card.board?.slug??''}:${card.id}`,card]));
+ const tasks=agentsWeek([...weekCards.values()]).map(line=>{ const at=new Date(line.at*1000).toISOString(); const card=weekCards.get(`${line.board??''}:${line.id}`); return {key:`card:${line.board??''}:${line.id}`,at,node:<>
   {face(line.agent)}<div className="feed__body"><span className="feed__t">{t(weekLineKey[line.kind],line.agent.name)} <Link href={cardAddress(slug,line.id,line.board??undefined)} data-card={line.id}><bdi>{quote(line.title)}</bdi></Link></span>
    {card?.board&&<span className="feed__m"><bdi>{card.board.name}</bdi></span>}<FeedWhen value={at}/></div></>}; });
+
  const lines=[...tasks,...logged.map(row=>({key:`log:${row.id}`,at:row.at,node:row.node}))].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)).slice(0,weekShown);
  return <section className="panel" aria-labelledby="h-feed"><div className="panel__h"><h2 id="h-feed">{t('numbersAgentsDid')}</h2></div>
   {!every.cards&&every.state==='failed'&&<p className="wait-empty" role="status"><span>{t('numbersBoardUnread')}</span></p>}

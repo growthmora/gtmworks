@@ -120,13 +120,13 @@ jobs:
           path: playwright-report/disorder-${{ matrix.seed }}/report.json
           if-no-files-found: ignore
           retention-days: 14
+      # Recovered at the upload when the store loses its answer, never by running the tests again (#3211).
       - name: upload the Playwright report
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: ./.github/actions/upload-playwright-report
         with:
           name: playwright-report-disorder-${{ matrix.seed }}
           path: playwright-report/html*/
-          if-no-files-found: ignore
           retention-days: 14
       - name: upload the lanes' server logs
         if: failure()

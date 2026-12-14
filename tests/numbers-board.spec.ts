@@ -7,11 +7,11 @@ import { signIn } from './sign-in';
 import { lockedSkills } from '../lib/shared-skills.mjs';
 import { businessLinesSkill } from '../lib/business-lines-skill.mjs';
 
-// The Numbers page reads the Company's Engine board (#3284), over the fake Engine, as the sidebar's count and Waiting on
-// you read it: "Waiting for your approval" lists a blocked Card that waits on the reader and counts it as the sidebar's
-// pill does, "What the agents did this week" lists the Tasks an Agent finished or stopped on that week, each opening its
-// Card, and with none it says no Agent finished or stopped one. At 390 the By channel empty state and its button lie
-// inside their panel.
+// The Numbers page reads every board of the Company's Engine (#3284, #3338), over the fake Engine, as the sidebar's count
+// and Waiting on you read it: "Waiting for your approval" lists a blocked Card that waits on the reader and counts it as
+// the sidebar's pill does, "What the agents did this week" reads the week's own extras of every board (#3339) and lists
+// the Tasks an Agent finished or stopped on that week, each naming its board and opening its Card on it, and with none it
+// says no Agent finished or stopped one. At 390 the By channel empty state and its button lie inside their panel.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const rs='10000000-0000-0000-0000-000000000001';
 const rsProfile=`co-${rs.replaceAll('-','')}`;
@@ -53,7 +53,8 @@ test('a Task an Agent finished two days ago and one it stopped on are its week, 
  await page.setViewportSize({width:1440,height:900});
  put('done',{title:'Write the reel script',status:'done',assignee:adsProfile,created_at:now-3*day,completed_at:now-2*day});
  put('old',{title:'Last month\'s post',status:'done',assignee:adsProfile,created_at:now-12*day,completed_at:now-10*day});
- put('stuck',{title:'Weekly report',status:'blocked',assignee:adsProfile,created_at:now-day});
+ put('stuck',{title:'Weekly report',status:'ready',assignee:adsProfile,created_at:now-day});
+ fake.settings.kanban.block(cards.stuck,{reason:'Which numbers should the report show?',kind:'needs_input'});
  const main=await open(page);
  const week=main.locator('section[aria-labelledby="h-feed"]');
  await expect(week.locator('.feed li')).toHaveCount(2);
@@ -72,6 +73,18 @@ test('a Task an Agent finished two days ago and one it stopped on are its week, 
  await week.locator(`a[data-card="${cards.done}"]`).click();
  await expect(page).toHaveURL(new RegExp(`/c/rs-learning/work/kanban\\?card=${cards.done}&board=default$`));
  await expect(page.getByRole('dialog')).toContainText('Write the reel script');
+});
+
+// #3339: the end-of-week cleanup must not erase the week. A Task the Engine finished two days ago and a person has since
+// archived is still the agents' week, its line opening the archived Card.
+test('a Task finished this week and archived since is still the agents\' week',async({page})=>{
+ await page.setViewportSize({width:1440,height:900});
+ put('archived',{title:'Sent the weekly report',status:'done',assignee:adsProfile,created_at:now-3*day,completed_at:now-2*day});
+ fake.settings.kanban.status(cards.archived,'archived');
+ const main=await open(page);
+ const week=main.locator('section[aria-labelledby="h-feed"]');
+ await expect(week.locator(`a[data-card="${cards.archived}"]`)).toBeVisible();
+ await expect(week.locator(`a[data-card="${cards.archived}"]`)).toContainText('Sent the weekly report');
 });
 
 test('at 390 the By channel empty state and its button lie inside their panel',async({page})=>{

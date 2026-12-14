@@ -20,6 +20,7 @@
   "boardArchiveAll": "Archive all",
   "cardsArchivedToast": "{0} archived",
   "cardsRestoredToast": "{0} restored",
+  "boardArchiveNotLogged": "Done, but the Activity log does not name {0}. The change itself went through.",
   "boardArchiveLeftOne": "Not archived: {0}. It changed meanwhile, or you may not archive it.",
   "boardArchiveLeftMany": "Not archived: {0}. They changed meanwhile, or you may not archive them.",
   "cardArchiveFailedRetry": "That did not go through. The board was read again: check it, then try again.",

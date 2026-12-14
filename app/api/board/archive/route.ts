@@ -26,7 +26,7 @@ export async function POST(request:NextRequest) {
  try {
   const who=await writing(request,({db,company,person})=>routePermission(db,file,'POST',company,person)); if('answer' in who) return who.answer;
   const done=await archiveCompanyCards(who.db,{company:who.company,me:who.person,cards:who.sent.cards,stop:who.sent.stop,board:who.board});
-  if(done.state==='archived') return await withBoard(who,{archived:done.archived,left:done.left});
+  if(done.state==='archived') return await withBoard(who,{archived:done.archived,left:done.left,unlogged:done.unlogged});
   if(done.state==='stops') return reply({error:'cardsStop',stops:done.stops},409);
   const [error,status]=failures[done.state]; return reply({error},status);
  } catch { return reply({error:'boardFailed'},500); }
@@ -36,7 +36,7 @@ export async function PATCH(request:NextRequest) {
  try {
   const who=await writing(request,({db,company,person})=>routePermission(db,file,'PATCH',company,person)); if('answer' in who) return who.answer;
   const done=await restoreCompanyCards(who.db,{company:who.company,me:who.person,cards:who.sent.cards,undo:who.sent.undo,board:who.board});
-  if(done.state==='restored') return await withBoard(who,{restored:done.restored,left:done.left});
+  if(done.state==='restored') return await withBoard(who,{restored:done.restored,left:done.left,unlogged:done.unlogged});
   const [error,status]=failures[done.state]; return reply({error},status);
  } catch { return reply({error:'boardFailed'},500); }
 }

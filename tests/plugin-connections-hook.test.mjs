@@ -98,6 +98,27 @@ test('every other call that reaches the Nous portal is refused too, whoever asks
  }
 });
 
+test('a refused call that is not about a missing App tells the Agent its own App waits for a sign-in, never to add it', () => {
+ // #3336: a Run's `status` named no App, and the refusal's "ask an Administrator to add it" went on to the person for an
+ // App that is on the screen, waiting for one Sign in. The profile's own Apps are named, the waiting one with what to do.
+ const [status,missing,bare]=hook([
+  ['admin',{action:'status'}],
+  ['admin',{action:'status',connectors:['canva_mcp']}],
+  ['admin',{action:'authorize',connectors:['meta-ads']}],
+ ]);
+ assert.match(status,/Apps are connected on the Apps screen only, by an Administrator/);
+ assert.match(status,/meta-ads/);
+ assert.match(status,/"meta-ads" is on the Apps screen and waits for a sign-in/);
+ assert.match(status,/"Sign in" for this Agent there/);
+ assert.match(status,/action "authorize" and "mcp": true/);
+ assert.doesNotMatch(status,/ask an Administrator to add/);
+ // A name that is not one of the profile's Apps still gets the words that say so, and the sign-in of a bare name that is
+ // on the screen is told how it starts instead of being sent to add it again.
+ assert.match(missing,/ask an Administrator to add it there/);
+ assert.match(bare,/"meta-ads" is on the Apps screen and waits for a sign-in/);
+ assert.doesNotMatch(bare,/ask an Administrator to add/);
+});
+
 test('the sign-in of an App on the Agent\'s Apps screen still starts for an Administrator, and only for one', () => {
  assert.deepEqual(hook([
   ['admin',{action:'authorize',connectors:[{name:'meta-ads',mcp:true}]}],
