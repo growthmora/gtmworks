@@ -22,7 +22,9 @@ test('the Numbers page lists what waits on its reader from their own list',async
  // Its Cards are the Engine board's (#3284), and no Engine answers in this lane, so the board is never read: the panel
  // says so and counts nothing it does not know, over the reader's own rows the server drew (none in the seed). A read
  // board's count, the sidebar pill's sum, is numbers-board.spec.ts's.
- await expect(panel.locator('.wait-empty[role="status"]')).toHaveText(tr('numbersBoardUnread'));
+ const unread=panel.locator('.wait-empty[role="status"]');
+ await expect(unread).toBeVisible();
+ await expect(unread).toHaveText(tr('numbersBoardUnread'));
  await expect(panel.locator('.panel__h .muted')).toHaveText('');
  await expect(panel.locator('.panel-row')).toHaveCount(0);
  await expect(panel.getByText(tr('numbersNothingWaiting'))).toHaveCount(0);
