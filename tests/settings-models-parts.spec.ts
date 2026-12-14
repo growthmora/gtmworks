@@ -1,11 +1,9 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
 import { holdManaged } from './hold-managed';
 import { signIn } from './sign-in';
-import { openRow } from './settings-row';
 import { dropKept } from './drop-kept';
 import { i18n } from '../lib/i18n.mjs';
 
@@ -15,7 +13,6 @@ import { i18n } from '../lib/i18n.mjs';
 // until it lands. It is held by a promise, never for a fixed time: ten seconds outlasted the read's own five (wire.mjs),
 // so it never landed, and the model choices drew only while unread Providers still offered nothing (#3016, #2965).
 // A part whose read then fails keeps its last good read and says it is read again; with none it shows its own line.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
 const co=`co-${hex}`;
@@ -40,21 +37,21 @@ test.beforeAll(async({},testInfo)=>{
  await giveSharedSpace(fake,company,profile());
  fake.settings.profiles.set(co,profile());
  fake.settings.providerModels.anthropic=models;
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${co}');
   insert into public.company_profiles(company_id,profile,tools_confirmed,skills_shared) values ('${company}','${co}',true,true)
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false,skills_shared=true;
  end $$;`);
 });
-test.afterEach(()=>{ fake.settings.managedDelay=null; fake.settings.managedFail=null; query(`update public.people set language='en' where id='${omar}'`); });
+test.afterEach(async()=>{ fake.settings.managedDelay=null; fake.settings.managedFail=null; await laneRunAsync(`update public.people set language='en' where id='${omar}'`); });
 test.afterAll(async()=>{ await fake?.close(); });
 
-// Models and settings are closed rows (#2705): each is `#md-<name>`, opened by its head once it is hydrated (tests/settings-row.ts).
+// Models and settings are closed rows (#2705): each is `#md-<name>`, opened by its head `#md-<name>-head`.
 const row=(page:Page,id:string)=>page.locator(`#md-${id}`);
 
 for(const [language,t] of [['en',en],['ar',ar]] as const) for(const width of [1440,390]) {
  test(`with the sign-in read held, the section opens at once and the other parts fill in (${language}, ${width})`,async({page},testInfo)=>{
-  query(`update public.people set language='${language}' where id='${omar}'`);
+  await laneRunAsync(`update public.people set language='${language}' where id='${omar}'`);
   await page.setViewportSize({width,height:900});
   await signIn(page,'omar@example.com','/c/rs-learning/home');
   // What an earlier open left in the web process's memory is dropped: this open is a first read (#2477).
@@ -90,7 +87,8 @@ test('the models screen says what makes the Company\'s images and applies the Ch
   await page.setViewportSize({width:1440,height:900});
   await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
   const images=row(page,'images');
-  await openRow(page,'images');
+  await page.locator('#md-images-head').click();
+  await expect(page.locator('#md-images-head')).toHaveAttribute('aria-expanded','true');
   // The Engine's own row is the ChatGPT sign-in, named in gtmworks's words, and the picker starts on it.
   const chatgpt=images.getByRole('radio',{name:en('settingsImagesChatgpt')});
   await expect(chatgpt).toHaveAttribute('aria-checked','true');
@@ -101,7 +99,8 @@ test('the models screen says what makes the Company\'s images and applies the Ch
   // A Company with no sign-in has no row to offer, and the screen says what would add one.
   delete fake.settings.defaultCredentials['openai-codex'];
   await page.reload();
-  await openRow(page,'images');
+  await page.locator('#md-images-head').click();
+  await expect(page.locator('#md-images-head')).toHaveAttribute('aria-expanded','true');
   await expect(row(page,'images')).toContainText(en('settingsImagesNoBackend'),{timeout:15000});
  } finally { delete fake.settings.defaultCredentials['openai-codex']; }
 });
@@ -149,7 +148,8 @@ test('an Administrator picks a model for a side job the Engine describes, every 
   await page.setViewportSize({width:1440,height:900});
   await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
   const side=row(page,'jobs');
-  await openRow(page,'jobs');
+  await page.locator('#md-jobs-head').click();
+  await expect(page.locator('#md-jobs-head')).toHaveAttribute('aria-expanded','true');
   // A side job gtmworks names is shown in its words, never the Engine's (#2700); one it does not name keeps the Engine's.
   for(const [,words,name] of jobs) {
    await expect(side.getByRole('group',{name,exact:true})).toBeVisible();
@@ -164,12 +164,13 @@ test('an Administrator picks a model for a side job the Engine describes, every 
   await expect.poll(auxiliary,{timeout:15000}).toEqual({vision:{provider:'anthropic',model:'claude-sonnet-4-6'}});
   // Read again from the Engine, the screen shows the same; the side jobs left alone still say the Engine chooses.
   await page.reload();
-  await openRow(page,'jobs');
+  await page.locator('#md-jobs-head').click();
+  await expect(page.locator('#md-jobs-head')).toHaveAttribute('aria-expanded','true');
   await expect(page.locator('#md-job-vision-model')).toHaveValue('anthropic/claude-sonnet-4-6',{timeout:15000});
   await expect(page.locator('#md-job-made_up_job-model')).toHaveValue('');
   await expect(page.locator('#md-jobs-value')).toHaveText(en('settingsSideJobsOwn','1','3'));
   // The Activity log holds who changed it and each value before and after.
-  const logged=JSON.parse(query(`select coalesce(jsonb_agg(jsonb_build_object('actor',actor_id,'agent',agent_id,'setting',details->>'setting','old',details->'old','new',details->'new') order by id),'[]') as rows
+  const logged=(await laneRowsAsync(`select coalesce(jsonb_agg(jsonb_build_object('actor',actor_id,'agent',agent_id,'setting',details->>'setting','old',details->'old','new',details->'new') order by id),'[]') as rows
    from public.company_log where company_id='${company}' and action='agent_setting_changed' and details->>'setting' like 'auxiliary.vision.%'`))[0].rows as {actor:string,agent:string,setting:string,old:unknown,new:unknown}[];
   expect(logged.every(row=>row.agent===lead)).toBe(true);
   expect(logged.map(row=>[row.actor,row.setting,row.old,row.new])).toEqual([

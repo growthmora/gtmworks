@@ -1,12 +1,10 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { dialogExit, recordDialogExit, dialogRecords } from './dialog-exit';
 import { roleTemplates } from '../lib/role-templates.mjs';
-import { hydrated } from './hydrated';
 import { appByKey, appConfig } from '../lib/app-catalogue.mjs';
 import { appOrigin } from './lane.mjs';
 
@@ -15,7 +13,6 @@ import { appOrigin } from './lane.mjs';
 // Conversation's Engine session (#883, #1511). Making the Agent from that message is the Engine plugin's tool (#884), not
 // gtmworks's: the old Conversation record's closer that carried out create_agent and request_agent from a reply is gone,
 // so these cases stop at the message Lead gets. No other Member sees the link or the gallery, even at its address (#1012).
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
@@ -34,13 +31,13 @@ test.beforeAll(async({browser},testInfo)=>{
  // Lead's profile holds gtmworks's plugin, loaded, so its make-Agent tool is offered (#884, #2983).
  fake.settings.fileBytes.set(`/opt/data/profiles/${profile}/plugins/gtmworks/dashboard/plugin_api.py`,{body:Buffer.from('# plugin route\n')});
  fake.settings.pluginsLoaded.set(profile,'gtmworks plugin.');
- query(`update public.people set language='en' where id='${omar}'`);
+ await laneRunAsync(`update public.people set language='en' where id='${omar}'`);
  const page=await browser.newPage();
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/home');
   // The Company's own Connection, saved through the Owner's route (its key encrypted), then given Lead as the worker does.
   const connection=randomUUID();
-  query(`do $$ begin
+  await laneRunAsync(`do $$ begin
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${connection}','Lead',true,'${profile}');
    insert into public.company_profiles(company_id,profile,tools_confirmed,skills_shared) select id,'${profile}',true,true from public.companies where id='${company}'
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false,skills_shared=true;
@@ -51,8 +48,8 @@ test.afterAll(async()=>{ await fake?.close(); });
 
 // The words of each of the person's messages on a Conversation's Engine session (#883), each a Turn on the Engine's chat
 // socket (#1511).
-const sentIn=(conversation:string)=>{
- const session=String(JSON.parse(query(`select hermes_session_id from public.conversations where id='${conversation}'`))[0]?.hermes_session_id);
+const sentIn=async (conversation:string)=>{
+ const session=String((await laneRowsAsync(`select hermes_session_id from public.conversations where id='${conversation}'`))[0]?.hermes_session_id);
  return (fake.settings.sessions.get(session)?.messages??[]).filter(message=>message.role==='user').map(message=>message.content);
 };
 // Signing in returns to the page without its query, so the page is opened after.
@@ -129,7 +126,7 @@ test('the Owner finds a ready-made role and adds it: Lead gets the role\'s messa
  const asked='Make me a “SEO content writer” agent like the ready-made one';
  await expect(page.locator('.msg[data-author=person]')).toContainText(asked);
  await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toContainText(`Reply to: ${asked}`,{timeout:30000});
- expect(sentIn(picked)).toEqual([pickOf(asked,'writer')]);
+ expect(await sentIn(picked)).toEqual([pickOf(asked,'writer')]);
 });
 
 // #2983 (vault decision 0192): what the gallery says of a role is what the Engine holds, never one browser's memory. Another
@@ -153,7 +150,6 @@ test('a role asked for in one browser is marked asked in another, added once Lea
   await expect(second).toHaveURL(new RegExp(`/c/rs-learning/conversations/${asked}$`));
   // Lead makes the Agent in that Conversation, with the plugin's tool (the fake model calls it as the CALL line says).
   const box=page.getByLabel('Message',{exact:true});
-  await hydrated(box);
   await box.fill(`Go ahead\nCALL gtmworks_make_agent ${JSON.stringify({name:'Critic',speciality:'Reads each ad as a customer would.',instructions:'You critique RS Learning\'s ads.'})}`);
   await box.press('Enter');
   await expect(page.getByRole('group',{name:'Agent made: Critic'})).toBeVisible({timeout:30000});
@@ -207,7 +203,7 @@ test('a card\'s App tiles say which App the Company connected, and open Connect 
 
 test('in Arabic the link and the gallery speak Arabic, and the pick names the role in English too',async({page})=>{
  test.setTimeout(120000);
- query(`update public.people set language='ar' where id='${omar}'`);
+ await laneRunAsync(`update public.people set language='ar' where id='${omar}'`);
  try {
   await open(page,'omar@example.com','/c/rs-learning/chat?new=agent');
   await page.locator('.new-hint').getByRole('link',{name:'أو اختار من الجاهزين'}).click();
@@ -225,13 +221,13 @@ test('in Arabic the link and the gallery speak Arabic, and the pick names the ro
   const arabicAsk='اعملي وكيل «مدير إعلانات Meta» زي اللي في الجاهزين (Meta ads manager)';
   await expect(page.locator('.msg[data-author=person]')).toContainText(arabicAsk);
   await expect.poll(()=>sentIn(conversationOf(page)),{timeout:30000}).toEqual([pickOf(arabicAsk,'meta','واعمله بالتعليمات دي كأول تعليمات ليه، زي ما هي:')]);
- } finally { query(`update public.people set language='en' where id='${omar}'`); }
+ } finally { await laneRunAsync(`update public.people set language='en' where id='${omar}'`); }
 });
 
 test('a Company worked alone hears the alone wording: no team, and the coder hands its merge to the Owner',async({page})=>{
  // R&S Consultations, where Omar is the only Member, worked alone, with a Lead of its own (never called here).
  const [rs,connection,itsLead]=['10000000-0000-0000-0000-000000000002',randomUUID(),randomUUID()];
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
     insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${itsLead}','${rs}','${connection}','Lead',true,'co-${rs.replaceAll('-','')}');
   update public.companies set work_mode='alone' where id='${rs}';
  end $$;`);
@@ -245,7 +241,7 @@ test('a Company worked alone hears the alone wording: no team, and the coder han
   await alone.locator('.modal__foot').getByRole('button',{name:'Start from scratch'}).click();
   await expect(page).toHaveURL(/\/c\/rs-consultations\/chat\?new=agent$/);
   await expect(page.getByRole('textbox',{name:'Message'})).toBeFocused();
- } finally { query(`update public.companies set work_mode='team' where id='${rs}'`); }
+ } finally { await laneRunAsync(`update public.companies set work_mode='team' where id='${rs}'`); }
 });
 
 // Only an Administrator adds an Agent (#1012): a Manager, a Contributor and a Viewer get Lead's ordinary chat at either

@@ -1,11 +1,8 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
 import { holdManaged } from './hold-managed';
 import { signIn } from './sign-in';
-import { hydrated } from './hydrated';
-import { openRow } from './settings-row';
 import { i18n } from '../lib/i18n.mjs';
 
 // #1211, on the app: an Administrator opens an Agent's Advanced settings and reads every setting the Engine publishes for
@@ -13,7 +10,6 @@ import { i18n } from '../lib/i18n.mjs';
 // held. A setting only the Engine's description names is drawn; a search leaves only what matches; the refused families
 // are left out with one line; a held key says why; a list says gtmworks cannot edit it yet. A Manager is offered no tab,
 // and the route refuses them.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
 const co=`co-${hex}`;
@@ -50,7 +46,7 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.profiles.set(co,profile());
  fake.settings.profiles.set(writerProfile,profile());
  fake.settings.configSchema=schema;
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
   insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${writer}','${company}',true);
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
    ('${lead}','${company}','e9110000-0000-0000-0000-000000000011','Lead',true,'${co}'),
@@ -60,7 +56,7 @@ test.beforeAll(async({},testInfo)=>{
   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','20000000-0000-0000-0000-000000000002','${writer}');
  end $$;`);
 });
-test.afterEach(()=>{ fake.settings.managedDelay=null; fake.settings.staleConfig=false; query(`update public.people set language='en' where id='${owner}'`); });
+test.afterEach(async()=>{ fake.settings.managedDelay=null; fake.settings.staleConfig=false; await laneRunAsync(`update public.people set language='en' where id='${owner}'`); });
 test.afterAll(async()=>{ await fake?.close(); });
 
 const advanced=`/c/rs-learning/settings?agent=${writer}&tab=advanced`;
@@ -119,7 +115,7 @@ test('a search by a word of a name or a description leaves only the matching set
 });
 
 test('in Arabic the screen\'s words are Arabic and a setting\'s name and description stay as Hermes writes them, left to right', async({page})=>{
- query(`update public.people set language='ar' where id='${owner}'`);
+ await laneRunAsync(`update public.people set language='ar' where id='${owner}'`);
  await openAdvanced(page,'omar@example.com');
  await expect(page.locator('#sov-tab-advanced')).toHaveText(ar('settingsTabAdvanced'));
  await expect(page.locator('#adv-left-out')).toHaveText(ar('advancedLeftOut'));
@@ -159,14 +155,14 @@ const editable={...schema,fields:{...schema.fields,
 }};
 const writerConfig=()=>fake.settings.profiles.get(writerProfile)!.config;
 const startWith=(extra:Record<string,unknown>)=>{ fake.settings.configSchema=editable; fake.settings.profiles.get(writerProfile)!.config={...structuredClone(config),...extra}; };
-const settingRows=(keys:string[])=>JSON.parse(query(`select coalesce(jsonb_agg(jsonb_build_object('setting',details->>'setting','old',details->'old','new',details->'new','agent',agent_id,'name',details->>'agent_name','actor',actor_id) order by id),'[]') as rows
+const settingRows=async(keys:string[])=>(await laneRowsAsync<{rows:Record<string,unknown>[]}>(`select coalesce(jsonb_agg(jsonb_build_object('setting',details->>'setting','old',details->'old','new',details->'new','agent',agent_id,'name',details->>'agent_name','actor',actor_id) order by id),'[]') as rows
  from public.company_log where action='agent_setting_changed' and agent_id='${writer}' and details->>'setting' in (${keys.map(key=>`'${key}'`).join(',')})`))[0].rows;
 const puts=()=>fake.settings.managementRequests.filter(request=>request.method==='PUT'&&/^\/api\/config/.test(request.path??'')).length;
 
 test('an Administrator changes a text, a number, a yes/no and a choice setting, sees the value the Engine kept, and each is one Activity log row', async({page})=>{
  startWith({display:{personality:''},memory:{memory_enabled:false,memory_char_limit:2200},timezone:''});
  const four=['display.personality','memory.memory_char_limit','memory.memory_enabled','timezone'];
- const before=settingRows(four).length;
+ const before=(await settingRows(four)).length;
  await openAdvanced(page,'omar@example.com');
  await row(page,'display.personality').locator('input').fill('pirate',{timeout:30000});
  await row(page,'display.personality').locator('input').press('Enter');
@@ -190,7 +186,7 @@ test('an Administrator changes a text, a number, a yes/no and a choice setting, 
  await expect(row(page,'memory.memory_enabled').getByRole('switch')).toHaveAttribute('aria-checked','true');
  await expect(row(page,'timezone').locator('select')).toHaveValue('Africa/Cairo');
  // One row per kept change: the Administrator, the setting, the Agent and the value before and after.
- expect(settingRows(four).slice(before)).toEqual([
+ expect((await settingRows(four)).slice(before)).toEqual([
   {setting:'display.personality',old:'',new:'pirate',agent:writer,name:'Writer',actor:owner},
   {setting:'memory.memory_char_limit',old:2200,new:3100,agent:writer,name:'Writer',actor:owner},
   {setting:'memory.memory_enabled',old:false,new:true,agent:writer,name:'Writer',actor:owner},
@@ -206,7 +202,7 @@ test('a value outside a setting\'s choices is refused with why and nothing is wr
  await expect(zone.locator('select')).toHaveValue('Mars/Olympus_Mons',{timeout:30000});
  await zone.locator('select').selectOption('Europe/London');
  await expect(page.locator('.toast')).toContainText(en('advancedSaved','timezone','Europe/London'));
- const written=puts(); const rowsBefore=settingRows(['timezone','display.personality']).length;
+ const written=puts(); const rowsBefore=(await settingRows(['timezone','display.personality'])).length;
  await zone.locator('select').selectOption('Mars/Olympus_Mons');
  await expect(zone.locator('.adv-err')).toHaveText(en('advancedNotAChoice'));
  await expect(zone.locator('select')).toHaveAttribute('aria-describedby',(await zone.locator('.adv-err').getAttribute('id'))!);
@@ -224,7 +220,7 @@ test('a value outside a setting\'s choices is refused with why and nothing is wr
  await expect(row(page,'display.personality').locator('.adv-err')).toHaveText(en('advancedNotKept'));
  await expect(personality).toHaveValue('concise');
  expect(writerConfig().display.personality).toBe('concise');
- expect(settingRows(['timezone','display.personality']).length).toBe(rowsBefore);
+ expect((await settingRows(['timezone','display.personality'])).length).toBe(rowsBefore);
 });
 
 test('a refused family and a held key asked for directly are refused by the route, and a Member who is not an Administrator is refused', async({page})=>{
@@ -257,9 +253,9 @@ test('a setting with a control elsewhere still changes from its own screen, and 
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
  const limit=page.locator(`#mdl-sub-${writer}-max_concurrent_children`);
  await expect(limit).toHaveValue('3',{timeout:30000});
- await hydrated(limit);
  // It waits in Each agent's closed row (#2705), under the Agent's sub-agent Advanced, closed until opened (#614).
- await openRow(page,'each');
+ await page.locator('#md-each-head').click();
+ await expect(page.locator('#md-each-head')).toHaveAttribute('aria-expanded','true');
  await page.locator(`#mdl-sub-${writer}-advanced`).getByText('Advanced',{exact:true}).click();
  await expect(limit).toBeVisible();
  await limit.fill('4');
@@ -274,12 +270,12 @@ test('a setting with a control elsewhere still changes from its own screen, and 
 // reads it, each Agent written is one Activity log row with the value before and after, and an Agent whose write is not
 // kept is named while the others keep theirs.
 const leadConfig=()=>fake.settings.profiles.get(co)!.config;
-const leadRows=(key:string)=>JSON.parse(query(`select coalesce(jsonb_agg(jsonb_build_object('old',details->'old','new',details->'new','actor',actor_id) order by id),'[]') as rows
+const leadRows=async(key:string)=>(await laneRowsAsync<{rows:Record<string,unknown>[]}>(`select coalesce(jsonb_agg(jsonb_build_object('old',details->'old','new',details->'new','actor',actor_id) order by id),'[]') as rows
  from public.company_log where action='agent_setting_changed' and agent_id='${lead}' and details->>'setting'='${key}'`))[0].rows;
 test('an Administrator applies a setting just changed to every Agent, each Agent\'s tab reads it, and an Agent not written is named', async({page})=>{
  startWith({display:{personality:'concise'}});
  fake.settings.profiles.get(co)!.config={...structuredClone(config),display:{personality:'warm'}};
- const before=leadRows('display.personality').length;
+ const before=(await leadRows('display.personality')).length;
  await openAdvanced(page,'omar@example.com');
  const personality=row(page,'display.personality');
  await expect(personality.locator('.adv-every')).toHaveCount(0,{timeout:30000});
@@ -290,7 +286,7 @@ test('an Administrator applies a setting just changed to every Agent, each Agent
  await expect(page.locator('.toast')).toContainText(en('advancedAppliedEvery','display.personality','pirate'));
  await expect(personality.locator('.adv-every')).toHaveCount(0);
  expect([leadConfig().display?.personality,writerConfig().display?.personality]).toEqual(['pirate','pirate']);
- expect(leadRows('display.personality').slice(before)).toEqual([{old:'warm',new:'pirate',actor:owner}]);
+ expect((await leadRows('display.personality')).slice(before)).toEqual([{old:'warm',new:'pirate',actor:owner}]);
  // The main Agent's own tab reads its value from the Engine.
  await page.goto(`/c/rs-learning/settings?agent=${lead}&tab=advanced`);
  await expect(row(page,'display.personality').locator('input')).toHaveValue('pirate',{timeout:30000});

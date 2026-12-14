@@ -1,16 +1,13 @@
-import { test, expect, freshSeed, type Page, laneRowsAsync } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, type Page, laneRowsAsync, laneRunAsync } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
-import { hydrated } from './hydrated';
 
 // #1027 (spec #1017, ADR 0037): a Member opens an Agent's team chat, reads it and writes in it, and every person's name is
 // over their message. The chat is the Agent's profile's Bot Chat in the Engine and gtmworks keeps no message of it: the
 // fake Engine plays the Bot Chat the probe of #969/#1026 measured (tests/fake-hermes.mjs), and the page reads the session.
 // A message is one Run there, its text under the sender's name in the Engine's own shape; gtmworks keeps one row (the
 // Company, the Agent, the Member and the Engine's delivery id) and the name is read through it, never another's.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const manager='20000000-0000-0000-0000-000000000002';
@@ -27,14 +24,14 @@ test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
- query(`update public.people set name=case id when '${omar}' then 'Omar' when '${manager}' then 'Nour' else name end,language='en' where id in ('${omar}','${manager}')`);
- query(`update public.hermes_agents set is_default=false where company_id='${company}' and is_default`);
- query(`insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','co-${company.replaceAll('-','')}',true)
+ await laneRunAsync(`update public.people set name=case id when '${omar}' then 'Omar' when '${manager}' then 'Nour' else name end,language='en' where id in ('${omar}','${manager}')`);
+ await laneRunAsync(`update public.hermes_agents set is_default=false where company_id='${company}' and is_default`);
+ await laneRunAsync(`insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','co-${company.replaceAll('-','')}',true)
   on conflict (company_id) do update set tools_confirmed=true,tools_pending=false`);
  lead=randomUUID(); const profile=mainProfile;
  // The Agent on its own Engine profile, confirmed, as the worker leaves one it made (#121), and the Company's default so
  // every Member sees it.
- query(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Mona',true,'${profile}')`);
+ await laneRunAsync(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Mona',true,'${profile}')`);
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  fake.settings.reply=greeting;
 });
@@ -78,13 +75,13 @@ test('a Member opens an Agent\'s team chat: it is made, one Run carries the word
  const marker='First hello';
  // No table of the database keeps the words: every text column of the public schema is searched in one pass, not only
  // the new row, and a column holding them fails the query with its name.
- expect(()=>query(`do $$ declare r record; n bigint; bad text[]:='{}'; begin
+ await expect(laneRunAsync(`do $$ declare r record; n bigint; bad text[]:='{}'; begin
   for r in select table_name,column_name from information_schema.columns where table_schema='public' and data_type in ('text','character varying') loop
    execute format('select count(*) from public.%I where %I::text like %L',r.table_name,r.column_name,'%${marker}%') into n;
    if n>0 then bad:=bad||(r.table_name||'.'||r.column_name); end if;
   end loop;
   if cardinality(bad)>0 then raise exception 'team chat text kept in %',bad; end if;
- end $$`)).not.toThrow();
+ end $$`)).resolves.toBeDefined();
 });
 
 test('two Members write in one team chat and each sees both messages with the right names',async({page,browser})=>{
@@ -115,7 +112,7 @@ test('a message whose writer row is gone is shown as a Member\'s, with no name',
  await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
  const run=runsIn().find(one=>String(one.input).includes('From Omar'))!;
  const delivery=(run as {deliveryId?:string}).deliveryId;
- query(`delete from public.team_chat_writers where delivery_id='${delivery}'`);
+ await laneRunAsync(`delete from public.team_chat_writers where delivery_id='${delivery}'`);
  await page.reload();
  const message=page.locator('.msg[data-author=person]').filter({hasText:'From Omar'});
  await expect(message).toBeVisible();
@@ -376,13 +373,13 @@ test('a Member attaches, pastes and drops a file with a Team chat message: the A
  expect(uploads()).toBe(copies);
  // gtmworks keeps no copy: no stored object or attachment row was made, and no text column holds a file's words.
  expect(await kept()).toEqual(before);
- expect(()=>query(`do $$ declare r record; n bigint; bad text[]:='{}'; begin
+ await expect(laneRunAsync(`do $$ declare r record; n bigint; bad text[]:='{}'; begin
   for r in select table_name,column_name from information_schema.columns where table_schema='public' and data_type in ('text','character varying') loop
    execute format('select count(*) from public.%I where %I::text like %L',r.table_name,r.column_name,'%on % 2084%') into n;
    if n>0 then bad:=bad||(r.table_name||'.'||r.column_name); end if;
   end loop;
   if cardinality(bad)>0 then raise exception 'team chat file kept in %',bad; end if;
- end $$`)).not.toThrow();
+ end $$`)).resolves.toBeDefined();
  await second.close(); await viewer.close();
 });
 
@@ -607,9 +604,8 @@ test('a chat longer than one page opens on its newest and reads earlier messages
  const earlier=page.getByRole('button',{name:'Load earlier messages'});
  await expect(earlier).toBeVisible();
  await expect(page.locator('.note[data-kind=profileFrom]').filter({hasText:'Old line 1.'})).toHaveCount(0);
- // The button is drawn by the server: a click before React hydrated it is lost, and the older page never asked for (1 of
- // 10 repeats in #3235's CI, the button still idle ten seconds later).
- await hydrated(earlier);
+ // The button is drawn by the server: a click before React hydrated it was lost, and the older page never asked for (1 of
+ // 10 repeats in #3235's CI, the button still idle ten seconds later); the click waits for its handlers (tests/wired.ts).
  await earlier.click();
  await expect(page.locator('.note[data-kind=profileFrom]').filter({hasText:'Old line 1.'})).toBeVisible();
 });
@@ -628,13 +624,13 @@ test('the pen opens the Member\'s private Conversation with the Agent, which sti
  await send(page,'A private hello\nCALL web_search {"query":"leads"}\nHOLD');
  await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
  const conversation=page.url().split('/').at(-1)!;
- const live=()=>{ const stored=String(JSON.parse(query(`select hermes_session_id from public.conversations where id='${conversation}'`))[0]?.hermes_session_id);
+ const live=async ()=>{ const stored=String((await laneRowsAsync(`select hermes_session_id from public.conversations where id='${conversation}'`))[0]?.hermes_session_id);
   return ([...fake.settings.chat.live.values()] as {stored:string,live:string,running:boolean}[]).find(chat=>chat.stored===stored); };
  try {
   await expect(page.locator('.composer__send.is-stop')).toBeVisible({timeout:20000});
   await expect(page.locator('li[data-live] .steps__toggle')).toHaveText('Used 1 tool',{timeout:20000});
-  await expect.poll(()=>live()?.running,{timeout:20000}).toBe(true);
- } finally { const held=live(); if(held) fake.settings.chat.release(held.live); }
+  await expect.poll(async()=>(await live())?.running,{timeout:20000}).toBe(true);
+ } finally { const held=await live(); if(held) fake.settings.chat.release(held.live); }
  await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('Got it.',{timeout:20000});
  await expect(page.locator('.msg[data-author=agent] .steps__toggle').last()).toContainText('Used 1 tool',{timeout:20000});
  expect(fake.settings.runs.length,'no Run was started').toBe(runs);

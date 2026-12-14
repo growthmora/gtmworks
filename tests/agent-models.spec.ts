@@ -1,10 +1,7 @@
-import { test, expect, freshSeed, type Locator, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Locator, type Page } from './fresh-seed';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
-import { hydrated } from './hydrated';
-import { openRow } from './settings-row';
 import { settled } from './settled';
 import { readFile } from 'node:fs/promises';
 import { serverLogOf } from './lane.mjs';
@@ -13,7 +10,6 @@ import { serverLogOf } from './lane.mjs';
 // each Agent's profile, never the shared space, nothing stored) and chooses one Agent's own, and reads every Agent's
 // sub-agent settings (#1055: every Agent has them, and no page draws a switch); each Engine write names the profile it
 // belongs to and is logged. A Manager and a Contributor read every value with no control, and the server refuses them too.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
 const space=`cs-${hex}`; const co=`co-${hex}`; const lead='e9100000-0000-0000-0000-000000000001'; const writer='e9100000-0000-0000-0000-000000000002'; const writerProfile=`ag-${writer.replaceAll('-','')}`;
@@ -35,7 +31,7 @@ test.beforeAll(async({},testInfo)=>{
   'delegation.max_concurrent_children':{type:'number'},'delegation.max_spawn_depth':{type:'number'},
   'delegation.reasoning_effort':{type:'select',options:['','minimal','low','medium','high','xhigh','max','ultra']},
  },category_order:[]};
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
   insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${writer}','${company}',true);
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
    ('e9100000-0000-0000-0000-000000000001','${company}','e9100000-0000-0000-0000-000000000011','Lead',true,'${co}'),
@@ -49,7 +45,7 @@ test.beforeAll(async({},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
-const language=(sql:string)=>query(sql);
+const language=(sql:string)=>laneRunAsync(sql);
 const openModels=(page:Page,email:string)=>signIn(page,email,'/c/rs-learning/settings?section=models');
 // "Give a key" opens the field; a click before React has hydrated does nothing, so it is repeated until the field opens.
 const openKeyField=(row:Locator)=>expect(async()=>{
@@ -58,7 +54,7 @@ const openKeyField=(row:Locator)=>expect(async()=>{
 }).toPass({timeout:30000});
 
 test('the Owner gives a provider key and the Engine holds it; the page never draws it', async({page})=>{
- language(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000001'`);
+ await language(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000001'`);
  await openModels(page,'omar@example.com');
  // A provider with no key is connected from the list's last row, Add an account, a dialog with a grid of logos (#617, #2705).
  await expect(async()=>{ await page.locator('#pv-row-add').click(); await expect(page.locator('.pv-add')).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
@@ -80,7 +76,6 @@ test('the Owner gives a provider key and the Engine holds it; the page never dra
 // (#938, #2705).
 async function applyDefault(page:Page,name:RegExp) {
  const head=page.locator('#md-default-head');
- await hydrated(head);
  if(await head.getAttribute('aria-expanded')!=='true') await head.click();
  const answered=page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname==='/api/agent-settings');
  const choice=page.locator('#md-default-body').getByRole('radio',{name});
@@ -94,14 +89,11 @@ async function applyDefault(page:Page,name:RegExp) {
 // checked here for its provider too (#2939).
 const heldAt=(profile:string)=>{ const held=fake.settings.profiles.get(profile); return held&&`${held.provider}/${held.model}`; };
 const shownAs=(model:string)=>new RegExp(`^${model.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}( · .+)?$`);
-const storedChoices=()=>JSON.parse(query(`select coalesce((select model_choice from public.agent_profiles where agent_id='${writer}'),'-') as writer,coalesce((select model_choice from public.company_profiles where company_id='${company}'),'-') as lead`))[0];
+const storedChoices=async()=>(await laneRowsAsync(`select coalesce((select model_choice from public.agent_profiles where agent_id='${writer}'),'-') as writer,coalesce((select model_choice from public.company_profiles where company_id='${company}'),'-') as lead`))[0];
 
 test('the Owner applies the Company default and chooses one Agent\'s own model, each read back and logged', async({page})=>{
- language(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000001'`);
+ await language(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000001'`);
  await openModels(page,'omar@example.com');
- // The model rows are drawn by the same section that holds the switch: a click before React has hydrated them does
- // nothing, so the default model is chosen only once it has its handlers.
- await hydrated(page.locator('[id^="mdl-sub-"]').first());
  // The key given above gave both Agents a model of its own: one for all, read from their profiles, which the row's value
  // names when every Agent holds it (#2705).
  await expect(page.locator('#md-default-value')).toHaveText(/\S/);
@@ -114,7 +106,8 @@ test('the Owner applies the Company default and chooses one Agent\'s own model, 
  await expect(page.locator('#md-default-value')).toHaveText('anthropic/claude-opus-4.6');
  // #2997: the Writer's own choices are read once the Owner reaches for its picker, not with the section's first read.
  // Each agent's own model is in its closed row.
- await openRow(page,'each');
+ await page.locator('#md-each-head').click();
+ await expect(page.locator('#md-each-head')).toHaveAttribute('aria-expanded','true');
  const writerModel=page.getByRole('combobox',{name:'Model for Writer'});
  await writerModel.hover();
  await writerModel.selectOption({label:'openai/gpt-5.5'});
@@ -123,14 +116,14 @@ test('the Owner applies the Company default and chooses one Agent\'s own model, 
  await expect(page.locator(`#mdl-agent-${writer}-model`)).toHaveText(shownAs('openai/gpt-5.5'));
  await expect(page.locator(`#mdl-agent-${writer}-saving`)).toHaveCount(0);
  await expect(page.locator('#md-default-held')).toHaveText('A different model from anthropic/claude-opus-4.6 on 1 of the two agents.');
- expect(storedChoices(),'no choice is stored').toEqual({writer:'-',lead:'-'});
- const rows=JSON.parse(query(`select details->>'setting' as setting from public.company_log where source='hermes_agent_audit' and action='agent_setting_changed' order by id`)) as {setting:string}[];
+ expect(await storedChoices(),'no choice is stored').toEqual({writer:'-',lead:'-'});
+ const rows=await laneRowsAsync<{setting:string}>(`select details->>'setting' as setting from public.company_log where source='hermes_agent_audit' and action='agent_setting_changed' order by id`);
  expect(rows.filter(row=>row.setting==='model').length).toBeGreaterThanOrEqual(3);
  await expect(page.getByRole('dialog',{name:'Settings'})).not.toContainText('Follows the default');
 });
 
 test('the Owner changes the main Agent\'s model from its own page; it stays until the default is applied again', async({page})=>{
- language(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000001'`);
+ await language(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000001'`);
  // #425: Lead keeps the Company's `co-` profile, and that profile is its own (ADR 0016).
  await signIn(page,'omar@example.com',`/c/rs-learning/settings?agent=${lead}`);
  const models=page.getByRole('radiogroup',{name:/Lead/});
@@ -139,10 +132,9 @@ test('the Owner changes the main Agent\'s model from its own page; it stays unti
   await models.getByRole('radio',{name:/^openai\/gpt-5\.5/}).click();
   await expect.poll(()=>heldAt(co),{timeout:3000}).toBe('openrouter/openai/gpt-5.5');
  }).toPass({timeout:30000});
- expect(storedChoices()).toEqual({writer:'-',lead:'-'});
+ expect(await storedChoices()).toEqual({writer:'-',lead:'-'});
  // Lead now runs on what the Writer runs on; the default applied again writes over both, naming them first.
  await page.goto('/c/rs-learning/settings?section=models');
- await hydrated(page.locator('[id^="mdl-sub-"]').first());
  await expect(page.locator(`#mdl-agent-${lead}-model`)).toHaveText(shownAs('openai/gpt-5.5'));
  await applyDefault(page,/^anthropic\/claude-opus-4\.6/);
  await expect.poll(()=>heldAt(co)).toBe('openrouter/anthropic/claude-opus-4.6');
@@ -152,16 +144,18 @@ test('the Owner changes the main Agent\'s model from its own page; it stays unti
 });
 
 test('no Agent draws a sub-agents switch, every Agent has the Engine\'s sub-agent settings, and an old cached write changes nothing', async({page,browser})=>{
- language(`update public.people set language='en' where id in ('20000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000004')`);
+ await language(`update public.people set language='en' where id in ('20000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000004')`);
  await openModels(page,'omar@example.com');
- await hydrated(page.locator('[id^="mdl-sub-"]').first());
- // #1055: every Agent has sub-agents, so no page draws the switch that turned them on for one.
+ // The Engine's sub-agent settings wait in Each agent's closed row (#2705), under Advanced, closed until the Owner opens
+ // it (#614), for every Agent.
+ await page.locator('#md-each-head').click();
+ await expect(page.locator('#md-each-head')).toHaveAttribute('aria-expanded','true');
+ // #1055: every Agent has sub-agents, so no page draws the switch that turned them on for one; read once the Agents'
+ // rows are open, so their absence is not read before they could be drawn.
+ await expect(page.locator(`#mdl-sub-${writer}-advanced`)).toBeAttached();
  await expect(page.getByRole('switch',{name:'Sub-agents'})).toHaveCount(0);
  await expect(page.locator(`#mdl-sub-${writer}`)).toHaveCount(0);
  await expect(page.locator(`#mdl-sub-${writer}-state`)).toHaveCount(0);
- // The Engine's sub-agent settings wait in Each agent's closed row (#2705), under Advanced, closed until the Owner opens
- // it (#614), for every Agent.
- await openRow(page,'each');
  const advanced=page.locator(`#mdl-sub-${writer}-advanced`);
  await expect(advanced).not.toHaveAttribute('open');
  await expect(advanced.getByLabel('Sub-agent effort')).toBeHidden();
@@ -194,14 +188,14 @@ test('no Agent draws a sub-agents switch, every Agent has the Engine\'s sub-agen
 });
 
 test('every provider and subscription shows its logo from the install, in both themes', async({page},testInfo)=>{
- language(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000001'`);
+ await language(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000001'`);
  const origin=new URL(testInfo.project.use.baseURL!).origin;
  const outside:string[]=[];
  page.on('request',request=>{ if(request.resourceType()==='image'&&new URL(request.url()).origin!==origin) outside.push(request.url()); });
  await openModels(page,'omar@example.com');
  for(const theme of ['light','dark'] as const) {
   await page.emulateMedia({colorScheme:theme});
-  if(theme==='dark') { language(`update public.people set language='ar' where id='20000000-0000-0000-0000-000000000001'`); await page.reload(); }
+  if(theme==='dark') { await language(`update public.people set language='ar' where id='20000000-0000-0000-0000-000000000001'`); await page.reload(); }
   // What is not connected yet, in Add an account behind the list's last row (#617, #2705): each subscription and provider a
   // tile with its mark beside its name (the mark is the name's picture, so it is not read out again).
   const add=page.locator('.pv-add');
@@ -247,14 +241,15 @@ async function prefetchesSettled(reads:string[]) {
 }
 
 test('a model choice is marked and says Saving at once while the Engine writes it, then is confirmed with no page read', async({page})=>{
- language(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000001'`);
+ await language(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000001'`);
  const reads=pageReads(page);
  await writerPage(page);
  const before=fake.settings.profiles.get(writerProfile)?.model;
  const next=before==='openai/gpt-5.5'?'anthropic/claude-opus-4.6':'openai/gpt-5.5';
  await expect(modelRow(page,before!)).toHaveAttribute('aria-checked','true');
- // A click before React has hydrated the rows does nothing.
- await hydrated(page.locator('#set-model [role=radio]').first());
+ // The click below is the page's own, timed in it (markedWithin), not an act of the test's that waits for the rows to be
+ // wired (tests/wired.ts): a click before React has hydrated them does nothing, so the test waits for them itself.
+ await expect(page.locator('#set-model [role=radio]').first()).toBeWired();
  const drawn=await prefetchesSettled(reads);
  fake.settings.modelWriteDelay=3000;
  try {
@@ -283,11 +278,10 @@ test('a model choice is marked and says Saving at once while the Engine writes i
 });
 
 test('a model save the Engine refuses puts the row back on the old model and says why', async({page})=>{
- language(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000001'`);
+ await language(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000001'`);
  await writerPage(page);
  const before=fake.settings.profiles.get(writerProfile)?.model??'';
  const next=before==='openai/gpt-5.5'?'anthropic/claude-opus-4.6':'openai/gpt-5.5';
- await hydrated(page.locator('#set-model [role=radio]').first());
  fake.settings.modelWriteDelay=1000; fake.settings.failStep='model';
  try {
   await modelRow(page,next).click();
