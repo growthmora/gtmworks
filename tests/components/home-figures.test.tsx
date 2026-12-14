@@ -56,6 +56,16 @@ test('with the board unreadable Stopped tasks says it could not be read, as Wait
  expect(statOf('Stopped tasks').querySelector('a')?.getAttribute('href')).toBe('/c/rs-learning/work/kanban');
 });
 
+// #3338: while the board's read is on its way the figure says nothing; when it failed with nothing kept it says the figure
+// is unavailable, never a zero it does not know.
+test('a board read that never answered makes the waiting figure unavailable, not a zero', async () => {
+ vi.stubGlobal('fetch', async (url: string) => url.startsWith('/api/board/every?') ? answer({}, 503)
+  : url.startsWith('/api/board?') ? answer({ cards: [], main: null }) : answer({}, 404));
+ await show('en', 0);
+ await expect.poll(() => statOf('Waiting on you').querySelector('strong')?.textContent).toBe(i18n('en').t('unavailable'));
+ expect(statOf('Waiting on you').querySelector('strong')?.textContent).not.toBe('0');
+});
+
 test('Published this week and Bookings this week say why they have no number, never a bare Unavailable', async () => {
  const screen = await show('en');
  for (const key of ['publishedNotCounted', 'bookingsNotCounted']) await expect.element(screen.getByText(i18n('en').t(key), { exact: true })).toBeVisible();
