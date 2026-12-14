@@ -13,10 +13,26 @@ umask 077
 # One install at a time, held on a file descriptor of .install.lock: the kernel releases it when this process ends,
 # however it ends, so a lock file left by an install that was killed is held by no one and never blocks the next run,
 # and an install that is still running keeps it, so it is never taken over. `.install-lock/` is this run's scratch
-# folder, made under the lock and removed on exit; the lock file itself is never removed, so every run opens the same one.
+# folder, made under the lock and removed on exit, all but the snapshot an update kept (clear_lock_folder, #3358); the
+# lock file itself is never removed, so every run opens the same one.
 command -v flock > /dev/null 2>&1 || {
   echo 'The installer needs flock to run one install at a time. It comes with util-linux, which nearly every Linux install has; install it, then run this again.' >&2
   exit 1
+}
+# The scratch folder .install-lock goes at the start and the end of every run, all but the snapshot an update keeps
+# before anything replaces its files (#554) when this run is told to keep it (#3358): an update killed hard leaves the
+# release that serves there, and every run that is not an update or an install (the updater's tick, a backup, a Company
+# added) leaves it as it is, so the update run after it keeps the release its Engines run instead of taking the files the
+# killed one left.
+# shortcut: an update or an install run drops it even when it fails, so one that dies before keep_previous_engine reads
+# it leaves the files on disk to the next run's refusal (refuse_plugin_not_one_release), not to that snapshot.
+clear_lock_folder() {
+  if [ "${1:-}" = keep ] && [ -d .install-lock/previous-engine ]; then
+    find .install-lock -mindepth 1 -maxdepth 1 ! -name previous-engine -exec rm -rf {} + || return 1
+    mkdir -p .install-lock
+    return 0
+  fi
+  rm -rf .install-lock
 }
 # A source update hands its run to the installer it downloaded (below): that installer inherits the lock on descriptor 9
 # and this run's scratch folder, which holds the previous release's Engine files.
@@ -38,8 +54,8 @@ flock -n 9 || { [ "${1:-}" != disks ] && [ "${1:-}" != images ] && echo "Waiting
 # its folder. Remove this once no install can still run a pre-#67 installer.
 old_pid=; if [ -f .install-lock/owner ]; then read -r _ old_pid _ < .install-lock/owner || true; fi
 case "$old_pid" in ''|*[!0-9]*) ;; *) if kill -0 "$old_pid" 2> /dev/null; then echo 'Another install is running (or remove stale .install-lock).' >&2; exit 75; fi;; esac
-rm -rf .install-lock
-mkdir .install-lock
+clear_lock_folder keep || exit 1
+mkdir -p .install-lock
 fi
 resume=no
 # Whether the backup before a drop stopped what serves (backup_before_drop): it starts again however the run ends.
@@ -112,7 +128,11 @@ cleanup() {
     fi
   fi
   rm -f .env.install.tmp
-  rm -rf .install-lock
+  # An update or an install run replaces the release a kept snapshot is (#3358): a run that finished replaced it, and one
+  # that stopped put it back, so its scratch folder goes with the rest.
+  keep=keep
+  case "${operation:-install}" in update|install) keep=no;; esac
+  clear_lock_folder "$keep" || status=1
   # The images an update replaced go only once every step left it whole, this handler's own included (#2110): an exit
   # that fails here can still send the update back, and that must remove nothing.
   if [ "$status" -eq 0 ] && { [ "${operation:-}" = update ] || [ "${operation:-}" = install ]; }; then record_install_images || true; fi
@@ -832,6 +852,10 @@ package_plugin() {
 plugin_release_revision() {
   sed -n 's/.*Revision \([0-9a-f]\{12\}\)\..*/\1/p' "$plugin_package/plugin.yaml" 2> /dev/null | head -n 1
 }
+# The plugin revision one Engine's own file names (#1056).
+engine_plugin_revision() {
+  sed -n 's/^ENGINE_PLUGIN_REVISION=//p' "$(engine_folder "$1")/.env" 2> /dev/null
+}
 # A main Agent's own copy of gtmworks's plugin, from a release before #1056, is moved out of its profile before the Engine
 # starts: a profile's plugin folder takes precedence over the install's mounted one, and an Engine that loads the old copy
 # keeps it registered after the files go (spec #1054, #1056). It is kept in the profile's home, not under plugins/ which
@@ -1079,6 +1103,12 @@ engines_up() {
 # update whose Engines or work sandboxes do not all start puts them back, and so does one that fails before its Engines
 # start (#554). Nothing is kept for an install that has none.
 keep_previous_engine() {
+  # A snapshot another run already keeps stays while it is still the release these Engines run (#3358): one an update left
+  # when it was killed hard (clear_lock_folder keeps it over the runs since) is not taken again from the files that update
+  # had put on disk.
+  if previous_engine_kept; then return 0; fi
+  # What such a run left on disk must be one release before it is kept as the previous one (#3358).
+  refuse_plugin_not_one_release || return 1
   mkdir -p .install-lock/previous-engine
   for file in scripts/engine-*; do
     [ -f "$file" ] || continue
@@ -1107,11 +1137,39 @@ keep_previous_engine() {
   # back with the plugin, so a retried update changes the service definition and recreates the Engine (#1056).
   : > .install-lock/previous-engine/plugin-revisions || return 1
   for name in $(engine_names); do
-    revision=$(sed -n 's/^ENGINE_PLUGIN_REVISION=//p' "$(engine_folder "$name")/.env")
-    printf '%s=%s\n' "$name" "$revision" >> .install-lock/previous-engine/plugin-revisions || return 1
+    printf '%s=%s\n' "$name" "$(engine_plugin_revision "$name")" >> .install-lock/previous-engine/plugin-revisions || return 1
   done
   keep_previous_release || return 1
   keep_sandbox_parts
+}
+# The snapshot an update keeps is still the release these Engines run when every revision it kept is the one that Engine's
+# file names (#3358): an update that was killed after its own files reached the disk is not that release, and a rollback
+# from its snapshot would start the Engines with plugin files that are not the ones their files name.
+previous_engine_kept() {
+  record=.install-lock/previous-engine/plugin-revisions
+  [ -f .install-lock/previous-engine/engine-template.yml ] && [ -f "$record" ] || return 1
+  while IFS='=' read -r name revision; do
+    [ -n "$name" ] || continue
+    [ "$revision" = "$(engine_plugin_revision "$name")" ] || return 1
+  done < "$record"
+}
+# The files on disk are one release before they are kept as the previous one (#3358): an update killed between the copy of
+# its plugin package and the write of its revision into every Engine's file leaves one release's plugin beside another's
+# revisions, and the update stops with a sentence, before anything changes, rather than keep what a rollback cannot
+# restore.
+refuse_plugin_not_one_release() {
+  stated=$(plugin_release_revision)
+  # A release from before #3206 mounts its source folder and holds no package: its own plugin.yaml states the revision.
+  [ -n "$stated" ] || stated=$(sed -n 's/.*Revision \([0-9a-f]\{12\}\)\..*/\1/p' lib/engine/gtmworks-plugin/plugin.yaml 2> /dev/null | head -n 1)
+  # A release install runs the install.sh it holds where it stands; a source checkout runs scripts/install.sh (#3358).
+  if [ -n "$release_image" ]; then installer='sh install.sh'; else installer='sh scripts/install.sh'; fi
+  for name in $(engine_names); do
+    named=$(engine_plugin_revision "$name")
+    [ "$named" = "$stated" ] || {
+      echo "The files on disk are not one release: $(engine_folder "$name")/.env names the plugin revision ${named:-none}, and the plugin package on disk states ${stated:-none}. Nothing was changed. Run the install command ($installer) to finish the files on disk, or restore a backup ($installer restore <archive>), then run the update again." >&2
+      return 1
+    }
+  done
 }
 # The release the install records it runs, kept beside the previous Engine files (#583; its name is no engine-* file, so
 # it never goes to scripts/): a release update removes the record while its files are on disk, and an update whose Engines
