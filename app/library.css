@@ -45,6 +45,8 @@
 .gw .lib-page .lib-origin .gw-icon { width: 14px; height: 14px; flex: none; }
 .gw .lib-page .lib-wait { flex: none; display: inline-flex; align-items: center; height: 24px; padding: 0 var(--s3); border-radius: var(--gw-r-full); background: var(--gw-wait-bg); color: var(--gw-wait-text);
   font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-semibold); white-space: nowrap; }
+.gw .lib-page .lib-archived { flex: none; display: inline-flex; align-items: center; height: 24px; padding: 0 var(--s3); border-radius: var(--gw-r-full); background: var(--gw-bg-tertiary); color: var(--gw-text-2);
+  font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-semibold); white-space: nowrap; }
 .gw .lib-page .lib-note { margin: 0 0 var(--s4); font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-3); display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
 .gw .lib-page .lib-note p { margin: 0; }
 .gw .lib-page .lib-empty { display: grid; justify-items: center; gap: var(--s3); padding: var(--s8) var(--s4); border-radius: var(--gw-r-md); border: 0.5px dashed var(--gw-border-2); text-align: center; color: var(--gw-text-2); }

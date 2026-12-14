@@ -1,0 +1,6 @@
+{
+ "issue": 3189,
+ "date": "2026-12-14",
+ "en": { "title": "A task's files stay in the Library after you archive it", "body": "Files an agent made on a task are still in the Library once you archive the task, marked Archived, and open their task as before." },
+ "ar": { "title": "ملفات المهمة بتفضل في المكتبة بعد ما تأرشفها", "body": "الملفات اللي الوكيل عملها في مهمة بتفضل في المكتبة بعد ما تأرشف المهمة، وعليها علامة «مؤرشفة»، وبتفتح مهمتها زي الأول." }
+}
