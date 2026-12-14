@@ -67,18 +67,23 @@ test('every image archive is downloaded through the checking action, and only th
       assert.doesNotMatch(step, /gtmworks-(sandbox-)?image\b/, `an image archive downloaded without its check:\n${step}`);
     }
   }
-  // The action checks after each download, downloads again only when every check before it failed, and its last check
-  // fails the job rather than writing an answer.
+  // The action fails at once on a missing digest, checks after each download whatever the download's own result,
+  // downloads again only while every check before it failed, and its last check fails the job rather than writing an answer.
   const steps = load(action).runs.steps;
+  assert.match(steps[0].run, /\[\[ -n \$SHA256 \]\] \|\| \{ echo "\$FILE has no digest/, 'a missing digest fails before any download');
   const downloads = steps.filter(step => step.uses === 'actions/download-artifact@v4');
   assert.equal(downloads.length, 3, 'three downloads at most');
   assert.equal(downloads[0].if, undefined, 'the first download always runs');
   assert.equal(downloads[1].if, "${{ steps.first.outputs.ok != 'true' }}");
   assert.equal(downloads[2].if, "${{ steps.first.outputs.ok != 'true' && steps.second.outputs.ok != 'true' }}");
-  for (const step of downloads) assert.deepEqual(step.with, { name: '${{ inputs.name }}', path: '${{ runner.temp }}' });
-  const checks = steps.filter(step => /scripts\/ci-archive\.sh check "\$RUNNER_TEMP\/\$\{\{ inputs\.file \}\}" "\$\{\{ inputs\.sha256 \}\}"/.test(step.run ?? ''));
+  for (const step of downloads) {
+    assert.deepEqual(step.with, { name: '${{ inputs.name }}', path: '${{ runner.temp }}' });
+    assert.equal(step['continue-on-error'], true, 'a download that fails is checked like a short one');
+  }
+  const checks = steps.filter(step => /scripts\/ci-archive\.sh check "\$RUNNER_TEMP\/\$FILE" "\$SHA256"/.test(step.run ?? ''));
   assert.deepEqual(checks.map(step => step.id), ['first', 'second', undefined], 'a check after each download');
-  assert.equal(checks[2].run.trim(), 'bash scripts/ci-archive.sh check "$RUNNER_TEMP/${{ inputs.file }}" "${{ inputs.sha256 }}"', 'the last check fails the job');
+  for (const step of checks) assert.deepEqual(step.env, { SHA256: '${{ inputs.sha256 }}', FILE: '${{ inputs.file }}' }, 'the inputs reach the shell as variables');
+  assert.equal(checks[2].run.trim(), 'bash scripts/ci-archive.sh check "$RUNNER_TEMP/$FILE" "$SHA256"', 'the last check fails the job');
   assert.equal(checks[2].if, downloads[2].if);
   assert.equal(steps.at(-1), checks[2]);
 });

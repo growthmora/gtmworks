@@ -1,9 +1,11 @@
 # One of the run's image archives, downloaded and checked against the digest the `image` job wrote (#3305). On run
 # 49152883825 `actions/download-artifact` ended its step with success while the app image's archive was cut short, and
-# 27 jobs loaded the short file. The archive the image job stored was whole, so a download again can fetch it: each
-# check that fails removes the short file and the next download comes after a wait (30 s, then 2 min), as every job
-# downloads at the same minute and a fault of the storage can last a little. The last check fails the job with a
-# sentence naming the file (scripts/ci-archive.sh).
+# 27 jobs loaded the short file. The archive the image job stored was whole, so a download again can fetch it. The check
+# decides, never the download's own result: a download that fails is checked like one that reports success on a short
+# file. Each check that fails removes the short file, and the next download comes after a wait (30 s, then 2 min, each
+# with a random part), as every job downloads in the same minute and a fault of the storage can last a little. The last
+# check fails the job with a sentence naming the file (scripts/ci-archive.sh). A missing digest is no download fault: it
+# fails the job before any download.
 name: Download a checked archive
 description: Download one of the run's image archives into the runner's temporary folder and check its digest.
 inputs:
@@ -19,7 +21,15 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: the image job's digest of ${{ inputs.file }}
+      shell: bash
+      env:
+        SHA256: ${{ inputs.sha256 }}
+        FILE: ${{ inputs.file }}
+      run: |
+        [[ -n $SHA256 ]] || { echo "$FILE has no digest to be checked against: the image job wrote none." >&2; exit 1; }
     - name: download ${{ inputs.name }}
+      continue-on-error: true
       uses: actions/download-artifact@v4
       with:
         name: ${{ inputs.name }}
@@ -27,15 +37,19 @@ runs:
     - name: check ${{ inputs.file }}
       id: first
       shell: bash
+      env:
+        SHA256: ${{ inputs.sha256 }}
+        FILE: ${{ inputs.file }}
       run: |
-        if bash scripts/ci-archive.sh check "$RUNNER_TEMP/${{ inputs.file }}" "${{ inputs.sha256 }}"; then ok=true; else ok=false; fi
+        if bash scripts/ci-archive.sh check "$RUNNER_TEMP/$FILE" "$SHA256"; then ok=true; else ok=false; fi
         echo "ok=$ok" >> "$GITHUB_OUTPUT"
     - name: wait before downloading ${{ inputs.name }} again
       if: ${{ steps.first.outputs.ok != 'true' }}
       shell: bash
-      run: sleep 30
+      run: sleep $(( 30 + RANDOM % 30 ))
     - name: download ${{ inputs.name }} again
       if: ${{ steps.first.outputs.ok != 'true' }}
+      continue-on-error: true
       uses: actions/download-artifact@v4
       with:
         name: ${{ inputs.name }}
@@ -44,15 +58,19 @@ runs:
       id: second
       if: ${{ steps.first.outputs.ok != 'true' }}
       shell: bash
+      env:
+        SHA256: ${{ inputs.sha256 }}
+        FILE: ${{ inputs.file }}
       run: |
-        if bash scripts/ci-archive.sh check "$RUNNER_TEMP/${{ inputs.file }}" "${{ inputs.sha256 }}"; then ok=true; else ok=false; fi
+        if bash scripts/ci-archive.sh check "$RUNNER_TEMP/$FILE" "$SHA256"; then ok=true; else ok=false; fi
         echo "ok=$ok" >> "$GITHUB_OUTPUT"
     - name: wait before the last download of ${{ inputs.name }}
       if: ${{ steps.first.outputs.ok != 'true' && steps.second.outputs.ok != 'true' }}
       shell: bash
-      run: sleep 120
+      run: sleep $(( 120 + RANDOM % 60 ))
     - name: the last download of ${{ inputs.name }}
       if: ${{ steps.first.outputs.ok != 'true' && steps.second.outputs.ok != 'true' }}
+      continue-on-error: true
       uses: actions/download-artifact@v4
       with:
         name: ${{ inputs.name }}
@@ -60,4 +78,7 @@ runs:
     - name: the last check of ${{ inputs.file }}
       if: ${{ steps.first.outputs.ok != 'true' && steps.second.outputs.ok != 'true' }}
       shell: bash
-      run: bash scripts/ci-archive.sh check "$RUNNER_TEMP/${{ inputs.file }}" "${{ inputs.sha256 }}"
+      env:
+        SHA256: ${{ inputs.sha256 }}
+        FILE: ${{ inputs.file }}
+      run: bash scripts/ci-archive.sh check "$RUNNER_TEMP/$FILE" "$SHA256"

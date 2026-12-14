@@ -694,7 +694,7 @@ jobs:
           retention-days: 1
           # Docker's archive is compressed already.
           compression-level: 0
-      # The digests of the archives this job uploaded, written after both uploads, so they are the bytes the artifacts hold.
+      # The sha256 of each archive this job uploaded, which every job that loads one checks after its download (#3305).
       - name: the archives' digests
         id: digests
         run: |
