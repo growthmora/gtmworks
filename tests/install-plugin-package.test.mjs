@@ -24,12 +24,13 @@ const shell=[
  'node_image=node-image',packageLine,
  // The node image's command, run with the read-only mount's /code as the install's lib/, and refused if it is anything
  // but the one the installer is meant to run: a container that writes nothing on the host's disk.
- 'docker() { [ "$*" = "run --rm -v $PWD/lib:/code:ro $node_image node /code/engine/plugin-package-write.mjs manifest /code/engine/gtmworks-plugin" ] || { echo "unexpected docker $*" >&2; return 1; }; node lib/engine/plugin-package-write.mjs manifest lib/engine/gtmworks-plugin; }',
+ 'docker() { [ "$*" = "run --rm -v $PWD/lib:/code:ro $node_image node /code/engine/plugin-package-write.mjs manifest /code/engine/gtmworks-plugin" ] || { echo "unexpected docker $*" >&2; return 1; }; [ -z "\${DOCKER_FAILS:-}" ] || return 1; node lib/engine/plugin-package-write.mjs manifest lib/engine/gtmworks-plugin; }',
  'keep_previous_release() { :; }','keep_sandbox_parts() { :; }',
  ...['engine_folder','engine_names','package_plugin','plugin_release_revision','write_engine_env','write_plugin_revisions','keep_previous_engine','previous_engine_files_kept_back'].map(fn),
 ].join('\n');
+const attempt=(dir,body,env={})=>spawnSync('sh',['-c',`umask 077\n${shell}\n${body}`],{cwd:dir,encoding:'utf8',env:{...process.env,...env}});
 const run=(dir,body)=>{
- const ran=spawnSync('sh',['-c',`umask 077\n${shell}\n${body}`],{cwd:dir,encoding:'utf8'});
+ const ran=attempt(dir,body);
  assert.equal(ran.status,0,ran.stderr);
  return ran.stdout.trim();
 };
@@ -67,6 +68,26 @@ test('an install writes the package before the Engine\'s file, and the file, the
  const read=async folder=>(await pluginFiles(folder)).map(file=>`${file.path}\0${file.data.toString('base64')}`);
  assert.deepEqual(await read(packaged(dir)),await read(contract),'the installer writes the contract\'s package');
  assert.equal(existsSync(join(packaged(dir),'__pycache__')),false);
+});
+
+test('a Company added on the same release leaves the mounted package untouched, and a packaging that fails leaves it whole', async t => {
+ const dir=installFolder(t);
+ run(dir,'write_engine_env first key-1 volume-1 network-1');
+ const yaml=join(packaged(dir),'plugin.yaml');
+ const held=statSync(yaml).ino;
+ const before=readFileSync(yaml);
+ // The same release: its package is the same, so the folder the first Engine mounts is not written again (#3353).
+ run(dir,'write_engine_env second key-2 volume-2 network-2');
+ assert.equal(statSync(yaml).ino,held,'the mounted package is not rewritten');
+ assert.equal(envRevision(dir,'second'),envRevision(dir,'first'));
+ // A packaging that fails stops the Company's Engine file and leaves the mounted package as the first Engine loaded it.
+ appendFileSync(join(dir,'lib/engine/gtmworks-plugin/marks.py'),'\n# changed\n');
+ const failed=attempt(dir,'write_engine_env third key-3 volume-3 network-3',{DOCKER_FAILS:'1'});
+ assert.notEqual(failed.status,0,'the Engine file is not written');
+ assert.equal(existsSync(join(dir,'.engines/third/.env')),false);
+ assert.deepEqual(readFileSync(yaml),before,'the mounted package is whole');
+ assert.doesNotMatch(readFileSync(join(packaged(dir),'marks.py'),'utf8'),/# changed/);
+ assert.equal(existsSync(join(dir,'.engines/.gtmworks-plugin-staged')),false,'nothing staged is left behind');
 });
 
 test('a plugin-only update names a new revision, and its rollback brings the previous package and revision back byte for byte', async t => {

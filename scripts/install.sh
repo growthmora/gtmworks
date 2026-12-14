@@ -788,19 +788,32 @@ drop_install_env_key() {
 # installer copies the plugin's other files itself, __pycache__ left out as the contract leaves it out. The folder sits
 # in .engines/, beside the Engines that mount it read-only (scripts/engine-template.yml): no Engine's own folder (its
 # name starts with a dot, so engine_names never lists it) and nothing git keeps, so a source install's checkout stays
-# clean. It is emptied and written in place, never replaced, as a running Engine bind-mounts it, and every file is
-# readable by the Engine's user under the installer's umask 077. A release with no plugin (before #1056) writes none.
+# clean. It is built whole in a staging folder beside it first, so a failed copy leaves the mounted one as it was, and a
+# run whose package is the same (a Company added, a repeat install) leaves the mounted one untouched (#3353). Only a
+# changed package is written over it, in place, never replaced, as a running Engine bind-mounts it; an update keeps the
+# previous one first (keep_previous_engine). Every file is readable by the Engine's user under the installer's umask
+# 077. A release with no plugin (before #1056) writes none.
 plugin_package=.engines/.gtmworks-plugin
 package_plugin() {
   [ -f lib/engine/gtmworks-plugin/plugin.yaml ] || return 0
+  staged=.engines/.gtmworks-plugin-staged
+  rm -rf "$staged" || return 1
+  mkdir -p "$staged" || return 1
+  { docker run --rm -v "$PWD/lib:/code:ro" "$node_image" node /code/engine/plugin-package-write.mjs manifest /code/engine/gtmworks-plugin \
+      > "$staged.yaml" &&
+    cp -R lib/engine/gtmworks-plugin/. "$staged/" &&
+    find "$staged" -name __pycache__ -prune -exec rm -rf {} + &&
+    mv "$staged.yaml" "$staged/plugin.yaml" &&
+    chmod -R a+rX "$staged"; } || { rm -rf "$staged" "$staged.yaml"; return 1; }
+  if [ -d "$plugin_package" ] && diff -r "$staged" "$plugin_package" > /dev/null 2>&1; then
+    rm -rf "$staged"
+    return 0
+  fi
   mkdir -p "$plugin_package" || return 1
-  docker run --rm -v "$PWD/lib:/code:ro" "$node_image" node /code/engine/plugin-package-write.mjs manifest /code/engine/gtmworks-plugin \
-    > .engines/.gtmworks-plugin.yaml || { rm -f .engines/.gtmworks-plugin.yaml; return 1; }
   find "$plugin_package" -mindepth 1 -exec rm -rf {} + || return 1
-  cp -R lib/engine/gtmworks-plugin/. "$plugin_package/" || return 1
-  find "$plugin_package" -name __pycache__ -prune -exec rm -rf {} + || return 1
-  mv .engines/.gtmworks-plugin.yaml "$plugin_package/plugin.yaml" || return 1
+  cp -R "$staged/." "$plugin_package/" || return 1
   chmod -R a+rX "$plugin_package" || return 1
+  rm -rf "$staged"
 }
 # The plugin's revision, as the package's plugin.yaml states it: a release whose plugin changed gets a new one, and every
 # Engine's file names it so Compose recreates the Engine and Hermes loads the new code (#1056).

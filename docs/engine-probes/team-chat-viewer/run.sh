@@ -13,8 +13,8 @@ set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../../.." && pwd)
 # The plugin as an install mounts it: its package, written from the checkout's source with its revision in plugin.yaml
-# (lib/engine/plugin-package.mjs, #3206), into a folder of the probe's own, written again at each run.
-PLUGIN_PACKAGE="${TMPDIR:-/tmp}/gtmworks-team-chat-viewer-plugin"
+# (lib/engine/plugin-package.mjs, #3206), into a new folder of this run's own that no other run writes.
+PLUGIN_PACKAGE=$(mktemp -d "${TMPDIR:-/tmp}/gtmworks-team-chat-viewer-plugin.XXXXXX")
 node "$REPO/lib/engine/plugin-package-write.mjs" write "$REPO/lib/engine/gtmworks-plugin" "$PLUGIN_PACKAGE" > /dev/null
 export STACK_MOUNTS="$REPO/scripts/engine-managed.yml:/etc/hermes/config.yaml:ro
 $REPO/scripts/engine-managed.env:/etc/hermes/.env:ro
