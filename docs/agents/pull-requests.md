@@ -111,10 +111,16 @@ The queue checks review threads when the pull request enters it and, as seen on 
 19:44:57Z, CodeRabbit's review opened a thread at 19:45:59Z, and the queue merged it at 19:51:13Z with the thread open
 (#1346). Omar's rule of 2026-11-15 (`AGENTS.md`, Merge) stands: a session arms auto-merge once its pull request is
 ready and does not wait for CodeRabbit to post. A thread opened after the pull request was queued or merged is still
-answered in its thread by the session that built the pull request. A finding that is real is filed in its area's
-findings ticket with `node scripts/finding.mjs file --area <area:label> --title <one line> --source <the thread's link>
---body-file <file> --category bug|enhancement`, its body holding **What is wrong**, **The fix**, **Proved by** and **Home**
-(#3130; a wish or a call only Omar can make is `--category wish` or `--needs-omar`, with **What is wrong** and **Why**,
-and waits for triage), and the thread is answered with that issue and resolved; a session builds the ticket in a new pull
-request. A finding the session fixes in its own pull request is not filed. If Omar decides
-that reviews must finish before a pull request is armed, this rule and the merge line of `AGENTS.md` change with it.
+answered in its thread by the session that built the pull request. A pull request gets at most one direct follow-up
+pull request for the findings that landed after it was queued (Omar, 2026-12-11, decision 0174): that follow-up waits
+for CodeRabbit's review to post, with every thread answered, before auto-merge is armed; it is the one pull request that
+does wait. No pull request is stacked on its branch. Why: each follow-up was queued before its own review and drew new
+findings, so one ticket (#2747) opened seven stacked pull requests in about 90 minutes. A finding that is real is
+filed in its area's findings ticket with `node scripts/finding.mjs file --area <area:label> --title <one line>
+--source <the thread's link> --body-file <file> --category bug|enhancement`, its body holding **What is wrong**, **The
+fix**, **Proved by** and **Home** (#3130, decision 0194, `docs/agents/issue-tracker.md`; a wish or a call only Omar can
+make is `--category wish` or `--needs-omar`, with **What is wrong** and **Why**, and waits for triage), even when the
+original issue is closed: leave a reference to it on that issue, answer the review thread with the ticket's link, and
+resolve the thread; a session builds the ticket in a new pull request. A finding the session fixes in its own pull
+request is not filed. If Omar decides that reviews must finish before a pull request is armed, this rule and the merge
+line of `AGENTS.md` change with it.
