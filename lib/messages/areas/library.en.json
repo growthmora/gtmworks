@@ -35,5 +35,6 @@
   "libraryKindDocument": "Document",
   "libraryKindCode": "Code",
   "libraryKindVideoScript": "Video script",
-  "libraryKindFile": "File"
+  "libraryKindFile": "File",
+  "libraryArchived": "Archived"
 }
