@@ -1,5 +1,4 @@
-import { test, expect, freshSeed } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync } from './fresh-seed';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 
@@ -8,7 +7,6 @@ import { signIn } from './sign-in';
 // Conversation (a channel's Members and Agents left with Channels, #922). The caret token, the entries, the
 // keys and the list the note field gets without Commands are proven in tests/composer-mentions.test.mjs,
 // components/message-box.test.tsx and components/card-sheet.test.tsx.
-const query = (sql: string) => execFileSync('npx', ['--no-install', 'supabase', 'db', 'query', sql, '-o', 'json', '--agent', 'no'], { encoding: 'utf8' });
 const company = '10000000-0000-0000-0000-000000000001';
 const contributor = '20000000-0000-0000-0000-000000000003';
 const id = (n: number) => `67000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
@@ -21,7 +19,7 @@ test.beforeAll(async ({}, testInfo) => {
  freshSeed(testInfo);
  // Two Agents exist: the Contributor may call the first, and the second stays hidden from them (#15). Each Agent names its
  // own profile on the bundled Hermes, as every Agent does (#342).
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
   update public.people set language='en' where id in ('${contributor}','20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000004');
   insert into public.hermes_agents(id,company_id,connection_id,name,profile) values
    ('${seen}','${company}','${id(11)}','Visible Agent','mention-seen'),
@@ -44,12 +42,15 @@ test('a Contributor\'s "@" in a Conversation offers the Agents they see, with ea
  await expect(page.getByRole('option').filter({ hasText: 'Visible Agent' })).toContainText('Plans the work');
  await expect(page.getByRole('option').filter({ hasText: 'Hidden Agent' })).toHaveCount(0);
  await expect(box).toHaveAttribute('aria-expanded', 'true');
- // Each letter narrows the list by the name, and one that matches nothing closes it.
+ // Each letter narrows the list by the name. In an Agent's chat, an "@" that names no Agent the Contributor sees says so
+ // and offers nothing (#3238): the hidden Agent's own name finds no line, and the list never shows its name.
  await box.fill('@vis');
  await expect(page.getByRole('option')).toHaveCount(1);
  await box.fill('@hidden');
- await expect(list).toHaveCount(0);
- await expect(box).toHaveAttribute('aria-expanded', 'false');
+ await expect(list.getByRole('status')).toHaveText('No agent named “hidden”');
+ await expect(page.getByRole('option')).toHaveCount(0);
+ await expect(list).not.toContainText('Hidden Agent');
+ await expect(box).toHaveAttribute('aria-expanded', 'true');
  // A "/" opens nothing for a Contributor: only an Administrator adds an Agent, so "/agent" is theirs alone (#1202).
  await box.fill('/a');
  await expect(list).toHaveCount(0);
