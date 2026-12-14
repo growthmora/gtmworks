@@ -153,28 +153,34 @@ test('Home has three parts in order and every figure shows its number or why it 
  await expect(figures.nth(0)).toContainText('Not counted yet: nothing records a published post');
  await expect(figures.nth(1)).toContainText('Not counted yet: no connected app reports bookings');
  for(const item of await missing.all()) await expect(item).not.toHaveText(/^0(?:%|\s*)$/);
- // Nothing waits on the reader in Aleem: its rows are none, and its Engine's board, which does not answer here, adds none.
- await expect(page.locator('.stats .stat').first().locator('strong')).toHaveText('0');
+ // Aleem's Engine does not answer here, so what waits on the reader is not known (#3338): the figure says so, never zero,
+ // as "Stopped tasks", read from the same board, does.
+ await expect(page.locator('.stats .stat').first().locator('strong')).toHaveText('Unavailable');
  await expect(page.locator('.content')).not.toContainText(/Spend|Run count/);
- await chooseCompany(page,'rs-learning');
- await expect(page).toHaveURL(/\/c\/rs-learning\/home$/);
- // The seed gives RS Learning no real Agents, so Home has none.
- await expect(page.locator('.home-agents article')).toHaveCount(0);
- // The Inbox count sits on the Kanban board entry and opens the Inbox.
- await page.goto('/c/rs-learning/approvals');
- await expect(page.locator('.waiting-view')).toBeVisible();
- // The entry shows its count, zero too, so the Inbox is always one click away; Home counts the same.
- const badge=page.locator('.sidebar .sb-count[href$="/approvals"]');
- await expect(badge).toHaveText(/^\d+$/);
- const count=Number(await badge.textContent());
- await expect(badge).toHaveAccessibleName(count===1?'One thing waiting on you':count===2?'Two things waiting on you':count?`${count} things waiting on you`:'Nothing waiting on you');
- await page.goto('/c/rs-learning/work/kanban');
- await openNavigation(page);
- await badge.click();
- await expect(page).toHaveURL(/\/approvals$/);
- // Home has no sidebar entry; it opens from the account menu's "More sections" (#8).
- await openMoreSection(page,'home');
- await expect(page.locator('.stats strong').first()).toHaveText(String(count));
+ // The lane's fake Engine (#342) answers from here on: RS Learning's boards are a real read, empty, so the count of what
+ // waits on the reader is a number the sidebar, the Inbox and Home agree on.
+ const fake=await laneHermes();
+ try {
+  await chooseCompany(page,'rs-learning');
+  await expect(page).toHaveURL(/\/c\/rs-learning\/home$/);
+  // The seed gives RS Learning no real Agents, so Home has none.
+  await expect(page.locator('.home-agents article')).toHaveCount(0);
+  // The Inbox count sits on the Kanban board entry and opens the Inbox.
+  await page.goto('/c/rs-learning/approvals');
+  await expect(page.locator('.waiting-view')).toBeVisible();
+  // The entry shows its count, zero too, so the Inbox is always one click away; Home counts the same.
+  const badge=page.locator('.sidebar .sb-count[href$="/approvals"]');
+  await expect(badge).toHaveText(/^\d+$/);
+  const count=Number(await badge.textContent());
+  await expect(badge).toHaveAccessibleName(count===1?'One thing waiting on you':count===2?'Two things waiting on you':count?`${count} things waiting on you`:'Nothing waiting on you');
+  await page.goto('/c/rs-learning/work/kanban');
+  await openNavigation(page);
+  await badge.click();
+  await expect(page).toHaveURL(/\/approvals$/);
+  // Home has no sidebar entry; it opens from the account menu's "More sections" (#8).
+  await openMoreSection(page,'home');
+  await expect(page.locator('.stats strong').first()).toHaveText(String(count));
+ } finally { await fake.close(); }
 });
 
 // Spec #695: Settings › Members (#1351) gives nobody an agent role; a Member's rename follows on their Task, and an old
@@ -225,26 +231,31 @@ test('Settings › Members offers no agent role, the Task window follows a renam
 });
 
 test('the company switcher lists only the person\'s companies, and the old all-companies list is not found',async({page})=>{
- // Omar is the Owner of all three seeded companies; there is no list of every company beyond them.
- await signIn(page,'omar@example.com','/c/rs-learning/home');
- await openNavigation(page);
- await page.getByLabel(/Choose company|اختيار الشركة/).click();
- await expect(page.locator('[data-company-slug]')).toHaveCount(3);
- await expect(page.locator('[data-company-slug=""]')).toHaveCount(0);
- await page.keyboard.press('Escape');
- await expect(page.locator('.sidebar').getByRole('link',{name:"New chat",exact:true})).toBeVisible();
- const badge=page.locator('.sidebar .sb-count[href$="/approvals"]');
- // The Company layout streams the waiting count beside the page; its pill is empty until it comes (#789).
- await expect(badge).not.toBeEmpty();
- const count=Number(await badge.textContent());
- await page.goto('/c/rs-learning/approvals');
- await expect(page.locator('.waiting-view')).toBeVisible();
- expect(await page.locator('.approval-card').count()).toBe(count);
- await page.goto('/c/rs-learning/home');
- await openNavigation(page);
- await page.locator('.sidebar').getByRole('link',{name:"New chat",exact:true}).click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/chat$/);
- expect((await page.goto('/all-brands'))?.status()).toBe(404);
+ // The lane's fake Engine (#342): the sidebar's count is drawn once the Company's boards have answered (#3338); with
+ // no Engine the pill holds its place with no number, and the Inbox's count could not be read off it.
+ const fake=await laneHermes();
+ try {
+  // Omar is the Owner of all three seeded companies; there is no list of every company beyond them.
+  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await openNavigation(page);
+  await page.getByLabel(/Choose company|اختيار الشركة/).click();
+  await expect(page.locator('[data-company-slug]')).toHaveCount(3);
+  await expect(page.locator('[data-company-slug=""]')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.sidebar').getByRole('link',{name:"New chat",exact:true})).toBeVisible();
+  const badge=page.locator('.sidebar .sb-count[href$="/approvals"]');
+  // The Company layout streams the waiting count beside the page; its pill is empty until it comes (#789).
+  await expect(badge).not.toBeEmpty();
+  const count=Number(await badge.textContent());
+  await page.goto('/c/rs-learning/approvals');
+  await expect(page.locator('.waiting-view')).toBeVisible();
+  expect(await page.locator('.approval-card').count()).toBe(count);
+  await page.goto('/c/rs-learning/home');
+  await openNavigation(page);
+  await page.locator('.sidebar').getByRole('link',{name:"New chat",exact:true}).click();
+  await expect(page).toHaveURL(/\/c\/rs-learning\/chat$/);
+  expect((await page.goto('/all-brands'))?.status()).toBe(404);
+ } finally { await fake.close(); }
 });
 
 test('an account menu opened while the next page is still arriving stays open when that page lands',async({page})=>{
