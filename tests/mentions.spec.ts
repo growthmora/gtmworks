@@ -44,12 +44,15 @@ test('a Contributor\'s "@" in a Conversation offers the Agents they see, with ea
  await expect(page.getByRole('option').filter({ hasText: 'Visible Agent' })).toContainText('Plans the work');
  await expect(page.getByRole('option').filter({ hasText: 'Hidden Agent' })).toHaveCount(0);
  await expect(box).toHaveAttribute('aria-expanded', 'true');
- // Each letter narrows the list by the name, and one that matches nothing closes it.
+ // Each letter narrows the list by the name. A new chat's "@" that names no Agent the Contributor sees says so and
+ // offers nothing (#3238): the hidden Agent's own name finds no line, and its name is never written back.
  await box.fill('@vis');
  await expect(page.getByRole('option')).toHaveCount(1);
  await box.fill('@hidden');
- await expect(list).toHaveCount(0);
- await expect(box).toHaveAttribute('aria-expanded', 'false');
+ await expect(list.getByRole('status')).toHaveText('No agent named “hidden”');
+ await expect(page.getByRole('option')).toHaveCount(0);
+ await expect(list).not.toContainText('Hidden Agent');
+ await expect(box).toHaveAttribute('aria-expanded', 'true');
  // A "/" opens nothing for a Contributor: only an Administrator adds an Agent, so "/agent" is theirs alone (#1202).
  await box.fill('/a');
  await expect(list).toHaveCount(0);
