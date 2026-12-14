@@ -103,19 +103,19 @@ test('Reclaim takes a running Task back on the Engine and writes one Activity lo
   const kanban=fake.settings.kanban; const db=reader();
   const stuck=kanban.task({title:'December ads',status:'running',assignee:profileOf(ads),claim_lock:'host:1'}).id;
   kanban.run(stuck,{profile:profileOf(ads)});
-  assert.deepEqual(await reclaimCard(db,ask(db,stuck)),{state:'reclaimed',logged:true});
+  assert.deepEqual(await reclaimCard(db,ask(db,stuck),{store:db}),{state:'reclaimed',logged:true});
   const task=kanban.tasks.find(row=>row.id===stuck);
   assert.deepEqual([task.status,task.claim_lock],['ready',null]);
   assert.match(fake.settings.managementRequests.find(request=>pathOf(request).endsWith('/reclaim')).body.reason,/Omar Abdo/);
   assert.equal(db.logs.length,1);
-  assert.deepEqual([db.logs[0].c,db.logs[0].act,db.logs[0].agent,db.logs[0].task,db.logs[0].title],[company,'task_reclaimed',ads,stuck,'December ads']);
+  assert.deepEqual([db.logs[0].person,db.logs[0].c,db.logs[0].act,db.logs[0].agent,db.logs[0].task,db.logs[0].title],[omar,company,'task_reclaimed',ads,stuck,'December ads']);
   assert.match(db.logs[0].change,/^[0-9a-f-]{36}$/);
   // A Task nobody holds has nothing to reclaim: nothing is logged.
-  assert.deepEqual(await reclaimCard(db,ask(db,stuck)),{state:'idle'});
+  assert.deepEqual(await reclaimCard(db,ask(db,stuck),{store:db}),{state:'idle'});
   assert.equal(db.logs.length,1);
   // A Task of an Agent hidden from the reader is missing, and nothing of it changes.
   const hidden=kanban.task({title:'Seo keywords',status:'running',assignee:profileOf(seo),claim_lock:'host:2'}).id;
-  assert.deepEqual(await reclaimCard(db,ask(db,hidden)),{state:'missing'});
+  assert.deepEqual(await reclaimCard(db,ask(db,hidden),{store:db}),{state:'missing'});
   assert.equal(kanban.tasks.find(row=>row.id===hidden).status,'running');
  } finally { await fake.close(); }
 });
@@ -127,21 +127,21 @@ test('Reassign gives a Task to an Agent the person sees, reclaiming first only w
   const stuck=kanban.task({title:'December ads',status:'running',assignee:companyProfile,claim_lock:'host:1'}).id;
   kanban.run(stuck,{profile:companyProfile});
   // Still running with no reclaim: the Engine refuses and nothing changes or is logged.
-  const refused=await reassignCard(db,{...ask(db,stuck),agent:ads,reclaimFirst:false});
+  const refused=await reassignCard(db,{...ask(db,stuck),agent:ads,reclaimFirst:false},{store:db});
   assert.equal(refused.state,'refused');
   assert.equal(kanban.tasks.find(row=>row.id===stuck).assignee,companyProfile);
   assert.equal(db.logs.length,0);
   // With the reclaim it goes to the Agent, the Engine told the person's name.
-  assert.deepEqual(await reassignCard(db,{...ask(db,stuck),agent:ads,reclaimFirst:true}),{state:'reassigned',logged:true});
+  assert.deepEqual(await reassignCard(db,{...ask(db,stuck),agent:ads,reclaimFirst:true},{store:db}),{state:'reassigned',logged:true});
   assert.equal(kanban.tasks.find(row=>row.id===stuck).assignee,profileOf(ads));
   const sent=fake.settings.managementRequests.find(request=>pathOf(request).endsWith('/reassign')&&request.body.reclaim_first===true);
   assert.deepEqual([sent.body.profile,sent.body.reason],[profileOf(ads),'Reassigned by Omar Abdo']);
   assert.deepEqual([db.logs[0].act,db.logs[0].agent,db.logs[0].task],['task_reassigned',ads,stuck]);
   // An Agent the person does not see is no one to give a Task to; so is anything that is not an Agent's id.
-  assert.deepEqual(await reassignCard(db,{...ask(db,stuck),agent:seo,reclaimFirst:false}),{state:'assigneeInvalid'});
-  assert.deepEqual(await reassignCard(db,{...ask(db,stuck),agent:'lead',reclaimFirst:false}),{state:'invalid'});
+  assert.deepEqual(await reassignCard(db,{...ask(db,stuck),agent:seo,reclaimFirst:false},{store:db}),{state:'assigneeInvalid'});
+  assert.deepEqual(await reassignCard(db,{...ask(db,stuck),agent:'lead',reclaimFirst:false},{store:db}),{state:'invalid'});
   // An id sent in capitals is the same Agent: the database writes lower case, and the log names the lower-case id (#2159 review).
-  assert.deepEqual(await reassignCard(db,{...ask(db,stuck),agent:ads.toUpperCase(),reclaimFirst:true}),{state:'reassigned',logged:true});
+  assert.deepEqual(await reassignCard(db,{...ask(db,stuck),agent:ads.toUpperCase(),reclaimFirst:true},{store:db}),{state:'reassigned',logged:true});
   assert.equal(db.logs[1].agent,ads);
   assert.equal(db.logs.length,2);
  } finally { await fake.close(); }
@@ -156,16 +156,16 @@ test('Terminate ends one open Run of the Task through the Engine, and a Run that
   const open=kanban.run(id,{profile:profileOf(ads)});
   const other=kanban.task({title:'Other',status:'running',assignee:profileOf(ads),claim_lock:'host:3'}).id;
   const otherRun=kanban.run(other,{profile:profileOf(ads)});
-  assert.deepEqual(await terminateCardRun(db,{...ask(db,id),run:old.id}),{state:'ended'});
-  assert.deepEqual(await terminateCardRun(db,{...ask(db,id),run:otherRun.id}),{state:'missing'});
-  assert.deepEqual(await terminateCardRun(db,{...ask(db,id),run:'1'}),{state:'invalid'});
+  assert.deepEqual(await terminateCardRun(db,{...ask(db,id),run:old.id},{store:db}),{state:'ended'});
+  assert.deepEqual(await terminateCardRun(db,{...ask(db,id),run:otherRun.id},{store:db}),{state:'missing'});
+  assert.deepEqual(await terminateCardRun(db,{...ask(db,id),run:'1'},{store:db}),{state:'invalid'});
   assert.equal(writes(fake).filter(line=>line.includes('/terminate')).length,0,'the Engine is asked for none of them');
-  assert.deepEqual(await terminateCardRun(db,{...ask(db,id),run:open.id}),{state:'terminated',logged:true});
+  assert.deepEqual(await terminateCardRun(db,{...ask(db,id),run:open.id},{store:db}),{state:'terminated',logged:true});
   assert.equal(kanban.runs.find(row=>row.id===open.id).outcome,'reclaimed');
   assert.match(fake.settings.managementRequests.find(request=>pathOf(request).endsWith(`/runs/${open.id}/terminate`)).body.reason,/Omar Abdo/);
   assert.deepEqual([db.logs[0].act,db.logs[0].agent,db.logs[0].task,db.logs[0].title],['run_terminated',ads,id,'December ads']);
   // Ended now, so ending it again is the Engine's 409, said as ended.
-  assert.deepEqual(await terminateCardRun(db,{...ask(db,id),run:open.id}),{state:'ended'});
+  assert.deepEqual(await terminateCardRun(db,{...ask(db,id),run:open.id},{store:db}),{state:'ended'});
  } finally { await fake.close(); }
 });
 
@@ -175,7 +175,7 @@ test('an act the Activity log could not keep is still done, and says so', async 
   const kanban=fake.settings.kanban; const db=reader({logFails:true});
   const id=kanban.task({title:'December ads',status:'running',assignee:profileOf(ads),claim_lock:'host:1'}).id;
   kanban.run(id,{profile:profileOf(ads)});
-  assert.deepEqual(await reclaimCard(db,ask(db,id)),{state:'reclaimed',logged:false});
+  assert.deepEqual(await reclaimCard(db,ask(db,id),{store:db}),{state:'reclaimed',logged:false});
   assert.equal(kanban.tasks.find(row=>row.id===id).status,'ready');
   assert.equal(db.logs.length,3,'tried again twice');
   assert.equal(new Set(db.logs.map(line=>line.change)).size,1,'every try names the one change, so a retry writes one row');
@@ -215,6 +215,8 @@ function loadRoute(file,db) {
  const imports={
   'next/server':require('next/server'),
   '@/lib/supabase':{supabase:async()=>db},
+  // The Task act's Activity row is the server's own write (#3357): the route's server client is the same double.
+  '@/lib/company-engine.mjs':{serviceDb:()=>db},
   '@/lib/app-origin.mjs':{crossSiteWrite:()=>false},
   '@/lib/company-board.mjs':{readCompanyBoard:async()=>({state:'missing',cards:[],main:null,lines:[]})},
  };

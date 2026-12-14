@@ -6789,16 +6789,16 @@ end $$;
 ALTER FUNCTION public.log_board_orchestration(c uuid, act text, agent uuid, setting text, value text, change uuid) OWNER TO postgres;
 
 --
--- Name: log_board_task(uuid, text, uuid, text, text, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: log_board_task(uuid, text, uuid, text, text, uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.log_board_task(c uuid, act text, agent uuid, task text, title text, change uuid) RETURNS void
+CREATE FUNCTION public.log_board_task(c uuid, act text, agent uuid, task text, title text, change uuid, person uuid DEFAULT NULL::uuid) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $_$
-declare me uuid := auth.uid(); named text;
+declare named text;
 begin
- if me is null or not exists(select 1 from public.members m where m.company_id=c and m.person_id=me and m.removed_at is null and m.role in ('owner','manager','contributor'))
+ if person is null or not exists(select 1 from public.members m where m.company_id=c and m.person_id=person and m.removed_at is null and m.role in ('owner','manager','contributor'))
   then raise exception 'boardTaskNotAllowed' using errcode='42501'; end if;
  if change is null or act is null or act not in ('task_reclaimed','task_reassigned','run_terminated','task_archived','task_restored')
   or task is null or task !~ '^[A-Za-z0-9_-]{1,64}$' then raise exception 'boardTaskLineUnknown' using errcode='22023'; end if;
@@ -6807,19 +6807,19 @@ begin
   if named is null then raise exception 'boardTaskLineUnknown' using errcode='22023'; end if;
  end if;
  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at)
-  values(c,me,public.log_actor_kind(c,me),(select name from public.people where id=me),'company',agent,
+  values(c,person,public.log_actor_kind(c,person),(select name from public.people where id=person),'company',agent,
    act,jsonb_strip_nulls(jsonb_build_object('task',task,'title',left(btrim(coalesce(title,'')),200),'agent_name',named,'change',change)),
    'board_task',nextval('public.board_task_log_ids'),now())
   on conflict do nothing;
 end $_$;
 
-ALTER FUNCTION public.log_board_task(c uuid, act text, agent uuid, task text, title text, change uuid) OWNER TO postgres;
+ALTER FUNCTION public.log_board_task(c uuid, act text, agent uuid, task text, title text, change uuid, person uuid) OWNER TO postgres;
 
 --
--- Name: FUNCTION log_board_task(c uuid, act text, agent uuid, task text, title text, change uuid); Type: COMMENT; Schema: public; Owner: postgres
+-- Name: FUNCTION log_board_task(c uuid, act text, agent uuid, task text, title text, change uuid, person uuid); Type: COMMENT; Schema: public; Owner: postgres
 --
 
-COMMENT ON FUNCTION public.log_board_task(c uuid, act text, agent uuid, task text, title text, change uuid) IS 'One Activity row of an act on a Kanban Task: a reclaim, a reassign, an ended Run, an archive or a restore, under the person''s name, with the Task''s id and its title and Agent (#2159, #3339).';
+COMMENT ON FUNCTION public.log_board_task(c uuid, act text, agent uuid, task text, title text, change uuid, person uuid) IS 'One Activity row of an act on a Kanban Task: a reclaim, a reassign, an ended Run, an archive or a restore, under the person''s name the server names, with the Task''s id and its title and Agent (#2159, #3339); the server''s alone (#3357).';
 
 --
 -- Name: log_business_line(uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -7573,28 +7573,35 @@ end $_$;
 ALTER FUNCTION public.log_skill_hub(c uuid, agent uuid, act text, skill text) OWNER TO postgres;
 
 --
--- Name: log_task_deleted(uuid, text, text, text, uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: log_task_deleted(uuid, text, text, text, uuid, uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.log_task_deleted(c uuid, board text, task text, title text, agent uuid, change uuid) RETURNS void
+CREATE FUNCTION public.log_task_deleted(c uuid, board text, task text, title text, agent uuid, change uuid, person uuid DEFAULT NULL::uuid) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $_$
 begin
- if auth.uid() is null or not public.can_manage_company(c) then raise exception 'boardTaskNotAllowed' using errcode='42501'; end if;
+ if person is null or not exists(select 1 from public.members m where m.company_id=c and m.person_id=person and m.removed_at is null and m.role in ('owner','manager'))
+  then raise exception 'boardTaskNotAllowed' using errcode='42501'; end if;
  if change is null or board is null or board !~ '^[a-z0-9][a-z0-9_-]{0,63}$'
   or task is null or task !~ '^[A-Za-z0-9_-]{1,64}$' then raise exception 'boardTaskLineUnknown' using errcode='22023'; end if;
  if agent is not null and not exists(select 1 from public.hermes_agents a where a.id=agent and a.company_id=c)
   then raise exception 'boardTaskLineUnknown' using errcode='22023'; end if;
  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at)
-  values(c,auth.uid(),public.log_actor_kind(c,auth.uid()),(select p.name from public.people p where p.id=auth.uid()),'company',agent,
+  values(c,person,public.log_actor_kind(c,person),(select p.name from public.people p where p.id=person),'company',agent,
    'task_deleted',jsonb_build_object('task',task,'board',board,'title',left(btrim(coalesce(title,'')),200),'change',change),
    'board_task',nextval('public.board_task_log_ids'),now())
   on conflict do nothing;
  delete from public.kanban_cards k where k.company_id=c and k.board=log_task_deleted.board and k.task_id=log_task_deleted.task;
 end $_$;
 
-ALTER FUNCTION public.log_task_deleted(c uuid, board text, task text, title text, agent uuid, change uuid) OWNER TO postgres;
+ALTER FUNCTION public.log_task_deleted(c uuid, board text, task text, title text, agent uuid, change uuid, person uuid) OWNER TO postgres;
+
+--
+-- Name: FUNCTION log_task_deleted(c uuid, board text, task text, title text, agent uuid, change uuid, person uuid); Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON FUNCTION public.log_task_deleted(c uuid, board text, task text, title text, agent uuid, change uuid, person uuid) IS 'One Activity row of a Task deleted for good, under the person''s name the server names, with the Task''s title as it was and its Agent, and gtmworks''s row beside the Task forgotten (#2161, #2528); the server''s alone (#3357).';
 
 --
 -- Name: make_administrator_password_link(uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -21927,11 +21934,11 @@ REVOKE ALL ON FUNCTION public.log_board_orchestration(c uuid, act text, agent uu
 GRANT ALL ON FUNCTION public.log_board_orchestration(c uuid, act text, agent uuid, setting text, value text, change uuid) TO authenticated;
 
 --
--- Name: FUNCTION log_board_task(c uuid, act text, agent uuid, task text, title text, change uuid); Type: ACL; Schema: public; Owner: postgres
+-- Name: FUNCTION log_board_task(c uuid, act text, agent uuid, task text, title text, change uuid, person uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON FUNCTION public.log_board_task(c uuid, act text, agent uuid, task text, title text, change uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.log_board_task(c uuid, act text, agent uuid, task text, title text, change uuid) TO authenticated;
+REVOKE ALL ON FUNCTION public.log_board_task(c uuid, act text, agent uuid, task text, title text, change uuid, person uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.log_board_task(c uuid, act text, agent uuid, task text, title text, change uuid, person uuid) TO service_role;
 
 --
 -- Name: FUNCTION log_business_line(c uuid, slug text, name text); Type: ACL; Schema: public; Owner: postgres
@@ -22157,11 +22164,11 @@ REVOKE ALL ON FUNCTION public.log_skill_hub(c uuid, agent uuid, act text, skill 
 GRANT ALL ON FUNCTION public.log_skill_hub(c uuid, agent uuid, act text, skill text) TO authenticated;
 
 --
--- Name: FUNCTION log_task_deleted(c uuid, board text, task text, title text, agent uuid, change uuid); Type: ACL; Schema: public; Owner: postgres
+-- Name: FUNCTION log_task_deleted(c uuid, board text, task text, title text, agent uuid, change uuid, person uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON FUNCTION public.log_task_deleted(c uuid, board text, task text, title text, agent uuid, change uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.log_task_deleted(c uuid, board text, task text, title text, agent uuid, change uuid) TO authenticated;
+REVOKE ALL ON FUNCTION public.log_task_deleted(c uuid, board text, task text, title text, agent uuid, change uuid, person uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.log_task_deleted(c uuid, board text, task text, title text, agent uuid, change uuid, person uuid) TO service_role;
 
 --
 -- Name: FUNCTION make_administrator_password_link(c uuid, person uuid, link_hash text); Type: ACL; Schema: public; Owner: postgres

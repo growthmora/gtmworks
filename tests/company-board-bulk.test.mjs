@@ -28,7 +28,7 @@ const reader=(seen=agents)=>({rpc:async name=>{
  const read={select:()=>read,eq:()=>read,not:()=>read,is:()=>read,then:(done,failed)=>Promise.resolve(answer?{data:answer,error:null}:{data:null,error:{message:`unexpected ${table}`}}).then(done,failed)};
  return read;
 }});
-const act=(cards,what)=>bulkCompanyCards(reader(),{company,person:me,cards,act:what});
+const act=(cards,what)=>{ const db=reader(); return bulkCompanyCards(db,{company,person:me,cards,act:what},{store:db}); };
 const status=(fake,id)=>fake.settings.kanban.tasks.find(task=>task.id===id).status;
 const asked=fake=>fake.settings.managementRequests.filter(request=>String(request.path).startsWith('/api/plugins/kanban/tasks/bulk')).map(request=>`${request.method} ${String(request.path).split('?')[0]}`);
 const comments=(fake,id)=>fake.settings.kanban.comments.filter(row=>row.task_id===id).map(row=>`${row.author}: ${row.body}`);
@@ -144,7 +144,8 @@ test('an archive of several Tasks is one bulk call and names each Task under the
   kanban.run(working,{profile:profileOf(ads)});
   assert.deepEqual(await act([quiet,working],{archive:true}),{state:'stops',stops:[{about:working,kind:'run',title:'Meta campaign',agent:'Ads',agent_id:ads}]});
   assert.deepEqual(kanban.bulks,[]);
-  assert.deepEqual(await archiveCompanyCards(reader(),{company,me,cards:[quiet,working],stop:true}),{state:'archived',archived:[quiet,working],left:[],unlogged:[]});
+  const db=reader();
+  assert.deepEqual(await archiveCompanyCards(db,{company,me,cards:[quiet,working],stop:true},{store:db}),{state:'archived',archived:[quiet,working],left:[],unlogged:[]});
   assert.deepEqual(kanban.bulks.map(body=>({ids:body.ids,archive:body.archive})),[{ids:[quiet,working],archive:true}]);
   assert.deepEqual([status(fake,quiet),status(fake,working)],['archived','archived']);
   assert.deepEqual(comments(fake,quiet),['Omar Abdo: Archived by Omar Abdo']);
