@@ -10,8 +10,9 @@ import { readCompanyOrchestration, changeCompanyOrchestration, changeOrchestrati
 
 // Spec #2118 (#2163): the Kanban board's orchestration is the Engine's own, read and written on its Kanban plugin's routes,
 // and only an Administrator reaches it. The settings, the roster and the descriptions are the Engine's; gtmworks keeps
-// only the Activity log row of who changed one, and no answer names a profile. Every write is refused for a Manager, a
-// Contributor, a Viewer and a person who is no Member, before the Engine is asked, and the routes say so themselves.
+// only the Activity log row of who changed one, and no answer names a profile. The row is the server's own write (#3365).
+// Every write is refused for a Manager, a Contributor, a Viewer and a person who is no Member, before the Engine is asked,
+// and the routes say so themselves.
 const company='10000000-0000-0000-0000-000000000001';
 const companyProfile=`co-${company.replaceAll('-','')}`;
 const [lead,ads,seo]=['3b000000-0000-0000-0000-000000000001','3b000000-0000-0000-0000-000000000011','3b000000-0000-0000-0000-000000000021'];
@@ -69,7 +70,9 @@ test('each setting is written to the Engine with only its own field, from an Age
  try {
   profilesOf(fake);
   const db=session();
-  const change=change=>changeCompanyOrchestration(db,{company,person:people.owner,change});
+  // The Activity row is the server's own write (#3365): the test's database stands in for both the reader's session and
+  // the server's client, as tests/company-board-archive.test.mjs does for a Task act.
+  const change=change=>changeCompanyOrchestration(db,{company,person:people.owner,change},{store:db});
   assert.deepEqual(await change({orchestrator:ads}),{state:'changed',logged:true});
   assert.deepEqual(await change({defaultAssignee:ads}),{state:'changed',logged:true});
   assert.deepEqual(await change({autoDecompose:false}),{state:'changed',logged:true});
@@ -79,11 +82,11 @@ test('each setting is written to the Engine with only its own field, from an Age
   const logged=db.logs.filter(entry=>entry.name==='log_board_orchestration').map(entry=>entry.args);
   const changes=logged.map(entry=>entry.change);
   assert.deepEqual(logged.map(entry=>Object.fromEntries(Object.entries(entry).filter(([key])=>key!=='change'))),[
-   {c:company,act:'orchestration_changed',agent:ads,setting:'orchestrator_profile',value:'agent'},
-   {c:company,act:'orchestration_changed',agent:ads,setting:'default_assignee',value:'agent'},
-   {c:company,act:'orchestration_changed',agent:null,setting:'auto_decompose',value:'off'},
-   {c:company,act:'orchestration_changed',agent:null,setting:'auto_promote_children',value:'off'},
-   {c:company,act:'orchestration_changed',agent:null,setting:'orchestrator_profile',value:'none'}]);
+   {c:company,person:people.owner,act:'orchestration_changed',agent:ads,setting:'orchestrator_profile',value:'agent'},
+   {c:company,person:people.owner,act:'orchestration_changed',agent:ads,setting:'default_assignee',value:'agent'},
+   {c:company,person:people.owner,act:'orchestration_changed',agent:null,setting:'auto_decompose',value:'off'},
+   {c:company,person:people.owner,act:'orchestration_changed',agent:null,setting:'auto_promote_children',value:'off'},
+   {c:company,person:people.owner,act:'orchestration_changed',agent:null,setting:'orchestrator_profile',value:'none'}]);
   // Each change has one id, and a change has its own: a retried write of one row is the same change.
   assert.equal(new Set(changes).size,changes.length);
   for(const change of changes) assert.match(change,/^[0-9a-f-]{36}$/);
@@ -99,11 +102,11 @@ test('a change with an Agent that is not the Company\'s, owns no profile, or a m
   profilesOf(fake);
   const db=session();
   for(const bad of [{orchestrator:seo},{orchestrator:'not-a-uuid'},{autoDecompose:'yes'},{orchestrator:ads,autoDecompose:true},{nonsense:ads},null])
-   assert.deepEqual(await changeCompanyOrchestration(db,{company,person:people.owner,change:bad}),{state:'invalid'},JSON.stringify(bad));
+   assert.deepEqual(await changeCompanyOrchestration(db,{company,person:people.owner,change:bad},{store:db}),{state:'invalid'},JSON.stringify(bad));
   // An Agent sharing another's profile is no choice of its own, as the roster's read leaves it out.
   const shared={agent:'3b000000-0000-0000-0000-000000000031',name:'Shared',profile:profileOf(seo),main:false,own:false};
   const sharedDb=session({seen:[...agents,shared]});
-  assert.deepEqual(await changeCompanyOrchestration(sharedDb,{company,person:people.owner,change:{orchestrator:shared.agent}}),{state:'invalid'});
+  assert.deepEqual(await changeCompanyOrchestration(sharedDb,{company,person:people.owner,change:{orchestrator:shared.agent}},{store:sharedDb}),{state:'invalid'});
   assert.equal((await readCompanyOrchestration(sharedDb,{company})).agents.some(agent=>agent.id===shared.agent),false);
   assert.deepEqual(fake.settings.kanban.orchestrationWrites,[]);
   assert.deepEqual(db.logs,[]);
@@ -117,7 +120,7 @@ test('a Manager, a Contributor and a Viewer change no setting, write no descript
   profilesOf(fake);
   for(const role of ['manager','contributor','viewer']) {
    const db=session({role});
-   assert.deepEqual(await changeCompanyOrchestration(db,{company,person:people[role],change:{orchestrator:ads}}),{state:'notAllowed'},role);
+   assert.deepEqual(await changeCompanyOrchestration(db,{company,person:people[role],change:{orchestrator:ads}},{store:db}),{state:'notAllowed'},role);
    assert.deepEqual(await changeOrchestrationDescription(db,{company,person:people[role],agent:ads,description:'Runs ads.'}),{state:'notAllowed'},role);
    assert.deepEqual(await describeOrchestrationAgent(db,{company,person:people[role],agent:ads,overwrite:true}),{state:'notAllowed'},role);
    assert.deepEqual(await readCompanyOrchestration(db,{company}),{state:'notAllowed'},role);
@@ -190,6 +193,7 @@ function loadRoute(file,db) {
   '@/lib/company-board.mjs':{readCompanyBoard:async()=>({state:'failed'})},
   '@/lib/uuid.mjs':require('../lib/uuid.mjs'),
   '@/lib/company-orchestration.mjs':require('../lib/company-orchestration.mjs'),
+  '@/lib/company-engine.mjs':{serviceDb:()=>db},
  };
  const loadAt=url=>{
   const exports={};
@@ -215,13 +219,18 @@ test('the settings route reads and writes for an Administrator alone, and refuse
  const fake=await engineServing(company);
  try {
   profilesOf(fake);
-  const settings=loadRoute('app/api/board/orchestration/route.ts',session());
+  const db=session();
+  const settings=loadRoute('app/api/board/orchestration/route.ts',db);
   const read=await settings.GET(new (require('next/server').NextRequest)(`http://app.test/api/board/orchestration?company=${company}`));
   assert.equal(read.status,200);
   assert.ok((await read.json()).agents.some(agent=>agent.name==='Ads'));
   const written=await call(settings,'PUT','/api/board/orchestration',{company,change:{orchestrator:ads}});
   assert.deepEqual([written.status,await written.json()],[200,{changed:true,logged:true}]);
   assert.equal(fake.settings.kanban.orchestration.orchestrator_profile,profileOf(ads));
+  // The row is written through the server's client, under the Administrator the route checked (#3365), never the session's.
+  const logged=db.logs.filter(entry=>entry.name==='log_board_orchestration').map(entry=>entry.args);
+  assert.deepEqual(logged.map(entry=>({person:entry.person,setting:entry.setting,value:entry.value,agent:entry.agent})),
+   [{person:people.owner,setting:'orchestrator_profile',value:'agent',agent:ads}]);
   for(const role of ['manager','contributor','viewer']) {
    const refused=loadRoute('app/api/board/orchestration/route.ts',session({role}));
    const get=await refused.GET(new (require('next/server').NextRequest)(`http://app.test/api/board/orchestration?company=${company}`));

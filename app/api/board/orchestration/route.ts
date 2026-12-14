@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { routePermission } from '@/lib/route-permissions.mjs';
 import { changeCompanyOrchestration, readCompanyOrchestration } from '@/lib/company-orchestration.mjs';
+import { serviceDb } from '@/lib/company-engine.mjs';
 import { reply, reading, writing } from '../guard';
 
 // The Kanban board's orchestration settings (spec #2118, #2163; ADR 0050 item 6): an Administrator reads the board's
@@ -25,7 +26,7 @@ export async function GET(request:NextRequest) {
 export async function PUT(request:NextRequest) {
  try {
   const who=await writing(request,({db,company,person})=>routePermission(db,file,'PUT',company,person),{raw:8192,error:'orchestrationInvalid'}); if('answer' in who) return who.answer;
-  const changed=await changeCompanyOrchestration(who.db,{company:who.company,person:who.person,change:who.sent.change});
+  const changed=await changeCompanyOrchestration(who.db,{company:who.company,person:who.person,change:who.sent.change},{store:serviceDb()});
   if(changed.state==='changed') return reply({changed:true,logged:changed.logged});
   const [error,status]=settingsRefusals[changed.state]??['orchestrationFailed',500]; return reply({error},status);
  } catch { return reply({error:'orchestrationFailed'},500); }
