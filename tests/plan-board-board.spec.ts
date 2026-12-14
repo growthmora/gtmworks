@@ -1,7 +1,5 @@
-import { test, expect, freshSeed, laneRows } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
 import type { APIRequestContext, Browser, FrameLocator, Page } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
-import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 
@@ -15,11 +13,10 @@ const reviewer='20000000-0000-0000-0000-000000000003';
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const en=catalogues.en;
 const ar=catalogues.ar;
-const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 const company='10000000-0000-0000-0000-000000000001';
 /** The files of a Company in the storage bucket (#1375, #1719). */
-const stored=(of=company)=>laneRows(`select name from storage.objects where bucket_id='plan-board' and name like '${of}/%' order by name`).map(row=>String(row.name).split('/')[1]);
+const stored=async (of=company)=>(await laneRowsAsync(`select name from storage.objects where bucket_id='plan-board' and name like '${of}/%' order by name`)).map(row=>String(row.name).split('/')[1]);
 
 test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{ freshSeed(testInfo); });
@@ -104,7 +101,7 @@ test('through the gate, every write of a board, a list and a Plan card is made a
   expect(entries.filter(entry=>entry.kind.startsWith('card.')).every(entry=>entry.card)).toBe(true);
   expect(entries.filter(entry=>entry.kind.startsWith('list.')).every(entry=>entry.list)).toBe(true);
   // The record is the Add-on's own, in its schema of gtmworks's database.
-  expect(laneRows(`select count(*)::int as n from plan_board.activity where board_id='${board}'`)).toEqual([{n:14}]);
+  expect((await laneRowsAsync(`select count(*)::int as n from plan_board.activity where board_id='${board}'`))).toEqual([{n:14}]);
  } finally { await context.close(); }
 });
 
@@ -195,7 +192,7 @@ test('the open card is Trello\'s dialog: 1080 wide at x 180 and y 48, its commen
   expect(narrowerSide.width).toBeGreaterThanOrEqual(299);
   await page.setViewportSize({ width: 1440, height: 741 });
   // In Arabic the dialog is centred on the same page and the comments pane stands on the other side.
-  query(`update public.people set language='ar' where id='${reviewer}'`);
+  await query(`update public.people set language='ar' where id='${reviewer}'`);
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('dir','rtl');
   // The page turns right to left before the card is drawn again, so its sizes are read once it is there.
@@ -206,7 +203,7 @@ test('the open card is Trello\'s dialog: 1080 wide at x 180 and y 48, its commen
   expect(Math.abs(mirrored.width-1080),'the card is 1080 wide in Arabic too').toBeLessThanOrEqual(2);
   expect(mirroredSide.x).toBeLessThan(mirroredMain.x);
  } finally {
-  query(`update public.people set language='en' where id='${reviewer}'`);
+  await query(`update public.people set language='en' where id='${reviewer}'`);
   await context.close();
  }
 });
@@ -235,7 +232,7 @@ test('the open card\'s popovers are Trello\'s: 304 wide under their buttons, eac
   const box=async(selector:string)=>{ let found=null as Awaited<ReturnType<ReturnType<typeof page.locator>["boundingBox"]>>; await expect.poll(async()=>{ found=await page.locator(selector).first().boundingBox(); return found!==null; }).toBe(true); return found!; };
   const rect=(of:{x:number,y:number,width:number,height:number})=>({left:of.x,right:of.x+of.width,top:of.y,bottom:of.y+of.height});
   for(const language of ['en','ar'] as const) {
-   query(`update public.people set language='${language}' where id='${reviewer}'`);
+   await query(`update public.people set language='${language}' where id='${reviewer}'`);
    const rtl=language==='ar';
    // Where Trello stands a popover: the button's start edge on its own, 4 px inside the window at most, 8 px under it.
    const stands=async(popover:string,button:string,name:string)=>{
@@ -327,7 +324,7 @@ test('the open card\'s popovers are Trello\'s: 304 wide under their buttons, eac
    await call(request,'PATCH',`cards/${card.id}`,{description:''});
   }
  } finally {
-  query(`update public.people set language='en' where id='${reviewer}'`);
+  await query(`update public.people set language='en' where id='${reviewer}'`);
   await context.close();
  }
 });
@@ -349,7 +346,7 @@ test('the card\'s actions menu and its panels are Trello\'s: rows 232 x 32 at th
   const open=page.locator('.card-window.card-back');
   const box=async(selector:string)=>{ let found=null as Awaited<ReturnType<ReturnType<typeof page.locator>["boundingBox"]>>; await expect.poll(async()=>{ found=await page.locator(selector).first().boundingBox(); return found!==null; },{message:`${selector} is drawn`}).toBe(true); return found!; };
   for(const language of ['en','ar'] as const) {
-   query(`update public.people set language='${language}' where id='${reviewer}'`);
+   await query(`update public.people set language='${language}' where id='${reviewer}'`);
    const rtl=language==='ar';
    await page.goto(`${addon}/c/${card.id}`);
    await expect(open).toBeVisible();
@@ -439,7 +436,7 @@ test('the card\'s actions menu and its panels are Trello\'s: rows 232 x 32 at th
    await restoring;
   }
  } finally {
-  query(`update public.people set language='en' where id='${reviewer}'`);
+  await query(`update public.people set language='en' where id='${reviewer}'`);
   await context.close();
  }
 });
@@ -523,7 +520,7 @@ test('the filter popover and the top bar\'s menus are drawn at Trello\'s widths 
   near(drop.y,search.y+search.height+8,'the search drop is 8 under its box');
   await page.keyboard.press('Escape');
   // Arabic mirrors every anchor: the start edge is the right one, and no width changes.
-  query(`update public.people set language='ar' where id='${reviewer}'`);
+  await query(`update public.people set language='ar' where id='${reviewer}'`);
   await page.goto(`${addon}/b/${made.id}`);
   await expect(page.locator('html')).toHaveAttribute('dir','rtl');
   // The board is read before the button is measured: its members move the button along the head.
@@ -539,9 +536,9 @@ test('the filter popover and the top bar\'s menus are drawn at Trello\'s widths 
   near(panel.width,304,'the Arabic Create menu is 304 wide');
   near(panel.x+panel.width,rightOf(button.x+button.width,304),'the Arabic Create menu starts on its button\'s right edge');
   await page.keyboard.press('Escape');
-  query(`update public.people set language='en' where id='${reviewer}'`);
+  await query(`update public.people set language='en' where id='${reviewer}'`);
   // Dark: the same sizes, Trello's overlay surface.
-  query(`update public.people set theme='dark' where id='${reviewer}'`);
+  await query(`update public.people set theme='dark' where id='${reviewer}'`);
   await page.goto(`${addon}/b/${made.id}`);
   await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
   await openFilter();
@@ -549,7 +546,7 @@ test('the filter popover and the top bar\'s menus are drawn at Trello\'s widths 
   near(panel.width,384,'the dark filter is 384 wide');
   await expect.poll(()=>page.locator('#filter-panel').evaluate(element=>getComputedStyle(element).backgroundColor)).toBe('rgb(43, 44, 47)');
  } finally {
-  query(`update public.people set language='en', theme='light' where id='${reviewer}'`);
+  await query(`update public.people set language='en', theme='light' where id='${reviewer}'`);
   await context.close();
  }
 });
@@ -570,7 +567,7 @@ test('the account menu\'s Theme sub-menu saves the person\'s theme and the page 
   await page.getByRole('button',{name:en.theme,exact:true}).click();
   await page.getByRole('radio',{name:en.themeDark}).check();
   await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
-  await expect.poll(()=>laneRows(`select theme from public.people where id='${reviewer}'`)).toEqual([{theme:'dark'}]);
+  await expect.poll(async ()=>(await laneRowsAsync(`select theme from public.people where id='${reviewer}'`))).toEqual([{theme:'dark'}]);
   // Saved on the person: the next page opened is dark too.
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
@@ -579,16 +576,16 @@ test('the account menu\'s Theme sub-menu saves the person\'s theme and the page 
   await page.getByRole('button',{name:en.theme,exact:true}).click();
   await page.getByRole('radio',{name:en.themeSystem}).check();
   await expect(page.locator('html')).toHaveAttribute('data-theme','device');
-  await expect.poll(()=>laneRows(`select theme from public.people where id='${reviewer}'`)).toEqual([{theme:'device'}]);
+  await expect.poll(async ()=>(await laneRowsAsync(`select theme from public.people where id='${reviewer}'`))).toEqual([{theme:'device'}]);
   // A save that fails puts the saved theme back, and the open Theme sub-menu checks it again (#2460).
   await page.route('**/api/theme',route=>route.fulfill({status:500,body:'{}'}));
   await page.getByRole('radio',{name:en.themeDark}).check();
   await expect(page.locator('html')).toHaveAttribute('data-theme','device');
   await expect(page.getByRole('radio',{name:en.themeSystem})).toBeChecked();
   await expect(page.getByRole('radio',{name:en.themeDark})).not.toBeChecked();
-  await expect.poll(()=>laneRows(`select theme from public.people where id='${reviewer}'`)).toEqual([{theme:'device'}]);
+  await expect.poll(async ()=>(await laneRowsAsync(`select theme from public.people where id='${reviewer}'`))).toEqual([{theme:'device'}]);
  } finally {
-  query(`update public.people set theme='light' where id='${reviewer}'`);
+  await query(`update public.people set theme='light' where id='${reviewer}'`);
   await context.close();
  }
 });
@@ -632,20 +629,19 @@ test('the database keeps each Company to its own boards too: the Add-on\'s role 
   await call(page.request,'POST',`boards/${board}/lists`,{name:'Ideas'});
   const rs='10000000-0000-0000-0000-000000000001', aleem='10000000-0000-0000-0000-000000000003';
   /** One statement as the Add-on's own role, in a transaction that names a Company (or none). */
-  const asAddon=(company:string|null,sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qtA'],
-   {encoding:'utf8',stdio:['pipe','pipe','pipe'],input:`begin; set local role plan_board;${company?` select set_config('plan_board.company','${company}',true);`:''}\n${sql};\nrollback;`}).trim().split('\n').at(-1);
+  const asAddon=async(company:string|null,sql:string)=>(await query(`begin; set local role plan_board;${company?` select set_config('plan_board.company','${company}',true);`:''}\n${sql};\nrollback;`)).split('\n').at(-1);
   const seen=`select (select count(*) from plan_board.boards where id='${board}')||'/'||(select count(*) from plan_board.lists where board_id='${board}')||'/'||(select count(*) from plan_board.activity where board_id='${board}')`;
-  expect(asAddon(rs,seen)).toBe('1/1/2');
-  expect(asAddon(aleem,seen)).toBe('0/0/0');
-  expect(asAddon(null,seen)).toBe('0/0/0');
+  expect((await asAddon(rs,seen))).toBe('1/1/2');
+  expect((await asAddon(aleem,seen))).toBe('0/0/0');
+  expect((await asAddon(null,seen))).toBe('0/0/0');
   // gtmworks's people too: the view shows only the Company the transaction names.
   const people=`select (select count(*) from plan_board.people)||'/'||(select count(*) from plan_board.people where company_id<>'${rs}')`;
-  expect(asAddon(rs,people)).toMatch(/^[1-9]\d*\/0$/);
-  expect(asAddon(aleem,people)).toMatch(/^[1-9]\d*\/\d+$/);
-  expect(asAddon(aleem,`select count(*) from plan_board.people where company_id='${rs}'`)).toBe('0');
-  expect(asAddon(null,people)).toBe('0/0');
+  expect((await asAddon(rs,people))).toMatch(/^[1-9]\d*\/0$/);
+  expect((await asAddon(aleem,people))).toMatch(/^[1-9]\d*\/\d+$/);
+  expect((await asAddon(aleem,`select count(*) from plan_board.people where company_id='${rs}'`))).toBe('0');
+  expect((await asAddon(null,people))).toBe('0/0');
   // Nor can it write a row of another Company than the one it named.
-  expect(()=>asAddon(aleem,`insert into plan_board.boards(company_id,name,made_by) values ('${rs}','Theirs','${reviewer}')`)).toThrow(/row-level security/);
+  await expect(asAddon(aleem,`insert into plan_board.boards(company_id,name,made_by) values ('${rs}','Theirs','${reviewer}')`)).rejects.toThrow(/row-level security/);
  } finally { await context.close(); }
 });
 
@@ -695,7 +691,7 @@ test('through the gate, a write that cannot be made is refused, and refused writ
   }
   // A Member of another Company (Aleem), through that Company's gate (the Add-on on for it too, #1367), reaches nothing
   // of this one.
-  query(`insert into public.company_addons(company_id,addon,turned_on) values ('10000000-0000-0000-0000-000000000003','plan-board',true)
+  await query(`insert into public.company_addons(company_id,addon,turned_on) values ('10000000-0000-0000-0000-000000000003','plan-board',true)
    on conflict (company_id,addon) do update set turned_on=true`);
   expect((await call(other.page.request,'GET','boards',undefined,'/c/aleem/plan/addon')).body).toEqual([]);
   for(const [method,path] of [['GET',`boards/${board}`],['GET',`boards/${board}/activity`],['POST',`boards/${board}/lists`],['PATCH',`lists/${list}`],['POST',`lists/${list}/cards`],['PATCH',`cards/${card}`]]) {
@@ -756,7 +752,7 @@ test('through the gate, a Plan card\'s title, members, labels and dates are set,
   expect(changed).toMatchObject({due:'2027-01-14T08:30:00.000Z',complete:false});
   // Saved again from a browser in another zone with its repeat unchanged, the repeat keeps Cairo's clock.
   changed=(await call(request,'PATCH',`cards/${card.id}`,dates({start:'2027-01-11T07:00:00.000Z',due:'2027-01-14T08:30:00.000Z',repeat:'weekly',reminder:60,zone:'America/New_York'}))).body;
-  expect(laneRows(`select repeat_zone from plan_board.cards where id='${card.id}'`)).toEqual([{repeat_zone:'Africa/Cairo'}]);
+  expect((await laneRowsAsync(`select repeat_zone from plan_board.cards where id='${card.id}'`))).toEqual([{repeat_zone:'Africa/Cairo'}]);
   changed=(await call(request,'PATCH',`cards/${card.id}`,dates({due:'2027-01-14T08:30:00.000Z',reminder:1440}))).body;
   expect(changed).toMatchObject({start:null,due:'2027-01-14T08:30:00.000Z',repeat:null,reminder:1440});
   // Not repeating, done stays done.
@@ -833,7 +829,7 @@ test('through the gate, a Plan card\'s title, members, labels and dates are set,
   expect((await page.request.get(`${addon}/c/${card.id}`)).status()).toBe(200);
   expect((await page.request.get(`${addon}/c/0b0a0000-0000-4000-8000-00000000dead`)).status()).toBe(404);
  } finally {
-  query(`delete from plan_board.person_settings where person_id='20000000-0000-0000-0000-000000000004'`);
+  await query(`delete from plan_board.person_settings where person_id='20000000-0000-0000-0000-000000000004'`);
   await Promise.all([context.close(),viewer.context.close()]);
  }
 });
@@ -863,7 +859,7 @@ test('through the gate, a Plan card\'s description is kept as the Markdown writt
   const image=await upload(request,card.id,'cover.png',pixel);
   expect(image).toMatchObject({status:201,body:{name:'cover.png',type:'image/png',size:pixel.length}});
   expect(image.body.address).toBe(`files/${image.body.id}`);
-  expect(stored()).toContain(image.body.id);
+  expect((await stored())).toContain(image.body.id);
   const served=await request.get(`${addon}/${image.body.address}`);
   expect(served.status()).toBe(200);
   expect(served.headers()).toMatchObject({'content-type':'image/png','x-content-type-options':'nosniff','content-security-policy':"sandbox; default-src 'none'; img-src 'self', frame-ancestors 'self'",
@@ -923,7 +919,7 @@ test('through the gate, a Plan card\'s description is kept as the Markdown writt
   // A private board's images are the missing page to a Member of the Company who is not on it, and to another Company.
   await call(request,'PATCH',`boards/${board}`,{visibility:'private'});
   expect((await viewer.page.request.get(`${addon}/${image.body.address}`)).status()).toBe(404);
-  query(`insert into public.company_addons(company_id,addon,turned_on) values ('10000000-0000-0000-0000-000000000003','plan-board',true)
+  await query(`insert into public.company_addons(company_id,addon,turned_on) values ('10000000-0000-0000-0000-000000000003','plan-board',true)
    on conflict (company_id,addon) do update set turned_on=true`);
   expect((await other.page.request.get(`/c/aleem/plan/addon/${image.body.address}`)).status()).toBe(404);
   expect((await upload(other.page.request,card.id,'theirs.png',pixel,'image/png','/c/aleem/plan/addon')).status).toBe(404);
@@ -951,8 +947,8 @@ test('a Plan card\'s description images are kept in the install\'s storage: copi
   const card=(await call(request,'POST',`lists/${list}/cards`,{name:'Source'})).body.id as string;
   // Stored in the bucket under the Company, and nothing of it in the Add-on's schema but its row.
   const image=(await upload(request,card,'dot.png',pixel)).body as {id:string,address:string};
-  expect(stored()).toContain(image.id);
-  expect(laneRows(`select count(*)::int as n from information_schema.columns where table_schema='plan_board' and table_name='files' and column_name='bytes'`)).toEqual([{n:0}]);
+  expect((await stored())).toContain(image.id);
+  expect((await laneRowsAsync(`select count(*)::int as n from information_schema.columns where table_schema='plan_board' and table_name='files' and column_name='bytes'`))).toEqual([{n:0}]);
   await call(request,'PATCH',`cards/${card}`,{description:`![dot.png](${image.address})`});
   // A card copied, then its list: each copy's image is a file of its own in the storage, the bucket's copy of the source's.
   const cardCopy=(await call(request,'POST',`cards/${card}/copy`,{name:'Copy',list,position:2**52,keep:[]})).body.id as string;
@@ -962,15 +958,15 @@ test('a Plan card\'s description images are kept in the install\'s storage: copi
   const copies=[copiedOne,...imagesOf(read,listCopy)];
   expect(new Set([image.id,...copies]).size).toBe(4);
   for(const copy of copies) expect((await bytesAt(copy)).equals(pixel)).toBe(true);
-  await expect.poll(()=>copies.every(copy=>stored().includes(copy)),{timeout:20000}).toBe(true);
-  await expect.poll(()=>laneRows(`select count(*)::int as n from public.plan_board_file_writes where company_id='${company}'`),{timeout:20000}).toEqual([{n:0}]);
+  await expect.poll(async()=>{ const files=await stored(); return copies.every(copy=>files.includes(copy)); },{timeout:20000}).toBe(true);
+  await expect.poll(async ()=>(await laneRowsAsync(`select count(*)::int as n from public.plan_board_file_writes where company_id='${company}'`)),{timeout:20000}).toEqual([{n:0}]);
   // The source card deleted from the board's archive: its image is listed with it, and the worker deletes it alone;
   // every copy's image still shows.
   expect((await call(request,'PATCH',`cards/${card}`,{archived:true})).status).toBe(200);
   expect((await call(request,'POST',`boards/${board}/archived`,{act:'delete',cards:[card]})).body.cards).toEqual([card]);
-  expect(laneRows(`select count(*)::int as n from plan_board.files where id='${image.id}'`)).toEqual([{n:0}]);
-  await expect.poll(()=>stored(),{timeout:20000}).not.toContain(image.id);
-  expect(stored()).toEqual(expect.arrayContaining(copies));
+  expect((await laneRowsAsync(`select count(*)::int as n from plan_board.files where id='${image.id}'`))).toEqual([{n:0}]);
+  await expect.poll(async ()=>(await stored()),{timeout:20000}).not.toContain(image.id);
+  expect((await stored())).toEqual(expect.arrayContaining(copies));
   for(const copy of copies) expect((await bytesAt(copy)).equals(pixel)).toBe(true);
   expect((await request.get(`${addon}/${image.address}`)).status()).toBe(404);
   // A copy made and its source deleted at once, as the worker may not have written the copy yet: the source is kept
@@ -985,14 +981,14 @@ test('a Plan card\'s description images are kept in the install\'s storage: copi
   const quickRead=(await call(request,'GET',`boards/${board}`)).body as Read;
   const quickOwn=/files\/([0-9a-f-]{36})/.exec(quickRead.lists.find(one=>one.id===listCopy)!.cards.find(one=>one.id===quickCopy)!.description)![1];
   expect((await bytesAt(quickOwn)).equals(pixel)).toBe(true);
-  await expect.poll(()=>stored(),{timeout:20000}).not.toContain(quickImage.id);
-  expect(stored()).toContain(quickOwn);
+  await expect.poll(async ()=>(await stored()),{timeout:20000}).not.toContain(quickImage.id);
+  expect((await stored())).toContain(quickOwn);
   expect((await bytesAt(quickOwn)).equals(pixel)).toBe(true);
   // A closed board deleted takes its cards' description images with it.
   expect((await call(request,'PATCH',`boards/${board}`,{closed:true})).status).toBe(200);
   expect((await call(request,'DELETE',`boards/${board}`)).status).toBe(200);
-  await expect.poll(()=>copies.concat(quickOwn).filter(copy=>stored().includes(copy)),{timeout:20000}).toEqual([]);
-  await expect.poll(()=>laneRows(`select count(*)::int as n from public.plan_board_file_drops where company_id='${company}' and not upload`),{timeout:20000}).toEqual([{n:0}]);
+  await expect.poll(async()=>{ const files=await stored(); return copies.concat(quickOwn).filter(copy=>files.includes(copy)); },{timeout:20000}).toEqual([]);
+  await expect.poll(async ()=>(await laneRowsAsync(`select count(*)::int as n from public.plan_board_file_drops where company_id='${company}' and not upload`)),{timeout:20000}).toEqual([{n:0}]);
 
   // An image put in a description before #1719 was bytes in the Add-on's schema: its migration handed each to the files
   // waiting to be written (0026_description_files.sql). It shows at once, and the worker carries it to the
@@ -1001,18 +997,18 @@ test('a Plan card\'s description images are kept in the install\'s storage: copi
   const keptList=(await call(request,'POST',`boards/${kept}/lists`,{name:'Ideas'})).body.id as string;
   const keptCard=(await call(request,'POST',`lists/${keptList}/cards`,{name:'Old'})).body.id as string;
   const old='0b0a0000-0000-4000-8000-0000000017f9';
-  query(`insert into plan_board.files(id,company_id,board_id,card_id,name,type,size,added_by) values ('${old}','${company}','${kept}','${keptCard}','old.png','image/png',${pixel.length},'${reviewer}');
+  await query(`insert into plan_board.files(id,company_id,board_id,card_id,name,type,size,added_by) values ('${old}','${company}','${kept}','${keptCard}','old.png','image/png',${pixel.length},'${reviewer}');
    insert into public.plan_board_file_writes(company_id,file,type,bytes) values ('${company}','${old}','image/png',decode('${pixel.toString('hex')}','hex'))`);
   await call(request,'PATCH',`cards/${keptCard}`,{description:`![old.png](files/${old})`});
   expect((await bytesAt(old)).equals(pixel)).toBe(true);
-  await expect.poll(()=>stored(),{timeout:20000}).toContain(old);
-  await expect.poll(()=>laneRows(`select count(*)::int as n from public.plan_board_file_writes where file='${old}'`),{timeout:20000}).toEqual([{n:0}]);
+  await expect.poll(async ()=>(await stored()),{timeout:20000}).toContain(old);
+  await expect.poll(async ()=>(await laneRowsAsync(`select count(*)::int as n from public.plan_board_file_writes where file='${old}'`)),{timeout:20000}).toEqual([{n:0}]);
   const carried=await request.get(`${addon}/files/${old}`);
   expect([carried.status(),carried.headers()['content-type']]).toEqual([200,'image/png']);
   expect(Buffer.from(await carried.body()).equals(pixel)).toBe(true);
   await call(request,'PATCH',`boards/${kept}`,{closed:true});
   await call(request,'DELETE',`boards/${kept}`);
-  await expect.poll(()=>stored(),{timeout:20000}).not.toContain(old);
+  await expect.poll(async ()=>(await stored()),{timeout:20000}).not.toContain(old);
  } finally { await context.close(); }
 });
 
@@ -1044,7 +1040,7 @@ const scrollLeft=(board:FrameLocator)=>board.locator('#canvas').evaluate(canvas=
 
 for(const [language,t] of [['en',en],['ar',ar]] as const) {
  test(`a Member makes a board, its lists and its Plan cards, drags them, and moves sideways through it, in ${language==='en'?'English':'Arabic'}`,async({browser})=>{
-  query(`update public.people set language='${language}' where id='${reviewer}'`);
+  await query(`update public.people set language='${language}' where id='${reviewer}'`);
   const {context,page}=await signedIn(browser,'reviewer@example.com');
   const board=inside(page);
   try {
@@ -1138,7 +1134,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await drag(page,empty,{x:empty.x-forward*150,y:empty.y});
    await expect.poll(async()=>forward*await scrollLeft(board)).toBeGreaterThan(100);
   } finally {
-   query(`update public.people set language='en' where id='${reviewer}'`);
+   await query(`update public.people set language='en' where id='${reviewer}'`);
    await context.close();
   }
  });
@@ -1147,7 +1143,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
 // #1908: a card typed in a composer is on the list at once, and a card dropped beside it while its add waits may take it
 // as a neighbour. Its add refused, the dropped card stands among the saved cards in the order the person made.
 test('a card dropped beside a card whose add is then refused is saved among the saved cards, in the order the person made (#1908)',async({browser})=>{
- query(`update public.people set language='en' where id='${reviewer}'`);
+ await query(`update public.people set language='en' where id='${reviewer}'`);
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const request=page.request;
  try {
@@ -1182,7 +1178,7 @@ test('a card dropped beside a card whose add is then refused is saved among the 
 // made after it could land between two positions no longer next to each other. A refused move puts the card back where
 // its saved position places it, and a card that left the list anchors nothing.
 test('a card move refused puts the card back by its saved position, and a move made after it is saved among the saved cards in the order the person made (#1908)',async({browser})=>{
- query(`update public.people set language='en' where id='${reviewer}'`);
+ await query(`update public.people set language='en' where id='${reviewer}'`);
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const request=page.request;
  try {
@@ -1229,7 +1225,7 @@ test('a card move refused puts the card back by its saved position, and a move m
 // #1908, the same-list case: a neighbour whose own move was refused is put back, and a later move does not take its old
 // place as an anchor; it uses the saved card the neighbour now stands after.
 test('a card moved after one whose own move was refused is saved among the saved cards in the order the person made (#1908)',async({browser})=>{
- query(`update public.people set language='en' where id='${reviewer}'`);
+ await query(`update public.people set language='en' where id='${reviewer}'`);
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const request=page.request;
  try {
@@ -1261,7 +1257,7 @@ test('a card moved after one whose own move was refused is saved among the saved
 // #1908: an older move refused after a newer one of the same card must not put the card back over the newer placement, or
 // the page shows it in two lists until the board is read again.
 test('an older refused move does not put a card back over a newer move of it, and the page shows the card once (#1908)',async({browser})=>{
- query(`update public.people set language='en' where id='${reviewer}'`);
+ await query(`update public.people set language='en' where id='${reviewer}'`);
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const request=page.request;
  try {
@@ -1309,7 +1305,7 @@ test('an older refused move does not put a card back over a newer move of it, an
 type Held={page:Page,request:APIRequestContext,board:FrameLocator,boardId:string,ids:Record<string,string>,
  listNamed:(name:string)=>ReturnType<FrameLocator['locator']>,front:(name:string)=>ReturnType<FrameLocator['locator']>,refuse:()=>void,saved:(list:string)=>Promise<string[]>};
 async function pendingAfterA(browser:Browser,title:string,work:(held:Held)=>Promise<void>,{positions=false}={}) {
- query(`update public.people set language='en' where id='${reviewer}'`);
+ await query(`update public.people set language='en' where id='${reviewer}'`);
  const context=await browser.newContext({viewport:{width:1280,height:900},permissions:['clipboard-read','clipboard-write']});
  const page=await context.newPage();
  try {
@@ -1452,7 +1448,7 @@ test('a card pasted at the end of a list after a card whose add is then refused 
 });
 
 test('a card move refused from the Move form puts the card back, and a card moved after it is saved among the saved cards (#2279)',async({browser})=>{
- query(`update public.people set language='en' where id='${reviewer}'`);
+ await query(`update public.people set language='en' where id='${reviewer}'`);
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const request=page.request;
  try {
@@ -1498,7 +1494,7 @@ test('a card move refused from the Move form puts the card back, and a card move
 
 for(const [language,t] of [['en',en],['ar',ar]] as const) {
  test(`a Member opens a Plan card at its own address and sets its title, list, members, labels and dates, in ${language==='en'?'English':'Arabic'} (#1372)`,async({browser})=>{
-  query(`update public.people set language='${language}' where id='${reviewer}'`);
+  await query(`update public.people set language='${language}' where id='${reviewer}'`);
   const context=await browser.newContext({viewport:{width:1280,height:900},timezoneId:'Africa/Cairo'});
   const page=await context.newPage();
   await signIn(page,'reviewer@example.com',frame);
@@ -1649,8 +1645,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
     'label.changed','card.label_added','label.created','card.label_added','card.member_removed','card.member_added','card.member_added','card.renamed',
     'card.created','card.created']);
   } finally {
-   query(`update public.people set language='en' where id='${reviewer}'`);
-   query(`delete from plan_board.person_settings where person_id='${reviewer}'`);
+   await query(`update public.people set language='en' where id='${reviewer}'`);
+   await query(`delete from plan_board.person_settings where person_id='${reviewer}'`);
    await context.close();
   }
  });
@@ -1658,7 +1654,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
 
 for(const [language,t] of [['en',en],['ar',ar]] as const) {
  test(`a Member writes a Plan card's description with slash commands, a mention, an emoji and images, kept as Markdown, in ${language==='en'?'English':'Arabic'} (#1373)`,async({browser})=>{
-  query(`update public.people set language='${language}' where id='${reviewer}'`);
+  await query(`update public.people set language='${language}' where id='${reviewer}'`);
   const {context,page}=await signedIn(browser,'reviewer@example.com');
   const request=page.request;
   const manager='20000000-0000-0000-0000-000000000002';
@@ -1761,7 +1757,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
     await expect(seen.getByRole('textbox')).toHaveCount(0);
    } finally { await viewer.context.close(); }
   } finally {
-   query(`update public.people set language='en' where id='${reviewer}'`);
+   await query(`update public.people set language='en' where id='${reviewer}'`);
    await context.close();
   }
  });
@@ -1915,7 +1911,7 @@ test('through the gate, the labels a list\'s move makes on a board keep the orde
   // Seven labels made in one statement, so they share a creation time and the board orders them by their random ids; a card
   // takes each, in an order of its own.
   const names=['Golf','Alpha','Echo','Charlie','Foxtrot','Bravo','Delta'];
-  query(`insert into plan_board.labels(company_id,board_id,name,colour,created_by,created_at)
+  await query(`insert into plan_board.labels(company_id,board_id,name,colour,created_by,created_at)
    select '${company}','${from}',n,'sky_bold','${reviewer}',now() from unnest(array[${names.map(one=>`'${one}'`).join(',')}]) as n`);
   const source=(await labelsOf(from)).filter(label=>names.includes(label.name));
   expect(source).toHaveLength(names.length);
@@ -1938,7 +1934,7 @@ test('through the gate, the labels a list\'s move makes on a board keep the orde
   const second=(await call(request,'POST',`boards/${from}/lists`,{name:'Together'})).body.id as string;
   const pair=[(await call(request,'POST',`lists/${second}/cards`,{name:'One'})).body.id as string,(await call(request,'POST',`lists/${second}/cards`,{name:'Two'})).body.id as string];
   const groups=[['Lima','Kilo','Mike'],['Juliet','India','Hotel']];
-  for(const group of groups) query(`insert into plan_board.labels(company_id,board_id,name,colour,created_by,created_at)
+  for(const group of groups) await query(`insert into plan_board.labels(company_id,board_id,name,colour,created_by,created_at)
    select '${company}','${from}',n,'pink_bold','${reviewer}',now() from unnest(array[${group.map(one=>`'${one}'`).join(',')}]) as n`);
   const made=(await labelsOf(from)).filter(label=>label.colour==='pink_bold');
   for(const [at,group] of groups.entries()) for(const label of made.filter(one=>group.includes(one.name))) expect((await call(request,'POST',`cards/${pair[at]}/labels`,{label:label.id})).status).toBe(200);
@@ -1977,7 +1973,7 @@ test('through the gate, a private board\'s Plan cards take as members only peopl
 });
 
 test('moves made while an earlier write is still on its way are each saved where they were dropped',async({browser})=>{
- query(`update public.people set language='en' where id='${reviewer}'`);
+ await query(`update public.people set language='en' where id='${reviewer}'`);
  const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:2200,height:800});
  try {
   const board=(await call(page.request,'POST','boards',{name:'Queued moves'})).body.id;
@@ -2010,7 +2006,7 @@ test('moves made while an earlier write is still on its way are each saved where
 });
 
 test('a label made on an open card while a member change is still on its way stays on the card, and taking it off then is saved (#1372)',async({browser})=>{
- query(`update public.people set language='en' where id='${reviewer}'`);
+ await query(`update public.people set language='en' where id='${reviewer}'`);
  const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1280,height:900});
  try {
   const board=(await call(page.request,'POST','boards',{name:'Queued label'})).body.id;
@@ -2052,7 +2048,7 @@ test('a label made on an open card while a member change is still on its way sta
 });
 
 test('a label taken off an open card before the board has saved it is taken off by the id the board gives it (#1372)',async({browser})=>{
- query(`update public.people set language='en' where id='${reviewer}'`);
+ await query(`update public.people set language='en' where id='${reviewer}'`);
  const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1280,height:900});
  try {
   const board=(await call(page.request,'POST','boards',{name:'Unsaved label'})).body.id;
@@ -2080,7 +2076,7 @@ test('a label taken off an open card before the board has saved it is taken off 
 });
 
 test('a Dates or Move form being filled in on an open card is kept when an earlier change is refused and the board read again (#1372)',async({browser})=>{
- query(`update public.people set language='en' where id='${reviewer}'`);
+ await query(`update public.people set language='en' where id='${reviewer}'`);
  const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1280,height:900});
  try {
   const board=(await call(page.request,'POST','boards',{name:'Kept forms'})).body.id;
@@ -2129,7 +2125,7 @@ test('a Dates or Move form being filled in on an open card is kept when an earli
 });
 
 test('the Dates form open on a repeating card shows the dates a mark of done saved meanwhile moved it to (#1372)',async({browser})=>{
- query(`update public.people set language='en' where id='${reviewer}'`);
+ await query(`update public.people set language='en' where id='${reviewer}'`);
  const context=await browser.newContext({viewport:{width:1280,height:900},timezoneId:'Africa/Cairo'});
  const page=await context.newPage();
  await signIn(page,'reviewer@example.com',frame);
@@ -2164,7 +2160,7 @@ test('the Dates form open on a repeating card shows the dates a mark of done sav
 });
 
 test('a Dates form saved for an occurrence a mark of done has moved the card on from changes nothing, and the card keeps the next occurrence (#1881)',async({browser})=>{
- query(`update public.people set language='en' where id='${reviewer}'`);
+ await query(`update public.people set language='en' where id='${reviewer}'`);
  const context=await browser.newContext({viewport:{width:1280,height:900},timezoneId:'Africa/Cairo'});
  const page=await context.newPage();
  await signIn(page,'reviewer@example.com',frame);
@@ -2200,7 +2196,7 @@ test('a Dates form saved for an occurrence a mark of done has moved the card on 
 });
 
 test('a list restored while an earlier move is still on its way goes back where the board will have it',async({browser})=>{
- query(`update public.people set language='en' where id='${reviewer}'`);
+ await query(`update public.people set language='en' where id='${reviewer}'`);
  const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:2200,height:800});
  try {
   const board=(await call(page.request,'POST','boards',{name:'Queued restore'})).body.id;
@@ -2240,7 +2236,7 @@ test('a list restored while an earlier move is still on its way goes back where 
 });
 
 test('a press that closes a list menu or ends a rename still does what was pressed, and authored names keep their own direction',async({browser})=>{
- query(`update public.people set language='ar' where id='${reviewer}'`);
+ await query(`update public.people set language='ar' where id='${reviewer}'`);
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  try {
   const board=(await call(page.request,'POST','boards',{name:'Presses'})).body.id;
@@ -2267,7 +2263,7 @@ test('a press that closes a list menu or ends a rename still does what was press
   await expect(inner.locator('.list-name',{hasText:'Ideas later'})).toBeVisible();
   await expect.poll(async()=>(await call(page.request,'GET',`boards/${board}`)).body.lists[0].name).toBe('Ideas later');
  } finally {
-  query(`update public.people set language='en' where id='${reviewer}'`);
+  await query(`update public.people set language='en' where id='${reviewer}'`);
   await context.close();
  }
 });
@@ -2298,7 +2294,7 @@ test('the board menu opened over the Visibility button takes every press inside 
  const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1280,height:720});
  const board=inside(page);
  try {
-  query(`update public.people set language='en' where id='${reviewer}'`);
+  await query(`update public.people set language='en' where id='${reviewer}'`);
   const made=(await call(page.request,'POST','boards',{name:'Plan boards en'})).body.id as string;
   const list=(await call(page.request,'POST',`boards/${made}/lists`,{name:'Ideas'})).body.id as string;
   const card=(await call(page.request,'POST',`lists/${list}/cards`,{name:'Old'})).body.id as string;
@@ -2350,7 +2346,7 @@ test('the board menu opened over the Visibility button takes every press inside 
   await expect(board.locator('#board-menu')).toBeVisible();
   expect(await under('#board-menu')).toBe(true);
  } finally {
-  query(`update public.people set language='en' where id='${reviewer}'`);
+  await query(`update public.people set language='en' where id='${reviewer}'`);
   await context.close();
  }
 });

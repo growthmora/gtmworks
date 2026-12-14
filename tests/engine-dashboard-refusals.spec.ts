@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { deflateRawSync, crc32 } from 'node:zlib';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
@@ -15,7 +14,6 @@ import { signIn } from './sign-in';
 const owner='20000000-0000-0000-0000-000000000001';
 const key='test-only-key';
 let fake:Awaited<ReturnType<typeof fakeHermes>>;
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 
 test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{ freshSeed(testInfo); fake=await laneHermes(); });
@@ -85,7 +83,7 @@ test('each of the four is refused for an Owner on its route, reaches nothing of 
 
 test('the refusal is in the person\'s own language',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/settings'); await page.goto('/c/rs-learning/hermes/');
- query(`update public.people set language='ar' where id='${owner}'`);
+ await laneRunAsync(`update public.people set language='ar' where id='${owner}'`);
  try {
   for(const asked of refused) {
    const answer=await ask(page,asked.path,{method:asked.method,body:'body' in asked?asked.body:undefined});
@@ -94,7 +92,7 @@ test('the refusal is in the person\'s own language',async({page})=>{
   await page.goto('/c/rs-learning/hermes/api/ops/backup/download?archive=x.zip');
   await expect(page.locator('html')).toHaveAttribute('dir','rtl');
   await expect(page.getByRole('heading',{name:'ده gtmworks اللي بيديره'})).toBeVisible();
- } finally { query(`update public.people set language='en' where id='${owner}'`); }
+ } finally { await laneRunAsync(`update public.people set language='en' where id='${owner}'`); }
 });
 
 // A zip of one file, as a backup archive holds the profile's .env: deflated, so the key is not in its bytes as written.

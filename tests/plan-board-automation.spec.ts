@@ -1,10 +1,8 @@
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
-import { test, expect, freshSeed, laneRows } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
-import { dbContainerOf } from './lane.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 
@@ -22,7 +20,6 @@ const company='10000000-0000-0000-0000-000000000001';
 const nour='a1392000-0000-4000-8000-000000000001', profile=`ag-${nour.replaceAll('-','')}`;
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const {en,ar}=cataloguesOf('addons/plan-board/messages');
-const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 type Run={rule:string,ruleName:string,card:string|null,cardName:string|null,outcome:string,why:string|null,did:string[]};
 type Entry={kind:string,card:string|null,person:{id:string},rule:{id:string,name:string}|null,before:Record<string,unknown>|null,after:Record<string,unknown>|null};
@@ -34,7 +31,7 @@ test.beforeAll(async({},testInfo)=>{
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  // Nour is picked for the Contributor (مراجع) alone; the Manager (مدير) is not shown her.
- query(`insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${nour}','${company}','Nour',false,'${profile}');
+ await query(`insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${nour}','${company}','Nour',false,'${profile}');
   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${people.reviewer}','${nour}');
   update public.agent_looks set picked_colour='slate' where agent_id='${nour}';`);
 });
@@ -126,7 +123,7 @@ test('through the gate, a board\'s Admin makes rules of every trigger and action
   // Copied with its comments: each still by whom it was written, and the mention starts no Agent again.
   const copied=(await call(admin.request,'GET',`cards/${doneCards[0].id}/history`)).body.comments as Array<{body:string,person:{id:string}}>;
   expect(copied.map(one=>[one.body,one.person.id]).sort()).toEqual(said);
-  expect(laneRows(`select count(*)::int as n from public.plan_board_mentions where card_id='${doneCards[0].id}'`)[0].n).toBe(0);
+  expect((await laneRowsAsync(`select count(*)::int as n from public.plan_board_mentions where card_id='${doneCards[0].id}'`))[0].n).toBe(0);
   // Each change is an activity entry of its maker that names the rule (a sort of a list of one card changes nothing, and
   // the due date already complete is not marked again).
   const entries=(await call(admin.request,'GET',`boards/${board}/activity`)).body as Entry[];
@@ -145,7 +142,7 @@ test('through the gate, a board\'s Admin makes rules of every trigger and action
   await expect.poll(async()=>(await cardOf(admin.request,bounced)).list,{timeout:20000}).toBe(ideas);
   await expect.poll(async()=>(await logOf(admin.request,board)).filter(one=>one.rule===there.body.id).length,{timeout:20000}).toBe(1);
   // Once the other rule has read the board past the rule's move, it has not run.
-  await expect.poll(()=>laneRows(`select r.seen>=(select max(a.id) from plan_board.activity a where a.board_id=r.board_id) as read from plan_board.rules r where r.id='${back.body.id}'`)[0].read,{timeout:20000}).toBe(true);
+  await expect.poll(async ()=>(await laneRowsAsync(`select r.seen>=(select max(a.id) from plan_board.activity a where a.board_id=r.board_id) as read from plan_board.rules r where r.id='${back.body.id}'`))[0].read,{timeout:20000}).toBe(true);
   expect((await logOf(admin.request,board)).filter(one=>one.rule===back.body.id)).toEqual([]);
   expect((await cardOf(admin.request,bounced)).list).toBe(ideas);
   // A person's own move into Ideas does start it.
@@ -230,7 +227,7 @@ test('through the gate, calendar and due rules run on the Add-on\'s clock, and a
   const resent=await call(admin.request,'PATCH',`rules/${monday.body.id}`,{trigger:{list,zone:'Africa/Cairo',time:'09:00',days:[1],every:'week',kind:'schedule'},actions:[{order:'asc',by:'name',do:'sort'}]});
   expect([resent.status,resent.body.maker.id]).toEqual([200,people.manager]);
   // Its time come, it sorts the list by name, and runs again a week on.
-  query(`update plan_board.rules set next_at=now()-interval '1 second' where id='${monday.body.id}'`);
+  await query(`update plan_board.rules set next_at=now()-interval '1 second' where id='${monday.body.id}'`);
   await expect.poll(async()=>(await logOf(admin.request,board)).filter(one=>one.rule===monday.body.id).length,{timeout:20000}).toBe(1);
   expect((await logOf(admin.request,board))[0]).toMatchObject({card:null,outcome:'done',did:['sort']});
   const sorted=(await call(admin.request,'GET',`boards/${board}`)).body.lists[0].cards.map((one:{name:string})=>one.name);
@@ -246,7 +243,7 @@ test('through the gate, calendar and due rules run on the Add-on\'s clock, and a
   const once={kind:'schedule',every:'once',date:'2099-01-01',time:'09:00',zone:'UTC',list:dated};
   const titles=await call(member.request,'POST',`boards/${board}/rules`,{name:'By date',trigger:once,actions:[{do:'sort',by:'titleDate',order:'asc',then:{by:'name',order:'asc'}}]});
   expect(titles.status).toBe(201);
-  query(`update plan_board.rules set next_at=now()-interval '1 second' where id='${titles.body.id}'`);
+  await query(`update plan_board.rules set next_at=now()-interval '1 second' where id='${titles.body.id}'`);
   await expect.poll(order,{timeout:20000}).toEqual(['Post 03/01/2027','Post 2027-01-05','Post 31/04/2027','Undated A','Undated B']);
   expect((await call(admin.request,'PATCH',`boards/${board}/features`,{feature:'customFields',on:true})).status).toBe(200);
   const reach=(await call(admin.request,'POST',`boards/${board}/fields`,{name:'Reach',kind:'number'})).body.id as string;
@@ -254,7 +251,7 @@ test('through the gate, calendar and due rules run on the Add-on\'s clock, and a
   for(const [name,value] of [['Undated A',5],['Post 2027-01-05',40],['Undated B',12]] as const) expect((await call(admin.request,'PUT',`cards/${byName[name]}/fields/${reach}`,{value})).status).toBe(200);
   const reached=await call(member.request,'POST',`boards/${board}/rules`,{name:'By reach',trigger:once,actions:[{do:'sort',by:'field',field:reach,order:'desc'}]});
   expect(reached.status).toBe(201);
-  query(`update plan_board.rules set next_at=now()-interval '1 second' where id='${reached.body.id}'`);
+  await query(`update plan_board.rules set next_at=now()-interval '1 second' where id='${reached.body.id}'`);
   await expect.poll(order,{timeout:20000}).toEqual(['Post 2027-01-05','Undated B','Undated A','Post 03/01/2027','Post 31/04/2027']);
 
   // Every day, on each card of the list: each is marked complete. A card of another board mirrored into the list is that
@@ -265,7 +262,7 @@ test('through the gate, calendar and due rules run on the Add-on\'s clock, and a
   const mirror=await call(admin.request,'POST',`cards/${original}/mirror`,{board,list,position:1});
   expect(mirror.status).toBe(201);
   const daily=await call(member.request,'POST',`boards/${board}/rules`,{name:'Close the day',trigger:{kind:'schedule',every:'day',time:'18:00',zone:'UTC',list},actions:[{do:'complete',on:true}]});
-  query(`update plan_board.rules set next_at=now()-interval '1 second' where id='${daily.body.id}'`);
+  await query(`update plan_board.rules set next_at=now()-interval '1 second' where id='${daily.body.id}'`);
   await expect.poll(async()=>(await logOf(admin.request,board)).filter(one=>one.rule===daily.body.id).length,{timeout:20000}).toBe(1);
   expect((await logOf(admin.request,board)).find(one=>one.rule===daily.body.id)).toMatchObject({outcome:'done',did:['complete','complete','complete']});
   for(const card of cards) expect((await cardOf(admin.request,card)).complete).toBe(true);
@@ -278,7 +275,7 @@ test('through the gate, calendar and due rules run on the Add-on\'s clock, and a
   const away=await call(member.request,'POST',`boards/${board}/rules`,{name:'Close the leaving',trigger:{kind:'schedule',every:'day',time:'18:00',zone:'UTC',list:leaving},actions:[{do:'complete',on:true}]});
   expect(away.status).toBe(201);
   expect((await call(admin.request,'PATCH',`lists/${leaving}`,{board:elsewhere,position:1})).status).toBe(200);
-  query(`update plan_board.rules set next_at=now()-interval '1 second' where id='${away.body.id}'`);
+  await query(`update plan_board.rules set next_at=now()-interval '1 second' where id='${away.body.id}'`);
   await expect.poll(async()=>(await logOf(admin.request,board)).find(one=>one.rule===away.body.id),{timeout:20000}).toMatchObject({outcome:'failed',why:'listGone'});
   expect((await cardOf(admin.request,left)).complete).toBe(false);
   await call(member.request,'PATCH',`rules/${away.body.id}`,{enabled:false});
@@ -302,7 +299,7 @@ test('through the gate, calendar and due rules run on the Add-on\'s clock, and a
 
   // The Manager, the rules' maker, is taken off the board: the next time a rule of theirs would run, it stops and says why.
   expect((await call(admin.request,'DELETE',`boards/${board}/members/${people.manager}`)).status).toBe(200);
-  query(`update plan_board.rules set next_at=now()-interval '1 second' where id='${monday.body.id}'`);
+  await query(`update plan_board.rules set next_at=now()-interval '1 second' where id='${monday.body.id}'`);
   await expect.poll(async()=>((await call(admin.request,'GET',`boards/${board}/rules`)).body.rules as Array<{id:string,stopped:string|null}>).find(one=>one.id===monday.body.id)?.stopped,{timeout:20000}).toBe('leftBoard');
   expect((await logOf(admin.request,board)).find(one=>one.rule===monday.body.id)).toMatchObject({outcome:'stopped',why:'leftBoard'});
   const stopped=((await call(admin.request,'GET',`boards/${board}/activity`)).body as Entry[]).find(entry=>entry.kind==='rule.stopped'&&entry.after?.rule===monday.body.id);
@@ -316,21 +313,21 @@ test('through the gate, calendar and due rules run on the Add-on\'s clock, and a
   // A rule whose maker left the Company stops too, saying so.
   expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.manager,role:'admin'})).status).toBe(201);
   const theirs=await call(member.request,'POST',`boards/${board}/rules`,{name:'Theirs',trigger:{kind:'card',event:'created',list},actions:[{do:'join'}]});
-  query(`update public.members set removed_at=now() where company_id='${company}' and person_id='${people.manager}'`);
+  await query(`update public.members set removed_at=now() where company_id='${company}' and person_id='${people.manager}'`);
   try {
    await call(admin.request,'POST',`lists/${list}/cards`,{name:'After they left'});
    await expect.poll(async()=>((await call(admin.request,'GET',`boards/${board}/rules`)).body.rules as Array<{id:string,stopped:string|null}>).find(one=>one.id===theirs.body.id)?.stopped,{timeout:20000}).toBe('leftCompany');
    expect((await logOf(admin.request,board))[0]).toMatchObject({rule:theirs.body.id,outcome:'stopped',why:'leftCompany'});
-  } finally { query(`update public.members set removed_at=null where company_id='${company}' and person_id='${people.manager}'`); }
+  } finally { await query(`update public.members set removed_at=null where company_id='${company}' and person_id='${people.manager}'`); }
   // Nothing counts the runs: there is no quota.
-  expect(laneRows(`select count(*)::int as n from plan_board.rule_runs where board_id='${board}'`)[0].n).toBeGreaterThanOrEqual(5);
+  expect((await laneRowsAsync(`select count(*)::int as n from plan_board.rule_runs where board_id='${board}'`))[0].n).toBeGreaterThanOrEqual(5);
  } finally { for(const one of [admin,member]) await one.context.close(); }
 });
 
 for(const [language,t] of [['en',en],['ar',ar]] as const) {
  test(`a board Admin makes the list's automations from its menu, mentioning an Agent, and the rule runs when a card reaches the list, in ${language==='en'?'English':'Arabic'} (#1392)`,async({browser})=>{
   test.setTimeout(120000);
-  query(`update public.people set language='${language}' where id in ('${people.reviewer}','${people.manager}')`);
+  await query(`update public.people set language='${language}' where id in ('${people.reviewer}','${people.manager}')`);
   const admin=await signedIn(browser,'reviewer@example.com');
   const member=await signedIn(browser,'manager@example.com');
   try {
@@ -462,7 +459,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(theirs.locator('#rule-new')).toHaveCount(0);
    await expect(theirs.locator('.rule').first().getByRole('switch')).toBeDisabled();
   } finally {
-   query(`update public.people set language='en' where id in ('${people.reviewer}','${people.manager}')`);
+   await query(`update public.people set language='en' where id in ('${people.reviewer}','${people.manager}')`);
    for(const one of [admin,member]) await one.context.close();
   }
  });

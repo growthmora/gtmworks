@@ -1,7 +1,7 @@
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
-import { test, expect, freshSeed, laneRows } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
-import { execFileSync, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { dbContainerOf } from './lane.mjs';
 import { laneHermes } from './lane-hermes';
 import { noProviderError } from './fake-hermes.mjs';
@@ -18,7 +18,6 @@ import { signIn } from './sign-in';
 const people={omar:'20000000-0000-0000-0000-000000000001',manager:'20000000-0000-0000-0000-000000000002',reviewer:'20000000-0000-0000-0000-000000000003'};
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const {en,ar}=cataloguesOf('addons/plan-board/messages');
-const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
 // A 1×1 PNG: the image a card is made from.
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64');
 
@@ -29,10 +28,10 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  // The Company's main Agent, made as first run makes it when the seed has none yet.
- query(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile)
+ await query(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile)
   select 'a1385000-0000-4000-8000-000000000001','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Lead',true,'co-10000000000000000000000000000001'
   where not exists(select 1 from public.hermes_agents where company_id='10000000-0000-0000-0000-000000000001' and is_default)`);
- profile=String(laneRows(`select profile from public.hermes_agents where company_id='10000000-0000-0000-0000-000000000001' and is_default`)[0].profile);
+ profile=String((await laneRowsAsync(`select profile from public.hermes_agents where company_id='10000000-0000-0000-0000-000000000001' and is_default`))[0].profile);
  if(!fake.settings.profiles.has(profile)) fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
 });
 test.afterAll(async()=>{ await fake?.close(); });
@@ -57,9 +56,9 @@ async function tool(request:APIRequestContext,method:string,path:string,grant:st
  return {status:answer.status(),body:read(await answer.text())};
 }
 function read(text:string) { try { return text?JSON.parse(text):null; } catch { return text; } }
-const actOf=(id:string)=>laneRows(`select n.outcome,n.session,n.agent_id as agent,n.profile,x.decision,x.suggestion is null as cleared from public.plan_board_acts n
- join plan_board.agent_acts x on x.id=n.id where n.id='${id}'`)[0] as {outcome:string|null,session:string|null,agent:string|null,profile:string|null,decision:string|null,cleared:boolean}|undefined;
-const ended=(id:string)=>expect.poll(()=>actOf(id)?.outcome??null,{timeout:45000});
+const actOf=async (id:string)=>(await laneRowsAsync(`select n.outcome,n.session,n.agent_id as agent,n.profile,x.decision,x.suggestion is null as cleared from public.plan_board_acts n
+ join plan_board.agent_acts x on x.id=n.id where n.id='${id}'`))[0] as {outcome:string|null,session:string|null,agent:string|null,profile:string|null,decision:string|null,cleared:boolean}|undefined;
+const ended=(id:string)=>expect.poll(async ()=>(await actOf(id))?.outcome??null,{timeout:45000});
 const grantOf=(session:string)=>fake.settings.planGrants.get(profile)?.get(session)?.grant??null;
 const inside=(page:Page)=>page.frameLocator('iframe');
 const mainRuns=()=>fake.settings.runs.filter(run=>run.profile===profile).length;
@@ -76,7 +75,7 @@ test('through the gate and the tools\' route: each act starts one Run of the mai
   expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.manager,role:'member'})).status).toBe(201);
   const list=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
   const card=(await call(admin.request,'POST',`lists/${list}/cards`,{name:'Launch post'})).body.id as string;
-  const mainAgent=String(laneRows(`select id from public.hermes_agents where company_id='10000000-0000-0000-0000-000000000001' and is_default`)[0].id);
+  const mainAgent=String((await laneRowsAsync(`select id from public.hermes_agents where company_id='10000000-0000-0000-0000-000000000001' and is_default`))[0].id);
   const runsBefore=mainRuns();
 
   // Summarise: one Run of the main Agent, on its own profile; the summary is offered to the person who asked, alone.
@@ -90,7 +89,7 @@ test('through the gate and the tools\' route: each act starts one Run of the mai
   await expect.poll(()=>fake.settings.planRelease!==null,{timeout:45000}).toBe(true);
   fake.settings.planHold=false; fake.settings.planRelease!();
   await ended(summary.body.id).toBe('completed');
-  expect(actOf(summary.body.id)).toMatchObject({agent:mainAgent,profile});
+  expect((await actOf(summary.body.id))).toMatchObject({agent:mainAgent,profile});
   expect(mainRuns()).toBe(runsBefore+1);
   const offered=(await call(admin.request,'GET',`boards/${board}/acts`)).body;
   expect(offered.acts).toEqual([expect.objectContaining({id:summary.body.id,state:'completed',suggestion:{text:'“Launch post” is in Ideas: the draft is written and waits for review.'}})]);
@@ -106,8 +105,8 @@ test('through the gate and the tools\' route: each act starts one Run of the mai
   const comments=(await call(admin.request,'GET',`cards/${card}/history`)).body.comments;
   expect(comments.map((one:{body:string,person:{id:string},agent:unknown})=>({body:one.body,person:one.person.id,agent:one.agent})))
    .toEqual([{body:'“Launch post” is in Ideas: the draft is written and waits for review.',person:people.reviewer,agent:null}]);
-  expect(laneRows(`select person_id,agent_id from plan_board.activity where card_id='${card}' and kind='comment.added'`)).toEqual([{person_id:people.reviewer,agent_id:null}]);
-  expect(actOf(summary.body.id)).toMatchObject({decision:'added',cleared:true});
+  expect((await laneRowsAsync(`select person_id,agent_id from plan_board.activity where card_id='${card}' and kind='comment.added'`))).toEqual([{person_id:people.reviewer,agent_id:null}]);
+  expect((await actOf(summary.body.id))).toMatchObject({decision:'added',cleared:true});
   expect((await call(admin.request,'GET',`boards/${board}/acts`)).body.acts).toEqual([]);
   expect((await call(admin.request,'POST',`acts/${summary.body.id}/add`)).status).toBe(404);
 
@@ -115,32 +114,33 @@ test('through the gate and the tools\' route: each act starts one Run of the mai
   const checklist=await call(admin.request,'POST',`cards/${card}/acts`,{act:'checklist'});
   await ended(checklist.body.id).toBe('completed');
   expect((await call(admin.request,'POST',`acts/${checklist.body.id}/add`)).status).toBe(200);
-  expect(laneRows(`select k.name,array_agg(i.name order by i.position) as items,k.created_by from plan_board.checklists k join plan_board.checklist_items i on i.checklist_id=k.id where k.card_id='${card}' group by k.id`))
+  expect((await laneRowsAsync(`select k.name,array_agg(i.name order by i.position) as items,k.created_by from plan_board.checklists k join plan_board.checklist_items i on i.checklist_id=k.id where k.card_id='${card}' group by k.id`)))
    .toEqual([{name:'Steps to finish',items:['Write the draft','Review it','Publish it'],created_by:people.reviewer}]);
-  expect(laneRows(`select person_id,agent_id from plan_board.activity where card_id='${card}' and kind='checklist.added'`)).toEqual([{person_id:people.reviewer,agent_id:null}]);
+  expect((await laneRowsAsync(`select person_id,agent_id from plan_board.activity where card_id='${card}' and kind='checklist.added'`))).toEqual([{person_id:people.reviewer,agent_id:null}]);
 
   // Make a cover image: offered as its image, added as the card's cover, attached under the person's name.
   const cover=await call(admin.request,'POST',`cards/${card}/acts`,{act:'cover',prompt:'  A sunrise   over the city '});
   await ended(cover.body.id).toBe('completed');
   // What the person described goes with the words the main Agent is asked; a summary takes none.
-  expect(fake.settings.runs.find(run=>[run.session,run.sessionId].includes(actOf(cover.body.id)!.session!))?.input).toContain('They described what they want: A sunrise over the city');
+  const coverAct=(await actOf(cover.body.id))!;
+  expect(fake.settings.runs.find(run=>[run.session,run.sessionId].includes(coverAct.session!))?.input).toContain('They described what they want: A sunrise over the city');
   expect(await call(admin.request,'POST',`cards/${card}/acts`,{act:'summary',prompt:'x'})).toEqual({status:400,body:{error:'actInvalid'}});
   expect((await call(admin.request,'POST',`cards/${card}/acts`,{act:'checklist',prompt:'x'.repeat(1001)})).body).toEqual({error:'promptTooLong'});
   const image=await admin.request.get(`${addon}/api/acts/${cover.body.id}/suggested`);
   expect([image.status(),image.headers()['content-type']]).toEqual([200,'image/png']);
   expect((await member.request.get(`${addon}/api/acts/${cover.body.id}/suggested`)).status()).toBe(404);
   expect((await call(admin.request,'POST',`acts/${cover.body.id}/add`)).status).toBe(200);
-  expect(laneRows(`select a.name,a.type,a.created_by,c.cover_attachment=a.id as cover from plan_board.attachments a join plan_board.cards c on c.id=a.card_id where c.id='${card}'`))
+  expect((await laneRowsAsync(`select a.name,a.type,a.created_by,c.cover_attachment=a.id as cover from plan_board.attachments a join plan_board.cards c on c.id=a.card_id where c.id='${card}'`)))
    .toEqual([{name:'cover.png',type:'image/png',created_by:people.reviewer,cover:true}]);
 
   // Dismissed: nothing on the board changes.
-  const activityBefore=laneRows(`select count(*)::int as n from plan_board.activity where board_id='${board}'`)[0].n;
+  const activityBefore=(await laneRowsAsync(`select count(*)::int as n from plan_board.activity where board_id='${board}'`))[0].n;
   const dismissed=await call(admin.request,'POST',`cards/${card}/acts`,{act:'checklist'});
   await ended(dismissed.body.id).toBe('completed');
   expect((await call(admin.request,'POST',`acts/${dismissed.body.id}/dismiss`)).status).toBe(200);
-  expect(laneRows(`select count(*)::int as n from plan_board.activity where board_id='${board}'`)[0].n).toBe(activityBefore);
-  expect(laneRows(`select count(*)::int as n from plan_board.checklists where card_id='${card}'`)[0].n).toBe(1);
-  expect(actOf(dismissed.body.id)).toMatchObject({decision:'dismissed',cleared:true});
+  expect((await laneRowsAsync(`select count(*)::int as n from plan_board.activity where board_id='${board}'`))[0].n).toBe(activityBefore);
+  expect((await laneRowsAsync(`select count(*)::int as n from plan_board.checklists where card_id='${card}'`))[0].n).toBe(1);
+  expect((await actOf(dismissed.body.id))).toMatchObject({decision:'dismissed',cleared:true});
 
   // Make a card from an image: the image is sent in a list, read by the Agent, and the card added with it as its cover.
   // A PNG, JPG or WebP image smaller than 2 MB, as the REA reading records.
@@ -157,16 +157,16 @@ test('through the gate and the tools\' route: each act starts one Run of the mai
   expect(fake.settings.planCalls.filter(one=>one.tool==='gtmworks_plan_card image').map(one=>one.status)).toEqual([200]);
   expect((await admin.request.get(`${addon}/api/acts/${fromImage.id}/sent`)).status()).toBe(200);
   expect((await call(admin.request,'POST',`acts/${fromImage.id}/add`)).status).toBe(200);
-  expect(laneRows(`select c.name,c.description,c.created_by,a.name as cover from plan_board.cards c join plan_board.attachments a on a.id=c.cover_attachment where c.list_id='${list}' and c.name='Launch poster'`))
+  expect((await laneRowsAsync(`select c.name,c.description,c.created_by,a.name as cover from plan_board.cards c join plan_board.attachments a on a.id=c.cover_attachment where c.list_id='${list}' and c.name='Launch poster'`)))
    .toEqual([{name:'Launch poster',description:'Made from the image sent to Ideas.',created_by:people.reviewer,cover:'image.png'}]);
-  expect(laneRows(`select person_id,agent_id from plan_board.activity where list_id='${list}' and kind='card.created' and after->>'name'='Launch poster'`)).toEqual([{person_id:people.reviewer,agent_id:null}]);
+  expect((await laneRowsAsync(`select person_id,agent_id from plan_board.activity where list_id='${list}' and kind='card.created' and after->>'name'='Launch poster'`))).toEqual([{person_id:people.reviewer,agent_id:null}]);
 
   // A Viewer asks nothing; a held Run's grant reads its card and board alone, hands its suggestion alone, and nothing once it ended.
   expect((await call(viewer.request,'POST',`cards/${card}/acts`,{act:'summary'})).status).toBe(403);
   fake.settings.planHold=true;
   const heldAct=await call(admin.request,'POST',`cards/${card}/acts`,{act:'summary'});
   await expect.poll(()=>fake.settings.planRelease!==null,{timeout:45000}).toBe(true);
-  const grant=grantOf(actOf(heldAct.body.id)!.session!)!;
+  const grant=grantOf((await actOf(heldAct.body.id))!.session!)!;
   expect(grant).toMatch(/^[A-Za-z0-9_-]{43}$/);
   expect((await tool(request,'GET',`card?board=${board}`,grant)).body).toMatchObject({act:'summary',card:{id:card,name:'Launch post'}});
   expect((await tool(request,'GET',`board?board=${board}`,grant)).body.id).toBe(board);
@@ -180,7 +180,7 @@ test('through the gate and the tools\' route: each act starts one Run of the mai
   fake.settings.planHold=false; fake.settings.planRelease!();
   await ended(heldAct.body.id).toBe('completed');
   expect(await tool(request,'POST','suggestion',grant,{summary:'late'})).toEqual({status:403,body:{error:'runEnded'}});
-  await expect.poll(()=>grantOf(actOf(heldAct.body.id)!.session!),{timeout:15000}).toBeNull();
+  await expect.poll(async ()=>grantOf((await actOf(heldAct.body.id))!.session!),{timeout:15000}).toBeNull();
   expect((await call(admin.request,'POST',`acts/${heldAct.body.id}/dismiss`)).status).toBe(200);
 
   // A Run that fails says so; with no model sign-in on the Engine, the act says what is missing.
@@ -210,14 +210,14 @@ test('a Plan card deleted, or moved to another board, while its act works withdr
   fake.settings.planHold=true;
   const asked=await call(admin.request,'POST',`cards/${card}/acts`,{act:'checklist'});
   await expect.poll(()=>fake.settings.planRelease!==null,{timeout:45000}).toBe(true);
-  const grant=grantOf(actOf(asked.body.id)!.session!)!;
+  const grant=grantOf((await actOf(asked.body.id))!.session!)!;
   expect((await call(admin.request,'PATCH',`cards/${card}`,{archived:true})).status).toBe(200);
   expect((await call(admin.request,'DELETE',`cards/${card}`)).status).toBe(200);
-  await expect.poll(()=>laneRows(`select outcome from public.plan_board_acts where id='${asked.body.id}'`)[0]?.outcome??null,{timeout:45000}).toBe('refused');
+  await expect.poll(async ()=>(await laneRowsAsync(`select outcome from public.plan_board_acts where id='${asked.body.id}'`))[0]?.outcome??null,{timeout:45000}).toBe('refused');
   expect(await tool(request,'GET',`card?board=${board}`,grant)).toEqual({status:403,body:{error:'runEnded'}});
   fake.settings.planHold=false; fake.settings.planRelease!();
   // The act went with its card: nothing is left to offer.
-  expect(laneRows(`select count(*)::int as n from plan_board.agent_acts where id='${asked.body.id}'`)[0].n).toBe(0);
+  expect((await laneRowsAsync(`select count(*)::int as n from plan_board.agent_acts where id='${asked.body.id}'`))[0].n).toBe(0);
   // A card moved to another board takes its act's grant out of reach: the act is withdrawn and refused.
   const elsewhere=(await call(admin.request,'POST','boards',{name:'Moved to'})).body.id as string;
   const there=(await call(admin.request,'POST',`boards/${elsewhere}/lists`,{name:'There'})).body.id as string;
@@ -226,13 +226,13 @@ test('a Plan card deleted, or moved to another board, while its act works withdr
   const movingAct=await call(admin.request,'POST',`cards/${moving}/acts`,{act:'summary'});
   await expect.poll(()=>fake.settings.planRelease!==null,{timeout:45000}).toBe(true);
   expect((await call(admin.request,'PATCH',`cards/${moving}`,{board:elsewhere,list:there,position:1})).status).toBe(200);
-  await expect.poll(()=>laneRows(`select outcome from public.plan_board_acts where id='${movingAct.body.id}'`)[0]?.outcome??null,{timeout:45000}).toBe('refused');
+  await expect.poll(async ()=>(await laneRowsAsync(`select outcome from public.plan_board_acts where id='${movingAct.body.id}'`))[0]?.outcome??null,{timeout:45000}).toBe('refused');
   fake.settings.planHold=false; fake.settings.planRelease!();
   // Refused, it offers nothing to add, whatever its Run handed before the move.
   expect((await call(admin.request,'GET',`boards/${elsewhere}/acts`)).body.acts).toEqual([expect.objectContaining({id:movingAct.body.id,suggestion:null,suggestedImage:false})]);
   expect(await call(admin.request,'POST',`acts/${movingAct.body.id}/add`)).toEqual({status:409,body:{error:'nothingSuggested'}});
   // The worker read the act before the move and closed its Run as completed after it: withdrawn, it still offers nothing.
-  query(`update public.plan_board_acts set outcome='completed' where id='${movingAct.body.id}';
+  await query(`update public.plan_board_acts set outcome='completed' where id='${movingAct.body.id}';
    update plan_board.agent_acts set suggestion='{"text":"Handed before the move"}' where id='${movingAct.body.id}'`);
   expect((await call(admin.request,'GET',`boards/${elsewhere}/acts`)).body.acts).toEqual([expect.objectContaining({id:movingAct.body.id,suggestion:null})]);
   expect(await call(admin.request,'POST',`acts/${movingAct.body.id}/add`)).toEqual({status:409,body:{error:'nothingSuggested'}});
@@ -243,12 +243,12 @@ test('a Plan card deleted, or moved to another board, while its act works withdr
   fake.settings.planHold=true;
   const racingAct=await call(admin.request,'POST',`cards/${racing}/acts`,{act:'summary'});
   await expect.poll(()=>fake.settings.planRelease!==null,{timeout:45000}).toBe(true);
-  const racingGrant=grantOf(actOf(racingAct.body.id)!.session!)!;
+  const racingGrant=grantOf((await actOf(racingAct.body.id))!.session!)!;
   expect((await tool(request,'POST','suggestion',racingGrant,{summary:'First'})).status).toBe(201);
   const closing=spawn('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',
    `begin; update public.plan_board_acts set ended_at=now(),outcome='completed' where id='${racingAct.body.id}'; select pg_sleep(3); commit;`]);
   const closed=new Promise(done=>closing.on('exit',done));
-  await expect.poll(()=>laneRows(`select count(*)::int as n from pg_stat_activity where query like '%pg_sleep(3)%' and wait_event='PgSleep'`)[0].n,{timeout:5000}).toBeGreaterThan(0);
+  await expect.poll(async ()=>(await laneRowsAsync(`select count(*)::int as n from pg_stat_activity where query like '%pg_sleep(3)%' and wait_event='PgSleep'`))[0].n,{timeout:5000}).toBeGreaterThan(0);
   expect(await tool(request,'POST','suggestion',racingGrant,{summary:'Replacement'})).toEqual({status:403,body:{error:'runEnded'}});
   expect(await closed).toBe(0);
   fake.settings.planHold=false; fake.settings.planRelease!();
@@ -264,7 +264,7 @@ test('a Plan card deleted, or moved to another board, while its act works withdr
   fake.settings.planHold=true;
   const withdrawing=(await call(admin.request,'POST',`cards/${quiet}/acts`,{act:'summary'})).body.id as string;
   await expect.poll(()=>fake.settings.planRelease!==null,{timeout:45000}).toBe(true);
-  query(`update public.plan_board_acts set withdrawn_at=now() where id='${withdrawing}'`);
+  await query(`update public.plan_board_acts set withdrawn_at=now() where id='${withdrawing}'`);
   fake.settings.planHold=false;
   const askedAgain=(await call(admin.request,'POST',`cards/${quiet}/acts`,{act:'summary'})).body.id as string;
   expect(askedAgain).not.toBe(withdrawing);
@@ -282,10 +282,10 @@ test('a Plan card deleted, or moved to another board, while its act works withdr
    const holding=spawn('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',
     `begin; select 1 from public.plan_board_acts where id='${act}' for update; select pg_sleep(3); commit;`]);
    const held=new Promise(done=>holding.on('exit',done));
-   await expect.poll(()=>laneRows(`select count(*)::int as n from pg_stat_activity where query like '%pg_sleep(3)%' and wait_event='PgSleep'`)[0].n,{timeout:5000}).toBeGreaterThan(0);
+   await expect.poll(async ()=>(await laneRowsAsync(`select count(*)::int as n from pg_stat_activity where query like '%pg_sleep(3)%' and wait_event='PgSleep'`))[0].n,{timeout:5000}).toBeGreaterThan(0);
    const waiting=meanwhile(act,ordered);
-   await expect.poll(()=>laneRows(`select count(*)::int as n from pg_stat_activity where wait_event_type='Lock' and query like '%plan_board_acts%'`)[0].n,{timeout:5000}).toBeGreaterThan(0);
-   expect(()=>query(`begin; select 1 from plan_board.agent_acts where id='${act}' for update nowait; rollback;`),`${name} holds no act row while it waits`).not.toThrow();
+   await expect.poll(async ()=>(await laneRowsAsync(`select count(*)::int as n from pg_stat_activity where wait_event_type='Lock' and query like '%plan_board_acts%'`))[0].n,{timeout:5000}).toBeGreaterThan(0);
+   await expect(query(`begin; select 1 from plan_board.agent_acts where id='${act}' for update nowait; rollback;`),`${name} holds no act row while it waits`).resolves.toBeDefined();
    expect(await held).toBe(0);
    expect((await waiting).status,name).toBe(200);
    fake.settings.planHold=false; fake.settings.planRelease!();
@@ -298,10 +298,10 @@ test('a Plan card deleted, or moved to another board, while its act works withdr
   const boardHeld=spawn('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',
    `begin; select 1 from plan_board.boards where id='${elsewhere}' for update; select pg_sleep(3); commit;`]);
   const released=new Promise(done=>boardHeld.on('exit',done));
-  await expect.poll(()=>laneRows(`select count(*)::int as n from pg_stat_activity where query like '%pg_sleep(3)%' and wait_event='PgSleep'`)[0].n,{timeout:5000}).toBeGreaterThan(0);
+  await expect.poll(async ()=>(await laneRowsAsync(`select count(*)::int as n from pg_stat_activity where query like '%pg_sleep(3)%' and wait_event='PgSleep'`))[0].n,{timeout:5000}).toBeGreaterThan(0);
   const adding=call(admin.request,'POST',`acts/${done}/add`);
-  await expect.poll(()=>laneRows(`select count(*)::int as n from pg_stat_activity where wait_event_type='Lock' and query like '%plan_board.boards%'`)[0].n,{timeout:5000}).toBeGreaterThan(0);
-  expect(()=>query(`begin; select 1 from plan_board.agent_acts where id='${done}' for update nowait; rollback;`),'Add holds no act row while it waits for the board').not.toThrow();
+  await expect.poll(async ()=>(await laneRowsAsync(`select count(*)::int as n from pg_stat_activity where wait_event_type='Lock' and query like '%plan_board.boards%'`))[0].n,{timeout:5000}).toBeGreaterThan(0);
+  await expect(query(`begin; select 1 from plan_board.agent_acts where id='${done}' for update nowait; rollback;`),'Add holds no act row while it waits for the board').resolves.toBeDefined();
   expect(await released).toBe(0);
   expect((await adding).status).toBe(200);
  } finally { fake.settings.planHold=false; fake.settings.planRelease?.(); await admin.context.close(); }
@@ -312,7 +312,7 @@ for(const language of ['en','ar'] as const) {
   test.setTimeout(180000);
   const t=language==='ar'?ar:en;
   signedInEngine();
-  query(`update public.people set language='${language}' where id='${people.reviewer}'`);
+  await query(`update public.people set language='${language}' where id='${people.reviewer}'`);
   const author=await signedIn(browser,'reviewer@example.com');
   try {
    const board=(await call(author.request,'POST','boards',{name:`Acts ${language}`})).body.id as string;
@@ -396,7 +396,7 @@ for(const language of ['en','ar'] as const) {
    await made.getByRole('button',{name:t.actAdd}).click();
    await expect(listItem.locator('.card').filter({hasText:'Launch poster'})).toBeVisible({timeout:15000});
    await expect(listItem.locator('.list-acts')).toHaveCount(0);
-  } finally { signedInEngine(); fake.settings.planHold=false; fake.settings.planRelease?.(); query(`update public.people set language='en' where id='${people.reviewer}'`); await author.context.close(); }
+  } finally { signedInEngine(); fake.settings.planHold=false; fake.settings.planRelease?.(); await query(`update public.people set language='en' where id='${people.reviewer}'`); await author.context.close(); }
  });
 }
 

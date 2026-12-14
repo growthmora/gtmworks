@@ -19,9 +19,9 @@ test.beforeAll(async ({}, testInfo) => {
   freshSeed(testInfo);
   fake = await laneHermes();
   const card = fake.settings.kanban.task({ title: 'Weekly report for the team', status: 'ready' });
-  asAdmin(`insert into public.kanban_cards(company_id,task_id,made_by) values ('10000000-0000-0000-0000-000000000001','${card.id}','20000000-0000-0000-0000-000000000002')`);
+  await asAdmin(`insert into public.kanban_cards(company_id,task_id,made_by) values ('10000000-0000-0000-0000-000000000001','${card.id}','20000000-0000-0000-0000-000000000002')`);
   // The Plan board's Trello look (#2351): its own screen and the cards its components are read from.
-  asAdmin(`insert into plan_board.boards(id,company_id,name,made_by,cards_numbered) values('70000000-0000-4000-8000-000000002351','10000000-0000-0000-0000-000000000001','Content pipeline','20000000-0000-0000-0000-000000000001',2);
+  await asAdmin(`insert into plan_board.boards(id,company_id,name,made_by,cards_numbered) values('70000000-0000-4000-8000-000000002351','10000000-0000-0000-0000-000000000001','Content pipeline','20000000-0000-0000-0000-000000000001',2);
    insert into plan_board.lists(id,company_id,board_id,name,position,created_by) values('71000000-0000-4000-8000-000000002351','10000000-0000-0000-0000-000000000001','70000000-0000-4000-8000-000000002351','Ideas',2^47,'20000000-0000-0000-0000-000000000001');
    insert into plan_board.cards(id,company_id,board_id,list_id,name,position,number,created_by) values
     ('72000000-0000-4000-8000-000000002351','10000000-0000-0000-0000-000000000001','70000000-0000-4000-8000-000000002351','71000000-0000-4000-8000-000000002351','Brief the next reel',2^47,1,'20000000-0000-0000-0000-000000000001'),
@@ -44,7 +44,7 @@ test.beforeAll(async ({}, testInfo) => {
    update plan_board.cards set due_at=now()+interval '2 days' where id='72000000-0000-4000-8000-000000002352';`);
 });
 test.afterAll(async () => {
-  asAdmin(`update public.people set language='en' where id='${omar}'`);
+  await asAdmin(`update public.people set language='en' where id='${omar}'`);
   await fake?.close();
 });
 
@@ -62,7 +62,7 @@ for (const language of languages) {
   for (const theme of themes) {
     test(`every component is drawn with DESIGN.md's values in ${language}, ${theme}`, async ({ page }) => {
       test.setTimeout(signInMs + Object.keys(placements).length * perComponentMs);
-      asAdmin(`update public.people set language='${language}' where id='${omar}'`);
+      await asAdmin(`update public.people set language='${language}' where id='${omar}'`);
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.emulateMedia({ colorScheme: theme });
       await signIn(page, 'omar@example.com', '/c/rs-learning/home');

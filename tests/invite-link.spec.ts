@@ -1,6 +1,4 @@
-import { test, expect, freshSeed, laneRows, type Page } from './fresh-seed';
-import { dbContainerOf } from './lane.mjs';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, type Page, laneRunAsync as query } from './fresh-seed';
 import { createHash, randomBytes } from 'node:crypto';
 import { signIn, openNavigation, seededPassword } from './sign-in';
 import type { Locator } from '@playwright/test';
@@ -14,7 +12,6 @@ const omar='20000000-0000-0000-0000-000000000001';
 const manager='20000000-0000-0000-0000-000000000002';
 // psql in the lane's own database container, as its owner: the Supabase CLI took 5-6 s per write on a loaded shard, and
 // this file's tests make several (issue #2044).
-const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
 const id=(n:number)=>`95000000-0000-0000-0000-${String(n).padStart(12,'0')}`;
 const [lead,ads,seo]=[1,2,3].map(n=>id(10+n));
 // A Person with an account who is no Member of the Company yet (#952).
@@ -24,9 +21,9 @@ const hash=(secret:string)=>createHash('sha256').update(secret).digest('hex');
 const joiner={name:'Nour Salah',email:'nour-950@example.test',password:'nour-salah-password'};
 
 test.describe.configure({mode:'serial'});
-test.beforeAll(({},testInfo)=>{
+test.beforeAll(async ({},testInfo)=>{
  freshSeed(testInfo);
- query(`do $$ begin
+ await query(`do $$ begin
   update public.people set language='en' where id='${omar}';
   delete from public.member_agent_access where company_id='${company}';
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
@@ -90,16 +87,16 @@ test('the Administrator makes an Invite link, a preview leaves it unused, and th
  await expect(page.getByText(`Link copied. Send it to ${joiner.name} any way you like.`)).toBeVisible();
  expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe(link);
  // Only the hash is kept, with the label, the Role and the chosen Agent; making it is in the log.
- expect(laneRows(`select l.label,l.role,l.used_at is null unused,l.secret_hash=${`'${hash(secret)}'`} hashed,(select array_agg(agent_id) from public.company_link_agents a where a.link_id=l.id) agents from public.company_links l`))
+ expect((await laneRowsAsync(`select l.label,l.role,l.used_at is null unused,l.secret_hash=${`'${hash(secret)}'`} hashed,(select array_agg(agent_id) from public.company_link_agents a where a.link_id=l.id) agents from public.company_links l`)))
   .toEqual([{label:joiner.name,role:'viewer',unused:true,hashed:true,agents:[seo]}]);
- expect(laneRows(`select count(*)::int n from public.company_links l where l::text like '%${secret}%'`)).toEqual([{n:0}]);
+ expect((await laneRowsAsync(`select count(*)::int n from public.company_links l where l::text like '%${secret}%'`))).toEqual([{n:0}]);
  // The line names the chosen Agent by its id (#1432).
- expect(laneRows(`select actor_id,details->>'label' label,details->'agents' agents from public.company_log where action='invite_link_made'`)).toEqual([{actor_id:omar,label:joiner.name,agents:[seo]}]);
+ expect((await laneRowsAsync(`select actor_id,details->>'label' label,details->'agents' agents from public.company_log where action='invite_link_made'`))).toEqual([{actor_id:omar,label:joiner.name,agents:[seo]}]);
 
  // A link preview fetches the page with a GET, as WhatsApp's does (#948): the link stays unused.
  const preview=await page.request.get(link,{headers:{'user-agent':'WhatsApp/2.23.20.0'}});
  expect(preview.status()).toBe(200);
- expect(laneRows(`select used_at is null unused from public.company_links`)).toEqual([{unused:true}]);
+ expect((await laneRowsAsync(`select used_at is null unused from public.company_links`))).toEqual([{unused:true}]);
 
  // The new Person opens the link in a browser of their own, sees the Company and the Role, and joins.
  const fresh=await browser.newContext();
@@ -109,16 +106,16 @@ test('the Administrator makes an Invite link, a preview leaves it unused, and th
  await person.goto(link);
  await expect(person.getByText('You’re joining RS Learning as Viewer.')).toBeVisible();
  await expect(person.getByText('Use at least 10 characters for your password.')).toBeVisible();
- expect(laneRows(`select used_at is null unused from public.company_links`)).toEqual([{unused:true}]);
+ expect((await laneRowsAsync(`select used_at is null unused from public.company_links`))).toEqual([{unused:true}]);
  await join(person,joiner);
  await expect(person).toHaveURL(/\/c\/rs-learning\/home$/);
  await expect(names(person)).toHaveText(['Lead','SEO']);
  // No request address ever carried the secret.
  expect(requests.filter(url=>url.includes(secret))).toEqual([]);
- const [member]=laneRows(`select m.role,p.name,m.person_id from public.members m join public.people p on p.id=m.person_id join auth.users u on u.id=m.person_id where m.company_id='${company}' and u.email='${joiner.email}'`);
+ const [member]=(await laneRowsAsync(`select m.role,p.name,m.person_id from public.members m join public.people p on p.id=m.person_id join auth.users u on u.id=m.person_id where m.company_id='${company}' and u.email='${joiner.email}'`));
  expect(member).toMatchObject({role:'viewer',name:joiner.name});
- expect(laneRows(`select used_by from public.company_links`)).toEqual([{used_by:member.person_id}]);
- expect(laneRows(`select actor_id,person_id,details->>'label' label,details->'agents' agents from public.company_log where action='invite_link_used'`)).toEqual([{actor_id:member.person_id,person_id:member.person_id,label:joiner.name,agents:[seo]}]);
+ expect((await laneRowsAsync(`select used_by from public.company_links`))).toEqual([{used_by:member.person_id}]);
+ expect((await laneRowsAsync(`select actor_id,person_id,details->>'label' label,details->'agents' agents from public.company_log where action='invite_link_used'`))).toEqual([{actor_id:member.person_id,person_id:member.person_id,label:joiner.name,agents:[seo]}]);
  // The Activity log names the Agent the link gives after its Role, on the line for the link and the one for the join.
  await page.goto('/c/rs-learning/log');
  for(const act of ['made an invite link for','joined with the invite link for'])
@@ -131,7 +128,7 @@ test('the Administrator makes an Invite link, a preview leaves it unused, and th
  await expect(late.getByLabel('Your name')).toHaveCount(0);
  const again=await late.request.post('/join/submit',{form:{code:secret,language:'en',name:'Late',email:'late-950@example.test',password:'late-person-password',confirm:'late-person-password'},maxRedirects:0});
  expect(again.status()).toBe(410);
- expect(laneRows(`select count(*)::int n from auth.users where email='late-950@example.test'`)).toEqual([{n:0}]);
+ expect((await laneRowsAsync(`select count(*)::int n from auth.users where email='late-950@example.test'`))).toEqual([{n:0}]);
  await fresh.close();
 });
 
@@ -139,8 +136,8 @@ test('the Administrator makes an Invite link, a preview leaves it unused, and th
 // link's Role and Agents. The link is spent once.
 test('a Person with an account signs in on the link page, joins with the link’s Role and Agents, and uses it up',async({browser})=>{
  const secret=randomBytes(32).toString('hex');
- query(`insert into public.company_links(company_id,kind,secret_hash,made_by,label,role,ends_at) values ('${company}','invite','${hash(secret)}','${omar}','Existing account','viewer',now()+interval '7 days')`);
- query(`insert into public.company_link_agents(company_id,link_id,agent_id) select '${company}',id,'${ads}' from public.company_links where secret_hash='${hash(secret)}'`);
+ await query(`insert into public.company_links(company_id,kind,secret_hash,made_by,label,role,ends_at) values ('${company}','invite','${hash(secret)}','${omar}','Existing account','viewer',now()+interval '7 days')`);
+ await query(`insert into public.company_link_agents(company_id,link_id,agent_id) select '${company}',id,'${ads}' from public.company_links where secret_hash='${hash(secret)}'`);
  const fresh=await browser.newContext();
  const person=await fresh.newPage();
  try {
@@ -152,10 +149,10 @@ test('a Person with an account signs in on the link page, joins with the link’
   await person.getByRole('button',{name:'Sign in and join'}).click();
   await expect(person).toHaveURL(/\/c\/rs-learning\/home$/);
   await expect(names(person)).toHaveText(['Lead','Meta Ads']);
-  expect(laneRows(`select m.role,p.name,m.person_id from public.members m join public.people p on p.id=m.person_id join auth.users u on u.id=m.person_id where m.company_id='${company}' and u.email='${existing.email}'`))
+  expect((await laneRowsAsync(`select m.role,p.name,m.person_id from public.members m join public.people p on p.id=m.person_id join auth.users u on u.id=m.person_id where m.company_id='${company}' and u.email='${existing.email}'`)))
    .toMatchObject([{role:'viewer',name:existing.name}]);
-  expect(laneRows(`select used_by from public.company_links where secret_hash='${hash(secret)}'`)).toEqual([{used_by:existing.id}]);
-  expect(laneRows(`select actor_id,person_id,details->>'label' label from public.company_log where action='invite_link_used' and person_id='${existing.id}'`))
+  expect((await laneRowsAsync(`select used_by from public.company_links where secret_hash='${hash(secret)}'`))).toEqual([{used_by:existing.id}]);
+  expect((await laneRowsAsync(`select actor_id,person_id,details->>'label' label from public.company_log where action='invite_link_used' and person_id='${existing.id}'`)))
    .toEqual([{actor_id:existing.id,person_id:existing.id,label:'Existing account'}]);
  } finally { await fresh.close(); }
 });
@@ -164,9 +161,9 @@ test('a Person with an account signs in on the link page, joins with the link’
 // signed in, opening that link again says so without showing the form.
 test('an existing Member who opens a link keeps their Role and Agents, and the link is left unused',async({browser})=>{
  const secret=randomBytes(32).toString('hex');
- query(`insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${manager}','${ads}') on conflict do nothing`);
- query(`insert into public.company_links(company_id,kind,secret_hash,made_by,label,role,ends_at) values ('${company}','invite','${hash(secret)}','${omar}','Existing member','contributor',now()+interval '7 days')`);
- query(`insert into public.company_link_agents(company_id,link_id,agent_id) select '${company}',id,'${seo}' from public.company_links where secret_hash='${hash(secret)}'`);
+ await query(`insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${manager}','${ads}') on conflict do nothing`);
+ await query(`insert into public.company_links(company_id,kind,secret_hash,made_by,label,role,ends_at) values ('${company}','invite','${hash(secret)}','${omar}','Existing member','contributor',now()+interval '7 days')`);
+ await query(`insert into public.company_link_agents(company_id,link_id,agent_id) select '${company}',id,'${seo}' from public.company_links where secret_hash='${hash(secret)}'`);
  const fresh=await browser.newContext();
  const person=await fresh.newPage();
  try {
@@ -178,25 +175,25 @@ test('an existing Member who opens a link keeps their Role and Agents, and the l
   await person.getByRole('button',{name:'Sign in and join'}).click();
   await expect(person).toHaveURL(/\/join\?language=en#code=/);
   await expect(person.getByText('You’re already a member of this company, so your role and agents stay as they are.')).toBeVisible();
-  expect(laneRows(`select role from public.members where company_id='${company}' and person_id='${manager}'`)).toEqual([{role:'manager'}]);
-  expect(laneRows(`select agent_id from public.member_agent_access where company_id='${company}' and person_id='${manager}'`)).toEqual([{agent_id:ads}]);
-  expect(laneRows(`select used_at is null unused from public.company_links where secret_hash='${hash(secret)}'`)).toEqual([{unused:true}]);
+  expect((await laneRowsAsync(`select role from public.members where company_id='${company}' and person_id='${manager}'`))).toEqual([{role:'manager'}]);
+  expect((await laneRowsAsync(`select agent_id from public.member_agent_access where company_id='${company}' and person_id='${manager}'`))).toEqual([{agent_id:ads}]);
+  expect((await laneRowsAsync(`select used_at is null unused from public.company_links where secret_hash='${hash(secret)}'`))).toEqual([{unused:true}]);
   // Signed in now, opening the same link says so at once and still spends nothing.
   await person.goto(`/join#code=${secret}`);
   await expect(person.getByText('You’re already a member of this company, so your role and agents stay as they are.')).toBeVisible();
   await expect(person.getByLabel('Your name')).toHaveCount(0);
-  expect(laneRows(`select used_at is null unused from public.company_links where secret_hash='${hash(secret)}'`)).toEqual([{unused:true}]);
+  expect((await laneRowsAsync(`select used_at is null unused from public.company_links where secret_hash='${hash(secret)}'`))).toEqual([{unused:true}]);
  } finally { await fresh.close(); }
 });
 
 test('two sends of one link at the same moment: one Person joins and the other is refused with no account left behind',async({page})=>{
  const secret=randomBytes(32).toString('hex');
- query(`insert into public.company_links(company_id,kind,secret_hash,made_by,label,role,ends_at) values ('${company}','invite','${hash(secret)}','${omar}','Race','contributor',now()+interval '7 days')`);
+ await query(`insert into public.company_links(company_id,kind,secret_hash,made_by,label,role,ends_at) values ('${company}','invite','${hash(secret)}','${omar}','Race','contributor',now()+interval '7 days')`);
  const send=(n:number)=>page.request.post('/join/submit',{form:{code:secret,language:'en',name:`Racer ${n}`,email:`racer-${n}-950@example.test`,password:'racer-person-password',confirm:'racer-person-password'},maxRedirects:0});
  const answers=await Promise.all([send(1),send(2)]);
  expect(answers.map(answer=>answer.status()).sort()).toEqual([303,410]);
- expect(laneRows(`select count(*)::int n from auth.users where email like 'racer-%-950@example.test'`)).toEqual([{n:1}]);
- expect(laneRows(`select count(*)::int n from public.members m join auth.users u on u.id=m.person_id where m.company_id='${company}' and u.email like 'racer-%-950@example.test'`)).toEqual([{n:1}]);
+ expect((await laneRowsAsync(`select count(*)::int n from auth.users where email like 'racer-%-950@example.test'`))).toEqual([{n:1}]);
+ expect((await laneRowsAsync(`select count(*)::int n from public.members m join auth.users u on u.id=m.person_id where m.company_id='${company}' and u.email like 'racer-%-950@example.test'`))).toEqual([{n:1}]);
 });
 
 test('pending links list their label, Role, maker and end; Cancel stops one at once; a cancelled or ended link opens the clear page; a new link for the same Person after one is cancelled joins',async({page,browser})=>{
@@ -207,7 +204,7 @@ test('pending links list their label, Role, maker and end; Cancel stops one at o
  // opened and left unused. The table is drawn only once its read answers, so the count is taken after it: a count taken
  // before passed with none while the read was on its way (#1348).
  await expect(dialog.getByRole('table')).toBeVisible();
- const waiting=laneRows(`select label from public.company_links where company_id='${company}' and kind='invite' and used_at is null and cancelled_at is null and ends_at>now()`).map(link=>String(link.label));
+ const waiting=(await laneRowsAsync(`select label from public.company_links where company_id='${company}' and kind='invite' and used_at is null and cancelled_at is null and ends_at>now()`)).map(link=>String(link.label));
  await expect(dialog.getByText('Invite link',{exact:true})).toHaveCount(waiting.length);
  for(const label of waiting) await expect(dialog.getByRole('row').filter({hasText:label}).getByText('Invite link',{exact:true})).toBeVisible();
  const first=await makeLink(page,dialog,'Mona Adel','viewer','SEO');
@@ -223,8 +220,8 @@ test('pending links list their label, Role, maker and end; Cancel stops one at o
  await row.getByRole('button',{name:'Cancel Mona Adel’s invite link'}).click();
  await expect(page.getByText('The invite link for Mona Adel was cancelled.')).toBeVisible();
  await expect(dialog.getByRole('row').filter({hasText:'Mona Adel'})).toHaveCount(0);
- expect(laneRows(`select count(*)::int n from public.company_links where label='Mona Adel' and cancelled_at is not null and used_at is null`)).toEqual([{n:1}]);
- expect(laneRows(`select actor_id,details->>'label' label,details->>'role' role from public.company_log where action='invite_link_cancelled'`)).toEqual([{actor_id:omar,label:'Mona Adel',role:'viewer'}]);
+ expect((await laneRowsAsync(`select count(*)::int n from public.company_links where label='Mona Adel' and cancelled_at is not null and used_at is null`))).toEqual([{n:1}]);
+ expect((await laneRowsAsync(`select actor_id,details->>'label' label,details->>'role' role from public.company_log where action='invite_link_cancelled'`))).toEqual([{actor_id:omar,label:'Mona Adel',role:'viewer'}]);
  // The Person holding it is told what to do, and a send is refused without making an account.
  const secret=first.split('#code=')[1];
  const dead=await (await browser.newContext()).newPage();
@@ -233,16 +230,16 @@ test('pending links list their label, Role, maker and end; Cancel stops one at o
  await expect(dead.getByLabel('Your name')).toHaveCount(0);
  const refused=await dead.request.post('/join/submit',{form:{code:secret,language:'en',name:'Mona',email:`late-${mona.email}`,password:mona.password,confirm:mona.password},maxRedirects:0});
  expect(refused.status()).toBe(410);
- expect(laneRows(`select count(*)::int n from auth.users where email='late-${mona.email}'`)).toEqual([{n:0}]);
+ expect((await laneRowsAsync(`select count(*)::int n from auth.users where email='late-${mona.email}'`))).toEqual([{n:0}]);
  // A link past its 7 days is refused the same way, its page saying so too.
  const ended=randomBytes(32).toString('hex');
- query(`insert into public.company_links(company_id,kind,secret_hash,made_by,label,role,created_at,ends_at) values ('${company}','invite','${hash(ended)}','${omar}','Mona Adel','viewer',now()-interval '8 days',now()-interval '1 day')`);
+ await query(`insert into public.company_links(company_id,kind,secret_hash,made_by,label,role,created_at,ends_at) values ('${company}','invite','${hash(ended)}','${omar}','Mona Adel','viewer',now()-interval '8 days',now()-interval '1 day')`);
  await dead.goto(`${new URL(first).origin}/join#code=${ended}`);
  await expect(dead.getByRole('main').getByRole('alert')).toHaveText(refusedPage);
  await expect(dead.getByLabel('Your name')).toHaveCount(0);
  const late=await dead.request.post('/join/submit',{form:{code:ended,language:'en',name:'Mona',email:`late-${mona.email}`,password:mona.password,confirm:mona.password},maxRedirects:0});
  expect(late.status()).toBe(410);
- expect(laneRows(`select count(*)::int n from auth.users where email='late-${mona.email}'`)).toEqual([{n:0}]);
+ expect((await laneRowsAsync(`select count(*)::int n from auth.users where email='late-${mona.email}'`))).toEqual([{n:0}]);
  // The Administrator makes a new link for the same Person after the cancelled one, and it works.
  const second=await makeLink(page,dialog,'Mona Adel','viewer','SEO');
  expect(second).not.toBe(first);
@@ -263,14 +260,14 @@ test('pending links list their label, Role, maker and end; Cancel stops one at o
  await expect(member).toHaveCount(1);
  await expect(member).toContainText('Viewer');
  await expect(member.getByText('Invite link',{exact:true})).toHaveCount(0);
- expect(laneRows(`select m.role,p.name from public.members m join public.people p on p.id=m.person_id join auth.users u on u.id=m.person_id where m.company_id='${company}' and u.email='${mona.email}'`)).toMatchObject([{role:'viewer',name:'Mona Adel'}]);
- expect(laneRows(`select used_at is not null used from public.company_links where secret_hash='${hash(second.split('#code=')[1])}'`)).toEqual([{used:true}]);
+ expect((await laneRowsAsync(`select m.role,p.name from public.members m join public.people p on p.id=m.person_id join auth.users u on u.id=m.person_id where m.company_id='${company}' and u.email='${mona.email}'`))).toMatchObject([{role:'viewer',name:'Mona Adel'}]);
+ expect((await laneRowsAsync(`select used_at is not null used from public.company_links where secret_hash='${hash(second.split('#code=')[1])}'`))).toEqual([{used:true}]);
 });
 
 test('a Company worked alone lists its pending Invite link in the Team dialog and in Members settings, cancels it in both, and a link made in settings joins the list at once',async({page})=>{
  const soloCompany='10000000-0000-0000-0000-000000000002', solo='rs-consultations';
- query(`insert into public.member_invitations(company_id,email,role,created_at,ended_at) values ('${soloCompany}','ended-953@example.test','viewer',now()-interval '2 days',now()-interval '1 day')`);
- query(`do $$ begin
+ await query(`insert into public.member_invitations(company_id,email,role,created_at,ended_at) values ('${soloCompany}','ended-953@example.test','viewer',now()-interval '2 days',now()-interval '1 day')`);
+ await query(`do $$ begin
    update public.companies set work_mode='alone' where id='${soloCompany}';
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile)
     values ('${id(20)}','${soloCompany}','${id(21)}','SEO',false,'team-seo') on conflict (id) do nothing;
@@ -314,7 +311,7 @@ test('a Company worked alone lists its pending Invite link in the Team dialog an
  await made.getByRole('button',{name:'Cancel Settings Person’s invite link'}).click();
  await expect(page.getByText('The invite link for Settings Person was cancelled.')).toBeVisible();
  await expect(page.getByRole('list',{name:'Invite links'})).toHaveCount(0);
- expect(laneRows(`select count(*)::int n from public.company_links where company_id='${soloCompany}' and label in ('Solo Person','Settings Person') and cancelled_at is not null and used_at is null`)).toEqual([{n:3}]);
+ expect((await laneRowsAsync(`select count(*)::int n from public.company_links where company_id='${soloCompany}' and label in ('Solo Person','Settings Person') and cancelled_at is not null and used_at is null`))).toEqual([{n:3}]);
 });
 
 // #966: ending an email invitation (#953) leaves the Auth account it made, unconfirmed, without a password and never
@@ -335,7 +332,7 @@ test('an ended email invitee joins with the same email through an Invite link, t
    ('00000000-0000-0000-0000-000000000000','${person}','authenticated','authenticated','${email}',${password},${confirmed},${signedIn},now(),md5('${person}'),now(),now(),now(),'{"provider":"email","providers":["email"]}','{}','','','');
   insert into auth.identities(id,user_id,identity_data,provider,provider_id,created_at,updated_at)
    values ('${person}','${person}',jsonb_build_object('sub','${person}','email','${email}'),'email','${person}',now(),now());`;
- query(`do $$ begin
+ await query(`do $$ begin
   ${account(shell.id,shell.email,`''`,'null','null')}
   ${used.map(u=>account(u.id,u.email,u.password,u.confirmed,u.signedIn)).join('\n')}
   insert into public.people(id,name) values ('${used[3].id}','Removed 966');
@@ -343,36 +340,36 @@ test('an ended email invitee joins with the same email through an Invite link, t
   insert into public.people(id,name) values ('${used[4].id}','Member 966');
   insert into public.members(company_id,person_id,role) values ('10000000-0000-0000-0000-000000000003','${used[4].id}','viewer');
  end $$;`);
- const link=(label:string,extra='')=>{
+ const link=async (label:string,extra='')=>{
   const secret=randomBytes(32).toString('hex');
-  query(`insert into public.company_links(company_id,kind,secret_hash,made_by,label,role,ends_at${extra?',cancelled_at':''}) values ('${company}','invite','${hash(secret)}','${omar}','${label}','contributor',now()+interval '7 days'${extra?`,${extra}`:''})`);
-  query(`insert into public.company_link_agents(company_id,link_id,agent_id) select '${company}',id,'${ads}' from public.company_links where secret_hash='${hash(secret)}'`);
+  await query(`insert into public.company_links(company_id,kind,secret_hash,made_by,label,role,ends_at${extra?',cancelled_at':''}) values ('${company}','invite','${hash(secret)}','${omar}','${label}','contributor',now()+interval '7 days'${extra?`,${extra}`:''})`);
+  await query(`insert into public.company_link_agents(company_id,link_id,agent_id) select '${company}',id,'${ads}' from public.company_links where secret_hash='${hash(secret)}'`);
   return secret;
  };
- const row=(person:string)=>laneRows(`select row_to_json(u)::jsonb row from auth.users u where id='${person}'`)[0];
+ const row=async (person:string)=>(await laneRowsAsync(`select row_to_json(u)::jsonb row from auth.users u where id='${person}'`))[0];
  const send=(secret:string,email:string)=>page.request.post('/join/submit',{form:{code:secret,language:'en',name:'Someone',email,password:shell.password,confirm:shell.password},maxRedirects:0});
 
  // An account someone has used, or that belongs to a Company, keeps today's refusal and is left exactly as it was.
- const open=link('Used accounts');
+ const open=await link('Used accounts');
  for(const {id:person,email} of used) {
-  const before=row(person);
+  const before=await row(person);
   const answer=await send(open,email);
   expect(answer.status(),email).toBe(303);
   expect(answer.headers().location,email).toContain('invalid=emailTaken');
-  expect(row(person),email).toEqual(before);
+  expect(await row(person),email).toEqual(before);
  }
- expect(laneRows(`select used_at is null unused from public.company_links where secret_hash='${hash(open)}'`)).toEqual([{unused:true}]);
+ expect((await laneRowsAsync(`select used_at is null unused from public.company_links where secret_hash='${hash(open)}'`))).toEqual([{unused:true}]);
  // A spent or cancelled link changes nothing on the unused account.
- const before=row(shell.id);
- for(const secret of [link('Cancelled','now()'),open]) {
-  if(secret===open) query(`update public.company_links set used_at=now() where secret_hash='${hash(open)}'`);
+ const before=await row(shell.id);
+ for(const secret of [await link('Cancelled','now()'),open]) {
+  if(secret===open) await query(`update public.company_links set used_at=now() where secret_hash='${hash(open)}'`);
   expect((await send(secret,shell.email)).status()).toBe(410);
-  expect(row(shell.id)).toEqual(before);
+  expect(await row(shell.id)).toEqual(before);
  }
 
  // The ended invitee opens their new link and joins with the same email: the unused account is theirs now, signed in
  // with the password they typed, a Member with the link's Role and Agents. No account is made or deleted.
- const secret=link(shell.name);
+ const secret=await link(shell.name);
  const fresh=await browser.newContext();
  const person=await fresh.newPage();
  try {
@@ -381,15 +378,15 @@ test('an ended email invitee joins with the same email through an Invite link, t
   await join(person,shell);
   await expect(person).toHaveURL(/\/c\/rs-learning\/home$/);
   await expect(names(person)).toHaveText(['Lead','Meta Ads']);
-  expect(laneRows(`select id,email_confirmed_at is not null confirmed,encrypted_password<>'' has_password,last_sign_in_at is not null signed_in from auth.users where lower(email)='${shell.email}'`))
+  expect((await laneRowsAsync(`select id,email_confirmed_at is not null confirmed,encrypted_password<>'' has_password,last_sign_in_at is not null signed_in from auth.users where lower(email)='${shell.email}'`)))
    .toEqual([{id:shell.id,confirmed:true,has_password:true,signed_in:true}]);
-  expect(laneRows(`select m.role,p.name from public.members m join public.people p on p.id=m.person_id where m.company_id='${company}' and m.person_id='${shell.id}' and m.removed_at is null`))
+  expect((await laneRowsAsync(`select m.role,p.name from public.members m join public.people p on p.id=m.person_id where m.company_id='${company}' and m.person_id='${shell.id}' and m.removed_at is null`)))
    .toEqual([{role:'contributor',name:shell.name}]);
-  expect(laneRows(`select used_by from public.company_links where secret_hash='${hash(secret)}'`)).toEqual([{used_by:shell.id}]);
+  expect((await laneRowsAsync(`select used_by from public.company_links where secret_hash='${hash(secret)}'`))).toEqual([{used_by:shell.id}]);
   // The link is spent: sending it again is refused.
   expect((await send(secret,'another-966@example.test')).status()).toBe(410);
   // Every account this test began with is still there.
-  expect(laneRows(`select count(*)::int n from auth.users where id in ('${[shell,...used].map(u=>u.id).join("','")}')`)).toEqual([{n:6}]);
+  expect((await laneRowsAsync(`select count(*)::int n from auth.users where id in ('${[shell,...used].map(u=>u.id).join("','")}')`))).toEqual([{n:6}]);
  } finally { await fresh.close(); }
  // The password they chose signs them in again.
  const again=await (await browser.newContext()).newPage();
