@@ -30,6 +30,29 @@ test('the helper fails naming the region that never settles, and the one that ne
  await expect(settled(screen.container.querySelector('#silent')!, 'the silent list', { timeout: 100 })).rejects.toThrow('the silent list never settled: its aria-busy is missing, so it never says it reads');
 });
 
+// #3232: a Playwright locator is followed to the element that replaced the one it first found. Here a stand-in for a
+// locator runs the helper's own in-page wait on whatever its selector finds now, as Playwright does: the server's stand-in
+// (always busy, `app/conversation/first-preview.tsx`) is swapped for the hydrated region, which settles later.
+test('the helper follows a locator to the region that replaced the stand-in it first found', async () => {
+ const screen = await render(<div id="host"><section className="swapped" aria-busy="true"/></div>);
+ const host = screen.container.querySelector('#host')!;
+ let reads = 0;
+ const locator = { evaluate: <R, A>(run: (element: Element, arg: A) => R | Promise<R>, arg: A) => { reads += 1; return Promise.resolve(run(host.querySelector('.swapped')!, arg)); } };
+ const region = locator as unknown as Parameters<typeof settled>[0];
+ let done = false;
+ const waiting = settled(region, 'the swapped region', { timeout: 3000 }).then(() => { done = true; });
+ const hydrated = document.createElement('section'); hydrated.className = 'swapped'; hydrated.setAttribute('aria-busy', 'true');
+ host.replaceChildren(hydrated);
+ // The helper reads the locator again and waits on the replacement, still busy: the stand-in's leaving is not a settle.
+ await expect.poll(() => reads).toBe(2);
+ expect(done).toBe(false);
+ hydrated.setAttribute('aria-busy', 'false');
+ await waiting;
+ // A region that stays and never settles still fails, naming it.
+ hydrated.setAttribute('aria-busy', 'true');
+ await expect(settled(region, 'the swapped region', { timeout: 100 })).rejects.toThrow('the swapped region never settled: its aria-busy is "true" after 100 ms');
+});
+
 test('the helper waits for the change itself, and a region already settled returns at once', async () => {
  const screen = await render(<div><section id="late" aria-busy="true"/><section id="done" aria-busy="false"/></div>);
  const late = screen.container.querySelector('#late')!;
