@@ -134,7 +134,7 @@ test('the design issue is p0, names its three and what the shape asks for, and t
 
 // #3226: four `test wait` issues were moved to the shape made for their cause, `acted before ready`, as #3226, the design
 // issue that named them, built that shape's source. They are not counted again under it: no second design issue opens.
-test('an issue a design issue closed as fixed named counts again under no shape, though it is moved to another since; an open or not planned one of another shape leaves it to count', () => {
+test('an issue a design issue closed as fixed named counts again under no shape, though it is moved to another since; an open or not planned one of another shape leaves it to count, and so does a failure after the fix', () => {
   const moved = [flakyIssue(2720, 'acted before ready', 1), flakyIssue(3271, 'acted before ready', 1), flakyIssue(3275, 'acted before ready', 1), flakyIssue(3091, 'acted before ready', 1)];
   const design = { number: 3226, state: 'closed', state_reason: 'completed', closed_at: ago(0), body: designIssue('test wait', moved).body };
   assert.deepEqual(designPlan({ flaky: moved, designs: [design], now }), [], 'the four had their fix under #3226');
@@ -145,6 +145,10 @@ test('an issue a design issue closed as fixed named counts again under no shape,
   assert.deepEqual(designPlan({ flaky: moved, designs: [open], now }), [{ shape: 'acted before ready', action: 'open', issues: [2720, 3091, 3271, 3275] }], 'an open design issue of test wait fixed nothing yet');
   const notPlanned = { ...design, state_reason: 'not_planned' };
   assert.deepEqual(designPlan({ flaky: moved, designs: [notPlanned], now }), [{ shape: 'acted before ready', action: 'open', issues: [2720, 3091, 3271, 3275] }], 'one closed as not planned fixed nothing');
+  // A test of a moved issue that failed again after that design issue closed is a recurrence its fix did not end: it counts.
+  const fixedEarlier = { ...design, closed_at: ago(2) };
+  const again = moved.map((issue, at) => at < 3 ? { ...issue, failedAt: now - DAY } : { ...issue, failedAt: now - 3 * DAY });
+  assert.deepEqual(designPlan({ flaky: again, designs: [fixedEarlier], now }), [{ shape: 'acted before ready', action: 'open', issues: [2720, 3271, 3275] }], 'three that failed after the fix count, one before it does not');
 });
 
 test('a fourth issue of the shape adds to the open design issue and opens no other, once', () => {

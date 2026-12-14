@@ -67,8 +67,13 @@ const untilWired = (found: Node | Element[] | null, within: number) => new Promi
 
 /** How long the page waits for one read before the target is found again: a control a streamed part swaps in is followed. */
 const lookFor = 1000;
-// An act's deadline: none given is Playwright's own default for the page (undefined), 0 is no limit (Infinity).
-const deadlineOf = (timeout: number | undefined) => (timeout === undefined ? undefined : timeout ? Date.now() + timeout : Infinity);
+// An act's deadline from its time limit, where 0 is none (Infinity).
+const deadlineOf = (timeout: number) => (timeout ? Date.now() + timeout : Infinity);
+// The time limit an act with none of its own has: its page's default, else its context's, as Playwright reads it. This
+// configuration sets no actionTimeout, so with neither set it has none, and waits up to the test's own limit.
+const pageLimits = new WeakMap<Page, number>();
+const contextLimits = new WeakMap<BrowserContext, number>();
+const limitOf = (page: Page) => pageLimits.get(page) ?? contextLimits.get(page.context()) ?? 0;
 /** What is left of a deadline as a Playwright time limit, where 0 is none. */
 const leftOf = (until: number) => (until === Infinity ? 0 : Math.max(1, until - Date.now()));
 // A target read while its page navigates is read again in the page that follows.
@@ -76,12 +81,11 @@ const navigated = (error: unknown) => /context was destroyed|Cannot find context
 const never = (what: string, until: number) => new Error(`${what} was never wired: the page's scripts never gave it its handlers within ${until === Infinity ? 'the test\'s time limit' : 'the act\'s time limit'} (tests/wired.ts)`);
 
 /** Waits until every element the locator finds is wired, finding them again as the page swaps them. */
-async function locatorWired(target: Locator, until: number | undefined) {
+async function locatorWired(target: Locator, until: number) {
   for (;;) {
-    if (until !== undefined && Date.now() >= until) throw never(String(target), until);
-    // With no deadline of the act's own, a target that never comes fails at the page's default time limit, as the act would.
-    await target.first().waitFor({ state: 'attached', timeout: until === undefined ? undefined : leftOf(until) });
-    const state = await target.evaluateAll(untilWired, until === undefined ? lookFor : Math.min(lookFor, leftOf(until) || lookFor)).catch(error => {
+    if (Date.now() >= until) throw never(String(target), until);
+    await target.first().waitFor({ state: 'attached', timeout: leftOf(until) });
+    const state = await target.evaluateAll(untilWired, Math.min(lookFor, leftOf(until) || lookFor)).catch(error => {
       if (navigated(error)) return 'unwired' as const;
       throw error;
     });
@@ -90,7 +94,7 @@ async function locatorWired(target: Locator, until: number | undefined) {
 }
 
 /** Waits until the element `find` reads is wired; nothing to wait for when it reads none. */
-async function handleWired(what: string, find: () => Promise<ElementHandle | null>, until = Infinity) {
+async function handleWired(what: string, find: () => Promise<ElementHandle | null>, until: number) {
   for (;;) {
     if (Date.now() >= until) throw never(what, until);
     const element = await find().catch(error => { if (navigated(error)) return undefined; throw error; });
@@ -146,9 +150,10 @@ type ActOptions = { timeout?: number, force?: boolean } | undefined;
 async function beforeAct(frame: Frame, act: string, selectors: string[], options: ActOptions) {
   if (moving.has(act)) pointers.set(frame.page(), null);
   if (atOnce || options?.force) return options;
-  const until = deadlineOf(options?.timeout);
+  // One deadline for the wait and the act: the act's own limit, or the one its page gives it.
+  const until = deadlineOf(options?.timeout ?? limitOf(frame.page()));
   for (const selector of selectors) await locatorWired(frame.locator(selector), until);
-  return options?.timeout && until !== undefined ? { ...options, timeout: leftOf(until) } : options;
+  return until === Infinity ? options : { ...options, timeout: leftOf(until) };
 }
 
 // Each act of a frame, with the place of its options among the arguments after its selector. A locator's act and a page's
@@ -179,11 +184,13 @@ function waitInFrames(frame: Frame) {
 
 function waitOnPage(page: Page) {
   waitInFrames(page.mainFrame());
+  const pageDefault = page.setDefaultTimeout.bind(page);
+  page.setDefaultTimeout = timeout => { pageLimits.set(page, timeout); pageDefault(timeout); };
   const { keyboard, mouse } = page;
   for (const name of ['down', 'press', 'type', 'insertText'] as const) {
     const act = keyboard[name].bind(keyboard) as (...args: unknown[]) => Promise<void>;
     (keyboard as unknown as Record<string, unknown>)[name] = async (...args: unknown[]) => {
-      if (!atOnce) await handleWired('the focused element', () => focused(page));
+      if (!atOnce) await handleWired('the focused element', () => focused(page), deadlineOf(limitOf(page)));
       return act(...args);
     };
   }
@@ -194,13 +201,13 @@ function waitOnPage(page: Page) {
   const down = mouse.down.bind(mouse);
   mouse.down = async options => {
     const pointer = pointers.get(page);
-    if (!atOnce && pointer) await handleWired(`the element at ${pointer.x}, ${pointer.y}`, () => elementAt(page, pointer.x, pointer.y));
+    if (!atOnce && pointer) await handleWired(`the element at ${pointer.x}, ${pointer.y}`, () => elementAt(page, pointer.x, pointer.y), deadlineOf(limitOf(page)));
     return down(options);
   };
   for (const name of ['click', 'dblclick'] as const) {
     const act = mouse[name].bind(mouse);
     mouse[name] = async (x: number, y: number, options?: Parameters<typeof act>[2]) => {
-      if (!atOnce) await handleWired(`the element at ${x}, ${y}`, () => elementAt(page, x, y));
+      if (!atOnce) await handleWired(`the element at ${x}, ${y}`, () => elementAt(page, x, y), deadlineOf(limitOf(page)));
       pointers.set(page, { x, y });
       return act(x, y, options);
     };
@@ -209,6 +216,8 @@ function waitOnPage(page: Page) {
 
 /** Makes every act on the context's pages wait until its target is wired (tests/offline-browser.ts calls it for each context). */
 export function actWhenWired(context: BrowserContext) {
+  const contextDefault = context.setDefaultTimeout.bind(context);
+  context.setDefaultTimeout = timeout => { contextLimits.set(context, timeout); contextDefault(timeout); };
   context.on('page', waitOnPage);
   context.pages().forEach(waitOnPage);
 }

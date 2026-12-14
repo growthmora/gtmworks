@@ -204,15 +204,21 @@ export function designPlan({ flaky, designs, now }) {
   for (const shape of SHAPE_NAMES) {
     const mine = designs.filter(design => markerOf(design.body) === shape);
     const open = mine.filter(design => design.state === 'open').sort((a, b) => a.number - b.number)[0];
-    // The shape's own design issues name its counted runs, open or closed. A design issue of another shape names runs that
-    // count again under no shape only once it is closed as its source fixed (`fixedSource`): one moved to a shape made later
-    // (#3226 moved #2720, #3271, #3275 and #3091 from `test wait` to `acted before ready`) had its fix there. One still open,
-    // or closed as not planned, fixed nothing yet, so a run it named that is set to this shape since counts here.
-    const counted = new Set(designs.filter(design => markerOf(design.body) === shape || fixedSource(design)).flatMap(design => named(design.body)));
+    // The shape's own design issues name its counted runs, open or closed.
+    const counted = new Set(mine.flatMap(design => named(design.body)));
+    // A design issue of another shape closed as its source fixed (`fixedSource`) had the fix of the runs it named: one moved
+    // to a shape made later since (#3226 moved #2720, #3271, #3275 and #3091 from `test wait` to `acted before ready`) does
+    // not count here for a failure before that close, and counts for one after it, a recurrence the fix did not end. One
+    // still open, or closed as not planned, fixed nothing yet, so a run it named counts here.
+    const fixedElsewhere = new Map();
+    for (const design of designs.filter(design => markerOf(design.body) !== shape && fixedSource(design))) {
+      const closedAt = Date.parse(design.closed_at ?? '');
+      for (const number of named(design.body)) fixedElsewhere.set(number, Math.max(fixedElsewhere.get(number) ?? -Infinity, Number.isFinite(closedAt) ? closedAt : Infinity));
+    }
     const fixedAt = Math.max(-Infinity, ...mine.filter(fixedSource).map(design => Date.parse(design.closed_at ?? '')).filter(Number.isFinite));
     const stamped = flaky
       .filter(issue => shapeOf(issue.body) === shape && stampOf(issue.body) !== undefined)
-      .filter(issue => { const at = countedAt(issue); return now - at <= WINDOW_DAYS * DAY && at <= now + DAY && at > fixedAt; })
+      .filter(issue => { const at = countedAt(issue); return now - at <= WINDOW_DAYS * DAY && at <= now + DAY && at > fixedAt && !(at <= (fixedElsewhere.get(issue.number) ?? -Infinity)); })
       .map(issue => issue.number)
       .sort((a, b) => a - b);
     if (open) {
