@@ -1,0 +1,6 @@
+{
+ "issue": 3370,
+ "date": "2026-12-14",
+ "en": { "title": "The Activity log narrows to a period and a kind, opens what each line is about, and explains its automatic lines", "body": "Choose Today, the last 7 or 30 days, or your own days, and a kind such as Apps, Agents, Routines, Skills or Members; the choices stay in the address with Who and Older entries. A line about an App, a Routine, an Agent's setting or a Member opens it, and a line whose thing is gone says so. Automatic lines now say in plain words whether you need to do anything." },
+ "ar": { "title": "سجل النشاط بقى يتصفّى بفترة ونوع، وكل سطر بيفتح اللي هو عنه، وسطوره التلقائية بقت بكلام واضح", "body": "اختار النهارده، أو آخر 7 أو 30 يوم، أو أيام من عندك، ونوع زي التطبيقات أو الوكلاء أو الروتينات أو المهارات أو الأعضاء؛ الاختيارات بتفضل في العنوان مع «مين» و«الأقدم». السطر اللي عن تطبيق أو روتين أو إعداد وكيل أو عضو بيفتحه، والسطر اللي حاجته اتشالت بيقول كده. والسطور التلقائية بقت بتقول بكلام واضح لو محتاج تعمل حاجة." }
+}

@@ -46,7 +46,7 @@ let justMade:{company:string,id:string,at:number}|null=null;
 // reader sees, grouped by Agent, main Agent first, read from each Agent's own Engine profile. The Owner and the Managers
 // switch one off or on, run one now, change when it runs, delete it, or add one; anyone else reads them, each marked On
 // or Off. Every change goes through /api/agent-routines, which the database checks and logs.
-export function RoutinesSection({company,state,agents,canManage,now}:{company:string,state:'found'|'noEngine'|'failed'|'invalid',agents:AgentRoutines[],canManage:boolean,now:string}) {
+export function RoutinesSection({company,state,agents,canManage,now,agent:wantedAgent,routine:wantedRoutine}:{company:string,state:'found'|'noEngine'|'failed'|'invalid',agents:AgentRoutines[],canManage:boolean,now:string,agent?:string,routine?:string}) {
  const {t}=useI18n();
  const withAny=agents.filter(agent=>agent.routines?.length);
  const all=withAny.reduce((count,agent)=>count+(agent.routines?.length??0),0);
@@ -74,6 +74,19 @@ export function RoutinesSection({company,state,agents,canManage,now}:{company:st
   if(!row) return;
   justMade=null; setFlash(id); revealRoutine(row,true);
  },[company,agents,setFlash]);
+ // A Routine an Activity log line opened (#3370): its own row is brought into view and marked, so the line lands on the
+ // thing it names. The row is found by the Routine's name, the only name the log keeps; a Routine deleted since has no row.
+ const revealed=useRef(false);
+ useEffect(()=>{
+  if(revealed.current||!wantedRoutine) return;
+  const named=(each:Routine)=>(each.name||each.prompt)===wantedRoutine;
+  const owner=agents.find(each=>each.agent===wantedAgent&&each.routines?.some(named))??agents.find(each=>each.routines?.some(named));
+  const found=owner?.routines?.find(named);
+  if(!found) return;
+  const row=[...document.querySelectorAll<HTMLElement>('.rt-row')].find(each=>each.dataset.rt===found.id);
+  if(!row) return;
+  revealed.current=true; setFlash(found.id); revealRoutine(row);
+ },[agents,wantedAgent,wantedRoutine,setFlash]);
  // How many run is new information beside the name; how to make one is the page's optional help (#614).
  const count=withAny.length?t(...counted('settingsRoutinesCount',withAny.length,on,all,withAny.length)):undefined;
  const addable=agents.filter(agent=>agent.state==='found');

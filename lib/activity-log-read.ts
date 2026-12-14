@@ -1,5 +1,5 @@
 import { agentLogFilter } from '@/lib/agent-details.mjs';
-import { describeEntry, logCursor, logPageSize, type LogRow, type LogValue, type Who as Filter } from '@/lib/activity-log.mjs';
+import { automaticLineKey, describeEntry, logCursor, logPageSize, type LogLink, type LogRow, type LogValue, type Who as Filter } from '@/lib/activity-log.mjs';
 import type { I18n, Language } from '@/lib/i18n.mjs';
 import type { supabase } from '@/lib/supabase';
 
@@ -44,8 +44,18 @@ export function whoOf(row: LogRow, people: LogPeople, t: I18n['t']): Who {
  return { kind: 'person', id: row.actor_id, name };
 }
 
-// What one row says (design-reference: entryHTML): the act, the object it names, the change from → to, a note. The page
-// draws these as a line; the Outside assistant's tool joins them into one sentence.
+// A thing the reader no longer sees is gone from their log's links too: a removed Member, or an Agent that is gone.
+function livingLink(link: LogLink | undefined, people: LogPeople): LogLink | undefined {
+ if (!link) return undefined;
+ if (link.kind === 'app') return link;
+ if (link.kind === 'member') return people.members.some(member => member.person_id === link.id && !member.removed_at) ? link : undefined;
+ const agent = link.kind === 'agent' ? link.id : link.agent;
+ return people.agents.some(each => each.id === agent) ? link : undefined;
+}
+
+// What one row says (design-reference: entryHTML): the act, the object it names, the change from → to, a note, and — for
+// an automatic line — the plain words that say whether the reader must act (#3370). A link is kept only while the thing
+// the reader would open still exists for them. The page draws these as a line; the Outside assistant's tool joins them.
 export function entryLine(row: LogRow, people: LogPeople, t: I18n['t'], language: Language) {
  const nameOf = (id: string) => people.members.find(member => member.person_id === id)?.people?.name;
  const agentName = (id: string) => people.agents.find(agent => agent.id === id)?.name;
@@ -53,15 +63,22 @@ export function entryLine(row: LogRow, people: LogPeople, t: I18n['t'], language
  const value = (v: LogValue): string => 'text' in v ? v.text : t(v.key, ...(v.values || []).map(arg => typeof arg === 'string' ? arg : value(arg)));
  const [key, ...args] = line.act;
  const act = t(key, ...args.map(arg => { const text = value(arg); return language === 'en' && 'key' in arg && !arg.proper ? text.toLowerCase() : text; }));
- return { ...line, act, from: line.from && value(line.from), to: line.to && value(line.to) };
+ return { ...line, link: livingLink(line.link, people), act, from: line.from && value(line.from), to: line.to && value(line.to),
+  auto: row.actor_kind === 'system' ? automaticLineKey(row.action) : undefined };
 }
 
 /** One page of the Company's log, newest first, below `before` when it names a cursor: the rows, how many rows match
  * this page and the older ones (`left`), how many match the filter whatever page (`count`, read apart only after the
- * first page), and the Company's whole log (`total`). Only the rows the reader may see are read or counted. */
-export async function readLogPage(db: Db, company: string, who: Filter, before: { at: string, id: string } | null) {
+ * first page), and the Company's whole log (`total`). Only the rows the reader may see are read or counted. The period
+ * and kind filters (#3370) narrow both the rows and their counts: `from` and `to` are the period's first and next-first
+ * moments, and `actions` the kind's acts. */
+export async function readLogPage(db: Db, company: string, who: Filter, before: { at: string, id: string } | null,
+ filter: { from?: string, to?: string, actions?: string[] } = {}) {
  const matching = (head: boolean) => {
   let rows = db.from('company_log').select(logColumns, { count: 'exact', head }).eq('company_id', company);
+  if (filter.from) rows = rows.gte('created_at', filter.from);
+  if (filter.to) rows = rows.lt('created_at', filter.to);
+  if (filter.actions?.length) rows = rows.in('action', filter.actions);
   if (who.kind === 'system') rows = rows.eq('actor_kind', 'system');
   // "Who" is the doer, for an Agent as for a person (#3284): the rows it wrote. Everything about an Agent, what people
   // did to it too, is a choice of its own (`about`), the list its details panel shows (agentLogFilter).

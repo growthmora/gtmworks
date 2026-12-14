@@ -108,3 +108,96 @@ test('Who set to an Agent counts only its own acts, and About it counts what was
    delete from public.hermes_agents where id='${agent}';`);
  }
 });
+
+// #3370: the period and the kind are kept in the address with Who, they narrow the rows and the count, and an older page
+// keeps them. At 390 the five fields stack and a chosen range adds its two days; at 1440 they sit in one row.
+test('the log keeps a period and a kind with Who and Older entries, at 390 and 1440',async({page})=>{
+ const manager='20000000-0000-0000-0000-000000000002', source=337000000000;
+ const stamp=Date.now();
+ // 55 Tasks, one App inside the week and one outside the month, and a Member change: the manager's own rows alone.
+ await asAdmin(`insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,action,details,source,source_id,created_at)
+  select '10000000-0000-0000-0000-000000000001','${manager}','person','مدير','company','kanban_card_changed',
+   jsonb_build_object('card','t_${stamp}','agent_name','Lead'),'work_activity',${source}+g,now()-interval '1 day' from generate_series(1,55) g;
+  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,action,details,source,source_id,created_at) values
+   ('10000000-0000-0000-0000-000000000001','${manager}','person','مدير','company','app_connected','{"app":"airtable"}','work_activity',${source}+101,now()-interval '3 days'),
+   ('10000000-0000-0000-0000-000000000001','${manager}','person','مدير','member','member_changed','{"person_name":"مدير","old_role":"manager","new_role":"manager"}','work_activity',${source}+102,now()-interval '2 days'),
+   ('10000000-0000-0000-0000-000000000001','${manager}','person','مدير','company','app_connected','{"app":"notion"}','work_activity',${source}+103,now()-interval '40 days');`);
+ try {
+  await page.setViewportSize({width:1440,height:900});
+  await signIn(page,'manager@example.com',`/c/rs-learning/log?who=p:${manager}`);
+  const tr=await t(page);
+  const rows=page.locator('.lgp-body .lg-row');
+  await expect(page.locator('.lgp-count')).toHaveText(tr(...counted('logEntries',58)));
+  await page.locator('#lg-kind').selectOption('apps');
+  await expect.poll(()=>new URL(page.url()).searchParams.get('kind')).toBe('apps');
+  await expect(rows).toHaveCount(2);
+  await page.locator('#lg-period').selectOption('7');
+  await expect.poll(()=>new URL(page.url()).searchParams.get('period')).toBe('7');
+  await expect(rows).toHaveCount(1);
+  const kept={...Object.fromEntries(new URL(page.url()).searchParams)};
+  expect(kept).toMatchObject({who:`p:${manager}`,kind:'apps',period:'7'});
+  expect(kept.tz).toBeTruthy();
+  // The last 30 days hold both Apps; the Tasks page holds 55 rows, so Older entries keeps every filter.
+  await page.locator('#lg-period').selectOption('30');
+  await expect(rows).toHaveCount(2);
+  await page.locator('#lg-kind').selectOption('tasks');
+  await expect(rows).toHaveCount(logPageSize);
+  const older=page.getByRole('link',{name:tr('logOlder')});
+  const olderParams=new URL(await older.getAttribute('href') as string,'http://x').searchParams;
+  expect(Object.fromEntries(olderParams)).toMatchObject({who:`p:${manager}`,kind:'tasks',period:'30'});
+  expect(olderParams.get('tz')).toBeTruthy();
+  await older.click();
+  await expect.poll(()=>new URL(page.url()).searchParams.get('before')).toBeTruthy();
+  expect(Object.fromEntries(new URL(page.url()).searchParams)).toMatchObject({who:`p:${manager}`,kind:'tasks',period:'30'});
+  // The phone: the fields are all there, and a chosen range adds its two days.
+  await page.setViewportSize({width:390,height:844});
+  await expect(page.locator('#lg-who')).toBeVisible();
+  await expect(page.locator('#lg-kind')).toBeVisible();
+  await expect(page.locator('#lg-period')).toBeVisible();
+  await page.locator('#lg-period').selectOption('range');
+  await expect(page.locator('#lg-from')).toBeVisible();
+  await expect(page.locator('#lg-to')).toBeVisible();
+  const range=new URL(page.url()).searchParams;
+  expect(range.get('from')).toBeTruthy();
+  expect(range.get('to')).toBeTruthy();
+  expect(range.get('tz')).toBeTruthy();
+ } finally {
+  await asAdmin(`delete from public.company_log where source='work_activity' and source_id between ${source}+1 and ${source}+103;`);
+ }
+});
+
+// #3370: a line about an App, a Routine, an Agent's setting or a Member opens it, as a Skill line does; a Routine deleted
+// since has no link, so the line's own "deleted" is all it says.
+test('an Activity log line opens the App, Routine, Agent setting and Member it is about',async({page})=>{
+ const manager='20000000-0000-0000-0000-000000000002', agent='6c000000-0000-0000-0000-000000003370', source=337000001000;
+ await asAdmin(`insert into public.hermes_agents(id,company_id,name,profile) values ('${agent}','10000000-0000-0000-0000-000000000001','Logs Desk','logs-desk-3370');
+  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,action,agent_id,person_id,details,source,source_id,created_at) values
+   ('10000000-0000-0000-0000-000000000001','${manager}','person','مدير','company','app_connected',null,null,'{"app":"airtable"}','work_activity',${source}+1,now()-interval '7 minutes'),
+   ('10000000-0000-0000-0000-000000000001','${manager}','person','مدير','agent','routine_changed','${agent}',null,'{"agent_name":"Logs Desk","routine":"Weekly report"}','work_activity',${source}+2,now()-interval '6 minutes'),
+   ('10000000-0000-0000-0000-000000000001','${manager}','person','مدير','agent','agent_setting_changed','${agent}',null,'{"agent_name":"Logs Desk","field":"about"}','work_activity',${source}+3,now()-interval '5 minutes'),
+   ('10000000-0000-0000-0000-000000000001','${manager}','person','مدير','member','member_changed',null,'${manager}','{"person_name":"مدير","old_role":"manager","new_role":"manager"}','work_activity',${source}+4,now()-interval '4 minutes'),
+   ('10000000-0000-0000-0000-000000000001','${manager}','person','مدير','agent','routine_deleted','${agent}',null,'{"agent_name":"Logs Desk","routine":"Old report"}','work_activity',${source}+5,now()-interval '3 minutes');`);
+ try {
+  const log=`/c/rs-learning/log?who=p:${manager}`;
+  await signIn(page,'manager@example.com',log);
+  await page.getByRole('link',{name:/Airtable/}).click();
+  await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=apps&app=airtable$/);
+  await page.goto(log);
+  await page.getByRole('link',{name:/Weekly report/}).click();
+  await expect(page).toHaveURL(new RegExp(`/c/rs-learning/settings\\?section=routines&agent=${agent}&routine=Weekly\\+report$`));
+  await page.goto(log);
+  // A Manager's Agent page has no Advanced tab, so the Agent's name opens its page itself.
+  await page.getByRole('link',{name:'Logs Desk'}).click();
+  await expect(page).toHaveURL(new RegExp(`/c/rs-learning/settings\\?agent=${agent}$`));
+  await page.goto(log);
+  await page.getByRole('link',{name:/مدير/}).click();
+  await expect(page).toHaveURL(new RegExp(`/c/rs-learning/settings\\?section=members#member-${manager}$`));
+  await expect(page.locator(`#member-${manager}`)).toBeVisible();
+  // The deleted Routine's line says it was deleted and offers no link to it.
+  await page.goto(log);
+  await expect(page.getByRole('link',{name:/Old report/})).toHaveCount(0);
+ } finally {
+  await asAdmin(`delete from public.company_log where source='work_activity' and source_id between ${source}+1 and ${source}+5;
+   delete from public.hermes_agents where id='${agent}';`);
+ }
+});
