@@ -795,3 +795,43 @@ test('the proxy area checks the work sandbox carries no Open Design and no Engin
   assert.doesNotMatch(readFileSync(resolve('sandbox/Dockerfile'), 'utf8'), /open-design|OPEN_DESIGN/, 'the image builds no Open Design');
   assert.doesNotMatch(readFileSync(resolve('sandbox/sshd_config'), 'utf8'), /StreamLocal/, 'sshd forwards no socket: only the Open Design runtime used one');
 });
+
+// #3393: the line puts the updater's timer on the install machine, and it runs every minute there too, removing the
+// container of an Add-on whose files a person put in place by hand (get.sh drop_gone_addons) before the one-line area's
+// own installer can. The area stops it while it swaps files by hand, after any run it started ends, and starts it again
+// as it was: a systemd user timer, or the cron line, with the rest of the table kept.
+test('pause_updater_timer stops the updater timer, waits for its run, and resume_updater_timer starts it again', () => {
+  const dir = mkdtempSync(resolve(tmpdir(), 'updater-timer-'));
+  const bin = resolve(dir, 'bin');
+  mkdirSync(bin);
+  const fake = (name, body) => { writeFileSync(resolve(bin, name), `#!/bin/sh\n${body}\n`); chmodSync(resolve(bin, name), 0o755); };
+  // A run of the updater is under way for its first two looks, then ends.
+  fake('pgrep', `echo "$*" >> "${dir}/pgrep.log"; n=$(cat "${dir}/runs" 2> /dev/null || echo 0); echo $((n+1)) > "${dir}/runs"; [ "$n" -lt 2 ]`);
+  fake('sleep', 'true');
+  const run = (systemd, table) => {
+    rmSync(resolve(dir, 'runs'), { force: true });
+    rmSync(resolve(dir, 'calls'), { force: true });
+    fake('systemctl', `echo "systemctl $*" >> "${dir}/calls"; case "$*" in '--user is-active --quiet gtmworks-updater.timer') exit ${systemd ? 0 : 1};; esac`);
+    writeFileSync(resolve(dir, 'table'), table);
+    fake('crontab', `case "$1" in -l) cat "${dir}/table";; -) cat > "${dir}/table"; echo "crontab -" >> "${dir}/calls";; *) cp "$1" "${dir}/table"; echo "crontab file" >> "${dir}/calls";; esac`);
+    const out = spawnSync('bash', ['-c', `set -o pipefail; . scripts/ci-install-lib.sh; pause_updater_timer /install || exit 3; cat "${dir}/table" > "${dir}/paused"; resume_updater_timer`], {
+      encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: dir },
+    });
+    assert.equal(out.status, 0, out.stderr);
+    return { calls: readFileSync(resolve(dir, 'calls'), 'utf8').trim().split('\n'), paused: readFileSync(resolve(dir, 'paused'), 'utf8'), table: readFileSync(resolve(dir, 'table'), 'utf8') };
+  };
+  try {
+    const systemd = run(true, '');
+    assert.deepEqual(systemd.calls, ['systemctl --user is-active --quiet gtmworks-updater.timer', 'systemctl --user stop gtmworks-updater.timer', 'systemctl --user start gtmworks-updater.timer']);
+    assert.equal(readFileSync(resolve(dir, 'runs'), 'utf8').trim(), '3', 'it waits for the run under way to end');
+    assert.match(readFileSync(resolve(dir, 'pgrep.log'), 'utf8'), /^-f gtmworks\.sh --command --dir \/install updater$/m);
+    const line = '* * * * * env PATH=/bin /home/u/.local/bin/gtmworks updater > /dev/null 2>&1 # gtmworks updater\n';
+    const cron = run(false, `MAILTO=""\n${line}`);
+    assert.equal(cron.paused, 'MAILTO=""\n', 'the cron line is out while the files are swapped, the rest of the table kept');
+    assert.equal(cron.table, `MAILTO=""\n${line}`, 'the table is back as it was');
+    // Only the cron line in the table: an empty table while paused, not a failure.
+    assert.equal(run(false, line).paused, '');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
