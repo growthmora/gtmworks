@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { inviteRoles } from '@/lib/member-roles.mjs';
 import { AgentFace } from '@/components/agent-face';
@@ -11,16 +11,21 @@ export type MakeLink=(label:string,role:string,agents:string[])=>Promise<{link?:
 type LinkAgent={id:string,name:string};
 // A made link: the Person's name it was made for and the link itself.
 type Made={label:string,link:string};
-type State={step:'closed'}|{step:'form',label:string,role:string,agents:string[],error:string,pending:boolean}|({step:'made'}&Made);
+type State={step:'closed'}|{step:'form',label:string,role:string,agents:string[],error:string,pending:boolean};
 const fresh:State={step:'form',label:'',role:'contributor',agents:[],error:'',pending:false};
-// The made link, carried to a section drawn anew in the same place (#3171). The page is drawn again after a make
+// The made link, held outside the section that shows it (#3171). The page is drawn again after a make
 // (app/settings-redraw.ts), and an answer whose tree differs above the section makes React mount a new section where the
-// old one was, in the same commit: the link, shown only once, would be lost with the old one's state. The old section's
-// unmount leaves it here for the rest of that task, and a section of the same Company mounted meanwhile takes it;
-// otherwise it is dropped, so a section closed with its page and drawn again later shows none. Only the section showing
-// it changes it. It is kept in this tab's memory only, never in storage.
-let carried:(Made&{company:string})|null=null;
+// old one was, in the same commit: held in the old one's state, the link, shown only once, would be lost with it. Here
+// it has an owner, the section that shows it, which draws it while it owns it. The owner's unmount lets it go, with the
+// control that had the focus, and a section of the same Company mounted in that commit takes it; otherwise it is dropped
+// once the task ends, so a section drawn later (the page left and opened again), or a second one beside the owner,
+// shows none. Done drops it. It is kept in this tab's memory only, never in storage.
+type Held=Made&{company:string,owner:object|null,focus?:string};
+let held:Held|null=null;
 let dropping:ReturnType<typeof setTimeout>|undefined;
+const heldWatchers=new Set<()=>void>();
+const hold=(next:Held|null)=>{ held=next; for(const watcher of heldWatchers) watcher(); };
+const watchHeld=(watcher:()=>void)=>{ heldWatchers.add(watcher); return ()=>{ heldWatchers.delete(watcher); }; };
 
 // "Make an invite link" on the Team page (#950, ADR 0019), for an Administrator: the Person's name as its label, the
 // Role it gives (never Administrator) and the Agents the Person will see beside the main Agent, which everyone sees.
@@ -28,23 +33,30 @@ let dropping:ReturnType<typeof setTimeout>|undefined;
 // holds only its hash. It takes its make as a prop, so its component test renders it with no server action.
 export function InviteLinkSection({company,agents,make}:{company:string,agents:LinkAgent[],make:MakeLink}) {
  const {t}=useI18n();
- const [state,setState]=useState<State>(()=>carried?.company===company?{step:'made',label:carried.label,link:carried.link}:{step:'closed'});
- const showing=useRef<typeof carried>(null);
- useLayoutEffect(()=>{
-  if(state.step==='made') { showing.current={company,label:state.label,link:state.link}; carried=showing.current; }
-  else if(showing.current) { if(carried===showing.current) carried=null; showing.current=null; }
- },[state,company]);
- useLayoutEffect(()=>{
-  // A section that took the carried link keeps it; any other leaves the drop as it was.
-  if(showing.current) clearTimeout(dropping);
-  return ()=>{ const leaving=showing.current; if(leaving) dropping=setTimeout(()=>{ if(carried===leaving) carried=null; },0); };
- },[]);
- const [copied,setCopied]=useState(false);
+ const [state,setState]=useState<State>({step:'closed'});
+ // This section, as the owner of a made link.
+ const [self]=useState(()=>({}));
+ const current=useSyncExternalStore(watchHeld,()=>held,()=>null);
+ const made=current?.owner===self&&current.company===company?current:null;
  const focusNext=useRef<string|null>(null);
+ useLayoutEffect(()=>{
+  // A new section takes the link its predecessor let go of in the same commit, before the browser paints it closed.
+  if(held&&held.owner===null&&held.company===company) { clearTimeout(dropping); focusNext.current=held.focus??null; hold({...held,owner:self,focus:undefined}); }
+  return ()=>{
+   if(held?.owner!==self) return;
+   const active=document.activeElement?.id;
+   const left={...held,owner:null,focus:active?.startsWith('lnk-')?active:undefined};
+   hold(left); clearTimeout(dropping); dropping=setTimeout(()=>{ if(held===left) hold(null); },0);
+  };
+ },[company,self]);
+ const [copied,setCopied]=useState(false);
  const timer=useRef<ReturnType<typeof setTimeout>>(undefined);
- useEffect(()=>{ if(focusNext.current) { document.getElementById(focusNext.current)?.focus(); focusNext.current=null; } });
+ // The focus waits for its control: a link taken from a predecessor is drawn a render after the section mounts.
+ useEffect(()=>{ const target=focusNext.current&&document.getElementById(focusNext.current); if(target) { target.focus(); focusNext.current=null; } });
  useEffect(()=>()=>clearTimeout(timer.current),[]);
  const go=(next:State,focus:string)=>{ focusNext.current=focus; setCopied(false); setState(next); };
+ // Done: the link is dropped, and nothing keeps it.
+ const done=()=>{ if(held?.owner===self) hold(null); go({step:'closed'},'lnk-toggle'); };
  const roles=inviteRoles(t);
  const submit=async()=>{
   if(state.step!=='form'||state.pending) return;
@@ -54,23 +66,27 @@ export function InviteLinkSection({company,agents,make}:{company:string,agents:L
   // A make that never answers (the connection dropped) is a failed one, so the form can be used again.
   const answer=await make(label,state.role,state.agents).catch(()=>({error:'inviteLinkFailed'} as {link?:string,error?:string}));
   if(!answer.link) { go({...state,error:answer.error||'inviteLinkFailed',pending:false},'lnk-label'); return; }
-  go({step:'made',label,link:answer.link},'lnk-copy');
+  // Held from the answer on: a redraw may draw a new section in this one's place before this one has drawn the link.
+  hold({company,label,link:answer.link,owner:self});
+  go({step:'closed'},'lnk-copy');
  };
  const copy=async()=>{
-  if(state.step!=='made'||!await writeClipboard(state.link)) return;
+  if(!made||!await writeClipboard(made.link)) return;
   setCopied(true); clearTimeout(timer.current); timer.current=setTimeout(()=>setCopied(false),2000);
-  toast(t('inviteLinkCopied',state.label),{icon:'link'});
+  toast(t('inviteLinkCopied',made.label),{icon:'link'});
  };
- if(state.step==='closed') return <section className="inv-sec" aria-labelledby="lnk-h"><h3 className="sr-only" id="lnk-h">{t('inviteLinkMake')}</h3>
+ if(state.step==='closed'&&!made) return <section className="inv-sec" aria-labelledby="lnk-h"><h3 className="sr-only" id="lnk-h">{t('inviteLinkMake')}</h3>
   <button type="button" className="btn btn--secondary inv-open" id="lnk-toggle" onClick={()=>go(fresh,'lnk-label')}><SettingsIcon name="plus"/><span>{t('inviteLinkMake')}</span></button></section>;
- const head=<h3 className="dp-label" id="lnk-h"><span>{t('inviteLinkMake')}</span><button type="button" className="link-btn" onClick={()=>go({step:'closed'},'lnk-toggle')}>{state.step==='made'?t('teamDone'):t('cancel')}</button></h3>;
- if(state.step==='made') return <section className="inv-sec" aria-labelledby="lnk-h">{head}
+ const head=<h3 className="dp-label" id="lnk-h"><span>{t('inviteLinkMake')}</span><button type="button" className="link-btn" onClick={made?done:()=>go({step:'closed'},'lnk-toggle')}>{made?t('teamDone'):t('cancel')}</button></h3>;
+ if(made) return <section className="inv-sec" aria-labelledby="lnk-h">{head}
   <div className="inv">
-   <div className="set-field"><label className="set-label" htmlFor="lnk-link">{t('inviteLinkFor',state.label)}</label>
-    <div className="inv-row inv-row--link"><input className="set-input" id="lnk-link" type="text" dir="ltr" readOnly value={state.link} aria-describedby="lnk-link-d" onFocus={event=>event.currentTarget.select()}/>
+   <div className="set-field"><label className="set-label" htmlFor="lnk-link">{t('inviteLinkFor',made.label)}</label>
+    <div className="inv-row inv-row--link"><input className="set-input" id="lnk-link" type="text" dir="ltr" readOnly value={made.link} aria-describedby="lnk-link-d" onFocus={event=>event.currentTarget.select()}/>
      <button type="button" className="btn btn--primary inv-go inv-go--flush" id="lnk-copy" onClick={()=>void copy()}><SettingsIcon name="copy"/><span aria-live="polite">{copied?t('settingsBackupCopied'):t('inviteLinkCopy')}</span></button></div></div>
    <p className="set-hint" id="lnk-link-d">{t('inviteLinkOnce')}</p>
   </div></section>;
+ // Closed with a link shown is the made view above; here the form is open.
+ if(state.step!=='form') return null;
  const chosen=roles.find(item=>item.key===state.role)||roles[0];
  const toggle=(agent:string)=>setState({...state,agents:state.agents.includes(agent)?state.agents.filter(item=>item!==agent):[...state.agents,agent]});
  return <section className="inv-sec" aria-labelledby="lnk-h">{head}

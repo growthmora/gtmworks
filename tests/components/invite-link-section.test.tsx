@@ -139,3 +139,36 @@ test('a made link stays shown when its section is drawn anew in the same place, 
  await expect.element(later.getByRole('button', { name: 'Make an invite link' })).toBeVisible();
  expect(document.body.textContent).not.toContain('c'.repeat(64));
 });
+
+// #3171: the focus on Copy is kept when the section is drawn anew.
+test('a section drawn anew keeps the focus on Copy', async () => {
+ const drawn = (key: string) => <LanguageProvider language="en"><div className="gw"><div className="sov" key={key}><InviteLinkSection company="co-1" agents={agents} make={make}/></div></div><ToastHost/></LanguageProvider>;
+ make.mockResolvedValue({ link });
+ const screen = await render(drawn('one'));
+ await screen.getByRole('button', { name: 'Make an invite link' }).click();
+ await userEvent.type(document.getElementById('lnk-label')!, 'Nour Salah');
+ await screen.getByRole('button', { name: 'Make the link' }).click();
+ await expect.poll(() => document.activeElement?.id).toBe('lnk-copy');
+ const before = document.getElementById('lnk-copy');
+ await screen.rerender(drawn('two'));
+ await expect.element(screen.getByLabelText('Invite link for Nour Salah')).toHaveValue(link);
+ expect(document.getElementById('lnk-copy')).not.toBe(before);
+ await expect.poll(() => document.activeElement?.id).toBe('lnk-copy');
+});
+
+// #3171: a second section of the same Company drawn beside one still showing a link (Members reached again with the Team
+// dialog open) takes none of it.
+test('a second section drawn beside one still showing a made link shows none', async () => {
+ make.mockResolvedValue({ link });
+ const both = (second: boolean) => <LanguageProvider language="en"><div className="gw"><div className="sov"><InviteLinkSection company="co-1" agents={agents} make={make}/></div>
+  {second && <div className="sov" id="second"><InviteLinkSection company="co-1" agents={agents} make={make}/></div>}</div><ToastHost/></LanguageProvider>;
+ const screen = await render(both(false));
+ await screen.getByRole('button', { name: 'Make an invite link' }).click();
+ await userEvent.type(document.getElementById('lnk-label')!, 'Nour Salah');
+ await screen.getByRole('button', { name: 'Make the link' }).click();
+ await expect.element(screen.getByLabelText('Invite link for Nour Salah')).toHaveValue(link);
+ await screen.rerender(both(true));
+ await expect.element(screen.getByLabelText('Invite link for Nour Salah')).toHaveValue(link);
+ expect(document.getElementById('second')!.textContent).not.toContain('c'.repeat(64));
+ expect(document.getElementById('second')!.querySelector('.inv-open')).not.toBeNull();
+});
