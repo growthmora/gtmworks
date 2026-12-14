@@ -118,6 +118,9 @@ test('a stop reads at the Engine\'s own stop time, an old one leaves the week, a
  // A question made eight days ago that asked today reads today, not when it was made.
  const asked = card({ id: 't_asked', column: 'blocked', symbol: { kind: 'question' }, createdAt: now - 8 * day, stoppedAt: now - 60 });
  assert.deepEqual(agentsWeek([asked], now * 1000).map(line => [line.kind, line.at]), [['asks', now - 60]]);
+ // A stop whose time this read did not carry is left out, never dated by the Task's making.
+ const unread = card({ id: 't_unread', column: 'blocked', symbol: { kind: 'failed' }, createdAt: now - day, stoppedAt: null });
+ assert.deepEqual(agentsWeek([unread], now * 1000), []);
  // A Task finished this week and archived since is the week's finished work, as the archived list hands it to the browser.
  const archived = card({ id: 't_archived', title: 'Weekly report', column: 'done', completedAt: now - 2 * day });
  assert.deepEqual(agentsWeek([archived], now * 1000).map(line => [line.id, line.kind, line.at]), [['t_archived', 'finished', now - 2 * day]]);

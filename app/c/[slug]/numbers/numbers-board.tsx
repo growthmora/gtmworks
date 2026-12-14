@@ -56,7 +56,9 @@ export function AgentsWeek({company,slug,logged}:{company:string,slug:string,log
  // The week's own read (#3339): only this part asks for each stop's time and the archived finished Tasks.
  const read=useBoard(company,true);
  const quote=quoteIn(language);
- const tasks=agentsWeek([...(read.board?.cards??[]),...(read.board?.archivedDone??[])]).map(line=>{ const at=new Date(line.at*1000).toISOString(); return {key:`card:${line.id}`,at,node:<>
+ // One line a Task: an archive landing between the read's own lists never draws it twice, and a live Card's newer data wins.
+ const weekCards=new Map([...(read.board?.archivedDone??[]),...(read.board?.cards??[])].map(card=>[card.id,card]));
+ const tasks=agentsWeek([...weekCards.values()]).map(line=>{ const at=new Date(line.at*1000).toISOString(); return {key:`card:${line.id}`,at,node:<>
   {face(line.agent)}<div className="feed__body"><span className="feed__t">{t(weekLineKey[line.kind],line.agent.name)} <Link href={cardAddress(slug,line.id)} data-card={line.id}><bdi>{quote(line.title)}</bdi></Link></span>
    <FeedWhen value={at}/></div></>}; });
  const lines=[...tasks,...logged.map(row=>({key:`log:${row.id}`,at:row.at,node:row.node}))].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)).slice(0,weekShown);

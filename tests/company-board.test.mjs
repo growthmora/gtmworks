@@ -96,15 +96,15 @@ test('the week read dates a stop by its own event and keeps a finished Task once
   kanban.status(done,'archived');
   // The board alone says nothing of a stop or of the archive.
   const plain=await readCompanyBoard(reader(),{company,me:omar});
-  assert.deepEqual(plain.archivedDone,[]);
+  assert.equal(plain.archivedDone,undefined);
   assert.equal(plain.cards.find(card=>card.id===question).stoppedAt,null);
-  // The week reads both, and a stopped Card's time is the Engine's own stop, never its warning's latest read.
+  // The week reads both from one Engine answer, and a stopped Card's time is the Engine's own stop, never its warning's.
   const read=await readCompanyBoard(reader(),{company,me:omar,week:true});
   assert.equal(read.cards.find(card=>card.id===question).stoppedAt,stopped);
   assert.deepEqual(read.archivedDone.map(({id,column,completedAt,agent})=>[id,column,!!completedAt,agent?.name]),[[done,'done',true,'Ads']]);
   const asked=fake.settings.managementRequests.map(request=>`${request.method} ${request.path}`);
   assert.ok(asked.includes(`GET /api/plugins/kanban/tasks/${question}?board=default`),'the stopped Card is read whole');
-  assert.ok(asked.some(path=>path.startsWith('GET /api/plugins/kanban/board?include_archived=true')),'the archived list is read');
+  assert.ok(asked.includes('GET /api/plugins/kanban/board?include_archived=true&board=default'),'live and archived membership come from one answer');
  } finally { await fake.close(); }
 });
 

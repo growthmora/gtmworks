@@ -53,7 +53,8 @@ test('a Task an Agent finished two days ago and one it stopped on are its week, 
  await page.setViewportSize({width:1440,height:900});
  put('done',{title:'Write the reel script',status:'done',assignee:adsProfile,created_at:now-3*day,completed_at:now-2*day});
  put('old',{title:'Last month\'s post',status:'done',assignee:adsProfile,created_at:now-12*day,completed_at:now-10*day});
- put('stuck',{title:'Weekly report',status:'blocked',assignee:adsProfile,created_at:now-day});
+ put('stuck',{title:'Weekly report',status:'ready',assignee:adsProfile,created_at:now-day});
+ fake.settings.kanban.block(cards.stuck,{reason:'Which numbers should the report show?',kind:'needs_input'});
  const main=await open(page);
  const week=main.locator('section[aria-labelledby="h-feed"]');
  await expect(week.locator('.feed li')).toHaveCount(2);

@@ -128,11 +128,14 @@ test('a stop is drawn at the Engine\'s own stop time, never at the moment of the
 
 // #3339: a Task the Engine finished this week and a person has since archived stays the week's finished work: the board's
 // answer carries it beside the live Cards (`archivedDone`), and its line still opens its Card.
-test('a Task finished this week stays in the week after it is archived (#3339)', async () => {
+test('a Task finished this week stays in the week after it is archived, and an archive landing between the read\'s lists draws it once (#3339)', async () => {
  const at = Math.floor(Date.now() / 1000) - 2 * 86400;
- const screen = await week({ archivedDone: [{ id: 't_archived', title: 'Weekly report', column: 'done', symbol: null, agent: { id: 'a1', name: 'Ads' }, comments: 0,
-  createdAt: at - 86400, completedAt: at, stoppedAt: null }] });
+ const card = { id: 't_archived', title: 'Weekly report', column: 'done', symbol: null, agent: { id: 'a1', name: 'Ads' }, comments: 0,
+  createdAt: at - 86400, completedAt: at, stoppedAt: null };
+ // The same Task in both lists, as a read taken while its archive landed can hold it; the week draws one line.
+ const screen = await week({ cards: [card], archivedDone: [card] });
  await expect.element(screen.getByText(/Weekly report/)).toBeVisible();
+ expect(document.querySelectorAll('.feed li')).toHaveLength(1);
  expect(document.querySelector('.feed')?.textContent).toContain('task is done');
  expect(document.querySelector('.feed a')?.getAttribute('href')).toBe('/c/rs-learning/work/kanban?card=t_archived');
  await expect.poll(() => document.querySelector('.feed time')?.getAttribute('datetime')).toBe(new Date(at * 1000).toISOString());

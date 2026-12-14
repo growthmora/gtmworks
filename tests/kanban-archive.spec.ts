@@ -70,8 +70,6 @@ test('a Contributor archives a Card from its window\'s More menu with the keyboa
  await expect(more).toBeFocused();
  await expect(toast(page)).toContainText('Archived');
  expect(status(cards.copy)).toBe('archived');
- // The Activity log says who archived it and when, with the Task's title as it was (#3339).
- await expect.poll(()=>taskLog(cards.copy)).toContainEqual({actor_name:'مراجع',action:'task_archived',title:'December ad copy'});
  await expect(sheet.getByRole('button',{name:/^Assignee/})).toHaveCount(0);
  await sheet.getByRole('button',{name:'Close the task',exact:true}).click();
  await expect(onBoard(page,cards.copy)).toHaveCount(0);
@@ -81,7 +79,12 @@ test('a Contributor archives a Card from its window\'s More menu with the keyboa
  await expect(inColumn(page,'ready',cards.copy)).toBeVisible();
  await expect(countOf(page,'ready')).toHaveText(String(ready));
  expect(status(cards.copy)).toBe('ready');
- await expect.poll(()=>taskLog(cards.copy)).toContainEqual({actor_name:'مراجع',action:'task_restored',title:'December ad copy'});
+ // The Activity log says who archived it and who restored it, with the Task's title as it was (#3339). Read after Undo:
+ // a query can take seconds, and the toast's Undo lives six.
+ await expect.poll(()=>taskLog(cards.copy)).toEqual(expect.arrayContaining([
+  {actor_name:'مراجع',action:'task_archived',title:'December ad copy'},
+  {actor_name:'مراجع',action:'task_restored',title:'December ad copy'},
+ ]));
 });
 
 test('a Card an Agent works on asks once; Cancel archives nothing, "Archive and stop" stops its Run, and Restore from the list starts nothing',async({page})=>{

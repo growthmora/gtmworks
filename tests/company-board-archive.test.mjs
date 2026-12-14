@@ -73,10 +73,11 @@ test('archiving writes one Activity row a Task under the person, and restoring o
   const done=kanban.task({title:'Weekly report',status:'done',assignee:profileOf(ads)}).id;
   const logged=[];
   assert.deepEqual(await archiveCompanyCards(reader(agents,{logged}),{company,me,cards:[idea,done]}),{state:'archived',archived:[idea,done],left:[],unlogged:[]});
-  assert.deepEqual(logged.map(row=>({act:row.act,agent:row.agent,task:row.task,title:row.title})),[
+  // A few rows are written at a time, so their order is the RPC's to choose: one row each, by Task.
+  assert.deepEqual(logged.map(row=>({act:row.act,agent:row.agent,task:row.task,title:row.title})).sort((a,b)=>a.task<b.task?-1:1),[
    {act:'task_archived',agent:null,task:idea,title:'A podcast'},
    {act:'task_archived',agent:ads,task:done,title:'Weekly report'},
-  ]);
+  ].sort((a,b)=>a.task<b.task?-1:1));
   for(const row of logged) assert.match(row.change,/^[0-9a-f-]{36}$/);
   // A refused archive (a Card an Agent works on, not confirmed) writes nothing.
   const running=kanban.task({title:'Meta campaign',status:'running',assignee:profileOf(ads)}).id;
