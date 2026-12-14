@@ -3,6 +3,13 @@
 # images the run's `image` job made (#608), loaded into that machine under the tags a source install names.
 name: Install machine
 description: Start the isolated Docker machine an install area runs on and load the run's images into it.
+inputs:
+  image-sha256:
+    description: The app image archive's sha256, the image job's `image-sha256` output.
+    required: true
+  sandbox-sha256:
+    description: The work sandbox image archive's sha256, the image job's `sandbox-sha256` output.
+    required: true
 runs:
   using: composite
   steps:
@@ -11,45 +18,26 @@ runs:
     - name: start the isolated Docker machine
       shell: bash
       run: bash scripts/ci-install-machine.sh start
-    # The image the run built once (#403), loaded under the tag the source install's compose file names.
+    # The image the run built once (#403), loaded under the tag the source install's compose file names. Each archive is
+    # checked against the digest the image job wrote, and downloaded again when it was cut short (#3305).
     - name: download the image
-      uses: actions/download-artifact@v4
+      uses: ./.github/actions/download-archive
       with:
         name: gtmworks-image
-        path: ${{ runner.temp }}
+        file: gtmworks-image.tar
+        sha256: ${{ inputs.image-sha256 }}
     # The work sandbox image (#392) the image job uploaded for this run (#2485). It travels as an artifact, as the app
     # image does, and not through the Actions cache, whose entries can be evicted between the image job and this area.
     - name: download the work sandbox image
-      uses: actions/download-artifact@v4
+      uses: ./.github/actions/download-archive
       with:
         name: gtmworks-sandbox-image
-        path: ${{ runner.temp }}
+        file: gtmworks-sandbox-image.tar
+        sha256: ${{ inputs.sandbox-sha256 }}
     # The app image under the tag the compose file's `web` service names (#411), the work sandbox image under the tag a
     # source install's work sandbox names: scripts/ci-install-machine.sh load says how, and loads the two at once.
+    # Each archive was checked against the image job's digest before this load, and downloaded again while it was cut
+    # short (#3305, which takes over #3293's second download after a failed load): a failed load is no short download.
     - name: load the images
-      id: load
-      # A download can end early without an error, its archive cut short (#3293: `unexpected EOF` on the load): the
-      # images are then downloaded and loaded once more below, and a second failure fails the job.
-      continue-on-error: true
-      shell: bash
-      run: bash scripts/ci-install-machine.sh load
-    - name: remove the cut-short images
-      if: steps.load.outcome == 'failure'
-      shell: bash
-      run: rm -f "$RUNNER_TEMP/gtmworks-image.tar" "$RUNNER_TEMP/gtmworks-sandbox-image.tar"
-    - name: download the image again
-      if: steps.load.outcome == 'failure'
-      uses: actions/download-artifact@v4
-      with:
-        name: gtmworks-image
-        path: ${{ runner.temp }}
-    - name: download the work sandbox image again
-      if: steps.load.outcome == 'failure'
-      uses: actions/download-artifact@v4
-      with:
-        name: gtmworks-sandbox-image
-        path: ${{ runner.temp }}
-    - name: load the images again
-      if: steps.load.outcome == 'failure'
       shell: bash
       run: bash scripts/ci-install-machine.sh load

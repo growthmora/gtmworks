@@ -110,7 +110,8 @@ test('stop removes the machine and is no failure when there is none', () => with
 
 // The run's two images, loaded into the machine at once (#411, #2485), the app image under the tag the compose file's
 // `web` service names. #3293: a download that ended early left a cut-short archive (`unexpected EOF`); the load then
-// fails, after both loads have ended and without the tag, so the install machine action downloads and loads once more.
+// fails, after both loads have ended and without the tag. Since #3305 the install machine action checks each archive's
+// digest before the load and downloads a cut-short one again, so the load sees a whole archive.
 const webImage = readFileSync('docker-compose.install.yml', 'utf8').match(/^  web:\n(?:    .*\n)*?    image: (\S+)$/m)[1];
 test('load loads both images into the machine at once and tags the app image as the compose file\'s web image', () => withDocker(({ call, calls }) => {
   const out = call('load');

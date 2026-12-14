@@ -59,7 +59,7 @@ start() {
 # the install building its own image silently. The work sandbox image keeps the tag a source install's work sandbox
 # names (scripts/install.sh work_sandbox_tag), so the install builds no sandbox image either. Both loads end before
 # this does, so a failed one leaves no other still loading, and nothing is tagged: a download that ended early leaves a
-# cut-short archive (#3293), and the install machine action then downloads and loads once more.
+# cut-short archive (#3293), which the install machine action's checked download (#3305) catches before this load.
 load() {
   local web_image app sandbox status=0
   web_image=$(sed -n '/^  web:$/,/^  [a-z]/s/^    image: //p' docker-compose.install.yml | head -n 1)

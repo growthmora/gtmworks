@@ -614,6 +614,10 @@ jobs:
     # spec #710 changed sandbox/ and the work sandbox image was built again (#755).
     permissions:
       contents: read
+    # Each archive's sha256 (#3305): every job that loads one checks it after its download (.github/actions/download-archive).
+    outputs:
+      image-sha256: ${{ steps.digests.outputs.image }}
+      sandbox-sha256: ${{ steps.digests.outputs.sandbox }}
     steps:
       - uses: actions/checkout@v4
       # Docker Hub's images through Google's mirror of it (#2817): the builder's own image, then every base it reads.
@@ -690,6 +694,14 @@ jobs:
           retention-days: 1
           # Docker's archive is compressed already.
           compression-level: 0
+      # The sha256 of each archive this job uploaded, which every job that loads one checks after its download (#3305).
+      - name: the archives' digests
+        id: digests
+        run: |
+          echo "image=$(bash scripts/ci-archive.sh digest "$RUNNER_TEMP/gtmworks-image.tar")" >> "$GITHUB_OUTPUT"
+          if [[ -f $RUNNER_TEMP/gtmworks-sandbox-image.tar ]]; then
+            echo "sandbox=$(bash scripts/ci-archive.sh digest "$RUNNER_TEMP/gtmworks-sandbox-image.tar")" >> "$GITHUB_OUTPUT"
+          fi
       # The release builds the work sandbox for linux/amd64 and linux/arm64; this builds only its browser stage for both
       # (#572: arm64's Chromium is in another folder, and only the release found it missing). It downloads no package
       # under emulation, and its own layer cache makes it nearly free while the base and the step do not change.
@@ -806,12 +818,14 @@ jobs:
         with:
           path: ${{ runner.temp }}/supabase-images
           key: ${{ steps.images.outputs.key }}
-      # The image the image job built, loaded under the tag scripts/ci-image.sh runs (#403).
+      # The image the image job built, loaded under the tag scripts/ci-image.sh runs (#403), its archive checked against
+      # the digest the image job wrote and downloaded again when it was cut short (#3305).
       - name: download the image
-        uses: actions/download-artifact@v4
+        uses: ./.github/actions/download-archive
         with:
           name: gtmworks-image
-          path: ${{ runner.temp }}
+          file: gtmworks-image.tar
+          sha256: ${{ needs.image.outputs.image-sha256 }}
       - name: load the image
         run: docker load --input "$RUNNER_TEMP/gtmworks-image.tar"
       - name: integration
@@ -1340,6 +1354,9 @@ jobs:
       # #411): the area of scripts/ci-install-check.sh the matrix names runs on it, and the last step removes it, also
       # after a failure, on a runner that is reused.
       - uses: ./.github/actions/install-machine
+        with:
+          image-sha256: ${{ needs.image.outputs.image-sha256 }}
+          sandbox-sha256: ${{ needs.image.outputs.sandbox-sha256 }}
       # On a miss the fixed release's image is built in a step of its own, before the proof, and a run on main keeps it at
       # once (#1446): every pull request and queue group reads main's entry, and a proof that fails or is cut off at the
       # job's limit can no longer lose the build, as the cache's post step it once waited for never ran then.
@@ -1393,6 +1410,9 @@ jobs:
       - uses: actions/checkout@v4
       # The isolated Docker machine and the image the run built once, as one action the install matrix also uses (#411).
       - uses: ./.github/actions/install-machine
+        with:
+          image-sha256: ${{ needs.image.outputs.image-sha256 }}
+          sandbox-sha256: ${{ needs.image.outputs.sandbox-sha256 }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
