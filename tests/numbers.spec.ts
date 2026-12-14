@@ -18,10 +18,13 @@ test('the Numbers page lists what waits on its reader from their own list',async
  // place, and a count read there would be read twice.
  const panel=page.getByRole('main').locator('.panel--wait');
  await expect(panel.getByRole('heading',{name:tr('numbersWaitingYou')})).toBeVisible();
- const rows=panel.locator('.panel-row');
- const empty=panel.locator('.wait-empty');
- await expect(rows.or(empty).first()).toBeVisible();
- await expect(panel.locator('.panel__h .muted')).toHaveText(String(await rows.count()));
+ // Its Cards are the Engine board's (#3284), and no Engine answers in this lane, so the board is never read: the panel
+ // says so and counts nothing it does not know, over the reader's own rows the server drew (none in the seed). A read
+ // board's count, the sidebar pill's sum, is numbers-board.spec.ts's.
+ await expect(panel.locator('.wait-empty[role="status"]')).toHaveText(tr('numbersBoardUnread'));
+ await expect(panel.locator('.panel__h .muted')).toHaveText('');
+ await expect(panel.locator('.panel-row')).toHaveCount(0);
+ await expect(panel.getByText(tr('numbersNothingWaiting'))).toHaveCount(0);
 
  // A page that arrives whole shows no placeholder (#172): opened, reached from the sidebar, or for another period.
  const tiles=page.locator('.kpis .kpi');
