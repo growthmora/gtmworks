@@ -150,7 +150,8 @@ test('a held key\'s row says it is a key; the Owner changes it, the value typed 
   await expect.element(ask.getByText(en.providersRemoveStopsOne)).toBeVisible();
   await expect.element(ask.getByText('Lead')).toBeVisible();
   await ask.getByRole('button', { name: en.cancel }).click();
-  await expect.element(ask).not.toBeInTheDocument();
+  // The node itself, not the role: a closed dialog is hidden, and its role is gone before the close event removes it.
+  await expect.poll(() => document.querySelector('dialog.cf-dlg')).toBeNull();
   expect(sent.length).toBe(1);
   await detail.getByRole('button', { name: 'Remove Anthropic' }).click();
   await screen.getByRole('dialog', { name: 'Remove Anthropic?' }).getByRole('button', { name: en.providersRemove }).click();
@@ -538,7 +539,8 @@ test('Remove says when it cannot tell which Agents would stop: the Agents or the
   await expect.element(ask.getByText(en.providersRemoveUnknown)).toBeVisible();
   expect(document.body.textContent).not.toContain(en.providersRemoveNoneStop);
   await ask.getByRole('button', { name: en.cancel }).click();
-  await expect.element(ask).not.toBeInTheDocument();
+  // The node itself, not the role: a closed dialog is hidden, and its role is gone before the close event removes it.
+  await expect.poll(() => document.querySelector('dialog.cf-dlg')).toBeNull();
 });
 
 test('a connected subscription the Engine did not list account by account has no Remove', async () => {
