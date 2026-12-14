@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
@@ -11,8 +10,6 @@ import { profileConfig } from '../lib/agent-toolsets.mjs';
 // Engine and the reopened page hold them; Pause stays Soon and Delete asks for the name; a Manager has the speed but not
 // Pause or Delete; a Viewer on a phone opens More with a tap and reads every group with no control. RS Learning: Lead, the main Agent, and Ads. The Engine is
 // the fake.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
 const profile=`co-${hex}`;
@@ -34,11 +31,11 @@ test.beforeAll(async({browser},testInfo)=>{
  // The Company's shared space, which the worker makes for every Company its Engine serves: the Owner's model choices are
  // read through it, and with no space they are unread, so the whole Thinking group says so (#2965, #3019).
  await giveSharedSpace(fake,company);
- query(`update public.people set language='en' where id in ('20000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000004')`);
+ await laneRunAsync(`update public.people set language='en' where id in ('20000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000004')`);
  const page=await browser.newPage();
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/home');
-  query(`do $$ begin
+  await laneRunAsync(`do $$ begin
    set local session_replication_role=replica;
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
     ('${lead}','${company}','${id(4)}','Lead',true,'${profile}'),
@@ -97,7 +94,7 @@ test('the Owner finds every control in its group, changes one of each, saves onc
  expect(held.config?.agent?.reasoning_effort).toBe('high');
  expect(held.config?.tts?.speed).toBe(1.25);
  expect(fake.settings.cron.get(profile)??[],'the page makes no job').toEqual([]);
- expect(rows(`select count(*)::int as n from public.company_log where company_id='${company}' and action='agent_setting_changed' and agent_id='${lead}'`)[0].n).toBeGreaterThanOrEqual(4);
+ expect((await laneRowsAsync(`select count(*)::int as n from public.company_log where company_id='${company}' and action='agent_setting_changed' and agent_id='${lead}'`))[0].n).toBeGreaterThanOrEqual(4);
 
  // Reopened, the page reads them back, and More is closed again.
  await page.reload();
@@ -131,7 +128,7 @@ test('More opens from the keyboard; Pause stays Soon, the main Agent cannot be d
  await expect(view.locator('#del-go')).toBeEnabled();
  await confirm.getByRole('button',{name:'Cancel'}).click();
  await expect(confirm).toHaveCount(0);
- expect(rows(`select count(*)::int as n from public.hermes_agents where id='${ads}'`)[0].n).toBe(1);
+ expect((await laneRowsAsync(`select count(*)::int as n from public.hermes_agents where id='${ads}'`))[0].n).toBe(1);
 });
 
 test('a Manager changes the speed in More but has no Pause or Delete',async({page})=>{
@@ -181,7 +178,7 @@ test('a Viewer on a phone opens More with a tap and reads every group with no co
 });
 
 test('in Arabic the groups and More are named in the catalogue\'s words, right to left',async({page})=>{
- query(`update public.people set language='ar' where id='20000000-0000-0000-0000-000000000001'`);
+ await laneRunAsync(`update public.people set language='ar' where id='20000000-0000-0000-0000-000000000001'`);
  try {
   await signIn(page,'omar@example.com',agentPage(lead));
   const view=page.getByRole('dialog',{name:'الإعدادات'});
@@ -190,6 +187,6 @@ test('in Arabic the groups and More are named in the catalogue\'s words, right t
   // No Good morning row in Arabic either (#1030).
   await expect(view.getByText('صباح الخير',{exact:true})).toHaveCount(0);
  } finally {
-  query(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000001'`);
+  await laneRunAsync(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000001'`);
  }
 });

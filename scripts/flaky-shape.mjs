@@ -195,17 +195,20 @@ export const fixedSource = design => design.state === 'closed' && (design.state_
  *    that last failed before that close had its fault before the shape's source was fixed (#2927);
  *  - a shape with an open design issue adds the runs it does not name yet to it, so a fourth issue adds to the one and opens
  *    no other;
- *  - a shape with none open opens one when 3 or more of its runs are named by no design issue yet, naming them. A design
- *    issue that was closed has had its fix: the runs it named do not count again, under any shape they are set to since.
+ *  - a shape with none open opens one when 3 or more of its runs are named by none of its design issues yet, naming them.
+ *    A design issue closed as its source fixed has had its fix: the runs it named do not count again, under any shape they
+ *    are set to since; one of another shape still open, or closed as not planned, leaves them to count.
  * Returns `[{ shape, action: 'open' | 'add', issues: [number], design?: number }]`. */
 export function designPlan({ flaky, designs, now }) {
   const plans = [];
   for (const shape of SHAPE_NAMES) {
     const mine = designs.filter(design => markerOf(design.body) === shape);
     const open = mine.filter(design => design.state === 'open').sort((a, b) => a.number - b.number)[0];
-    // An issue any design issue named had its source fixed there, whatever shape it is set to now: one moved to a shape
-    // made later (#3226 moved #2720, #3271, #3275 and #3091 from `test wait` to `acted before ready`) is not counted again.
-    const counted = new Set(designs.flatMap(design => named(design.body)));
+    // The shape's own design issues name its counted runs, open or closed. A design issue of another shape names runs that
+    // count again under no shape only once it is closed as its source fixed (`fixedSource`): one moved to a shape made later
+    // (#3226 moved #2720, #3271, #3275 and #3091 from `test wait` to `acted before ready`) had its fix there. One still open,
+    // or closed as not planned, fixed nothing yet, so a run it named that is set to this shape since counts here.
+    const counted = new Set(designs.filter(design => markerOf(design.body) === shape || fixedSource(design)).flatMap(design => named(design.body)));
     const fixedAt = Math.max(-Infinity, ...mine.filter(fixedSource).map(design => Date.parse(design.closed_at ?? '')).filter(Number.isFinite));
     const stamped = flaky
       .filter(issue => shapeOf(issue.body) === shape && stampOf(issue.body) !== undefined)

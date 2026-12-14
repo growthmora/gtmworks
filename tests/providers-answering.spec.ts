@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { mkdirSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
@@ -15,7 +14,6 @@ import { giveSharedSpace } from './shared-space';
 // it until ChatGPT is back, and Let them wait takes it off again; the Engine's pool unread: not sure, with Try again. At
 // 390 px, with every row closed, the page is under 2500 px tall. Screenshots for the delivery record are written to
 // design/compare/2705 when DELIVERY_SHOTS is set.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
 const co=`co-${hex}`;
@@ -40,8 +38,8 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.subscriptionModels.anthropic=['claude-opus-4-6','claude-sonnet-4-6'];
  fake.settings.defaultPool['openai-codex']=[{id:'c0dex1',label:'said@example.com',auth_type:'oauth',source:'device_code',priority:0,access_token:'codex-token-playwright-answering-0123'}];
  fake.settings.defaultPool.anthropic=[{id:'c1aude',label:'team@example.com',auth_type:'oauth',source:'claude_code',priority:0,access_token:'claude-token-playwright-answering-0123'}];
- query(`update public.people set language='en' where id='${omar}'`);
- query(`do $$ begin
+ await laneRunAsync(`update public.people set language='en' where id='${omar}'`);
+ await laneRunAsync(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${co}');
   insert into public.agent_profiles(agent_id,company_id,tools_confirmed,skills_shared) values ('${critic}','${company}',true,true);
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${critic}','${company}','${randomUUID()}','Critic',false,'${criticProfile}');
@@ -179,7 +177,7 @@ if(process.env.DELIVERY_SHOTS) test('the delivery screenshots', async({page})=>{
  mkdirSync('design/compare/2705',{recursive:true});
  await signIn(page,'omar@example.com',models);
  for(const language of ['en','ar'] as const) {
-  query(`update public.people set language='${language}' where id='${omar}'`);
+  await laneRunAsync(`update public.people set language='${language}' where id='${omar}'`);
   for(const theme of ['light','dark'] as const) for(const width of [390,1440]) {
    await page.emulateMedia({colorScheme:theme});
    await page.setViewportSize({width,height:width===390?844:900});
@@ -195,6 +193,6 @@ if(process.env.DELIVERY_SHOTS) test('the delivery screenshots', async({page})=>{
    await page.screenshot({path:`design/compare/2705/after-${language}-${theme}-${width}.png`});
   }
  }
- query(`update public.people set language='en' where id='${omar}'`);
+ await laneRunAsync(`update public.people set language='en' where id='${omar}'`);
  outOfUsage(null);
 });

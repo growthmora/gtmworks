@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
@@ -9,7 +8,6 @@ import { signIn } from './sign-in';
 // saves it with the page's bar; the Agent's own profile holds it and the log has one row with the old and the new level.
 // A Manager reads the level as text and the server refuses their save. "Subscription and models" shows each Agent's level
 // beside its model, and its default level is the reference's read-only Medium with its line for every Role.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
 const co=`co-${hex}`;
@@ -33,7 +31,7 @@ test.beforeAll(async({browser},testInfo)=>{
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/home');
   // The Writer's own profile record comes first: its Agent names `ag-` and the guard reads that record (deferred FK).
-  query(`do $$ begin
+  await laneRunAsync(`do $$ begin
    insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${writer}','${company}',true);
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
     ('${lead}','${company}','${randomUUID()}','Lead',true,'${co}'),
@@ -47,10 +45,10 @@ test.afterAll(async()=>{ await fake?.close(); });
 
 const agentPage=(email:string,page:Page)=>signIn(page,email,`/c/rs-learning/settings?agent=${lead}`);
 const modelsPage=(email:string,page:Page)=>signIn(page,email,'/c/rs-learning/settings?section=models');
-const english=(...ids:string[])=>query(`update public.people set language='en' where id in (${ids.map(id=>`'${id}'`).join(',')})`);
+const english=(...ids:string[])=>laneRunAsync(`update public.people set language='en' where id in (${ids.map(id=>`'${id}'`).join(',')})`);
 
 test('the Owner picks a level, saves it with the bar, and the Engine and the log hold it with the old and the new',async({page})=>{
- english('20000000-0000-0000-0000-000000000001');
+ await english('20000000-0000-0000-0000-000000000001');
  await agentPage('omar@example.com',page);
  const overlay=page.getByRole('dialog',{name:'Settings'});
  const bar=overlay.locator('#dp-savebar');
@@ -70,7 +68,7 @@ test('the Owner picks a level, saves it with the bar, and the Engine and the log
  // Only the level changed in the Agent's own profile.
  expect(fake.settings.profiles.get(co)?.config?.agent?.reasoning_effort).toBe('max');
  expect(fake.settings.profiles.get(co)?.config?.memory?.memory_char_limit).toBe(2600);
- expect(JSON.parse(query(`select jsonb_build_object('setting',details->>'setting','old',details->>'old','new',details->>'new','agent',details->>'agent_name','actor',actor_id) as row
+ expect((await laneRowsAsync(`select jsonb_build_object('setting',details->>'setting','old',details->>'old','new',details->>'new','agent',details->>'agent_name','actor',actor_id) as row
   from public.company_log where action='agent_setting_changed' and details->>'setting'='agent.reasoning_effort' order by id desc limit 1`))[0].row)
   .toEqual({setting:'agent.reasoning_effort',old:'medium',new:'max',agent:'Lead',actor:'20000000-0000-0000-0000-000000000001'});
  // Reloaded, the page shows what the Engine holds.
@@ -80,7 +78,7 @@ test('the Owner picks a level, saves it with the bar, and the Engine and the log
 });
 
 test('"Subscription and models" reads each Agent\'s level beside its model, and the default is read-only Medium with its line',async({page})=>{
- english('20000000-0000-0000-0000-000000000001');
+ await english('20000000-0000-0000-0000-000000000001');
  // The Owner saved Max for the Lead in the test before this one; it is set here too, so this test holds alone (its
  // flaky-repeat runs it without the one before, #3275).
  const main=fake.settings.profiles.get(co)!;
@@ -103,7 +101,7 @@ test('"Subscription and models" reads each Agent\'s level beside its model, and 
 });
 
 test('a Manager reads the level as text, and the server refuses their save',async({page})=>{
- english('20000000-0000-0000-0000-000000000002');
+ await english('20000000-0000-0000-0000-000000000002');
  await agentPage('manager@example.com',page);
  const overlay=page.getByRole('dialog',{name:'Settings'});
  await expect(overlay.locator('[role=radio][id^="set-effort-"]')).toHaveCount(0);

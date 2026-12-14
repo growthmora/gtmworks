@@ -1,5 +1,4 @@
-import { test, expect } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { signIn, openNavigation, chooseCompany, openMoreSection } from './sign-in';
@@ -50,9 +49,8 @@ test('every button on the Conversation, the board and the settings overlay is a 
  };
  // The seed attaches no Agent, so the Conversation would show no head pill, composer or details: RS Learning gets a Lead
  // on an Engine nobody answers at, which draws them all, and loses it again after.
- const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
  const [company,connection,lead]=['10000000-0000-0000-0000-000000000001',randomUUID(),randomUUID()];
- query(`do $$ begin
+ await query(`do $$ begin
     insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values (${quote(lead)},${quote(company)},${quote(connection)},'Lead',true,'co-${company.replaceAll('-','')}');
  end $$;`);
  try {
@@ -69,7 +67,7 @@ test('every button on the Conversation, the board and the settings overlay is a 
   await expect(page.locator('.sov')).toBeVisible();
   await sweep('the settings overlay');
  } finally {
-  query(`do $$ begin delete from public.hermes_agents where id=${quote(lead)}; end $$;`);
+  await query(`do $$ begin delete from public.hermes_agents where id=${quote(lead)}; end $$;`);
  }
 });
 
@@ -185,12 +183,10 @@ test('Settings › Members offers no agent role, the Task window follows a renam
  const person=randomUUID();
  const initialName=`عضو اختبار مستقل ${person}`;
  const renamed='عضو بعد تغيير الاسم';
- // Supabase CLI targets the local test database by default; never pass --remote.
- const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
- const [writer]=JSON.parse(query("select m.company_id,m.person_id from public.members m join public.companies c on c.id=m.company_id join public.people p on p.id=m.person_id where c.slug='rs-learning' and p.name='وكيل المحتوى'"));
+ const [writer]=await laneRowsAsync<{company_id:string,person_id:string}>("select m.company_id,m.person_id from public.members m join public.companies c on c.id=m.company_id join public.people p on p.id=m.person_id where c.slug='rs-learning' and p.name='وكيل المحتوى'");
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
-  query(`do $$ begin
+  await query(`do $$ begin
    insert into auth.users(id) values (${quote(person)});
    insert into public.people(id,name) values (${quote(person)},${quote(initialName)});
    insert into public.members(company_id,person_id,role) values (${quote(writer.company_id)},${quote(person)},'contributor');
@@ -206,16 +202,16 @@ test('Settings › Members offers no agent role, the Task window follows a renam
   await page.goto(`/c/rs-learning/work/kanban?card=${card}`);
   const madeBy=page.getByRole('dialog').getByRole('complementary',{name:'Task details'}).locator('.cwp--made bdi');
   await expect(madeBy).toHaveText(initialName);
-  expect(query(`update public.people set name=${quote(renamed)} where id=${quote(person)} returning name;`)).toContain(renamed);
+  expect(await query(`update public.people set name=${quote(renamed)} where id=${quote(person)} returning name;`)).toContain(renamed);
   await page.reload();
   await expect(madeBy).toHaveText(renamed);
   await page.goto('/c/rs-learning/settings?section=members');
   await settings.getByRole('combobox',{name:`Member role · ${renamed}`,exact:true}).selectOption('viewer');
   await settings.getByRole('button',{name:`Save · ${renamed}`,exact:true}).click();
   await expect(settings.getByRole('row').filter({hasText:renamed}).locator('.ta-role')).toHaveText('Viewer');
-  expect(JSON.parse(query(`select role from public.members where company_id=${quote(writer.company_id)} and person_id=${quote(person)}`))[0]).toEqual({role:'viewer'});
+  expect((await laneRowsAsync(`select role from public.members where company_id=${quote(writer.company_id)} and person_id=${quote(person)}`))[0]).toEqual({role:'viewer'});
  } finally {
-  query(`do $$ begin
+  await query(`do $$ begin
    delete from public.kanban_cards where company_id=${quote(writer.company_id)} and task_id=${quote(card)};
    update public.members set removed_at=now() where company_id=${quote(writer.company_id)} and person_id=${quote(person)};
    end $$;`);
@@ -397,9 +393,8 @@ test('an open account menu closes when the keyboard opens another page of the sa
 test('"N" opens a new chat with its composer focused from the board, Numbers, the Activity log and a Conversation, and a Viewer\'s does nothing',async({page})=>{
  // RS Learning gets a main Agent, so the new chat has a composer, and a Conversation with it to press "N" in.
  const rs='10000000-0000-0000-0000-000000000001', omar='20000000-0000-0000-0000-000000000001', connection=randomUUID(), agent=randomUUID(), conversation=randomUUID();
- const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
- query(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${agent}','${rs}','${connection}','Lead',true,'co-${rs.replaceAll('-','')}')`);
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values ('${conversation}','${rs}','${omar}','${agent}','Lead')`);
+ await query(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${agent}','${rs}','${connection}','Lead',true,'co-${rs.replaceAll('-','')}')`);
+ await query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values ('${conversation}','${rs}','${omar}','${agent}','Lead')`);
  try {
   await page.setViewportSize({width:1440,height:900});
   await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
@@ -417,7 +412,7 @@ test('"N" opens a new chat with its composer focused from the board, Numbers, th
   await idle(page);
   await expect(page).toHaveURL(/\/c\/rs-learning\/work\/kanban$/);
  } finally {
-  query(`delete from public.conversations where id='${conversation}'`);
-  query(`delete from public.hermes_agents where id='${agent}'`);
+  await query(`delete from public.conversations where id='${conversation}'`);
+  await query(`delete from public.hermes_agents where id='${agent}'`);
  }
 });

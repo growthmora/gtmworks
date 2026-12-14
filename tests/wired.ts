@@ -57,7 +57,8 @@ const untilWired = (found: Node | Element[] | null, within: number) => new Promi
 
 /** How long the page waits for one read before the target is found again: a control a streamed part swaps in is followed. */
 const lookFor = 1000;
-const deadlineOf = (timeout: number | undefined) => (timeout ? Date.now() + timeout : Infinity);
+// An act's deadline: none given is Playwright's own default for the page (undefined), 0 is no limit (Infinity).
+const deadlineOf = (timeout: number | undefined) => (timeout === undefined ? undefined : timeout ? Date.now() + timeout : Infinity);
 /** What is left of a deadline as a Playwright time limit, where 0 is none. */
 const leftOf = (until: number) => (until === Infinity ? 0 : Math.max(1, until - Date.now()));
 // A target read while its page navigates is read again in the page that follows.
@@ -65,11 +66,12 @@ const navigated = (error: unknown) => /context was destroyed|Cannot find context
 const never = (what: string, until: number) => new Error(`${what} was never wired: the page's scripts never gave it its handlers within ${until === Infinity ? 'the test\'s time limit' : 'the act\'s time limit'} (tests/wired.ts)`);
 
 /** Waits until every element the locator finds is wired, finding them again as the page swaps them. */
-async function locatorWired(target: Locator, until: number) {
+async function locatorWired(target: Locator, until: number | undefined) {
   for (;;) {
-    if (Date.now() >= until) throw never(String(target), until);
-    await target.first().waitFor({ state: 'attached', timeout: leftOf(until) });
-    const state = await target.evaluateAll(untilWired, Math.min(lookFor, leftOf(until) || lookFor)).catch(error => {
+    if (until !== undefined && Date.now() >= until) throw never(String(target), until);
+    // With no deadline of the act's own, a target that never comes fails at the page's default time limit, as the act would.
+    await target.first().waitFor({ state: 'attached', timeout: until === undefined ? undefined : leftOf(until) });
+    const state = await target.evaluateAll(untilWired, until === undefined ? lookFor : Math.min(lookFor, leftOf(until) || lookFor)).catch(error => {
       if (navigated(error)) return 'unwired' as const;
       throw error;
     });
@@ -136,7 +138,7 @@ async function beforeAct(frame: Frame, act: string, selectors: string[], options
   if (atOnce || options?.force) return options;
   const until = deadlineOf(options?.timeout);
   for (const selector of selectors) await locatorWired(frame.locator(selector), until);
-  return options?.timeout ? { ...options, timeout: leftOf(until) } : options;
+  return options?.timeout && until !== undefined ? { ...options, timeout: leftOf(until) } : options;
 }
 
 // Each act of a frame, with the place of its options among the arguments after its selector. A locator's act and a page's
@@ -215,7 +217,7 @@ export const expect = baseExpect.extend({
       return { name, pass: state !== 'unwired', message: () => `${target} is ${state === 'wired' ? 'wired' : state === 'none' ? 'not on the page' : 'not wired yet'} (tests/wired.ts)` };
     }
     try {
-      await locatorWired(target, deadlineOf(options.timeout));
+      await locatorWired(target, deadlineOf(options.timeout ?? 0));
       return { name, pass: true, message: () => `${target} is wired (tests/wired.ts)` };
     } catch (error) {
       return { name, pass: false, message: () => String((error as Error).message) };

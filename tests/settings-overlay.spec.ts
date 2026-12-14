@@ -1,5 +1,4 @@
-import { test, expect } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, laneRowsAsync, laneRunAsync } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { signIn, openNavigation } from './sign-in';
 import { laneHermes } from './lane-hermes';
@@ -10,7 +9,6 @@ import { tabUntil } from './keyboard';
 // the company's real Agents (the main one first), and the Owner's agent controls checked again on the server.
 const company='10000000-0000-0000-0000-000000000003';
 const owner='20000000-0000-0000-0000-000000000001';
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 // The sections in their groups (#612): Company, Agents and Engine, then Backups, Your account and About on their own.
 // Backup and the Hermes dashboard's row are the Owner's alone (#33, #869), and so are the Add-ons (#1367).
 // The seeded Administrator is the install owner, so the Engine dashboard's row is theirs too (#915).
@@ -144,7 +142,7 @@ test('on a phone Settings cover the whole window, and the open page is the bread
 
 // #342: the bundled Hermes is the only Hermes. No Settings section, menu entry or address connects another one.
 test('Settings offer no way to connect an outside Hermes, in any section, the account menu or the old address',async({page})=>{
- query(`update public.people set language='en' where id='${owner}'`);
+ await laneRunAsync(`update public.people set language='en' where id='${owner}'`);
  await signIn(page,'omar@example.com','/c/rs-learning/settings');
  const overlay=page.getByRole('dialog',{name:'Settings'});
  await expect(overlay.locator('.sov-nav .sb-item')).toHaveText(sections);
@@ -200,7 +198,7 @@ test('the Owner sees the company’s real Agents, main first, and cannot move or
  // One Agent per connection in a company: two connections.
  const [first,second,lead,ads]=[randomUUID(),randomUUID(),randomUUID(),randomUUID()];
  const adsProfile=`ag-${ads.replaceAll('-','')}`;
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${company}');
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${first}','Lead',true,'co-${company.replaceAll('-','')}'),('${ads}','${company}','${second}','Ads',false,'${adsProfile}');
   insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values (gen_random_uuid(),'${company}','20000000-0000-0000-0000-000000000001','${ads}','Ads');
@@ -245,7 +243,7 @@ test('the Owner sees the company’s real Agents, main first, and cannot move or
   // The database refuses it too, and the Company's own Agent stays main.
   const refused=await page.request.post('/api/hermes-agents',{data:{company,agent:lead}});
   expect(refused.status()).toBe(409); expect((await refused.json()).error).toBe('hermesMainAgent');
-  expect(JSON.parse(query(`select is_default from public.hermes_agents where id='${lead}'`))).toEqual([{is_default:true}]);
+  expect(await laneRowsAsync(`select is_default from public.hermes_agents where id='${lead}'`)).toEqual([{is_default:true}]);
   // Removing another Agent works from its page, for good (#1099): the confirmation names what goes. With the Engine
   // refusing, nothing is removed and the person is told why; once it answers, the profile goes in the Engine first, then
   // the Agent and every Conversation with it.
@@ -259,7 +257,7 @@ test('the Owner sees the company’s real Agents, main first, and cannot move or
   fake.settings.managedFail=(method,path)=>method==='DELETE'&&path.startsWith('/api/profiles/')?500:null;
   await overlay.locator('#del-go').click();
   await expect(overlay.getByRole('alert').filter({hasText:'The Engine didn’t answer, so nothing was deleted. Try again when it’s back.'})).toBeVisible();
-  expect(JSON.parse(query(`select (select count(*)::int from public.hermes_agents where id='${ads}') as agent,(select count(*)::int from public.conversations where agent_id='${ads}') as chats`))).toEqual([{agent:1,chats:1}]);
+  expect(await laneRowsAsync(`select (select count(*)::int from public.hermes_agents where id='${ads}') as agent,(select count(*)::int from public.conversations where agent_id='${ads}') as chats`)).toEqual([{agent:1,chats:1}]);
   expect(fake.settings.profiles.has(adsProfile)).toBe(true);
   fake.settings.managedFail=null;
   await overlay.locator('#del-go').click();
@@ -267,16 +265,16 @@ test('the Owner sees the company’s real Agents, main first, and cannot move or
   await expect(rows).toHaveCount(1);
   await expect(rows.nth(0)).toContainText('Lead');
   expect(fake.settings.profiles.has(adsProfile)).toBe(false);
-  expect(JSON.parse(query(`select count(*)::int as chats from public.conversations where company_id='${company}' and (agent_id='${ads}' or kept_agent_id='${ads}')`))).toEqual([{chats:0}]);
+  expect(await laneRowsAsync(`select count(*)::int as chats from public.conversations where company_id='${company}' and (agent_id='${ads}' or kept_agent_id='${ads}')`)).toEqual([{chats:0}]);
  } finally {
   await fake.close();
-  query(`do $$ begin delete from public.conversations where company_id='${company}' and (agent_id='${ads}' or kept_agent_id='${ads}'); delete from public.hermes_agents where id in ('${lead}','${ads}'); end $$;`);
+  await laneRunAsync(`do $$ begin delete from public.conversations where company_id='${company}' and (agent_id='${ads}' or kept_agent_id='${ads}'); delete from public.hermes_agents where id in ('${lead}','${ads}'); end $$;`);
  }
 });
 
 test('the Owner renames the Company from Settings; other Roles read the name and the server refuses them',async({page,browser})=>{
- const name=()=>JSON.parse(query(`select name from public.companies where id='${company}'`))[0].name as string;
- const original=name(), renamed=`Aleem Studio ${Date.now()}`;
+ const name=async ()=>(await laneRowsAsync(`select name from public.companies where id='${company}'`))[0].name as string;
+ const original=await name(), renamed=`Aleem Studio ${Date.now()}`;
  try {
   await signIn(page,'omar@example.com','/c/aleem/home');
   await page.goto('/c/aleem/settings?section=company');
@@ -293,7 +291,7 @@ test('the Owner renames the Company from Settings; other Roles read the name and
   await expect(overlay.locator('.sov__co')).toHaveText(renamed);
   await expect(page.locator('.toast')).toHaveText(`The company is now called ${renamed}`);
   await expect(overlay.locator('#co-name-status')).toHaveCount(0);
-  expect(name()).toBe(renamed);
+  expect(await name()).toBe(renamed);
   await expect(field).toHaveValue(renamed);
   // The Company keeps its address.
   await expect(page).toHaveURL(/\/c\/aleem\/settings\?section=company$/);
@@ -316,16 +314,16 @@ test('the Owner renames the Company from Settings; other Roles read the name and
    expect(refused.status()).toBe(403);
    expect(await refused.json()).toEqual({error:'companyRenameNotAllowed'});
   } finally { await other.close(); }
-  expect(name()).toBe(renamed);
+  expect(await name()).toBe(renamed);
  } finally {
-  query(`update public.companies set name='${original.replaceAll("'","''")}' where id='${company}'`);
+  await laneRunAsync(`update public.companies set name='${original.replaceAll("'","''")}' where id='${company}'`);
  }
 });
 
 test('a Manager and a Viewer cannot rename their Company, on the page or on the server',async({page})=>{
  const rs='10000000-0000-0000-0000-000000000001';
- const name=()=>JSON.parse(query(`select name from public.companies where id='${rs}'`))[0].name as string;
- const original=name();
+ const name=async ()=>(await laneRowsAsync(`select name from public.companies where id='${rs}'`))[0].name as string;
+ const original=await name();
  for(const email of ['manager@example.com','viewer@example.com']) {
   await page.context().clearCookies();
   await signIn(page,email,'/c/rs-learning/home');
@@ -338,7 +336,7 @@ test('a Manager and a Viewer cannot rename their Company, on the page or on the 
   const refused=await page.request.post('/api/company-name',{data:{company:rs,name:`Renamed by ${email}`}});
   expect(refused.status()).toBe(403);
  }
- expect(name()).toBe(original);
+ expect(await name()).toBe(original);
 });
 
 test('a Viewer sees only the Members, the Business lines, the Agents and their account, read only, and no Owner controls',async({page})=>{
@@ -375,13 +373,13 @@ const roleViews=[
 
 for(const view of roleViews) test(`${view.role}: Settings shows only what the Role allows, and only an Owner removes another Agent`,async({page})=>{
  const [first,second,lead,ads]=[randomUUID(),randomUUID(),randomUUID(),randomUUID()];
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rsLearning}');
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${rsLearning}','${first}','Lead',true,'co-${rsLearning.replaceAll('-','')}'),('${ads}','${rsLearning}','${second}','Ads',false,'ag-${ads.replaceAll('-','')}');
  end $$;`);
  // Ads is shown to every Member (#15), so each Role reads both Agents and the difference is only what it may do.
- query(`insert into public.member_agent_access(company_id,person_id,agent_id) select company_id,person_id,'${ads}' from public.members where company_id='${rsLearning}' and removed_at is null and role<>'owner'`);
- const main=()=>JSON.parse(query(`select id from public.hermes_agents where company_id='${rsLearning}' and is_default`)).map((row:{id:string})=>row.id);
+ await laneRunAsync(`insert into public.member_agent_access(company_id,person_id,agent_id) select company_id,person_id,'${ads}' from public.members where company_id='${rsLearning}' and removed_at is null and role<>'owner'`);
+ const main=async ()=>(await laneRowsAsync<{id:string}>(`select id from public.hermes_agents where company_id='${rsLearning}' and is_default`)).map(row=>row.id);
  try {
   await signIn(page,view.email,'/c/rs-learning/home');
   const overlay=page.getByRole('dialog',{name:'Settings'});
@@ -434,9 +432,9 @@ for(const view of roleViews) test(`${view.role}: Settings shows only what the Ro
   const fake=await laneHermes();
   const answer=await page.request.post('/api/hermes-agents',{data:{company:rsLearning,agent:ads}}).finally(()=>fake.close());
   expect(answer.status()).toBe(view.role==='Owner'?200:403);
-  expect(main()).toEqual([lead]);
+  expect(await main()).toEqual([lead]);
  } finally {
-  query(`delete from public.hermes_agents where id in ('${lead}','${ads}')`);
+  await laneRunAsync(`delete from public.hermes_agents where id in ('${lead}','${ads}')`);
  }
 });
 
@@ -491,7 +489,7 @@ test('the Owner makes an Invite link from the Team table, a Manager reads the pe
 // ADR 0018: Agent levels are gone. In place of the level choice the Company section says in one line what every Agent
 // can use, in both languages, and offers nothing to pick.
 test('Company settings say what every agent can use and offer no level choice, in English and Arabic',async({page})=>{
- query(`update public.people set language='en' where id='${owner}'`);
+ await laneRunAsync(`update public.people set language='en' where id='${owner}'`);
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/settings');
   const overlay=page.getByRole('dialog',{name:'Settings'});
@@ -504,7 +502,7 @@ test('Company settings say what every agent can use and offer no level choice, i
   await expect(line.locator('input,select,button:not(.info__btn),[role=radio],[role=combobox],[role=slider]')).toHaveCount(0);
   await expect(overlay.getByLabel(/level/i)).toHaveCount(0);
 
-  query(`update public.people set language='ar' where id='${owner}'`);
+  await laneRunAsync(`update public.people set language='ar' where id='${owner}'`);
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('lang','ar');
   const arabic=page.getByRole('dialog',{name:'الإعدادات'});
@@ -513,7 +511,7 @@ test('Company settings say what every agent can use and offer no level choice, i
   await expect(say).toContainText('كل وكيل في الشركة بيشتغل في صندوق شغل الشركة، ومعاه تيرمنال وملفات وتشغيل كود.');
   await expect(say).toContainText('لسه بتستنى موافقة حد.');
   await expect(say.locator('input,select,button:not(.info__btn),[role=radio],[role=combobox],[role=slider]')).toHaveCount(0);
- } finally { query(`update public.people set language='en' where id='${owner}'`); }
+ } finally { await laneRunAsync(`update public.people set language='en' where id='${owner}'`); }
 });
 
 // #169: a Viewer may do none of what raises these toasts, so their screens raise none, and the routes that would answer a
@@ -621,7 +619,7 @@ test('the Owner finds a setting by name with /, opens it with an empty search, a
 
 test('in Arabic a Viewer finds their sections by their Arabic names and never one the Role may not open',async({page})=>{
  const viewer=`(select id from auth.users where email='viewer@example.com')`;
- query(`update public.people set language='ar' where id=${viewer}`);
+ await laneRunAsync(`update public.people set language='ar' where id=${viewer}`);
  try {
   await signIn(page,'viewer@example.com','/c/rs-learning/settings?section=account');
   await expect(page.locator('html')).toHaveAttribute('lang','ar');
@@ -645,5 +643,5 @@ test('in Arabic a Viewer finds their sections by their Arabic names and never on
   }
   await overlay.getByRole('button',{name:'امسح البحث'}).click();
   await expect(shown).toHaveText(['الأعضاء','خطوط العمل','الوكلاء','حسابك','عن gtmworks']);
- } finally { query(`update public.people set language='en' where id=${viewer}`); }
+ } finally { await laneRunAsync(`update public.people set language='en' where id=${viewer}`); }
 });

@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
@@ -9,7 +8,6 @@ import { signIn } from './sign-in';
 // the Company's, on Settings → Voice (#863), so the page has no row of it. The Owner
 // and a Manager change them and save with the page's bar; the Engine then holds the new values and the log has one row.
 // A Contributor and a Viewer read the same rows with no control, and the server refuses their save and their Listen.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
 const lead=randomUUID();
@@ -26,7 +24,7 @@ test.beforeAll(async({browser},testInfo)=>{
  const page=await browser.newPage();
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/home');
-  query(`do $$ begin
+  await laneRunAsync(`do $$ begin
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${profile}');
    insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
@@ -78,7 +76,7 @@ test('the Owner changes the speed, saves, and the Engine and the log hold it; Li
  const held=fake.settings.profiles.get(profile)?.config;
  expect(held?.stt?.language).toBeUndefined();
  expect(held?.tts?.speed).toBe(1.25);
- expect(JSON.parse(query(`select jsonb_build_object('field',details->>'field','agent',details->>'agent_name','actor',actor_id) as row
+ expect((await laneRowsAsync(`select jsonb_build_object('field',details->>'field','agent',details->>'agent_name','actor',actor_id) as row
   from public.company_log where action='agent_setting_changed' and details->>'field'='voice' order by id desc limit 1`))[0].row)
   .toEqual({field:'voice',agent:'Lead',actor:'20000000-0000-0000-0000-000000000001'});
  // Reloaded, the page shows what the Engine now holds.
