@@ -152,10 +152,13 @@ export const motionTable = [
   { built: '.gw .sov', file: 'app/settings.css', html: '<div class="gw"><div class="sov" role="dialog"></div></div>' },
   { built: '.gw .sov.is-closing', file: 'app/settings.css', html: '<div class="gw"><div class="sov is-closing" role="dialog"></div></div>' },
   // The product's one on/off switch (#3160, app/switch.css): its track fades and its thumb travels on the spring, in
-  // Settings, the Team dialog, an Agent's details and card, the Apps sheet and the Skills page. A row may name a part's
-  // ::before or ::after; tests/components/motion.test.tsx reads that pseudo-element of the part.
-  { built: '.gw .switch[role="switch"]', file: 'app/switch.css', html: '<div class="gw"><div class="sov" role="dialog"><button type="button" class="switch" role="switch" aria-checked="false"></button></div></div>' },
-  { built: '.gw .switch[role="switch"]::after', file: 'app/switch.css', html: '<div class="gw"><div class="sk-page"><button type="button" class="switch" role="switch" aria-checked="true"></button></div></div>' },
+  // Settings, the Team dialog, an Agent's details and card, the Apps sheet and the Skills page. The rows keep each
+  // surface's own stylesheet, so a rule there cannot still the switch unseen. A row may name a part's ::before or ::after;
+  // tests/components/motion.test.tsx reads that pseudo-element of the part.
+  { built: '.gw .switch[role="switch"]', file: 'app/settings.css', html: '<div class="gw"><div class="sov" role="dialog"><button type="button" class="switch" role="switch" aria-checked="false"></button></div></div>' },
+  { built: '.gw .switch[role="switch"]::after', file: 'app/settings.css', html: '<div class="gw"><dialog class="gw modal team-dlg" open><button type="button" class="switch" role="switch" aria-checked="false"></button></dialog></div>' },
+  { built: '.gw .switch[role="switch"]', file: 'app/skills-page.css', html: '<div class="gw"><div class="sk-page"><button type="button" class="switch" role="switch" aria-checked="false"></button></div></div>' },
+  { built: '.gw .switch[role="switch"]::after', file: 'app/skills-page.css', html: '<div class="gw"><div class="sk-page"><button type="button" class="switch" role="switch" aria-checked="true"></button></div></div>' },
   // The Skills page (#2039): an Agent chip fades its colour.
   { built: '.gw .sk-chip', file: 'app/skills-page.css', html: '<div class="gw"><div class="sk-page"><button type="button" class="sk-chip" aria-pressed="false"></button></div></div>' },
   // First run fades in and leaves once answered (#130), its column rises, its choices answer the pointer.

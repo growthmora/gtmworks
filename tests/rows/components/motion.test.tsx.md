@@ -13,4 +13,3 @@ runtime: 5.6 s
 also guarded by: frame.spec.ts (the shell's buttons in the whole app)
 decision: new
 decision; extended (#128)
-decision; extended (#3160, the one switch's two rows)
