@@ -797,6 +797,18 @@ test('a Task taken back, handed over or a Run ended from the Task window says so
  assert.ok(i18n('ar').t('logActTaskReclaimed') !== 'logActTaskReclaimed' && /[؀-ۿ]/.test(i18n('ar').t('logActRunTerminated')));
 });
 
+// #3339: a Task archived or restored from the board says so under the person, with the Task's title as it was, in both
+// languages; a row with no title still reads, without an object.
+test('a Task archived or restored from the board says so with its title, in both languages (#3339)', () => {
+ const archived = describeEntry({ subject: 'company', action: 'task_archived', details: { task: 't_1a2b3c4d', title: 'December ads' } });
+ assert.deepEqual([archived.act, archived.obj], [['logActArchived'], 'December ads']);
+ const restored = describeEntry({ subject: 'company', action: 'task_restored', details: { task: 't_1a2b3c4d', title: 'December ads' } });
+ assert.deepEqual([restored.act, restored.obj], [['logActRestored'], 'December ads']);
+ assert.deepEqual(describeEntry({ subject: 'company', action: 'task_archived', details: { task: 't_1a2b3c4d' } }).act, ['logActArchived']);
+ assert.deepEqual(['en', 'ar'].map(language => [i18n(language).t('logActArchived'), i18n(language).t('logActRestored')]),
+  [['archived the task', 'restored the task'], ['أرشف المهمة', 'رجّع المهمة']]);
+});
+
 // #2161: a Task deleted for good names the person and the Task's title as it was, in both languages.
 test('a Task deleted for good says so with its title as it was, in both languages (#2161)', () => {
  const row = describeEntry({ subject: 'company', action: 'task_deleted', details: { task: 'abc', board: 'default', title: 'December ads', change: '7a000000-0000-0000-0000-000000002161' } });

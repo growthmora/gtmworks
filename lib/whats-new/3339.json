@@ -1,0 +1,6 @@
+{
+ "issue": 3339,
+ "date": "2026-12-14",
+ "en": { "title": "Numbers keeps each stopped task at its own time, and a finished task after you archive it", "body": "A task your agent stopped on days ago now shows the day it stopped in “What the agents did this week”, not today on every read, and a task your agent finished stays there after you archive it. The Activity log now says who archived or restored a task, with its title." },
+ "ar": { "title": "الأرقام بقت بتسجّل كل مهمة وقفت في وقتها، وبتخلّي المهمة اللي خلصت بعد ما تأرشفها", "body": "المهمة اللي وكيلك وقف فيها من أيام بقت بتظهر في «اللي الوكلاء عملوه الأسبوع ده» بيوم ما وقف، مش النهارده في كل قراءة، والمهمة اللي وكيلك خلّصها بتفضل موجودة بعد ما تأرشفها. وسجل النشاط بقى بيقول مين أرشف المهمة أو رجّعها، باسمها." }
+}

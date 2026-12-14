@@ -47,13 +47,18 @@ const weekLineKey={finished:'numbersAgentFinished',failed:'numbersAgentGaveUp',a
 
 // "What the agents did this week": the Tasks an Agent finished or stopped on in the last seven days on the Engine's board
 // (lib/numbers.mjs agentsWeek), each opening its Card, among the log lines the server drew (`logged`, an Agent's own acts
-// gtmworks writes, a Skill it improved), newest first. A done Task says its Agent's task is done, not who finished it: a
-// person may have moved it to Done while the Agent stays assigned. The week is seven days whatever period the page shows.
+// gtmworks writes, a Skill it improved), newest first. The Tasks the Engine finished this week and a person has since
+// archived come beside the live board's (`archivedDone`), so the week's cleanup takes none of them out. A done Task says
+// its Agent's task is done, not who finished it: a person may have moved it to Done while the Agent stays assigned. The
+// week is seven days whatever period the page shows.
 export function AgentsWeek({company,slug,logged}:{company:string,slug:string,logged:{id:number,at:string,node:ReactNode}[]}) {
  const {t,language}=useI18n();
- const read=useBoard(company);
+ // The week's own read (#3339): only this part asks for each stop's time and the archived finished Tasks.
+ const read=useBoard(company,true);
  const quote=quoteIn(language);
- const tasks=agentsWeek(read.board?.cards??[]).map(line=>{ const at=new Date(line.at*1000).toISOString(); return {key:`card:${line.id}`,at,node:<>
+ // One line a Task: an archive landing between the read's own lists never draws it twice, and a live Card's newer data wins.
+ const weekCards=new Map([...(read.board?.archivedDone??[]),...(read.board?.cards??[])].map(card=>[card.id,card]));
+ const tasks=agentsWeek([...weekCards.values()]).map(line=>{ const at=new Date(line.at*1000).toISOString(); return {key:`card:${line.id}`,at,node:<>
   {face(line.agent)}<div className="feed__body"><span className="feed__t">{t(weekLineKey[line.kind],line.agent.name)} <Link href={cardAddress(slug,line.id)} data-card={line.id}><bdi>{quote(line.title)}</bdi></Link></span>
    <FeedWhen value={at}/></div></>}; });
  const lines=[...tasks,...logged.map(row=>({key:`log:${row.id}`,at:row.at,node:row.node}))].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)).slice(0,weekShown);
