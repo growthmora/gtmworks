@@ -122,7 +122,7 @@ test('the log keeps a period and a kind with Who and Older entries, at 390 and 1
   insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,action,details,source,source_id,created_at) values
    ('${company}','${manager}','person','مدير','company','app_connected','{"app":"airtable"}','work_activity',${source}+101,now()-interval '3 days'),
    ('${company}','${manager}','person','مدير','member','member_changed','{"person_name":"مدير","old_role":"manager","new_role":"manager"}','work_activity',${source}+102,now()-interval '2 days'),
-   ('${company}','${manager}','person','مدير','company','app_connected','{"app":"notion"}','work_activity',${source}+103,now()-interval '40 days');`);
+   ('${company}','${manager}','person','مدير','company','app_connected','{"app":"notion"}','work_activity',${source}+103,now()-interval '20 days');`);
  try {
   await page.setViewportSize({width:1440,height:900});
   await signIn(page,'manager@example.com',`/c/${slug}/log?who=p:${manager}`);
@@ -138,7 +138,7 @@ test('the log keeps a period and a kind with Who and Older entries, at 390 and 1
   const kept={...Object.fromEntries(new URL(page.url()).searchParams)};
   expect(kept).toMatchObject({who:`p:${manager}`,kind:'apps',period:'7'});
   expect(kept.tz).toBeTruthy();
-  // The last 30 days hold both Apps; the Tasks page holds 55 rows, so Older entries keeps every filter.
+  // The last 30 days hold both Apps (one is older than the week); the Tasks page holds 55 rows, so Older entries keeps every filter.
   await page.locator('#lg-period').selectOption('30');
   await expect(rows).toHaveCount(2);
   await page.locator('#lg-kind').selectOption('tasks');
@@ -171,39 +171,41 @@ test('the log keeps a period and a kind with Who and Older entries, at 390 and 1
 // #3370: a line about an App, a Routine, an Agent's setting or a Member opens it, as a Skill line does; a Routine deleted
 // since has no link, so the line's own "deleted" is all it says.
 test('an Activity log line opens the App, Routine, Agent setting and Member it is about',async({page})=>{
- const manager='20000000-0000-0000-0000-000000000002', agent='6c000000-0000-0000-0000-000000003370', source=337000001000, stamp=Date.now(), slug=`log-links-${stamp}`;
+ // An Owner reads every Agent, so the Agent's own lines are on their log; a Manager sees only the Agents shown to
+ // them, and these rows carry the Agent whose Routine and setting changed.
+ const owner='20000000-0000-0000-0000-000000000001', agent='6c000000-0000-0000-0000-000000003370', source=337000001000, stamp=Date.now(), slug=`log-links-${stamp}`;
  // A Company of its own, so its rows and its Agent weigh on no other test.
  const company=await laneRunAsync(`with engine as (insert into public.company_engines(address,key_encrypted) values ('http://127.0.0.1:8642','${slug}') returning id) insert into public.companies(id,slug,name,engine_id) select gen_random_uuid(),'${slug}','Log ${stamp}',id from engine returning id`);
- await asAdmin(`insert into public.members(company_id,person_id,role) values ('${company}','${manager}','manager');
+ await asAdmin(`insert into public.members(company_id,person_id,role) values ('${company}','${owner}','owner');
   insert into public.hermes_agents(id,company_id,name,profile) values ('${agent}','${company}','Logs Desk','logs-desk-${stamp}');
   insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,action,agent_id,person_id,details,source,source_id,created_at) values
-   ('${company}','${manager}','person','مدير','company','app_connected',null,null,'{"app":"airtable"}','work_activity',${source}+1,now()-interval '7 minutes'),
-   ('${company}','${manager}','person','مدير','agent','routine_changed','${agent}',null,'{"agent_name":"Logs Desk","routine":"Weekly report"}','work_activity',${source}+2,now()-interval '6 minutes'),
-   ('${company}','${manager}','person','مدير','agent','agent_setting_changed','${agent}',null,'{"agent_name":"Logs Desk","field":"about"}','work_activity',${source}+3,now()-interval '5 minutes'),
-   ('${company}','${manager}','person','مدير','member','member_changed',null,'${manager}','{"person_name":"مدير","old_role":"manager","new_role":"manager"}','work_activity',${source}+4,now()-interval '4 minutes'),
-   ('${company}','${manager}','person','مدير','agent','routine_deleted','${agent}',null,'{"agent_name":"Logs Desk","routine":"Old report"}','work_activity',${source}+5,now()-interval '3 minutes');`);
+   ('${company}','${owner}','person','عمر','company','app_connected',null,null,'{"app":"airtable"}','work_activity',${source}+1,now()-interval '7 minutes'),
+   ('${company}','${owner}','person','عمر','agent','routine_changed','${agent}',null,'{"agent_name":"Logs Desk","routine":"Weekly report"}','work_activity',${source}+2,now()-interval '6 minutes'),
+   ('${company}','${owner}','person','عمر','agent','agent_setting_changed','${agent}',null,'{"agent_name":"Logs Desk","field":"about"}','work_activity',${source}+3,now()-interval '5 minutes'),
+   ('${company}','${owner}','person','عمر','member','member_changed',null,'${owner}','{"person_name":"عمر","old_role":"owner","new_role":"owner"}','work_activity',${source}+4,now()-interval '4 minutes'),
+   ('${company}','${owner}','person','عمر','agent','routine_deleted','${agent}',null,'{"agent_name":"Logs Desk","routine":"Old report"}','work_activity',${source}+5,now()-interval '3 minutes');`);
  try {
-  const log=`/c/${slug}/log?who=p:${manager}`;
-  await signIn(page,'manager@example.com',log);
+  const log=`/c/${slug}/log?who=p:${owner}`;
+  await signIn(page,'omar@example.com',log);
   await page.getByRole('link',{name:/Airtable/}).click();
   await expect(page).toHaveURL(new RegExp(`/c/${slug}/settings\\?section=apps&app=airtable$`));
   await page.goto(log);
   await page.getByRole('link',{name:/Weekly report/}).click();
   await expect(page).toHaveURL(new RegExp(`/c/${slug}/settings\\?section=routines&agent=${agent}&routine=Weekly\\+report$`));
   await page.goto(log);
-  // A Manager's Agent page has no Advanced tab, so the Agent's name opens its page itself.
+  // The setting changed on the Agent's own page, so the Agent's name opens it.
   await page.getByRole('link',{name:'Logs Desk'}).click();
   await expect(page).toHaveURL(new RegExp(`/c/${slug}/settings\\?agent=${agent}$`));
   await page.goto(log);
-  await page.getByRole('link',{name:/مدير/}).click();
-  await expect(page).toHaveURL(new RegExp(`/c/${slug}/settings\\?section=members#member-${manager}$`));
-  await expect(page.locator(`#member-${manager}`)).toBeVisible();
+  await page.getByRole('link',{name:/عمر/}).click();
+  await expect(page).toHaveURL(new RegExp(`/c/${slug}/settings\\?section=members#member-${owner}$`));
+  await expect(page.locator(`#member-${owner}`)).toBeVisible();
   // The deleted Routine's line says it was deleted and offers no link to it.
   await page.goto(log);
   await expect(page.getByRole('link',{name:/Old report/})).toHaveCount(0);
  } finally {
   await asAdmin(`delete from public.company_log where company_id='${company}';
    delete from public.hermes_agents where id='${agent}';
-   update public.members set removed_at=now() where company_id='${company}' and person_id='${manager}';`);
+   update public.members set removed_at=now() where company_id='${company}' and person_id='${owner}';`);
  }
 });
