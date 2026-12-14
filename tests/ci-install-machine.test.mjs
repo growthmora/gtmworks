@@ -59,7 +59,13 @@ function withDocker(body, { failMirror = false, failLoad = '' } = {}) {
   try {
     writeFileSync(join(dir, 'docker'), `#!/bin/sh
 printf '%s\\n' "$*" >> "${dir}/calls"
-case "$*" in *' info') grep -q -- '--name install-docker' "${dir}/calls";; ${failMirror ? "'pull -q mirror.gcr.io/'*) exit 1;;" : ''} ${failLoad ? `*' load --input '*/${failLoad}) echo 'unexpected EOF' >&2; exit 1;;` : ''} esac
+case "$*" in *' info') grep -q -- '--name install-docker' "${dir}/calls";; ${failMirror ? "'pull -q mirror.gcr.io/'*) exit 1;;" : ''} ${failLoad ? `*' load --input '*/${failLoad}) touch "${dir}/load-$$"; echo 'unexpected EOF' >&2; exit 1;;` : ''} esac
+# A load ends only once both loads have started, so loads run one after the other never finish (#411).
+case "$*" in *' load --input '*)
+  touch "${dir}/load-$$"
+  for _ in $(seq 1 50); do [ "$(ls "${dir}" | grep -c '^load-')" -ge 2 ] && exit 0; sleep 0.1; done
+  echo 'the other load never started' >&2; exit 1;;
+esac
 `);
     chmodSync(join(dir, 'docker'), 0o755);
     const call = (...args) => spawnSync('bash', ['scripts/ci-install-machine.sh', ...args], {
@@ -106,8 +112,9 @@ test('stop removes the machine and is no failure when there is none', () => with
 // `web` service names. #3293: a download that ended early left a cut-short archive (`unexpected EOF`); the load then
 // fails, after both loads have ended and without the tag, so the install machine action downloads and loads once more.
 const webImage = readFileSync('docker-compose.install.yml', 'utf8').match(/^  web:\n(?:    .*\n)*?    image: (\S+)$/m)[1];
-test('load loads both images into the machine and tags the app image as the compose file\'s web image', () => withDocker(({ call, calls }) => {
+test('load loads both images into the machine at once and tags the app image as the compose file\'s web image', () => withDocker(({ call, calls }) => {
   const out = call('load');
+  // The stand-in's loads each wait for the other to start: a load run after the other would fail here.
   assert.equal(out.status, 0, out.stderr);
   const lines = calls();
   assert.deepEqual(lines.slice(0, 2).sort(), [
