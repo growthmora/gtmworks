@@ -1,0 +1,63 @@
+# One of the run's image archives, downloaded and checked against the digest the `image` job wrote (#3305). On run
+# 49152883825 `actions/download-artifact` ended its step with success while the app image's archive was cut short, and
+# 27 jobs loaded the short file. The archive the image job stored was whole, so a download again can fetch it: each
+# check that fails removes the short file and the next download comes after a wait (30 s, then 2 min), as every job
+# downloads at the same minute and a fault of the storage can last a little. The last check fails the job with a
+# sentence naming the file (scripts/ci-archive.sh).
+name: Download a checked archive
+description: Download one of the run's image archives into the runner's temporary folder and check its digest.
+inputs:
+  name:
+    description: The artifact's name.
+    required: true
+  file:
+    description: The archive's file name inside the artifact.
+    required: true
+  sha256:
+    description: The archive's sha256, from the image job's outputs.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: download ${{ inputs.name }}
+      uses: actions/download-artifact@v4
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ runner.temp }}
+    - name: check ${{ inputs.file }}
+      id: first
+      shell: bash
+      run: |
+        if bash scripts/ci-archive.sh check "$RUNNER_TEMP/${{ inputs.file }}" "${{ inputs.sha256 }}"; then ok=true; else ok=false; fi
+        echo "ok=$ok" >> "$GITHUB_OUTPUT"
+    - name: wait before downloading ${{ inputs.name }} again
+      if: ${{ steps.first.outputs.ok != 'true' }}
+      shell: bash
+      run: sleep 30
+    - name: download ${{ inputs.name }} again
+      if: ${{ steps.first.outputs.ok != 'true' }}
+      uses: actions/download-artifact@v4
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ runner.temp }}
+    - name: check ${{ inputs.file }} again
+      id: second
+      if: ${{ steps.first.outputs.ok != 'true' }}
+      shell: bash
+      run: |
+        if bash scripts/ci-archive.sh check "$RUNNER_TEMP/${{ inputs.file }}" "${{ inputs.sha256 }}"; then ok=true; else ok=false; fi
+        echo "ok=$ok" >> "$GITHUB_OUTPUT"
+    - name: wait before the last download of ${{ inputs.name }}
+      if: ${{ steps.first.outputs.ok != 'true' && steps.second.outputs.ok != 'true' }}
+      shell: bash
+      run: sleep 120
+    - name: the last download of ${{ inputs.name }}
+      if: ${{ steps.first.outputs.ok != 'true' && steps.second.outputs.ok != 'true' }}
+      uses: actions/download-artifact@v4
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ runner.temp }}
+    - name: the last check of ${{ inputs.file }}
+      if: ${{ steps.first.outputs.ok != 'true' && steps.second.outputs.ok != 'true' }}
+      shell: bash
+      run: bash scripts/ci-archive.sh check "$RUNNER_TEMP/${{ inputs.file }}" "${{ inputs.sha256 }}"

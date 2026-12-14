@@ -287,8 +287,9 @@ test('one job builds the app image for the whole suite, and the browser suite lo
     ['gtmworks-image', '${{ runner.temp }}/gtmworks-image.tar', 1, 0],
   );
   assert.ok(ci.jobs.integration.needs.includes('image'), 'the browser suite waits for the image build');
-  const download = ci.jobs.integration.steps.find(step => (step.uses ?? '').startsWith('actions/download-artifact@'));
-  assert.equal(download.with.name, 'gtmworks-image');
+  // #3305: the archive is checked against the digest the image job wrote, and downloaded again when it was cut short.
+  const download = ci.jobs.integration.steps.find(step => step.uses === './.github/actions/download-archive');
+  assert.deepEqual(download.with, { name: 'gtmworks-image', file: 'gtmworks-image.tar', sha256: '${{ needs.image.outputs.image-sha256 }}' });
   const load = ci.jobs.integration.steps.find(step => /docker load/.test(step.run ?? ''));
   assert.match(load.run, /gtmworks-image\.tar/);
 });
