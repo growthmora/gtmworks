@@ -15,7 +15,7 @@ REPO=$(cd "$HERE/../../.." && pwd)
 # The plugin as an install mounts it: its package, written from the checkout's source with its revision in plugin.yaml
 # (lib/engine/plugin-package.mjs, #3206), into a folder of the probe's own, written again at each run.
 PLUGIN_PACKAGE="${TMPDIR:-/tmp}/gtmworks-team-chat-viewer-plugin"
-node "$REPO/lib/engine/plugin-package-write.mjs" "$REPO/lib/engine/gtmworks-plugin" "$PLUGIN_PACKAGE" > /dev/null
+node "$REPO/lib/engine/plugin-package-write.mjs" write "$REPO/lib/engine/gtmworks-plugin" "$PLUGIN_PACKAGE" > /dev/null
 export STACK_MOUNTS="$REPO/scripts/engine-managed.yml:/etc/hermes/config.yaml:ro
 $REPO/scripts/engine-managed.env:/etc/hermes/.env:ro
 $REPO/scripts/engine-ssh-sync-files.sh:/etc/cont-init.d/06-engine-ssh-sync-files:ro

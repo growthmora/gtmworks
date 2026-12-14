@@ -18,7 +18,7 @@ const git=(cwd,...args)=>{
  return ran.stdout.trim();
 };
 const pack=(from,to,cwd=root)=>{
- const ran=spawnSync(process.execPath,[packer,from,to],{cwd,encoding:'utf8'});
+ const ran=spawnSync(process.execPath,[packer,'write',from,to],{cwd,encoding:'utf8'});
  assert.equal(ran.status,0,ran.stderr);
  return ran.stdout.trim();
 };
@@ -90,7 +90,7 @@ test('writing the package twice leaves a checkout clean, keeps the folder an Eng
  assert.equal(git(repo,'status','--porcelain'),'','the checkout stays clean');
  assert.equal(readFileSync(join(repo,'lib/engine/gtmworks-plugin/plugin.yaml'),'utf8'),readFileSync(join(source,'plugin.yaml'),'utf8'),'the source is never stamped');
  // The command line refuses to write the package over its own source.
- const over=spawnSync(process.execPath,[packer,'lib/engine/gtmworks-plugin','lib/engine/gtmworks-plugin'],{cwd:repo,encoding:'utf8'});
+ const over=spawnSync(process.execPath,[packer,'write','lib/engine/gtmworks-plugin','lib/engine/gtmworks-plugin'],{cwd:repo,encoding:'utf8'});
  assert.notEqual(over.status,0);
 });
 

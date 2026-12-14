@@ -2888,7 +2888,7 @@ test('a plugin-only release recreates the Engine, the old profile copy goes befo
  assert.match(template,/\.\.\/\.engines\/\.gtmworks-plugin:\/opt\/hermes\/plugins\/gtmworks:ro/);
  assert.doesNotMatch(template,/lib\/engine\/gtmworks-plugin:/,'the source folder is not what the Engine loads');
  assert.match(installer,/^plugin_package=\.engines\/\.gtmworks-plugin$/m);
- assert.match(installer,/node lib\/engine\/plugin-package-write\.mjs lib\/engine\/gtmworks-plugin "\$plugin_package"/,'one contract writes the package');
+ assert.match(installer,/docker run --rm -v "\$PWD\/lib:\/code:ro" "\$node_image" node \/code\/engine\/plugin-package-write\.mjs manifest \/code\/engine\/gtmworks-plugin/,'one contract states the revision, from a read-only mount');
  assert.match(installer,/write_plugin_revisions\(\) \{\n\s+package_plugin \|\| return 1/,'the package is written before the revision is read');
  assert.match(installer,/previous-engine\/gtmworks-plugin-package/,'the previous package is kept with the Engine files');
 });

@@ -4,13 +4,13 @@ import { cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFi
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { pluginFiles, pluginRevision, statedRevision } from '../lib/engine/plugin-package.mjs';
+import { pluginFiles, pluginRevision, statedRevision, writePackage } from '../lib/engine/plugin-package.mjs';
 
 // #3206: the installer writes gtmworks's plugin package (lib/engine/plugin-package.mjs) before every Engine file names its
 // revision, so the revision each Engine's file names, the one its package's plugin.yaml states and the one the app
 // computes from the release's source (lib/engine/plugin.mjs readOfferedPlugin) are one. A plugin-only update changes it,
 // and a rollback brings the previous package back byte for byte. The installer's own functions run here; the stand-in for
-// Docker runs the node image's command in the install folder itself, as `docker run -v "$PWD:/install" -w /install` does.
+// Docker runs the node image's one command against the install's own lib/, as its read-only mount at /code shows it.
 
 const install=readFileSync('scripts/install.sh','utf8');
 const fn=name=>{
@@ -22,7 +22,9 @@ const fn=name=>{
 const packageLine=/^plugin_package=.*$/m.exec(install)?.[0];
 const shell=[
  'node_image=node-image',packageLine,
- 'docker() { [ "$1" = run ] || return 1; while [ "$1" != "$node_image" ]; do shift; done; shift; "$@"; }',
+ // The node image's command, run with the read-only mount's /code as the install's lib/, and refused if it is anything
+ // but the one the installer is meant to run: a container that writes nothing on the host's disk.
+ 'docker() { [ "$*" = "run --rm -v $PWD/lib:/code:ro $node_image node /code/engine/plugin-package-write.mjs manifest /code/engine/gtmworks-plugin" ] || { echo "unexpected docker $*" >&2; return 1; }; node lib/engine/plugin-package-write.mjs manifest lib/engine/gtmworks-plugin; }',
  'keep_previous_release() { :; }','keep_sandbox_parts() { :; }',
  ...['engine_folder','engine_names','package_plugin','plugin_release_revision','write_engine_env','write_plugin_revisions','keep_previous_engine','previous_engine_files_kept_back'].map(fn),
 ].join('\n');
@@ -56,6 +58,15 @@ test('an install writes the package before the Engine\'s file, and the file, the
  assert.equal(statSync(packaged(dir)).mode&0o777,0o755);
  assert.equal(statSync(join(packaged(dir),'__init__.py')).mode&0o777,0o644);
  assert.deepEqual(run(dir,'engine_names').split('\n'),['first'],'the package is no Engine of its own');
+ // The installer's package is the contract's, byte for byte, a Python cache in the source left out as the contract leaves it.
+ mkdirSync(join(dir,'lib/engine/gtmworks-plugin/__pycache__'));
+ writeFileSync(join(dir,'lib/engine/gtmworks-plugin/__pycache__/marks.cpython-311.pyc'),'cache');
+ run(dir,'package_plugin');
+ const contract=join(dir,'contract');
+ await writePackage(join(dir,'lib/engine/gtmworks-plugin'),contract);
+ const read=async folder=>(await pluginFiles(folder)).map(file=>`${file.path}\0${file.data.toString('base64')}`);
+ assert.deepEqual(await read(packaged(dir)),await read(contract),'the installer writes the contract\'s package');
+ assert.equal(existsSync(join(packaged(dir),'__pycache__')),false);
 });
 
 test('a plugin-only update names a new revision, and its rollback brings the previous package and revision back byte for byte', async t => {
