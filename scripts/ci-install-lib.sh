@@ -50,12 +50,15 @@ pause_updater_timer() {
   if systemctl --user is-active --quiet gtmworks-updater.timer 2> /dev/null; then
     systemctl --user stop gtmworks-updater.timer || return 1
     paused_timer=systemd
-  elif crontab -l 2> /dev/null | grep -qF '# gtmworks updater'; then
+  elif crontab -l 2> /dev/null | grep -F '# gtmworks updater' > /dev/null; then
     crontab -l > "$RUNNER_TEMP/updater-crontab" || return 1
     { grep -vF '# gtmworks updater' "$RUNNER_TEMP/updater-crontab" || true; } | crontab - || return 1
     paused_timer=cron
   fi
-  for _ in $(seq 1 300); do pgrep -f "gtmworks.sh --command --dir $1 updater" > /dev/null || return 0; sleep 1; done
+  # pgrep reads a pattern, so the folder's own characters are escaped (as scripts/install-lane-machine.sh does).
+  local run
+  run=$(printf '%s' "gtmworks.sh --command --dir $1 updater" | sed 's/[][\.*^$+?(){}|]/\\&/g')
+  for _ in $(seq 1 300); do pgrep -f -- "$run" > /dev/null || return 0; sleep 1; done
   return 1
 }
 resume_updater_timer() {

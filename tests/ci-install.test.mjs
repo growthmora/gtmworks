@@ -814,7 +814,7 @@ test('pause_updater_timer stops the updater timer, waits for its run, and resume
     fake('systemctl', `echo "systemctl $*" >> "${dir}/calls"; case "$*" in '--user is-active --quiet gtmworks-updater.timer') exit ${systemd ? 0 : 1};; esac`);
     writeFileSync(resolve(dir, 'table'), table);
     fake('crontab', `case "$1" in -l) cat "${dir}/table";; -) cat > "${dir}/table"; echo "crontab -" >> "${dir}/calls";; *) cp "$1" "${dir}/table"; echo "crontab file" >> "${dir}/calls";; esac`);
-    const out = spawnSync('bash', ['-c', `set -o pipefail; . scripts/ci-install-lib.sh; pause_updater_timer /install || exit 3; cat "${dir}/table" > "${dir}/paused"; resume_updater_timer`], {
+    const out = spawnSync('bash', ['-c', `set -o pipefail; . scripts/ci-install-lib.sh; pause_updater_timer /in.stall || exit 3; cat "${dir}/table" > "${dir}/paused"; resume_updater_timer`], {
       encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: dir },
     });
     assert.equal(out.status, 0, out.stderr);
@@ -824,7 +824,7 @@ test('pause_updater_timer stops the updater timer, waits for its run, and resume
     const systemd = run(true, '');
     assert.deepEqual(systemd.calls, ['systemctl --user is-active --quiet gtmworks-updater.timer', 'systemctl --user stop gtmworks-updater.timer', 'systemctl --user start gtmworks-updater.timer']);
     assert.equal(readFileSync(resolve(dir, 'runs'), 'utf8').trim(), '3', 'it waits for the run under way to end');
-    assert.match(readFileSync(resolve(dir, 'pgrep.log'), 'utf8'), /^-f gtmworks\.sh --command --dir \/install updater$/m);
+    assert.match(readFileSync(resolve(dir, 'pgrep.log'), 'utf8'), /^-f -- gtmworks\\\.sh --command --dir \/in\\\.stall updater$/m);
     const line = '* * * * * env PATH=/bin /home/u/.local/bin/gtmworks updater > /dev/null 2>&1 # gtmworks updater\n';
     const cron = run(false, `MAILTO=""\n${line}`);
     assert.equal(cron.paused, 'MAILTO=""\n', 'the cron line is out while the files are swapped, the rest of the table kept');
