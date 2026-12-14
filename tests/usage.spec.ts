@@ -1,6 +1,5 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
+import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
 import { mkdir } from 'node:fs/promises';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
@@ -11,7 +10,6 @@ import { signIn } from './sign-in';
 // model, its actual cost when it has one, and "cost" or "spend" finds Usage in the search; only the Owner and the Managers
 // see and open Usage, checked on the server. RS Learning and Aleem run on their own profiles in a fake Engine whose management listener
 // answers a profile's usage analytics as the pinned release does; RS Learning's Writer has a profile of its own.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const rs='10000000-0000-0000-0000-000000000001';
 const aleem='10000000-0000-0000-0000-000000000003';
 const omar='20000000-0000-0000-0000-000000000001';
@@ -24,7 +22,7 @@ let fake:Awaited<ReturnType<typeof fakeHermes>>;
 // The Company's Lead on its own profile of the bundled Engine, as chat-steps.spec.ts sets it up.
 async function bundled(page:Page,company:string,lead:string) {
  const connection=randomUUID();
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${connection}','Lead',true,'${profileOf(company)}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profileOf(company)}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
@@ -36,14 +34,14 @@ test.beforeAll(async({browser},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  for(const profile of [profileOf(rs),profileOf(aleem),writerProfile]) fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- query(`update public.people set language='en' where id='${omar}'`);
+ await laneRunAsync(`update public.people set language='en' where id='${omar}'`);
  const page=await browser.newPage();
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/home');
   await bundled(page,rs,rsLead); await bundled(page,aleem,aleemLead);
   // Writer moved to its own profile (ADR 0016), as connected-tools.spec.ts sets it up: its profile's record first.
   const own=randomUUID();
-  query(`do $$ begin
+  await laneRunAsync(`do $$ begin
    insert into public.agent_profiles(agent_id,company_id,tools_confirmed) select '${writer}',id,true from public.companies where id='${rs}';
       insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${writer}','${rs}','${own}','Writer',false,'${writerProfile}');
   end $$;`);
@@ -53,7 +51,7 @@ test.afterAll(async()=>{ await fake?.close(); });
 
 test('a chat shows its Engine session\'s token use, cached input included, and none while the Engine does not know the session',async({page})=>{
  const [known,unknown]=[randomUUID(),randomUUID()]; const session=`session-${known.slice(0,8)}`;
- for(const [conversation,id] of [[known,session],[unknown,`gone-${unknown.slice(0,8)}`]]) query(`do $$ begin
+ for(const [conversation,id] of [[known,session],[unknown,`gone-${unknown.slice(0,8)}`]]) await laneRunAsync(`do $$ begin
   insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${rs}','${omar}','${rsLead}','Lead','${id}');
  end $$;`);
  // Started long ago, so the usage screens' periods below do not count it. #2143: the Engine counts almost all input as

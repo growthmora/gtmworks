@@ -114,7 +114,6 @@
  "tests/message-sending.spec.ts",
  "tests/navigation.spec.ts",
  "tests/no-model.spec.ts",
- "tests/numbers-board.spec.ts",
  "tests/offline.spec.ts",
  "tests/one-hermes.spec.ts",
  "tests/outside-assistant-cards.spec.ts",
@@ -180,6 +179,5 @@
  "tests/team-work.spec.ts",
  "tests/unsent-draft.spec.ts",
  "tests/update-ready.spec.ts",
- "tests/usage.spec.ts",
  "tests/work-sandbox-down.spec.ts"
 ]
