@@ -24,17 +24,32 @@ runs:
       with:
         name: gtmworks-sandbox-image
         path: ${{ runner.temp }}
-    # The app image under the tag the compose file's `web` service names (#411), read from it, so a tag change there is
-    # the one place to make it: a hard-coded tag would leave the install building its own image silently. The work
-    # sandbox image keeps the tag a source install's work sandbox names (scripts/install.sh work_sandbox_tag), so the
-    # install builds no sandbox image either. The two load at once.
+    # The app image under the tag the compose file's `web` service names (#411), the work sandbox image under the tag a
+    # source install's work sandbox names: scripts/ci-install-machine.sh load says how, and loads the two at once.
     - name: load the images
+      id: load
+      # A download can end early without an error, its archive cut short (#3293: `unexpected EOF` on the load): the
+      # images are then downloaded and loaded once more below, and a second failure fails the job.
+      continue-on-error: true
       shell: bash
-      run: |
-        web_image=$(sed -n '/^  web:$/,/^  [a-z]/s/^    image: //p' docker-compose.install.yml | head -n 1)
-        docker --host tcp://127.0.0.1:2375 load --input "$RUNNER_TEMP/gtmworks-image.tar" & app=$!
-        docker --host tcp://127.0.0.1:2375 load --input "$RUNNER_TEMP/gtmworks-sandbox-image.tar" & sandbox=$!
-        # Both loads end before the step does, so a failed one leaves no other still loading.
-        status=0; wait "$app" || status=$?; wait "$sandbox" || status=$?
-        (( status == 0 ))
-        docker --host tcp://127.0.0.1:2375 tag gtmworks:ci "$web_image"
+      run: bash scripts/ci-install-machine.sh load
+    - name: remove the cut-short images
+      if: steps.load.outcome == 'failure'
+      shell: bash
+      run: rm -f "$RUNNER_TEMP/gtmworks-image.tar" "$RUNNER_TEMP/gtmworks-sandbox-image.tar"
+    - name: download the image again
+      if: steps.load.outcome == 'failure'
+      uses: actions/download-artifact@v4
+      with:
+        name: gtmworks-image
+        path: ${{ runner.temp }}
+    - name: download the work sandbox image again
+      if: steps.load.outcome == 'failure'
+      uses: actions/download-artifact@v4
+      with:
+        name: gtmworks-sandbox-image
+        path: ${{ runner.temp }}
+    - name: load the images again
+      if: steps.load.outcome == 'failure'
+      shell: bash
+      run: bash scripts/ci-install-machine.sh load
