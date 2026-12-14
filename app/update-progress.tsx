@@ -56,34 +56,46 @@ export default function UpdateProgress({initial}:{initial?:InstallUpdateState|nu
    return followRead(previous,read.state);
   });
  },[]);
+ // Reads overlap (the beat, the page shown again, Update now): each is numbered when sent, and its answer counts only when
+ // no later read was answered before it and it was sent after the last request, so an older answer, or one from before
+ // the request, never replaces what the page already follows (#3168).
+ const sent=useRef(0), answered=useRef(0), asked=useRef(0);
+ const read=useCallback(async()=>{
+  const number=++sent.current;
+  const answer=await readState();
+  return ()=>{ if(number<=answered.current||number<=asked.current) return; answered.current=number; take(answer); };
+ },[take]);
  useEffect(()=>{
   if(initial!==undefined) return;
   let live=true;
-  void readState().then(read=>{ if(live) take(read); });
+  void read().then(apply=>{ if(live) apply(); });
   return ()=>{ live=false; };
- },[initial,take]);
+ },[initial,read]);
  // Update now was just asked for (Update ready): the window opens on the new attempt at once, then reads the host.
  useEffect(()=>{
-  const asked=(event:Event)=>{
+  const onAsked=(event:Event)=>{
    const detail=(event as CustomEvent<AskedDetail>).detail;
-   if(detail) setUpdate(previous=>followRead(previous,{button:true,version:null,...previous,state:detail.state,attempt:detail.attempt,changedAt:new Date().toISOString(),stage:null,recovery:null,reason:null}));
-   void readState().then(take);
+   asked.current=sent.current;
+   if(detail) setUpdate(previous=>followRead(previous,{button:true,version:null,...previous,state:detail.state,attempt:detail.attempt,generation:detail.generation??previous?.generation,changedAt:new Date().toISOString(),stage:null,recovery:null,reason:null}));
+   void read().then(apply=>apply());
   };
   const acknowledged=()=>setSeen(store.get(seenKey));
-  window.addEventListener(askedEvent,asked); window.addEventListener(seenEvent,acknowledged);
-  return ()=>{ window.removeEventListener(askedEvent,asked); window.removeEventListener(seenEvent,acknowledged); };
- },[take]);
+  window.addEventListener(askedEvent,onAsked); window.addEventListener(seenEvent,acknowledged);
+  return ()=>{ window.removeEventListener(askedEvent,onAsked); window.removeEventListener(seenEvent,acknowledged); };
+ },[read]);
  const following=!!update&&running(update.state);
+ // A first read that failed (gtmworks restarting as the page loaded) is no answer: it is tried again the same way.
+ const retrying=update===undefined&&lost;
  // While an update runs (or a read was lost while it ran) it is read again on a steady beat, waiting longer after each
  // read that failed, and at once when the page is shown again.
  useEffect(()=>{
-  if(!following) return;
+  if(!following&&!retrying) return;
   let live=true, timer:ReturnType<typeof setTimeout>|undefined;
-  const next=()=>{ timer=setTimeout(()=>void readState().then(read=>{ if(!live) return; take(read); next(); }),Math.min(longest,beat*(1+misses.current))); };
-  const shown=()=>{ if(document.visibilityState==='visible') void readState().then(read=>{ if(live) take(read); }); };
+  const next=()=>{ timer=setTimeout(()=>void read().then(apply=>{ if(!live) return; apply(); next(); }),Math.min(longest,beat*(1+misses.current))); };
+  const shown=()=>{ if(document.visibilityState==='visible') void read().then(apply=>{ if(live) apply(); }); };
   next(); document.addEventListener('visibilitychange',shown);
   return ()=>{ live=false; clearTimeout(timer); document.removeEventListener('visibilitychange',shown); };
- },[following,take]);
+ },[following,retrying,read]);
  const outcome=update?outcomeOf(update):null;
  const shownResult=!!update&&!!outcome&&seen!==update.changedAt;
  const visible=!!update&&(following||shownResult);

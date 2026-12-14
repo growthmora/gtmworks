@@ -115,6 +115,11 @@
 .gw .log-page .lgp-field { display: grid; gap: 6px; }
 .gw .log-page .lgp-field label { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); }
 .gw .log-page .lgp-field .set-input { width: 240px; max-width: 100%; }
+/* The kind, the period and its two days fit beside Who at 1440 (#3370). */
+.gw .log-page .lgp-field :is(input,select).set-input { width: 190px; }
+.gw .log-page .lgp-field input[type="date"].set-input { width: 170px; }
+/* An automatic line's plain words: what happened and whether anything is needed (#3370). */
+.gw :is(.log-page, .numbers-page, .details, .sheet, .cw) .lg-auto { margin: 0; font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-2); }
 .gw .log-page .lgp-clear { margin-bottom: 6px; }
 .gw .log-page .lgp-count { margin-inline-start: auto; padding-bottom: 8px; font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
 .gw .log-page .lgp-body { display: grid; gap: var(--s6); max-width: 840px; padding: 0 var(--s8) var(--s12); }
@@ -145,7 +150,8 @@
 }
 @media (max-width: 599px) {
   .gw .log-page .lgp-field { flex: 1 1 100%; }
-  .gw .log-page .lgp-field .set-input { width: 100%; }
+  .gw .log-page .lgp-field .set-input,
+  .gw .log-page .lgp-field :is(input,select).set-input { width: 100%; }
   .gw .log-page .lgp-count { margin-inline-start: 0; }
   .gw :is(.log-page, .sheet) .lg-list { padding-inline: var(--s3); }
 }

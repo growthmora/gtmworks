@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(33);
+select plan(35);
 -- Update now (#443, #917): the install owner asks for an update and reads its state; an Owner of a second Company who is
 -- not the install owner, a Manager, a Viewer and anyone signed out are refused and read nothing; the button the install
 -- owner turned off refuses even them; and no role of the app reaches the row itself, so the switches and the state are
@@ -9,30 +9,32 @@ select plan(33);
 insert into auth.users(id,email) values ('a9170000-0000-0000-0000-000000000001','second-owner@example.com');
 insert into public.people(id,name) values ('a9170000-0000-0000-0000-000000000001','Second company owner');
 insert into public.members(company_id,person_id,role) values ('10000000-0000-0000-0000-000000000003','a9170000-0000-0000-0000-000000000001','owner');
--- #3098: each recorded request is an attempt of its own; this test counts them from none.
+-- #3098: each recorded request is an attempt of its own; this test counts them from none. #3168: the receipt answers the
+-- state, attempt and generation of the one request it recorded, and every read carries the install's generation.
 update public.install_updates set attempt=0;
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 select is(public.install_update()->>'state','idle','the install owner reads the state');
-select is(public.request_install_update(),'requested','the install owner asks for an update');
-select is(public.request_install_update(),'requested','asking again while it waits changes nothing');
-select is((public.install_update()->>'attempt')::int,1,'the request is attempt 1, and asking again is the same attempt');
+select is(public.request_install_update_receipt()->>'state','requested','the install owner asks for an update');
+select is(public.request_install_update_receipt()->>'attempt','1','the receipt answers the request''s own attempt');
+select is(public.request_install_update_receipt()->>'attempt','1','asking again while it waits changes nothing, so it is the same attempt');
+select is((public.install_update()->>'attempt')::int,1,'the request is attempt 1');
 select ok(json_typeof(public.install_update()->'stage') = 'null','a request that waits for the host has no stage yet');
 select throws_ok($$update public.install_updates set auto=true$$,'42501',null,'the install owner cannot turn automatic updates on');
 select throws_ok($$select version from public.install_updates$$,'42501',null,'nor read the row itself');
 select set_config('request.jwt.claim.sub','a9170000-0000-0000-0000-000000000001',true);
 select ok(public.install_update() is null,'an Owner of another Company who is not the install owner reads nothing');
-select throws_ok($$select public.request_install_update()$$,'42501','updateNotAllowed','and cannot ask');
+select throws_ok($$select public.request_install_update_receipt()$$,'42501','updateNotAllowed','and cannot ask');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
 select ok(public.install_update() is null,'a Manager reads nothing');
-select throws_ok($$select public.request_install_update()$$,'42501','updateNotAllowed','a Manager cannot ask');
+select throws_ok($$select public.request_install_update_receipt()$$,'42501','updateNotAllowed','a Manager cannot ask');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000004',true);
-select throws_ok($$select public.request_install_update()$$,'42501','updateNotAllowed','a Viewer cannot ask');
+select throws_ok($$select public.request_install_update_receipt()$$,'42501','updateNotAllowed','a Viewer cannot ask');
 reset role;
 update public.install_updates set state='failed', changed_at=now();
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
-select throws_ok($$select public.request_install_update()$$,'42501','updateFailedRecently','within an hour of a failed update a new request is refused');
+select throws_ok($$select public.request_install_update_receipt()$$,'42501','updateFailedRecently','within an hour of a failed update a new request is refused');
 reset role;
 -- #468: a request that finds nothing newer is recorded as current, with the version still running, and the install owner reads it.
 update public.install_updates set state='current', version='v1.2.3', changed_at=now();
@@ -49,6 +51,13 @@ select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001'
 select is(public.install_update()->'stage'->>'name','start','the install owner reads the stage the update is in');
 select is((public.install_update()->'stage'->>'done')||' of '||(public.install_update()->'stage'->>'total')||' '||(public.install_update()->'stage'->>'unit'),'1 of 2 engines','with what it counts done of its total');
 reset role;
+-- #3168: a restore writes the install's next generation onto the row it brought back, and the install owner reads it
+-- beside the attempt, so a window that followed another history knows this one is newer.
+update public.install_updates set generation=3;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
+select is((public.install_update()->>'generation')::int,3,'the install owner reads the generation of the history they follow');
+reset role;
 select throws_ok($$update public.install_updates set stage_done=3$$,'23514',null,'a count never passes its total');
 select throws_ok($$update public.install_updates set stage_done=null$$,'23514',null,'a count names its total and its unit, or none of them');
 select throws_ok($$update public.install_updates set stage='Pulling ghcr.io/x: 40%'$$,'23514',null,'a stage is one of its names, never a line of the host log');
@@ -57,14 +66,14 @@ update public.install_updates set state='failed', stage='backup', stage_done=nul
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 select is(public.install_update()->>'recovery'||' '||(public.install_update()->>'reason')||' '||(public.install_update()->'stage'->>'name'),'kept space backup','the install owner reads where a failed update stopped, why, and that the previous version was kept');
-select is(public.request_install_update(),'requested','an hour after a failure the install owner asks again');
+select is(public.request_install_update_receipt()->>'state','requested','an hour after a failure the install owner asks again');
 select is((public.install_update()->>'attempt')::int,2,'which is a new attempt');
 select ok(json_typeof(public.install_update()->'stage') = 'null' and json_typeof(public.install_update()->'recovery') = 'null' and json_typeof(public.install_update()->'reason') = 'null','with nothing of the earlier attempt''s stage or outcome');
 reset role;
 update public.install_updates set button=false, state='idle';
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
-select throws_ok($$select public.request_install_update()$$,'42501','updateButtonOff','with the button off the install owner cannot ask');
+select throws_ok($$select public.request_install_update_receipt()$$,'42501','updateButtonOff','with the button off the install owner cannot ask');
 select is((public.install_update()->>'button')::boolean,false,'and reads that the button is off');
 reset role;
 set local role service_role;

@@ -5,7 +5,7 @@ import { getI18n } from '@/lib/i18n-server';
 import { supabase } from '@/lib/supabase';
 import { companyReader } from '@/lib/company-reader';
 import Page from '@/app/page-frame';
-import { logEmptyNote, parseBefore, parseWho, whoValue } from '@/lib/activity-log.mjs';
+import { actionsOfKind, logEmptyNote, parseBefore, parseKind, parseLogPeriod, parseWho, whoValue } from '@/lib/activity-log.mjs';
 import { logPeople, readLogPage } from '@/lib/activity-log-read';
 import { LogDays, LogFilters } from './log-client';
 import { LogEntry } from './entries';
@@ -13,9 +13,10 @@ import { PageIcon } from './icons';
 import { LogEmpty } from './parts';
 import { counted } from '@/lib/i18n.mjs';
 
-// The Company's Activity log (#11, design-reference: renderLogPage): every change, newest first, filtered by who did
-// it. Read with the signed-in person's session, so the database shows only their own Company's rows.
-export default async function ActivityLogPage({params,searchParams}:{params:Promise<{slug:string}>,searchParams:Promise<{who?:string,before?:string}>}) {
+// The Company's Activity log (#11, design-reference: renderLogPage): every change, newest first, filtered by who did it,
+// by the kind of act and by the period it happened in (#3370), every choice kept in the address. Read with the signed-in
+// person's session, so the database shows only their own Company's rows.
+export default async function ActivityLogPage({params,searchParams}:{params:Promise<{slug:string}>,searchParams:Promise<{who?:string,before?:string,kind?:string,period?:string,from?:string,to?:string,tz?:string}>}) {
  const {t,language}=await getI18n(); const {slug}=await params; const query=await searchParams;
  const db=await supabase(); const reader=await companyReader(slug);
  // Signing in comes back to the same filters.
@@ -24,7 +25,9 @@ export default async function ActivityLogPage({params,searchParams}:{params:Prom
  const {user,company,role}=reader;
  if(!company) notFound();
  const who=parseWho(query.who); const before=parseBefore(query.before);
- const {entries,count:n,total,older,next:olderCursor}=await readLogPage(db,company.id,who,before);
+ const kind=parseKind(query.kind); const span=parseLogPeriod(query);
+ const spanFilter=span.key==='all'?{}:{from:span.from,to:span.to};
+ const {entries,count:n,total,older,next:olderCursor}=await readLogPage(db,company.id,who,before,{...spanFilter,actions:actionsOfKind(kind)});
  const people=await logPeople(db,company.id);
  const live=people.members.filter(member=>!member.removed_at);
  const peopleOptions=live.map(member=>({value:`p:${member.person_id}`,label:member.people?.name||t('logSomeone')}));
@@ -32,12 +35,16 @@ export default async function ActivityLogPage({params,searchParams}:{params:Prom
  // Everything about each Agent, what anyone did to it too (#3284), as its details panel lists it and opens here.
  const aboutOptions=people.agents.map(agent=>({value:`t:${agent.id}`,label:t('logAboutAgent',agent.name)}));
  const filter=whoValue(who);
- const pageLink=(cursor:string|null)=>{ const next=new URLSearchParams(); if(filter!=='all') next.set('who',filter); if(cursor) next.set('before',cursor); return `/c/${slug}/log${next.size?`?${next}`:''}`; };
+ // Every filter stays in the address, on an older page as on the newest (#3370).
+ const filterState={who:filter,kind,period:span.key,from:span.key==='range'?span.fromDay:undefined,to:span.key==='range'?span.toDay:undefined,zone:span.key==='all'?undefined:span.zone};
+ const pageLink=(cursor:string|null)=>{ const next=new URLSearchParams(); if(filter!=='all') next.set('who',filter); if(kind!=='all') next.set('kind',kind);
+  if(span.key==='range'){next.set('from',span.fromDay);next.set('to',span.toDay);next.set('tz',span.zone);} else if(span.key!=='all'){next.set('period',span.key);next.set('tz',span.zone);}
+  if(cursor) next.set('before',cursor); return `/c/${slug}/log${next.size?`?${next}`:''}`; };
  return <Page title={t('activityLog')}>
   <main className="log-page">
    <div className="lgp">
     <header className="page-head"><div className="od-field"><h1 className="page-title">{t('activityLog')}</h1><p className="page-sub"><bdi>{t('logSub',company.name)}</bdi></p></div></header>
-    <LogFilters slug={slug} who={filter} people={peopleOptions} agents={agentOptions} about={aboutOptions} count={n}/>
+    <LogFilters slug={slug} filters={filterState} people={peopleOptions} agents={agentOptions} about={aboutOptions} count={n}/>
     <div className="lgp-body">
      {entries.length?<LogDays items={entries.map(row=>({id:row.id,at:row.created_at,node:<LogEntry row={row} people={people} me={user.id} t={t} language={language} slug={slug} role={role}/>}))}/>
       :<LogEmpty t={t} slug={slug} note={logEmptyNote({companyRows:total})}/>}

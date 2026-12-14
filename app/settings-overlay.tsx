@@ -64,7 +64,7 @@ type T=Awaited<ReturnType<typeof getI18n>>['t'];
 // account menu, links and tests all reach the same screen. It covers the whole window like the reference's dialog,
 // so no page is drawn behind it; closing returns to the page it was opened from. Data is read with the signed-in
 // person's session (RLS); every change goes through an existing server action or route that checks the role again.
-export default async function SettingsOverlay({slug,company,userId,role,installOwner,personName,workMode,query}:{slug:string,company:{id:string,name:string},userId:string,role:string,installOwner:boolean,personName:string,workMode?:string|null,query:{section?:string,agent?:string,period?:string,message?:string,part?:string,app?:string,signin?:string,skill?:string,tab?:string,focus?:string}}) {
+export default async function SettingsOverlay({slug,company,userId,role,installOwner,personName,workMode,query}:{slug:string,company:{id:string,name:string},userId:string,role:string,installOwner:boolean,personName:string,workMode?:string|null,query:{section?:string,agent?:string,period?:string,message?:string,part?:string,app?:string,signin?:string,skill?:string,tab?:string,focus?:string,routine?:string}}) {
  const {t,language,locale,theme}=await getI18n(); const rtl=language==='ar';
  const readAt=pageReadAt();
  const db=await supabase();
@@ -155,7 +155,7 @@ export default async function SettingsOverlay({slug,company,userId,role,installO
   :section==='learning'?(skillAsked?<SkillPagePart slug={slug} company={company.id} agent={query.agent!} skill={query.skill!} canManage={canManage} stored={storedLearning} asked={readAt}/>:<LearningPart slug={slug} company={company.id} canManage={canManage} stored={storedLearning} asked={readAt}/>)
   :section==='account'?<AccountSection t={t} theme={theme} personName={personName} role={role} roleName={roleNames[role]||''} companyName={company.name} company={company.id} memberNote={memberNote} assistants={assistants} assistantsUsesUnread={assistantsUsesUnread}/>
   :section==='your-voice'&&canWrite?<><Head title={t('settingsYourVoice')} info={t('settingsYourVoiceSub')}/>{ownVoice?<OwnVoice preferences={ownVoice} asked={readAt}/>:<div className="panel-card"><p className="panel-empty" role="alert">{t('yourVoiceUnread')}</p></div>}</>
-  :section==='routines'?<>{ro}<RoutinesPart company={company.id} canManage={canManage} asked={readAt}/></>
+  :section==='routines'?<>{ro}<RoutinesPart company={company.id} canManage={canManage} asked={readAt} agent={query.agent} routine={query.routine}/></>
   :section==='knowledge'?<><Head title={t('settingsKnowledge')} info={t('settingsKnowledgeSub')}/>{ro}<CompanyKnowledge slug={slug} company={company.id} canManage={canManage} person={userId} stored={knowledge!} asked={readAt}/></>
   // The Business lines (#1157) are every Role's to read and an Administrator's alone to add; the lines are the Engine's,
   // read by the browser after the page is drawn (ADR 0030).
@@ -213,7 +213,7 @@ function MembersSection({t,company,solo,members,ended,links,agents,allowed,candi
   {links.length>0&&<section className="dp-sec" aria-labelledby="co-h-links"><Label id="co-h-links">{t('inviteLinks')}</Label><PendingInviteLinks company={company.id} links={links}/></section>}
   <InviteLink company={company.id} agents={agents}/><AddMember company={company.id} candidates={candidates} agents={agents}/></>;
  const list=<section className="dp-sec" aria-labelledby="co-h-mem"><Label id="co-h-mem">{t('members')} <span className="muted num">{count}</span></Label>
-  <div className="panel-card">{members.map(member=><div className="panel-row" key={member.person_id}><span className="me__av pp-av" aria-hidden="true">{initial(member.people?.name||t('member'))}</span><span className="panel-row__text"><span className="panel-row__t"><bdi>{member.people?.name||t('member')}</bdi>{member.person_id===userId&&<> <span className="ch-you">{t('settingsYouMark')}</span></>}</span><span className="panel-row__d">{roleNames[member.role]||''}</span></span></div>)}</div></section>;
+  <div className="panel-card">{members.map(member=><div className="panel-row ta-member" id={`member-${member.person_id}`} key={member.person_id}><span className="me__av pp-av" aria-hidden="true">{initial(member.people?.name||t('member'))}</span><span className="panel-row__text"><span className="panel-row__t"><bdi>{member.people?.name||t('member')}</bdi>{member.person_id===userId&&<> <span className="ch-you">{t('settingsYouMark')}</span></>}</span><span className="panel-row__d">{roleNames[member.role]||''}</span></span></div>)}</div></section>;
  const names=Object.fromEntries(members.map(member=>[member.person_id,member.people?.name||t('member')]));
  const assistantsPanel=owner&&<CompanyAssistants company={company.id} assistants={assistants}/>;
  return <><Head title={t('members')}/>{ro}{solo?<>{invite}{assistantsPanel}</>:<>{canManage?table:list}{assistantsPanel}<MemberChangeLog t={t} audit={audit} names={names}/></>}</>;

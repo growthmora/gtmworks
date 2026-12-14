@@ -1,0 +1,6 @@
+{
+ "issue": 3180,
+ "date": "2026-12-14",
+ "en": { "title": "The Activity log keeps an App's lines in the order it was turned on and off", "body": "A turn-off that waited while a missing line was being written can no longer be logged after a later turn-on, and Write the line logs the turn-off it finds when the App is already off, so the log always ends on what the App really is." },
+ "ar": { "title": "سجل النشاط بيمشي بترتيب تشغيل وإيقاف التطبيق", "body": "لو إيقاف استنى لحد ما سطر ناقص يتكتب، مش هيتسجل بعد تشغيل جاي، و«اكتب السطر» بيسجّل الإيقاف اللي بيلاقيه لو التطبيق مقفول خلاص، فالسجل دايمًا بينتهي بحالة التطبيق الحقيقية." }
+}

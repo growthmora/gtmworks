@@ -41,6 +41,32 @@ area_setup() {
   remove_failing_migration
   trap 'status=$?; if [ "$status" -ne 0 ]; then bash scripts/install-diagnostics.sh || true; fi; exit "$status"' EXIT
 }
+# The updater's timer the line put on this machine (get.sh install_updater), stopped while an area puts an install's
+# files in place by hand and started again after (#3393): it runs every minute and would act on the files mid-way, as it
+# does on a person's (get.sh drop_gone_addons). A systemd user timer stops; a cron line leaves the table, the rest of it
+# kept in $RUNNER_TEMP. It returns once no run of the updater for the install in $1 is left, or fails after five minutes.
+pause_updater_timer() {
+  paused_timer=
+  if systemctl --user is-active --quiet gtmworks-updater.timer 2> /dev/null; then
+    systemctl --user stop gtmworks-updater.timer || return 1
+    paused_timer=systemd
+  elif crontab -l 2> /dev/null | grep -F '# gtmworks updater' > /dev/null; then
+    crontab -l > "$RUNNER_TEMP/updater-crontab" || return 1
+    { grep -vF '# gtmworks updater' "$RUNNER_TEMP/updater-crontab" || true; } | crontab - || return 1
+    paused_timer=cron
+  fi
+  # pgrep reads a pattern, so the folder's own characters are escaped (as scripts/install-lane-machine.sh does).
+  local run
+  run=$(printf '%s' "gtmworks.sh --command --dir $1 updater" | sed 's/[][\.*^$+?(){}|]/\\&/g')
+  for _ in $(seq 1 300); do pgrep -f -- "$run" > /dev/null || return 0; sleep 1; done
+  return 1
+}
+resume_updater_timer() {
+  case "$paused_timer" in
+    systemd) systemctl --user start gtmworks-updater.timer;;
+    cron) crontab "$RUNNER_TEMP/updater-crontab";;
+  esac
+}
 # The install's own Compose project and its database (docker-compose.install.yml).
 compose() { docker compose --env-file .env.install -f docker-compose.install.yml "$@"; }
 db() { compose exec -T db psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -At "$@"; }

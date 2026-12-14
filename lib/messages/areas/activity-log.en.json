@@ -132,5 +132,15 @@
   "logOffKeysRemoved": "Off, its keys {0} removed",
   "logTheMainAgent": "the main Agent",
   "logAboutAgents": "Everything about an agent",
-  "logAboutAgent": "About {0}"
+  "logAboutAgent": "About {0}",
+  "logPeriod": "Period",
+  "logPeriodAll": "All time",
+  "logPeriodToday": "Today",
+  "logPeriod7": "Last 7 days",
+  "logPeriod30": "Last 30 days",
+  "logPeriodRange": "Chosen range",
+  "logFromDay": "From",
+  "logToDay": "To",
+  "logKind": "Kind",
+  "logKindAll": "Every kind"
 }

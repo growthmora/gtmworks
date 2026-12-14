@@ -1,17 +1,25 @@
 import { expect, test } from 'vitest';
-import { readLogPage } from '@/lib/activity-log-read';
+import { entryLine, readLogPage } from '@/lib/activity-log-read';
+import { i18n } from '@/lib/i18n.mjs';
 
 // The Activity log's "Who" names the doer (#3284): for an Agent as for a person, the rows it wrote, never the rows a
 // person wrote about it (switching its Skill, pausing its Routine), which its details panel lists on its own.
 // The fake reads `company_log` from memory, applying each `eq` filter, so a filter the read asks is the rows it gets.
-type Row={id:number,company_id:string,actor_kind:string,actor_id:string|null,agent_id:string|null,created_at:string};
+type Row={id:number,company_id:string,actor_kind:string,actor_id:string|null,agent_id:string|null,action:string,created_at:string};
 function fakeDb(rows:Row[]) {
  const table=()=>{
   const filters:((row:Row)=>boolean)[]=[]; let head=false;
   const query:Record<string,unknown>={
    select:(_columns:string,options?:{head?:boolean})=>{ head=!!options?.head; return query; },
    eq:(column:keyof Row,value:unknown)=>{ filters.push(row=>row[column]===value); return query; },
-   or:()=>{ throw new Error('the log read no filter of rows about someone'); },
+   gte:(column:keyof Row,value:unknown)=>{ filters.push(row=>String(row[column])>=String(value)); return query; },
+   lt:(column:keyof Row,value:unknown)=>{ filters.push(row=>String(row[column])<String(value)); return query; },
+   lte:(column:keyof Row,value:unknown)=>{ filters.push(row=>String(row[column])<=String(value)); return query; },
+   in:(column:keyof Row,values:unknown[])=>{ filters.push(row=>values.includes(row[column])); return query; },
+   // The page's own cursor: earlier than the moment, or the same moment and a smaller id.
+   or:(expression:string)=>{ const match=/^created_at\.lt\."([^"]+)",id\.lt\.(\d+)$/.exec(expression);
+    if(!match) throw new Error('the log read no filter of rows about someone');
+    filters.push(row=>row.created_at<match[1]||(row.created_at===match[1]&&row.id<Number(match[2]))); return query; },
    order:()=>query, limit:()=>query,
    then:(resolve:(value:unknown)=>unknown)=>{ const found=rows.filter(row=>filters.every(filter=>filter(row))); return resolve({data:head?null:found,count:found.length,error:null}); },
   };
@@ -23,9 +31,9 @@ function fakeDb(rows:Row[]) {
 const lead='a0000000-0000-0000-0000-000000000001', karim='b0000000-0000-0000-0000-000000000001';
 const at=(n:number)=>`2026-12-1${n}T10:00:00Z`;
 const log:Row[]=[
- {id:1,company_id:'c',actor_kind:'agent',actor_id:lead,agent_id:lead,created_at:at(1)},
- {id:2,company_id:'c',actor_kind:'person',actor_id:karim,agent_id:lead,created_at:at(2)},
- {id:3,company_id:'c',actor_kind:'person',actor_id:karim,agent_id:lead,created_at:at(3)},
+ {id:1,company_id:'c',actor_kind:'agent',actor_id:lead,agent_id:lead,action:'agent_changed',created_at:at(1)},
+ {id:2,company_id:'c',actor_kind:'person',actor_id:karim,agent_id:lead,action:'agent_changed',created_at:at(2)},
+ {id:3,company_id:'c',actor_kind:'person',actor_id:karim,agent_id:lead,action:'agent_changed',created_at:at(3)},
 ];
 
 test('Who set to an Agent lists only the rows that Agent wrote, as Who set to a person lists only theirs',async()=>{
@@ -35,4 +43,38 @@ test('Who set to an Agent lists only the rows that Agent wrote, as Who set to a 
  const person=await readLogPage(fakeDb(log),'c',{kind:'person',id:karim},null);
  expect(person.entries.map(row=>row.id)).toEqual([2,3]);
  expect(person.count).toBe(2);
+});
+
+// #3370: the kind and the period narrow the rows the server reads and the count it shows, page and count alike.
+test('the kind and period filters read only their rows, and the count agrees',async()=>{
+ // The fake returns its rows in this order, as the database's newest-first read does.
+ const rows:Row[]=[
+  {id:2,company_id:'c',actor_kind:'person',actor_id:karim,agent_id:null,action:'member_changed',created_at:'2026-12-14T10:00:00Z'},
+  {id:1,company_id:'c',actor_kind:'person',actor_id:karim,agent_id:null,action:'app_connected',created_at:'2026-12-14T09:00:00Z'},
+  {id:4,company_id:'c',actor_kind:'person',actor_id:karim,agent_id:null,action:'card_changed',created_at:'2026-12-14T11:00:00Z'},
+  {id:3,company_id:'c',actor_kind:'person',actor_id:karim,agent_id:null,action:'app_connected',created_at:'2026-12-01T09:00:00Z'},
+ ];
+ const page=await readLogPage(fakeDb(rows),'c',{kind:'all'},null,{from:'2026-12-08T00:00:00.000Z',to:'2026-12-15T00:00:00.000Z',actions:['app_connected','member_changed']});
+ expect(page.entries.map(row=>row.id)).toEqual([2,1]);
+ expect(page.count).toBe(2);
+ const older=await readLogPage(fakeDb(rows),'c',{kind:'all'},{at:'2026-12-14T10:00:00Z',id:'2'},{from:'2026-12-08T00:00:00.000Z',to:'2026-12-15T00:00:00.000Z',actions:['app_connected','member_changed']});
+ expect(older.entries.map(row=>row.id)).toEqual([1]);
+});
+
+// #3370: an automatic line carries its own plain words, a line whose thing is gone has no link, and one whose thing lives does.
+test('an automatic line carries its plain words and a living thing its link',()=>{
+ const people={members:[{person_id:karim,removed_at:null,people:{name:'Karim'}},{person_id:'gone',removed_at:'removed',people:{name:'Gone'}}],
+  agents:[{id:lead,name:'Lead',connection_id:'c',is_default:true}]};
+ const rename=entryLine({id:1,created_at:'2026-12-14T09:00:00Z',actor_kind:'system',actor_id:null,subject:'agent',agent_id:lead,
+  action:'reserved_skill_renamed',details:{agent_name:'Lead',skill:'task-drafts',renamed_to:'task-drafts-own'}},people,i18n('en').t,'en');
+ expect(rename.auto).toBe('logAutoSkillRenamed');
+ const setting=entryLine({id:2,created_at:'2026-12-14T09:00:00Z',actor_kind:'person',actor_id:karim,subject:'agent',agent_id:lead,
+  action:'agent_setting_changed',details:{agent_name:'Lead',field:'about'}},people,i18n('en').t,'en');
+ expect([setting.auto,setting.link]).toEqual([undefined,{kind:'agent',id:lead,inAct:'Lead'}]);
+ const removedAgent=entryLine({id:3,created_at:'2026-12-14T09:00:00Z',actor_kind:'person',actor_id:karim,subject:'agent',agent_id:'gone',
+  action:'agent_setting_changed',details:{agent_name:'Gone',field:'about'}},people,i18n('en').t,'en');
+ expect(removedAgent.link).toBeUndefined();
+ const removedMember=entryLine({id:4,created_at:'2026-12-14T09:00:00Z',actor_kind:'person',actor_id:karim,subject:'member',person_id:'gone',
+  action:'member_changed',details:{person_name:'Gone'}},people,i18n('en').t,'en');
+ expect(removedMember.link).toBeUndefined();
 });
