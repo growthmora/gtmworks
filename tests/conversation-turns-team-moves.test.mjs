@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { onTheFakeEngine, until, fake, connection, KEY, PROFILE, MOVED, movedChat, startOn } from './conversation-turns-helpers.mjs';
-import { watchTeamChat, followTeamChat, stopTeamChatTurn, teamChatKey, forgetWatches, turnEvents } from '../lib/engine/turns.mjs';
+import { watchTeamChat, followTeamChat, stopTeamChatTurn, answerTeamChatPrompt, teamChatKey, forgetWatches, turnEvents } from '../lib/engine/turns.mjs';
 import { watchGrace, watchRetry } from '../lib/engine/turns/watch.mjs';
 import { teamChatLines } from '../lib/team-chat-live.mjs';
 
@@ -19,6 +19,7 @@ async function start(input) {
  return (await answer.json()).run_id;
 }
 const reading=()=>turnEvents(teamChatKey(agent),0);
+const asks=()=>reading().filter(event=>event.kind==='asking').map(event=>event.ask);
 const runState=async (run,profile=PROFILE)=>(await (await fetch(`${fake.address}/p/${profile}/v1/runs/${run}`,{headers:{authorization:`Bearer ${KEY}`}})).json()).status;
 const settled=async check=>{ for(const ends=Date.now()+5000;Date.now()<ends;) { if(await check()) return true; await new Promise(resolve=>setTimeout(resolve,20)); } return false; };
 
@@ -64,8 +65,8 @@ test('an Agent moved while its chat is open has its watch opened again on its pr
  fake.settings.release(old);
 });
 
-// #2957, review findings of #2937: what a move leaves of the readers waiting on the old chat, of a Stop that read the Agent's
-// place before the move, and of a call already on its way to the old chat.
+// #2957, review findings of #2937: what a move leaves of the readers waiting on the old chat, of a Stop or an answer whose
+// place read overlaps the watch's own (declined, #3156), and of a call already on its way to the old chat.
 
 test('a page reading the chat when the Agent moves is told the old Turn\'s end, then the next Turn of the chat the Agent has now',async()=>{
  fake.settings.liveHold=true;
@@ -94,7 +95,7 @@ test('a page reading the chat when the Agent moves is told the old Turn\'s end, 
  stop.abort(); reader.leave(); fake.settings.release(old);
 });
 
-test('a Stop that read the Agent\'s place before the Agent moved never opens the watch on the old place again',async()=>{
+test('a Stop whose read of the Agent\'s old place overlaps the watch\'s read of the new one is declined, never sent to either chat',async()=>{
  fake.settings.liveHold=true;
  // Each place carries when it was read (`readAt`): the Stop's read overlapped the read of the move the live route followed,
  // and asks after it.
@@ -105,12 +106,43 @@ test('a Stop that read the Agent\'s place before the Agent moved never opens the
  const now=await movedChat();
  followTeamChat({...connection,profile:MOVED,readAt:{from:5,to:9}},agent);
  await until(()=>fake.settings.chat.watch.watchers(now)===1,'the watch to follow the move');
- assert.deepEqual(await stopTeamChatTurn(agent,{...connection,readAt:{from:7,to:8}}),{state:'none'},'the Stop asks the chat the Agent has now, which runs no Turn');
- assert.deepEqual(fake.settings.teamCalls,[],'the old chat\'s Turn is not stopped');
+ // #3156: the Stop's read of A began while the watch's read of B was in flight, so either may be the Agent's. It is declined,
+ // never sent to a chat the Agent may have left, and the watch is not opened on A again.
+ assert.deepEqual(await stopTeamChatTurn(agent,{...connection,readAt:{from:7,to:8}}),{state:'declined'});
+ assert.deepEqual(fake.settings.teamCalls,[],'no chat\'s Turn is stopped');
  await until(()=>fake.settings.chat.watch.watchers(chat)===0,'the old chat to stay let go');
  assert.equal(fake.settings.chat.watch.watchers(now),1,'the watch is still on the place the Agent has now');
  assert.equal(await runState(old),'running','the old chat\'s Turn runs on');
  reader.leave(); fake.settings.release(old);
+});
+
+// #3156: a place read that overlaps the watch's own latest read is not settled: either place may be the Agent's. A Stop and
+// an answer are then declined, and neither reaches a chat the Agent may have left; the live route's next check moves it.
+test('a Stop and an answer whose place read overlaps the watch\'s own, of another place, are declined and reach no chat',async()=>{
+ fake.settings.questions=()=>[{question:'Which plan?',choices:['Starter','Team']}];
+ const reader=watchTeamChat({...connection,readAt:{from:1,to:2}},{agent,company});
+ await until(()=>fake.settings.chat.watch.watchers(chat)===1,'the watch to attach');
+ const run=await start('Message from Mona: pick a plan.\nREPLY the plan is picked');
+ await until(()=>asks().length===1,'the question to be asked');
+ const [ask]=asks();
+ const now=await movedChat();
+ // The Stop and the answer read the Agent's place at B while the watch's own read of A was in flight: either may be the Agent's.
+ const overlapping={...connection,profile:MOVED,readAt:{from:1.5,to:3}};
+ assert.deepEqual(await stopTeamChatTurn(agent,overlapping),{state:'declined'});
+ assert.deepEqual(await answerTeamChatPrompt(agent,{prompt:ask.id,answer:'Team',by:async()=> 'Nour'},overlapping),{state:'declined'});
+ assert.deepEqual(fake.settings.teamCalls,[],'nothing reached either chat');
+ assert.equal(fake.settings.chat.watch.watchers(chat),1,'the watch stays on A');
+ assert.equal(fake.settings.chat.watch.watchers(now),0,'and is not opened on B');
+ assert.equal(await runState(run),'running','the Turn runs on');
+ // The live route's next check reads B after the watch's own read answered: the watch follows it, and the chat is settled.
+ followTeamChat({...connection,profile:MOVED,readAt:{from:4,to:5}},agent);
+ await until(()=>fake.settings.chat.watch.watchers(now)===1,'the watch to follow the move');
+ assert.deepEqual(fake.settings.teamCalls,[],'still nothing reached a chat');
+ // The Turn's question is answered where it waits, so the Run ends and no Turn is left waiting.
+ const waiting=fake.settings.runs.find(each=>each.id===run).asked[0];
+ waiting.settled='answered'; waiting.answer='Team';
+ await until(async()=>(await runState(run))==='completed','the Run to end');
+ reader.leave();
 });
 
 test('a Stop on its way to the Engine when the Agent moves is told stopped from the old chat\'s answer, and the watch then follows',async()=>{

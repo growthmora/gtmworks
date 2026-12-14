@@ -1,0 +1,6 @@
+{
+ "issue": 3156,
+ "date": "2026-12-14",
+ "en": { "title": "A Stop or an answer is not sent to a chat the Agent may have left", "body": "When gtmworks is still checking where the Agent is, a Stop or an answer is declined with a short try-again line instead of reaching a chat the Agent may have left; the answer stays in place to send again." },
+ "ar": { "title": "الوقفة أو الرد مش بيتبعتوا لشات الوكيل يمكن يكون سابها", "body": "لما gtmworks يبقى لسه بيتأكد الوكيل فين، الوقفة أو الرد بيترفضوا بسطر قصير (جرّب تاني) بدل ما يوصلوا لشات الوكيل يمكن يكون سابها؛ والرد بيفضل مكانه تبعته تاني." }
+}

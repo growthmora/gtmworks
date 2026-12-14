@@ -28,6 +28,9 @@ export async function POST(request:NextRequest) {
   if(stopped.state==='notAllowed') return refuse('teamChatNotAllowed',403);
   // A Turn already over, or none open, is the answer the Member wanted: it is not running.
   if(stopped.state==='stopped'||stopped.state==='over'||stopped.state==='none') return reply({state:stopped.state});
+  // The place read here and the watch's own latest read overlap without agreeing: the Stop is declined, kept for a press
+  // once the live route's next check settles the chat (#3156).
+  if(stopped.state==='declined') return refuse('teamChatUnsettled',409);
   return refuse('teamChatStopFailed',stopped.state==='unreachable'?503:502);
  } catch { return refuse('teamChatStopFailed',500); }
 }

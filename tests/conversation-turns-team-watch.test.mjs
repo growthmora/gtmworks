@@ -533,3 +533,20 @@ test('a Stop that read the place the Agent left between a move and a move back n
  assert.equal(await runState(held,MOVED),'running','B\'s Turn runs on');
  reader.leave(); fake.settings.release(held);
 });
+
+// #3156 (finding of #3375's review): a slow read of the watch's own place that began before an answered one never widens the
+// watch's read back, so a Stop older than the answered read asks the watch's chat instead of being declined.
+test('a slow read of the watch\'s place never widens it back over a Stop older than the read that answered first',async()=>{
+ const reader=watchTeamChat({...connection,readAt:{from:5,to:6}},{agent,company});
+ await until(()=>fake.settings.chat.watch.watchers(chat)===1,'the watch to attach on A');
+ const there=await movedChat();
+ // The live route confirms A at [10,11], then a read that began at 1 answers at 12.
+ followTeamChat({...connection,readAt:{from:10,to:11}},agent);
+ followTeamChat({...connection,readAt:{from:1,to:12}},agent);
+ // The Stop read B at [7,8], before the answered read began: A is the Agent's place now, so it asks A, never declined.
+ assert.deepEqual(await stopTeamChatTurn(agent,{...connection,profile:MOVED,readAt:{from:7,to:8}}),{state:'none'});
+ assert.deepEqual(fake.settings.teamCalls,[],'nothing reached B');
+ assert.equal(fake.settings.chat.watch.watchers(chat),1,'the watch stays on A');
+ assert.equal(fake.settings.chat.watch.watchers(there),0,'and is not opened on B');
+ reader.leave();
+});
