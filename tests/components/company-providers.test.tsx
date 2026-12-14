@@ -20,7 +20,10 @@ import '@/app/archive-confirm.css';
 // last row opens the Add an account dialog: a search box and a grid of the providers' logos.
 const refresh = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh, replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }) }));
-afterEach(() => { refresh.mockReset(); vi.unstubAllGlobals(); document.querySelectorAll('dialog').forEach(dialog => dialog.remove()); });
+// No dialog is torn out of the page here: each is React's, and vitest-browser-react unmounts every tree before the next
+// test. A dialog removed by hand while its close event still waited left React a node no longer on the page, and its
+// removal threw NotFoundError (removeChild) into whichever test ran next (#3172).
+afterEach(() => { refresh.mockReset(); vi.unstubAllGlobals(); });
 
 const company = 'c-1';
 const companyName = 'RS Learning';
@@ -147,7 +150,8 @@ test('a held key\'s row says it is a key; the Owner changes it, the value typed 
   await expect.element(ask.getByText(en.providersRemoveStopsOne)).toBeVisible();
   await expect.element(ask.getByText('Lead')).toBeVisible();
   await ask.getByRole('button', { name: en.cancel }).click();
-  await new Promise(resolve => setTimeout(resolve, 100));
+  // The node itself, not the role: a closed dialog is hidden, and its role is gone before the close event removes it.
+  await expect.poll(() => document.querySelector('dialog.cf-dlg')).toBeNull();
   expect(sent.length).toBe(1);
   await detail.getByRole('button', { name: 'Remove Anthropic' }).click();
   await screen.getByRole('dialog', { name: 'Remove Anthropic?' }).getByRole('button', { name: en.providersRemove }).click();
@@ -535,6 +539,8 @@ test('Remove says when it cannot tell which Agents would stop: the Agents or the
   await expect.element(ask.getByText(en.providersRemoveUnknown)).toBeVisible();
   expect(document.body.textContent).not.toContain(en.providersRemoveNoneStop);
   await ask.getByRole('button', { name: en.cancel }).click();
+  // The node itself, not the role: a closed dialog is hidden, and its role is gone before the close event removes it.
+  await expect.poll(() => document.querySelector('dialog.cf-dlg')).toBeNull();
 });
 
 test('a connected subscription the Engine did not list account by account has no Remove', async () => {
