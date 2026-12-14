@@ -150,7 +150,7 @@ test('a held key\'s row says it is a key; the Owner changes it, the value typed 
   await expect.element(ask.getByText(en.providersRemoveStopsOne)).toBeVisible();
   await expect.element(ask.getByText('Lead')).toBeVisible();
   await ask.getByRole('button', { name: en.cancel }).click();
-  await new Promise(resolve => setTimeout(resolve, 100));
+  await expect.element(ask).not.toBeInTheDocument();
   expect(sent.length).toBe(1);
   await detail.getByRole('button', { name: 'Remove Anthropic' }).click();
   await screen.getByRole('dialog', { name: 'Remove Anthropic?' }).getByRole('button', { name: en.providersRemove }).click();
