@@ -80,7 +80,9 @@ export function RoutinesSection({company,state,agents,canManage,now,agent:wanted
  useEffect(()=>{
   if(revealed.current||!wantedRoutine) return;
   const named=(each:Routine)=>(each.name||each.prompt)===wantedRoutine;
-  const owner=agents.find(each=>each.agent===wantedAgent&&each.routines?.some(named))??agents.find(each=>each.routines?.some(named));
+  // Only the Agent the line names: a same-named Routine of another Agent is not the one the line is about. An address
+  // that names no Agent may find the Routine by its name alone.
+  const owner=wantedAgent?agents.find(each=>each.agent===wantedAgent):agents.find(each=>each.routines?.some(named));
   const found=owner?.routines?.find(named);
   if(!found) return;
   const row=[...document.querySelectorAll<HTMLElement>('.rt-row')].find(each=>each.dataset.rt===found.id);

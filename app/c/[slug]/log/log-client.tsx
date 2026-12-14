@@ -51,9 +51,10 @@ type Option={value:string,label:string};
 export type LogFilterState={who:string,kind:string,period:string,from?:string,to?:string,zone?:string};
 // The zone the period's days are counted in: the reader's own, as the log's day headings are (#3370).
 const browserZone=()=>{ try { return Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC'; } catch { return 'UTC'; } };
-// The last `days` calendar days in a zone, today included: the chosen range a person starts from.
+// The last `days` calendar days in a zone, today included: the chosen range a person starts from. The days are counted
+// from the day's own label, never from a UTC hour that a far-east zone has already carried into the next day (#3370).
 const pastDays=(days:number,zone:string)=>{ const today=dayOf(new Date().toISOString(),zone);
- const first=dayOf(new Date(Date.parse(`${today}T12:00:00Z`)-(days-1)*86400000).toISOString(),zone); return {from:first,to:today}; };
+ const first=new Date(Date.parse(`${today}T00:00:00Z`)-(days-1)*86400000).toISOString().slice(0,10); return {from:first,to:today}; };
 // Who did it, which kind of act, and when (design-reference: lgp-tools; the period and kind added by #3370). A choice
 // reloads the page with every filter in its address, so a filtered log can be shared and the server reads only the
 // matching rows. The reference's Card filter named the old board's Cards, which are switched off (#846); a Card of the
@@ -61,8 +62,12 @@ const pastDays=(days:number,zone:string)=>{ const today=dayOf(new Date().toISOSt
 export function LogFilters({slug,filters,people,agents,about=[],count}:{slug:string,filters:LogFilterState,people:Option[],agents:Option[],about?:Option[],count:number}) {
  const {t}=useI18n(); const router=useRouter();
  const {who,kind,period}=filters;
+ // A second choice made before the first address arrives builds on the first, never on the props the page was drawn
+ // with, so two quick choices keep both filters in the address (#3370). The next page's props replace it.
+ const chosen=useRef(filters);
+ useEffect(()=>{ chosen.current=filters; },[filters]);
  const go=(next:Partial<LogFilterState>)=>{
-  const all={...filters,...next};
+  const all={...chosen.current,...next}; chosen.current=all;
   const params=new URLSearchParams();
   if(all.who!=='all') params.set('who',all.who);
   if(all.kind!=='all') params.set('kind',all.kind);
@@ -88,7 +93,7 @@ export function LogFilters({slug,filters,people,agents,about=[],count}:{slug:str
  };
  const pickDay=(which:'from'|'to',value:string)=>{
   if(!value) return;
-  const other=which==='from'?filters.to:filters.from;
+  const other=which==='from'?chosen.current.to:chosen.current.from;
   go(which==='from'?{period:'range',from:value,to:other||value}:{period:'range',from:other||value,to:value});
  };
  return <div className="lgp-tools" role="group" aria-label={t('logFilters')}>
