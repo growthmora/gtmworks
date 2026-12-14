@@ -4,7 +4,8 @@ import { asAdmin, holdReads, unprefetched, watchPlaceholders, wholePages } from 
 import { i18n } from '../lib/i18n.mjs';
 
 // The Numbers page (#35). No app is connected in the seed, so the page shows the empty state and no numbers; the
-// waiting list and the agents' week are gtmworks's own records.
+// waiting list's rows and the agents' week's log lines are gtmworks's own records, and their Cards are the Engine board's,
+// which no Engine in this lane answers (#3284).
 const t=(page:Page)=>page.evaluate(()=>document.documentElement.lang).then(lang=>i18n(lang==='ar'?'ar':'en').t);
 
 const numbersPath='/c/rs-learning/numbers';
