@@ -7,7 +7,7 @@ import ar from '@/lib/messages/card-window.ar.json';
 import type { CompanyCard } from '@/lib/company-card.mjs';
 import { changeCard } from './card-move';
 import type { BoardAnswer } from './card-window';
-import { boardQuery } from './board-read';
+import { boardChoice, boardQuery } from './board-read';
 import './card-window.css';
 
 // The Task window's acts (spec #2118, #2158): Hermes's own action row, → triage, → ready, Block, Unblock, Complete and
@@ -34,9 +34,9 @@ export function useWindowText():Say {
  * while. The answer says what to show (`say`) and the body the route returned; the board is the caller's to update from
  * `body` when it `changed` something (done or declined), and a Task the Engine no longer has is `gone`.
  */
-export async function runTriage(company:string,card:string,action:'specify'|'decompose',c:Say):Promise<{body:Triaged|null,say:{ok:boolean,text:string},changed:boolean,gone:boolean}> {
+export async function runTriage(company:string,card:string,action:'specify'|'decompose',c:Say,board=boardChoice(company)):Promise<{body:Triaged|null,say:{ok:boolean,text:string},changed:boolean,gone:boolean}> {
  let answer:Response|null=null;
- try { answer=await fetch(`/api/board/card/triage?${boardQuery(company)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,card,action})}); } catch { answer=null; }
+ try { answer=await fetch(`/api/board/card/triage?${boardQuery(company,board)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,card,action})}); } catch { answer=null; }
  const body=await answer?.json().catch(()=>null) as Triaged|null;
  const gone=body?.error==='cardNotFound';
  if(answer?.ok&&body?.done) {
@@ -52,14 +52,14 @@ export const statusActs=(column:string)=>({
  triage:column!=='triage',ready:column!=='ready',block:['running','ready'].includes(column),unblock:column==='blocked',complete:['running','ready','blocked'].includes(column),
 });
 
-export function StatusActions({company,card,c,columnName,onDone,onArchive}:{company:string;card:CompanyCard;c:Say;columnName:(column:string)=>string;onDone:Done;onArchive?:()=>void}) {
+export function StatusActions({company,board=boardChoice(company),card,c,columnName,onDone,onArchive}:{company:string;board?:string;card:CompanyCard;c:Say;columnName:(column:string)=>string;onDone:Done;onArchive?:()=>void}) {
  const [triaging,setTriaging]=useState<'specify'|'decompose'|null>(null); const [triaged,setTriaged]=useState<{ok:boolean,text:string}|null>(null);
  const [busy,setBusy]=useState(false); const [completing,setCompleting]=useState(false); const [summary,setSummary]=useState(''); const [said,setSaid]=useState('');
  const column=card.column??''; const enabled=statusActs(column);
  const act=async(change:{column:string,summary?:string})=>{
   if(busy) return;
   setBusy(true); setSaid('');
-  const answer=await changeCard(company,card.id,{...change,fromWindow:true});
+  const answer=await changeCard(company,card.id,{...change,fromWindow:true},board);
   setBusy(false);
   if(answer.ok) { setCompleting(false); setSummary(''); onDone(answer as BoardAnswer); return; }
   setSaid(c(answer.error==='cardMoveWaits'?'cwActionWaits':answer.error==='cardMoveRefused'?'cwActionRefused':'cwActionFailed'));
@@ -69,7 +69,7 @@ export function StatusActions({company,card,c,columnName,onDone,onArchive}:{comp
  const triage=async(action:'specify'|'decompose')=>{
   if(busy||triaging) return;
   setTriaging(action); setTriaged(null); setSaid('');
-  const {body,say,changed,gone}=await runTriage(company,card.id,action,c);
+  const {body,say,changed,gone}=await runTriage(company,card.id,action,c,board);
   setTriaging(null);
   setTriaged(say);
   if(changed&&body) onDone(body); else if(gone) onDone({});

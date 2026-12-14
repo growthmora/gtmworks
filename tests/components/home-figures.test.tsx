@@ -32,7 +32,8 @@ const answer = (body: unknown, status = 200) => new Response(JSON.stringify(body
 beforeEach(() => {
  company = `10000000-0000-0000-0000-${String(++companies).padStart(12, '0')}`;
  vi.stubGlobal('WebSocket', Socket);
- vi.stubGlobal('fetch', async (url: string) => url.startsWith('/api/board?') ? answer({ cards, main: null }) : answer({}, 404));
+ vi.stubGlobal('fetch', async (url: string) => url.startsWith('/api/board/every?') ? answer({ cards, boards: [{ slug: 'default', name: 'Default' }] })
+  : url.startsWith('/api/board?') ? answer({ cards, main: null }) : answer({}, 404));
 });
 afterEach(async () => { vi.unstubAllGlobals(); Object.assign(document.documentElement, { lang: 'en', dir: 'ltr' }); await page.viewport(1440, 900); });
 const show = (language: Language, rows: number | null = 0) => render(<LanguageProvider language={language}><div className="gw"><main className="content"><div className="home-dashboard">

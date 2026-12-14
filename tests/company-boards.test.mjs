@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engineServing } from './engine-records.mjs';
-import { readCompanyBoard } from '../lib/company-board.mjs';
+import { readCompanyBoard, readCompanyCards } from '../lib/company-board.mjs';
 import { deleteCompanyBoard, exportCompanyBoard, importCompanyBoard, makeCompanyBoard, readCompanyBoards, renameCompanyBoard } from '../lib/company-boards.mjs';
 
 // Spec #2118 (#2162): a Company's boards, made, renamed, deleted, exported and imported as the pinned Engine allows, each
@@ -52,6 +52,32 @@ test('a person reads the board they chose, and every Kanban call carries its slu
   for(const path of paths) assert.match(path,/[?&]board=launch(?:&|$)/,path);
   assert.ok(!paths.some(path=>path.includes('/switch')),'the Engine\'s current board is never switched');
  } finally { await fake.close(); }
+});
+
+test('what waits on the reader is read from every board, each Card naming its board, whichever board the browser chose (#3338)', async () => {
+ const fake=await engineServing(company);
+ try {
+  fake.settings.kanban.makeBoard({slug:'nile',name:'Nile Academy'});
+  const here=fake.settings.kanban.task({title:'Plan the launch',status:'blocked'}).id;
+  const there=fake.settings.kanban.on('nile').task({title:'The client asked which month',status:'blocked'}).id;
+  const read=await readCompanyCards(reader(),{company,me});
+  assert.equal(read.state,'found');
+  assert.deepEqual(read.boards.map(board=>[board.slug,board.name]),[['default','Default'],['nile','Nile Academy']]);
+  // Both Cards wait on the reader: the one on another board is not missed, and it names that board.
+  const waiting=read.cards.filter(card=>card.waits?.mine).map(card=>[card.id,card.board?.slug,card.board?.name]).sort();
+  assert.deepEqual(waiting,[[there,'nile','Nile Academy'],[here,'default','Default']].sort());
+  // Every board's read names its own board on the Engine, and the Engine's current board is never switched.
+  const paths=kanbanPaths(fake);
+  for(const path of paths.filter(path=>path.startsWith('/api/plugins/kanban/board?'))) assert.match(path,/[?&]board=(?:default|nile)(?:&|$)/,path);
+  assert.ok(!paths.some(path=>path.includes('/switch')),'the Engine\'s current board is never switched');
+  // One answered: the other still waits, so the count is one, never none.
+  fake.settings.kanban.on('nile').status(there,'ready');
+  const after=await readCompanyCards(reader(),{company,me});
+  assert.deepEqual(after.cards.filter(card=>card.waits?.mine).map(card=>card.id),[here]);
+  // A board the Engine does not answer leaves the read whole without Cards, for the screens to keep their last good one.
+  fake.settings.managementStatus=503;
+  assert.notEqual((await readCompanyCards(reader(),{company,me})).state,'found');
+ } finally { fake.settings.managementStatus=null; await fake.close(); }
 });
 
 test('a board made under a slug the Engine already holds is refused and writes no Activity row, an archived board\'s slug included', async () => {

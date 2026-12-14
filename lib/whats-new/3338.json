@@ -1,0 +1,6 @@
+{
+ "issue": 3338,
+ "date": "2026-12-14",
+ "en": { "title": "Waiting on you now shows questions from every board", "body": "Your waiting list, its count in the menu, Home and Numbers read every Kanban board of the Company, not only the one this browser chose: each card names its board and opens on it, so a client's question can't wait unseen." },
+ "ar": { "title": "مستنيك بقى بيوريك أسئلة من كل اللوحات", "body": "قايمة اللي مستنيك، وعدّادها في المنيو، والرئيسية والأرقام، بقوا بيقروا كل لوحات كانبان بتاعة الشركة، مش اللوحة اللي المتصفح ده اختارها بس: كل كارت بيقول هو على أنهي لوحة وبيتفتح عليها، فسؤال عميل مش هيفضل مستني من غير ما تشوفه." }
+}

@@ -6,8 +6,11 @@ import { boardSlugOf } from '@/lib/board-slug.mjs';
 
 // The board's read in the browser (spec #831, #834; the Kanban board #2154): the Company's Engine's own Kanban board,
 // asked of gtmworks's own /api/board after the page has drawn (ADR 0030). One read for each Company is shared by
-// everything on the page that shows it: the board, its list and calendar (#845), and what waits on the reader beside the
-// sidebar's Inbox and in Waiting on you (#841), so one change the Engine reports is read once.
+// everything on the page that shows it: the board, its list and calendar (#845).
+//
+// What waits on the reader is the Company's, not that one board's (#3338): the menu's count, Waiting on you, Home and
+// Numbers read every board at once through /api/board/every, one read for all of them, and Numbers' Agents' week with
+// them. Each Card names its board there and opens on it. The board a person works on stays their own choice.
 //
 // The last good read stays: it is shown while the board reads again and kept when the Engine does not answer. It lives in
 // this browser's memory only, never in storage, and never in a table.
@@ -27,6 +30,10 @@ export type BoardLine={slug:string,name:string};
 export type BoardColumn={key:string,label:string,icon:string,dragTarget:boolean};
 export type Board={cards:BoardCard[],main:Agent|null,lines?:BoardLine[],columns?:BoardColumn[],manual?:Record<string,string[]>};
 export type BoardRead={board:Board|null,state:'reading'|'read'|'failed'};
+// Every board of the Company's Engine, read at once (#3338): the Cards of all of them, each naming its board. What waits
+// on the reader and the Agents' week read this, not the one board this browser chose, so a question on another board is
+// never missed. It is whole: a board that does not answer leaves the last good read standing, as the board's own read does.
+export type EveryBoardRead={cards:BoardCard[]|undefined,lines?:BoardLine[],columns?:BoardColumn[],manual?:Record<string,string[]>,state:'reading'|'read'|'failed'};
 
 // A read that failed is asked again after a pause, longer each time; a good one is read again when the board's live
 // stream reports a change, when the window comes back to the board, and on a slow timer while the stream is down. A
@@ -141,8 +148,9 @@ function subscribe(company:string,board:string,listener:()=>void) {
 
 const serverRead:BoardRead={board:null,state:'reading'};
 
-/** The `board` of a request, read as it is sent: every Kanban call carries it (#2162). */
-export const boardQuery=(company:string)=>`board=${encodeURIComponent(boardChoice(company))}`;
+/** The `board` of a request, read as it is sent: every Kanban call carries it (#2162). `board` names the Card's own board
+ * when the part drawn is not the board page's (#3338): a Card opened from Waiting on you or Numbers writes on its board. */
+export const boardQuery=(company:string,board:string=boardChoice(company))=>`board=${encodeURIComponent(board)}`;
 
 // A change the board's live stream does not report, made on this page (a Business line made in Settings, #1158), reads
 // the Company's board again at once where a part shows it; a part that starts later reads afresh anyway. `board` names the
@@ -158,16 +166,103 @@ export function useBoard(company:string):BoardRead&{accept:(board:Board)=>void} 
 }
 
 /**
- * The Cards of the Company's board that wait on the reader (#841): a question or a review they may decide, or a Card
- * given to them, in the board's order; worked out on the server for each read and never written anywhere. Undefined
- * while the first read is on its way; while the Engine does not answer, those of the last good read, and none when there
- * has been none. `company` empty reads nothing.
+ * The Cards of the Company's Engine's every board that wait on the reader (#841, #3338): a question or a review they
+ * may decide, or a Card given to them, newest first (ADR 0013); worked out on the server for each read and never written
+ * anywhere. Undefined while the first read is on its way; while the Engine does not answer, those of the last good read,
+ * and none when there has been none. `company` empty reads nothing.
  */
 export function useWaitingCards(company:string):BoardCard[]|undefined {
- const read=useBoard(company);
+ const {cards,state}=useEveryBoardCards(company);
  if(!company) return noCards;
- // Waiting on you lists the newest first (ADR 0013): the board keeps the Engine's order, this list its own.
- if(read.board) return read.board.cards.filter(card=>card.waits?.mine).sort((a,b)=>(b.createdAt??0)-(a.createdAt??0));
- return read.state==='failed'?noCards:undefined;
+ if(cards) return cards.filter(card=>card.waits?.mine).sort((a,b)=>(b.createdAt??0)-(a.createdAt??0));
+ return state==='failed'?noCards:undefined;
 }
+
+// Every board's read (#3338): one for each Company, shared by what waits on the reader and Numbers' Agents' week, and
+// followed live on each board the answer names, as the board's own read is. A read that failed keeps the last good one.
+type EveryReader={read:EveryBoardRead,listeners:Set<()=>void>,set:(read:EveryBoardRead)=>void,stop?:()=>void,again?:()=>void};
+const everyReaders=new Map<string,EveryReader>();
+const everyKept=new Map<string,EveryBoardRead>();
+const everyReading=(company:string):EveryBoardRead=>everyKept.get(company)??{cards:undefined,state:'reading'};
+
+function everyReaderOf(company:string):EveryReader {
+ let reader=everyReaders.get(company);
+ if(!reader) {
+  const made:EveryReader={read:everyReading(company),listeners:new Set(),set:given=>{
+   const before=everyKept.get(company);
+   const read={...given,...!given.lines&&before?.lines?{lines:before.lines}:{},...!given.columns&&before?.columns?{columns:before.columns}:{},
+    ...!given.manual&&before?.manual?{manual:before.manual}:{}};
+   if(read.cards) everyKept.set(company,read);
+   made.read=read; made.listeners.forEach(listener=>listener()); }};
+  everyReaders.set(company,made); reader=made;
+ }
+ return reader;
+}
+
+function startEvery(company:string,reader:EveryReader) {
+ let stopped=false; let timer:ReturnType<typeof setTimeout>|undefined; let tries=0; let asking=false; let stale=false;
+ const controller=new AbortController();
+ const following=new Map<string,()=>void>();
+ // Each board the answer names is followed live: a change on any of them reads every board again at once.
+ const follow=(boards:string[])=>{
+  for(const board of boards) if(!following.has(board)) following.set(board,followBoard(company,board,{changed:()=>ask()}));
+ };
+ const next=(after:number)=>{ clearTimeout(timer); timer=setTimeout(ask,after); };
+ function ask() {
+  if(stopped) return;
+  if(asking) { stale=true; return; }
+  asking=true; stale=false;
+  void fetch(`/api/board/every?company=${encodeURIComponent(company)}`,{cache:'no-store',signal:controller.signal})
+   .then(async response=>{ const body=await response.json().catch(()=>null) as {cards?:unknown,boards?:unknown,lines?:unknown,columns?:unknown,manual?:unknown}|null; return response.ok?body:null; },()=>null)
+   .then(body=>{
+    asking=false;
+    if(stopped) return;
+    if(body&&Array.isArray(body.cards)) {
+     tries=0;
+     reader.set({cards:body.cards as BoardCard[],...Array.isArray(body.lines)?{lines:body.lines as BoardLine[]}:{},
+      ...Array.isArray(body.columns)?{columns:body.columns as BoardColumn[]}:{},
+      ...body.manual&&typeof body.manual==='object'?{manual:body.manual as Record<string,string[]>}:{},state:'read'});
+     follow(Array.isArray(body.boards)?body.boards.flatMap((board:{slug?:unknown})=>typeof board?.slug==='string'?[board.slug]:[]):[]);
+     if(stale) ask(); else next(slowRead);
+     return;
+    }
+    reader.set({...reader.read,state:'failed'});
+    next(againAfter[Math.min(tries++,againAfter.length-1)]);
+   });
+ }
+ const back=()=>{ if(document.visibilityState==='visible') ask(); };
+ reader.again=ask;
+ ask();
+ window.addEventListener('focus',ask); document.addEventListener('visibilitychange',back);
+ return ()=>{ stopped=true; reader.again=undefined; clearTimeout(timer); controller.abort(); for(const unfollow of following.values()) unfollow(); window.removeEventListener('focus',ask); document.removeEventListener('visibilitychange',back); };
+}
+
+function subscribeEvery(company:string,listener:()=>void) {
+ if(!company) return ()=>{};
+ const reader=everyReaderOf(company);
+ reader.listeners.add(listener);
+ if(!reader.stop) { reader.read=everyReading(company); reader.stop=startEvery(company,reader); }
+ return ()=>{
+  reader.listeners.delete(listener);
+  if(reader.listeners.size) return;
+  reader.stop?.(); reader.stop=undefined; everyReaders.delete(company);
+ };
+}
+
+const serverEveryRead:EveryBoardRead={cards:undefined,state:'reading'};
+
+/**
+ * Every board of the Company's Engine, read once (#3338): the Cards of all of them, each naming its board in `board`, for
+ * what waits on the reader and Numbers' Agents' week. Undefined Cards while the first read is on its way; while the Engine
+ * does not answer, the last good read, and none when there has been none. The chosen board plays no part: this is the
+ * Company's, not the one board this browser chose. `company` empty reads nothing.
+ */
+export function useEveryBoardCards(company:string):EveryBoardRead&{reread:()=>void} {
+ const read=useSyncExternalStore(useCallback((listener:()=>void)=>subscribeEvery(company,listener),[company]),()=>everyReaderOf(company).read,()=>serverEveryRead);
+ const reread=useCallback(()=>rereadEveryBoard(company),[company]);
+ return {...read,reread};
+}
+
+/** Reads every board again at once, where a part shows one (#3338): a write's answer, or a page's own change. */
+function rereadEveryBoard(company:string) { everyReaders.get(company)?.again?.(); }
 const noCards:BoardCard[]=[];

@@ -60,8 +60,8 @@ export function CardFileChips({files,href,c}:{files:CardFile[],href:(file:CardFi
 }
 
 /** The details' files row, with the button that adds files for a Member who may write. */
-export function CardFilesRow({company,card,files,href,writer,c,whoOf,onAdded,onRemoved}:{company:string,card:string,files:CardFile[],href:(file:CardFile)=>string,writer:boolean,c:Say,
- whoOf:(file:CardFile)=>string,onAdded:()=>void,onRemoved?:()=>void}) {
+export function CardFilesRow({company,card,files,href,writer,c,whoOf,onAdded,onRemoved,board=boardChoice(company)}:{company:string,card:string,files:CardFile[],href:(file:CardFile)=>string,writer:boolean,c:Say,
+ whoOf:(file:CardFile)=>string,onAdded:()=>void,onRemoved?:()=>void,board?:string}) {
  const input=useRef<HTMLInputElement>(null);
  const [said,setSaid]=useState<{text:string,bad:boolean}|null>(null);
  const [adding,setAdding]=useState(false);
@@ -70,7 +70,6 @@ export function CardFilesRow({company,card,files,href,writer,c,whoOf,onAdded,onR
   // A file past the cap is never sent: it is named with the cap, and the rest go on.
   const over=chosen.filter(file=>file.size>limit); const going=chosen.filter(file=>file.size<=limit&&file.size>0);
   const lines:string[]=over.map(file=>c('cwFileTooLarge',file.name,limitMb));
-  const board=boardChoice(company);
   setAdding(true); setSaid(going.length?{text:c(...counted('cwFilesAdding',going.length,going.length,going[0].name)),bad:false}:null);
   let added=0;
   for(const file of going) {
@@ -88,7 +87,7 @@ export function CardFilesRow({company,card,files,href,writer,c,whoOf,onAdded,onR
  async function remove(file:CardFile) {
   setSaid(null);
   let answer:Response|null=null;
-  try { answer=await fetch(`/api/board/card/files?${boardQuery(company)}`,{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,card,file:file.key})}); } catch { answer=null; }
+  try { answer=await fetch(`/api/board/card/files?${boardQuery(company,board)}`,{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,card,file:file.key})}); } catch { answer=null; }
   const body=await answer?.json().catch(()=>null) as {error?:string}|null;
   if(answer?.ok) { onRemoved?.(); return; }
   setSaid({text:body?.error==='cardNotAllowed'?c('cwFileNotAllowed'):c('cwFileRemoveFailed',file.name),bad:true});

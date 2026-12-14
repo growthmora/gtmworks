@@ -8,7 +8,7 @@ import { changeCard, moveCard, type CardChange, type ChangeAnswer } from './card
 import { CardDescription } from './card-description';
 import { CardLineName, useLineWords } from './card-line';
 import { useKeptText } from './kept-text';
-import type { BoardLine } from './board-read';
+import { boardChoice, type BoardLine } from './board-read';
 import type { CardLine } from '@/lib/business-lines-skill.mjs';
 
 // What a Member who may write changes in the Task window (spec #831, #837; design-reference-card: cwHeadHTML's status
@@ -44,7 +44,7 @@ function useMenu() {
 
 /** The status in the head, a button that opens the Engine's own columns; a column its workflow does not allow from
  * where the Task is says why, and is not offered. */
-export function StatusMenu({company,card,column,lead,columns,manual,onBoard}:{company:string,card:string,column:string,lead:ReactNode,
+export function StatusMenu({company,board,card,column,lead,columns,manual,onBoard}:{company:string,board:string,card:string,column:string,lead:ReactNode,
  columns:import('./board-read').BoardColumn[],manual:Record<string,string[]>,onBoard:Done}) {
  const {t,language}=useI18n(); const {open,setOpen,buttonRef,menuRef,id,keys,close}=useMenu();
  const workflow={columns,manual,archived:'archived'};
@@ -52,7 +52,7 @@ export function StatusMenu({company,card,column,lead,columns,manual,onBoard}:{co
  async function choose(to:string) {
   close();
   if(to===column) return;
-  await moveCard({company,card,from:column,to,t,columnName:name,workflow:{columns,manual},onBoard});
+  await moveCard({company,card,from:column,to,t,columnName:name,workflow:{columns,manual},onBoard,board});
  }
  return <span className="cw-menu">
   <button ref={buttonRef} type="button" className="cw-status" id="cw-status" aria-haspopup="menu" aria-expanded={open}
@@ -97,7 +97,7 @@ const refusedFrom=(sent:Editing)=>{ const behind=nextMoment(); return <T extends
  * shows, so another Card opened in it starts on its own title with no field open. What is typed is kept in the person's
  * browser (#1746, app/kept-text.ts), and its field opens by itself when a kept title waited.
  */
-export function TitleEdit({company,card,title,person,readAt,editable,c,onSaved}:{company:string,card:string,title:string,person:string,readAt:number,editable:boolean,c:Say,onSaved:Done}) {
+export function TitleEdit({company,board=boardChoice(company),card,title,person,readAt,editable,c,onSaved}:{company:string,board?:string,card:string,title:string,person:string,readAt:number,editable:boolean,c:Say,onSaved:Done}) {
  const [open,setOpen]=useState<Editing&{card:string}|null>(null);
  const editing=open?.card===card&&editable?open:null;
  const setEditing=(next:Editing|null)=>setOpen(next&&{...next,card});
@@ -122,7 +122,7 @@ export function TitleEdit({company,card,title,person,readAt,editable,c,onSaved}:
   if(!editing.value.trim()) { setSaid(c('cwTitleMissing')); field.current?.focus(); return; }
   if(editing.value.trim()===editing.from) { leave(); return; }
   setSaving(true); setSaid('');
-  const answer=await changeCard(company,card,{title:editing.value,was:editing.from});
+  const answer=await changeCard(company,card,{title:editing.value,was:editing.from},board);
   setSaving(false);
   if(answer.ok) { onSaved(answer); leave(); return; }
   // Taken now, before the read again it asks below, not when React runs the update.
@@ -150,7 +150,7 @@ export function TitleEdit({company,card,title,person,readAt,editable,c,onSaved}:
  * typed is kept in the person's browser (#1746, app/kept-text.ts), and the field opens by itself when a kept description
  * waited.
  */
-export function DescriptionEdit({company,card,body,person,readAt,ui,c,onSaved}:{company:string,card:string,body:string,person:string,readAt:number,ui:'rtl'|'ltr',c:Say,onSaved:Done}) {
+export function DescriptionEdit({company,board=boardChoice(company),card,body,person,readAt,ui,c,onSaved}:{company:string,board?:string,card:string,body:string,person:string,readAt:number,ui:'rtl'|'ltr',c:Say,onSaved:Done}) {
  const [editing,setEditing]=useState<Editing|null>(null);
  const caught=caughtUp(editing,body,readAt,setEditing);
  const [said,setSaid]=useState(''); const [saving,setSaving]=useState(false);
@@ -174,7 +174,7 @@ export function DescriptionEdit({company,card,body,person,readAt,ui,c,onSaved}:{
   if(!editing||saving) return;
   if(editing.value===editing.from) { leave(); return; }
   setSaving(true); setSaid('');
-  const answer=await changeCard(company,card,{description:editing.value,was:editing.from});
+  const answer=await changeCard(company,card,{description:editing.value,was:editing.from},board);
   setSaving(false);
   if(answer.ok) { onSaved(answer); leave(); return; }
   if(answer.error==='cardChanged') setEditing(refusedFrom(editing));
@@ -183,7 +183,7 @@ export function DescriptionEdit({company,card,body,person,readAt,ui,c,onSaved}:{
  async function tick(index:number,text:string,done:boolean) {
   const next=tickTodo(ticked?.body??body,index,text,done); if(next===null) return;
   setTicked({on:body,body:next}); setSaid('');
-  const answer=await changeCard(company,card,{tick:{index,text,done}} as CardChange);
+  const answer=await changeCard(company,card,{tick:{index,text,done}} as CardChange,board);
   if(answer.ok) { onSaved(answer); return; }
   setTicked(null); setSaid(saveRefusal(c,answer.error)); onSaved({});
  }
@@ -213,14 +213,14 @@ export type WaitChoice={id:string,title:string,column:string};
 /** The Cards this one waits for, or the Cards that wait for it: each chip with its remove button, and the add button
  * that opens the Cards it may be linked to. @param kind `parent` for the Cards this one waits for, `child` for the ones
  * that wait for it. */
-export function WaitsFor({company,card,chips,choices,c,kind='parent',onSaved}:{company:string,card:string,chips:{id:string|null,title:string|null,node:ReactNode}[],choices:WaitChoice[],c:Say,kind?:'parent'|'child',onSaved:Done}) {
+export function WaitsFor({company,board=boardChoice(company),card,chips,choices,c,kind='parent',onSaved}:{company:string,board?:string,card:string,chips:{id:string|null,title:string|null,node:ReactNode}[],choices:WaitChoice[],c:Say,kind?:'parent'|'child',onSaved:Done}) {
  const {t}=useI18n(); const {open,setOpen,buttonRef,menuRef,id,keys}=useMenu(); const [said,setSaid]=useState('');
  const word=c(kind==='parent'?'cwWaitsFor':'cwChildren');
  const addWord=c(kind==='parent'?'cwWaitFor':'cwAddChild');
  const empty=c(kind==='parent'?'cwNoWaitChoice':'cwNoChildChoice');
  async function send(change:CardChange) {
   setOpen(false); setSaid('');
-  const answer=await changeCard(company,card,change);
+  const answer=await changeCard(company,card,change,board);
   if(answer.ok) { onSaved(answer); return; }
   setSaid(answer.error==='cardWaitRefused'?t('cardWaitRefused'):c('cwSaveFailed')); onSaved({});
  }
@@ -246,7 +246,7 @@ export function WaitsFor({company,card,chips,choices,c,kind='parent',onSaved}:{c
 
 /** A Task's priority (#2158): a number the Engine orders its queue by, higher first. A button becomes the field; Enter
  * saves it, Escape leaves it. */
-export function PriorityEdit({company,card,priority,editable,c,onSaved}:{company:string;card:string;priority:number;editable:boolean;c:Say;onSaved:Done}) {
+export function PriorityEdit({company,board=boardChoice(company),card,priority,editable,c,onSaved}:{company:string;board?:string;card:string;priority:number;editable:boolean;c:Say;onSaved:Done}) {
  const [editing,setEditing]=useState<string|null>(null); const [said,setSaid]=useState(''); const [saving,setSaving]=useState(false);
  const field=useRef<HTMLInputElement>(null); const opener=useRef<HTMLButtonElement>(null);
  const opened=editing!==null;
@@ -259,7 +259,7 @@ export function PriorityEdit({company,card,priority,editable,c,onSaved}:{company
   if(!Number.isSafeInteger(value)) { setSaid(c('cwPriorityInvalid')); field.current?.focus(); return; }
   if(value===priority) { leave(); return; }
   setSaving(true); setSaid('');
-  const answer=await changeCard(company,card,{priority:value});
+  const answer=await changeCard(company,card,{priority:value},board);
   setSaving(false);
   if(answer.ok) { onSaved(answer); leave(); return; }
   setSaid(c('cwPriorityFailed')); onSaved({});
@@ -282,7 +282,7 @@ export function PriorityEdit({company,card,priority,editable,c,onSaved}:{company
 type Provider={slug:string,label:string,models:string[]};
 /** A Task's model (#2158): the Engine's own model options, grouped by provider, with the profile default first; an
  * Engine with no options is typed. The choice is sent as the Engine's provider/model pair, or cleared. */
-export function ModelEdit({company,card,model,provider,editable,c,onSaved}:{company:string;card:string;model:string|null;provider:string|null;editable:boolean;c:Say;onSaved:Done}) {
+export function ModelEdit({company,board=boardChoice(company),card,model,provider,editable,c,onSaved}:{company:string;board?:string;card:string;model:string|null;provider:string|null;editable:boolean;c:Say;onSaved:Done}) {
  const [open,setOpen]=useState(false); const [providers,setProviders]=useState<Provider[]|null>(null); const [typed,setTyped]=useState(''); const [said,setSaid]=useState(''); const [saving,setSaving]=useState(false);
  const button=useRef<HTMLButtonElement>(null); const select=useRef<HTMLSelectElement>(null); const input=useRef<HTMLInputElement>(null);
  useEffect(()=>{
@@ -303,7 +303,7 @@ export function ModelEdit({company,card,model,provider,editable,c,onSaved}:{comp
  const close=()=>{ setOpen(false); setSaid(''); requestAnimationFrame(()=>button.current?.focus()); };
  async function send(next:{provider:string,model:string}|null) {
   setSaving(true); setSaid('');
-  const answer=await changeCard(company,card,{model:next});
+  const answer=await changeCard(company,card,{model:next},board);
   setSaving(false);
   if(answer.ok) { onSaved(answer); close(); return; }
   setSaid(c('cwModelFailed')); onSaved({});
@@ -349,7 +349,7 @@ export function ModelEdit({company,card,model,provider,editable,c,onSaved}:{comp
  * Engine's tenant and leaves the counted comment, and the board takes the answer, so the Card moves in its filter at once.
  * A refusal puts the Card's line back and says why.
  */
-export function LineMenu({company,card,line,lines,c,label,onSaved}:{company:string,card:string,line:CardLine,lines:BoardLine[],c:Say,label:string,onSaved:Done}) {
+export function LineMenu({company,board=boardChoice(company),card,line,lines,c,label,onSaved}:{company:string,board?:string,card:string,line:CardLine,lines:BoardLine[],c:Say,label:string,onSaved:Done}) {
  const {open,setOpen,buttonRef,menuRef,id,keys,close}=useMenu(); const [said,setSaid]=useState('');
  const [chosen,setChosen]=useState<{card:string,line:CardLine}|null>(null);
  const keyOf=(one:CardLine)=>one.kind==='line'?`line:${one.slug}`:one.kind==='whole'?'whole':`other:${one.name}`;
@@ -361,7 +361,7 @@ export function LineMenu({company,card,line,lines,c,label,onSaved}:{company:stri
   close();
   if(keyOf(next)===keyOf(shown)||next.kind==='other') return;
   setChosen({card,line:next}); setSaid('');
-  const answer=await changeCard(company,card,{line:next.kind==='line'?next.slug:null});
+  const answer=await changeCard(company,card,{line:next.kind==='line'?next.slug:null},board);
   if(answer.ok) { onSaved(answer); return; }
   setChosen(null); setSaid(answer.error==='cardInvalid'?c('cwLineGone'):c('cwLineFailed')); onSaved({});
  }

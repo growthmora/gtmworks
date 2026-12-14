@@ -25,7 +25,8 @@ export function AgentWork({company,slug,agent}:{company:string,slug:string,agent
  return current?<AuthoredTitle className="link" href={cardAddress(slug,current.id)}>{current.title}</AuthoredTitle>:<p>{t('notWorkingNow')}</p>;
 }
 
-/** How many things wait on the reader, as the sidebar's count counts them: their rows and the board's Cards on them (#841). */
+/** How many things wait on the reader, as the sidebar's count counts them: their rows and the Cards of every board that
+ * wait on them (#841, #3338). */
 function WaitingFigure({company,rows}:{company:string,rows:number|null}) {
  const {t,language}=useI18n();
  const cards=useWaitingCards(company);
