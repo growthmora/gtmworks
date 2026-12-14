@@ -1,5 +1,5 @@
 'use client';
-import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react';
 import { useHydrated } from '@/lib/hydrated';
 import { useSearchParams } from 'next/navigation';
 import { counted } from '@/lib/i18n.mjs';
@@ -13,7 +13,8 @@ import { isTaskId } from '@/lib/task-id.mjs';
 import { opensHere } from '@/lib/opens-here';
 import { canDrop, columnText, moveTarget, refusalKey } from '@/lib/board-columns.mjs';
 import { CardWindow } from '@/app/card-window';
-import { boardChoice, boardQuery, rereadBoard, useBoard, useBoardChoice, type BoardCard, type BoardLine } from '@/app/board-read';
+import { boardChoice, boardQuery, chooseBoard, rereadBoard, useBoard, useBoardChoice, type BoardCard, type BoardLine } from '@/app/board-read';
+import { boardSlugOf } from '@/lib/board-slug.mjs';
 import BoardSwitcher from '@/app/board-switcher';
 import { BoardCardBody, useCardLabel } from '@/app/board-card';
 import { ArchivedList, useArchive } from '@/app/board-archive';
@@ -79,6 +80,12 @@ export default function Board({company,slug,writer,reviewer=false,admin=false,me
  const {t,language}=useI18n(); const b=useBulkText(); const dl=useDeleteText();
  const planAbout=t('boardAboutPlan','{0}').split('{0}');
  const read=useBoard(company); const board=useBoardChoice(company);
+ // A link to a Card on another board names that board (#3338): the board page goes there before it draws, and the card
+ // opens on it. The switcher's fallback from a board deleted elsewhere wins: the window follows the board the page read.
+ const askedBoard=boardSlugOf(useSearchParams().get('board')??'');
+ useLayoutEffect(()=>{ if(askedBoard&&askedBoard!==boardChoice(company)) chooseBoard(company,askedBoard); },[company,askedBoard]);
+ // The window reads and writes the board the page read has, named by the address only once they agree: never another one.
+ const cardOn=askedBoard===board?askedBoard:undefined;
  const [chosen,setFilter]=useState<BoardFilter>(everything);
  // New card is open (#836): at /work/new it opens with the page, and closing it leaves the board at its own address.
  // It is drawn by the page's script only, never in the server's answer (#1251): the server's copy was a closed dialog that
@@ -290,7 +297,7 @@ export default function Board({company,slug,writer,reviewer=false,admin=false,me
     </KanbanColumn>;
    })}
   </KanbanBoard>}
-  {open&&<CardWindow key={`${company}:${board}`} company={company} id={open} me={me} seen={cards?.find(card=>card.id===open)??null} writer={writer} reviewer={reviewer} board={cards??[]} lines={lines} columns={workflow?.columns} manual={workflow?.manual} cardHref={cardHref} fileHref={(card,file)=>`/c/${slug}/files/board/${encodeURIComponent(card)}/${encodeURIComponent(file)}?${boardQuery(company)}`} showCard={showCard} onBoard={accept}
+  {open&&<CardWindow key={`${company}:${board}`} company={company} cardBoard={cardOn} id={open} me={me} seen={cards?.find(card=>card.id===open)??null} writer={writer} reviewer={reviewer} board={cards??[]} lines={lines} columns={workflow?.columns} manual={workflow?.manual} cardHref={cardHref} fileHref={(card,file)=>`/c/${slug}/files/board/${encodeURIComponent(card)}/${encodeURIComponent(file)}?${boardQuery(company,cardOn)}`} showCard={showCard} onBoard={accept}
    archive={writer?(id,done)=>void archiving.archive([id],{done}):undefined} restore={writer?id=>archiving.restore([id]):undefined} remove={reviewer?(id,title)=>deleting.ask([id],removed,{id,title}):undefined} removeLabel={dl('deleteTask')} onClose={closeCard}/>}
   {archiving.confirm}
   {deleting.confirm}

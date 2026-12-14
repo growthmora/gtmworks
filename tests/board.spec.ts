@@ -20,6 +20,9 @@ const waitOn=(person:string,title:string,body='')=>query(`with chat as (insert i
 const counted=async(page:import('@playwright/test').Page)=>{ const pill=page.locator('.sidebar .sb-count[href$="/approvals"] .sb-count__n'); await expect(pill).toHaveText(/^\d+$/); return Number(await pill.textContent()); };
 
 test('Waiting on you shows exactly the reader\'s own list, items newest first, nothing of the old board, and nothing for someone else',async({page,browser})=>{
+ // The lane's fake Engine (#342): the sidebar's count is drawn once the board's read has answered (#3338), so an
+ // Engine that is not there would hold the count with no number and this list's count could not be read.
+ const fake=await laneHermes();
  // Omar has an item from before and one from after; the Manager has one of their own. The old board is switched off
  // (#846): none of its Cards or approvals is part of the list.
  const omar='20000000-0000-0000-0000-000000000001', manager='20000000-0000-0000-0000-000000000002', stamp=Date.now();
@@ -57,6 +60,7 @@ test('Waiting on you shows exactly the reader\'s own list, items newest first, n
   } finally { await other.close(); }
  } finally {
   query(`update public.waiting_items set resolved_at=now() where resolved_at is null and title like '%${stamp}'`);
+  await fake.close();
  }
 });
 

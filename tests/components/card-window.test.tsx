@@ -215,3 +215,20 @@ test('clearing the priority field and pressing Enter says it must be a whole num
  await expect.poll(() => screen.container.querySelector('#cw-priority-err')?.textContent ?? '').toBe('Priority must be a whole number.');
  expect(writes).toEqual([]);
 });
+
+// #3338: a Card opened from a place that reads every board (Waiting on you, Numbers) is read and written on its own
+// board, never the one this browser chose.
+test('a Card opened on another board is read and commented on that board', async () => {
+ const asked: string[] = [];
+ vi.stubGlobal('fetch', async (url: string) => {
+  asked.push(url);
+  return new Response(JSON.stringify(url.startsWith('/api/board/card?') ? { card: cardOf('t_3338aaaa', [], []) } : {}), { status: 200, headers: { 'Content-Type': 'application/json' } });
+ });
+ const screen = await render(<LanguageProvider language="en"><LooksProvider looks={{ agents: {}, removed: {} }}><div className="gw">
+  <CardWindow company={company} cardBoard="nile" id="t_3338aaaa" me="p1" seen={null} writer cardHref={id => `/c/rs-learning/work/kanban?card=${id}`} fileHref={() => '#'} showCard={() => {}} onBoard={() => {}} onClose={() => {}}/>
+ </div></LooksProvider></LanguageProvider>);
+ await expect.poll(() => asked.some(url => url.startsWith('/api/board/card?') && url.includes('board=nile'))).toBe(true);
+ await screen.getByLabelText('Write a comment').fill('October, the whole month.');
+ await screen.getByRole('button', { name: 'Post the comment' }).click();
+ await expect.poll(() => asked.some(url => url.startsWith('/api/board/card/comments?') && url.includes('board=nile'))).toBe(true);
+});

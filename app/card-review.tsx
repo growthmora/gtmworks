@@ -8,7 +8,7 @@ import { ownDirection } from '@/lib/bidi';
 import { commentLimit } from '@/lib/card-comment-limit.mjs';
 import { CardDescription } from './card-description';
 import { useKeptText } from './kept-text';
-import { boardQuery } from './board-read';
+import { boardChoice, boardQuery } from './board-read';
 import './card-review.css';
 
 // A review on a Card (spec #831, #839; design-reference-card: cwCalloutHTML's review, cwSendBack, verStHTML): the callout
@@ -29,7 +29,7 @@ const Face=({by}:{by:Review['by']})=>!by?null:'person' in by
 
 /** The callout of a Card that waits on a review, or the line saying who sent it back; null for any other Card. A kept
  * send-back reason opens its box by itself (#1746). */
-export function ReviewCallout({company,card,reviewer,person,ui,c,sym,label,onDone}:{company:string,card:CompanyCard,reviewer:boolean,person:string,ui:'rtl'|'ltr',c:Say,
+export function ReviewCallout({company,board=boardChoice(company),card,reviewer,person,ui,c,sym,label,onDone}:{company:string,board?:string,card:CompanyCard,reviewer:boolean,person:string,ui:'rtl'|'ltr',c:Say,
  sym:(kind:'review'|'sentBack')=>ReactNode,label:string,onDone:(answer:BoardAnswer)=>void}) {
  const kept=useKeptText(person,`card:${card.id}:sendback`); const reason=kept.text;
  const [open,setOpen]=useState(kept.restored); const [empty,setEmpty]=useState(false);
@@ -49,7 +49,7 @@ export function ReviewCallout({company,card,reviewer,person,ui,c,sym,label,onDon
   setBusy(true); setSaid('');
   let sent:{ok:boolean,body:(BoardAnswer&{error?:string})|null};
   try {
-   const response=await fetch(`/api/board/card/review?${boardQuery(company)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,card:card.id,action,...action==='sendBack'?{reason}:{}})});
+   const response=await fetch(`/api/board/card/review?${boardQuery(company,board)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,card:card.id,action,...action==='sendBack'?{reason}:{}})});
    sent={ok:response.ok,body:await response.json().catch(()=>null)};
   } catch { sent={ok:false,body:null}; }
   setBusy(false);

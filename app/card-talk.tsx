@@ -8,7 +8,7 @@ import { useKeptText } from './kept-text';
 import type { CompanyCard } from '@/lib/company-card.mjs';
 import type { BoardAnswer } from './card-window';
 import { CardDescription } from './card-description';
-import { boardQuery } from './board-read';
+import { boardChoice, boardQuery } from './board-read';
 import './card-talk.css';
 
 // Talking to the work on a Card (spec #831, #838; design-reference-card: cwCalloutHTML, cwComposerHTML, cwSideHTML's
@@ -23,9 +23,9 @@ import './card-talk.css';
 type Say=(key:string,...values:unknown[])=>string;
 type Done=(answer:BoardAnswer)=>void;
 
-async function post(company:string,path:string,body:object):Promise<{ok:boolean,body:(BoardAnswer&{error?:string})|null}> {
+async function post(company:string,board:string,path:string,body:object):Promise<{ok:boolean,body:(BoardAnswer&{error?:string})|null}> {
  try {
-  const response=await fetch(`${path}?${boardQuery(company)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const response=await fetch(`${path}?${boardQuery(company,board)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   return {ok:response.ok,body:await response.json().catch(()=>null)};
  } catch { return {ok:false,body:null}; }
 }
@@ -34,14 +34,14 @@ const sends=(event:KeyboardEvent<HTMLTextAreaElement>,go:()=>void)=>{
 };
 
 /** The comment field (cwComposerHTML). On a Card stopped on a question a comment is the answer, and the Agent goes on. */
-export function CommentField({company,card,person,c,onDone}:{company:string,card:CompanyCard,person:string,c:Say,onDone:Done}) {
+export function CommentField({company,board=boardChoice(company),card,person,c,onDone}:{company:string,board?:string,card:CompanyCard,person:string,c:Say,onDone:Done}) {
  const kept=useKeptText(person,`card:${card.id}:comment`); const text=kept.text;
  const [busy,setBusy]=useState(false); const [said,setSaid]=useState('');
  async function send() {
   if(!text.trim()||busy) return;
   setBusy(true); setSaid('');
   const answer=card.symbol?.kind==='question';
-  const sent=await post(company,'/api/board/card/comments',{company,card:card.id,body:text,answer});
+  const sent=await post(company,board,'/api/board/card/comments',{company,card:card.id,body:text,answer});
   setBusy(false);
   if(sent.ok) { kept.clear(); if(sent.body) onDone(sent.body); return; }
   setSaid(c(sent.body?.error==='cardNotAsking'?'cwNotAsking':sent.body?.error==='cardTooLong'?'cwTooLong':'cwCommentFailed'));
@@ -64,7 +64,7 @@ export function CommentField({company,card,person,c,onDone}:{company:string,card
  * Continue. A Viewer reads the question and is offered nothing that writes. Null for any other Card.
  * A Card the provider's usage limit stopped says so (#2984): when the limit resets, when the Engine's error says, and that
  * Continue before then stops the same way. `at` writes a moment in the reader's language. */
-export function CardCallout({company,card,writer,person,ui,c,sym,at,onDone}:{company:string,card:CompanyCard,writer:boolean,person:string,ui:'rtl'|'ltr',c:Say,sym:ReactNode,at:(epoch:number)=>string,onDone:Done}) {
+export function CardCallout({company,board=boardChoice(company),card,writer,person,ui,c,sym,at,onDone}:{company:string,board?:string,card:CompanyCard,writer:boolean,person:string,ui:'rtl'|'ltr',c:Say,sym:ReactNode,at:(epoch:number)=>string,onDone:Done}) {
  const kept=useKeptText(person,`card:${card.id}:answer`); const answer=kept.text;
  const [empty,setEmpty]=useState(false); const [busy,setBusy]=useState(false); const [said,setSaid]=useState('');
  const kind=card.archived?null:card.symbol?.kind;
@@ -85,7 +85,7 @@ export function CardCallout({company,card,writer,person,ui,c,sym,at,onDone}:{com
   const send=()=>{
    if(busy) return;
    if(!answer.trim()) { setEmpty(true); document.getElementById('cw-ans')?.focus(); return; }
-   void act(()=>post(company,'/api/board/card/comments',{company,card:card.id,body:answer,answer:true}),{cardNotAsking:'cwNotAsking'},'cwAnswerFailed');
+   void act(()=>post(company,board,'/api/board/card/comments',{company,card:card.id,body:answer,answer:true}),{cardNotAsking:'cwNotAsking'},'cwAnswerFailed');
   };
   // A Card its Agent made already waiting with no word of what it waits on (#1822) asks nothing: no question line, only
   // the answer box, under "Waiting on you".
@@ -105,7 +105,7 @@ export function CardCallout({company,card,writer,person,ui,c,sym,at,onDone}:{com
  return <section className="cw-call cw-call--wait" aria-label={c('cwFailedCall')}>
   {head(card.limit?<p className="cw-call__q" dir="auto">{c('cwLimitWhy')} {limitWhen(card.limit.resetsAt,c,at)}</p>:<p className="cw-call__q" dir="auto">{c('cwFailedWhy')}</p>)}
   {writer&&<div className="cw-call__acts"><button type="button" className="btn btn--primary btn--sm" disabled={busy}
-   onClick={()=>void act(()=>post(company,'/api/board/card/run',{company,card:card.id,action:'continue'}),{cardNotStopped:'cwNotStopped'},'cwContinueFailed')}>
+   onClick={()=>void act(()=>post(company,board,'/api/board/card/run',{company,card:card.id,action:'continue'}),{cardNotStopped:'cwNotStopped'},'cwContinueFailed')}>
    <ShellIcon name="play"/><span>{c('cwContinue')}</span></button></div>}
   {said&&<p className="cw-said is-bad" role="alert">{said}</p>}
  </section>;
@@ -119,14 +119,14 @@ function limitWhen(resetsAt:number|null,c:Say,at:(epoch:number)=>string) {
 
 /** Stop for an Agent working the Card, and Start for a Card stopped by a person, at the end of the Assignee row
  * (cwSideHTML's ctl). Null for any other Card. */
-export function RunControl({company,card,c,onDone,onSaid}:{company:string,card:CompanyCard,c:Say,onDone:Done,onSaid:(said:string)=>void}) {
+export function RunControl({company,board=boardChoice(company),card,c,onDone,onSaid}:{company:string,board?:string,card:CompanyCard,c:Say,onDone:Done,onSaid:(said:string)=>void}) {
  const [busy,setBusy]=useState(false);
  const kind=card.archived||!card.agent?null:card.symbol?.kind;
  if(kind!=='working'&&kind!=='stopped') return null;
  const action=kind==='working'?'stop':'continue';
  async function go() {
   setBusy(true); onSaid('');
-  const sent=await post(company,'/api/board/card/run',{company,card:card.id,action});
+  const sent=await post(company,board,'/api/board/card/run',{company,card:card.id,action});
   setBusy(false);
   if(sent.ok) { if(sent.body) onDone(sent.body); return; }
   const error=sent.body?.error;

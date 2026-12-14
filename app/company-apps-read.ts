@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useSyncExternalStore } from 'react';
 import type { AppItem } from './settings-apps-client';
 import { mergedState, type AppState } from '@/lib/app-catalogue.mjs';
 import { partQueue, settingsReads } from '@/lib/settings-part-queue.mjs';
+import { forgetBoardReads } from '@/app/board-read';
 import { readOrder, type ReadOrder } from '@/lib/read-order';
 
 // The Company's apps as the browser last read them from /api/company-apps (#201), so no page waits on the Engine. Kept
@@ -66,6 +67,8 @@ const backAfter=15_000;
 export function useSignedIn(person:string) {
  useLayoutEffect(()=>{
   if(readingFor===person) return;
+  // Another person signed in on this tab: the board Cards a read kept are the person's before, never theirs (#3338).
+  if(readingFor) forgetBoardReads();
   readingFor=person; signIns++;
   for(const key of [...going.keys()]) retire(key); listOrders.clear(); testOrders.clear(); latestTests.clear();
   held.clear(); refusedCompanies.clear(); listeners.forEach(listener=>listener());
