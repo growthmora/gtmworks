@@ -9515,7 +9515,9 @@ begin
  if not public.is_company_owner(c) then raise exception 'appsNotAllowed' using errcode='42501'; end if;
  if coalesce(app_key,'') !~ '^[a-z][a-z0-9_-]{0,63}$' then raise exception 'appsInvalid' using errcode='22023'; end if;
  if not exists(select 1 from public.company_app_agents(c) x where x.agent=record_app_connected.agent and x.own) then raise exception 'appsAgentNotOwn' using errcode='42501'; end if;
- insert into public.company_audit(company_id,actor_id,action,app,agent_id) values (c,auth.uid(),'app_connected',app_key,record_app_connected.agent);
+ perform pg_advisory_xact_lock(hashtextextended('app_connected_missing:'||c::text||':'||app_key||':'||record_app_connected.agent::text,0));
+ insert into public.company_audit(company_id,actor_id,action,app,agent_id,created_at)
+  values (c,auth.uid(),'app_connected',app_key,record_app_connected.agent,clock_timestamp());
 end $_$;
 
 ALTER FUNCTION public.record_app_connected(c uuid, app_key text, agent uuid) OWNER TO postgres;
@@ -9534,7 +9536,9 @@ begin
  if env_names is null or (cardinality(env_names) not between 1 and 20 or array_position(env_names,null) is not null
   or array_to_string(env_names,' ') !~ '^[A-Z_][A-Z0-9_]{0,63}( [A-Z_][A-Z0-9_]{0,63})*$') then raise exception 'appsInvalid' using errcode='22023'; end if;
  if not exists(select 1 from public.company_app_agents(c) x where x.agent=record_app_connected.agent and x.own) then raise exception 'appsAgentNotOwn' using errcode='42501'; end if;
- insert into public.company_audit(company_id,actor_id,action,app,agent_id,env_names) values (c,auth.uid(),'app_connected',app_key,record_app_connected.agent,record_app_connected.env_names);
+ perform pg_advisory_xact_lock(hashtextextended('app_connected_missing:'||c::text||':'||app_key||':'||record_app_connected.agent::text,0));
+ insert into public.company_audit(company_id,actor_id,action,app,agent_id,env_names,created_at)
+  values (c,auth.uid(),'app_connected',app_key,record_app_connected.agent,record_app_connected.env_names,clock_timestamp());
 end $_$;
 
 ALTER FUNCTION public.record_app_connected(c uuid, app_key text, agent uuid, env_names text[]) OWNER TO postgres;
@@ -9553,8 +9557,9 @@ begin
  if env_names is null or (cardinality(env_names)>0 and not public.app_env_names_ok(env_names)) then raise exception 'appsInvalid' using errcode='22023'; end if;
  if was is not null and was not in ('absent','off','on') then raise exception 'appsInvalid' using errcode='22023'; end if;
  if not exists(select 1 from public.company_app_agents(c) x where x.agent=record_app_connected.agent and x.own) then raise exception 'appsAgentNotOwn' using errcode='42501'; end if;
- insert into public.company_audit(company_id,actor_id,action,app,agent_id,env_names,app_was)
-  values (c,auth.uid(),'app_connected',app_key,record_app_connected.agent,nullif(record_app_connected.env_names,'{}'),record_app_connected.was);
+ perform pg_advisory_xact_lock(hashtextextended('app_connected_missing:'||c::text||':'||app_key||':'||record_app_connected.agent::text,0));
+ insert into public.company_audit(company_id,actor_id,action,app,agent_id,env_names,app_was,created_at)
+  values (c,auth.uid(),'app_connected',app_key,record_app_connected.agent,nullif(record_app_connected.env_names,'{}'),record_app_connected.was,clock_timestamp());
 end $_$;
 
 ALTER FUNCTION public.record_app_connected(c uuid, app_key text, agent uuid, env_names text[], was text) OWNER TO postgres;
@@ -9674,6 +9679,70 @@ begin
 end $_$;
 
 ALTER FUNCTION public.record_app_disconnected(c uuid, app_key text, agent uuid, env_names text[], was text, now text) OWNER TO postgres;
+
+--
+-- Name: record_app_disconnected(uuid, text, uuid, text[], text, text, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.record_app_disconnected(c uuid, app_key text, agent uuid, env_names text[], was text, now text, after timestamp with time zone) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare latest record;
+begin
+ if not public.is_company_owner(c) then raise exception 'appsNotAllowed' using errcode='42501'; end if;
+ if coalesce(app_key,'') !~ '^[a-z][a-z0-9_-]{0,63}$' or env_names is null or (cardinality(env_names)>0 and not public.app_env_names_ok(env_names))
+  then raise exception 'appsInvalid' using errcode='22023'; end if;
+ if (was is not null and was not in ('off','on')) or (now is not null and now not in ('absent','off')) then raise exception 'appsInvalid' using errcode='22023'; end if;
+ if not exists(select 1 from public.company_app_agents(c) x where x.agent=record_app_disconnected.agent and x.own) then raise exception 'appsAgentNotOwn' using errcode='42501'; end if;
+ perform pg_advisory_xact_lock(hashtextextended('app_connected_missing:'||c::text||':'||app_key||':'||record_app_disconnected.agent::text,0));
+ -- A line the Apps screen wrote names its Agent on its audit row; one the main Agent wrote names it on the log row.
+ select g.action, g.details->>'recorded_later' as later, g.details->>'now' as now, g.created_at into latest from public.company_log g
+  left join public.company_audit a on g.source='company_audit' and a.id=g.source_id
+  where g.company_id=c and g.subject='company' and g.action in ('app_connected','app_disconnected') and g.details->>'app'=app_key
+   and coalesce(g.agent_id,a.agent_id)=record_app_disconnected.agent
+  order by g.created_at desc, g.id desc limit 1;
+ -- The correction observed the state this turn-off just made, and it is already the newest line: no second Off for the
+ -- same act. The five seconds cover a web clock that reads a little before the database's, as #3111's repair does.
+ if was='on' and latest.action='app_disconnected' and latest.later='true' and latest.now is not distinct from now
+  and after is not null and latest.created_at>=after-interval '5 seconds' then return; end if;
+ insert into public.company_audit(company_id,actor_id,action,app,agent_id,env_names,app_was,app_now,created_at)
+  values (c,auth.uid(),'app_disconnected',app_key,record_app_disconnected.agent,nullif(record_app_disconnected.env_names,'{}'),record_app_disconnected.was,record_app_disconnected.now,clock_timestamp());
+end $_$;
+
+ALTER FUNCTION public.record_app_disconnected(c uuid, app_key text, agent uuid, env_names text[], was text, now text, after timestamp with time zone) OWNER TO postgres;
+
+--
+-- Name: record_app_disconnected_missing(uuid, text, uuid, text[], text, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.record_app_disconnected_missing(c uuid, app_key text, agent uuid, env_names text[], was text, now text) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare latest record;
+begin
+ if not public.is_company_owner(c) then raise exception 'appsNotAllowed' using errcode='42501'; end if;
+ if coalesce(app_key,'') !~ '^[a-z][a-z0-9_-]{0,63}$' or env_names is null or (cardinality(env_names)>0 and not public.app_env_names_ok(env_names))
+  then raise exception 'appsInvalid' using errcode='22023'; end if;
+ if (was is not null and was not in ('off','on')) or (now is not null and now not in ('absent','off')) then raise exception 'appsInvalid' using errcode='22023'; end if;
+ if not exists(select 1 from public.company_app_agents(c) x where x.agent=record_app_disconnected_missing.agent and x.own) then raise exception 'appsAgentNotOwn' using errcode='42501'; end if;
+ perform pg_advisory_xact_lock(hashtextextended('app_connected_missing:'||c::text||':'||app_key||':'||record_app_disconnected_missing.agent::text,0));
+ -- A line the Apps screen wrote names its Agent on its audit row; one the main Agent wrote names it on the log row.
+ select g.action, g.details->>'recorded_later' as later into latest from public.company_log g
+  left join public.company_audit a on g.source='company_audit' and a.id=g.source_id
+  where g.company_id=c and g.subject='company' and g.action in ('app_connected','app_disconnected') and g.details->>'app'=app_key
+   and coalesce(g.agent_id,a.agent_id)=record_app_disconnected_missing.agent
+  order by g.created_at desc, g.id desc limit 1;
+ -- Only the repair's own line is corrected; no row (latest is null) answers the same.
+ if latest.action is distinct from 'app_connected' or latest.later is distinct from 'true' then return false; end if;
+ insert into public.company_audit(company_id,actor_id,action,app,agent_id,env_names,app_was,app_now,app_recorded_later,created_at)
+  values (c,auth.uid(),'app_disconnected',app_key,record_app_disconnected_missing.agent,nullif(record_app_disconnected_missing.env_names,'{}'),
+   record_app_disconnected_missing.was,record_app_disconnected_missing.now,true,clock_timestamp());
+ return true;
+end $_$;
+
+ALTER FUNCTION public.record_app_disconnected_missing(c uuid, app_key text, agent uuid, env_names text[], was text, now text) OWNER TO postgres;
 
 --
 -- Name: record_app_keys_replaced(uuid, text, uuid, text[]); Type: FUNCTION; Schema: public; Owner: postgres
@@ -14138,7 +14207,7 @@ CREATE TABLE public.company_audit (
     app_now text,
     app_recorded_later boolean,
     CONSTRAINT company_audit_action_check CHECK ((action = ANY (ARRAY['company_renamed'::text, 'agent_level_changed'::text, 'company_knowledge_changed'::text, 'app_connected'::text, 'app_disconnected'::text, 'app_keys_replaced'::text, 'subscription_connected'::text, 'subscription_disconnected'::text, 'provider_key_set'::text, 'provider_key_removed'::text, 'provider_switched'::text, 'fallback_model_used'::text, 'tool_key_entered'::text, 'tool_key_replaced'::text, 'tool_key_removed'::text, 'business_line_made'::text, 'business_line_edited'::text, 'business_line_removed'::text, 'skill_hub_installed'::text, 'skill_hub_updated'::text, 'skill_hub_removed'::text, 'live_voice_on'::text, 'live_voice_off'::text, 'board_made'::text, 'board_renamed'::text, 'board_deleted'::text, 'board_exported'::text, 'board_imported'::text]))),
-    CONSTRAINT company_audit_app_recorded_later CHECK (((app_recorded_later IS NULL) OR (app_recorded_later AND (action = 'app_connected'::text)))),
+    CONSTRAINT company_audit_app_recorded_later CHECK (((app_recorded_later IS NULL) OR (app_recorded_later AND (action = ANY (ARRAY['app_connected'::text, 'app_disconnected'::text]))))),
     CONSTRAINT company_audit_app_states CHECK ((((app_was IS NULL) OR ((action = ANY (ARRAY['app_connected'::text, 'app_disconnected'::text])) AND (app_was = ANY (ARRAY['absent'::text, 'off'::text, 'on'::text])))) AND ((app_now IS NULL) OR ((action = 'app_disconnected'::text) AND (app_now = ANY (ARRAY['absent'::text, 'off'::text])))))),
     CONSTRAINT company_audit_board_slug CHECK (
 CASE
@@ -22826,6 +22895,20 @@ GRANT ALL ON FUNCTION public.record_app_disconnected(c uuid, app_key text, agent
 
 REVOKE ALL ON FUNCTION public.record_app_disconnected(c uuid, app_key text, agent uuid, env_names text[], was text, now text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.record_app_disconnected(c uuid, app_key text, agent uuid, env_names text[], was text, now text) TO authenticated;
+
+--
+-- Name: FUNCTION record_app_disconnected(c uuid, app_key text, agent uuid, env_names text[], was text, now text, after timestamp with time zone); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.record_app_disconnected(c uuid, app_key text, agent uuid, env_names text[], was text, now text, after timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.record_app_disconnected(c uuid, app_key text, agent uuid, env_names text[], was text, now text, after timestamp with time zone) TO authenticated;
+
+--
+-- Name: FUNCTION record_app_disconnected_missing(c uuid, app_key text, agent uuid, env_names text[], was text, now text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.record_app_disconnected_missing(c uuid, app_key text, agent uuid, env_names text[], was text, now text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.record_app_disconnected_missing(c uuid, app_key text, agent uuid, env_names text[], was text, now text) TO authenticated;
 
 --
 -- Name: FUNCTION record_app_keys_replaced(c uuid, app_key text, agent uuid, env_names text[]); Type: ACL; Schema: public; Owner: postgres
