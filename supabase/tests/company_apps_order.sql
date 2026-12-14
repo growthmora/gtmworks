@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 create extension if not exists dblink with schema extensions;
-select plan(15);
+select plan(19);
 -- #3180: every Activity line about one Company, Agent and App is written under the same lock, and stamped with the time
 -- it is written: a turn-off that waited for a repair's lock can no longer be stamped after a later re-Add's On, which
 -- would leave Activity on Off while Hermes has the App on. Each order is run for real in other sessions (dblink), since
@@ -126,6 +126,23 @@ select is((select jsonb_build_array(g.action,g.details->>'recorded_later') from 
   where g.company_id='10000000-0000-0000-0000-000000000001' and g.details->>'app'='line-order-3180'
   order by g.created_at desc,g.id desc limit 1),
  jsonb_build_array('app_disconnected',null::text),'the log ends on that one Off, the turn-off''s own line');
+-- The other order of the same race: the correction is written first, and the turn-off's own line arrives after it. That
+-- line writes none while the correction is the newest line, so one turn-off still leaves one Off.
+select is((select public.record_app_connected_missing('10000000-0000-0000-0000-000000000001','line-order-3180','a3180000-0000-4000-8000-000000000001','{}',now()+interval '1 minute')),true,
+ 'the App is on again, its missing On written');
+select is((select public.record_app_disconnected_missing('10000000-0000-0000-0000-000000000001','line-order-3180','a3180000-0000-4000-8000-000000000001',array[]::text[],'on','off')),true,
+ 'the step corrects the log first');
+select public.record_app_disconnected('10000000-0000-0000-0000-000000000001','line-order-3180','a3180000-0000-4000-8000-000000000001',array[]::text[],'on','off',now());
+select is((select jsonb_build_array(g.action,g.details->>'recorded_later') from public.company_log g
+  where g.company_id='10000000-0000-0000-0000-000000000001' and g.details->>'app'='line-order-3180'
+  order by g.created_at desc,g.id desc limit 1),
+ jsonb_build_array('app_disconnected','true'),'the turn-off''s own line writes none over it, one Off not two');
+-- A later act is not the turn-off the correction missed: a Remove or Off more than the allowance after it writes its line.
+select public.record_app_disconnected('10000000-0000-0000-0000-000000000001','line-order-3180','a3180000-0000-4000-8000-000000000001',array[]::text[],'off','absent',now()+interval '10 seconds');
+select is((select jsonb_build_array(g.action,g.details->>'recorded_later') from public.company_log g
+  where g.company_id='10000000-0000-0000-0000-000000000001' and g.details->>'app'='line-order-3180'
+  order by g.created_at desc,g.id desc limit 1),
+ jsonb_build_array('app_disconnected',null::text),'a later turn-off keeps its own line');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
 select throws_ok($$select public.record_app_disconnected_missing('10000000-0000-0000-0000-000000000001','line-order-3180','a3180000-0000-4000-8000-000000000001',array[]::text[],'on','off')$$,
  '42501','appsNotAllowed','a Manager cannot correct the log');

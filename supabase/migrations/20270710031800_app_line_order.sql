@@ -11,7 +11,9 @@
 -- The second part is the Write the line step's correction: when a turn-off changed Hermes but its own line could not be
 -- written, the step reads the profile again after its repaired On and corrects the log with the Off it finds. That row
 -- is marked as written later, never as a turn-off the person who pressed performed, and it is written only while the
--- repaired On is still the latest line, so a later Add's On is never followed by an Off observed before it.
+-- repaired On is still the latest line, so a later Add's On is never followed by an Off observed before it. A turn-off
+-- whose own line arrives after that correction writes none while the correction it missed is the newest line and was
+-- written since it changed Hermes: one turn-off leaves one Off, whichever of the two is written first.
 
 create or replace function public.record_app_connected(c uuid, app_key text, agent uuid) returns void
 language plpgsql security definer set search_path='' as $$
@@ -86,3 +88,33 @@ begin
 end $$;
 revoke all on function public.record_app_disconnected_missing(uuid,text,uuid,text[],text,text) from public, anon;
 grant execute on function public.record_app_disconnected_missing(uuid,text,uuid,text[],text,text) to authenticated;
+
+-- The other order of the same race: a turn-off changes Hermes, and while its own line is on its way the Write the line
+-- step's correction writes the Off first. The turn-off's own line then writes none while the newest line is that
+-- later-written Off written since its own Hermes change: one Off for one turn-off, never two. A later Off or Remove after
+-- an Add that wrote no On line, or one more than five seconds after the correction, is a later act and writes its line.
+-- The six-argument form the previous release calls is left as it is (no start time, no skip), as #3111 left its own.
+create function public.record_app_disconnected(c uuid, app_key text, agent uuid, env_names text[], was text, now text, after timestamptz)
+ returns void language plpgsql security definer set search_path='' as $$
+declare latest record;
+begin
+ if not public.is_company_owner(c) then raise exception 'appsNotAllowed' using errcode='42501'; end if;
+ if coalesce(app_key,'') !~ '^[a-z][a-z0-9_-]{0,63}$' or env_names is null or (cardinality(env_names)>0 and not public.app_env_names_ok(env_names))
+  then raise exception 'appsInvalid' using errcode='22023'; end if;
+ if (was is not null and was not in ('off','on')) or (now is not null and now not in ('absent','off')) then raise exception 'appsInvalid' using errcode='22023'; end if;
+ if not exists(select 1 from public.company_app_agents(c) x where x.agent=record_app_disconnected.agent and x.own) then raise exception 'appsAgentNotOwn' using errcode='42501'; end if;
+ perform pg_advisory_xact_lock(hashtextextended('app_connected_missing:'||c::text||':'||app_key||':'||record_app_disconnected.agent::text,0));
+ -- A line the Apps screen wrote names its Agent on its audit row; one the main Agent wrote names it on the log row.
+ select g.action, g.details->>'recorded_later' as later, g.created_at into latest from public.company_log g
+  left join public.company_audit a on g.source='company_audit' and a.id=g.source_id
+  where g.company_id=c and g.subject='company' and g.action in ('app_connected','app_disconnected') and g.details->>'app'=app_key
+   and coalesce(g.agent_id,a.agent_id)=record_app_disconnected.agent
+  order by g.created_at desc, g.id desc limit 1;
+ -- The correction observed the state this turn-off just made, and it is already the newest line: no second Off for it.
+ -- The five seconds cover a web clock that reads a little before the database's, as #3111's repair does.
+ if latest.action='app_disconnected' and latest.later='true' and after is not null and latest.created_at>=after-interval '5 seconds' then return; end if;
+ insert into public.company_audit(company_id,actor_id,action,app,agent_id,env_names,app_was,app_now,created_at)
+  values (c,auth.uid(),'app_disconnected',app_key,record_app_disconnected.agent,nullif(record_app_disconnected.env_names,'{}'),record_app_disconnected.was,record_app_disconnected.now,clock_timestamp());
+end $$;
+revoke all on function public.record_app_disconnected(uuid,text,uuid,text[],text,text,timestamptz) from public, anon;
+grant execute on function public.record_app_disconnected(uuid,text,uuid,text[],text,text,timestamptz) to authenticated;
