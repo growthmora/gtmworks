@@ -139,3 +139,23 @@ test('the preferences the page is drawn again with are shown, as a section read 
  await page.rerender(drawn({ longestRecording: 120, turnEnd: 2.5, thinkingSound: 'hum' }));
  await expect.element(limit).toHaveValue('30');
 });
+
+test('a read from before the last kept save never puts older choices back; the read that brings it back lets the next ones in (#3160)', async () => {
+ const save = vi.fn(async () => '');
+ const drawn = (preferences: VoicePreferences) => <LanguageProvider language="en"><div className="gw"><div className="sov"><YourVoice preferences={preferences} save={save} /></div></div></LanguageProvider>;
+ const page = await render(drawn({ longestRecording: 120, turnEnd: 1, thinkingSound: null }));
+ const limit = page.getByRole('combobox', { name: 'Longest recording' });
+ await userEvent.selectOptions(limit, '30');
+ await expect.poll(() => save.mock.calls.length).toBe(1);
+ // An older read (the router's copy, or a redraw asked before the save) arrives: the kept choice stays.
+ await page.rerender(drawn({ longestRecording: 60, turnEnd: 1, thinkingSound: null }));
+ await expect.element(limit).toHaveValue('30');
+ // The next save sends the kept choice, not the older read's.
+ await userEvent.selectOptions(page.getByRole('combobox', { name: 'End of your turn' }), '2.5');
+ await expect.poll(() => save.mock.calls.length).toBe(2);
+ expect(Object.fromEntries((save.mock.calls[1] as unknown as [string, FormData])[1])).toEqual({ longestRecording: '30', turnEnd: '2.5', thinkingSound: '' });
+ // The read of the last save comes back; a later change made elsewhere is shown again.
+ await page.rerender(drawn({ longestRecording: 30, turnEnd: 2.5, thinkingSound: null }));
+ await page.rerender(drawn({ longestRecording: 300, turnEnd: 2.5, thinkingSound: null }));
+ await expect.element(limit).toHaveValue('300');
+});

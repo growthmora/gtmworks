@@ -13,7 +13,8 @@ import { SettingsIcon } from './settings-icons';
 // One closed row: its name and its value, and its body below once opened. `saved` is the short tick after a save.
 export function SettingRow({id,title,value,saved=false,children}:{id:string,title:string,value:ReactNode,saved?:boolean,children:ReactNode}) {
  const {t}=useI18n();
- // Open stays open across the remount a save's redraw makes (app/visit-state.ts).
+ // Open stays open where the section is drawn again and the row mounted anew (app/visit-state.ts); a save's redraw keeps
+ // it in place (tests/drawn-without-reload.ts, #3160).
  const [open,setOpen]=useVisitState(`md-row:${id}`,false);
  return <div className="md-row" id={id}>
   <button type="button" className="panel-row md-row__head" id={`${id}-head`} aria-expanded={open} aria-controls={`${id}-body`} onClick={()=>setOpen(!open)}>

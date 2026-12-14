@@ -1,7 +1,7 @@
 /* The Company's Skills page (#2039, app/c/[slug]/[[...section]]/skills-list.tsx), as the approved design draws it at 390
    and 1440: Add a skill at the top bar's end, a row of Agent chips, a round search box, and the groups as cards of rows.
-   Every colour, size of type, radius and timing is a design token, but for the switch thumb's travel (320ms) and a busy
-   switch's fade, which match the switches of Settings and Apps (app/settings.css, app/apps.css). */
+   Every colour, size of type, radius and timing is a design token; the switch is the product's one (app/switch.css,
+   #3160), and this page only widens the tap area around it. */
 .gw .sk-add { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border-radius: var(--gw-r-full); background: var(--gw-primary); color: var(--gw-on-primary); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-medium); text-decoration: none; }
 .gw .sk-add:hover { background: var(--gw-primary-hover); }
 .gw .sk-add .gw-icon { width: 16px; height: 16px; }
@@ -50,16 +50,10 @@
 .gw .sk-saved .gw-icon { width: 14px; height: 14px; }
 .gw .sk-state { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex: none; max-width: 45%; color: var(--gw-text-2); font-size: var(--gw-fs-sm); text-align: end; }
 .gw .sk-why { color: var(--gw-text-4); font-size: var(--gw-fs-xs); }
-.gw .sk-page .switch { position: relative; flex: none; width: 36px; height: 24px; padding: 2px; border: 0; border-radius: var(--gw-r-full); background: var(--gw-bg-active-solid); cursor: pointer; display: inline-flex; align-items: center; transition: background-color var(--gw-dur) var(--gw-ease-out); }
-.gw .sk-page .switch::before { content: ""; position: absolute; inset: -10px -4px; }
-.gw .sk-page .switch::after { content: ""; width: 20px; height: 20px; border-radius: 50%; background: var(--gw-bg-pane); box-shadow: var(--gw-shadow-pill); transition: transform 320ms var(--gw-ease-spring); }
-.gw .sk-page .switch[aria-checked="true"] { background: var(--gw-primary); }
-.gw .sk-page .switch[aria-checked="true"]::after { transform: translateX(12px); background: var(--gw-on-primary); }
-[dir="rtl"] .gw .sk-page .switch[aria-checked="true"]::after { transform: translateX(-12px); }
-.gw .sk-page .switch[aria-busy="true"] { opacity: .6; }
+.gw .sk-page .switch::before { content: ""; position: absolute; inset: -12px -6px; }
 .gw .sk-empty { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 32px 16px; color: var(--gw-text-2); font-size: var(--gw-fs-base); text-align: center; }
 .gw .sk-empty p { margin: 0; }
 .gw .sk-clear { min-height: 44px; padding: 0 16px; border-radius: var(--gw-r-full); border: 1px solid var(--gw-border-1); background: var(--gw-bg-pane); color: var(--gw-text-1); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-medium); cursor: pointer; }
 .gw .sk-clear:hover { background: var(--gw-bg-elevated-hover); }
 .gw .sk-adding { display: flex; flex-direction: column; gap: 16px; max-width: 752px; margin-inline: auto; }
-@media (prefers-reduced-motion: reduce) { .gw .sk-page .switch, .gw .sk-page .switch::after, .gw .sk-chip { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .gw .sk-chip { transition: none; } }

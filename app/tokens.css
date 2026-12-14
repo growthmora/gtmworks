@@ -27,9 +27,9 @@
   --gw-bubble-ring: #1C1C1C0F 0 0 0 0.5px inset; --gw-block-ring: #1C1C1C1F 0 0 0 0.5px inset; --gw-ring-control: #1C1C1C1F 0 0 0 1px inset; --gw-ring-hairline: #1C1C1C14 0 0 0 0.5px inset; --gw-ring-strong: #1C1C1C3D 0 0 0 1px inset; --gw-shadow-card: #1C1C1C1F 0 0 0 0.5px, #1C1C1C09 0 2px 8px;
   --gw-font: var(--font-plex-arabic), "IBM Plex Sans Arabic", "Noto Sans Arabic", Tahoma, system-ui, sans-serif;
   --gw-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --gw-dur-fast: 150ms; --gw-dur: 200ms; --gw-dur-slow: 280ms;
+  --gw-dur-fast: 150ms; --gw-dur: 200ms; --gw-dur-slow: 280ms; --gw-switch-dur: 320ms;
   --gw-ease-out: cubic-bezier(0.2, 0, 0, 1); --gw-ease-in: cubic-bezier(0.4, 0, 1, 1); --gw-ease-spring: cubic-bezier(0.34, 1.45, 0.64, 1);
-  --gw-sidebar-w: 300px; --gw-details-w: 320px; --gw-chat-col: 620px; --gw-head-h: 64px; --gw-idle-dot: #B5B5B5; --gw-wait: #DA830E;
+  --gw-sidebar-w: 300px; --gw-details-w: 320px; --gw-chat-col: 620px; --gw-head-h: 64px; --gw-switch-travel: 12px; --gw-idle-dot: #B5B5B5; --gw-wait: #DA830E;
   /* An Agent's face on a light canvas (app/face.css): a soft glow, a gentle rim, a real shadow under the orb. */
   --gw-glow-k: .2; --gw-rim-k: .42; --gw-sh-l: .4; --gw-sh-d: 0;
 }

@@ -13,6 +13,7 @@
 @import './conversation/empty-chat.css';
 @import './conversation/composer.css';
 @import './shell/details.css';
+@import './switch.css';
 @import './shell/gallery.css';
 @import './conversation/cards.css';
 @import './conversation/steps.css';
@@ -52,7 +53,6 @@
 .gw .dp-tabs { box-shadow: var(--gw-border-2) 0 0 0 0.5px inset; }
 .gw .pv-img { box-shadow: var(--gw-border-2) 0 0 0 0.5px; }
 .gw .details .mem-search input:focus { box-shadow: 0 0 0 3px var(--gw-bg-active); }
-.gw :is(.sov, .modal.team-dlg, .details) .switch::after { background: #FFFFFF; box-shadow: #1C1C1C1F 0 1px 3px; }
 .gw :is(.sov, .modal.team-dlg, .details) .set-input:focus { box-shadow: 0 0 0 3px var(--gw-bg-active); }
 .gw .details .rt-add input:focus { box-shadow: 0 0 0 3px var(--gw-bg-active); }
 .gw .details .btn--secondary { box-shadow: var(--gw-btn2-ring) 0 0 0 1px inset; }

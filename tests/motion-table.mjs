@@ -148,17 +148,15 @@ export const motionTable = [
   // Update now's progress bar (#3098): a measured bar grows to its share, and one with no known total moves a band along it.
   { built: '.gw .update-bar__fill', file: 'app/update-progress.css', html: '<div class="gw"><div class="update-bar" role="progressbar"><span class="update-bar__fill"></span></div></div>' },
   { built: '.gw .update-bar.is-unknown .update-bar__fill', file: 'app/update-progress.css', html: '<div class="gw"><div class="update-bar is-unknown" role="progressbar"><span class="update-bar__fill"></span></div></div>' },
-  // The settings overlay fades in and leaves (#130); a Member × Agent switch.
+  // The settings overlay fades in and leaves (#130).
   { built: '.gw .sov', file: 'app/settings.css', html: '<div class="gw"><div class="sov" role="dialog"></div></div>' },
   { built: '.gw .sov.is-closing', file: 'app/settings.css', html: '<div class="gw"><div class="sov is-closing" role="dialog"></div></div>' },
-  { built: '.gw .sov .switch', file: 'app/settings.css', html: '<div class="gw"><div class="sov" role="dialog"><button type="button" class="switch" role="switch" aria-checked="false"></button></div></div>' },
-  // Its thumb travels on the spring and fades its colour, in the settings overlay and the Team dialog (#129). A row may
-  // name a part's ::before or ::after; tests/components/motion.test.tsx reads that pseudo-element of the part.
-  { built: '.gw .sov .switch::after', file: 'app/settings.css', html: '<div class="gw"><div class="sov" role="dialog"><button type="button" class="switch" role="switch" aria-checked="true"></button></div></div>' },
-  { built: '.gw .modal.team-dlg .switch::after', file: 'app/settings.css', html: '<div class="gw"><dialog class="gw modal team-dlg" open><button type="button" class="switch" role="switch" aria-checked="false"></button></dialog></div>' },
-  // The Skills page (#2039): its switch's track fades and its thumb travels on the spring, and an Agent chip fades its colour.
-  { built: '.gw .sk-page .switch', file: 'app/skills-page.css', html: '<div class="gw"><div class="sk-page"><button type="button" class="switch" role="switch" aria-checked="false"></button></div></div>' },
-  { built: '.gw .sk-page .switch::after', file: 'app/skills-page.css', html: '<div class="gw"><div class="sk-page"><button type="button" class="switch" role="switch" aria-checked="true"></button></div></div>' },
+  // The product's one on/off switch (#3160, app/switch.css): its track fades and its thumb travels on the spring, in
+  // Settings, the Team dialog, an Agent's details and card, the Apps sheet and the Skills page. A row may name a part's
+  // ::before or ::after; tests/components/motion.test.tsx reads that pseudo-element of the part.
+  { built: '.gw .switch[role="switch"]', file: 'app/switch.css', html: '<div class="gw"><div class="sov" role="dialog"><button type="button" class="switch" role="switch" aria-checked="false"></button></div></div>' },
+  { built: '.gw .switch[role="switch"]::after', file: 'app/switch.css', html: '<div class="gw"><div class="sk-page"><button type="button" class="switch" role="switch" aria-checked="true"></button></div></div>' },
+  // The Skills page (#2039): an Agent chip fades its colour.
   { built: '.gw .sk-chip', file: 'app/skills-page.css', html: '<div class="gw"><div class="sk-page"><button type="button" class="sk-chip" aria-pressed="false"></button></div></div>' },
   // First run fades in and leaves once answered (#130), its column rises, its choices answer the pointer.
   { built: '.gw .fr', file: 'app/first-run-choice.css', html: '<div class="gw"><div class="fr" role="dialog"></div></div>' },

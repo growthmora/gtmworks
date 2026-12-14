@@ -7,9 +7,10 @@ promise: (new, #127; no longer compared with the design reference, #271)
 promise: Every row with a held scale, pressed and held at its centre with its transitions run to their end, is at that scale (96%, 98.5% or 94%)
 promise, or does not move when disabled, "Soon" or a plain row.
 promise: (#128)
-promise: A row may name a part's `::before` or `::after`, whose motion is read on the pseudo-element (the switch's thumb, #129).
+promise: A row may name a part's `::before` or `::after`, whose motion is read on the pseudo-element (the one switch's thumb, #129, #3160).
 promise: The page's fadeIn (and on a chat page the chat's, the details panel left out) and the current row and the current tile are rows too (#135).
 runtime: 5.6 s
 also guarded by: frame.spec.ts (the shell's buttons in the whole app)
 decision: new
 decision; extended (#128)
+decision; extended (#3160, the one switch's two rows)

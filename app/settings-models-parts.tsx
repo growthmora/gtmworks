@@ -77,7 +77,8 @@ export function ModelsParts({company,companyName,owner,names,order,asked}:{compa
  const answering=choices&&listed?agentsAnswering({agents:held,
   accounts:accountsKnown&&modelsKnown?answeringAccounts(entries):null,known:knownProviders(keyRows),limits,options:choices.default.options}):null;
  // The row the status part opens, and the dialog it opens on a provider whose account was removed.
- // A save draws the section again from the server, which mounts it anew: the row and the dialog open stay open.
+ // A save draws the section again from the server, which may mount a row anew (the redraw keeps the dialog, #3160): the
+ // row and the dialog open stay open.
  const [opened,setOpened]=useVisitState<string|null>(`pv-open:${company}`,null); const [adding,setAdding]=useVisitState<string|null|false>(`pv-adding:${company}`,false);
  const openAccount=(provider:string)=>{ const entry=entries.find(found=>found.provider===provider); if(entry) setOpened(entry.id); else if(owner) setAdding(provider); };
  const nameOf=(provider:string|null)=>providerName(t,provider,entries,keyRows,choices?.default.options?.find(option=>option.provider===provider)?.providerName);

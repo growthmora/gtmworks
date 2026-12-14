@@ -26,9 +26,16 @@ export default function YourVoice({preferences,save}:{preferences:VoicePreferenc
  const [current,setCurrent]=useState(preferences);
  const [pending,startTransition]=useTransition();
  // The page can be drawn again with other preferences: a section reached again shows the router's older copy first and
- // the fresh read of it after (app/settings-redraw.ts, #3121). Each new value is shown, unless a save is on its way.
+ // the fresh read of it after (app/settings-redraw.ts, #3121). Each new value is shown, but never while a save is on its
+ // way, nor while the last one kept has not come back in a read: a read from before it would put older choices back,
+ // and the next save sends all three (#3160).
  const [given,setGiven]=useState(preferences);
- if(!sameVoicePreferences(preferences,given)&&!pending) { setGiven(preferences); setCurrent(preferences); }
+ const [unread,setUnread]=useState<VoicePreferences|null>(null);
+ if(!pending) {
+  const readBack=unread!==null&&sameVoicePreferences(preferences,unread);
+  if(readBack) setUnread(null);
+  if(!sameVoicePreferences(preferences,given)&&(unread===null||readBack)) { setGiven(preferences); setCurrent(preferences); }
+ }
  const [error,setError]=useState('');
  const [playing,setPlaying]=useState(false);
  const stopSound=useRef<(()=>void)|null>(null);
@@ -48,6 +55,7 @@ export default function YourVoice({preferences,save}:{preferences:VoicePreferenc
    form.set('thinkingSound',chosen.thinkingSound??'');
    const failed=await save('',form);
    if(failed) { setCurrent(was); setError(failed); return; }
+   setUnread(chosen);
    toast(said);
   });
  };

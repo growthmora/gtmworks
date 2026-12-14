@@ -49,6 +49,66 @@ test('an Invite link made in Members at Settings\' address joins the pending lis
  await expect(page).toHaveURL(/\/c\/aleem\/settings\?section=members$/);
 });
 
+// #3160: the redraw at Settings' own address keeps the tree the person holds: the dialog, the section (the form open in
+// it) and the focus are the same elements after a save, both while the address is Settings' own page and after a move
+// inside them, where a fresh read replaces the page. The marks name the elements this drawing made; a redraw that mounts
+// them anew loses them, with the state they hold (found in #3139, #3140, #3143, #3171, fixed by #3140, #3144, #3146,
+// #3187 and #3356 before this case could hold it).
+const kept=(page:Page,selector:string,mark:string)=>page.evaluate(([selector,mark])=>{ document.querySelector(selector)!.setAttribute('data-kept',mark); },[selector,mark] as const);
+const markOf=(page:Page,selector:string)=>page.evaluate(selector=>document.querySelector(selector)?.getAttribute('data-kept'),selector);
+
+test('a save at Settings\' address moves nothing of the person\'s: the dialog, the section\'s form and the focus stay, before a move inside and after',async({page})=>{
+ const original=nameOf(), renamed=`In place ${Date.now()}`, label=`In place ${Date.now()}`;
+ try {
+  // Settings' own page, no move inside: the Company's name is saved by Enter, the field keeping the focus.
+  await signIn(page,'omar@example.com','/c/aleem/settings?section=company');
+  const overlay=overlayOf(page);
+  await expect(overlay.locator('#co-name')).toBeVisible();
+  await kept(page,'.sov','dialog');
+  await kept(page,'section[aria-labelledby="co-h-name"]','name');
+  await overlay.locator('#co-name').fill(renamed);
+  await overlay.locator('#co-name').focus();
+  await drawnWithoutReload(page,async()=>{
+   await overlay.locator('#co-name').press('Enter');
+   await expect(page.locator('.toast')).toHaveText(`The company is now called ${renamed}`);
+  });
+  await expect(overlay.locator('.sov__co')).toHaveText(renamed);
+  expect(await markOf(page,'.sov'),'the dialog is the one drawn before the save').toBe('dialog');
+  expect(await markOf(page,'section[aria-labelledby="co-h-name"]'),'the section is the one drawn before the save').toBe('name');
+  expect(await page.evaluate(()=>document.activeElement?.id),'the focus stayed in the field').toBe('co-name');
+
+  // After a move inside Settings: the Invite form is open with a name in it as another save of the same section reads the
+  // page again; the dialog, the section and the field are the ones that held it, the field keeps what was typed, and the
+  // made link is shown until Done.
+  await expect(async()=>{ await overlay.locator('#sov-nav-members').click(); await expect(page).toHaveURL(/\?section=members$/,{timeout:2000}); }).toPass({timeout:30000});
+  await expect(page.locator('[data-settings-moved]')).toHaveCount(1);
+  await expect(async()=>{ await overlay.getByRole('button',{name:'Make an invite link'}).click(); await expect(page.locator('#lnk-label')).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
+  await page.locator('#lnk-label').fill(label);
+  await kept(page,'.sov','moved-dialog');
+  await kept(page,'section[aria-labelledby="lnk-h"]','invite');
+  await kept(page,'#lnk-label','label');
+  // The Member's Role, by its own value, saved from the row's controls whatever language the page speaks.
+  const change=overlay.locator('.ta-change').last();
+  await change.locator('select').selectOption('viewer');
+  await drawnWithoutReload(page,async()=>{ await change.locator('button').first().click(); });
+  expect(await markOf(page,'.sov'),'the dialog is the one drawn before the role save').toBe('moved-dialog');
+  expect(await markOf(page,'section[aria-labelledby="lnk-h"]'),'the Invite section is the one whose form was open').toBe('invite');
+  expect(await markOf(page,'#lnk-label'),'the open form\'s field is the one drawn before the role save').toBe('label');
+  await expect(page.locator('#lnk-label')).toHaveValue(label);
+  await drawnWithoutReload(page,async()=>{
+   await overlay.getByRole('button',{name:'Make the link'}).click();
+   await expect(overlay.getByLabel(`Invite link for ${label}`)).toHaveValue(/\/join#code=[a-f0-9]{64}$/);
+  });
+  expect(await markOf(page,'.sov'),'the dialog is the one drawn before the make').toBe('moved-dialog');
+  expect(await markOf(page,'section[aria-labelledby="lnk-h"]'),'the Invite section is the one whose form was open').toBe('invite');
+  await overlay.locator('section[aria-labelledby="lnk-h"]').getByRole('button',{name:'Done'}).click();
+  await expect(overlay.getByLabel(`Invite link for ${label}`)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/c\/aleem\/settings\?section=members$/);
+ } finally {
+  query(`do $$ begin update public.companies set name='${original.replaceAll("'","''")}' where id='${company}'; update public.members set role='contributor' where company_id='${company}' and person_id='20000000-0000-0000-0000-000000000005'; end $$;`);
+ }
+});
+
 // #3144: Settings loaded at their own address and changed before any move inside are drawn by their address's own page
 // (app/c/[slug]/@settings/settings); a fresh read there is drawn by the page over the frame instead ((.)settings), and Next
 // draws the whole overlay anew, so the link made, shown only once, would be lost with its form: a refresh keeps it.
