@@ -35,6 +35,10 @@ const reader=(seen=agents,{role='owner',rows=[],logged=null,failLog=false}={})=>
  const read={select:()=>read,eq:()=>read,not:()=>read,is:()=>read,then:(done,failed)=>Promise.resolve(answer?{data:answer,error:null}:{data:null,error:{message:`unexpected ${table}`}}).then(done,failed)};
  return read;
 }});
+// The Activity row of a Task archived or restored is the server's own write (#3357): the test's database stands in for
+// both the reader's session and the server's client, as tests/company-board-cards.test.mjs does for a made Task.
+const archive=(db,request)=>archiveCompanyCards(db,request,{store:db});
+const restore=(db,request)=>restoreCompanyCards(db,request,{store:db});
 const columnOf=async(id,db=reader())=>(await readCompanyBoard(db,{company,me})).cards.find(card=>card.id===id)?.column??null;
 const kanbanAsked=fake=>fake.settings.managementRequests.filter(request=>String(request.path).startsWith('/api/plugins/kanban')).map(request=>`${request.method} ${String(request.path).split('?')[0]}`);
 
@@ -46,11 +50,11 @@ test('an archived Card leaves the board and its column, and Restore puts it back
   const planned=kanban.task({title:'December ad copy',status:'ready',assignee:profileOf(ads)}).id;
   const done=kanban.task({title:'Weekly report',status:'done',assignee:profileOf(ads)}).id;
   kanban.run(done,{profile:profileOf(ads),status:'done',outcome:'completed',summary:'Sent the weekly report.',ended_at:1});
-  const archived=await archiveCompanyCards(reader(),{company,me,cards:[idea,planned,done]});
+  const archived=await archive(reader(),{company,me,cards:[idea,planned,done]});
   assert.deepEqual(archived,{state:'archived',archived:[idea,planned,done],left:[],unlogged:[]});
   const board=await readCompanyBoard(reader(),{company,me});
   assert.deepEqual(board.cards.map(card=>card.id),[]);
-  const restored=await restoreCompanyCards(reader(),{company,me,cards:[idea,planned,done]});
+  const restored=await restore(reader(),{company,me,cards:[idea,planned,done]});
   assert.deepEqual(restored,{state:'restored',restored:[idea,planned,done],left:[],unlogged:[]});
   assert.deepEqual([await columnOf(idea),await columnOf(planned),await columnOf(done)],['triage','ready','done']);
   // A done Card keeps its summary, and Restore asked the dispatcher for no tick: nothing started.
@@ -64,7 +68,8 @@ test('an archived Card leaves the board and its column, and Restore puts it back
 
 // #3339: the Engine's own `archived` event names no actor, so each Task archived or restored through gtmworks writes one
 // row of the Activity log under the person's name (log_board_task), with its id, its title as it was and its Agent. The
-// rows are written once the Engine has done the act, one for each Task, and a refused archive writes none.
+// rows are written once the Engine has done the act, one for each Task, by the server's own client (#3357), and a refused
+// archive writes none.
 test('archiving writes one Activity row a Task under the person, and restoring one a Task (#3339)', async () => {
  const fake=await engineServing(company);
  try {
@@ -72,21 +77,21 @@ test('archiving writes one Activity row a Task under the person, and restoring o
   const idea=kanban.task({title:'A podcast',status:'triage'}).id;
   const done=kanban.task({title:'Weekly report',status:'done',assignee:profileOf(ads)}).id;
   const logged=[];
-  assert.deepEqual(await archiveCompanyCards(reader(agents,{logged}),{company,me,cards:[idea,done]}),{state:'archived',archived:[idea,done],left:[],unlogged:[]});
+  assert.deepEqual(await archive(reader(agents,{logged}),{company,me,cards:[idea,done]}),{state:'archived',archived:[idea,done],left:[],unlogged:[]});
   // A few rows are written at a time, so their order is the RPC's to choose: one row each, by Task.
-  assert.deepEqual(logged.map(row=>({act:row.act,agent:row.agent,task:row.task,title:row.title})).sort((a,b)=>a.task<b.task?-1:1),[
-   {act:'task_archived',agent:null,task:idea,title:'A podcast'},
-   {act:'task_archived',agent:ads,task:done,title:'Weekly report'},
+  assert.deepEqual(logged.map(row=>({person:row.person,act:row.act,agent:row.agent,task:row.task,title:row.title})).sort((a,b)=>a.task<b.task?-1:1),[
+   {person:me,act:'task_archived',agent:null,task:idea,title:'A podcast'},
+   {person:me,act:'task_archived',agent:ads,task:done,title:'Weekly report'},
   ].sort((a,b)=>a.task<b.task?-1:1));
   for(const row of logged) assert.match(row.change,/^[0-9a-f-]{36}$/);
   // A refused archive (a Card an Agent works on, not confirmed) writes nothing.
   const running=kanban.task({title:'Meta campaign',status:'running',assignee:profileOf(ads)}).id;
   kanban.run(running,{profile:profileOf(ads)});
-  assert.equal((await archiveCompanyCards(reader(agents,{logged}),{company,me,cards:[running]})).state,'stops');
+  assert.equal((await archive(reader(agents,{logged}),{company,me,cards:[running]})).state,'stops');
   assert.equal(logged.length,2);
   // Restoring writes one row a Task, with the title as it was.
   logged.length=0;
-  assert.deepEqual(await restoreCompanyCards(reader(agents,{logged}),{company,me,cards:[done]}),{state:'restored',restored:[done],left:[],unlogged:[]});
+  assert.deepEqual(await restore(reader(agents,{logged}),{company,me,cards:[done]}),{state:'restored',restored:[done],left:[],unlogged:[]});
   assert.deepEqual(logged.map(row=>({act:row.act,agent:row.agent,task:row.task,title:row.title})),[
    {act:'task_restored',agent:ads,task:done,title:'Weekly report'},
   ]);
@@ -96,12 +101,18 @@ test('archiving writes one Activity row a Task under the person, and restoring o
   kanban.run(unassigned,{profile:profileOf(seo)});
   kanban.tasks.find(task=>task.id===unassigned).assignee=null;
   logged.length=0;
-  await archiveCompanyCards(reader(agents,{logged}),{company,me,cards:[unassigned]});
+  await archive(reader(agents,{logged}),{company,me,cards:[unassigned]});
   assert.deepEqual(logged.map(row=>[row.agent,row.title]),[[null,'']]);
   // A row the log cannot keep leaves the act as it was and names the Task, for the person to be told.
   const quiet=kanban.task({title:'Email to old subscribers',status:'todo'}).id;
-  assert.deepEqual(await archiveCompanyCards(reader(agents,{failLog:true}),{company,me,cards:[quiet]}),{state:'archived',archived:[quiet],left:[],unlogged:[quiet]});
-  assert.deepEqual(await restoreCompanyCards(reader(agents,{failLog:true}),{company,me,cards:[quiet]}),{state:'restored',restored:[quiet],left:[],unlogged:[quiet]});
+  assert.deepEqual(await archive(reader(agents,{failLog:true}),{company,me,cards:[quiet]}),{state:'archived',archived:[quiet],left:[],unlogged:[quiet]});
+  assert.deepEqual(await restore(reader(agents,{failLog:true}),{company,me,cards:[quiet]}),{state:'restored',restored:[quiet],left:[],unlogged:[quiet]});
+  // The row is the server's own write (#3357): a session's call to the log is refused, and the archive still writes it
+  // through the server's client, under the person the archive was asked by.
+  const writes=[]; const server=reader(agents,{logged:writes});
+  const session={...server,rpc:async (name,args)=>name==='log_board_task'?{data:null,error:{message:'permission denied for function log_board_task'}}:server.rpc(name,args)};
+  assert.deepEqual(await archiveCompanyCards(session,{company,me,cards:[quiet]},{store:server}),{state:'archived',archived:[quiet],left:[],unlogged:[]});
+  assert.deepEqual(writes.map(row=>[row.person,row.act]),[[me,'task_archived']]);
  } finally { await fake.close(); }
 });
 
@@ -113,17 +124,17 @@ test('a Card an Agent works on asks once: nothing is archived until the person c
   const run=kanban.run(running,{profile:profileOf(ads)});
   const question=kanban.task({title:'Google Ads numbers',status:'blocked',assignee:companyProfile}).id;
   const quiet=kanban.task({title:'Email to old subscribers',status:'todo'}).id;
-  const asked=await archiveCompanyCards(reader(),{company,me,cards:[running,question,quiet]});
+  const asked=await archive(reader(),{company,me,cards:[running,question,quiet]});
   assert.deepEqual(asked,{state:'stops',stops:[{about:running,kind:'run',title:'Meta campaign',agent:'Ads',agent_id:ads},
    {about:question,kind:'question',title:'Google Ads numbers',agent:'Lead',agent_id:lead}]});
   assert.deepEqual([await columnOf(running),await columnOf(question),await columnOf(quiet)],['running','blocked','todo']);
-  const archived=await archiveCompanyCards(reader(),{company,me,cards:[running,question,quiet],stop:true});
+  const archived=await archive(reader(),{company,me,cards:[running,question,quiet],stop:true});
   assert.deepEqual(archived,{state:'archived',archived:[running,question,quiet],left:[],unlogged:[]});
   assert.deepEqual({status:run.status,outcome:run.outcome,ended:run.ended_at!=null},{status:'reclaimed',outcome:'reclaimed',ended:true});
   // Undo: the Card that was worked on is ready again and the dispatcher is asked at once, so its Agent goes on. The
   // question's Card cannot be put back to wait on its question (the Engine re-blocks it into triage): it comes back
   // stopped with its Agent, and neither that tick nor the Engine's next one starts it.
-  const undone=await restoreCompanyCards(reader(),{company,me,cards:[running,question,quiet],undo:true});
+  const undone=await restore(reader(),{company,me,cards:[running,question,quiet],undo:true});
   assert.deepEqual(undone,{state:'restored',restored:[running,question,quiet],left:[],unlogged:[]});
   assert.equal(kanban.ticks,1);
   assert.deepEqual([await columnOf(running),await columnOf(question),await columnOf(quiet)],['running','scheduled','ready']);
@@ -138,10 +149,10 @@ test('Restore starts nothing: a Card that was worked on, waited on a question, w
   const kanban=fake.settings.kanban;
   const cards=['running','blocked','review','scheduled'].map(status=>kanban.task({title:`Card ${status}`,status,assignee:profileOf(ads)}).id);
   kanban.run(cards[0],{profile:profileOf(ads)});
-  await archiveCompanyCards(reader(),{company,me,cards,stop:true});
+  await archive(reader(),{company,me,cards,stop:true});
   // Every move out of the archive goes through a Card with no Agent, which the dispatcher never starts, and the Agent
   // comes back only once the Card is stopped.
-  const restored=await restoreCompanyCards(reader(),{company,me,cards});
+  const restored=await restore(reader(),{company,me,cards});
   const moves=kanban.patches.filter(patch=>cards.includes(patch.id)&&patch.body.status!=='archived');
   assert.deepEqual(moves.filter(patch=>patch.id===cards[1]).map(patch=>patch.body),[{assignee:'',status:'ready'},{status:'scheduled'},{assignee:profileOf(ads)}]);
   assert.ok(moves.every(patch=>patch.body.status!=='ready'||patch.body.assignee===''));
@@ -161,9 +172,9 @@ test('a Card that waited on a person (a question or a review) comes back Planned
   const question=kanban.task({title:'Which city for the shoot?',status:'blocked',assignee:profileOf(ads)}).id;
   const review=kanban.task({title:'SEO article',status:'review',assignee:profileOf(ads)}).id;
   assert.deepEqual([await columnOf(question),await columnOf(review)],['blocked','review']);
-  await archiveCompanyCards(reader(),{company,me,cards:[question,review],stop:true});
-  assert.deepEqual(await restoreCompanyCards(reader(),{company,me,cards:[question],undo:true}),{state:'restored',restored:[question],left:[],unlogged:[]});
-  assert.deepEqual(await restoreCompanyCards(reader(),{company,me,cards:[review]}),{state:'restored',restored:[review],left:[],unlogged:[]});
+  await archive(reader(),{company,me,cards:[question,review],stop:true});
+  assert.deepEqual(await restore(reader(),{company,me,cards:[question],undo:true}),{state:'restored',restored:[question],left:[],unlogged:[]});
+  assert.deepEqual(await restore(reader(),{company,me,cards:[review]}),{state:'restored',restored:[review],left:[],unlogged:[]});
   const seen=async id=>(({column,symbol,agent})=>({column,symbol,agent}))((await readCompanyBoard(reader(),{company,me})).cards.find(card=>card.id===id));
   for(const id of [question,review]) assert.deepEqual(await seen(id),{column:'scheduled',symbol:{kind:'stopped'},agent:{id:ads,name:'Ads'}});
   // The dispatcher's tick starts neither: no Run opens on them.
@@ -193,18 +204,18 @@ test('a Card archived while waiting on a person after a block loop comes back st
   kanban.block(id,{reason:'Here is the draft with your two hooks. OK?',kind:'needs_input'});
   const seen=async()=>(({column,symbol,agent})=>({column,symbol,agent}))((await readCompanyBoard(reader(),{company,me})).cards.find(card=>card.id===id));
   assert.deepEqual(await seen(),{column:'triage',symbol:{kind:'question'},agent:{id:ads,name:'Ads'}});
-  assert.deepEqual(await archiveCompanyCards(reader(),{company,me,cards:[id],stop:true}),{state:'archived',archived:[id],left:[],unlogged:[]});
+  assert.deepEqual(await archive(reader(),{company,me,cards:[id],stop:true}),{state:'archived',archived:[id],left:[],unlogged:[]});
   // Undo: a question's Card comes back stopped with its Agent, and the Undo asks for no tick, since nothing was being worked.
   const ticks=kanban.ticks;
-  assert.deepEqual(await restoreCompanyCards(reader(),{company,me,cards:[id],undo:true}),{state:'restored',restored:[id],left:[],unlogged:[]});
+  assert.deepEqual(await restore(reader(),{company,me,cards:[id],undo:true}),{state:'restored',restored:[id],left:[],unlogged:[]});
   assert.equal(kanban.ticks,ticks,'the Undo starts nothing');
   assert.deepEqual(await seen(),{column:'scheduled',symbol:{kind:'stopped'},agent:{id:ads,name:'Ads'}});
   assert.deepEqual((({status,assignee})=>({status,assignee}))(kanban.tasks.find(task=>task.id===id)),{status:'scheduled',assignee:profileOf(ads)});
   kanban.dispatch();
   assert.equal(kanban.runs.filter(run=>run.task_id===id&&run.ended_at==null).length,0,'the dispatcher starts no Run on it');
   // The second archive and restore: stopped again.
-  assert.deepEqual(await archiveCompanyCards(reader(),{company,me,cards:[id]}),{state:'archived',archived:[id],left:[],unlogged:[]});
-  assert.deepEqual(await restoreCompanyCards(reader(),{company,me,cards:[id]}),{state:'restored',restored:[id],left:[],unlogged:[]});
+  assert.deepEqual(await archive(reader(),{company,me,cards:[id]}),{state:'archived',archived:[id],left:[],unlogged:[]});
+  assert.deepEqual(await restore(reader(),{company,me,cards:[id]}),{state:'restored',restored:[id],left:[],unlogged:[]});
   assert.deepEqual(await seen(),{column:'scheduled',symbol:{kind:'stopped'},agent:{id:ads,name:'Ads'}});
  } finally { await fake.close(); }
 });
@@ -226,8 +237,8 @@ test('a Card in triage that is an idea, or one a person moved there after a bloc
   const seen=async id=>(({column,symbol,agent})=>({column,symbol,agent}))((await readCompanyBoard(reader(),{company,me})).cards.find(card=>card.id===id));
   assert.deepEqual(await seen(idea),{column:'triage',symbol:null,agent:null});
   assert.deepEqual(await seen(moved),{column:'triage',symbol:null,agent:{id:ads,name:'Ads'}});
-  assert.deepEqual(await archiveCompanyCards(reader(),{company,me,cards:[idea,moved]}),{state:'archived',archived:[idea,moved],left:[],unlogged:[]});
-  assert.deepEqual(await restoreCompanyCards(reader(),{company,me,cards:[idea,moved]}),{state:'restored',restored:[idea,moved],left:[],unlogged:[]});
+  assert.deepEqual(await archive(reader(),{company,me,cards:[idea,moved]}),{state:'archived',archived:[idea,moved],left:[],unlogged:[]});
+  assert.deepEqual(await restore(reader(),{company,me,cards:[idea,moved]}),{state:'restored',restored:[idea,moved],left:[],unlogged:[]});
   assert.deepEqual(await seen(idea),{column:'triage',symbol:null,agent:null});
   assert.deepEqual(await seen(moved),{column:'triage',symbol:null,agent:{id:ads,name:'Ads'}});
   assert.deepEqual([kanban.tasks.find(task=>task.id===idea).status,kanban.tasks.find(task=>task.id===moved).status],['triage','triage']);
@@ -243,16 +254,16 @@ test('a restore the Engine refuses part way starts nothing, a stopped Card that 
   const child=kanban.task({title:'Ad copy',status:'blocked',assignee:profileOf(ads)}).id;
   kanban.link(parent,child);
   const silent=kanban.task({title:'Old report',status:'done',assignee:profileOf(ads)}).id;
-  await archiveCompanyCards(reader(),{company,me,cards:[refused,child,silent],stop:true});
+  await archive(reader(),{company,me,cards:[refused,child,silent],stop:true});
   // The Engine refuses the stop: the Card stays out of the archive with no Agent, so no tick starts it, and it is named.
   let patched=0;
   fake.settings.managedFail=(method,path)=>method==='PATCH'&&path.startsWith(`/api/plugins/kanban/tasks/${refused}`)&&++patched===2?409:null;
-  assert.deepEqual(await restoreCompanyCards(reader(),{company,me,cards:[refused]}),{state:'restored',restored:[],left:[refused],unlogged:[]});
+  assert.deepEqual(await restore(reader(),{company,me,cards:[refused]}),{state:'restored',restored:[],left:[refused],unlogged:[]});
   fake.settings.managedFail=null;
   kanban.dispatch();
   assert.deepEqual((({status,assignee})=>({status,assignee}))(kanban.tasks.find(task=>task.id===refused)),{status:'ready',assignee:null});
   // Waiting for an open Card, it is stopped too, and Continue lets it wait for that Card rather than start.
-  assert.deepEqual(await restoreCompanyCards(reader(),{company,me,cards:[child,silent]}),{state:'restored',restored:[child,silent],left:[],unlogged:[]});
+  assert.deepEqual(await restore(reader(),{company,me,cards:[child,silent]}),{state:'restored',restored:[child,silent],left:[],unlogged:[]});
   assert.equal(kanban.status(child,'ready'),null);
   assert.equal(kanban.tasks.find(task=>task.id===child).status,'todo');
   // A done Card the Engine holds no summary or result for cannot be done again: it comes back stopped with its Agent.
@@ -267,11 +278,11 @@ test('a move out of the archive whose answer is lost keeps the Card with no Agen
   const lost=kanban.task({title:'Meta campaign',status:'blocked',assignee:profileOf(ads)}).id;
   const twice=kanban.task({title:'Google Ads numbers',status:'running',assignee:profileOf(ads)}).id;
   kanban.run(twice,{profile:profileOf(ads)});
-  await archiveCompanyCards(reader(),{company,me,cards:[lost,twice],stop:true});
+  await archive(reader(),{company,me,cards:[lost,twice],stop:true});
   // The Engine made the move to ready, but its answer never came: the Card may be out of the archive, so its Agent is not
   // given back, and no tick starts it.
   kanban.loseAnswer=(id,body)=>id===lost&&body.status==='ready';
-  assert.deepEqual(await restoreCompanyCards(reader(),{company,me,cards:[lost]}),{state:'restored',restored:[],left:[lost],unlogged:[]});
+  assert.deepEqual(await restore(reader(),{company,me,cards:[lost]}),{state:'restored',restored:[],left:[lost],unlogged:[]});
   kanban.loseAnswer=null;
   kanban.dispatch();
   assert.deepEqual((({status,assignee})=>({status,assignee}))(kanban.tasks.find(task=>task.id===lost)),{status:'ready',assignee:null});
@@ -279,7 +290,7 @@ test('a move out of the archive whose answer is lost keeps the Card with no Agen
   // Card once it is done and leaves it.
   let held=false;
   fake.settings.managedDelay=(method,path)=>method==='PATCH'&&path.startsWith(`/api/plugins/kanban/tasks/${twice}`)&&!held?(held=true,300):null;
-  const [first,second]=await Promise.all([restoreCompanyCards(reader(),{company,me,cards:[twice]}),restoreCompanyCards(reader(),{company,me,cards:[twice]})]);
+  const [first,second]=await Promise.all([restore(reader(),{company,me,cards:[twice]}),restore(reader(),{company,me,cards:[twice]})]);
   fake.settings.managedDelay=null;
   assert.deepEqual([first.restored,second.restored].flat(),[twice]);
   kanban.dispatch();
@@ -303,13 +314,13 @@ test('a Card with no Agent fails closed: during a restore a Member who cannot se
   const shown=async db=>(await readCompanyBoard(db,{company,me})).cards.map(card=>card.id);
   assert.deepEqual(await shown(contributor()),[idea]);
   assert.deepEqual((await shown(reader(everyone,{rows:[idea]}))).sort(),[secret,idea,loose].sort());
-  await archiveCompanyCards(reader(everyone,{rows:[idea]}),{company,me,cards:[secret],stop:true});
+  await archive(reader(everyone,{rows:[idea]}),{company,me,cards:[secret],stop:true});
   assert.deepEqual((await readArchivedCards(contributor(),{company,me})).cards,[]);
   // An Administrator who sees Seo restores the Card; its stop is held while it has no Agent, and the Contributor's board
   // and archived list read then hold nothing of it.
   const now=()=>kanban.tasks.find(task=>task.id===secret);
   fake.settings.managedDelay=(method,path)=>method==='PATCH'&&path.startsWith(`/api/plugins/kanban/tasks/${secret}`)&&now().status==='ready'&&now().assignee===null?400:null;
-  const restoring=restoreCompanyCards(reader(everyone,{rows:[idea]}),{company,me,cards:[secret]});
+  const restoring=restore(reader(everyone,{rows:[idea]}),{company,me,cards:[secret]});
   for(let tries=0;tries<100&&!(now().status==='ready'&&now().assignee===null);tries++) await new Promise(done=>setTimeout(done,5));
   assert.deepEqual([now().status,now().assignee],['ready',null],'the restore holds the Card with no Agent');
   const during={board:await shown(contributor()),archived:(await readArchivedCards(contributor(),{company,me})).cards.map(card=>card.id)};
@@ -329,10 +340,10 @@ test('a Card that waited for an archived Card no longer waits, and waits again o
   kanban.link(page,copy);
   const symbolOf=async id=>(await readCompanyBoard(reader(),{company,me})).cards.find(card=>card.id===id)?.symbol??null;
   assert.deepEqual(await symbolOf(copy),{kind:'waits',count:1});
-  await archiveCompanyCards(reader(),{company,me,cards:[page]});
+  await archive(reader(),{company,me,cards:[page]});
   assert.equal(await symbolOf(copy),null);
   assert.equal(await columnOf(copy),'ready');
-  await restoreCompanyCards(reader(),{company,me,cards:[page]});
+  await restore(reader(),{company,me,cards:[page]});
   assert.deepEqual(await symbolOf(copy),{kind:'waits',count:1});
   assert.equal(kanban.ticks,0);
  } finally { await fake.close(); }
@@ -345,12 +356,12 @@ test('a Card of an Agent hidden from the reader, or one gone from the board mean
   const hidden=kanban.task({title:'Seo keywords',status:'ready',assignee:profileOf(seo)}).id;
   const gone=kanban.task({title:'Old webinar',status:'archived'}).id;
   const mine=kanban.task({title:'Weekly report',status:'todo'}).id;
-  assert.deepEqual(await archiveCompanyCards(reader(),{company,me,cards:[hidden,gone,mine]}),{state:'archived',archived:[mine],left:[hidden,gone],unlogged:[]});
+  assert.deepEqual(await archive(reader(),{company,me,cards:[hidden,gone,mine]}),{state:'archived',archived:[mine],left:[hidden,gone],unlogged:[]});
   assert.equal(kanban.tasks.find(task=>task.id===hidden).status,'ready');
   kanban.status(hidden,'archived');
-  assert.deepEqual(await restoreCompanyCards(reader(),{company,me,cards:[hidden,mine,'t_notthere']}),{state:'restored',restored:[mine],left:[hidden,'t_notthere'],unlogged:[]});
+  assert.deepEqual(await restore(reader(),{company,me,cards:[hidden,mine,'t_notthere']}),{state:'restored',restored:[mine],left:[hidden,'t_notthere'],unlogged:[]});
   assert.equal(kanban.tasks.find(task=>task.id===hidden).status,'archived');
-  for(const cards of [[],'t_one',[`t_${'x'.repeat(70)}`],Array.from({length:201},(_,n)=>`t_${n}`)]) assert.deepEqual(await archiveCompanyCards(reader(),{company,me,cards}),{state:'invalid'});
+  for(const cards of [[],'t_one',[`t_${'x'.repeat(70)}`],Array.from({length:201},(_,n)=>`t_${n}`)]) assert.deepEqual(await archive(reader(),{company,me,cards}),{state:'invalid'});
  } finally { await fake.close(); }
 });
 
