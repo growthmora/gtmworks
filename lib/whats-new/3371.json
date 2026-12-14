@@ -1,0 +1,6 @@
+{
+ "issue": 3371,
+ "date": "2026-12-14",
+ "en": { "title": "Lead knows who sees an agent, and who reads its team chat", "body": "Ask the main agent who sees an agent or who reads its team chat and it answers from the Company's Members, their Roles and the agents each may talk to, instead of guessing; a Routine's result put in a team chat now says who really reads it." },
+ "ar": { "title": "الوكيل الرئيسي بقى عارف مين بيشوف وكيل، ومين بيقرا شات الفريق بتاعه", "body": "لو سألت الوكيل الرئيسي مين بيشوف وكيل أو مين بيقرا شات الفريق بتاعه، بيرد من أعضاء الشركة وأدوارهم والوكلاء اللي كل واحد يقدر يتكلم معاهم، بدل ما يخمّن؛ ولما يحط نتيجة روتين في شات فريق بقى بيقول مين بيقراها بجد." }
+}

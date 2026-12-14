@@ -212,6 +212,7 @@ out['unlogged'] = json.loads(module.add_routine({'agent': 'Writer', **weekly}, s
 out['asked'] = asked
 out['team_rule'] = module.TEAM_RULE
 out['make_description'] = module.SCHEMA['description']
+out['where_description'] = module.ROUTINE_SCHEMA['parameters']['properties']['to_team_chat']['description']
 registered = []
 class Context:
     def register_system_prompt_section(self, *a, **k): pass
@@ -356,4 +357,18 @@ test('the rule and the note send a result asked for in the chat to the team chat
  assert.match(team_rule,/a result asked for in the chat goes to that Agent's team chat, so set to_team_chat to true; when the person did not say where, ask them first/);
  assert.match(routine.note,/A result asked for in the chat goes to the Agent's team chat: add the task with to_team_chat set to true\. When the person did not say where the result goes, ask them before adding the task\./);
  assert.match(routine.note,/For a task added later: .* Never add this task again: it is made\./,'never a second task for the one made');
+});
+
+// #3371: the note named the team chat's readers wrongly ("everyone who works with {agent}"), and the main Agent said a
+// Member would read a chat it cannot open. It names the real readers now: every Administrator, and every Member chosen for
+// that Agent under "Who sees it".
+test('the note on where a team chat\'s result goes names its real readers, and never "everyone who works with" the Agent', () => {
+ const {to_chat,where_description}=run();
+ assert.match(to_chat.note,/Every Administrator of the Company reads it/);
+ assert.match(to_chat.note,/every Member chosen for Writer under "Who sees it"/);
+ assert.match(to_chat.note,/a Viewer reads it, and anyone but a Viewer writes in it/);
+ assert.match(to_chat.note,/say who reads it when they ask/);
+ assert.doesNotMatch(to_chat.note,/everyone who works with/);
+ assert.match(where_description,/which every Administrator reads and every Member chosen for that Agent under "Who sees it" reads/);
+ assert.doesNotMatch(where_description,/everyone who works with/);
 });

@@ -1,5 +1,6 @@
 """The plugin's own route on the Engine's management listener (#884), mounted at /api/plugins/gtmworks/ behind the
-Engine's key: gtmworks says, for the main Agent's profile (?profile=), which session is an Owner's, and takes a person's
+Engine's key: gtmworks says, for the main Agent's profile (?profile=), which session is an Owner's, with the Company's
+Members and the Agents each may talk to that the read tool answers who reads an Agent from (#3371), and takes a person's
 marks off again when they stop being an Owner (#886); it reads what the team tools carried out (#1134); for any Agent's
 profile, that its MCP servers reload from their saved entries, a server added, removed or changed included, once no Run
 of it is in progress (#2253, #1108, servers.py); a Card's Business line changed by a person, with the comment that counts
@@ -71,6 +72,12 @@ class Offered(BaseModel):
     models: Optional[list[str]] = None
 
 
+class Member(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    role: str = Field(min_length=1, max_length=40)
+    agents: list[str] = Field(default_factory=list, max_length=200)
+
+
 class Mark(BaseModel):
     session_id: str = Field(min_length=1, max_length=200)
     person: str = Field(min_length=1, max_length=200)
@@ -82,6 +89,9 @@ class Mark(BaseModel):
     # Company with no Providers.
     access: Optional[list[Offered]] = None
     unread: bool = False
+    # The Company's Members and the Agents each may talk to, as the read tool answers them (#3371); null says gtmworks
+    # could not read them, which is not a Company of no Members.
+    members: Optional[list[Member]] = Field(default=None, max_length=1000)
 
 
 @router.get("/owner-sessions")
@@ -92,7 +102,9 @@ def listed():
 @router.post("/owner-sessions")
 def mark(body: Mark):
     access = None if body.access is None else [{"provider": one.provider, "models": one.models} for one in body.access]
-    until = marks.mark(body.session_id, body.person, body.seconds, body.tools, access, body.unread)
+    members = None if body.members is None else [
+        {"name": one.name, "role": one.role, "agents": list(one.agents)} for one in body.members]
+    until = marks.mark(body.session_id, body.person, body.seconds, body.tools, access, body.unread, members)
     return {"ok": True, "session_id": body.session_id, "until": until}
 
 

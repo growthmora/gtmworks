@@ -12,7 +12,8 @@ loads it for every profile at its start, so no profile holds a copy and no worke
 
 The tools write what is the Agent's own directly in the Engine. The read tool answers every Agent of the team, with what it
 does, and the Routines on each profile, the main Agent's own included, from the Engine's own profiles and cron jobs, and
-changes nothing (#1886). The make tool writes the new Agent's Run key, its start
+the Company's Members, each with their Role and the Agents they may talk to, carried in the session's mark because people are
+gtmworks's to keep (#1886, #3371). It changes nothing (#1886). The make tool writes the new Agent's Run key, its start
 folder in the Work sandbox, the line that reads the Company's shared Skills folder and its lock on the shared Skill
 (#1057). The settings tool writes one Agent's own profile: its model, its Fallback model, its thinking effort or its
 instructions, through the same shape gtmworks's settings screens write, and answers the value before and after. No
@@ -121,7 +122,10 @@ TEAM_RULE = ("## Managing the team\n"
              "or instructions with the gtmworks_change_agent_setting tool, and remove another Agent with "
              "the gtmworks_remove_agent tool. Before you make an Agent, put a Routine on an Agent, or make a Card for an "
              "Agent, read the team with the gtmworks_read_team tool: it answers every Agent, what it does and the "
-             "Routines it already runs, yours included. Use an Agent that already does the job instead of "
+             "Routines it already runs, yours included, and the Company's Members: each one's name, Role and the Agents "
+             "they may talk to. Use it to answer who sees an Agent and who reads an Agent's team chat: a Member reads an "
+             "Agent's team chat only when that Agent is one they may talk to, and you say so from the read, never from a "
+             "guess. Use an Agent that already does the job instead of "
              "making another, and never add a Routine an Agent already runs. A Card the person asked for never waits "
              "on the read: when the tool refuses, make the Card as they asked. Give the Apps you have to another Agent with the gtmworks_give_apps tool; a new "
              "Agent starts with every App you have. Tell the person which Apps work and which wait for their sign-in. "
@@ -251,7 +255,9 @@ READ_SCHEMA = {
     "name": READ_TOOL,
     "description": ("Read the Company's team: every Agent, what it does and its profile, the main Agent included, and the "
                     "Routines each one already runs, with each Routine's schedule, timezone, where its result goes, "
-                    "whether it is on and its next run. Read it before you make an Agent, put a Routine on an Agent, or "
+                    "whether it is on and its next run. It also answers the Company's Members: each one's name, Role and "
+                    "the Agents they may talk to, so who sees an Agent and who reads an Agent's team chat is answered "
+                    "from it, never guessed. Read it before you make an Agent, put a Routine on an Agent, or "
                     "make a Card for \"the right Agent\", and use an Agent that already does the job instead of making "
                     "another. Only an Administrator of the Company may ask in a private Conversation with the main "
                     "Agent; for anyone else the tool refuses and says why."),
@@ -408,7 +414,8 @@ def _routine_answered(job: dict) -> dict:
 def read_team(args: dict, **kwargs) -> str:
     session = str(kwargs.get("session_id") or "")
     # The team tools' gate, as the make tool's: a mark for App sign-ins alone lets none.
-    if not marks.allows(marks.read(session), "make"):
+    mark = marks.read(session)
+    if not marks.allows(mark, "make"):
         return _refused(NOT_OWNER_READ)
     try:
         from hermes_cli import profiles
@@ -429,7 +436,15 @@ def read_team(args: dict, **kwargs) -> str:
     except Exception as exc:  # noqa: BLE001 - the Agent says what the Engine answered
         return _refused(f"The Engine could not read the team ({type(exc).__name__}).")
     agents.sort(key=lambda one: (not one["main"], one["name"].casefold()))
-    return _answer(True, agents=agents)
+    # The Company's Members, each with their name, Role and the Agents they may talk to, as gtmworks read them with this
+    # mark (#3371). A mark from before this release, or one whose read failed, says so rather than answering no one.
+    members = mark.get("members")
+    answer = {"agents": agents}
+    if isinstance(members, list):
+        answer["members"] = members
+    else:
+        answer["members_error"] = "The Company's Members could not be read just now. Say so, and never guess who sees an Agent."
+    return _answer(True, **answer)
 
 
 def make_agent(args: dict, **kwargs) -> str:
@@ -894,10 +909,12 @@ DELIVERY_NOTE = ("The result of each run is kept with the task: anyone on the te
                  "Settings › Recurring tasks. It reaches no chat by itself, this one included: for it to reach {agent}'s "
                  "team chat, an Administrator or a Manager turns on \"Send the result to the team chat\" on the task there. Tell the "
                  "person exactly this, and never that the result reaches this chat or any other channel." + ASK_WHERE_NEXT)
-TEAM_CHAT_NOTE = ("The result of each run arrives in {agent}'s team chat, where everyone who works with {agent} reads it "
-                  "and {agent} answers it: in the menu, under Team chat, \"Team chat with {agent}\". Its last result is also "
-                  "kept with the task under {agent} in Settings › Recurring tasks. It never arrives in this private "
-                  "conversation. Tell the person exactly this, naming the place as their menu shows it in their language.")
+TEAM_CHAT_NOTE = ("The result of each run arrives in {agent}'s team chat. Every Administrator of the Company reads it, "
+                  "and so does every Member chosen for {agent} under \"Who sees it\": a Viewer reads it, and anyone but "
+                  "a Viewer writes in it. {agent} answers it there: in the menu, under Team chat, \"Team chat with "
+                  "{agent}\". Its last result is also kept with the task under {agent} in Settings › Recurring tasks. It "
+                  "never arrives in this private conversation. Tell the person exactly this, naming the place as their "
+                  "menu shows it in their language, and say who reads it when they ask.")
 UNOPENED_NOTE = ("{agent}'s team chat could not be opened, so the task sends its result to no chat: the result of each run "
                  "stays with the task, and anyone on the team sees its last result under {agent} in Settings › Recurring "
                  "tasks. An Administrator or a Manager can turn on \"Send the result to the team chat\" on the task there "
@@ -925,7 +942,8 @@ ROUTINE_SCHEMA = {
                          "description": "The IANA time zone the schedule is read in, for example Africa/Cairo: the person's own."},
             "to_team_chat": {"type": "boolean",
                              "description": ("Where each run's result goes. true: it arrives in the Agent's team chat, "
-                                             "where everyone who works with that Agent reads it; use it when the person "
+                                             "which every Administrator reads and every Member chosen for that Agent "
+                                             "under \"Who sees it\" reads; use it when the person "
                                              "asked for the result in the chat. false: it is kept with the task in "
                                              "Settings › Recurring tasks and reaches no chat. When the person did not "
                                              "say where, ask them before calling.")},
