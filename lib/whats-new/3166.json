@@ -1,0 +1,6 @@
+{
+ "issue": 3166,
+ "date": "2026-12-14",
+ "en": { "title": "A save that never comes back no longer stops the Plan board", "body": "A change a page sends and hears nothing back about is now counted as lost after five minutes instead of holding every change queued behind it: the page says it couldn't save, reads the board again in case it was saved, and goes on." },
+ "ar": { "title": "حفظ مش راجع منه رد مبقالوش بيوقّف بورد الخطة", "body": "أي تغيير الصفحة بتبعتُه ومفيش رد عليه بقى بيتحسب ضايع بعد خمس دقايق بدل ما يوقف كل التغييرات اللي مستنية وراه: الصفحة بتقول معرفناش نحفظ، وبتقرا البورد تاني في حال إنه اتحفظ، وبتكمّل." }
+}

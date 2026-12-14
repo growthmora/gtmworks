@@ -130,15 +130,16 @@ export function parseInto(into, html) {
 
 const root = new URL('../addons/plan-board/', import.meta.url);
 // The test's own clock: the page's timers (a socket's silence, a poll) never keep node running once the test is done.
-const ownTimer = globalThis.setTimeout;
+const ownTimer = globalThis.setTimeout, ownClear = globalThis.clearTimeout;
 /**
  * One page of the Plan board in node: its HTML read into the fake DOM, the Markdown reader the page loads first, then each
  * module the page names, a board page's areas in the order they start (areas.mjs) in place of start.js, which starts none.
  * Returns the API the page asks: every request it sent, each answered by the test in the order it chooses.
  * @param {string} html a page as pages.mjs or account-pages.mjs draws it
- * @param {{address?:string}} [options] `address`: the page's own, under the Add-on's (its query, a search's words)
+ * @param {{address?:string,clock?:boolean}} [options] `address`: the page's own, under the Add-on's (its query, a search's
+ * words); `clock`: the page's timers are the test's, moved on with `advance`, so a limit it waits out is met at once
  */
-export async function pageInNode(html, { address = '' } = {}) {
+export async function pageInNode(html, { address = '', clock = false } = {}) {
   const document = new Node('#document');
   parseInto(document, html);
   const documentElement = document.querySelector('html');
@@ -171,14 +172,34 @@ export async function pageInNode(html, { address = '' } = {}) {
     WebSocket: class { addEventListener() {} close() {} send() {} },
   });
   Object.defineProperty(globalThis, 'navigator', { value: { clipboard: { writeText: async () => {} }, language: documentElement.lang, languages: [documentElement.lang], userAgent: 'node', maxTouchPoints: 0, serviceWorker: undefined }, configurable: true });
-  globalThis.setTimeout = (...asked) => { const timer = ownTimer(...asked); timer.unref?.(); return timer; };
+  // The page's clock: a timer it sets runs for real, unless the test runs them (`advance`), so a page's long wait (a
+  // write's time limit, #3166) is moved past without waiting it out.
+  const timers = [];
+  let now = 0;
+  globalThis.setTimeout = clock
+    ? (run, ms = 0) => { const timer = { run, at: now + ms }; timers.push(timer); return timer; }
+    : (...asked) => { const timer = ownTimer(...asked); timer.unref?.(); return timer; };
+  globalThis.clearTimeout = timer => { const at = timers.indexOf(timer); if (at < 0) ownClear(timer); else timers.splice(at, 1); };
+  /** The page's clock moved on `ms`: every timer it set by then runs, and those they set meanwhile, in their order. */
+  const advance = ms => {
+    now += ms;
+    for (;;) {
+      const next = timers.filter(timer => timer.at <= now).sort((one, other) => one.at - other.at)[0];
+      if (!next) return;
+      timers.splice(timers.indexOf(next), 1);
+      next.run();
+    }
+  };
   const sent = [];
   globalThis.fetch = (url, init = {}) => new Promise((resolve, reject) => {
     const path = String(url).replace(/^.*?\/api\//, '');
-    sent.push({ method: init.method ?? 'GET', path, body: typeof init.body === 'string' ? JSON.parse(init.body) : init.body, answered: false,
+    const request = { method: init.method ?? 'GET', path, body: typeof init.body === 'string' ? JSON.parse(init.body) : init.body, answered: false,
       answer(read, status = 200) { this.answered = true; resolve({ ok: status < 400, status, json: async () => read }); },
       fail(status = 500) { this.answered = true; resolve({ ok: false, status, json: async () => ({ error: String(status) }) }); },
-      drop() { this.answered = true; reject(new TypeError('Failed to fetch')); } });
+      drop() { this.answered = true; reject(new TypeError('Failed to fetch')); } };
+    // The page let the request go at a time limit (`api`): the browser's fetch rejects, and its request is no longer open.
+    init.signal?.addEventListener('abort', () => request.drop());
+    sent.push(request);
   });
   // The Markdown reader is a plain script the page loads before its modules (pages.mjs).
   await import(new URL('public/markdown.js', root).href);
@@ -188,6 +209,8 @@ export async function pageInNode(html, { address = '' } = {}) {
     document,
     /** The page's module by its name, as the page imported it. @param {string} name */
     module: name => import(new URL(`public/page/${name}.js`, root).href),
+    /** The page's clock moved on `ms`, when the test runs its timers (`clock`). @param {number} ms */
+    advance,
     /** Every request not yet answered whose method and path match. */
     open: (method, path) => sent.filter(one => !one.answered && one.method === method && (path instanceof RegExp ? path.test(one.path) : one.path === path)),
     sent,

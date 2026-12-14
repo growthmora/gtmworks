@@ -56,27 +56,37 @@ export const pageId = [...crypto.getRandomValues(new Uint8Array(16))].map(byte =
 /** How long to wait before trying again, after `tries` tries: at once nearly, then 1 s, 2 s, 4 s… up to 15 s. */
 export const later = tries => tries === 0 ? 200 : Math.min(1000 * 2 ** (tries - 1), 15000);
 
+/**
+ * How long a write may go unanswered before it counts as lost (ms, #3166): generous, as a page sends files of 10 MiB and
+ * an imported board of 32 MiB, which a slow line carries for minutes. Past it a dead connection is not waited on for ever.
+ */
+export const writeLimit = 300_000;
 /** The Add-on's API, under the gate's address (the page's base). */
 /**
  * One call of the Add-on's API. A write of the board's queue (`own`) names this page, so its change comes back on the
  * socket marked as the page's own and counted as one on its way; any other write's change comes back as anyone's would.
  * A file goes as its own bytes, its type as the request's: an image put in a description (#1373), or a file attached,
  * a cover or a sticker uploaded, its name in the `headers` given (#1375). Anything else goes as JSON.
+ * A write the API does not answer within `writeLimit` is let go and counts as lost (#3166): a proxy may hold a connection
+ * open for ever, and every write queued behind this one would wait as long (board.js's `write`, ADR 0064).
  */
 export async function api(method, path, body, own = false, headers = {}) {
   const file = body instanceof Blob;
   // A write sent and not yet answered (#3074): a page drawn by another Add-on waits for it before it reloads (upgraded.js).
   const writes = method !== 'GET';
+  // A lost write may still have been saved, so its caller reads the board again, as after a refusal (board.js's `write`).
+  const stop = writes ? new AbortController() : null;
+  const timer = stop && setTimeout(() => stop.abort(), writeLimit);
   if (writes) writesOut++;
   try {
     const answer = await fetch(new URL(`api/${path}`, document.baseURI), {
       method, headers: method === 'GET' ? {} : { ...(body ? { 'Content-Type': file ? body.type || 'application/octet-stream' : 'application/json' } : {}), ...(own ? { 'X-Plan-Board-Page': pageId } : {}), ...headers },
-      body: file ? body : body ? JSON.stringify(body) : undefined, credentials: 'same-origin',
+      body: file ? body : body ? JSON.stringify(body) : undefined, credentials: 'same-origin', signal: stop?.signal,
     });
     const read = await answer.json().catch(() => ({}));
     if (!answer.ok) throw Object.assign(new Error(read.error || String(answer.status)), { status: answer.status, reason: read.error });
     return read;
-  } finally { if (writes) writesOut--; }
+  } finally { clearTimeout(timer); if (writes) writesOut--; }
 }
 let writesOut = 0;
 /** Whether a write the page sent is not answered yet. */

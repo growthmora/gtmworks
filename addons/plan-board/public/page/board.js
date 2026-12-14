@@ -194,8 +194,9 @@ export const idle = () => {
  * A write: the board is drawn as it will be, then the API is asked, one write after another in the order they were
  * made, so a list or a Plan card just added has its id before the next write names it (its path and body are read
  * when its turn comes). When the store spread a list's neighbours out again, their new positions come with the answer
- * and are put on the page. After a refusal the board is read again, once no write waits any more, so nothing added
- * on the page meanwhile is dropped from it.
+ * and are put on the page. After a refusal, or a write the API never answered within its time limit (`api`, shared.js),
+ * the board is read again, once no write waits any more, so nothing added on the page meanwhile is dropped from it: a
+ * lost write may have been saved, so the page holds what the board says rather than what it showed.
  */
 Object.assign(held, { writes: Promise.resolve(), waiting: 0, stale: false, writesMade: 0 });
 // This page's writes saved whose change has not come back on its socket yet: a change of someone else's that comes
