@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { routePermission } from '@/lib/route-permissions.mjs';
 import { archiveCompanyCards, readArchivedCards, restoreCompanyCards } from '@/lib/company-board-archive.mjs';
+import { serviceDb } from '@/lib/company-engine.mjs';
 import { reading, reply, withBoard, writing } from '../guard';
 
 // The board's archive (spec #831, #842): GET is a page of the archived Cards (`from`, `q`), POST archives Cards and PATCH
@@ -25,7 +26,7 @@ export async function GET(request:NextRequest) {
 export async function POST(request:NextRequest) {
  try {
   const who=await writing(request,({db,company,person})=>routePermission(db,file,'POST',company,person)); if('answer' in who) return who.answer;
-  const done=await archiveCompanyCards(who.db,{company:who.company,me:who.person,cards:who.sent.cards,stop:who.sent.stop,board:who.board});
+  const done=await archiveCompanyCards(who.db,{company:who.company,me:who.person,cards:who.sent.cards,stop:who.sent.stop,board:who.board},{store:serviceDb()});
   if(done.state==='archived') return await withBoard(who,{archived:done.archived,left:done.left,unlogged:done.unlogged});
   if(done.state==='stops') return reply({error:'cardsStop',stops:done.stops},409);
   const [error,status]=failures[done.state]; return reply({error},status);
@@ -35,7 +36,7 @@ export async function POST(request:NextRequest) {
 export async function PATCH(request:NextRequest) {
  try {
   const who=await writing(request,({db,company,person})=>routePermission(db,file,'PATCH',company,person)); if('answer' in who) return who.answer;
-  const done=await restoreCompanyCards(who.db,{company:who.company,me:who.person,cards:who.sent.cards,undo:who.sent.undo,board:who.board});
+  const done=await restoreCompanyCards(who.db,{company:who.company,me:who.person,cards:who.sent.cards,undo:who.sent.undo,board:who.board},{store:serviceDb()});
   if(done.state==='restored') return await withBoard(who,{restored:done.restored,left:done.left,unlogged:done.unlogged});
   const [error,status]=failures[done.state]; return reply({error},status);
  } catch { return reply({error:'boardFailed'},500); }

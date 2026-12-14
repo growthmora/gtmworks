@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { routePermission } from '@/lib/route-permissions.mjs';
 import { bulkCompanyCards, type BulkAct } from '@/lib/company-board-bulk.mjs';
+import { serviceDb } from '@/lib/company-engine.mjs';
 import { reply, withBoard, writing } from '../guard';
 
 // The bulk bar's acts (spec #2118, #2160; the Engine's own page: BulkActionBar, POST /tasks/bulk): POST applies one act to
@@ -17,7 +18,7 @@ const failures:Record<string,[string,number]>={invalid:['cardInvalid',400],noEng
 export async function POST(request:NextRequest) {
  try {
   const who=await writing(request,({db,company,person})=>routePermission(db,file,'POST',company,person)); if('answer' in who) return who.answer;
-  const done=await bulkCompanyCards(who.db,{company:who.company,person:who.person,cards:who.sent.cards,act:who.sent.act as BulkAct,board:who.board});
+  const done=await bulkCompanyCards(who.db,{company:who.company,person:who.person,cards:who.sent.cards,act:who.sent.act as BulkAct,board:who.board},{store:serviceDb()});
   if(done.state==='done') return await withBoard(who,{changed:done.changed,left:done.left,unnamed:done.unnamed});
   if(done.state==='stops') return reply({error:'cardsStop',stops:done.stops},409);
   const [error,status]=failures[done.state]; return reply({error},status);

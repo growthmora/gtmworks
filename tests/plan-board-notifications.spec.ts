@@ -1,7 +1,6 @@
-import { test, expect, freshSeed, laneRows } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
-import { dbContainerOf, planBoardKey } from './lane.mjs';
+import { planBoardKey } from './lane.mjs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { settled } from './settled';
@@ -34,7 +33,6 @@ const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const home='/c/rs-learning/home';
 const en=catalogues.en;
 const ar=catalogues.ar;
-const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 
 test.describe.configure({mode:'serial'});
@@ -58,9 +56,9 @@ async function call(request:APIRequestContext,method:string,path:string,body?:un
 function read(text:string) { try { return text?JSON.parse(text):null; } catch { return text; } }
 const inside=(page:Page)=>page.frameLocator('iframe');
 /** The highest notification id so far, to read what a step made. */
-const lastNote=()=>Number(laneRows('select coalesce(max(id),0)::bigint as id from plan_board.notifications')[0].id);
+const lastNote=async ()=>Number((await laneRowsAsync('select coalesce(max(id),0)::bigint as id from plan_board.notifications'))[0].id);
 /** Who each notification since `after` went to, and its kind, by the person's seed name, sorted. */
-const toldSince=(after:number)=>laneRows(`select person_id,kind from plan_board.notifications where id>${after} order by id`)
+const toldSince=async (after:number)=>(await laneRowsAsync(`select person_id,kind from plan_board.notifications where id>${after} order by id`))
  .map(row=>`${named[row.person_id as string]??row.person_id} ${row.kind}`).sort();
 
 test('through the gate, each notification reaches the people it is about and no one else, and each person reads and marks their own',async({browser})=>{
@@ -82,14 +80,14 @@ test('through the gate, each notification reaches the people it is about and no 
   // its lists and a card, and watching, tells no one; the two put on the board are told of it.
   expect((await call(observer.request,'PUT',`cards/${card}/watch`,{watching:true})).status).toBe(200);
   expect((await call(viewer.request,'PUT',`boards/${board}/watch`,{watching:true})).status).toBe(200);
-  expect(toldSince(0)).toEqual(['manager addedToBoard','multi addedToBoard']);
+  expect((await toldSince(0))).toEqual(['manager addedToBoard','multi addedToBoard']);
 
-  let at=lastNote();
+  let at=(await lastNote());
   const step=async(done:Promise<{status:number,body:unknown}>,told:string[])=>{
    const answer=await done;
    expect(answer.status,JSON.stringify(answer.body)).toBeLessThan(300);
-   expect(toldSince(at)).toEqual([...told].sort());
-   at=lastNote();
+   expect((await toldSince(at))).toEqual([...told].sort());
+   at=(await lastNote());
   };
   // Put on the card: the person put on it, and whoever follows it, of someone put on it.
   await step(call(admin.request,'POST',`cards/${card}/members`,{person:people.manager}),['manager addedToCard','multi memberAddedToCard','viewer memberAddedToCard']);
@@ -113,9 +111,9 @@ test('through the gate, each notification reaches the people it is about and no 
   await step(call(admin.request,'POST',`cards/${card}/attachments`,{url:'https://example.com/brief',name:'The brief'}),followers.map(one=>`${one} attachmentAdded`));
   // A checklist item given to someone: them alone.
   await step(call(admin.request,'POST',`cards/${card}/checklists`,{name:'Steps'}),[]);
-  const checklist=laneRows(`select id from plan_board.checklists where card_id='${card}'`)[0].id as string;
+  const checklist=(await laneRowsAsync(`select id from plan_board.checklists where card_id='${card}'`))[0].id as string;
   await step(call(admin.request,'POST',`checklists/${checklist}/items`,{name:'Draft'}),[]);
-  const itemId=laneRows(`select id from plan_board.checklist_items where checklist_id='${checklist}'`)[0].id as string;
+  const itemId=(await laneRowsAsync(`select id from plan_board.checklist_items where checklist_id='${checklist}'`))[0].id as string;
   await step(call(admin.request,'PATCH',`items/${itemId}`,{member:people.manager}),['manager itemAssigned']);
   // The item ticked and unticked, and given a due date (its member told too, being the card's): every follower.
   await step(call(admin.request,'PATCH',`items/${itemId}`,{checked:true}),followers.map(one=>`${one} itemChecked`));
@@ -131,14 +129,14 @@ test('through the gate, each notification reaches the people it is about and no 
   await step(call(admin.request,'PATCH',`cards/${card}`,{dates:{start:null,due:null,repeat:null,reminder:null}}),followers.map(one=>`${one} dueRemoved`));
   // Copied with its members: they are put on the copy; whoever watches its list or the board, of a card added.
   expect((await call(admin.request,'POST',`cards/${card}/copy`,{name:'Brief again',keep:['members'],list:doing,position:65536})).status).toBe(201);
-  expect(toldSince(at)).toEqual(['manager addedToCard','viewer cardAdded']);
-  at=lastNote();
+  expect((await toldSince(at))).toEqual(['manager addedToCard','viewer cardAdded']);
+  at=(await lastNote());
   // Taken off the card: them, and whoever else follows it, of someone taken off (the Member still watches its list).
   await step(call(admin.request,'DELETE',`cards/${card}/members/${people.manager}`),['manager removedFromCard','multi memberRemovedFromCard','viewer memberRemovedFromCard']);
   // A list added, archived and restored: whoever watches the board (or the list).
   const later=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Later'})).body.id as string;
-  expect(toldSince(at)).toEqual(['viewer listAdded']);
-  at=lastNote();
+  expect((await toldSince(at))).toEqual(['viewer listAdded']);
+  at=(await lastNote());
   await step(call(admin.request,'PATCH',`lists/${later}`,{archived:true}),['viewer listArchived']);
   await step(call(admin.request,'PATCH',`lists/${later}`,{archived:false}),['viewer listRestored']);
   // The board closed and reopened: its members.
@@ -146,14 +144,14 @@ test('through the gate, each notification reaches the people it is about and no 
   await step(call(admin.request,'PATCH',`boards/${board}`,{closed:false}),['manager boardReopened','multi boardReopened']);
   // A Member of the Company joins it (its Company editing on): its Admins.
   expect((await call(admin.request,'PATCH',`boards/${board}`,{companyEditing:true})).status).toBe(200);
-  at=lastNote();
+  at=(await lastNote());
   await step(call(owner.request,'POST',`boards/${board}/join`),['reviewer memberJoined']);
   // Put on the board, given another role there and taken off it (still reading the Company's board): them alone.
   await step(call(admin.request,'POST',`boards/${board}/members`,{person:people.layla,role:'member'}),['layla addedToBoard']);
   await step(call(admin.request,'PATCH',`boards/${board}/members/${people.layla}`,{role:'observer'}),['layla boardRole']);
   await step(call(admin.request,'DELETE',`boards/${board}/members/${people.layla}`),['layla removedFromBoard']);
   // Reacting to a comment tells its author; an edit, whoever it newly mentions (no one, when it mentions no one new).
-  const comment=laneRows(`select id from plan_board.comments where card_id='${card}'`)[0].id as string;
+  const comment=(await laneRowsAsync(`select id from plan_board.comments where card_id='${card}'`))[0].id as string;
   await step(call(member.request,'PUT',`comments/${comment}/reactions`,{emoji:'👍',on:true}),['reviewer reacted']);
   await step(call(admin.request,'PATCH',`comments/${comment}`,{body:`Ready [@مدير](mention:${people.manager}) [@عضو](mention:${people.multi})?`}),['multi mentioned']);
   await step(call(admin.request,'PATCH',`comments/${comment}`,{body:'Ready?'}),[]);
@@ -162,10 +160,10 @@ test('through the gate, each notification reaches the people it is about and no 
   const soon=(await call(admin.request,'POST',`lists/${ideas}/cards`,{name:'Launch'})).body.id as string;
   await call(admin.request,'POST',`cards/${soon}/members`,{person:people.manager});
   await call(observer.request,'PUT',`cards/${soon}/watch`,{watching:true});
-  at=lastNote();
+  at=(await lastNote());
   await call(admin.request,'PATCH',`cards/${soon}`,{dates:{start:null,due:new Date(Date.now()+60*60*1000).toISOString(),repeat:null,reminder:120}});
-  await expect.poll(()=>toldSince(at).filter(one=>one.endsWith('dueSoon')),{timeout:15000}).toEqual(['manager dueSoon','multi dueSoon']);
-  at=lastNote();
+  await expect.poll(async ()=>(await toldSince(at)).filter(one=>one.endsWith('dueSoon')),{timeout:15000}).toEqual(['manager dueSoon','multi dueSoon']);
+  at=(await lastNote());
 
   // A board made private: a Member of the Company who is not on it no longer reads it, so is no longer told of it, and
   // no longer reads what they were told of it. The Member, taken off the card, still watches the list it is in.
@@ -212,15 +210,15 @@ test('through the gate, each notification reaches the people it is about and no 
    expect(await call(viewer.request,'PUT','push',{endpoint,keys:given})).toEqual({status:400,body:{error:reason}});
   }
   expect((await call(viewer.request,'PUT','push',{endpoint:'https://push.example.com/viewer',keys})).body).toEqual({subscribed:true});
-  expect(laneRows(`select person_id,language from plan_board.push_subscriptions where endpoint='https://push.example.com/viewer'`)).toEqual([{person_id:people.viewer,language:'en'}]);
+  expect((await laneRowsAsync(`select person_id,language from plan_board.push_subscriptions where endpoint='https://push.example.com/viewer'`))).toEqual([{person_id:people.viewer,language:'en'}]);
   expect((await call(viewer.request,'DELETE','push',{endpoint:'https://push.example.com/viewer'})).body).toEqual({subscribed:false});
-  expect(laneRows('select count(*)::int as n from plan_board.push_subscriptions')).toEqual([{n:0}]);
+  expect((await laneRowsAsync('select count(*)::int as n from plan_board.push_subscriptions'))).toEqual([{n:0}]);
   // A browser another person of the Company allowed is forgotten when the person signed in to it now names that person,
   // its push address, when it was given to them and the mark of a push to them there, which only a push carries (its
   // service worker, #1799).
   expect((await call(member.request,'PUT','push',{endpoint:'https://push.example.com/shared',keys})).body).toEqual({subscribed:true});
-  const given=()=>laneRows(`select company_id,(extract(epoch from made_at)*1000000)::bigint::text as made from plan_board.push_subscriptions`)[0] as {company_id:string,made:string};
-  const {company_id:company,made}=given();
+  const given=async ()=>(await laneRowsAsync(`select company_id,(extract(epoch from made_at)*1000000)::bigint::text as made from plan_board.push_subscriptions`))[0] as {company_id:string,made:string};
+  const {company_id:company,made}=await given();
   const {mark}=await pushKeys(planBoardKey);
   const shared='https://push.example.com/shared';
   const asked=(person:string,when:string,given:unknown)=>call(viewer.request,'DELETE','push',{endpoint:shared,person,made:when,mark:given});
@@ -234,58 +232,57 @@ test('through the gate, each notification reaches the people it is about and no 
   // Named as the person whose it is not (any more): the row stays, and the answer says nothing went.
   expect((await asked(people.multi,made,mark(company,people.multi,shared,made))).body).toEqual({subscribed:false,forgotten:false});
   expect((await call(viewer.request,'DELETE','push',{endpoint:shared})).body).toEqual({subscribed:false});
-  expect(laneRows('select person_id from plan_board.push_subscriptions')).toEqual([{person_id:people.manager}]);
+  expect((await laneRowsAsync('select person_id from plan_board.push_subscriptions'))).toEqual([{person_id:people.manager}]);
   expect((await call(viewer.request,'DELETE','push',{endpoint:shared,person:'not a person',made,mark:''})).body).toEqual({error:'personInvalid'});
   // The same person gave the browser again since: a push sent before that forgets nothing.
   expect((await call(member.request,'PUT','push',{endpoint:shared,keys})).body).toEqual({subscribed:true});
-  const again=given().made;
+  const again=(await given()).made;
   expect(again).not.toBe(made);
   expect((await asked(people.manager,made,mark(company,people.manager,shared,made))).body).toEqual({subscribed:false,forgotten:false});
-  expect(laneRows('select person_id from plan_board.push_subscriptions')).toEqual([{person_id:people.manager}]);
+  expect((await laneRowsAsync('select person_id from plan_board.push_subscriptions'))).toEqual([{person_id:people.manager}]);
   // A push to that registration: the row goes.
   expect((await asked(people.manager,again,mark(company,people.manager,shared,again))).body).toEqual({subscribed:false,forgotten:true});
-  expect(laneRows('select count(*)::int as n from plan_board.push_subscriptions')).toEqual([{n:0}]);
+  expect((await laneRowsAsync('select count(*)::int as n from plan_board.push_subscriptions'))).toEqual([{n:0}]);
 
   // A page load tells the Add-on of the browser again only to renew it (#2078): another person signed in to a browser
   // the Member turned on renews nothing, it stays the Member's and is off for them; the Member's own renewal keeps it
   // theirs, given when it was. Turned on by the other person, it is theirs, and the Member's renewal takes it back no more.
   expect((await call(viewer.request,'PUT','push',{endpoint:shared,keys,refresh:true})).body).toEqual({subscribed:false});
-  expect(laneRows('select count(*)::int as n from plan_board.push_subscriptions')).toEqual([{n:0}]);
+  expect((await laneRowsAsync('select count(*)::int as n from plan_board.push_subscriptions'))).toEqual([{n:0}]);
   expect((await call(member.request,'PUT','push',{endpoint:shared,keys})).body).toEqual({subscribed:true});
-  const turnedOn=given().made;
+  const turnedOn=(await given()).made;
   expect((await call(viewer.request,'PUT','push',{endpoint:shared,keys,refresh:true})).body).toEqual({subscribed:false});
-  expect(laneRows('select person_id from plan_board.push_subscriptions')).toEqual([{person_id:people.manager}]);
+  expect((await laneRowsAsync('select person_id from plan_board.push_subscriptions'))).toEqual([{person_id:people.manager}]);
   expect((await call(member.request,'PUT','push',{endpoint:shared,keys,refresh:true})).body).toEqual({subscribed:true});
-  expect(given().made).toBe(turnedOn);
+  expect((await given()).made).toBe(turnedOn);
   expect((await call(viewer.request,'PUT','push',{endpoint:shared,keys})).body).toEqual({subscribed:true});
   expect((await call(member.request,'PUT','push',{endpoint:shared,keys,refresh:true})).body).toEqual({subscribed:false});
-  expect(laneRows('select person_id from plan_board.push_subscriptions')).toEqual([{person_id:people.viewer}]);
+  expect((await laneRowsAsync('select person_id from plan_board.push_subscriptions'))).toEqual([{person_id:people.viewer}]);
   // A subscription made again on a page load (the install's push key changed) names the address it had: the browser stays
   // theirs at its new address, given anew, only when the old one was theirs; the Member naming the Viewer's moves nothing.
   const remade=`${shared}-remade`;
   expect((await call(member.request,'PUT','push',{endpoint:remade,keys,refresh:true,previous:shared})).body).toEqual({subscribed:false});
-  expect(laneRows('select person_id,endpoint from plan_board.push_subscriptions')).toEqual([{person_id:people.viewer,endpoint:shared}]);
+  expect((await laneRowsAsync('select person_id,endpoint from plan_board.push_subscriptions'))).toEqual([{person_id:people.viewer,endpoint:shared}]);
   expect((await call(viewer.request,'PUT','push',{endpoint:remade,keys,refresh:true,previous:shared})).body).toEqual({subscribed:true});
-  expect(laneRows('select person_id,endpoint from plan_board.push_subscriptions')).toEqual([{person_id:people.viewer,endpoint:remade}]);
+  expect((await laneRowsAsync('select person_id,endpoint from plan_board.push_subscriptions'))).toEqual([{person_id:people.viewer,endpoint:remade}]);
   expect((await call(viewer.request,'DELETE','push',{endpoint:remade})).body).toEqual({subscribed:false});
  } finally { for(const one of [admin,member,observer,viewer,owner]) await one.context.close(); }
 });
 
 test('the database keeps each Company to its own notifications and browsers (row-level security)',async()=>{
  const rs='10000000-0000-0000-0000-000000000001', aleem='10000000-0000-0000-0000-000000000003';
- const asAddon=(company:string|null,sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qtA'],
-  {encoding:'utf8',stdio:['pipe','pipe','pipe'],input:`begin; set local role plan_board;${company?` select set_config('plan_board.company','${company}',true);`:''}\n${sql};\nrollback;`}).trim().split('\n').at(-1);
- expect(Number(asAddon(rs,'select count(*) from plan_board.notifications'))).toBeGreaterThan(0);
- expect(asAddon(aleem,'select count(*) from plan_board.notifications')).toBe('0');
- expect(asAddon(null,'select count(*) from plan_board.notifications')).toBe('0');
- expect(()=>asAddon(aleem,`insert into plan_board.push_subscriptions(company_id,person_id,endpoint,p256dh,auth,language) values ('${rs}','${people.manager}','https://push.example.com/x','${'A'.repeat(87)}','${'A'.repeat(22)}','en')`)).toThrow(/row-level security/);
+ const asAddon=async(company:string|null,sql:string)=>(await query(`begin; set local role plan_board;${company?` select set_config('plan_board.company','${company}',true);`:''}\n${sql};\nrollback;`)).split('\n').at(-1);
+ expect(Number((await asAddon(rs,'select count(*) from plan_board.notifications')))).toBeGreaterThan(0);
+ expect((await asAddon(aleem,'select count(*) from plan_board.notifications'))).toBe('0');
+ expect((await asAddon(null,'select count(*) from plan_board.notifications'))).toBe('0');
+ await expect(asAddon(aleem,`insert into plan_board.push_subscriptions(company_id,person_id,endpoint,p256dh,auth,language) values ('${rs}','${people.manager}','https://push.example.com/x','${'A'.repeat(87)}','${'A'.repeat(22)}','en')`)).rejects.toThrow(/row-level security/);
 });
 
 for(const language of ['en','ar'] as const) {
  const t=language==='ar'?ar:en;
  test(`a Member reads their notifications in the bell, grouped by card, marks them read, filters them and turns on desktop notifications, in ${language==='en'?'English':'Arabic'}`,async({browser})=>{
-  query(`update public.people set language='${language}' where id in ('${people.reviewer}','${people.manager}')`);
-  query('delete from plan_board.notifications; delete from plan_board.push_subscriptions');
+  await query(`update public.people set language='${language}' where id in ('${people.reviewer}','${people.manager}')`);
+  await query('delete from plan_board.notifications; delete from plan_board.push_subscriptions');
   const author=await signedIn(browser,'reviewer@example.com',home);
   const reader=await signedIn(browser,'manager@example.com');
   await reader.context.grantPermissions(['notifications'],{origin:new URL(reader.page.url()).origin});
@@ -357,13 +354,13 @@ for(const language of ['en','ar'] as const) {
    // A card's group marked read: its notifications alone.
    await panel.getByRole('button',{name:fill(t.markCardRead,'Launch')}).click();
    await expect(inner.getByRole('button',{name:fill(t.notificationsUnread,'3')})).toBeVisible();
-   expect(laneRows(`select count(*)::int as n from plan_board.notifications where card_id='${launch}' and read_at is null`)).toEqual([{n:0}]);
+   expect((await laneRowsAsync(`select count(*)::int as n from plan_board.notifications where card_id='${launch}' and read_at is null`))).toEqual([{n:0}]);
 
    // Desktop notifications: the browser asks first (allowed here), then this browser is the Member's, in their language.
    await panel.getByRole('button',{name:t.desktopOn}).click();
    await expect(panel.getByText(t.desktopIsOn)).toBeVisible();
    await expect(panel.getByRole('button',{name:t.desktopOff})).toBeVisible();
-   expect(laneRows('select person_id,language,endpoint like \'https://push.invalid/send/%\' as push from plan_board.push_subscriptions'))
+   expect((await laneRowsAsync('select person_id,language,endpoint like \'https://push.invalid/send/%\' as push from plan_board.push_subscriptions')))
     .toEqual([{person_id:people.manager,language,push:true}]);
    // The push service brings a notification: the service worker shows it, as the Add-on wrote it.
    const cdp=await reader.context.newCDPSession(reader.page);
@@ -385,7 +382,7 @@ for(const language of ['en','ar'] as const) {
    // Turned off: this browser is no longer theirs.
    await panel.getByRole('button',{name:t.desktopOff}).click();
    await expect(panel.getByText(t.desktopTurnedOff)).toBeVisible();
-   expect(laneRows('select count(*)::int as n from plan_board.push_subscriptions')).toEqual([{n:0}]);
+   expect((await laneRowsAsync('select count(*)::int as n from plan_board.push_subscriptions'))).toEqual([{n:0}]);
 
    // A notification opens its card at its own address, and is read.
    await panel.locator('.bell-note[data-kind="mentioned"] .bell-note-open').click();
@@ -398,15 +395,15 @@ for(const language of ['en','ar'] as const) {
    await inside(reader.page).getByRole('button',{name:fill(t.notificationsUnread,'2')}).click();
    await inside(reader.page).getByRole('dialog',{name:t.notificationsTitle}).getByRole('button',{name:t.markAllRead}).click();
    await expect(inside(reader.page).getByRole('button',{name:t.notifications,exact:true})).toBeVisible();
-   expect(laneRows(`select count(*)::int as n from plan_board.notifications where person_id='${people.manager}' and read_at is null`)).toEqual([{n:0}]);
+   expect((await laneRowsAsync(`select count(*)::int as n from plan_board.notifications where person_id='${people.manager}' and read_at is null`))).toEqual([{n:0}]);
    await reader.page.screenshot({path:test.info().outputPath(`bell-${language}.png`)});
   } finally { for(const one of [author,reader]) await one.context.close(); }
  });
 }
 
 test('a push reaches a browser\'s desktop as it was written only while its person is signed in there; otherwise the neutral line, and another person signed in there ends it (#1799)',async({browser})=>{
- query(`update public.people set language='en' where id in ('${people.reviewer}','${people.manager}')`);
- query('delete from plan_board.notifications; delete from plan_board.push_subscriptions');
+ await query(`update public.people set language='en' where id in ('${people.reviewer}','${people.manager}')`);
+ await query('delete from plan_board.notifications; delete from plan_board.push_subscriptions');
  const reader=await signedIn(browser,'manager@example.com');
  await reader.context.grantPermissions(['notifications'],{origin:new URL(reader.page.url()).origin});
  await reader.context.addInitScript(pushService);
@@ -416,7 +413,7 @@ test('a push reaches a browser\'s desktop as it was written only while its perso
   const panel=inside(reader.page).getByRole('dialog',{name:en.notificationsTitle});
   await panel.getByRole('button',{name:en.desktopOn}).click();
   await expect(panel.getByText(en.desktopIsOn)).toBeVisible();
-  const [row]=laneRows(`select endpoint,person_id,company_id,(extract(epoch from made_at)*1000000)::bigint::text as made from plan_board.push_subscriptions`);
+  const [row]=(await laneRowsAsync(`select endpoint,person_id,company_id,(extract(epoch from made_at)*1000000)::bigint::text as made from plan_board.push_subscriptions`));
   expect(row.person_id).toBe(people.manager);
 
   const cdp=await reader.context.newCDPSession(reader.page);
@@ -458,14 +455,14 @@ test('a push reaches a browser\'s desktop as it was written only while its perso
   await reader.context.clearCookies();
   await deliverAndAwaitShown();
   expect(await seen()).toEqual([[en.pushNeutral,'','plan-board']]);
-  expect(laneRows('select person_id from plan_board.push_subscriptions')).toEqual([{person_id:people.manager}]);
+  expect((await laneRowsAsync('select person_id from plan_board.push_subscriptions'))).toEqual([{person_id:people.manager}]);
 
   // Another person signs in to the same browser: the neutral line, and the first person's subscription is gone.
   await signIn(reader.page,'reviewer@example.com',frame);
   await expect(inside(reader.page).getByRole('button',{name:en.notifications,exact:true})).toBeVisible();
   await deliverAndAwaitShown();
   expect(await seen()).toEqual([[en.pushNeutral,'','plan-board']]);
-  await expect.poll(()=>laneRows('select count(*)::int as n from plan_board.push_subscriptions'),{timeout:10000}).toEqual([{n:0}]);
+  await expect.poll(async ()=>(await laneRowsAsync('select count(*)::int as n from plan_board.push_subscriptions')),{timeout:10000}).toEqual([{n:0}]);
 
   // The person signed in now allows desktop notifications there. A late push for the first person, at the address that
   // is theirs now, shows the neutral line and leaves their subscription theirs.
@@ -473,17 +470,17 @@ test('a push reaches a browser\'s desktop as it was written only while its perso
   await inside(reader.page).getByRole('button',{name:en.notifications,exact:true}).click();
   await panel.getByRole('button',{name:en.desktopOn}).click();
   await expect(panel.getByText(en.desktopIsOn)).toBeVisible();
-  const [theirs]=laneRows(`select endpoint,person_id from plan_board.push_subscriptions`);
+  const [theirs]=(await laneRowsAsync(`select endpoint,person_id from plan_board.push_subscriptions`));
   expect(theirs.person_id).toBe(people.reviewer);
   await deliverAndAwaitShown(theirs.endpoint);
   expect(await seen()).toEqual([[en.pushNeutral,'','plan-board']]);
-  expect(laneRows('select endpoint,person_id from plan_board.push_subscriptions')).toEqual([theirs]);
+  expect((await laneRowsAsync('select endpoint,person_id from plan_board.push_subscriptions'))).toEqual([theirs]);
  } finally { await reader.context.close(); }
 });
 
 test('a browser\'s desktop notifications stay their person\'s when another person signs in there, off for them until they turn them on, then theirs alone (#2078)',async({browser})=>{
- query(`update public.people set language='en' where id in ('${people.reviewer}','${people.manager}')`);
- query('delete from plan_board.notifications; delete from plan_board.push_subscriptions');
+ await query(`update public.people set language='en' where id in ('${people.reviewer}','${people.manager}')`);
+ await query('delete from plan_board.notifications; delete from plan_board.push_subscriptions');
  const reader=await signedIn(browser,'manager@example.com');
  await reader.context.grantPermissions(['notifications'],{origin:new URL(reader.page.url()).origin});
  await reader.context.addInitScript(keptPushService);
@@ -493,7 +490,7 @@ test('a browser\'s desktop notifications stay their person\'s when another perso
   const panel=inside(reader.page).getByRole('dialog',{name:en.notificationsTitle});
   await panel.getByRole('button',{name:en.desktopOn}).click();
   await expect(panel.getByText(en.desktopIsOn)).toBeVisible();
-  const [first]=laneRows('select endpoint,person_id from plan_board.push_subscriptions');
+  const [first]=(await laneRowsAsync('select endpoint,person_id from plan_board.push_subscriptions'));
   expect(first.person_id).toBe(people.manager);
 
   // Another person signs in to the same browser and opens the Plan board: its load tells the Add-on of the browser, which
@@ -502,7 +499,7 @@ test('a browser\'s desktop notifications stay their person\'s when another perso
   const renewed=reader.page.waitForResponse(answer=>answer.url().endsWith('/api/push')&&answer.request().method()==='PUT');
   await signIn(reader.page,'reviewer@example.com',frame);
   expect(await (await renewed).json()).toEqual({subscribed:false});
-  expect(laneRows('select endpoint,person_id from plan_board.push_subscriptions')).toEqual([first]);
+  expect((await laneRowsAsync('select endpoint,person_id from plan_board.push_subscriptions'))).toEqual([first]);
   await inside(reader.page).getByRole('button',{name:en.notifications,exact:true}).click();
   await expect(panel.getByRole('button',{name:en.desktopOn})).toBeVisible();
   await expect(panel.getByText(en.desktopIsOn)).toBeHidden();
@@ -510,7 +507,7 @@ test('a browser\'s desktop notifications stay their person\'s when another perso
   // They turn them on: the browser is theirs, and the Member gets nothing there afterwards.
   await panel.getByRole('button',{name:en.desktopOn}).click();
   await expect(panel.getByText(en.desktopIsOn)).toBeVisible();
-  expect(laneRows('select endpoint,person_id from plan_board.push_subscriptions')).toEqual([{endpoint:first.endpoint,person_id:people.reviewer}]);
-  expect(laneRows(`select count(*)::int as n from plan_board.push_subscriptions where person_id='${people.manager}'`)).toEqual([{n:0}]);
+  expect((await laneRowsAsync('select endpoint,person_id from plan_board.push_subscriptions'))).toEqual([{endpoint:first.endpoint,person_id:people.reviewer}]);
+  expect((await laneRowsAsync(`select count(*)::int as n from plan_board.push_subscriptions where person_id='${people.manager}'`))).toEqual([{n:0}]);
  } finally { await reader.context.close(); }
 });

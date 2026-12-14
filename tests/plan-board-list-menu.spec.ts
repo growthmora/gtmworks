@@ -1,7 +1,5 @@
-import { test, expect, freshSeed, laneRows } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
 import type { APIRequestContext, Browser, FrameLocator, Page } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
-import { dbContainerOf } from './lane.mjs';
 import { holdErasure } from './plan-board-erasure';
 import { signIn } from './sign-in';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
@@ -16,7 +14,6 @@ const reviewer='20000000-0000-0000-0000-000000000003', manager='20000000-0000-00
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const en=catalogues.en;
 const ar=catalogues.ar;
-const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qAtc',sql],{encoding:'utf8'});
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 
 test.describe.configure({mode:'serial'});
@@ -54,7 +51,7 @@ test('through the gate, every act of the list menu is made and is an activity en
   const cards:Record<string,{id:string,position:number}>={};
   for(const name of ['Banana','apple','Cherry']) cards[name]=(await call(request,'POST',`lists/${ideas.id}/cards`,{name})).body;
   // Due dates and completeness, which the open card sets (a later ticket), for the sort and the archive of complete cards.
-  query(`update plan_board.cards set due_at=now()+interval '2 days' where id='${cards.Cherry.id}';
+  await query(`update plan_board.cards set due_at=now()+interval '2 days' where id='${cards.Cherry.id}';
    update plan_board.cards set due_at=now()+interval '1 day', complete=true where id='${cards.Banana.id}'`);
   const since=(await activity(request,board)).length;
 
@@ -105,7 +102,7 @@ test('through the gate, every act of the list menu is made and is an activity en
   expect([away.board,away.position]).toEqual([elsewhere,there.position/2]);
   expect(shape((await contents(request,board)).lists).map(([name])=>name)).toEqual(['Doing','Ideas','Ideas (copy)']);
   expect(shape((await contents(request,elsewhere)).lists)).toEqual([['Doing again',['Banana','apple','Cherry']],['There',[]]]);
-  expect(laneRows(`select count(*)::int as n from plan_board.cards where list_id='${copy.id}' and board_id<>'${elsewhere}'`)).toEqual([{n:0}]);
+  expect((await laneRowsAsync(`select count(*)::int as n from plan_board.cards where list_id='${copy.id}' and board_id<>'${elsewhere}'`))).toEqual([{n:0}]);
   // And a card that moved with it moves on its new board.
   const banana=(await contents(request,elsewhere)).lists[0].cards[0];
   expect((await call(request,'PATCH',`cards/${banana.id}`,{list:there.id,position:1})).status).toBe(200);
@@ -177,7 +174,7 @@ test('through the gate, a list menu act that cannot be made is refused and leave
    expect(await call(viewer.page.request,'POST',`lists/${list}/${act}`,{name:'Mine',list:shut,by:'name',which:'all'}),act).toEqual({status:403,body:{error:'readOnly'}});
   }
   expect(await call(viewer.page.request,'PATCH',`lists/${list}`,{colour:'teal'})).toEqual({status:403,body:{error:'readOnly'}});
-  query(`insert into public.company_addons(company_id,addon,turned_on) values ('10000000-0000-0000-0000-000000000003','plan-board',true)
+  await query(`insert into public.company_addons(company_id,addon,turned_on) values ('10000000-0000-0000-0000-000000000003','plan-board',true)
    on conflict (company_id,addon) do update set turned_on=true`);
   const aleem='/c/aleem/plan/addon';
   for(const act of ['copy','move-cards','sort','archive-cards']) {
@@ -197,7 +194,7 @@ test('through the gate, a list menu act that cannot be made is refused and leave
 
 test('a list does not cross between a board an Administrator asked to delete and a board that stays',async({browser})=>{
  const aleemId='10000000-0000-0000-0000-000000000003', aleem='/c/aleem/plan/addon';
- query(`insert into public.company_addons(company_id,addon,turned_on) values ('${aleemId}','plan-board',true)
+ await query(`insert into public.company_addons(company_id,addon,turned_on) values ('${aleemId}','plan-board',true)
   on conflict (company_id,addon) do update set turned_on=true`);
  const {context,page}=await signedIn(browser,'multi@example.com','/c/aleem/home');
  // Held pending, then let go: the eraser takes the request and deletes the board asked for (#1738).
@@ -213,7 +210,7 @@ test('a list does not cross between a board an Administrator asked to delete and
   expect(await call(page.request,'PATCH',`lists/${newList}`,{board:old,position:1},aleem)).toEqual({status:409,body:{error:'erasing'}});
   await hold.release();
   // Once let go, the Add-on deletes the board asked for, and the list made after the request stays where it was.
-  await expect.poll(()=>query(`select count(*) from plan_board.boards where id='${old}'`).trim(),{timeout:15000}).toBe('0');
+  await expect.poll(async ()=>(await query(`select count(*) from plan_board.boards where id='${old}'`)).trim(),{timeout:15000}).toBe('0');
   expect((await call(page.request,'GET',`boards/${kept}`,undefined,aleem)).body.lists.map((list:List)=>list.id)).toEqual([newList]);
  } finally {
   await hold?.dispose();
@@ -229,7 +226,7 @@ const cardNames=(board:FrameLocator,list:string)=>listOf(board,list).locator('.c
 
 for(const [language,t] of [['en',en],['ar',ar]] as const) {
  test(`a Member uses every act of a list's menu and sees each as it was recorded, in ${language==='en'?'English':'Arabic'}`,async({browser})=>{
-  query(`update public.people set language='${language}' where id='${reviewer}'`);
+  await query(`update public.people set language='${language}' where id='${reviewer}'`);
   const {context,page}=await signedIn(browser,'reviewer@example.com');
   try {
    const request=page.request;
@@ -243,7 +240,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    for(const name of ['Banana','apple','Cherry']) made[name]=(await call(request,'POST',`lists/${lists.Ideas}/cards`,{name})).body.id;
    await call(request,'POST',`lists/${lists.Doing}/cards`,{name:'Draft'});
    // Cherry is complete (the open card marks it so, a later ticket).
-   query(`update plan_board.cards set complete=true where id='${made.Cherry}'`);
+   await query(`update plan_board.cards set complete=true where id='${made.Cherry}'`);
    await page.goto(`${frame}/b/${boardId}`);
    const board=inside(page);
    await expect(board.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
@@ -375,14 +372,14 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await page.goto(`${frame}/b/${next}`);
    await expect.poll(()=>listNames(board)).toEqual(['Ideas copy','Later']);
   } finally {
-   query(`update public.people set language='en' where id='${reviewer}'`);
+   await query(`update public.people set language='en' where id='${reviewer}'`);
    await context.close();
   }
  });
 }
 
 test('a list dragged toward the board\'s start stays after the pinned ones, and a pinned one moves among them',async({browser})=>{
- query(`update public.people set language='en' where id='${reviewer}'`);
+ await query(`update public.people set language='en' where id='${reviewer}'`);
  const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:2200,height:800});
  try {
   const boardId=(await call(page.request,'POST','boards',{name:'Pinned drags'})).body.id;
@@ -466,7 +463,7 @@ test('a list menu act made by someone else reaches an open board: a pinned list 
 // #1908: a list added on the page is on the board at once, and a list moved from its menu while that add waits may take
 // it as a neighbour. Its add refused, the moved list stands among the saved lists in the order the person made.
 test('a list moved from its menu beside a list whose add is then refused is saved among the saved lists, in the order the person made (#1908)',async({browser})=>{
- query(`update public.people set language='en' where id='${reviewer}'`);
+ await query(`update public.people set language='en' where id='${reviewer}'`);
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const request=page.request;
  try {

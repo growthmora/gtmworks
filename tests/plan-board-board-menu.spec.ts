@@ -1,7 +1,5 @@
-import { test, expect, freshSeed, laneRows } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
 import type { APIRequestContext, Browser, FrameLocator } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
-import { dbContainerOf } from './lane.mjs';
 import { settled } from './settled';
 import { signIn } from './sign-in';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
@@ -24,7 +22,6 @@ const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const home='/c/rs-learning/home';
 const en=catalogues.en;
 const ar=catalogues.ar;
-const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qAtc',sql],{encoding:'utf8'});
 const fill=(said:string,...values:Array<string|number>)=>said.replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)]??''));
 
 test.describe.configure({mode:'serial'});
@@ -44,7 +41,7 @@ async function call(request:APIRequestContext,method:string,path:string,body?:un
  const text=await answer.text();
  return {status:answer.status(),body:readText(text)};
 }
-const activityCount=(board:string)=>Number(laneRows(`select count(*)::int as n from plan_board.activity where board_id='${board}'`)[0].n);
+const activityCount=async (board:string)=>Number((await laneRowsAsync(`select count(*)::int as n from plan_board.activity where board_id='${board}'`))[0].n);
 type Entry={kind:string,card:string|null,before:Record<string,unknown>|null,after:Record<string,unknown>|null,person:{id:string,name:string},listName:string|null,cardName:string|null,subjectName:string|null};
 const activity=async(request:APIRequestContext,board:string)=>(await call(request,'GET',`boards/${board}/activity`)).body as Entry[];
 
@@ -65,7 +62,7 @@ test('through the gate, each board setting changes what every role may do, and a
    .toEqual({commenting:'members',addingMembers:'admins',companyEditing:false,showComplete:true,covers:true,cardCounts:false,cardAging:'off',votingFrom:'members',votesHidden:false});
 
   // Every refusal first: none of them writes anything.
-  const before=activityCount(board);
+  const before=(await activityCount(board));
   const refusals:Array<[typeof admin,string,string,unknown,number,unknown]>=[
    [observer,'PATCH',`boards/${board}`,{name:'No'},403,{error:'readOnly'}],
    [viewer,'PATCH',`boards/${board}`,{name:'No'},403,{error:'readOnly'}],
@@ -93,7 +90,7 @@ test('through the gate, each board setting changes what every role may do, and a
    const answer=await call(who.request,method,path,body);
    expect([answer.status,answer.body],`${method} ${path} ${JSON.stringify(body)}`).toEqual([status,said]);
   }
-  expect(activityCount(board)).toBe(before);
+  expect((await activityCount(board))).toBe(before);
 
   // Its name and description: changed by a Member, each an entry with its before and after.
   expect((await call(member.request,'PATCH',`boards/${board}`,{name:'  Content   plan '})).body).toEqual({id:board,name:'Content plan'});
@@ -152,9 +149,9 @@ test('through the gate, each board setting changes what every role may do, and a
   expect((await call(viewer.request,'GET',`boards/${board}`)).body.settings)
    .toEqual({commenting:'members',addingMembers:'admins',companyEditing:true,showComplete:false,covers:false,cardCounts:true,cardAging:'wear',votingFrom:'members',votesHidden:false});
   // A setting set to what it is writes nothing.
-  const settled=activityCount(board);
+  const settled=(await activityCount(board));
   expect((await call(admin.request,'PATCH',`boards/${board}`,{cardAging:'wear'})).status).toBe(200);
-  expect(activityCount(board)).toBe(settled);
+  expect((await activityCount(board))).toBe(settled);
 
   // Every change is an entry, newest first, with the names the Activity panel writes it with.
   const entries=(await activity(admin.request,board)).map(entry=>[entry.kind,entry.before,entry.after]);
@@ -167,7 +164,7 @@ test('through the gate, each board setting changes what every role may do, and a
   expect(entries).toContainEqual(['board.renamed',{name:'Settings'},{name:'Content plan'}]);
   expect(entries).toContainEqual(['board.described',{description:''},{description:'The plan for December.'}]);
   const joined=(await activity(admin.request,board)).find(entry=>entry.kind==='member.joined')!;
-  expect([joined.person.id,joined.subjectName]).toEqual([people.agent1,laneRows(`select name from public.people where id='${people.agent1}'`)[0].name]);
+  expect([joined.person.id,joined.subjectName]).toEqual([people.agent1,(await laneRowsAsync(`select name from public.people where id='${people.agent1}'`))[0].name]);
   const made=(await activity(admin.request,board)).find(entry=>entry.kind==='card.created')!;
   expect([made.cardName,made.listName]).toEqual(['From the Company','Ideas']);
   // The Comments tab reads comments alone: there are none yet (#1376 adds them).
@@ -232,21 +229,21 @@ test('through the gate, a board is starred, watched, copied with or without its 
   expect(copyEntries.filter(([kind])=>kind==='list.created').map(([,from])=>from)).toEqual([done.id,ideas.id]);
   expect(copyEntries.filter(([kind])=>kind==='card.created')).toHaveLength(2);
   // Its labels are entries of their own on the bare copy too (#1683): its creation, its two lists, and each label.
-  expect(activityCount(bare.id)).toBe(3+copy.labels.length);
+  expect((await activityCount(bare.id))).toBe(3+copy.labels.length);
 
   // Closed by its Admin: read by everyone as it was, changed by no one, out of the boards list and in the closed ones.
   const link=(await call(admin.request,'PUT',`boards/${board}/link`,{role:'member'})).body.token as string;
   expect((await call(admin.request,'PATCH',`boards/${board}`,{closed:true})).body).toEqual({id:board,closed:true});
   // Nobody joins it, by its link or by asking, and nobody leaves it, while it is closed; its link's page says so.
   const origin=new URL(admin.page.url()).origin;
-  const before=activityCount(board);
+  const before=(await activityCount(board));
   expect(await (await viewer.request.get(`${addon}/join/${link}`)).text()).toContain(en.closedInvitation);
   const joined=await viewer.request.post(`${addon}/join/${link}`,{maxRedirects:0,headers:{origin}});
   expect([joined.status(),joined.headers().location?.endsWith(`join/${link}`)]).toEqual([303,true]);
   expect((await call(viewer.request,'POST',`boards/${board}/requests`)).body).toEqual({error:'boardClosed'});
   expect((await call(member.request,'DELETE',`boards/${board}/members/${people.manager}`)).body).toEqual({error:'boardClosed'});
-  expect(laneRows(`select count(*)::int as n from plan_board.members where board_id='${board}'`)).toEqual([{n:2}]);
-  expect(activityCount(board)).toBe(before);
+  expect((await laneRowsAsync(`select count(*)::int as n from plan_board.members where board_id='${board}'`))).toEqual([{n:2}]);
+  expect((await activityCount(board))).toBe(before);
   const closed=(await call(member.request,'GET',`boards/${board}`)).body;
   expect([closed.closed,closed.you.mayComment,closed.lists.length]).toEqual([true,false,2]);
   for(const [method,path,body] of [['POST',`boards/${board}/lists`,{name:'No'}],['PATCH',`lists/${ideas.id}`,{name:'No'}],['POST',`lists/${ideas.id}/cards`,{name:'No'}],
@@ -265,8 +262,8 @@ test('through the gate, a board is starred, watched, copied with or without its 
   expect((await call(member.request,'DELETE',`boards/${board}`)).body).toEqual({error:'adminOnly'});
   expect((await call(admin.request,'DELETE',`boards/${board}`)).body).toEqual({id:board});
   expect((await call(admin.request,'GET',`boards/${board}`)).status).toBe(404);
-  expect(laneRows(`select (select count(*) from plan_board.lists where board_id='${board}')::int as lists,(select count(*) from plan_board.cards where board_id='${board}')::int as cards,
-   (select count(*) from plan_board.activity where board_id='${board}')::int as activity,(select count(*) from plan_board.board_watchers where board_id='${board}')::int as watchers`))
+  expect((await laneRowsAsync(`select (select count(*) from plan_board.lists where board_id='${board}')::int as lists,(select count(*) from plan_board.cards where board_id='${board}')::int as cards,
+   (select count(*) from plan_board.activity where board_id='${board}')::int as activity,(select count(*) from plan_board.board_watchers where board_id='${board}')::int as watchers`)))
    .toEqual([{lists:0,cards:0,activity:0,watchers:0}]);
   // The other board and the copies stay.
   expect((await call(admin.request,'GET',`boards/${first}`)).status).toBe(200);
@@ -291,7 +288,7 @@ test('a copy whose Visibility was not chosen keeps the board private when its Ad
   await inner.locator('#copy-board-button').click();
   await expect(inner.getByRole('button',{name:fill(en.renameBoard,'Changed audience copy')})).toBeVisible();
   // The copy is private, as the store reads the source when the copy is made, not the company the form still showed.
-  expect(laneRows("select visibility from plan_board.boards where name='Changed audience copy'")).toEqual([{visibility:'private'}]);
+  expect((await laneRowsAsync("select visibility from plan_board.boards where name='Changed audience copy'"))).toEqual([{visibility:'private'}]);
  } finally { await Promise.all([admin.context.close(),member.context.close()]); }
 });
 
@@ -321,13 +318,13 @@ test('through the gate, a board\'s archived items are searched, restored and del
   expect(await archived('nothing like it')).toEqual({cards:[],lists:[]});
 
   // Refused, leaving no activity: an Observer's act, an act not offered, a list deleted, nothing chosen, an id not one.
-  const before=activityCount(board);
+  const before=(await activityCount(board));
   for(const [who,body,status,said] of [[viewer,{act:'restore',cards:[cards.Story]},403,'readOnly'],[admin,{act:'burn',cards:[cards.Story]},400,'actInvalid'],
    [admin,{act:'delete',lists:[b]},400,'actInvalid'],[admin,{act:'restore'},400,'itemsInvalid'],[admin,{act:'restore',cards:['x']},400,'itemsInvalid']] as const) {
    expect((await call(who.request,'POST',`boards/${board}/archived`,body)).body,JSON.stringify(body)).toEqual({error:said});
    expect((await call(who.request,'POST',`boards/${board}/archived`,body)).status).toBe(status);
   }
-  expect(activityCount(board)).toBe(before);
+  expect((await activityCount(board))).toBe(before);
 
   // One card restored, where it was in its list; one deleted for good.
   expect((await call(admin.request,'POST',`boards/${board}/archived`,{act:'restore',cards:[cards.Story]})).body).toEqual({act:'restore',lists:[],cards:[cards.Story],waiting:[]});
@@ -342,7 +339,7 @@ test('through the gate, a board\'s archived items are searched, restored and del
   const read=(await call(admin.request,'GET',`boards/${board}`)).body;
   expect(read.lists.map((list:{name:string,cards:Array<{name:string}>})=>[list.name,list.cards.map(card=>card.name)])).toEqual([['Drafts',['Reel one','Story']],['Shelved ideas',['Shelved reel']]]);
   expect(await archived()).toEqual({cards:[],lists:[]});
-  expect(laneRows(`select count(*)::int as n from plan_board.cards where id in ('${cards.Post}','${cards['Reel two']}')`)).toEqual([{n:0}]);
+  expect((await laneRowsAsync(`select count(*)::int as n from plan_board.cards where id in ('${cards.Post}','${cards['Reel two']}')`))).toEqual([{n:0}]);
   const entries=(await activity(admin.request,board)).slice(0,6).map(entry=>[entry.kind,entry.card??entry.listName,entry.cardName??entry.before?.name??null]);
   expect(entries).toEqual([
    ['card.deleted',cards['Reel two'],'Reel two'],['card.restored',cards.Shelved,'Shelved reel'],['list.restored','Shelved ideas',null],
@@ -425,7 +422,7 @@ test('the archive shows, chooses and confirms only the current search\'s results
   await inner.locator('#delete-chosen').click();
   await inner.locator('#confirm-delete').click();
   await expect(inner.getByText(en.noArchivedMatch)).toBeVisible();
-  expect(laneRows(`select name from plan_board.cards where board_id='${board}' and archived_at is not null order by name`)).toEqual([{name:'Reel one'},{name:'Reel two'}]);
+  expect((await laneRowsAsync(`select name from plan_board.cards where board_id='${board}' and archived_at is not null order by name`))).toEqual([{name:'Reel one'},{name:'Reel two'}]);
  } finally {
   await admin.context.close();
  }
@@ -447,7 +444,7 @@ for(const language of ['en','ar'] as const) {
   const admin=await signedIn(browser,'reviewer@example.com');
   const member=await signedIn(browser,'manager@example.com');
   try {
-   if(language==='ar') query(`update public.people set language='ar' where id in ('${people.reviewer}','${people.manager}')`);
+   if(language==='ar') await query(`update public.people set language='ar' where id in ('${people.reviewer}','${people.manager}')`);
    const name=`Menu ${language}`;
    const board=(await call(admin.request,'POST','boards',{name})).body.id as string;
    expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.manager,role:'member'})).status).toBe(201);
@@ -458,7 +455,7 @@ for(const language of ['en','ar'] as const) {
    for(const card of ['Old reel','Old story']) cards[card]=(await call(admin.request,'POST',`lists/${done}/cards`,{name:card})).body.id;
    await call(admin.request,'POST',`lists/${done}/archive-cards`,{which:'all'});
    // A complete card (the card front's own ticket marks it) and one nobody changed for three weeks.
-   query(`update plan_board.cards set complete=true where id='${cards.Finished}';
+   await query(`update plan_board.cards set complete=true where id='${cards.Finished}';
     update plan_board.cards set created_at=now()-interval '21 days' where id='${cards.Stale}';
     update plan_board.activity set at=now()-interval '21 days' where card_id='${cards.Stale}'`);
 
@@ -583,7 +580,7 @@ for(const language of ['en','ar'] as const) {
    await expect(inner.getByText(fill(t.deleteCardsSure,1))).toBeVisible();
    await inner.locator('#confirm-delete').click();
    await expect(inner.getByText(t.noArchivedCards)).toBeVisible();
-   expect(laneRows(`select count(*)::int as n from plan_board.cards where id='${cards['Old story']}'`)).toEqual([{n:0}]);
+   expect((await laneRowsAsync(`select count(*)::int as n from plan_board.cards where id='${cards['Old story']}'`))).toEqual([{n:0}]);
    // Many at once: both lists' cards archived from their menus, then all chosen and restored together.
    await call(admin.request,'POST',`lists/${done}/archive-cards`,{which:'all'});
    await call(admin.request,'POST',`lists/${ideas}/archive-cards`,{which:'complete'});
@@ -640,9 +637,9 @@ for(const language of ['en','ar'] as const) {
    await inner.locator('#delete-board-button').click();
    await expect(inner.getByRole('heading',{name:t.planBoards})).toBeVisible();
    await expect(inner.getByRole('link',{name:fill(t.openBoard,`${name} renamed`)})).toHaveCount(0);
-   expect(laneRows(`select count(*)::int as n from plan_board.boards where id='${board}'`)).toEqual([{n:0}]);
+   expect((await laneRowsAsync(`select count(*)::int as n from plan_board.boards where id='${board}'`))).toEqual([{n:0}]);
   } finally {
-   if(language==='ar') query(`update public.people set language='en' where id in ('${people.reviewer}','${people.manager}')`);
+   if(language==='ar') await query(`update public.people set language='en' where id in ('${people.reviewer}','${people.manager}')`);
    await Promise.all([admin.context.close(),member.context.close()]);
   }
  });
@@ -683,7 +680,7 @@ test('through the gate, a copied board keeps its labels, and each card copied wi
   expect(theirKept).toMatchObject({name:'Kept',start:sourceKept.start,due:sourceKept.due,repeat:sourceKept.repeat,reminder:sourceKept.reminder,complete:false,members:[people.manager]});
   expect(theirKept.labels.map((id:string)=>read.labels.find((one:{id:string})=>one.id===id)?.name)).toEqual(['Video','Pink']);
   expect(theirDone).toMatchObject({name:'Done',complete:true});
-  expect(laneRows(`select repeat_zone from plan_board.cards where id='${theirKept.id}'`)).toEqual([{repeat_zone:'Africa/Cairo'}]);
+  expect((await laneRowsAsync(`select repeat_zone from plan_board.cards where id='${theirKept.id}'`))).toEqual([{repeat_zone:'Africa/Cairo'}]);
   // Each label made on the copy is an entry, as a list's move records the labels it makes on the board it goes to.
   expect((await activity(admin.request,copied)).filter(entry=>entry.kind==='label.created')).toHaveLength(wanted.length);
  } finally { await admin.context.close(); }

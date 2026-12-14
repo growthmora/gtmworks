@@ -29,8 +29,8 @@ let weekCompany = 0;
 const week = (answer: { cards?: unknown[], archivedDone?: unknown[] }) => {
  const company = `20000000-0000-0000-0000-${String(++weekCompany).padStart(12, '0')}`;
  vi.stubGlobal('WebSocket', Socket);
- vi.stubGlobal('fetch', async (url: string) => url.startsWith('/api/board?')
-  ? new Response(JSON.stringify({ cards: [], archivedDone: [], main: null, ...answer }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+ vi.stubGlobal('fetch', async (url: string) => url.startsWith('/api/board/every?')
+  ? new Response(JSON.stringify({ cards: [], archivedDone: [], boards: [{ slug: 'default', name: 'Default' }], ...answer }), { status: 200, headers: { 'Content-Type': 'application/json' } })
   : new Response('{}', { status: 404, headers: { 'Content-Type': 'application/json' } }));
  return render(<LanguageProvider language="en"><div className="gw"><main className="numbers-page"><div className="dash"><div className="dash__inner">
   <AgentsWeek company={company} slug="rs-learning" logged={[]}/>
@@ -131,13 +131,13 @@ test('a stop is drawn at the Engine\'s own stop time, never at the moment of the
 test('a Task finished this week stays in the week after it is archived, and an archive landing between the read\'s lists draws it once (#3339)', async () => {
  const at = Math.floor(Date.now() / 1000) - 2 * 86400;
  const card = { id: 't_archived', title: 'Weekly report', column: 'done', symbol: null, agent: { id: 'a1', name: 'Ads' }, comments: 0,
-  createdAt: at - 86400, completedAt: at, stoppedAt: null };
+  createdAt: at - 86400, completedAt: at, stoppedAt: null, board: { slug: 'default', name: 'Default' } };
  // The same Task in both lists, as a read taken while its archive landed can hold it; the week draws one line.
  const screen = await week({ cards: [card], archivedDone: [card] });
  await expect.element(screen.getByText(/Weekly report/)).toBeVisible();
  expect(document.querySelectorAll('.feed li')).toHaveLength(1);
  expect(document.querySelector('.feed')?.textContent).toContain('task is done');
- expect(document.querySelector('.feed a')?.getAttribute('href')).toBe('/c/rs-learning/work/kanban?card=t_archived');
+ expect(document.querySelector('.feed a')?.getAttribute('href')).toBe('/c/rs-learning/work/kanban?card=t_archived&board=default');
  await expect.poll(() => document.querySelector('.feed time')?.getAttribute('datetime')).toBe(new Date(at * 1000).toISOString());
 });
 

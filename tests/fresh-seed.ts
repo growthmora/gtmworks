@@ -1,10 +1,11 @@
 import { test as base, type TestInfo } from './offline-browser';
-import { execFile, execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { dbContainerOf, seedSnapshotOf } from './lane.mjs';
+import { seedSnapshotOf, dbContainerOf } from './lane.mjs';
 import { noSlowReads } from './slow-reads';
+import { restoreSeed } from './seed-restore';
 
 export * from './offline-browser';
 
@@ -20,22 +21,16 @@ export * from './offline-browser';
 // beforeAll, a test that runs again on the lane that ran the file keeps that file's data, as it did.
 const snapshot = seedSnapshotOf();
 const marker = join(dirname(snapshot), 'seeded-for');
-// psql in the lane's own database container, as its owner: the seed's restore, and the tests' quick reads.
-const psqlAs = ['-U', 'supabase_admin', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1'];
-const psql = (args: string[], input: string) => execFileSync('docker', ['exec', '-i', dbContainerOf(), 'psql', ...psqlAs, ...args],
-  { input, stdio: ['pipe', 'pipe', 'pipe'], encoding: 'utf8' });
 const execFileAsync = promisify(execFile);
 const asJson = (sql: string) => `select coalesce(json_agg(row_to_json(r)), '[]') from (${sql}) r;`;
+// psql in the lane's own database container, as its owner, without blocking this process. The fake Engine (`laneHermes`)
+// answers from the worker's own process, so a blocking read or write starves it: the page's request meets a silent Engine
+// and its route answers 503 (#1229, #1404). Every spec reads and writes with these two, and never with a synchronous
+// child process (#2659).
+const psqlAs = ['-U', 'supabase_admin', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1'];
 
-/** The rows a query reads on this lane's database, at once. The Supabase CLI (`npx supabase db query`) answers the same
- * but took up to 8 s on a loaded runner: a read inside a toast's time, such as before its Undo, uses this (#746). */
-export function laneRows(sql: string): Record<string, unknown>[] {
-  return JSON.parse(psql(['-q', '-At'], asJson(sql)));
-}
-
-/** The same rows, read without blocking this process. The fake Engine (`laneHermes`) answers from the worker's own
- * process: a blocking read while the page has a request open to it starves that request, and the route answers 503
- * (#1229). A spec that reads the database while the fake may be serving reads with this (#1404). */
+/** The rows a query reads on this lane's database. The Supabase CLI (`npx supabase db query`) answers the same but took
+ * 3 to 6 s a call on a loaded runner, all of it with the fake Engine unable to answer (#1907). */
 export async function laneRowsAsync<T = Record<string, unknown>>(sql: string): Promise<T[]> {
   const { stdout } = await execFileAsync('docker', ['exec', dbContainerOf(), 'psql', ...psqlAs, '-q', '-At', '-c', asJson(sql)],
     { encoding: 'utf8', timeout: 30_000 });
@@ -43,10 +38,10 @@ export async function laneRowsAsync<T = Record<string, unknown>>(sql: string): P
 }
 
 /** A statement that changes the lane's database, run without blocking this process (#1907): the same reason as
- * `laneRowsAsync`. A spec whose page is open writes with this, never with the Supabase CLI through `execFileSync`, which
- * took 3 to 6 s a call on a loaded runner, all of it with the fake Engine unable to answer. */
-export async function laneRunAsync(sql: string): Promise<void> {
-  await execFileAsync('docker', ['exec', dbContainerOf(), 'psql', ...psqlAs, '-q', '-At', '-c', sql], { encoding: 'utf8', timeout: 30_000 });
+ * `laneRowsAsync`. It answers with the text psql prints, so a spec's scalar read keeps its assertion as written. */
+export async function laneRunAsync(sql: string): Promise<string> {
+  const { stdout } = await execFileAsync('docker', ['exec', dbContainerOf(), 'psql', ...psqlAs, '-q', '-At', '-c', sql], { encoding: 'utf8', timeout: 30_000 });
+  return stdout.trim();
 }
 
 // The lane's seed is restored for this run's file and repeat, and, for a beforeAll (`worker`), in this worker. `again`
@@ -60,7 +55,7 @@ function seed(info: TestInfo, { worker, again = false }: { worker: boolean, agai
   // meets it in a deadlock is rolled back whole and tried again; any other error fails the test at once.
   for (let attempt = 1; ; attempt++) {
     try {
-      psql(['-q', '--single-transaction'], `${noSlowReads}\n${readFileSync(snapshot, 'utf8')}`);
+      restoreSeed(`${noSlowReads}\n${readFileSync(snapshot, 'utf8')}`);
       break;
     } catch (error) {
       const stderr = String((error as { stderr?: string }).stderr ?? '');

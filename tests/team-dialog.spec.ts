@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, laneRows, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, type Page, laneRunAsync as query } from './fresh-seed';
 import { signIn, openNavigation } from './sign-in';
 
 // #187: "Team" in the account menu, for an Owner and a Manager only, opening the Team dialog over the page. The table
@@ -11,7 +10,6 @@ const company='10000000-0000-0000-0000-000000000001';
 const alone='10000000-0000-0000-0000-000000000002';
 const aleem='10000000-0000-0000-0000-000000000003';
 const omar='20000000-0000-0000-0000-000000000001';
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const id=(n:number)=>`67000000-0000-0000-0000-${String(n).padStart(12,'0')}`;
 const [lead,ads]=[1,2].map(n=>id(10+n));
 // #952: a Person in another Company Omar administers, and one in a Company he does not.
@@ -19,9 +17,9 @@ const mona=id(30), outsider=id(31);
 const names=(page:Page)=>page.locator('.sidebar .agent-tile:not(.agent-tile--new) .agent-tile__name');
 
 test.describe.configure({mode:'serial'});
-test.beforeAll(({},testInfo)=>{
+test.beforeAll(async ({},testInfo)=>{
  freshSeed(testInfo);
- query(`do $$ begin
+ await query(`do $$ begin
   update public.people set language='en' where id in ('${omar}','20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000003','20000000-0000-0000-0000-000000000004');
   delete from public.member_agent_access where company_id='${company}';
   delete from public.member_invitations where company_id='${company}';
@@ -105,18 +103,18 @@ test('the Owner adds a Person from another Company they administer, with a Role 
  await expect(page.locator('.toast')).toHaveText('Mona Selim was added to the team.');
  // The table shows the new Member at once, with no link made for her.
  await expect(dialog.locator('.ta-table tbody tr').filter({hasText:'Mona Selim'})).toBeVisible();
- expect(laneRows(`select m.role from public.members m join auth.users u on u.id=m.person_id where m.company_id='${company}' and u.email='mona-952@example.test'`)).toEqual([{role:'contributor'}]);
- expect(laneRows(`select agent_id from public.member_agent_access where company_id='${company}' and person_id='${mona}'`)).toEqual([{agent_id:ads}]);
- expect(laneRows(`select actor_id,person_id,details->>'new_role' new_role from public.company_log where company_id='${company}' and action='member_added' and person_id='${mona}'`))
+ expect((await laneRowsAsync(`select m.role from public.members m join auth.users u on u.id=m.person_id where m.company_id='${company}' and u.email='mona-952@example.test'`))).toEqual([{role:'contributor'}]);
+ expect((await laneRowsAsync(`select agent_id from public.member_agent_access where company_id='${company}' and person_id='${mona}'`))).toEqual([{agent_id:ads}]);
+ expect((await laneRowsAsync(`select actor_id,person_id,details->>'new_role' new_role from public.company_log where company_id='${company}' and action='member_added' and person_id='${mona}'`)))
   .toEqual([{actor_id:omar,person_id:mona,new_role:'contributor'}]);
- expect(laneRows(`select count(*)::int n from public.company_links`)).toEqual([{n:0}]);
+ expect((await laneRowsAsync(`select count(*)::int n from public.company_links`))).toEqual([{n:0}]);
 });
 
 test('a Manager holds the Team table and can turn a switch, and makes no Invite link',async({page})=>{
 
  // A Manager's table holds the Agents shown to them, as Settings, Company does (hermes_agents_read): Meta Ads is shown
  // to them here, so its column is theirs to switch for another Member.
- query(`insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','20000000-0000-0000-0000-000000000002','${ads}') on conflict do nothing`);
+ await query(`insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','20000000-0000-0000-0000-000000000002','${ads}') on conflict do nothing`);
  await signIn(page,'manager@example.com','/c/rs-learning/home');
  const {dialog}=await openTeam(page);
  await expect(dialog.locator('.ta-table')).toBeVisible();
@@ -145,7 +143,7 @@ test('a Contributor and a Viewer have no Team item',async({page})=>{
 });
 
 test('a Company worked alone opens the narrower dialog: the Owner’s row, the Invite link button and the note',async({page})=>{
- query(`update public.companies set work_mode='alone' where id='${alone}'`);
+ await query(`update public.companies set work_mode='alone' where id='${alone}'`);
  await signIn(page,'omar@example.com','/c/rs-consultations/home');
  const {dialog,detail}=await openTeam(page);
  expect(detail).toBe('Just you for now · invite a member');

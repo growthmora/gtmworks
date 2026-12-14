@@ -1,11 +1,15 @@
-import { execFileSync, spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import { promisify } from 'node:util';
 import type { Page, Route } from '@playwright/test';
 import { dbContainerOf } from './lane.mjs';
 
+const execFileAsync = promisify(execFile);
+
 // The lane's database as its own administrator with triggers off, the way tests/fresh-seed.ts puts the seed back, so
-// append-only rows (a Conversation's messages) written for a test can be taken away again.
-export const asAdmin = (sql: string) => execFileSync('docker', ['exec', '-i', dbContainerOf(), 'psql', '-U', 'supabase_admin', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-q', '--single-transaction'],
-  { input: `set session_replication_role = replica;\n${sql}`, stdio: ['pipe', 'ignore', 'pipe'], encoding: 'utf8' });
+// append-only rows (a Conversation's messages) written for a test can be taken away again. Async, never a synchronous
+// child process: the fake Engine answers from the worker's own process (#2659).
+export const asAdmin = async (sql: string) => (await execFileAsync('docker', ['exec', '-i', dbContainerOf(), 'psql', '-U', 'supabase_admin', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-q', '-c', `set session_replication_role = replica;\n${sql}`],
+  { encoding: 'utf8', timeout: 30_000 })).stdout;
 
 // Every read of `table` by a signed-in person waits on `waits` first (#172): a restrictive policy only a test adds. The
 // page's other reads stay as fast as ever, so only the part of a page that reads this table waits. Signed-in reads end
@@ -21,8 +25,8 @@ export const slowReads = (table: string, waits: string, only?: string) => ({
 
 export async function whileSlow(table: string, seconds: number, run: () => Promise<void>, only?: string) {
   const { set, unset } = slowReads(table, `pg_sleep(${seconds})`, only);
-  asAdmin(`${unset}\n${set}`);
-  try { await run(); } finally { asAdmin(unset); }
+  await asAdmin(`${unset}\n${set}`);
+  try { await run(); } finally { await asAdmin(unset); }
 }
 
 // Holds every read of `table` by a signed-in person until `letGo` (#305): the same policy as slowReads, waiting instead
@@ -32,7 +36,7 @@ export async function whileSlow(table: string, seconds: number, run: () => Promi
 export async function holdReads(table: string) {
   const key = 305; // the test's own lock: no part of the app takes one
   const { set, unset } = slowReads(table, `pg_advisory_xact_lock(${key})`);
-  asAdmin(`${unset}\n${set}`);
+  await asAdmin(`${unset}\n${set}`);
   const session = spawn('docker', ['exec', '-i', dbContainerOf(), 'psql', '-U', 'supabase_admin', '-d', 'postgres', '-X', '-A', '-t', '-v', 'ON_ERROR_STOP=1'],
     { stdio: ['pipe', 'pipe', 'pipe'] });
   let said = '';
@@ -63,7 +67,7 @@ export async function holdReads(table: string) {
     session.stdin.write(`select pg_advisory_lock(${key}), '${marker}';\n`);
   });
   const letGo = () => { if (!closed) session.stdin.write(`select pg_advisory_unlock(${key});\n`); };
-  try { await hold(); } catch (error) { session.kill(); asAdmin(unset); throw error; }
+  try { await hold(); } catch (error) { session.kill(); await asAdmin(unset); throw error; }
   return {
     hold,
     letGo,
@@ -71,7 +75,7 @@ export async function holdReads(table: string) {
       letGo();
       session.stdin.end();
       await ended;
-      asAdmin(unset);
+      await asAdmin(unset);
     },
   };
 }

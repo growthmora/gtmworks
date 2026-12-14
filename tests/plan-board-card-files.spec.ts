@@ -1,7 +1,5 @@
-import { test, expect, freshSeed, laneRows } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
-import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 
@@ -13,11 +11,10 @@ const en=catalogues.en;
 const company='10000000-0000-0000-0000-000000000001';
 const managerId='20000000-0000-0000-0000-000000000002', multi='20000000-0000-0000-0000-000000000005';
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
-const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
 /** The files of the Company in the storage bucket. */
-const stored=()=>laneRows(`select name from storage.objects where bucket_id='plan-board' and name like '${company}/%' order by name`).map(row=>String(row.name).split('/')[1]);
+const stored=async ()=>(await laneRowsAsync(`select name from storage.objects where bucket_id='plan-board' and name like '${company}/%' order by name`)).map(row=>String(row.name).split('/')[1]);
 /** The uploads the gate listed for the worker and no row took: one for every file it read and the Add-on then refused. */
-const listedUploads=()=>Number(laneRows(`select count(*)::int as n from public.plan_board_file_drops where company_id='${company}' and upload`)[0].n);
+const listedUploads=async ()=>Number((await laneRowsAsync(`select count(*)::int as n from public.plan_board_file_drops where company_id='${company}' and upload`))[0].n);
 /** A PNG of one pixel. */
 const pixel=Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c63f8cfc0f01f00050001ff89993d1d0000000049454e44ae426082','hex');
 
@@ -41,7 +38,7 @@ async function send(request:APIRequestContext,path:string,name='dot.png',bytes=p
  return {status:answer.status(),body:read(await answer.text())};
 }
 const served=async(request:APIRequestContext,id:string)=>(await request.get(`${addon}/files/${id}`)).status();
-const filesOf=(card:string)=>laneRows(`select id::text from plan_board.files where card_id='${card}' order by added_at,id`).map(row=>String(row.id));
+const filesOf=async (card:string)=>(await laneRowsAsync(`select id::text from plan_board.files where card_id='${card}' order by added_at,id`)).map(row=>String(row.id));
 const inside=(page:Page)=>page.frameLocator('iframe');
 
 test('through the gate, a card\'s files are read, copied and written as its card is (#1674)',async({browser})=>{
@@ -68,21 +65,21 @@ test('through the gate, a card\'s files are read, copied and written as its card
   const theirs=made.body.id as string;
   await call(request,'PATCH',`cards/${card}`,{description:`![dot.png](files/${once})`});
   await call(request,'PATCH',`cards/${card}`,{description:`![dot.png](files/${named})`});
-  expect(filesOf(card).sort()).toEqual([named,dropped,once,theirs].sort());
+  expect((await filesOf(card)).sort()).toEqual([named,dropped,once,theirs].sort());
   const discard=(by:APIRequestContext,files:unknown)=>call(by,'POST',`cards/${card}/files/discard`,{files});
   expect(await discard(request,[named,dropped,once,theirs])).toEqual({status:200,body:{discarded:[dropped],entries:0}});
-  expect(filesOf(card).sort()).toEqual([named,once,theirs].sort());
+  expect((await filesOf(card)).sort()).toEqual([named,once,theirs].sort());
   expect(await served(request,dropped)).toBe(404);
   expect(await served(request,named)).toBe(200);
-  await expect.poll(()=>stored(),{timeout:20000}).not.toContain(dropped);
-  expect(stored()).toEqual(expect.arrayContaining([named,once,theirs]));
+  await expect.poll(async ()=>(await stored()),{timeout:20000}).not.toContain(dropped);
+  expect((await stored())).toEqual(expect.arrayContaining([named,once,theirs]));
   // Asked again, nothing more goes; a list that is not one is refused; a Viewer, who may not change the card, discards
   // nothing; the other person discards their own draft's image.
   expect(await discard(request,[named,once])).toEqual({status:200,body:{discarded:[],entries:0}});
   expect(await discard(request,'all')).toEqual({status:400,body:{error:'filesInvalid'}});
   expect(await discard(viewer.page.request,[theirs])).toEqual({status:403,body:{error:'readOnly'}});
   expect((await discard(manager.page.request,[theirs])).body.discarded).toEqual([theirs]);
-  expect(filesOf(card).sort()).toEqual([named,once].sort());
+  expect((await filesOf(card)).sort()).toEqual([named,once].sort());
 
   // 2. A file is read by whoever opens its card. On a public board a visitor reads an open card's image and attachment;
   // once the card is archived, or its list is, only someone signed in who reads the board does, as its archive opens.
@@ -111,36 +108,36 @@ test('through the gate, a card\'s files are read, copied and written as its card
   // description names stays behind. Nothing of a file's bytes is written while the board is locked: each copy waits,
   // by its id, for gtmworks's worker to write it once the copy has committed.
   const stray=(await send(request,`cards/${card}/files`)).body.id as string;
-  expect(filesOf(card).sort()).toEqual([named,once,stray].sort());
+  expect((await filesOf(card)).sort()).toEqual([named,once,stray].sort());
   const copied=(await call(request,'POST',`lists/${list}/copy`,{name:'Ideas again'})).body;
   const copy=copied.cards[0];
-  const copiedFiles=filesOf(copy.id);
+  const copiedFiles=(await filesOf(copy.id));
   expect(copiedFiles).toHaveLength(1);
   expect(copy.description).toBe(`![dot.png](files/${copiedFiles[0]})`);
-  expect(laneRows(`select count(*)::int as n from plan_board.attachments where card_id='${copy.id}'`)).toEqual([{n:1}]);
-  expect(laneRows(`select count(*)::int as n from public.plan_board_file_writes w where w.company_id='${company}' and w.source='${stray}'`)).toEqual([{n:0}]);
-  await expect.poll(()=>stored().includes(copiedFiles[0]),{timeout:20000}).toBe(true);
+  expect((await laneRowsAsync(`select count(*)::int as n from plan_board.attachments where card_id='${copy.id}'`))).toEqual([{n:1}]);
+  expect((await laneRowsAsync(`select count(*)::int as n from public.plan_board_file_writes w where w.company_id='${company}' and w.source='${stray}'`))).toEqual([{n:0}]);
+  await expect.poll(async ()=>(await stored()).includes(copiedFiles[0]),{timeout:20000}).toBe(true);
   // A card copied alone copies the same way.
   const one=(await call(request,'POST',`cards/${card}/copy`,{name:'Launch again',list,position:2**52,keep:[]})).body.id as string;
-  const oneFiles=filesOf(one);
+  const oneFiles=(await filesOf(one));
   expect(oneFiles).toHaveLength(1);
   // Its file is written by the worker after the copy commits, as the list's was: waited for here, so the stored files
   // that steps 4 and 5 hold still are not changed under them by this write landing late (#3087).
-  await expect.poll(()=>stored().includes(oneFiles[0]),{timeout:20000}).toBe(true);
+  await expect.poll(async ()=>(await stored()).includes(oneFiles[0]),{timeout:20000}).toBe(true);
 
   // 4. An upload is refused before the gate reads any of it when the person may not write that card: a board's Observer,
   // whom the gate passes, keeps nothing even for a moment (no upload listed, nothing stored); a card that is not theirs
   // to see is the missing page. A Member's upload is read and stored as before.
   expect((await call(request,'POST',`boards/${board}/members`,{person:multi,role:'observer'})).status).toBe(201);
-  const listed=listedUploads(), before=stored();
+  const listed=(await listedUploads()), before=(await stored());
   expect(await send(observer.page.request,`cards/${card}/files`)).toEqual({status:403,body:{error:'readOnly'}});
   expect(await send(observer.page.request,`cards/${card}/attachments`)).toEqual({status:403,body:{error:'readOnly'}});
   expect(await send(observer.page.request,`cards/0b0a0000-0000-4000-8000-00000000dead/files`)).toEqual({status:404,body:{error:'notFound'}});
-  expect(listedUploads()).toBe(listed);
-  expect(stored()).toEqual(before);
+  expect((await listedUploads())).toBe(listed);
+  expect((await stored())).toEqual(before);
   const taken=await send(request,`cards/${card}/files`);
   expect(taken.status).toBe(201);
-  expect(stored()).toEqual([...before,taken.body.id].sort());
+  expect((await stored())).toEqual([...before,taken.body.id].sort());
 
   // 5. A save names the board the editor opened on: with the card moved to another board since, its description and an
   // image for it are refused, and nothing is written there; named from the board it is on, both are taken.
@@ -149,11 +146,11 @@ test('through the gate, a card\'s files are read, copied and written as its card
   const moving=(await call(request,'POST',`lists/${list}/cards`,{name:'Moving'})).body.id as string;
   expect((await send(request,`cards/${moving}/files?board=${board}`)).status).toBe(201);
   expect((await call(request,'PATCH',`cards/${moving}`,{board:elsewhere,list:there,position:1})).status).toBe(200);
-  const kept=filesOf(moving), storedBefore=stored(), listedBefore=listedUploads();
+  const kept=(await filesOf(moving)), storedBefore=(await stored()), listedBefore=(await listedUploads());
   expect(await call(request,'PATCH',`cards/${moving}`,{description:'Draft',onBoard:board})).toEqual({status:409,body:{error:'cardMoved'}});
   expect(await send(request,`cards/${moving}/files?board=${board}`)).toEqual({status:409,body:{error:'cardMoved'}});
-  expect([filesOf(moving),stored(),listedUploads()]).toEqual([kept,storedBefore,listedBefore]);
-  expect(laneRows(`select description from plan_board.cards where id='${moving}'`)).toEqual([{description:''}]);
+  expect([(await filesOf(moving)),(await stored()),(await listedUploads())]).toEqual([kept,storedBefore,listedBefore]);
+  expect((await laneRowsAsync(`select description from plan_board.cards where id='${moving}'`))).toEqual([{description:''}]);
   expect((await call(request,'PATCH',`cards/${moving}`,{description:'Draft',onBoard:elsewhere})).body.description).toBe('Draft');
   expect((await send(request,`cards/${moving}/files?board=${elsewhere}`)).status).toBe(201);
  } finally {
@@ -179,11 +176,11 @@ test('an image put in a description that is not saved goes with the draft, and a
   await (await chooser).setFiles({name:'cover.png',mimeType:'image/png',buffer:pixel});
   await expect(text).toHaveValue(/!\[cover\.png\]\(files\/[0-9a-f-]{36}\)$/);
   const image=/files\/([0-9a-f-]{36})/.exec(await text.inputValue())![1];
-  expect(filesOf(card)).toEqual([image]);
+  expect((await filesOf(card))).toEqual([image]);
   await page.keyboard.press('Escape');
   await expect(text).toHaveCount(0);
-  await expect.poll(()=>filesOf(card)).toEqual([]);
-  await expect.poll(()=>stored(),{timeout:20000}).not.toContain(image);
+  await expect.poll(async ()=>(await filesOf(card))).toEqual([]);
+  await expect.poll(async ()=>(await stored()),{timeout:20000}).not.toContain(image);
   // One kept with the description saved stays; a second taken out of the text before the save goes.
   await open.getByRole('button',{name:en.addDescription}).click();
   for(const name of ['kept.png','gone.png']) {
@@ -197,7 +194,7 @@ test('an image put in a description that is not saved goes with the draft, and a
   await text.fill(`![kept.png](files/${kept})`);
   await page.keyboard.press('Control+Enter');
   await expect(text).toHaveCount(0);
-  await expect.poll(()=>filesOf(card)).toEqual([kept]);
+  await expect.poll(async ()=>(await filesOf(card))).toEqual([kept]);
   expect(gone).toBeTruthy();
 
   // A draft started on this board; the card moved to another meanwhile (as another person's page moves it, unseen
@@ -207,10 +204,10 @@ test('an image put in a description that is not saved goes with the draft, and a
   await open.getByRole('button',{name:en.edit,exact:true}).click();
   await page.keyboard.press('Control+End');
   await page.keyboard.type('\nPrivate draft');
-  query(`update plan_board.cards set board_id='${elsewhere}',list_id='${there}' where id='${card}'`);
+  await query(`update plan_board.cards set board_id='${elsewhere}',list_id='${there}' where id='${card}'`);
   await page.keyboard.press('Control+Enter');
   await expect(inner.locator('#status')).toHaveText(en.descriptionCardMoved);
-  expect(laneRows(`select description from plan_board.cards where id='${card}'`)).toEqual([{description:`![kept.png](files/${kept})`}]);
+  expect((await laneRowsAsync(`select description from plan_board.cards where id='${card}'`))).toEqual([{description:`![kept.png](files/${kept})`}]);
   await page.screenshot({path:test.info().outputPath('plan-board-description-card-moved-en.png')});
  } finally { await context.close(); }
 });

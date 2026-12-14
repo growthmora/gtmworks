@@ -106,7 +106,9 @@ test('the agents\' week is the board\'s Tasks an Agent finished or stopped on in
 // #3339: a stop is dated by when the Engine stopped the Task, never by its warnings, which the Engine recomputes at every
 // read and so name the moment of the read; a Task the Engine finished this week and a person has since archived
 // (archivedDone, lib/company-board.mjs) is still the week's finished work.
-test('a stop reads at the Engine\'s own stop time, an old one leaves the week, and a finished Task stays after it is archived (#3339)', () => {
+// #3338: every board is read, and an import keeps a board's Task ids, so two boards may hold one id: each line names its
+// own board, and a screen opens each on it, never the other's.
+test('a stop reads at the Engine\'s own stop time, an old one leaves the week, a finished Task stays after it is archived, and each line names its board (#3339, #3338)', () => {
  const now = 1_800_000_000, day = 86400, ads = { id: 'a1', name: 'Ads' };
  const card = fields => ({ id: 't_0', title: '', column: 'ready', symbol: null, agent: ads, comments: 0, createdAt: now - 9 * day, completedAt: null, stoppedAt: null, ...fields });
  // The warnings name this read's moment; the stop two days ago does not move.
@@ -124,4 +126,12 @@ test('a stop reads at the Engine\'s own stop time, an old one leaves the week, a
  // A Task finished this week and archived since is the week's finished work, as the archived list hands it to the browser.
  const archived = card({ id: 't_archived', title: 'Weekly report', column: 'done', completedAt: now - 2 * day });
  assert.deepEqual(agentsWeek([archived], now * 1000).map(line => [line.id, line.kind, line.at]), [['t_archived', 'finished', now - 2 * day]]);
+ // Two boards may hold Cards with one id: each line carries its own board (none when the read names none), so a screen
+ // opens each on its board.
+ const sands = (board, completedAt) => card({ id: 't_same', title: 'Weekly report', column: 'done', completedAt, board: { slug: board, name: board === 'default' ? 'Default' : 'Nile Academy' } });
+ assert.deepEqual(agentsWeek([sands('default', now - day), sands('nile', now - 2 * day)], now * 1000).map(({ id, board, at }) => [id, board, at]),
+  [['t_same', 'default', now - day], ['t_same', 'nile', now - 2 * day]]);
+ const withoutBoard = sands('default', now - day);
+ delete withoutBoard.board;
+ assert.deepEqual(agentsWeek([withoutBoard], now * 1000).map(line => line.board), [null], 'a line of a board read that names none carries none');
 });

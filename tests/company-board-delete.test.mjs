@@ -27,7 +27,8 @@ const reader=(logs=[],{failLog=false}={})=>({rpc:async(name,args)=>{
  const read={select:()=>read,eq:()=>read,not:()=>read,is:()=>read,then:(done,failed)=>Promise.resolve(answer?{data:answer,error:null}:{data:null,error:{message:`unexpected ${table}`}}).then(done,failed)};
  return read;
 }});
-const deleting=(cards,logs,options)=>deleteCompanyCards(reader(logs,options),{company,person:me,cards});
+// The Activity row is the server's own write (#3357): the test's database stands in for both the session and the server.
+const deleting=(cards,logs,options)=>{ const db=reader(logs,options); return deleteCompanyCards(db,{company,person:me,cards},{store:db}); };
 const asked=fake=>fake.settings.managementRequests.filter(request=>request.method==='DELETE').map(request=>`${request.method} ${request.path}`);
 const gone=(fake,id)=>!fake.settings.kanban.tasks.some(task=>task.id===id);
 
@@ -48,7 +49,7 @@ test('Tasks are deleted one call each on the Engine, with their comments, Runs a
   // Nothing of the Task stays on the Engine, and the Task another one waited for is no longer waited for.
   assert.deepEqual([kanban.comments,kanban.runs,kanban.links].map(rows=>rows.filter(row=>row.task_id===a||row.parent_id===a||row.child_id===a).length),[0,0,0]);
   // gtmworks keeps who deleted it and its title as it was: one row each, with its own change id, through the Role-checked function.
-  assert.deepEqual(logs.map(row=>[row.c,row.board,row.task,row.title]),[[company,'default',a,'December ads'],[company,'default',b,'Landing page copy']]);
+  assert.deepEqual(logs.map(row=>[row.person,row.c,row.board,row.task,row.title]),[[me,company,'default',a,'December ads'],[me,company,'default',b,'Landing page copy']]);
   // The row names the Agent the Task was given to, so a Member who may not see that Agent does not read its title in the log.
   assert.deepEqual(logs.map(row=>row.agent),[ads,ads]);
   assert.equal(new Set(logs.map(row=>row.change)).size,2);
@@ -89,7 +90,8 @@ test('a request of no shape deletes nothing', async () => {
   const kanban=fake.settings.kanban;
   const id=kanban.task({title:'Mine',status:'todo',assignee:profileOf(ads)}).id;
   for(const cards of [[],'t_1',[1],['bad id'],null,Array.from({length:201},(_,n)=>`t_${n}`)]) assert.deepEqual(await deleting(cards,[]),{state:'invalid'});
-  assert.deepEqual(await deleteCompanyCards(reader(),{company:'not-a-company',person:me,cards:[id]}),{state:'invalid'});
+  const db=reader();
+  assert.deepEqual(await deleteCompanyCards(db,{company:'not-a-company',person:me,cards:[id]},{store:db}),{state:'invalid'});
   assert.deepEqual(await deleteTask(company,'bad id'),{state:'invalid'});
   assert.deepEqual(await deleteTask(company,id,'Not A Slug'),{state:'invalid'});
   assert.deepEqual(asked(fake),[]);
@@ -106,7 +108,8 @@ test('the delete is of the board it names, and a Task of the default board is no
   const mine=launch.task({title:'On Launch',status:'todo',assignee:profileOf(ads)}).id;
   const other=kanban.task({title:'On Default',status:'todo',assignee:profileOf(ads)}).id;
   const logs=[];
-  assert.deepEqual(await deleteCompanyCards(reader(logs),{company,person:me,cards:[mine,other],board:'launch'}),{state:'done',deleted:[mine],left:[{id:other,why:'missing'}],unlogged:[]});
+  const db=reader(logs);
+  assert.deepEqual(await deleteCompanyCards(db,{company,person:me,cards:[mine,other],board:'launch'},{store:db}),{state:'done',deleted:[mine],left:[{id:other,why:'missing'}],unlogged:[]});
   assert.deepEqual(asked(fake),[`DELETE /api/plugins/kanban/tasks/${mine}?board=launch`]);
   assert.deepEqual(logs.map(row=>[row.board,row.task]),[['launch',mine]]);
   assert.ok(!launch.tasks.some(task=>task.id===mine)&&kanban.tasks.some(task=>task.id===other));

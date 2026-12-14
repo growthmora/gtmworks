@@ -1,7 +1,5 @@
-import { test, expect, freshSeed, laneRows } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
 import { devices, type APIRequestContext, type BrowserContext, type CDPSession, type FrameLocator, type Locator, type Page } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
-import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
 import { settled } from './settled';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
@@ -25,7 +23,6 @@ async function showView(inner:FrameLocator,t:Record<string,string>,view:string) 
 const people={ owner:'20000000-0000-0000-0000-000000000001', manager:'20000000-0000-0000-0000-000000000002' };
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const zone='Africa/Cairo';
-const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qAtc',sql],{encoding:'utf8'}).trim();
 /** A day in Cairo, as YYYY-MM-DD, `days` calendar days from today there. */
 const dayIn=(days:number)=>{
  const [year,month,date]=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()).split('-').map(Number);
@@ -131,9 +128,9 @@ for(const language of ['en','ar'] as const) {
  test(`on a phone a Member installs the Plan board, uses every screen with a finger, drags cards, lists, items and dates, and gets its notifications, in ${language==='en'?'English':'Arabic'}`,async({browser})=>{
   // Every screen and every drag of the board in one journey: about a minute on a quiet machine.
   test.setTimeout(150_000);
-  query(`update public.people set language='${language}' where id='${people.manager}'`);
-  query('delete from plan_board.push_subscriptions');
-  query(`update plan_board.person_settings set layout=null where person_id='${people.manager}'`);
+  await query(`update public.people set language='${language}' where id='${people.manager}'`);
+  await query('delete from plan_board.push_subscriptions');
+  await query(`update plan_board.person_settings set layout=null where person_id='${people.manager}'`);
   const context:BrowserContext=await browser.newContext(phone);
   const page=await context.newPage();
   try {
@@ -240,14 +237,14 @@ for(const language of ['en','ar'] as const) {
    await items.nth(2).scrollIntoViewIfNeeded();
    await hand.carry(items.nth(2).locator('.item-handle'),async()=>{ const box=await items.nth(0).boundingBox(); return box?{x:box.x+box.width/2,y:box.y+3}:null; });
    await expect(items).toHaveText([/Post/,/Draft/,/Edit/]);
-   await expect.poll(()=>laneRows(`select name from plan_board.checklist_items where checklist_id='${steps}' order by position`).map(row=>row.name)).toEqual(['Post','Draft','Edit']);
+   await expect.poll(async ()=>(await laneRowsAsync(`select name from plan_board.checklist_items where checklist_id='${steps}' order by position`)).map(row=>row.name)).toEqual(['Post','Draft','Edit']);
    // A checklist held still by its head is carried above the other.
    const checklists=open.locator('section.checklist');
    await expect(checklists.locator('.checklist-head')).toHaveText([/Steps/,/Later/]);
    await checklists.nth(0).evaluate(section=>section.scrollIntoView({block:'start'}));
    await hand.carry(checklists.nth(1).locator('.checklist-mark'),async()=>{ const box=await checklists.nth(0).boundingBox(); return box?{x:box.x+box.width/2,y:box.y+8}:null; });
    await expect(checklists.locator('.checklist-head')).toHaveText([/Later/,/Steps/]);
-   await expect.poll(()=>laneRows(`select name from plan_board.checklists where card_id='${one}' order by position`).map(row=>row.name)).toEqual(['Later','Steps']);
+   await expect.poll(async ()=>(await laneRowsAsync(`select name from plan_board.checklists where card_id='${one}' order by position`)).map(row=>row.name)).toEqual(['Later','Steps']);
    await page.screenshot({path:test.info().outputPath(`card-${language}.png`)});
    // Its popovers fit the phone too.
    for(const popover of [t.dates,t.labels]) {
@@ -310,7 +307,7 @@ for(const language of ['en','ar'] as const) {
    expect(await below()).toBeNull();
    await hand.carry(calendar.locator(`[data-day="${today}"] .cal-card .cal-open`),below,'down');
    await expect(calendar.locator(`[data-day="${lastDay}"] .cal-card`)).toHaveText(['Reel']);
-   await expect.poll(()=>query(`select to_char(due_at at time zone '${zone}','YYYY-MM-DD') from plan_board.cards where id='${reel}'`)).toBe(lastDay);
+   await expect.poll(async ()=>(await query(`select to_char(due_at at time zone '${zone}','YYYY-MM-DD') from plan_board.cards where id='${reel}'`))).toBe(lastDay);
    await page.screenshot({path:test.info().outputPath(`calendar-${language}.png`)});
    await showView(inner,t,'board');
 
@@ -342,7 +339,7 @@ for(const language of ['en','ar'] as const) {
    await bell.getByRole('button',{name:t.phoneOn}).tap();
    await expect(bell.getByText(t.phoneIsOn)).toBeVisible();
    await expect(bell.getByRole('button',{name:t.phoneOff})).toBeVisible();
-   expect(laneRows('select person_id,language,endpoint like \'https://push.invalid/send/%\' as push from plan_board.push_subscriptions'))
+   expect((await laneRowsAsync('select person_id,language,endpoint like \'https://push.invalid/send/%\' as push from plan_board.push_subscriptions')))
     .toEqual([{person_id:people.manager,language,push:true}]);
    // A push the phone is brought is shown by the Plan board's worker, and opens its card under the Plan board's address.
    const registrations:Array<{registrationId:string,scopeURL:string,isDeleted:boolean}>=[];
@@ -368,9 +365,9 @@ for(const language of ['en','ar'] as const) {
    await page.screenshot({path:test.info().outputPath(`bell-${language}.png`)});
    await bell.getByRole('button',{name:t.phoneOff}).tap();
    await expect(bell.getByText(t.phoneTurnedOff)).toBeVisible();
-   expect(laneRows('select count(*)::int as n from plan_board.push_subscriptions')).toEqual([{n:0}]);
+   expect((await laneRowsAsync('select count(*)::int as n from plan_board.push_subscriptions'))).toEqual([{n:0}]);
   } finally {
-   query(`update public.people set language='en' where id='${people.manager}'`);
+   await query(`update public.people set language='en' where id='${people.manager}'`);
    await context.close();
   }
  });
@@ -379,7 +376,7 @@ for(const language of ['en','ar'] as const) {
 for(const language of ['en','ar'] as const) {
  const t=language==='ar'?catalogues.ar:catalogues.en;
  test(`on a phone the Owner's guests and import pages fit the screen, in ${language==='en'?'English':'Arabic'}`,async({browser})=>{
-  query(`update public.people set language='${language}' where id='${people.owner}'`);
+  await query(`update public.people set language='${language}' where id='${people.owner}'`);
   const context:BrowserContext=await browser.newContext(phone);
   const page=await context.newPage();
   try {
@@ -395,17 +392,17 @@ for(const language of ['en','ar'] as const) {
     await page.screenshot({path:test.info().outputPath(`${path}-${language}.png`)});
    }
   } finally {
-   query(`update public.people set language='en' where id='${people.owner}'`);
+   await query(`update public.people set language='en' where id='${people.owner}'`);
    await context.close();
   }
  });
 }
 
 test('on a phone one finger carries at a time: a sticker pressed by another leaves a carried card alone, a card held while a sticker moves is not picked up, a second finger on a sticker or a Table row moves nothing',async({browser})=>{
- query(`update public.people set language='en' where id='${people.manager}'`);
+ await query(`update public.people set language='en' where id='${people.manager}'`);
  // The phone journey before this one leaves the split screen in the panel it tapped last; on a phone that panel can cover
  // the board's cards (#2115).
- query(`update plan_board.person_settings set layout=null where person_id='${people.manager}'`);
+ await query(`update plan_board.person_settings set layout=null where person_id='${people.manager}'`);
  const context:BrowserContext=await browser.newContext(phone);
  const page=await context.newPage();
  try {
@@ -414,9 +411,9 @@ test('on a phone one finger carries at a time: a sticker pressed by another leav
   const board=(await call(request,'POST','boards',{name:'Two fingers'})).body.id as string;
   const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
   for(const name of ['One','Two']) await call(request,'POST',`lists/${ideas}/cards`,{name});
-  const two=laneRows(`select id from plan_board.cards where list_id='${ideas}' and name='Two'`)[0].id as string;
+  const two=(await laneRowsAsync(`select id from plan_board.cards where list_id='${ideas}' and name='Two'`))[0].id as string;
   const star=(await call(request,'POST',`cards/${two}/stickers`,{sticker:'star',x:80,y:50,rotate:0})).body.sticker as string;
-  const order=()=>laneRows(`select name from plan_board.cards where list_id='${ideas}' order by position`).map(row=>row.name);
+  const order=async ()=>(await laneRowsAsync(`select name from plan_board.cards where list_id='${ideas}' order by position`)).map(row=>row.name);
   await page.goto(`${frame}/b/${board}`);
   const inner=page.frameLocator('iframe');
   const cards=inner.locator('.list .card');
@@ -450,7 +447,7 @@ test('on a phone one finger carries at a time: a sticker pressed by another leav
   await frames(2);
   await fingers('touchEnd',[]);
   await expect.poll(order).toEqual(['Two','One']);
-  expect(laneRows(`select x::float as x from plan_board.card_stickers where id='${star}'`)).toEqual([{x:80}]);
+  expect((await laneRowsAsync(`select x::float as x from plan_board.card_stickers where id='${star}'`))).toEqual([{x:80}]);
 
   // The other way: a finger moves the sticker first; another held still on One picks nothing up, and the sticker is
   // saved where its finger lets it go.
@@ -467,14 +464,14 @@ test('on a phone one finger carries at a time: a sticker pressed by another leav
   await expect(inner.locator('.card.is-drag-src')).toHaveCount(0);
   await fingers('touchMove',[moved]);
   await fingers('touchEnd',[]);
-  await expect.poll(()=>laneRows(`select x::float as x from plan_board.card_stickers where id='${star}'`)[0].x).toBeLessThan(80);
-  expect(order()).toEqual(['Two','One']);
-  const stickerAt=()=>laneRows(`select x::float as x from plan_board.card_stickers where id='${star}'`)[0].x as number;
+  await expect.poll(async ()=>(await laneRowsAsync(`select x::float as x from plan_board.card_stickers where id='${star}'`))[0].x).toBeLessThan(80);
+  expect(await order()).toEqual(['Two','One']);
+  const stickerAt=async ()=>(await laneRowsAsync(`select x::float as x from plan_board.card_stickers where id='${star}'`))[0].x as number;
   await expect(inner.locator('body.dragging')).toHaveCount(0);
 
   // Two fingers on one sticker: only the first moves it. The second, moved the other way, changes nothing, and the
   // sticker is saved where the first lets go, further left.
-  const was=stickerAt();
+  const was=await stickerAt();
   await drawn();
   const first=await middle(sticker,0);
   await fingers('touchStart',[first]);
@@ -500,7 +497,7 @@ test('on a phone one finger carries at a time: a sticker pressed by another leav
   await expect(inner.locator('body.dragging')).toHaveCount(1);
   await fingers('touchEnd',[]);
   await expect(inner.locator('body.dragging')).toHaveCount(0);
-  expect(order()).toEqual(['Two','One']);
+  expect(await order()).toEqual(['Two','One']);
 
   // Two fingers on two rows' handles of the Table: the first to move carries its row, and the other, moved after it,
   // carries nothing, so the first row is saved where it is let go.

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import type { CompanyCard } from '@/lib/company-card.mjs';
 import type { BoardAnswer } from './card-window';
-import { boardQuery } from './board-read';
+import { boardChoice, boardQuery } from './board-read';
 import './card-window-recovery.css';
 
 // What a Member who may write does with a Task beyond moving it (spec #2118, #2159): the Task's warning flags with
@@ -16,22 +16,22 @@ type Done=(answer:BoardAnswer)=>void;
 type Agents={agents:{id:string,name:string}[]};
 type Recovered=BoardAnswer&{done?:string,logged?:boolean,error?:string};
 
-const post=async(path:string,body:{company:string}&Record<string,unknown>):Promise<{ok:boolean,body:Recovered|null}>=>{
+const post=async(company:string,board:string,path:string,body:object):Promise<{ok:boolean,body:Recovered|null}>=>{
  try {
-  const response=await fetch(`${path}?${boardQuery(body.company)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const response=await fetch(`${path}?${boardQuery(company,board)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   return {ok:response.ok,body:await response.json().catch(()=>null) as Recovered|null};
  } catch { return {ok:false,body:null}; }
 };
 const severityKey={warning:'cwSevWarning',error:'cwSevError',critical:'cwSevCritical'} as const;
 
 // One warning flag: its title and detail are the Engine's own words, and each act it offers is a button.
-function Warning({company,card,diagnostic,agents,c,onDone}:{company:string;card:CompanyCard;diagnostic:CompanyCard['diagnostics'][number];agents:Agents['agents']|null;c:Say;onDone:Done}) {
+function Warning({company,board=boardChoice(company),card,diagnostic,agents,c,onDone}:{company:string;board?:string;card:CompanyCard;diagnostic:CompanyCard['diagnostics'][number];agents:Agents['agents']|null;c:Say;onDone:Done}) {
  const [agent,setAgent]=useState(''); const [busy,setBusy]=useState(false); const [said,setSaid]=useState<{ok:boolean,text:string}|null>(null);
  const send=async(action:'reclaim'|'reassign')=>{
   if(busy) return;
   if(action==='reassign'&&!agent) { setSaid({ok:false,text:c('cwReassignNone')}); return; }
   setBusy(true); setSaid(null);
-  const answer=await post('/api/board/card/recover',{company,card:card.id,action,...action==='reassign'?{agent,reclaimFirst:diagnostic.reclaimFirst}:{}});
+  const answer=await post(company,board,'/api/board/card/recover',{company,card:card.id,action,...action==='reassign'?{agent,reclaimFirst:diagnostic.reclaimFirst}:{}});
   setBusy(false);
   if(answer.ok&&answer.body) {
    const name=agents?.find(one=>one.id===agent)?.name??'';
@@ -63,31 +63,31 @@ function Warning({company,card,diagnostic,agents,c,onDone}:{company:string;card:
 }
 
 // The Task's warning flags, shown only when the Engine names some. Open by default, as Hermes opens it, with Hide and Show.
-export function TaskWarnings({company,card,c,onDone}:{company:string;card:CompanyCard;c:Say;onDone:Done}) {
+export function TaskWarnings({company,board=boardChoice(company),card,c,onDone}:{company:string;board?:string;card:CompanyCard;c:Say;onDone:Done}) {
  const [open,setOpen]=useState(true); const [agents,setAgents]=useState<Agents['agents']|null>(null);
  const offersReassign=card.diagnostics.some(one=>one.reassign);
  useEffect(()=>{
   if(!offersReassign||agents) return;
   let live=true;
-  void fetch(`/api/board/cards?company=${encodeURIComponent(company)}&${boardQuery(company)}`,{cache:'no-store'})
+  void fetch(`/api/board/cards?company=${encodeURIComponent(company)}&${boardQuery(company,board)}`,{cache:'no-store'})
    .then(async response=>response.ok?await response.json() as Agents:null,()=>null).then(found=>{ if(live&&found) setAgents(found.agents); });
   return ()=>{ live=false; };
- },[offersReassign,agents,company]);
+ },[offersReassign,agents,company,board]);
  if(!card.diagnostics.length) return null;
  return <section className="cw-sec cw-diags" aria-label={c('cwDiagnostics')}>
   <div className="cw-diags__head"><h3 className="cw-h">{c('cwDiagnosticsN',card.diagnostics.length)}</h3>
    <button type="button" className="btn btn--secondary btn--sm" aria-expanded={open} onClick={()=>setOpen(!open)}>{open?c('cwDiagnosticsHide'):c('cwDiagnosticsShow')}</button></div>
-  {open&&<ul className="cw-diags__list">{card.diagnostics.map((one,index)=><Warning key={`${card.id}:${one.kind}:${index}`} company={company} card={card} diagnostic={one} agents={agents} c={c} onDone={onDone}/>)}</ul>}
+  {open&&<ul className="cw-diags__list">{card.diagnostics.map((one,index)=><Warning key={`${card.id}:${one.kind}:${index}`} company={company} board={board} card={card} diagnostic={one} agents={agents} c={c} onDone={onDone}/>)}</ul>}
  </section>;
 }
 
 // End one running Run (POST /runs/{id}/terminate): two steps, as it stops the worker at once.
-export function EndRun({company,card,run,c,onDone}:{company:string;card:string;run:number;c:Say;onDone:Done}) {
+export function EndRun({company,board=boardChoice(company),card,run,c,onDone}:{company:string;board?:string;card:string;run:number;c:Say;onDone:Done}) {
  const [asking,setAsking]=useState(false); const [busy,setBusy]=useState(false); const [said,setSaid]=useState('');
  const end=async()=>{
   if(busy) return;
   setBusy(true); setSaid('');
-  const answer=await post('/api/board/card/recover',{company,card,action:'terminate',run});
+  const answer=await post(company,board,'/api/board/card/recover',{company,card,action:'terminate',run});
   setBusy(false);
   if(answer.ok&&answer.body) { setAsking(false); onDone(answer.body); return; }
   const error=answer.body?.error;
@@ -109,19 +109,19 @@ export function EndRun({company,card,run,c,onDone}:{company:string;card:string;r
 type Channel={platform:string,name:string,subscribed:boolean};
 // The notification toggles: one for each messaging platform the Engine has connected, each subscribing the Task to that
 // platform's home channel or taking it off. Nothing is drawn while the Engine names none, or does not answer.
-export function TaskNotifications({company,card,c}:{company:string;card:string;c:Say}) {
+export function TaskNotifications({company,board=boardChoice(company),card,c}:{company:string;board?:string;card:string;c:Say}) {
  const [channels,setChannels]=useState<Channel[]>([]); const [busy,setBusy]=useState<Record<string,boolean>>({}); const [said,setSaid]=useState('');
  useEffect(()=>{
   let live=true;
-  void fetch(`/api/board/card/notify?company=${encodeURIComponent(company)}&card=${encodeURIComponent(card)}&${boardQuery(company)}`,{cache:'no-store'})
+  void fetch(`/api/board/card/notify?company=${encodeURIComponent(company)}&card=${encodeURIComponent(card)}&${boardQuery(company,board)}`,{cache:'no-store'})
    .then(async response=>response.ok?await response.json() as {channels:Channel[]}:null,()=>null).then(found=>{ if(live&&Array.isArray(found?.channels)) setChannels(found.channels); });
   return ()=>{ live=false; };
- },[company,card]);
+ },[company,board,card]);
  const flip=(platform:string,subscribed:boolean)=>setChannels(list=>list.map(one=>one.platform===platform?{...one,subscribed}:one));
  const toggle=async(channel:Channel)=>{
   if(busy[channel.platform]) return;
   setBusy(now=>({...now,[channel.platform]:true})); setSaid(''); flip(channel.platform,!channel.subscribed);
-  const answer=await post('/api/board/card/notify',{company,card,platform:channel.platform,on:!channel.subscribed});
+  const answer=await post(company,board,'/api/board/card/notify',{company,card,platform:channel.platform,on:!channel.subscribed});
   if(!answer.ok) { flip(channel.platform,channel.subscribed); setSaid(c('cwNotifyFailed')); }
   setBusy(now=>({...now,[channel.platform]:false}));
  };

@@ -20,8 +20,9 @@ const symbols:{[kind in SymbolKind]:{icon?:ShellIconName,tone:'ok'|'wait'|'bad'|
 };
 const symbolKey={working:'symWorking',question:'symQuestion',review:'symReview',failed:'symFailed',stopped:'symStopped',scheduled:'symScheduled',sentBack:'symSentBack',passed:'symPassed',onYou:'symOnYou'} as const;
 
-/** A Card's own address: it opens over the board (#835). */
-export const cardAddress=(slug:string,id:string)=>`/c/${slug}/work/kanban?card=${encodeURIComponent(id)}`;
+/** A Card's own address: it opens over the board (#835). `board` is named when the Card is opened from a place that reads
+ * every board (#3338), so it opens on its own board and not the one this browser chose. */
+export const cardAddress=(slug:string,id:string,board?:string)=>`/c/${slug}/work/kanban?card=${encodeURIComponent(id)}${board?`&board=${encodeURIComponent(board)}`:''}`;
 
 // A Task's box (the Engine's own page: the card's checkbox): `chosen`, and what a press does, which reads Shift for a range.
 type Pick={chosen:boolean,label:string,flip:(event:MouseEvent<HTMLInputElement>)=>void}|null;
@@ -29,8 +30,9 @@ type LinkProps=Omit<AnchorHTMLAttributes<HTMLAnchorElement>,'className'|'dir'|'h
 
 /**
  * What a Card of the Engine's board says of itself for assistive technology (design-reference-card: kcardHTML's aria):
- * its title, its column, its symbols with the hand when it waits on the reader (#841), whom it waits on in Waiting on
- * you when that is someone else, its Assignee, its Business line (#1158) and its comments.
+ * its title, the board it is on when the place reads every board (#3338), its column, its symbols with the hand when it
+ * waits on the reader (#841), whom it waits on in Waiting on you when that is someone else, its Assignee, its Business
+ * line (#1158) and its comments.
  */
 export function useCardLabel(columnName:(column:string)=>string,waitingPage=false) {
  const {t}=useI18n();
@@ -42,7 +44,7 @@ export function useCardLabel(columnName:(column:string)=>string,waitingPage=fals
   const waitsOn=waitingPage&&card.waits&&!card.waits.mine?card.waits.person?t('boardWaitingOn',card.waits.person.name.trim().split(/\s+/)[0]||card.waits.person.name):t('boardWaitingLeads'):'';
   const warned=card.warnings&&card.warnings.count>0?warningWords.summary(card.warnings):'';
   const stale=card.stale?t(card.stale==='red'?'boardStaleRed':'boardStaleAmber'):'';
-  return [card.title,columnName(card.column),...symbolsOf(card).map(symbol=>symbolName(t,symbol)),warned,stale,waitsOn,t('boardCardAssignee',who),card.needsAssignee?t('boardCardNeedsAssignee'):'',card.line?`${t('businessLine')}: ${lineWords(card.line)}`:'',card.comments?comments:''].filter(Boolean).join(' · ');
+  return [card.title,card.board?`${t('board')}: ${card.board.name}`:'',columnName(card.column),...symbolsOf(card).map(symbol=>symbolName(t,symbol)),warned,stale,waitsOn,t('boardCardAssignee',who),card.needsAssignee?t('boardCardNeedsAssignee'):'',card.line?`${t('businessLine')}: ${lineWords(card.line)}`:'',card.comments?comments:''].filter(Boolean).join(' · ');
  };
 }
 const symbolsOf=(card:BoardCard):(CardSymbol|{kind:'onYou'})[]=>[...card.symbol?[card.symbol]:[],...card.waits?.mine?[{kind:'onYou'} as const]:[]];
@@ -85,6 +87,7 @@ export function BoardCardBody({card,href,open,pick=null,link}:{card:BoardCard,hr
   <span className="kt-top">
    {pick&&<input type="checkbox" className="kt-pick" checked={pick.chosen} aria-label={pick.label} onChange={()=>{}} onClick={pick.flip}/>}
    <span className="kt-id num" title={t('boardCardIdHint')}>{card.id}</span>
+   {card.board&&<span className="kt-board" title={`${t('board')}: ${card.board.name}`}><ShellIcon name="board"/><bdi>{card.board.name}</bdi></span>}
    {warnings&&warnings.count>0&&<span className={`kt-warn kt-warn--${warnings.severity}`} role="img" aria-label={warned.summary(warnings)} title={warned.summary(warnings)}><ShellIcon name="alert"/></span>}
    {priority>0&&<span className="kt-pri num" title={t('boardCardPriority',priority)}>{t('boardCardPriorityBadge',priority)}</span>}
    {card.line&&<CardLineName line={card.line} className="kt-line"/>}

@@ -1,8 +1,6 @@
-import { test, expect, freshSeed, laneRows } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
 import type { APIRequestContext, Browser, BrowserContext, FrameLocator, Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
-import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
 import { settled } from './settled';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
@@ -24,7 +22,6 @@ const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const home='/c/rs-learning/home';
 const en=catalogues.en;
 const ar=catalogues.ar;
-const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 
 test.describe.configure({mode:'serial'});
@@ -50,7 +47,7 @@ async function send(request:APIRequestContext,path:string,name:string,type:strin
  return {status:answer.status(),body:await answer.json()};
 }
 /** The files of a Company in the storage bucket (#1375, #1719). */
-const stored=(of=company)=>laneRows(`select name from storage.objects where bucket_id='plan-board' and name like '${of}/%' order by name`).map(row=>String(row.name).split('/')[1]);
+const stored=async (of=company)=>(await laneRowsAsync(`select name from storage.objects where bucket_id='plan-board' and name like '${of}/%' order by name`)).map(row=>String(row.name).split('/')[1]);
 /** A PNG of one pixel. */
 const pixel=Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c63f8cfc0f01f00050001ff89993d1d0000000049454e44ae426082','hex');
 type Card={id:string,name:string|null,number:number,position:number,template:boolean,mirrorOf:string|null,members:string[],labels:string[],voters:string[],due:string|null,
@@ -156,14 +153,14 @@ test('through the gate, a Plan card is moved to another board, copied with the p
   expect((await activity(request,from)).find(entry=>entry.kind==='card.moved')).toMatchObject({card:two.id,list:ideas,...shifted});
   expect((await activity(request,to)).find(entry=>entry.kind==='card.moved')).toMatchObject({card:two.id,list:doing,...shifted});
   // Its reminder went with it.
-  expect(laneRows(`select board_id::text as board from plan_board.cards where id='${two.id}'`)).toEqual([{board:to}]);
+  expect((await laneRowsAsync(`select board_id::text as board from plan_board.cards where id='${two.id}'`))).toEqual([{board:to}]);
   // To a private board, its members who do not read it come off it, and off its checklist items too (#1374).
   expect((await call(request,'PATCH',`items/${draft}`,{member:manager})).status).toBe(200);
   const send=(await call(request,'POST',`checklists/${steps}/items`,{name:'Check'})).body.made.id as string;
   expect((await call(request,'PATCH',`items/${send}`,{member:reviewer})).status).toBe(200);
   await call(request,'PATCH',`cards/${two.id}`,{board:closed,list:closedList,position:2**49});
   expect(cardIn(await contents(request,closed),two.id)?.members).toEqual([reviewer]);
-  expect(laneRows(`select name,person_id::text as person from plan_board.checklist_items where checklist_id='${steps}' and person_id is not null order by name`))
+  expect((await laneRowsAsync(`select name,person_id::text as person from plan_board.checklist_items where checklist_id='${steps}' and person_id is not null order by name`)))
    .toEqual([{name:'Check',person:reviewer}]);
   // Refused: a board the person may not change, a list not on the board named, and the Observer moving out of a board
   // they cannot change.
@@ -202,10 +199,10 @@ test('through the gate, a copy keeps its attachments and cover, its stickers, it
   const said=(await call(managerPage.page.request,'POST',`cards/${card.id}/comments`,{body:'**Ready** for the launch'})).body as {id:string,body:string,madeAt:string};
   const later=(await call(managerPage.page.request,'POST',`cards/${card.id}/comments`,{body:'And the next step'})).body as {body:string};
   // A comment imported under a name alone keeps that name as the author it copies.
-  query(`insert into plan_board.comments(company_id,board_id,card_id,author_name,body) values ('${company}','${board}','${card.id}','Sara','Copied in from elsewhere')`);
+  await query(`insert into plan_board.comments(company_id,board_id,card_id,author_name,body) values ('${company}','${board}','${card.id}','Sara','Copied in from elsewhere')`);
   // An Agent's comment, written for the Member who mentioned it, is named by the Agent it copies.
   const agent='a1384000-0000-4000-8000-000000001788', agentBody='Nour wrote this';
-  query(`insert into public.hermes_agents(id,company_id,name,is_default,profile) values
+  await query(`insert into public.hermes_agents(id,company_id,name,is_default,profile) values
    ('${agent}','${company}','Nour',false,'ag-a1384000000040008000000000001788');
    with m as (insert into public.plan_board_mentions(company_id,board_id,card_id,comment_id,agent_id,person_id,withdrawn_at,ended_at,outcome)
     values ('${company}','${board}','${card.id}',gen_random_uuid(),'${agent}','${manager}',now(),now(),'refused') returning id)
@@ -250,7 +247,7 @@ test('through the gate, a copy keeps its attachments and cover, its stickers, it
    .toEqual({name:'Copy',list:otherList,position:1,copiedFrom:card.id,kept:['checklists','labels','members','attachments','comments','stickers']});
   // The copied file is read at once, from its source while the worker has not written it, then as its own (#1788).
   expect((await request.get(`${addon}/api/files/${copiedFile.file}`)).status()).toBe(200);
-  await expect.poll(()=>stored().includes(copiedFile.file!),{timeout:20000}).toBe(true);
+  await expect.poll(async ()=>(await stored()).includes(copiedFile.file!),{timeout:20000}).toBe(true);
   expect(Buffer.compare(await (await request.get(`${addon}/api/files/${copiedFile.file}`)).body(),pixel)).toBe(0);
   // A part left off is not kept; a colour cover goes with the card whatever else it keeps.
   const bare=(await call(request,'POST',`cards/${card.id}/copy`,{name:'Bare',board:other,list:otherList,position:2,keep:[]})).body as Copy;
@@ -263,8 +260,8 @@ test('through the gate, a copy keeps its attachments and cover, its stickers, it
   // through its own attachment.
   expect((await call(request,'PATCH',`cards/${card.id}`,{archived:true})).status).toBe(200);
   expect((await call(request,'POST',`boards/${board}/archived`,{act:'delete',cards:[card.id]})).status).toBe(200);
-  await expect.poll(()=>stored(),{timeout:20000}).not.toContain(file.file);
-  expect(stored()).toContain(copiedFile.file);
+  await expect.poll(async ()=>(await stored()),{timeout:20000}).not.toContain(file.file);
+  expect((await stored())).toContain(copiedFile.file);
   const served=await request.get(`${addon}/api/files/${copiedFile.file}`);
   expect(served.status()).toBe(200);
   expect(Buffer.compare(await served.body(),pixel)).toBe(0);
@@ -330,7 +327,7 @@ test('through the gate, a mirror shows its card live to whoever reads the card\'
   expect((await activity(request,shared))[0]).toMatchObject({kind:'card.created',card:mirror.body.id,after:{list:wall,position:1,mirrorOf:true}});
   expect(JSON.stringify(await activity(request,shared))).not.toContain(card);
   // An entry an earlier install wrote with the card's id is read without it.
-  query(`update plan_board.activity set after=jsonb_set(after,'{mirrorOf}',to_jsonb('${card}'::text)) where board_id='${shared}' and kind='card.created'`);
+  await query(`update plan_board.activity set after=jsonb_set(after,'{mirrorOf}',to_jsonb('${card}'::text)) where board_id='${shared}' and kind='card.created'`);
   expect((await activity(request,shared))[0]).toMatchObject({kind:'card.created',after:{mirrorOf:true}});
   expect(JSON.stringify(await activity(request,shared))).not.toContain(card);
   // The manager reads the shared board, not ours: the mirror tells them nothing of the card, not even its id.
@@ -390,9 +387,9 @@ test('through the gate, a Plan card is archived, sent back and deleted from the 
   expect((await call(request,'PUT',`cards/${twin.id}/vote`)).body.voters).toEqual([manager,reviewer]);
   expect((await call(request,'DELETE',`cards/${twin.id}/vote`)).body.voters).toEqual([manager]);
   expect(await call(viewer.page.request,'PUT',`cards/${twin.id}/vote`)).toEqual({status:403,body:{error:'readOnly'}});
-  query(`update plan_board.boards set voting=false where id='${board}'`);
+  await query(`update plan_board.boards set voting=false where id='${board}'`);
   expect(await call(request,'PUT',`cards/${twin.id}/vote`)).toEqual({status:403,body:{error:'votingOff'}});
-  query(`update plan_board.boards set voting=true where id='${board}'`);
+  await query(`update plan_board.boards set voting=true where id='${board}'`);
 
   // Twin merged into Keep: its member, label and vote join Keep's, its dates come (Keep has none), and it is archived.
   const merged=await call(request,'POST',`cards/${keep.id}/merge`,{card:twin.id});
@@ -551,7 +548,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
  test(`a Member moves, copies, mirrors, templates, shares, merges, votes on, archives and deletes a Plan card from its actions menu, in ${language==='en'?'English':'Arabic'} (#1379)`,async({browser})=>{
  // Every menu is opened from the band's ⋯ first (#2355), and a loaded runner takes three times as long as a quiet one: 19 s here, over a minute there.
  test.setTimeout(180_000);
-  query(`update public.people set language='${language}' where id in ('${reviewer}','${manager}')`);
+  await query(`update public.people set language='${language}' where id in ('${reviewer}','${manager}')`);
   const {context,page}=await signedIn(browser,'reviewer@example.com');
   const request=page.request;
   const other=await signedIn(browser,'manager@example.com',home);
@@ -729,7 +726,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(sharing.getByText(fill(t.cardNumber,'1'))).toBeVisible();
    // Its footer says when it was added beside its number, as Trello's does, in the reader's language (#2940).
    const added=(await call(request,'GET',`cards/${cards.Brief}`)).body.added as string;
-   expect(laneRows(`select date_trunc('milliseconds',created_at)=$$${added}$$::timestamptz as same from plan_board.cards where id='${cards.Brief}'`)).toEqual([{same:true}]);
+   expect((await laneRowsAsync(`select date_trunc('milliseconds',created_at)=$$${added}$$::timestamptz as same from plan_board.cards where id='${cards.Brief}'`))).toEqual([{same:true}]);
    const addedSaid=await inner.locator('body').evaluate((_,at)=>new Intl.DateTimeFormat(document.documentElement.lang==='ar'?'ar-EG':'en',{dateStyle:'medium',timeStyle:'short'}).format(new Date(at)),added);
    await expect(sharing.locator('.card-foot')).toHaveText(`${fill(t.cardNumber,'1')}${fill(t.cardAdded,addedSaid)}`);
    // The person's own address for the card, as the lane's install receives email (#1396): the card's id, theirs, and a mark.
@@ -827,7 +824,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await inner.getByRole('dialog',{name:'Fresh'}).getByRole('button',{name:t.actions,exact:true}).click();
    await expect(inner.getByRole('dialog',{name:'Fresh'}).getByRole('group',{name:t.actions})).toBeVisible();
   } finally {
-   query(`update public.people set language='en' where id in ('${reviewer}','${manager}')`);
+   await query(`update public.people set language='en' where id in ('${reviewer}','${manager}')`);
    await Promise.all([context.close(),other.context.close(),commenter.context.close()]);
   }
  });

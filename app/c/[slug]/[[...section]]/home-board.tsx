@@ -5,7 +5,7 @@ import { AuthoredTitle } from '@/lib/authored-title';
 import { useI18n } from '@/lib/i18n-client';
 import { metricValue } from '@/lib/home-data.mjs';
 import { stoppedCount } from '@/lib/board-columns.mjs';
-import { useBoard, useWaitingCards, type BoardCard } from '@/app/board-read';
+import { useBoard, useEveryBoardCards, useWaitingCards, type BoardCard } from '@/app/board-read';
 import { cardAddress } from '@/app/board-card';
 
 // Home's parts that show the Company's Engine board (spec #831, #846), read in the browser after the page has drawn as
@@ -25,11 +25,14 @@ export function AgentWork({company,slug,agent}:{company:string,slug:string,agent
  return current?<AuthoredTitle className="link" href={cardAddress(slug,current.id)}>{current.title}</AuthoredTitle>:<p>{t('notWorkingNow')}</p>;
 }
 
-/** How many things wait on the reader, as the sidebar's count counts them: their rows and the board's Cards on them (#841). */
+/** How many things wait on the reader, as the sidebar's count counts them: their rows and the Cards of every board that
+ * wait on them (#841, #3338). While the read is on its way the figure says nothing; when it failed with nothing kept it
+ * says the figure is unavailable, never a zero it does not know (#3338). */
 function WaitingFigure({company,rows}:{company:string,rows:number|null}) {
  const {t,language}=useI18n();
+ const every=useEveryBoardCards(company);
  const cards=useWaitingCards(company);
- const value=rows===null?null:cards===undefined?undefined:rows+cards.length;
+ const value=rows===null||cards===undefined&&every.state==='failed'?null:cards===undefined?undefined:rows+cards.length;
  return <MetricCard icon={CircleDot} label={t('boardColWaiting')} value={value===undefined?'':metricValue(value,language)} valueClassName={value===null?unavailableValue:undefined}/>;
 }
 

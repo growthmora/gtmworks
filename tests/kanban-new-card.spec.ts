@@ -1,6 +1,7 @@
-import { test, expect, freshSeed, laneRows, type Page } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, type Page, laneRunAsync as query } from './fresh-seed';
 import type { Route } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { createClient } from '@supabase/supabase-js';
@@ -23,7 +24,6 @@ import { businessLinesSkill } from '../lib/business-lines-skill.mjs';
 // otherwise, `todo` behind an open parent. gtmworks keeps who made the Task and writes its one Activity log row under
 // their name. An Owner, a Manager and a Contributor make Tasks; a Viewer has no "+" and is refused on the server, and no
 // Task is made. The fake Engine learns only the routes this ticket calls, shaped as the pinned release answers them.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const rs='10000000-0000-0000-0000-000000000001', aleem='10000000-0000-0000-0000-000000000003';
 const rsProfile=`co-${rs.replaceAll('-','')}`;
 const space=`cs-${rs.replaceAll('-','')}`;
@@ -37,7 +37,7 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  laneEngineRecords();
  fake=await laneHermes();
- query(`do $$ begin
+ await query(`do $$ begin
    insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}'),('${hidden}','${rs}');
    insert into public.hermes_agents(id,company_id,name,is_default,profile) values
     ('${ads}','${rs}','Ads',false,'${adsProfile}'),
@@ -56,7 +56,7 @@ test.afterAll(async()=>{ await fake?.close(); });
 const board=(page:Page)=>page.locator('#board-cols');
 const column=(page:Page,name:string)=>board(page).locator(`.col[data-column="${name}"]`);
 const task=(title:string)=>fake.settings.kanban.tasks.find(found=>found.title===title);
-const row=(id:string)=>laneRows(`select made_by from public.kanban_cards where company_id='${rs}' and task_id='${id}'`)[0];
+const row=async (id:string)=>(await laneRowsAsync(`select made_by from public.kanban_cards where company_id='${rs}' and task_id='${id}'`))[0];
 const kanbanWrites=()=>fake.settings.managementRequests.filter(request=>String(request.path).startsWith('/api/plugins/kanban')&&request.method!=='GET');
 const make=(page:Page,body:Record<string,unknown>)=>page.request.post('/api/board/cards',{data:{company:rs,key:randomUUID(),title:'A task',assignee:'',...body}});
 const openForm=(page:Page,columnKey:string,columnLabel:string)=>column(page,columnKey).getByRole('button',{name:`Create task in ${columnLabel}`}).click();
@@ -102,7 +102,7 @@ test('an Owner\'s "+" on Triage makes a triage Task with every field Hermes asks
  await expect(details.getByRole('button',{name:'Business line: RS Learning'})).toBeVisible();
  await expect(details.getByRole('link',{name:/The Ramadan plan/})).toBeVisible();
  // gtmworks kept who made it, under their name, and wrote one Activity log row saying what and where.
- expect(row(made.id)).toEqual({made_by:owner});
+ expect((await row(made.id))).toEqual({made_by:owner});
  await page.goto('/c/rs-learning/log');
  const logged=page.locator('.lgp-body .lg-row').filter({hasText:'created the task'}).filter({hasText:'December ad copy'});
  await expect(logged.locator('.lg-name')).toHaveText('عمر');
@@ -203,7 +203,7 @@ test('New task cannot be opened or typed in before the page is ready, and what i
  await expect(column(page,'ready').getByRole('article',{name:/^Typed before the page was ready/})).toBeVisible();
  const made=task('Typed before the page was ready')!;
  expect([made.priority,made.skills,made.status]).toEqual([2,['translation'],'ready']);
- expect(row(made.id)).toEqual({made_by:manager});
+ expect((await row(made.id))).toEqual({made_by:manager});
 });
 
 test('a Manager makes a Task for nobody: it waits in Ready, worked by nobody',async({page})=>{
@@ -215,7 +215,7 @@ test('a Manager makes a Task for nobody: it waits in Ready, worked by nobody',as
  await expect(dialog).toHaveCount(0);
  const made=task('Ramadan offers for the course')!;
  expect([made.assignee,made.status]).toEqual([null,'ready']);
- expect(row(made.id)).toEqual({made_by:manager});
+ expect((await row(made.id))).toEqual({made_by:manager});
  fake.settings.kanban.dispatch();
  expect(task('Ramadan offers for the course')?.status).toBe('ready');
 });
@@ -225,7 +225,7 @@ test('giving a Task to an Agent starts it; nobody may give one to a Member, and 
  const made=await make(page,{title:'Meta campaign for the course'});
  expect(made.status()).toBe(200);
  const id=(await made.json()).made as string;
- expect(row(id)).toEqual({made_by:owner});
+ expect((await row(id))).toEqual({made_by:owner});
  const toAgent=await page.request.patch('/api/board/cards',{data:{company:rs,card:id,assignee:`agent:${ads}`}});
  expect(toAgent.status()).toBe(200);
  expect([task('Meta campaign for the course')?.assignee,task('Meta campaign for the course')?.status]).toEqual([adsProfile,'running']);
@@ -255,16 +255,16 @@ test('a row whose task is gone from the Engine stays through a page read and is 
   await page.reload();
   await expect(board(page).locator('.col__name')).toHaveCount(8);
   await expect(board(page).getByText('Old webinar campaign')).toHaveCount(0);
-  expect(row(id)).toEqual({made_by:owner});
-  const env=execFileSync('npx',['--no-install','supabase','status','-o','env',...(lane?['--workdir',workdirOf(lane)]:[])],{encoding:'utf8'});
+  expect((await row(id))).toEqual({made_by:owner});
+  const env=(await promisify(execFile)('npx',['--no-install','supabase','status','-o','env',...(lane?['--workdir',workdirOf(lane)]:[])],{encoding:'utf8',timeout:30000})).stdout;
   const value=(name:string)=>env.match(new RegExp(`^${name}="(.*)"$`,'m'))![1];
   const service=createClient(value('API_URL'),value('SERVICE_ROLE_KEY'),{auth:{persistSession:false,autoRefreshToken:false}});
   // This process's own asks of the Engine carry the header; the Engine handle's headers are a plain object.
   globalThis.fetch=(url,init)=>String(url).startsWith(fake.managementAddress)?realFetch(url,{...init,headers:{...init?.headers as Record<string,string>,[passHeader]:'1'}}):realFetch(url,init);
   expect(await keepKanbanCards(service,{memory:{drift:0},health:upkeepSchedule()})).toEqual({forgotten:1});
-  expect(row(id)).toBeUndefined();
+  expect((await row(id))).toBeUndefined();
   // Every other row stays, and the Engine was never asked to delete a Task.
-  expect(row(task('Shoot the reel at the office')!.id)).toBeDefined();
+  expect((await row(task('Shoot the reel at the office')!.id))).toBeDefined();
   expect(fake.settings.managementRequests.filter(request=>request.method==='DELETE'&&String(request.path).startsWith('/api/plugins/kanban/tasks'))).toEqual([]);
  } finally { globalThis.fetch=realFetch; fake.settings.managedFail=null; }
 });

@@ -17,10 +17,11 @@ const label=(t:(key:string,...values:unknown[])=>string,count?:number)=>{ const 
 // so another Company's count is never read as a rise. A second rise takes the class off for a frame, so the pop plays
 // again on the same link and the keyboard keeps its place on it.
 //
-// The count is the rows of the reader's list (app/approvals-count.tsx) and the Cards of the Company's board that wait on
-// them (#841), worked out from the board read in this browser, after the page has drawn and live with the board's stream:
-// it waits, empty, for the first read of the board, and while the Engine does not answer it keeps the Cards of the last
-// good read. Outside a Company (`company` empty) only the rows count.
+// The count is the rows of the reader's list (app/approvals-count.tsx) and the Cards of every board of the Company's
+// Engine that wait on them (#841, #3338), worked out from the read of every board in this browser, after the page has
+// drawn and live with each board's stream: it waits, empty, for the first read, and while the Engine does not answer it
+// keeps the Cards of the last good read. The board this browser chose plays no part. Outside a Company (`company` empty)
+// only the rows count.
 export function CountPill({href,company='',current:drawn,count:drawnCount}:{href:string,company?:string,current?:boolean,count?:number}) {
  const {t}=useI18n();
  // Current while Waiting on you is the page shown (app/shell-place).

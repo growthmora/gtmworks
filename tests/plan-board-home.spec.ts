@@ -1,7 +1,5 @@
-import { test, expect, freshSeed, laneRows } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
-import { dbContainerOf } from './lane.mjs';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { settled } from './settled';
 import { signIn } from './sign-in';
@@ -18,7 +16,6 @@ const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const catalogues=cataloguesOf('addons/plan-board/messages');
 const en=catalogues.en;
 const ar=catalogues.ar;
-const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 
 test.describe.configure({mode:'serial'});
@@ -70,13 +67,13 @@ test('through the gate, Home\'s recently viewed boards, a person\'s cards and th
   const first=(await call(member.request,'POST',`lists/${list}/cards`,{name:'Reel script'})).body.id as string;
   await view(member.request,`c/${first}`);
   expect(await recentOf(member.request)).toEqual(['Alpha plan','Hidden plan','Delta plan','Gamma plan']);
-  expect(laneRows(`select count(*)::int as n from plan_board.board_views where person_id='${people.reviewer}'`)).toEqual([{n:5}]);
+  expect((await laneRowsAsync(`select count(*)::int as n from plan_board.board_views where person_id='${people.reviewer}'`))).toEqual([{n:5}]);
   // Theirs alone: another person's views are their own.
   expect(await recentOf(other.request)).toEqual([]);
   await view(other.request,`b/${beta}`);
   expect(await recentOf(other.request)).toEqual(['Beta plan']);
   // A tile on a library photo carries the photo's credit, outside the link that opens the board, as the board does (#1382).
-  query(`update plan_board.boards set background_photo='{"id":"sea2","by":"Karim Saad","image":"https://photos.test/i/sea2.png","thumb":"https://photos.test/t/sea2.png","link":"https://photos.test/photos/sea2?utm_source=gtmworks&utm_medium=referral","byLink":"https://photos.test/@karim?utm_source=gtmworks&utm_medium=referral"}' where id='${beta}'`);
+  await query(`update plan_board.boards set background_photo='{"id":"sea2","by":"Karim Saad","image":"https://photos.test/i/sea2.png","thumb":"https://photos.test/t/sea2.png","link":"https://photos.test/photos/sea2?utm_source=gtmworks&utm_medium=referral","byLink":"https://photos.test/@karim?utm_source=gtmworks&utm_medium=referral"}' where id='${beta}'`);
   const tile=/<section[^>]*class="[^"]*home-row recent[^"]*"[^]*?<\/section>/.exec(await (await other.request.get(`${addon}/`)).text())?.[0]??'';
   expect(tile).toContain('data-ground="image" style="--board-image:url(&#34;https://photos.test/t/sea2.png&#34;)"');
   expect(tile).toMatch(/<\/a><\/div><p class="photo-credit">Photo by <bdi><a href="https:\/\/photos\.test\/@karim\?utm_source=gtmworks&#38;utm_medium=referral" target="_blank" rel="noopener noreferrer">Karim Saad<\/a><\/bdi> on <a href="https:\/\/photos\.test\/\?utm_source=gtmworks&#38;utm_medium=referral"[^>]*>Unsplash<\/a><\/p>/);
@@ -134,7 +131,7 @@ test('through the gate, Home\'s recently viewed boards, a person\'s cards and th
    ['active=day',all],
   ] as const) expect(await namesOf(member.request,asked),asked).toEqual(names);
   // Activity: a card untouched for two years is no longer active in the last year.
-  query(`update plan_board.cards set created_at=now()-interval '2 years' where id='${someday}'; update plan_board.activity set at=now()-interval '2 years' where card_id='${someday}'`);
+  await query(`update plan_board.cards set created_at=now()-interval '2 years' where id='${someday}'; update plan_board.activity set at=now()-interval '2 years' where card_id='${someday}'`);
   expect(await namesOf(member.request,'active=year')).toEqual(all.filter(name=>name!=='Someday podcast'));
   for(const asked of ['due=soon','complete=yes','active=decade','sort=name','board=nope',`q=${'x'.repeat(201)}`]) expect(await call(member.request,'GET',`me/cards?${asked}`),asked).toEqual({status:400,body:{error:'filterInvalid'}});
   // Nobody else's: another person is on none of these cards.
@@ -191,8 +188,8 @@ for(const language of ['en','ar'] as const) {
  // A person of their own for each language, so each journey's cards and activity are its own.
  const [email,person]=language==='en'?['manager@example.com',people.manager]:['multi@example.com',people.multi];
  test(`a Member finds their boards on Home, their cards with their filters and their activity, in gtmworks's theme and colour-blind friendly mode, in ${language==='en'?'English':'Arabic'} (#1395)`,async({browser})=>{
-  query(`update public.people set language='${language}',theme='dark' where id='${person}'`);
-  query(`update plan_board.person_settings set colour_blind=false where person_id='${person}'`);
+  await query(`update public.people set language='${language}',theme='dark' where id='${person}'`);
+  await query(`update plan_board.person_settings set colour_blind=false where person_id='${person}'`);
   const {context,page,request}=await signedIn(browser,email,frame,{colorScheme:'light'});
   try {
    const board=(await call(request,'POST','boards',{name:`Launch ${language}`})).body.id as string;
@@ -305,7 +302,7 @@ for(const language of ['en','ar'] as const) {
    await expect(box).toHaveAccessibleDescription(t.colourBlindSaid);
    await box.check();
    await expect(inner.locator('#status')).toHaveText(t.settingSaved);
-   expect(laneRows(`select colour_blind as on from plan_board.person_settings where person_id='${person}'`)).toEqual([{on:true}]);
+   expect((await laneRowsAsync(`select colour_blind as on from plan_board.person_settings where person_id='${person}'`))).toEqual([{on:true}]);
    await personal.getByRole('link',{name:t.myCards}).click();
    await expect(table.locator('.chip.label').first()).toHaveClass(/pattern-green/);
    await expect(table.locator('.chip.label').first()).toHaveCSS('background-image',/gradient/);
@@ -326,7 +323,7 @@ for(const language of ['en','ar'] as const) {
    await expect(inner.getByRole('button',{name:t.loadMoreActivity})).toHaveCount(0);
    await page.screenshot({path:test.info().outputPath(`activity-${language}.png`)});
   } finally {
-   query(`update public.people set theme='device' where id='${person}'`);
+   await query(`update public.people set theme='device' where id='${person}'`);
    await context.close();
   }
  });
@@ -343,7 +340,7 @@ test('through the gate, Home\'s feed, template categories and dismissal, the wor
  const viewer=await signedIn(browser,'viewer@example.com');
  try {
   // The file's earlier tests leave dated cards open; they are archived so the feed holds this test's cards alone.
-  query(`update plan_board.cards set archived_at=now() where archived_at is null and due_at is not null and not complete`);
+  await query(`update plan_board.cards set archived_at=now() where archived_at is null and due_at is not null and not complete`);
   const board=(await call(member.request,'POST','boards',{name:'Feed plan'})).body.id as string;
   const list=(await call(member.request,'POST',`boards/${board}/lists`,{name:'Doing'})).body.id as string;
   const card=async(request:APIRequestContext,on:string,name:string,at:string|null,mine=false)=>{
@@ -407,7 +404,7 @@ test('through the gate, Home\'s feed, template categories and dismissal, the wor
    expect(await (await asker.request.get(`${addon}/`)).text()).not.toContain('href="export"');
   }
   expect(await (await owner.request.get(`${addon}/`)).text()).toContain('href="export"');
-  expect(laneRows(`select count(*)::int as n from plan_board.workspace_exports where person_id='${people.owner}'`)[0].n).toBeGreaterThanOrEqual(2);
+  expect((await laneRowsAsync(`select count(*)::int as n from plan_board.workspace_exports where person_id='${people.owner}'`))[0].n).toBeGreaterThanOrEqual(2);
 
   // Create Workspace: offered to the install owner, who makes a Company on the server; to nobody else.
   expect(await (await owner.request.get(`${addon}/`)).text()).toContain('id="create-workspace"');
@@ -428,7 +425,7 @@ test('through the gate, Home\'s feed, template categories and dismissal, the wor
 
 for(const [language,t,scheme] of [['en',en,'light'],['ar',ar,'dark']] as const) {
  test(`an Administrator reads Home's feed, files and filters templates, puts Most popular templates away and back, exports the workspace and reads Create Workspace, in ${language==='en'?'English':'Arabic'} (#2458)`,async({browser},testInfo)=>{
-  query(`update public.people set language='${language}',theme='device' where id='${people.owner}'`);
+  await query(`update public.people set language='${language}',theme='device' where id='${people.owner}'`);
   const {context,page,request}=await signedIn(browser,'omar@example.com',frame,{colorScheme:scheme});
   try {
    const board=(await call(request,'POST','boards',{name:`Weekly ${language}`})).body.id as string;
@@ -456,7 +453,7 @@ for(const [language,t,scheme] of [['en',en,'light'],['ar',ar,'dark']] as const) 
    await page.goto(`${frame}/b/${template}`);
    await expect(inner.locator('#template-category')).toBeVisible();
    await inner.locator('#template-category').selectOption('marketing');
-   await expect.poll(async()=>laneRows(`select template_category from plan_board.boards where id='${template}'`)[0].template_category).toBe('marketing');
+   await expect.poll(async()=>(await laneRowsAsync(`select template_category from plan_board.boards where id='${template}'`))[0].template_category).toBe('marketing');
    await page.goto(frame);
    await nav.getByRole('link',{name:t.templates,exact:true}).click();
    const chip=inner.getByRole('link',{name:t.templateCategoryMarketing,exact:true});

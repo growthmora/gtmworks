@@ -1,8 +1,6 @@
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
-import { test, expect, freshSeed, laneRows } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
-import { dbContainerOf } from './lane.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { messages as appMessages } from '../lib/i18n.mjs';
@@ -22,7 +20,6 @@ const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const {en,ar}=cataloguesOf('addons/plan-board/messages');
 const appEn=appMessages.en;
 const appAr=appMessages.ar;
-const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 const password='guest-password-1384';
 
@@ -33,7 +30,7 @@ test.beforeAll(async({},testInfo)=>{
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  // Nour is picked for the Contributor (مراجع) alone; the Manager (مدير) is not shown her.
- query(`insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${nour}','${company}','Nour',false,'${profile}');
+ await query(`insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${nour}','${company}','Nour',false,'${profile}');
   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${people.reviewer}','${nour}');
   update public.agent_looks set picked_colour='slate' where agent_id='${nour}';`);
 });
@@ -58,7 +55,7 @@ async function tool(request:APIRequestContext,method:string,path:string,grant:st
 }
 /** An answer's JSON, or its text when it is none (the gate's missing page). */
 function read(text:string) { try { return text?JSON.parse(text):null; } catch { return text; } }
-const mentionOf=(comment:string)=>laneRows(`select id,started_at is not null as started,outcome,session from public.plan_board_mentions where comment_id='${comment}'`)[0] as {id:string,started:boolean,outcome:string|null,session:string|null}|undefined;
+const mentionOf=async (comment:string)=>(await laneRowsAsync(`select id,started_at is not null as started,outcome,session from public.plan_board_mentions where comment_id='${comment}'`))[0] as {id:string,started:boolean,outcome:string|null,session:string|null}|undefined;
 const grantOf=(session:string)=>fake.settings.planGrants.get(profile)?.get(session)?.grant??null;
 const inside=(page:Page)=>page.frameLocator('iframe');
 const secretOf=(link:string)=>/^\/join#code=([a-f0-9]{64})$/.exec(link)?.[1]??'';
@@ -94,7 +91,7 @@ test('through the gate and the tools\' route: the Agents picked for a Member are
   const guestSaid=await call(guestContext.request,'POST',`cards/${card}/comments`,{body:`[@Nour](agent:${nour}) please`});
   expect(guestSaid.status).toBe(201);
   expect(guestSaid.body.agents).toEqual([]);
-  expect(mentionOf(guestSaid.body.id)).toBeUndefined();
+  expect((await mentionOf(guestSaid.body.id))).toBeUndefined();
 
   // The Manager follows the card: told of each comment on it.
   expect((await call(member.request,'PUT',`cards/${card}/watch`,{watching:true})).status).toBe(200);
@@ -103,8 +100,8 @@ test('through the gate and the tools\' route: the Agents picked for a Member are
   const asked=await call(admin.request,'POST',`cards/${card}/comments`,{body:`Can you look at this, [@Nour](agent:${nour})?`});
   expect(asked.status).toBe(201);
   expect(asked.body.agents).toEqual([{id:nour,name:'Nour',colour:'slate'}]);
-  await expect.poll(()=>mentionOf(asked.body.id)?.outcome??null,{timeout:45000}).toBe('completed');
-  const mention=mentionOf(asked.body.id)!;
+  await expect.poll(async ()=>(await mentionOf(asked.body.id))?.outcome??null,{timeout:45000}).toBe('completed');
+  const mention=(await mentionOf(asked.body.id))!;
   expect(fake.settings.runs.filter(run=>run.profile===profile)).toHaveLength(1);
   const history=(await call(admin.request,'GET',`cards/${card}/history`)).body;
   const answered=history.comments.find((one:{agent:{id:string}|null})=>one.agent?.id===nour);
@@ -118,9 +115,9 @@ test('through the gate and the tools\' route: the Agents picked for a Member are
   const about=(notes:Array<{kind:string,actor:unknown,about:{comment?:string}}>,comment:string)=>notes.filter(note=>note.about.comment===comment).map(({kind,actor})=>({kind,actor}));
   expect(about(await notesOf(member.request),answered.id)).toEqual([{kind:'commented',actor:nourActor}]);
   // The Contributor does not follow the card, and is told all the same.
-  expect(laneRows(`select count(*)::int as n from (select person_id from plan_board.card_members where card_id='${card}'
+  expect((await laneRowsAsync(`select count(*)::int as n from (select person_id from plan_board.card_members where card_id='${card}'
    union select person_id from plan_board.card_watchers where card_id='${card}' union select person_id from plan_board.list_watchers where list_id='${list}'
-   union select person_id from plan_board.board_watchers where board_id='${board}') f where f.person_id='${people.reviewer}'`)[0].n).toBe(0);
+   union select person_id from plan_board.board_watchers where board_id='${board}') f where f.person_id='${people.reviewer}'`))[0].n).toBe(0);
   expect(about(await notesOf(admin.request),answered.id)).toEqual([{kind:'agentAnswered',actor:nourActor}]);
   expect(about(await notesOf(admin.request),asked.body.id)).toEqual([]);
   expect(about(await notesOf(member.request),asked.body.id)).toEqual([{kind:'commented',actor:{id:people.reviewer,name:'مراجع'}}]);
@@ -132,7 +129,7 @@ test('through the gate and the tools\' route: the Agents picked for a Member are
   expect((await call(admin.request,'DELETE',`comments/${answered.id}`)).body).toEqual({error:'notYourComment'});
   expect((await call(admin.request,'PATCH',`comments/${asked.body.id}`,{body:`Please look at this, [@Nour](agent:${nour}).`})).status).toBe(200);
   // A new mention would be written with the edit itself, in its transaction: there is still the one, and its one Run.
-  expect(laneRows(`select count(*)::int as n from public.plan_board_mentions where comment_id='${asked.body.id}'`)[0].n).toBe(1);
+  expect((await laneRowsAsync(`select count(*)::int as n from public.plan_board_mentions where comment_id='${asked.body.id}'`))[0].n).toBe(1);
   expect(fake.settings.runs.filter(run=>run.profile===profile)).toHaveLength(1);
   // The grant was taken back from the plugin with the Run's end.
   expect(grantOf(mention.session!)).toBeNull();
@@ -141,10 +138,10 @@ test('through the gate and the tools\' route: the Agents picked for a Member are
   fake.settings.planHold=true;
   const held=await call(admin.request,'POST',`cards/${card}/comments`,{body:`And this, [@Nour](agent:${nour})`});
   await expect.poll(()=>fake.settings.planRelease!==null,{timeout:45000}).toBe(true);
-  const heldMention=mentionOf(held.body.id)!;
+  const heldMention=(await mentionOf(held.body.id))!;
   const grant=grantOf(heldMention.session!)!;
   expect(grant).toMatch(/^[A-Za-z0-9_-]{43}$/);
-  expect(laneRows(`select grant_hash from public.plan_board_mentions where id='${heldMention.id}'`)[0].grant_hash).not.toBe(grant);
+  expect((await laneRowsAsync(`select grant_hash from public.plan_board_mentions where id='${heldMention.id}'`))[0].grant_hash).not.toBe(grant);
   expect((await tool(request,'GET',`card?board=${board}`,grant)).body.card.name).toBe('Launch post');
   expect((await tool(request,'GET',`board?board=${board}`,grant)).body.id).toBe(board);
   expect(await tool(request,'GET',`card?board=${other}`,grant)).toEqual({status:403,body:{error:'otherBoard'}});
@@ -168,15 +165,15 @@ test('through the gate and the tools\' route: the Agents picked for a Member are
   // The card shows the Agent working until the Run ends.
   expect((await call(admin.request,'GET',`cards/${card}/history`)).body.runs).toContainEqual(expect.objectContaining({id:heldMention.id,state:'working'}));
   fake.settings.planHold=false; fake.settings.planRelease!();
-  await expect.poll(()=>mentionOf(held.body.id)?.outcome??null,{timeout:45000}).toBe('completed');
+  await expect.poll(async ()=>(await mentionOf(held.body.id))?.outcome??null,{timeout:45000}).toBe('completed');
   // Once it ended, its grant reaches nothing.
   expect(await tool(request,'GET',`card?board=${board}`,grant)).toEqual({status:403,body:{error:'runEnded'}});
   expect(await tool(request,'POST','comments',grant,{body:'late'})).toEqual({status:403,body:{error:'runEnded'}});
 
   // A Run that fails leaves no comment: the card says so plainly.
   const failing=await call(admin.request,'POST',`cards/${card}/comments`,{body:`[@Nour](agent:${nour}) please fail`});
-  await expect.poll(()=>mentionOf(failing.body.id)?.outcome??null,{timeout:45000}).toBe('failed');
-  expect((await call(admin.request,'GET',`cards/${card}/history`)).body.runs).toContainEqual(expect.objectContaining({id:mentionOf(failing.body.id)!.id,state:'failed',answered:false}));
+  await expect.poll(async ()=>(await mentionOf(failing.body.id))?.outcome??null,{timeout:45000}).toBe('failed');
+  expect((await call(admin.request,'GET',`cards/${card}/history`)).body.runs).toContainEqual(expect.objectContaining({id:(await mentionOf(failing.body.id))!.id,state:'failed',answered:false}));
 
   // The comment opens its Run: for a Member to whom the Agent is shown, and the missing page for one it is not.
   const runPage=await admin.request.get(`/c/rs-learning/plan/runs/${mention.id}`);
@@ -187,11 +184,11 @@ test('through the gate and the tools\' route: the Agents picked for a Member are
   expect((await owner.request.get(`/c/rs-learning/plan/runs/${mention.id}`)).status()).toBe(200);
   expect((await member.request.get(`/c/rs-learning/plan/runs/${mention.id}`)).status()).toBe(404);
   // Nor for a Member the Agent is shown to who does not read the card's private board.
-  query(`insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${people.manager}','${nour}')`);
+  await query(`insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${people.manager}','${nour}')`);
   expect((await member.request.get(`/c/rs-learning/plan/runs/${mention.id}`)).status()).toBe(200);
   expect((await call(admin.request,'DELETE',`boards/${board}/members/${people.manager}`)).status).toBe(200);
   expect((await member.request.get(`/c/rs-learning/plan/runs/${mention.id}`)).status()).toBe(404);
-  query(`delete from public.member_agent_access where person_id='${people.manager}' and agent_id='${nour}'`);
+  await query(`delete from public.member_agent_access where person_id='${people.manager}' and agent_id='${nour}'`);
 
   // Every tool call the Agent made reached gtmworks and was answered.
   expect(fake.settings.planCalls.filter(one=>one.status!==200&&one.status!==201)).toEqual([]);
@@ -201,7 +198,7 @@ test('through the gate and the tools\' route: the Agents picked for a Member are
 test('a comment, Plan card or board deleted while its mention is open withdraws it: the worker refuses it and takes its grant back, and no Agent comments',async({browser,request})=>{
  test.setTimeout(150000);
  const admin=await signedIn(browser,'reviewer@example.com');
- const withdrawnOf=(mention:string)=>laneRows(`select withdrawn_at is not null as withdrawn from public.plan_board_mentions where id='${mention}'`)[0]?.withdrawn;
+ const withdrawnOf=async (mention:string)=>(await laneRowsAsync(`select withdrawn_at is not null as withdrawn from public.plan_board_mentions where id='${mention}'`))[0]?.withdrawn;
  try {
   const board=(await call(admin.request,'POST','boards',{name:'Withdrawn',visibility:'private'})).body.id as string;
   const list=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
@@ -214,18 +211,18 @@ test('a comment, Plan card or board deleted while its mention is open withdraws 
    const asked=await call(admin.request,'POST',`cards/${on}/comments`,{body:`[@Nour](agent:${nour}) look`});
    expect(asked.status).toBe(201);
    await expect.poll(()=>fake.settings.planRelease!==null,{timeout:45000}).toBe(true);
-   const mention=mentionOf(asked.body.id)!;
+   const mention=(await mentionOf(asked.body.id))!;
    const grant=grantOf(mention.session!)!;
    expect(grant).toBeTruthy();
    expect(await remove()).toBe(200);
-   expect(withdrawnOf(mention.id)).toBe(true);
-   await expect.poll(()=>mentionOf(asked.body.id)?.outcome??null,{timeout:45000}).toBe('refused');
+   expect(await withdrawnOf(mention.id)).toBe(true);
+   await expect.poll(async ()=>(await mentionOf(asked.body.id))?.outcome??null,{timeout:45000}).toBe('refused');
    // Closed first, so its grant reaches nothing here at once, then taken back from the plugin.
    expect(await tool(request,'GET',`card?board=${board}`,grant)).toEqual({status:403,body:{error:'runEnded'}});
    await expect.poll(()=>grantOf(mention.session!),{timeout:15000}).toBeNull();
    fake.settings.planHold=false; fake.settings.planRelease!();
    await expect.poll(()=>fake.settings.planCalls.at(-1)?.tool??null,{timeout:45000}).toBe('gtmworks_plan_comment');
-   expect(laneRows(`select count(*)::int as n from plan_board.comments where agent_id is not null and card_id='${on}'`)[0].n).toBe(0);
+   expect((await laneRowsAsync(`select count(*)::int as n from plan_board.comments where agent_id is not null and card_id='${on}'`))[0].n).toBe(0);
   };
   await withdrawnBy(card,async()=>{
    const said=(await call(admin.request,'GET',`cards/${card}/history`)).body.comments.find((one:{agent:unknown})=>!one.agent);
@@ -241,7 +238,7 @@ test('a comment, Plan card or board deleted while its mention is open withdraws 
   });
   // The Agent's comment each Run tried after its mention was withdrawn was refused: its grant had ended.
   expect(fake.settings.planCalls.slice(doneBefore).filter(one=>one.tool==='gtmworks_plan_comment').map(one=>one.status)).toEqual([403,403,403]);
-  expect(laneRows(`select count(*)::int as n from public.plan_board_mentions where board_id='${board}' and outcome is distinct from 'refused'`)[0].n).toBe(0);
+  expect((await laneRowsAsync(`select count(*)::int as n from public.plan_board_mentions where board_id='${board}' and outcome is distinct from 'refused'`))[0].n).toBe(0);
  } finally { fake.settings.planHold=false; fake.settings.planRelease?.(); await admin.context.close(); }
 });
 
@@ -249,7 +246,7 @@ for(const language of ['en','ar'] as const) {
  test(`in the browser (${language}): @ offers the Agent beside the board's people, the card shows it working, then its comment under its face with its file, which opens the Run, or a plain line when it failed`,async({browser})=>{
   test.setTimeout(120000);
   const t=language==='ar'?ar:en, app=language==='ar'?appAr:appEn;
-  query(`update public.people set language='${language}' where id in ('${people.reviewer}','${people.manager}')`);
+  await query(`update public.people set language='${language}' where id in ('${people.reviewer}','${people.manager}')`);
   const author=await signedIn(browser,'reviewer@example.com');
   const follower=await signedIn(browser,'manager@example.com');
   try {
@@ -298,7 +295,7 @@ for(const language of ['en','ar'] as const) {
    await expect(run).toHaveAttribute('target','_top');
    // Her comment can show before the worker wrote that her Run completed: the page is opened once it has.
    const ran=/\/runs\/([0-9a-f-]{36})$/.exec(await run.getAttribute('href')??'')?.[1]??'';
-   await expect.poll(()=>laneRows(`select outcome from public.plan_board_mentions where id='${ran}'`)[0]?.outcome??null,{timeout:45000}).toBe('completed');
+   await expect.poll(async ()=>(await laneRowsAsync(`select outcome from public.plan_board_mentions where id='${ran}'`))[0]?.outcome??null,{timeout:45000}).toBe('completed');
    await run.click();
    await expect(author.page).toHaveURL(/\/c\/rs-learning\/plan\/runs\/[0-9a-f-]{36}$/);
    await expect(author.page.getByRole('main').getByRole('heading',{name:fill(app.planRunTitle,'Nour')})).toBeVisible();
@@ -334,7 +331,7 @@ for(const language of ['en','ar'] as const) {
    await expect(theirs.locator('.bell-note-text',{hasText:'Nour'})).toHaveText([fill(t.noteCommented,fill(t.noteAgentFor,'Nour','مراجع'),'Launch post')]);
   } finally {
    fake.settings.planHold=false; fake.settings.planRelease?.();
-   query(`update public.people set language='en' where id in ('${people.reviewer}','${people.manager}')`);
+   await query(`update public.people set language='en' where id in ('${people.reviewer}','${people.manager}')`);
    await author.context.close(); await follower.context.close();
   }
  });

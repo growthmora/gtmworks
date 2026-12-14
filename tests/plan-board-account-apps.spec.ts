@@ -1,7 +1,5 @@
-import { test, expect, freshSeed, laneRows } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
-import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { connectOutsideAssistant, outsideAssistantOrigin, outsideAssistantTokens } from './outside-assistant';
@@ -18,7 +16,6 @@ const mia='a2584000-0000-4000-8000-000000000001', nour='a2584000-0000-4000-8000-
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const {en,ar}=cataloguesOf('addons/plan-board/messages');
 const inside=(page:Page)=>page.frameLocator('iframe');
-const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 
 async function signedIn(browser:Browser,email:string,path=frame) {
@@ -37,7 +34,7 @@ test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  // Mia and Nour are picked for the Manager and the Contributor; Hidden for the Contributor alone.
- query(`insert into public.hermes_agents(id,company_id,name,is_default,profile) values
+ await query(`insert into public.hermes_agents(id,company_id,name,is_default,profile) values
    ('${mia}','${company}','Mia',false,'ag-mia2584'),('${nour}','${company}','Nour',false,'ag-nour2584'),('${hidden}','${company}','Hidden',false,'ag-hidden2584');
   insert into public.member_agent_access(company_id,person_id,agent_id) values
    ('${company}','${people.manager}','${mia}'),('${company}','${people.manager}','${nour}'),
@@ -48,8 +45,8 @@ for(const language of ['en','ar'] as const) for(const theme of ['light','dark'] 
  const t=language==='en'?en:ar;
  test(`Applications, AI Settings and Labs are drawn as the reference draws them, in ${language==='en'?'English':'Arabic'}, ${theme} (#2584)`,async({browser})=>{
   test.setTimeout(120_000);
-  query(`update public.people set language='${language}',theme='${theme}' where id='${people.manager}'`);
-  query(`delete from plan_board.person_settings where person_id='${people.manager}'`);
+  await query(`update public.people set language='${language}',theme='${theme}' where id='${people.manager}'`);
+  await query(`delete from plan_board.person_settings where person_id='${people.manager}'`);
   const {context,page}=await signedIn(browser,'manager@example.com');
   try {
    const inner=inside(page);
@@ -99,7 +96,7 @@ for(const language of ['en','ar'] as const) for(const theme of ['light','dark'] 
 
 test('Applications lists the person\'s Outside assistants and their tokens, Revoke refuses the assistant\'s next call, and the portal opens the Power-Ups directory (#2584)',async({browser,request})=>{
  test.setTimeout(180_000);
- query(`update public.people set language='en',theme='light' where id='${people.manager}'`);
+ await query(`update public.people set language='en',theme='light' where id='${people.manager}'`);
  const claude=await outsideAssistantTokens(browser,'manager@example.com','Claude Desk');
  const hermes=await outsideAssistantTokens(browser,'manager@example.com','Hermes Desk');
  // Another person's assistant is theirs alone: it never shows on the Manager's page.
@@ -169,8 +166,8 @@ test('Applications lists the person\'s Outside assistants and their tokens, Revo
 
 test('AI Settings: the Agent the @ list offers first and the card\'s AI acts are the person\'s own, and change nothing for anyone else (#2584)',async({browser})=>{
  test.setTimeout(180_000);
- query(`update public.people set language='en',theme='light' where id in ('${people.manager}','${people.reviewer}')`);
- query(`delete from plan_board.person_settings where person_id in ('${people.manager}','${people.reviewer}')`);
+ await query(`update public.people set language='en',theme='light' where id in ('${people.manager}','${people.reviewer}')`);
+ await query(`delete from plan_board.person_settings where person_id in ('${people.manager}','${people.reviewer}')`);
  const manager=await signedIn(browser,'manager@example.com');
  const reviewer=await signedIn(browser,'reviewer@example.com');
  try {
@@ -193,7 +190,7 @@ test('AI Settings: the Agent the @ list offers first and the card\'s AI acts are
   await expect(select.locator('option')).toHaveText([en.aiAgentAny,'Mia','Nour']);
   await select.selectOption({label:'Nour'});
   await expect(inner.locator('#status')).toHaveText(en.settingSaved);
-  await expect.poll(()=>laneRows(`select ai_agent from plan_board.person_settings where person_id='${people.manager}'`)).toEqual([{ai_agent:nour}]);
+  await expect.poll(async ()=>(await laneRowsAsync(`select ai_agent from plan_board.person_settings where person_id='${people.manager}'`))).toEqual([{ai_agent:nour}]);
   // Their @ list offers Nour first; the Contributor's list is as it was.
   expect(await names(manager.request)).toEqual(['Nour','Mia']);
   expect(await names(reviewer.request)).toEqual(['Hidden','Mia','Nour']);
@@ -204,7 +201,7 @@ test('AI Settings: the Agent the @ list offers first and the card\'s AI acts are
   expect((await call(manager.request,'PUT','me/settings',{aiAgent:hidden})).status).toBe(400);
   expect((await call(manager.request,'PUT','me/settings',{aiAgent:'not-an-id'})).status).toBe(400);
   expect((await call(manager.request,'PUT','me/settings',{aiActs:'no'})).status).toBe(400);
-  expect(laneRows(`select ai_agent from plan_board.person_settings where person_id='${people.manager}'`)).toEqual([{ai_agent:nour}]);
+  expect((await laneRowsAsync(`select ai_agent from plan_board.person_settings where person_id='${people.manager}'`))).toEqual([{ai_agent:nour}]);
 
   // The card offers the AI acts to the Manager and to the Contributor alike while the choice is on.
   await manager.page.goto(`${frame}/c/${card}`);
@@ -218,7 +215,7 @@ test('AI Settings: the Agent the @ list offers first and the card\'s AI acts are
   const acts=inside(manager.page).getByRole('checkbox',{name:en.aiActs});
   await acts.uncheck();
   await expect(inside(manager.page).locator('#status')).toHaveText(en.settingSaved);
-  await expect.poll(()=>laneRows(`select ai_acts from plan_board.person_settings where person_id='${people.manager}'`)).toEqual([{ai_acts:false}]);
+  await expect.poll(async ()=>(await laneRowsAsync(`select ai_acts from plan_board.person_settings where person_id='${people.manager}'`))).toEqual([{ai_acts:false}]);
   await manager.page.goto(`${frame}/c/${card}`);
   await expect(open(manager.page)).toBeVisible();
   await expect(inside(manager.page).locator('#board')).toHaveAttribute('data-ai-acts','false');
@@ -228,11 +225,11 @@ test('AI Settings: the Agent the @ list offers first and the card\'s AI acts are
   await expect(inside(reviewer.page).locator('#board')).toHaveAttribute('data-ai-acts','true');
   await expect(open(reviewer.page,'Their post').getByRole('region',{name:en.actsHeading})).toBeVisible();
   // The Contributor has no row of settings: nothing of the Manager's choices is theirs.
-  expect(laneRows(`select count(*)::int as n from plan_board.person_settings where person_id='${people.reviewer}'`)).toEqual([{n:0}]);
+  expect((await laneRowsAsync(`select count(*)::int as n from plan_board.person_settings where person_id='${people.reviewer}'`))).toEqual([{n:0}]);
   // Back on: the card offers them again.
   await manager.page.goto(`${frame}/ai`);
   await inside(manager.page).getByRole('checkbox',{name:en.aiActs}).check();
-  await expect.poll(()=>laneRows(`select ai_acts from plan_board.person_settings where person_id='${people.manager}'`)).toEqual([{ai_acts:true}]);
+  await expect.poll(async ()=>(await laneRowsAsync(`select ai_acts from plan_board.person_settings where person_id='${people.manager}'`))).toEqual([{ai_acts:true}]);
   await manager.page.goto(`${frame}/c/${card}`);
   await expect(open(manager.page).getByRole('region',{name:en.actsHeading})).toBeVisible();
   // An act already asked stays on the card, to follow and dismiss, after the offers are turned off: only new acts are not offered.
@@ -240,29 +237,29 @@ test('AI Settings: the Agent the @ list offers first and the card\'s AI acts are
   expect(asked.status).toBe(201);
   await manager.page.goto(`${frame}/ai`);
   await inside(manager.page).getByRole('checkbox',{name:en.aiActs}).uncheck();
-  await expect.poll(()=>laneRows(`select ai_acts from plan_board.person_settings where person_id='${people.manager}'`)).toEqual([{ai_acts:false}]);
+  await expect.poll(async ()=>(await laneRowsAsync(`select ai_acts from plan_board.person_settings where person_id='${people.manager}'`))).toEqual([{ai_acts:false}]);
   await manager.page.goto(`${frame}/c/${card}`);
   await expect(inside(manager.page).locator('#board')).toHaveAttribute('data-ai-acts','false');
   await expect(open(manager.page).locator(`[data-act="${asked.body.id}"]`)).toBeVisible();
   await expect(open(manager.page).getByRole('button',{name:en.actSummary})).toHaveCount(0);
   await manager.page.goto(`${frame}/ai`);
   await inside(manager.page).getByRole('checkbox',{name:en.aiActs}).check();
-  await expect.poll(()=>laneRows(`select ai_acts from plan_board.person_settings where person_id='${people.manager}'`)).toEqual([{ai_acts:true}]);
+  await expect.poll(async ()=>(await laneRowsAsync(`select ai_acts from plan_board.person_settings where person_id='${people.manager}'`))).toEqual([{ai_acts:true}]);
   // No Agent first: the select's first choice puts none first, and the @ list is by name again.
   await manager.page.goto(`${frame}/ai`);
   await inside(manager.page).getByRole('combobox',{name:en.aiAgent}).selectOption({label:en.aiAgentAny});
-  await expect.poll(()=>laneRows(`select ai_agent from plan_board.person_settings where person_id='${people.manager}'`)).toEqual([{ai_agent:null}]);
+  await expect.poll(async ()=>(await laneRowsAsync(`select ai_agent from plan_board.person_settings where person_id='${people.manager}'`))).toEqual([{ai_agent:null}]);
   expect(await names(manager.request)).toEqual(['Mia','Nour']);
  } finally { await manager.context.close(); await reviewer.context.close(); }
 });
 
 test('the @ list offers the Agent the person chose, else the Company\'s main Agent, first, then the rest by name, and ends with the line that opens the board\'s Share (#2940)',async({browser})=>{
  test.setTimeout(120_000);
- query(`update public.people set language='en',theme='light' where id in ('${people.manager}','${people.reviewer}')`);
- query(`delete from plan_board.person_settings where person_id in ('${people.manager}','${people.reviewer}')`);
+ await query(`update public.people set language='en',theme='light' where id in ('${people.manager}','${people.reviewer}')`);
+ await query(`delete from plan_board.person_settings where person_id in ('${people.manager}','${people.reviewer}')`);
  // Nour is the Company's main Agent for this test, on the Company's own profile as a main Agent is: shown to everyone,
  // and first for whoever chose none.
- query(`update public.hermes_agents set is_default=true,profile=public.company_engine_profile(company_id) where id='${nour}'`);
+ await query(`update public.hermes_agents set is_default=true,profile=public.company_engine_profile(company_id) where id='${nour}'`);
  const manager=await signedIn(browser,'manager@example.com');
  const reviewer=await signedIn(browser,'reviewer@example.com');
  try {
@@ -306,8 +303,8 @@ test('the @ list offers the Agent the person chose, else the Company\'s main Age
   await expect(box).toBeFocused();
   await expect(box).toHaveValue('@');
  } finally {
-  query(`update public.hermes_agents set is_default=false,profile='ag-nour2584' where id='${nour}'`);
-  query(`delete from plan_board.person_settings where person_id in ('${people.manager}','${people.reviewer}')`);
+  await query(`update public.hermes_agents set is_default=false,profile='ag-nour2584' where id='${nour}'`);
+  await query(`delete from plan_board.person_settings where person_id in ('${people.manager}','${people.reviewer}')`);
   await Promise.all([manager.context.close(),reviewer.context.close()]);
  }
 });

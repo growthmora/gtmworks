@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { routePermission } from '@/lib/route-permissions.mjs';
 import { deleteCompanyCards } from '@/lib/company-board-delete.mjs';
+import { serviceDb } from '@/lib/company-engine.mjs';
 import { reply, withBoard, writing } from '../guard';
 
 // Tasks deleted for good (spec #2118, #2161; ADR 0050 items 3 and 6; the Engine's own page: the Trash drop zone,
@@ -16,7 +17,7 @@ const failures:Record<string,[string,number]>={invalid:['cardInvalid',400],noEng
 export async function DELETE(request:NextRequest) {
  try {
   const who=await writing(request,({db,company,person})=>routePermission(db,file,'DELETE',company,person)); if('answer' in who) return who.answer;
-  const done=await deleteCompanyCards(who.db,{company:who.company,person:who.person,cards:who.sent.cards,board:who.board});
+  const done=await deleteCompanyCards(who.db,{company:who.company,person:who.person,cards:who.sent.cards,board:who.board},{store:serviceDb()});
   if(done.state==='done') return await withBoard(who,{deleted:done.deleted,left:done.left,unlogged:done.unlogged});
   const [error,status]=failures[done.state]; return reply({error},status);
  } catch { return reply({error:'boardFailed'},500); }

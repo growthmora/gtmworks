@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { routePermission } from '@/lib/route-permissions.mjs';
 import { reassignCard, reclaimCard, terminateCardRun } from '@/lib/company-card-recovery.mjs';
+import { serviceDb } from '@/lib/company-engine.mjs';
 import { refusals, reply, withBoard, writing } from '../../guard';
 
 // A Task recovered from its window (spec #2118, #2159): `reclaim` takes it back from its Agent, `reassign` gives it to
@@ -16,9 +17,9 @@ export async function POST(request:NextRequest) {
   const who=await writing(request,({db,company,person})=>routePermission(db,file,'POST',company,person)); if('answer' in who) return who.answer;
   const {action,card,agent,reclaimFirst,run}=who.sent; const {db,company,person,board}=who;
   if(action!=='reclaim'&&action!=='reassign'&&action!=='terminate') return reply({error:'cardInvalid'},400);
-  const done=action==='reclaim'?await reclaimCard(db,{company,person,card,board})
-   :action==='reassign'?await reassignCard(db,{company,person,card,agent,reclaimFirst,board})
-   :await terminateCardRun(db,{company,person,card,run,board});
+  const done=action==='reclaim'?await reclaimCard(db,{company,person,card,board},{store:serviceDb()})
+   :action==='reassign'?await reassignCard(db,{company,person,card,agent,reclaimFirst,board},{store:serviceDb()})
+   :await terminateCardRun(db,{company,person,card,run,board},{store:serviceDb()});
   if(done.state==='reclaimed'||done.state==='reassigned'||done.state==='terminated') return await withBoard(who,{done:done.state,logged:done.logged});
   if(done.state==='refused') return reply({error:'cardRecoverRefused'},409);
   const [error,status]=failures[done.state]; return reply({error},status);

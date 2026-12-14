@@ -1,5 +1,4 @@
-import { test, expect, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { signIn } from './sign-in';
 import { asAdmin } from './slow-reads';
 import { i18n, counted } from '../lib/i18n.mjs';
@@ -9,9 +8,6 @@ import { logPageSize } from '../lib/activity-log.mjs';
 // Company's log. The seed's activity is made by five of its Contributors. The old board is switched off (#846): its
 // Card filter and its rows' Card links are gone with it, and a Card of the Engine's board keeps its own Activity.
 const writer='30000000-0000-0000-0000-000000000001';
-// Supabase CLI targets the local test database by default; never pass --remote.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
 const t=(page:Page)=>page.evaluate(()=>document.documentElement.lang).then(lang=>i18n(lang==='ar'?'ar':'en').t);
 
 test('the Activity log filters by who, and a filter no row matches offers everything back',async({page})=>{
@@ -50,12 +46,12 @@ test('older rows are reached page by page in a stable order, each row once',asyn
  // Viewer reads them, filtered to their own, and is removed again at the end, which hides the Company from everyone.
  const stamp=Date.now(), slug=`paged-${stamp}`, viewer='20000000-0000-0000-0000-000000000004';
  const total=logPageSize+2, moment=Math.floor(logPageSize*0.4);
- const company=rows(`with engine as (insert into public.company_engines(address,key_encrypted) values ('http://127.0.0.1:8642','paged') returning id) insert into public.companies(id,slug,name,engine_id) select gen_random_uuid(),'${slug}','Paged ${stamp}',id from engine returning id`)[0].id as string;
- query(`insert into public.members(company_id,person_id,role) values ('${company}','${viewer}','viewer')`);
+ const company=await laneRunAsync(`with engine as (insert into public.company_engines(address,key_encrypted) values ('http://127.0.0.1:8642','paged') returning id) insert into public.companies(id,slug,name,engine_id) select gen_random_uuid(),'${slug}','Paged ${stamp}',id from engine returning id`);
+ await laneRunAsync(`insert into public.members(company_id,person_id,role) values ('${company}','${viewer}','viewer')`);
  try {
-  query(`insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,action,details,source,source_id,created_at)
+  await laneRunAsync(`insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,action,details,source,source_id,created_at)
    select '${company}','${viewer}','person','Viewer','company','company_changed',jsonb_build_object('field','name','old','Paged','new','Paged '||g),'company_audit',g,timestamptz '2026-01-01T00:00:00Z'+(g/${moment})*interval '1 minute' from generate_series(1,${total}) g`);
-  const expected=rows(`select id,created_at from public.company_log where company_id='${company}' and actor_id='${viewer}' order by created_at desc,id desc`);
+  const expected=await laneRowsAsync(`select id,created_at from public.company_log where company_id='${company}' and actor_id='${viewer}' order by created_at desc,id desc`);
   expect(expected).toHaveLength(total);
   // The page boundary falls between two rows of the same moment.
   expect(expected[logPageSize-1].created_at).toBe(expected[logPageSize].created_at);
@@ -79,7 +75,7 @@ test('older rows are reached page by page in a stable order, each row once',asyn
   await expect(page).toHaveURL(new RegExp(`/c/${slug}/log\\?who=p%3A${viewer}$`));
   await expect(entries).toHaveCount(logPageSize);
  } finally {
-  query(`update public.members set removed_at=now() where company_id='${company}' and person_id='${viewer}'`);
+  await laneRunAsync(`update public.members set removed_at=now() where company_id='${company}' and person_id='${viewer}'`);
  }
 });
 
@@ -90,7 +86,7 @@ test('older rows are reached page by page in a stable order, each row once',asyn
 test('Who set to an Agent counts only its own acts, and About it counts what was done to it too',async({page})=>{
  const rs='10000000-0000-0000-0000-000000000001', agent='6c000000-0000-0000-0000-0000000032a4', manager='20000000-0000-0000-0000-000000000002';
  const source=328400;
- asAdmin(`insert into public.hermes_agents(id,company_id,name,profile) values ('${agent}','${rs}','Doer','doer-3284');
+ await asAdmin(`insert into public.hermes_agents(id,company_id,name,profile) values ('${agent}','${rs}','Doer','doer-3284');
   insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at) values
    ('${rs}','${agent}','agent','Doer','agent','${agent}','agent_changed','{"agent_name":"Doer"}','hermes_agent_audit',${source},now()-interval '3 hours'),
    ('${rs}','${manager}','person','Manager','agent','${agent}','agent_changed','{"agent_name":"Doer"}','hermes_agent_audit',${source+1},now()-interval '2 hours'),
@@ -108,7 +104,7 @@ test('Who set to an Agent counts only its own acts, and About it counts what was
   await expect(page.locator('.lgp-count')).toHaveText(tr(...counted('logEntries',3)));
   await expect(entries).toHaveCount(3);
  } finally {
-  asAdmin(`delete from public.company_log where source='hermes_agent_audit' and source_id between ${source} and ${source+2};
+  await asAdmin(`delete from public.company_log where source='hermes_agent_audit' and source_id between ${source} and ${source+2};
    delete from public.hermes_agents where id='${agent}';`);
  }
 });
