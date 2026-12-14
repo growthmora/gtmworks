@@ -3103,6 +3103,9 @@ end_busy_engine() {
 # as an installed Engine's did after its last Agent finished, while its gateway runs nothing. A loop inside the Engine,
 # as its own user, puts the 1 back whenever the gateway writes its own count, until its marker goes; the pinned Engine
 # itself, its code and its settings are untouched. /health/detailed then reports the 1, as it did there.
+# The gateway rewrites the whole file on its own ticks (gateway/status.py, its fields over the file's), so for the few
+# milliseconds before the loop sees the new file the count reads 0 (#3293): the loop looks every 10 ms, by the file's
+# inode and time alone, and a check that the count still reads 1 asks again past such a moment.
 stale_marker=/opt/data/cache/scratch/gtmworks-stale-count
 saved_count() {
   engine_node "$engine_key" - <<'JS'
@@ -3110,26 +3113,39 @@ const health=await fetch(`${process.env.HERMES_ADDRESS}/health/detailed`,{header
 console.log(`${health.gateway_busy} ${health.active_agents}`);
 JS
 }
+# The stale count holds: three reads a second apart, any reading 1, since a read inside the gateway's own write reads 0.
+stale_count_holds() {
+  local attempt
+  for attempt in 1 2 3; do
+    [[ $(saved_count) == 'true 1' ]] && return 0
+    sleep 1
+  done
+  return 1
+}
 start_stale_count() {
   docker exec -u hermes gtmworks-engine-first touch "$stale_marker" || fail 'mark the stale count'
   docker exec -d -u hermes gtmworks-engine-first /opt/hermes/.venv/bin/python -c '
 import json, os, sys, time
 path, marker = "/opt/data/gateway_state.json", sys.argv[1]
+seen = None
 while os.path.exists(marker):
     try:
-        with open(path) as saved:
-            state = json.load(saved)
-        if state.get("active_agents") != 1:
-            state["active_agents"] = 1
-            with open(path + ".stale", "w") as stale:
-                json.dump(state, stale)
-            os.replace(path + ".stale", path)
+        now = os.stat(path)
+        if (now.st_ino, now.st_mtime_ns) != seen:
+            with open(path) as saved:
+                state = json.load(saved)
+            if state.get("active_agents") != 1:
+                state["active_agents"] = 1
+                with open(path + ".stale", "w") as stale:
+                    json.dump(state, stale)
+                os.replace(path + ".stale", path)
+            now = os.stat(path)
+            seen = (now.st_ino, now.st_mtime_ns)
     except (OSError, ValueError):
-        pass
-    time.sleep(0.1)' "$stale_marker" || fail 'keep a stale count in the Engine'
-  for attempt in $(seq 1 30); do
-    [[ $(saved_count) == 'true 1' ]] && return 0
-    sleep 1
+        seen = None
+    time.sleep(0.01)' "$stale_marker" || fail 'keep a stale count in the Engine'
+  for attempt in $(seq 1 10); do
+    stale_count_holds && return 0
   done
   fail "the Engine's saved count says an Agent works"
 }
@@ -3326,7 +3342,7 @@ grep -F 'Signals that disagree: Engine gtmworks-engine-first is idle on its live
   || { cat .gtmworks-updater.log; fail 'the log names the stale saved count'; }
 gtmworks status | grep -F 'Why it waits: the Engines have been idle for' || fail 'gtmworks status says why the update waits'
 sleep 6
-[[ $(saved_count) == 'true 1' ]] || fail 'the saved count still says an Agent works'
+stale_count_holds || fail 'the saved count still says an Agent works'
 # The quiet hour (shortened) has passed: the update runs on that run, the next one eligible, with nobody stepping in and
 # the saved count still at 1.
 GTMWORKS_UPDATE_QUIET_WAIT=5 gtmworks updater || { cat .gtmworks-updater.log; fail 'the automatic update'; }
