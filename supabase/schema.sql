@@ -9690,14 +9690,15 @@ begin
  if not exists(select 1 from public.company_app_agents(c) x where x.agent=record_app_disconnected.agent and x.own) then raise exception 'appsAgentNotOwn' using errcode='42501'; end if;
  perform pg_advisory_xact_lock(hashtextextended('app_connected_missing:'||c::text||':'||app_key||':'||record_app_disconnected.agent::text,0));
  -- A line the Apps screen wrote names its Agent on its audit row; one the main Agent wrote names it on the log row.
- select g.action, g.details->>'recorded_later' as later, g.created_at into latest from public.company_log g
+ select g.action, g.details->>'recorded_later' as later, g.details->>'now' as now, g.created_at into latest from public.company_log g
   left join public.company_audit a on g.source='company_audit' and a.id=g.source_id
   where g.company_id=c and g.subject='company' and g.action in ('app_connected','app_disconnected') and g.details->>'app'=app_key
    and coalesce(g.agent_id,a.agent_id)=record_app_disconnected.agent
   order by g.created_at desc, g.id desc limit 1;
- -- The correction observed the state this turn-off just made, and it is already the newest line: no second Off for it.
- -- The five seconds cover a web clock that reads a little before the database's, as #3111's repair does.
- if latest.action='app_disconnected' and latest.later='true' and after is not null and latest.created_at>=after-interval '5 seconds' then return; end if;
+ -- The correction observed the state this turn-off just made, and it is already the newest line: no second Off for the
+ -- same act. The five seconds cover a web clock that reads a little before the database's, as #3111's repair does.
+ if was='on' and latest.action='app_disconnected' and latest.later='true' and latest.now is not distinct from now
+  and after is not null and latest.created_at>=after-interval '5 seconds' then return; end if;
  insert into public.company_audit(company_id,actor_id,action,app,agent_id,env_names,app_was,app_now,created_at)
   values (c,auth.uid(),'app_disconnected',app_key,record_app_disconnected.agent,nullif(record_app_disconnected.env_names,'{}'),record_app_disconnected.was,record_app_disconnected.now,clock_timestamp());
 end $_$;

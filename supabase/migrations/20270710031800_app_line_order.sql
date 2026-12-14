@@ -91,8 +91,9 @@ grant execute on function public.record_app_disconnected_missing(uuid,text,uuid,
 
 -- The other order of the same race: a turn-off changes Hermes, and while its own line is on its way the Write the line
 -- step's correction writes the Off first. The turn-off's own line then writes none while the newest line is that
--- later-written Off written since its own Hermes change: one Off for one turn-off, never two. A later Off or Remove after
--- an Add that wrote no On line, or one more than five seconds after the correction, is a later act and writes its line.
+-- later-written Off for the same act, written since its own Hermes change: one Off for one turn-off, never two. The same
+-- act is the correction's: it always says the profile held the App on (`was='on'`) and left it off or absent (`now`), so
+-- a turn-off, or a Remove, from an App already off is a different act and writes its line, even within the five seconds.
 -- The six-argument form the previous release calls is left as it is (no start time, no skip), as #3111 left its own.
 create function public.record_app_disconnected(c uuid, app_key text, agent uuid, env_names text[], was text, now text, after timestamptz)
  returns void language plpgsql security definer set search_path='' as $$
@@ -105,14 +106,15 @@ begin
  if not exists(select 1 from public.company_app_agents(c) x where x.agent=record_app_disconnected.agent and x.own) then raise exception 'appsAgentNotOwn' using errcode='42501'; end if;
  perform pg_advisory_xact_lock(hashtextextended('app_connected_missing:'||c::text||':'||app_key||':'||record_app_disconnected.agent::text,0));
  -- A line the Apps screen wrote names its Agent on its audit row; one the main Agent wrote names it on the log row.
- select g.action, g.details->>'recorded_later' as later, g.created_at into latest from public.company_log g
+ select g.action, g.details->>'recorded_later' as later, g.details->>'now' as now, g.created_at into latest from public.company_log g
   left join public.company_audit a on g.source='company_audit' and a.id=g.source_id
   where g.company_id=c and g.subject='company' and g.action in ('app_connected','app_disconnected') and g.details->>'app'=app_key
    and coalesce(g.agent_id,a.agent_id)=record_app_disconnected.agent
   order by g.created_at desc, g.id desc limit 1;
- -- The correction observed the state this turn-off just made, and it is already the newest line: no second Off for it.
- -- The five seconds cover a web clock that reads a little before the database's, as #3111's repair does.
- if latest.action='app_disconnected' and latest.later='true' and after is not null and latest.created_at>=after-interval '5 seconds' then return; end if;
+ -- The correction observed the state this turn-off just made, and it is already the newest line: no second Off for the
+ -- same act. The five seconds cover a web clock that reads a little before the database's, as #3111's repair does.
+ if was='on' and latest.action='app_disconnected' and latest.later='true' and latest.now is not distinct from now
+  and after is not null and latest.created_at>=after-interval '5 seconds' then return; end if;
  insert into public.company_audit(company_id,actor_id,action,app,agent_id,env_names,app_was,app_now,created_at)
   values (c,auth.uid(),'app_disconnected',app_key,record_app_disconnected.agent,nullif(record_app_disconnected.env_names,'{}'),record_app_disconnected.was,record_app_disconnected.now,clock_timestamp());
 end $$;
