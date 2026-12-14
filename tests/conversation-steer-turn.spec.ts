@@ -2,7 +2,6 @@ import { test, expect, freshSeed, laneRowsAsync, type Page } from './fresh-seed'
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
-import { hydrated } from './hydrated';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 
@@ -57,7 +56,7 @@ const fresh=()=>{
 };
 const box=(page:Page)=>page.getByLabel('Message',{exact:true});
 // A press before React hydrated the server-drawn box starts no Turn (#1946 cause B).
-const send=async(page:Page,text:string)=>{ await hydrated(box(page)); await box(page).fill(text); await box(page).press('Enter'); };
+const send=async(page:Page,text:string)=>{ await box(page).fill(text); await box(page).press('Enter'); };
 const steerButton=(page:Page)=>page.getByRole('button',{name:/^Steer Ads: /});
 // The thread's messages in order: who wrote each, a steer marked, and its first words.
 const thread=(page:Page)=>page.locator('.msg').evaluateAll(items=>items.map(item=>{

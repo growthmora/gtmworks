@@ -3,7 +3,6 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
-import { hydrated } from './hydrated';
 
 // Spec #2118 (#2161): an Administrator or a Manager deletes a Task for good on the Engine's own Kanban page: by carrying it onto the
 // Trash zone, from the Task window's More menu, or from the bulk bar, each after one confirmation that says its comments, files and Runs
@@ -59,7 +58,7 @@ const held=(id:string)=>fake.settings.kanban.tasks.some(task=>task.id===id);
 const deleteCalls=()=>fake.settings.managementRequests.filter(request=>request.method==='DELETE'&&/\/kanban\/tasks\//.test(String(request.path))).map(request=>String(request.path).split('?')[0].split('/').at(-1));
 const logged=()=>rows(`select actor_name,details->>'task' as task,details->>'title' as title,details->>'board' as board from public.company_log where action='task_deleted' and company_id='${rs}' order by created_at`);
 const madeRows=(id:string)=>rows(`select 1 from public.kanban_cards where company_id='${rs}' and task_id='${id}'`).length;
-const open=async(page:Page,email='manager@example.com')=>{ await signIn(page,email,board); await expect(onBoard(page,cards.kept)).toBeVisible(); await hydrated(box(page,cards.kept)); };
+const open=async(page:Page,email='manager@example.com')=>{ await signIn(page,email,board); await expect(onBoard(page,cards.kept)).toBeVisible(); };
 // Carry a Task with the mouse onto the Trash zone; the board is wide enough for all eight columns.
 async function carryToTrash(page:Page,id:string) {
  await page.setViewportSize({width:3200,height:900});
@@ -172,7 +171,8 @@ test('a Contributor and a Viewer have no Trash and no Delete, and the server ref
   const context=await browser.newContext(); const page=await context.newPage();
   await signIn(page,email,board);
   await expect(onBoard(page,cards.kept)).toBeVisible();
-  await hydrated(onBoard(page,cards.kept));
+  // The Trash is drawn by the page's own code: the board is wired before its absence is read.
+  await expect(onBoard(page,cards.kept)).toBeWired();
   await expect(page.locator('#board-trash')).toHaveCount(0);
   if(email.startsWith('reviewer')) {
    // A Contributor still chooses and acts on Tasks, with no Delete among the acts.

@@ -4,7 +4,6 @@ import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
-import { hydrated } from './hydrated';
 
 // #882 (spec #864): what a person already used in a Conversation behaves as before on one whose messages are the
 // Engine's. The main Agent opens a new Company's first Conversation with its own words and no person's message before
@@ -42,9 +41,8 @@ test.afterAll(async()=>{ await fake?.close(); });
 const field=(page:Page)=>page.getByRole('textbox',{name:'Message'});
 const turns=(page:Page)=>page.locator('.msg');
 // An Enter before React hydrated the server-drawn box sends nothing and leaves the words in it (#1077, #1322): the press
-// waits until the box has its handlers.
+// waits until the box has its handlers, as every act does (tests/wired.ts).
 const send=async(page:Page,text:string)=>{
- await hydrated(field(page));
  await field(page).fill(text); await field(page).press('Enter');
 };
 const conversationOf=(page:Page)=>page.url().split('/').at(-1)!;

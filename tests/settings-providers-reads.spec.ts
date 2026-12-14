@@ -4,8 +4,6 @@ import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
-import { hydrated } from './hydrated';
-import { openRow } from './settings-row';
 
 // #2997: Settings › Subscription and models judges each part's read in its own shape. An Owner whose model choices
 // cannot be read (the Company's shared space not recorded yet, #3020) still sees each Agent's model and its sub-agent
@@ -47,8 +45,7 @@ test('an Owner whose model choices cannot be read sees each Agent\'s model and s
  await expect(page.locator('#md-default [role=radio]')).toHaveCount(0);
  // The sub-agent limit its profile holds, which an Owner's unread choices used to hide (#3020), in Each agent's row (#2705).
  const advanced=page.locator(`#mdl-sub-${lead}-advanced`);
- await hydrated(advanced);
- await openRow(page,'each');
+ await page.locator('#md-each-head').click();
  await advanced.getByText('Advanced',{exact:true}).click();
  await expect(page.locator(`#mdl-sub-${lead}-max_concurrent_children`)).toHaveValue('4');
  // Its own picker read its choices once reached for: unread too, and said so.

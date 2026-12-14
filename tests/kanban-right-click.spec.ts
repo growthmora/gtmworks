@@ -3,7 +3,6 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneTaskWindowHermes } from './lane-task-window-hermes';
 import { signIn } from './sign-in';
-import { hydrated } from './hydrated';
 
 // #2535 (spec #2531, ADR 0053): on the Kanban board a right-click on a Task opens, at the pointer, the acts of its Task window
 // that the person may do, or the bulk bar's acts when the Task is one of the chosen ones. Shift+F10 and the menu key open it on
@@ -59,7 +58,7 @@ const menuOf=(page:Page)=>page.getByRole('menu');
 const task=(id:string)=>fake.settings.kanban.tasks.find(one=>one.id===id)!;
 const commentsOn=(id:string)=>fake.settings.kanban.comments.filter(one=>one.task_id===id).map(one=>one.body);
 const person=(email:string)=>{ const out=JSON.parse(query(`select name from public.people where id=(select id from auth.users where email='${email}')`)); return (out.rows??out)[0].name as string; };
-const open=async(page:Page,email='reviewer@example.com',at=board)=>{ await signIn(page,email,at); await expect(onBoard(page,cards.email)).toBeVisible(); await hydrated(onBoard(page,cards.email).locator('a.kcard__title')); await expect(onBoard(page,cards.email)).toBeVisible(); };
+const open=async(page:Page,email='reviewer@example.com',at=board)=>{ await signIn(page,email,at); await expect(onBoard(page,cards.email)).toBeVisible(); };
 // The label and whether it is off, of each item of a menu, or of each button of the Task window's action row.
 const itemsOf=(menu:Locator)=>menu.locator('[role^="menuitem"]').evaluateAll(list=>list.map(one=>({name:(one.textContent??'').trim().replace(/\s+/g,' '),off:one.getAttribute('aria-disabled')==='true'})));
 const actsOf=(page:Page)=>page.locator('.cw-actions__row button').evaluateAll(list=>list.map(one=>({name:(one.textContent??'').trim().replace(/\s+/g,' '),off:(one as HTMLButtonElement).disabled})));
@@ -73,7 +72,6 @@ test('a right-click on a Task opens the Task window\'s acts at the pointer, off 
   await expect(inColumn(page,column,id),what).toBeVisible();
   const expected=await windowActs(page,id);
   await expect(onBoard(page,id)).toBeVisible();
-  await hydrated(box(page,id)).catch(()=>{});
   await onBoard(page,id).scrollIntoViewIfNeeded();
   const at=(await onBoard(page,id).boundingBox())!;
   await rightClick(page,id,{position:{x:30,y:20}});

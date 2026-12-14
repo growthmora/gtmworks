@@ -2,7 +2,6 @@ import { test, expect } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { signIn, openNavigation } from './sign-in';
-import { hydrated } from './hydrated';
 import { laneHermes } from './lane-hermes';
 import { dialogExit, recordDialogExit, dialogRecords, type DialogExitRecord } from './dialog-exit';
 import { tabUntil } from './keyboard';
@@ -114,7 +113,6 @@ test('on a phone, closing Settings opened from the account menu gives the focus 
  // openNavigation waits for the phone's drawer; the account button is pressed once the drawer is open and hydrated.
  await openNavigation(page);
  const menu=page.locator('.sidebar #btn-me');
- await hydrated(menu);
  await menu.click();
  const settings=page.getByRole('menu').getByRole('menuitem').filter({hasText:/^Settings/});
  await expect(settings).toBeVisible();

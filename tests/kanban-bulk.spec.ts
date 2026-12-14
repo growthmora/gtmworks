@@ -3,7 +3,6 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
-import { hydrated } from './hydrated';
 
 // Spec #2118 (#2160): a Member who may write chooses several Tasks on the Engine's own Kanban page (a Task's box, Shift with a
 // press for a range, a column's select-all box) and acts on them at once from the bulk bar, or drags them together into a
@@ -56,7 +55,7 @@ const commentsOn=(id:string)=>fake.settings.kanban.comments.filter(one=>one.task
 let personName='';
 const person=()=>{ if(!personName) personName=readPerson(); return personName; };
 const readPerson=()=>{ const out=JSON.parse(query(`select name from public.people where id=${reviewer}`)); return (out.rows??out)[0].name as string; };
-const open=async(page:Page)=>{ person(); await signIn(page,'reviewer@example.com',board); await expect(onBoard(page,cards.idea)).toBeVisible(); await hydrated(box(page,cards.idea)); };
+const open=async(page:Page)=>{ person(); await signIn(page,'reviewer@example.com',board); await expect(onBoard(page,cards.idea)).toBeVisible(); };
 // Carry a Task with the mouse into a column; the board is wide enough for all eight columns.
 async function carry(page:Page,id:string,column:string) {
  await page.setViewportSize({width:3200,height:900});
@@ -138,7 +137,6 @@ test('Complete asks for a summary first, then completes with it, and a Task wait
  const child=kanban.task({title:'Launch email',status:'ready'}).id; kanban.link(parent,child);
  query(`insert into public.kanban_cards(company_id,task_id) values ('${rs}','${parent}'),('${rs}','${child}') on conflict do nothing`);
  await page.reload();
- await hydrated(box(page,child));
  await box(page,child).check();
  await box(page,cards.email).check();
  const calls=kanban.bulks.length;
@@ -278,7 +276,6 @@ test('"Archive everything in Done" archives exactly the Tasks shown in Done, and
  kanban.run(late,{status:'done',outcome:'completed',summary:'Autumn post is out.',ended_at:Math.floor(Date.now()/1000)});
  await expect(page.getByText('Couldn’t refresh the board. Showing what it last read.')).toBeVisible();
  const calls=kanban.bulks.length;
- await hydrated(page.locator('button.col__act[aria-label="Archive everything in Done"]'));
  await page.getByRole('button',{name:'Archive everything in Done'}).click();
  await expect(toast(page)).toContainText('2 archived');
  expect(kanban.bulks.length).toBe(calls+1);
@@ -332,7 +329,6 @@ test('in Egyptian Arabic the bar reads right to left in the Egyptian words, and 
  await page.setViewportSize({width:390,height:844});
  await signIn(page,'reviewer@example.com',board);
  await expect(page.locator('html')).toHaveAttribute('dir','rtl');
- await hydrated(box(page,cards.idea));
  await box(page,cards.idea).check();
  const region=bar(page,'المهام المختارة');
  await expect(region).toContainText('1 متختارين');

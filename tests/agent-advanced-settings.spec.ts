@@ -4,8 +4,6 @@ import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
 import { holdManaged } from './hold-managed';
 import { signIn } from './sign-in';
-import { hydrated } from './hydrated';
-import { openRow } from './settings-row';
 import { i18n } from '../lib/i18n.mjs';
 
 // #1211, on the app: an Administrator opens an Agent's Advanced settings and reads every setting the Engine publishes for
@@ -257,9 +255,8 @@ test('a setting with a control elsewhere still changes from its own screen, and 
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
  const limit=page.locator(`#mdl-sub-${writer}-max_concurrent_children`);
  await expect(limit).toHaveValue('3',{timeout:30000});
- await hydrated(limit);
  // It waits in Each agent's closed row (#2705), under the Agent's sub-agent Advanced, closed until opened (#614).
- await openRow(page,'each');
+ await page.locator('#md-each-head').click();
  await page.locator(`#mdl-sub-${writer}-advanced`).getByText('Advanced',{exact:true}).click();
  await expect(limit).toBeVisible();
  await limit.fill('4');

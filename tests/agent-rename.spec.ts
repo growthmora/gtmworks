@@ -3,7 +3,6 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
-import { hydrated } from './hydrated';
 
 // #1569: an Agent renamed from its page in Settings. A Manager changes Name and saves with the bar: the Agent's own Engine
 // profile keeps its id and shows the new name (gtmworks's plugin, Hermes's own set_profile_display_name), gtmworks's own
@@ -50,7 +49,6 @@ test('a Manager renames the Agent with the bar: the Engine profile keeps its id,
  await agentPage('manager@example.com',page);
  const overlay=page.getByRole('dialog',{name:'Settings'});
  const field=overlay.locator('#set-name');
- await hydrated(field);
  await expect(field).toHaveValue('FAQ Tuesday');
  await expect(overlay.locator('#set-name-hint')).toContainText('@faq tuesday');
  await field.fill('Docs Desk');
@@ -71,7 +69,6 @@ test('a Manager renames the Agent with the bar: the Engine profile keeps its id,
  expect(logged[0].row).toMatchObject({field:'name',old:'FAQ Tuesday',new:'Docs Desk',actor:manager});
  // Reloaded, the page, its heading and the sidebar say the new name.
  await page.reload();
- await hydrated(overlay.locator('#set-name'));
  await expect(overlay.locator('#set-name')).toHaveValue('Docs Desk');
  await expect(overlay.locator('.dp-id__name')).toHaveText('Docs Desk');
  await expect(page.locator('.sidebar .agent-tile:not(.agent-tile--new) .agent-tile__name')).toContainText(['Docs Desk']);
@@ -98,7 +95,6 @@ test('an empty, too long, secret-like or taken name is refused with its message,
  await agentPage('manager@example.com',page);
  const overlay=page.getByRole('dialog',{name:'Settings'});
  const field=overlay.locator('#set-name');
- await hydrated(field);
  for(const [typed,said] of [['  ','Give the Agent a name.'],['writer','Another Agent already has this name. Choose another.'],
   ['password: hunter2hunter2','This name looks like a key or a password. Choose another.']]) {
   await field.fill(typed);
@@ -157,8 +153,6 @@ test('a name saved beside an About the Engine refuses is drawn at once, and the 
  await agentPage('manager@example.com',page);
  const overlay=page.getByRole('dialog',{name:'Settings'});
  const field=overlay.locator('#set-name');
- await hydrated(field);
- await hydrated(overlay.locator('#set-desc'));
  const aboutBefore=fake.settings.profiles.get(profile)?.description;
  fake.settings.managedFail=(method,path)=>method!=='GET'&&path.includes(`/api/profiles/${profile}/description`)?500:null;
  try {
@@ -183,12 +177,9 @@ test('a name saved beside an About the Engine refuses is drawn at once, and the 
 test('after a move inside Settings, a saved name is drawn in the sidebar at once, beside the line for what was not saved',async({page})=>{
  await signIn(page,'manager@example.com','/c/rs-learning/settings?section=agents');
  const overlay=page.getByRole('dialog',{name:'Settings'});
- await hydrated(overlay.locator(`#sov-ag-${agent}`));
  await overlay.locator(`#sov-ag-${agent}`).click();
  await expect(page.locator('[data-settings-moved]')).toBeAttached();
  const field=overlay.locator('#set-name');
- await hydrated(field);
- await hydrated(overlay.locator('#set-desc'));
  fake.settings.managedFail=(method,path)=>method!=='GET'&&path.includes(`/api/profiles/${profile}/description`)?500:null;
  try {
   await field.fill('Docs Room');

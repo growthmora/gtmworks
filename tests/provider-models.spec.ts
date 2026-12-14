@@ -4,7 +4,6 @@ import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
-import { hydrated } from './hydrated';
 
 // #620 (spec #611), #939 (spec #935), on the app: RS Learning holds two Providers of one kind, its Claude subscription (on
 // its Engine's root profile) and an Anthropic key (in its shared space), each offering Claude Opus and Claude Sonnet. It
@@ -60,7 +59,6 @@ async function fallbackPicks(page:Page) {
  const group=page.locator('#md-fallback [role="radiogroup"]');
  // A closed row (#2705), opened once its choices are there.
  await expect(group.locator('[role="radio"]').nth(1)).toBeAttached({timeout:30000});
- await hydrated(page.locator('#md-fallback-head'));
  await page.locator('#md-fallback-head').click();
  await expect(group.getByRole('radio').nth(1)).toBeVisible();
  return (await group.getByRole('radio').evaluateAll(nodes=>nodes.map(node=>(node as HTMLElement).innerText.replace(/\s+/g,' ').trim()))).slice(1);

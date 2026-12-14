@@ -319,9 +319,9 @@ test('a right-click on a link in a reply keeps the browser\'s own menu, in Engli
    await page.mouse.click(side==='right'?place.x+place.width-10:place.x+10,place.y+place.height/2,{button:'right'});
   };
   // A reply drawn by the server is shown before its menu listens (app/more-menu.tsx adds its listener once the page has
-  // hydrated, after React's props are on it, so tests/hydrated.ts cannot tell), most of all just after a reload (#2799):
-  // the reply's words open its menu first, so the page is live and the link's right-click below is one the menu heard
-  // and let go, not one that came before it listened.
+  // hydrated, after React's props are on it, so the wait every act takes, tests/wired.ts, cannot tell), most of all just
+  // after a reload (#2799): the reply's words open its menu first, so the page is live and the link's right-click below
+  // is one the menu heard and let go, not one that came before it listened.
   await expect(async()=>{ await onWords(); await expect(menu).toBeVisible({timeout:1000}); }).toPass({timeout:20000});
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);

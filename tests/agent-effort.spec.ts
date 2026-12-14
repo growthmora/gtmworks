@@ -4,8 +4,6 @@ import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
-import { hydrated } from './hydrated';
-import { openRow } from './settings-row';
 
 // #179: the Agent's "Thinks with" gets the Engine's eight thinking levels under its model rows. The Owner picks one and
 // saves it with the page's bar; the Agent's own profile holds it and the log has one row with the old and the new level.
@@ -54,7 +52,6 @@ const english=(...ids:string[])=>query(`update public.people set language='en' w
 test('the Owner picks a level, saves it with the bar, and the Engine and the log hold it with the old and the new',async({page})=>{
  english('20000000-0000-0000-0000-000000000001');
  await agentPage('omar@example.com',page);
- await hydrated(page.locator('#set-effort-medium'));
  const overlay=page.getByRole('dialog',{name:'Settings'});
  const bar=overlay.locator('#dp-savebar');
  // No level saved reads as the reference's Medium, with its line; all eight of the Engine's levels are offered, and the
@@ -91,14 +88,14 @@ test('"Subscription and models" reads each Agent\'s level beside its model, and 
  await modelsPage('omar@example.com',page);
  const overlay=page.getByRole('dialog',{name:'Settings'});
  // Thinking before answering is a closed row showing the level a new Agent starts with (#2705); opened, it lists the three
- // levels with their lines, Medium marked, and nothing to choose. A row's head is clicked once hydrated (tests/settings-row.ts).
+ // levels with their lines, Medium marked, and nothing to choose.
  const effort=overlay.locator('#md-effort');
  await expect(overlay.locator('#md-effort-value')).toHaveText('Medium');
- await openRow(overlay,'effort');
+ await overlay.locator('#md-effort-head').click();
  await expect(effort.locator('#mdl-eff-medium')).toHaveAttribute('aria-current','true');
  await expect(effort.getByText('A good balance for most daily work.')).toBeVisible();
  await expect(effort.locator('[role=radio]')).toHaveCount(0);
- await openRow(overlay,'each');
+ await overlay.locator('#md-each-head').click();
  await expect(overlay.locator(`#mdl-agent-${lead}-model`)).toContainText('Max');
  await expect(overlay.locator(`#mdl-agent-${writer}-model`)).toContainText('Low');
 });

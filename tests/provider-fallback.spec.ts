@@ -4,7 +4,6 @@ import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
-import { hydrated } from './hydrated';
 import { profileConfig } from '../lib/agent-toolsets.mjs';
 import { workerPasses } from './server-time';
 
@@ -96,7 +95,6 @@ const value=(page:Page)=>page.locator('#md-fallback-value');
 async function openFallback(page:Page) {
  const head=page.locator('#md-fallback-head');
  await expect(head).toBeVisible({timeout:30000});
- await hydrated(head);
  if(await head.getAttribute('aria-expanded')!=='true') await head.click();
  await expect(head).toHaveAttribute('aria-expanded','true');
 }
@@ -110,8 +108,6 @@ async function apply(page:Page,id:string) {
  await openFallback(page);
  const choice=page.locator(`#${id}`);
  await expect(choice).toBeVisible({timeout:30000});
- // A click before React hydrated the radio does nothing: wait until it has its handlers.
- await hydrated(choice);
  const answered=page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname==='/api/fallback-model');
  await choice.click();
  await expect(choice).toHaveAttribute('aria-checked','true');

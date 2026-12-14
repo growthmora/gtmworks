@@ -3,7 +3,6 @@ import { createServer, request, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { appOrigin } from './lane.mjs';
 import { signIn } from './sign-in';
-import { hydrated } from './hydrated';
 
 // #2392: a page whose server-drawn tree reaches the browser in pieces must hydrate without React error #418, however
 // late a piece comes. The Shell is an async server component, so Next sends its tree as a row of its own after the
@@ -71,7 +70,7 @@ for (const [name, path] of [
       places = Number(answer?.headers()['x-cut-places'] ?? 0);
       expect(places, `cut ${at}: the page has scripts`).toBeGreaterThan(0);
       // A page that fell back to drawing in the browser reports #418 as its root commits, before its controls have handlers.
-      await hydrated(page.locator('[data-workspace]').first());
+      await expect(page.locator('[data-workspace]').first(), `cut ${at}: the page hydrated`).toBeWired();
     }
     expect(places, 'more than one script, so the sweep held something back').toBeGreaterThan(2);
   });

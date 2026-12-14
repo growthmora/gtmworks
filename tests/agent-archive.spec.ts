@@ -3,7 +3,6 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
-import { hydrated } from './hydrated';
 
 // #1470: a Manager sets an Agent's stale Conversations to archive after N days. The setting is the Engine's own,
 // sessions.auto_archive and sessions.auto_archive_days of the Agent's profile, saved there with the page's bar and read
@@ -42,7 +41,6 @@ const sessionsConfig=()=>fake.settings.profiles.get(profile)?.config?.sessions;
 
 test('a Manager turns it on at 7 days and saves with the bar: the Agent\'s own profile holds both keys and the log names the change',async({page})=>{
  await agentPage('manager@example.com',page);
- await hydrated(page.locator('#set-archive'));
  const overlay=page.getByRole('dialog',{name:'Settings'});
  const bar=overlay.locator('#dp-savebar');
  await expect(overlay.getByRole('heading',{name:'Conversations'})).toBeVisible();
@@ -80,7 +78,6 @@ test('a Manager turns it on at 7 days and saves with the bar: the Agent\'s own p
  expect(sessionsConfig()).toEqual({auto_archive:true,auto_archive_days:7});
  // Reloaded, the page shows what the Engine holds.
  await page.reload();
- await hydrated(page.locator('#set-archive'));
  await expect(overlay.locator('#set-archive')).toHaveAttribute('aria-checked','true');
  await expect(overlay.locator('#set-archive-days')).toHaveValue('7');
  await expect(overlay.locator('#set-archive-days')).toBeEnabled();

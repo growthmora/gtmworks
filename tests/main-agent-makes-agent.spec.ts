@@ -4,7 +4,6 @@ import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
 import { signIn, openNavigation } from './sign-in';
-import { hydrated } from './hydrated';
 import { profileConfig } from '../lib/agent-toolsets.mjs';
 import { appByKey, appConfig } from '../lib/app-catalogue.mjs';
 import { appOrigin } from './lane.mjs';
@@ -59,10 +58,9 @@ test.beforeAll(async({},testInfo)=>{
 test.afterAll(async()=>{ await fake?.close(); });
 
 // An Enter before React hydrated the server-drawn box sends nothing and leaves the words in it (#1077): the press waits
-// until the box has its handlers.
+// until the box has its handlers, as every act does (tests/wired.ts).
 const send=async(page:Page,text:string)=>{
  const box=page.getByLabel('Message',{exact:true});
- await hydrated(box);
  await box.fill(text); await box.press('Enter');
 };
 // The person's ask with the fake model's call of the plugin's make tool for the Agent it names (#1511).
@@ -144,7 +142,6 @@ test('the Administrator chooses a Contributor on the made card, which then count
  const card=page.getByRole('group',{name:'Agent made: SEO'});
  await expect(card.getByText('Administrators only')).toBeVisible({timeout:30000});
  const choose=card.getByRole('button',{name:'Choose who sees SEO'});
- await hydrated(choose);
  await choose.click();
  await card.getByRole('switch',{name:'مراجع · SEO'}).click();
  await expect(card.getByRole('switch',{name:'مراجع · SEO'})).toHaveAttribute('aria-checked','true');
@@ -271,7 +268,6 @@ test('the card names the Apps the new Agent starts with and Undo takes one from 
 
  // Undo takes Notion from Reach alone.
  const undo=card.getByRole('button',{name:'Take Notion away from Reach'});
- await hydrated(undo);
  await undo.click();
  await expect(listed.nth(1)).toContainText('Taken away');
  await expect(card.getByRole('button',{name:'Take Notion away from Reach'})).toHaveCount(0);
@@ -287,7 +283,6 @@ test('the card names the Apps the new Agent starts with and Undo takes one from 
  try {
   await page.reload();
   const arUndo=page.getByRole('group',{name:'وكيل اتعمل: Reach'}).getByRole('button',{name:'شيل Canva من Reach'});
-  await hydrated(arUndo);
   await arUndo.click();
   await expect(page.getByRole('group',{name:'وكيل اتعمل: Reach'}).locator('.ac-apps__state')).toHaveText(['اتشال','اتشال']);
   expect(Object.keys(fake.settings.profiles.get(reached)?.config?.mcp_servers??{})).toEqual([]);

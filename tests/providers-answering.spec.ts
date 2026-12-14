@@ -4,7 +4,6 @@ import { mkdirSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
-import { hydrated } from './hydrated';
 import { giveSharedSpace } from './shared-space';
 
 // #2705, on the app: Settings › Providers says first whether the Agents can answer, then the connected accounts, then the
@@ -91,7 +90,6 @@ test('ChatGPT out of usage: both stopped, the reason and the back time; Continue
  // Open the ChatGPT account: its row opens in place, with when it is back and the Agents on it now.
  const openAccount=page.locator('#md-status-open');
  await expect(openAccount).toHaveText('Open the ChatGPT account');
- await hydrated(openAccount);
  await openAccount.click();
  const row=page.locator('#pv-row-sub-openai-codex-c0dex1');
  await expect(row).toHaveAttribute('aria-expanded','true');
@@ -136,7 +134,6 @@ test('the Engine\'s pool unread: not sure the agents are answering, the last ans
  await expect(heading(page)).toHaveText('We’re not sure the agents are answering',{timeout:30000});
  await expect(page.locator('#md-status-retry')).toHaveText('Try again');
  fake.settings.poolFail=false;
- await hydrated(page.locator('#md-status-retry'));
  await page.locator('#md-status-retry').click();
  await expect(heading(page)).toHaveText('All agents are answering',{timeout:30000});
 });
@@ -157,7 +154,6 @@ test('on a phone every row is closed and shows its value, the page is under 2500
 
  // Remove asks first and names the Agents that stop answering.
  const row=page.locator('#pv-row-sub-openai-codex-c0dex1');
- await hydrated(row);
  await row.click();
  await page.locator('#pv-d-sub-openai-codex-c0dex1').getByRole('button',{name:/Remove/}).click();
  const asked=page.locator('dialog.cf-dlg');

@@ -3,7 +3,6 @@ import { execFileSync } from 'node:child_process';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
-import { hydrated } from './hydrated';
 import { profileConfig } from '../lib/agent-toolsets.mjs';
 
 // #615: an Agent's page in Settings in five groups, Identity, How it works, Thinking, Voice, and Tools and skills, then
@@ -78,8 +77,6 @@ test('the Owner finds every control in its group, changes one of each, saves onc
  await expect(view.locator('#set-advanced')).not.toHaveAttribute('open');
  await expect(view.locator('#danger-pause')).toBeHidden();
  await expect(view.locator('#set-speed-2')).toBeHidden();
- await hydrated(page.locator('#set-desc'));
- await hydrated(page.locator('#set-speed-2'));
 
  // One change in each group, and the speed in More: one bar, one Save.
  await view.locator('#set-desc').fill('Runs the team and the weekly plan.');
@@ -104,7 +101,6 @@ test('the Owner finds every control in its group, changes one of each, saves onc
 
  // Reopened, the page reads them back, and More is closed again.
  await page.reload();
- await hydrated(page.locator('#set-desc'));
  await expect(view.locator('#set-desc')).toHaveValue('Runs the team and the weekly plan.');
  await expect(view.locator('#set-instr')).toHaveValue('Lead the team.\nKeep posts short.');
  await expect(view.locator('#set-effort-high')).toHaveAttribute('aria-checked','true');
@@ -116,7 +112,6 @@ test('the Owner finds every control in its group, changes one of each, saves onc
 test('More opens from the keyboard; Pause stays Soon, the main Agent cannot be deleted, and Delete asks for the name',async({page})=>{
  await signIn(page,'omar@example.com',agentPage(lead));
  const view=overlay(page);
- await hydrated(page.locator('#set-desc'));
  await view.locator('#set-g-advanced').focus();
  await page.keyboard.press('Enter');
  await expect(view.locator('#set-advanced')).toHaveAttribute('open','');
@@ -126,7 +121,6 @@ test('More opens from the keyboard; Pause stays Soon, the main Agent cannot be d
 
  // Ads: Delete opens its confirmation, which takes the exact name before it acts; cancelled, Ads stays.
  await page.goto(agentPage(ads));
- await hydrated(page.locator('#set-speed-2'));
  await view.getByText('More',{exact:true}).click();
  await view.locator('#danger-delete').click();
  const confirm=view.getByRole('group',{name:'Delete Ads'});
@@ -144,7 +138,6 @@ test('a Manager changes the speed in More but has no Pause or Delete',async({pag
  await signIn(page,'manager@example.com',agentPage(ads));
  const view=overlay(page);
  await expect(groupHeadings(page)).toHaveText(groups);
- await hydrated(page.locator('#set-speed-2'));
  await view.getByText('More',{exact:true}).click();
  await expect(view.locator('#set-h-danger, #danger-pause, #danger-delete')).toHaveCount(0);
  await view.getByRole('radio',{name:'0.85×'}).click();

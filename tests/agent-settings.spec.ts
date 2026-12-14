@@ -4,7 +4,6 @@ import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
-import { hydrated } from './hydrated';
 
 // #161: an Agent's page in Settings holds its About as a draft until Save. The Owner and a Manager save it on the
 // Agent's own Engine profile; a Contributor reads the same page read only and is refused by the server. While the draft
@@ -45,7 +44,6 @@ const agentPage=(email:string,page:Page)=>signIn(page,email,`/c/rs-learning/sett
 
 test('the Owner edits About, cancels back to the saved words, saves, and each save is one row of the log',async({page})=>{
  await agentPage('omar@example.com',page);
- await hydrated(page.locator('#set-desc'));
  const overlay=page.getByRole('dialog',{name:'Settings'});
  // Name is a field for the Owner, saved with the bar (#1569, tests/agent-rename.spec.ts); Role is the reference's
  // read-only row for everyone (#161): the pinned Engine writes none on a named profile.
@@ -78,7 +76,6 @@ test('the Owner edits About, cancels back to the saved words, saves, and each sa
 
 test('while the draft differs, a section, "All agents", the Memory tab, the close button and Escape all keep the page',async({page})=>{
  await agentPage('omar@example.com',page);
- await hydrated(page.locator('#set-desc'));
  const overlay=page.getByRole('dialog',{name:'Settings'});
  const field=overlay.locator('#set-desc'), bar=overlay.locator('#dp-savebar'), save=overlay.getByRole('button',{name:'Save',exact:true});
  const agent=page.url();
@@ -123,7 +120,6 @@ test('a key pasted into About or How it works, and a body past the page\'s cap, 
 
 test('a Manager saves About; a Contributor reads it and the server refuses their save',async({page})=>{
  await agentPage('manager@example.com',page);
- await hydrated(page.locator('#set-desc'));
  const overlay=page.getByRole('dialog',{name:'Settings'});
  const field=overlay.locator('#set-desc');
  await expect(field).toBeVisible();
@@ -150,7 +146,6 @@ test('a Manager saves About; a Contributor reads it and the server refuses their
 // Conversation and the Agents list show on the next load. gtmworks keeps no second copy of it.
 test('a saved About shows on the Agent\'s chat page, its panel and the Agents list',async({page})=>{
  await signIn(page,'omar@example.com',`/c/rs-learning/settings?agent=${ads}`);
- await hydrated(page.locator('#set-desc'));
  await page.locator('#set-desc').fill('Runs the Meta ads.');
  await page.getByRole('button',{name:'Save',exact:true}).click();
  await expect(page.locator('.toast')).toContainText('Saved. Ads will use the new settings from the next message');

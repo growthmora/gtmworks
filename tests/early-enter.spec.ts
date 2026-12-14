@@ -18,6 +18,8 @@ let fake:Awaited<ReturnType<typeof laneHermes>>;
 let conversation='';
 
 test.describe.configure({mode:'serial'});
+// The presses here are made before the page is wired, on purpose: they do not wait for it (tests/wired.ts).
+test.use({actBeforeWired:true});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();

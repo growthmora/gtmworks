@@ -5,7 +5,6 @@ import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
 import { holdManaged } from './hold-managed';
 import { signIn } from './sign-in';
-import { openRow } from './settings-row';
 import { dropKept } from './drop-kept';
 import { i18n } from '../lib/i18n.mjs';
 
@@ -49,7 +48,7 @@ test.beforeAll(async({},testInfo)=>{
 test.afterEach(()=>{ fake.settings.managedDelay=null; fake.settings.managedFail=null; query(`update public.people set language='en' where id='${omar}'`); });
 test.afterAll(async()=>{ await fake?.close(); });
 
-// Models and settings are closed rows (#2705): each is `#md-<name>`, opened by its head once it is hydrated (tests/settings-row.ts).
+// Models and settings are closed rows (#2705): each is `#md-<name>`, opened by its head `#md-<name>-head`.
 const row=(page:Page,id:string)=>page.locator(`#md-${id}`);
 
 for(const [language,t] of [['en',en],['ar',ar]] as const) for(const width of [1440,390]) {
@@ -90,7 +89,7 @@ test('the models screen says what makes the Company\'s images and applies the Ch
   await page.setViewportSize({width:1440,height:900});
   await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
   const images=row(page,'images');
-  await openRow(page,'images');
+  await page.locator('#md-images-head').click();
   // The Engine's own row is the ChatGPT sign-in, named in gtmworks's words, and the picker starts on it.
   const chatgpt=images.getByRole('radio',{name:en('settingsImagesChatgpt')});
   await expect(chatgpt).toHaveAttribute('aria-checked','true');
@@ -101,7 +100,7 @@ test('the models screen says what makes the Company\'s images and applies the Ch
   // A Company with no sign-in has no row to offer, and the screen says what would add one.
   delete fake.settings.defaultCredentials['openai-codex'];
   await page.reload();
-  await openRow(page,'images');
+  await page.locator('#md-images-head').click();
   await expect(row(page,'images')).toContainText(en('settingsImagesNoBackend'),{timeout:15000});
  } finally { delete fake.settings.defaultCredentials['openai-codex']; }
 });
@@ -149,7 +148,7 @@ test('an Administrator picks a model for a side job the Engine describes, every 
   await page.setViewportSize({width:1440,height:900});
   await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
   const side=row(page,'jobs');
-  await openRow(page,'jobs');
+  await page.locator('#md-jobs-head').click();
   // A side job gtmworks names is shown in its words, never the Engine's (#2700); one it does not name keeps the Engine's.
   for(const [,words,name] of jobs) {
    await expect(side.getByRole('group',{name,exact:true})).toBeVisible();
@@ -164,7 +163,7 @@ test('an Administrator picks a model for a side job the Engine describes, every 
   await expect.poll(auxiliary,{timeout:15000}).toEqual({vision:{provider:'anthropic',model:'claude-sonnet-4-6'}});
   // Read again from the Engine, the screen shows the same; the side jobs left alone still say the Engine chooses.
   await page.reload();
-  await openRow(page,'jobs');
+  await page.locator('#md-jobs-head').click();
   await expect(page.locator('#md-job-vision-model')).toHaveValue('anthropic/claude-sonnet-4-6',{timeout:15000});
   await expect(page.locator('#md-job-made_up_job-model')).toHaveValue('');
   await expect(page.locator('#md-jobs-value')).toHaveText(en('settingsSideJobsOwn','1','3'));

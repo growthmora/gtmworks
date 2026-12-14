@@ -2,7 +2,7 @@
 // the test: the recorder writes `Shape: unknown`, the pull request that closes the issue sets it, `check` fails a closing
 // pull request that leaves it unknown, and a shape set on 3 flaky issues closed within 14 days opens one `priority:p0`
 // design issue asking for that shape's source to be fixed, instead of a fourth fix in a fourth place. The shapes, each with
-// its example, and the rules: docs/testing.md, "The shape of a flaky issue". A cause that fits none of the five is set as
+// its example, and the rules: docs/testing.md, "The shape of a flaky issue". A cause that fits none of the six is set as
 // `Shape: other: <the cause it found, in one line>` (#2891, #2902): `check` accepts `other` only with its cause, and `other`
 // counts toward no design issue.
 //
@@ -51,6 +51,12 @@ export const SHAPES = [
     source: 'a settled signal: a region that loads says when it is done (`aria-busy`), and tests wait on that one signal, never on a timeout or a step count',
   },
   {
+    name: 'acted before ready',
+    meaning: 'the test acted on a control the server drew before the page had wired it, and the act was lost',
+    example: "a click on a Settings › Models row's head before React hydrated it (#2720, #3271, #3275); a top-bar press before page/menus.js wired the button (#3091)",
+    source: "a wired signal: the page says when its controls have their handlers (`data-wired`, and React's own mark on each), and every act of a test waits on it (tests/wired.ts), so no spec has to remember to",
+  },
+  {
     name: 'CI',
     meaning: 'CI itself',
     example: "a cache that pushes `main`'s entry out; a file written into the checkout",
@@ -59,7 +65,7 @@ export const SHAPES = [
 ];
 
 export const UNKNOWN = 'unknown';
-/** A cause that fits none of the five: written `other: <the cause, in one line>`, never counted toward a design issue. */
+/** A cause that fits none of the six: written `other: <the cause, in one line>`, never counted toward a design issue. */
 export const OTHER = 'other';
 export const OTHER_FORM = 'other: <the cause it found, in one line>';
 export const SHAPE_NAMES = SHAPES.map(shape => shape.name);
@@ -190,14 +196,16 @@ export const fixedSource = design => design.state === 'closed' && (design.state_
  *  - a shape with an open design issue adds the runs it does not name yet to it, so a fourth issue adds to the one and opens
  *    no other;
  *  - a shape with none open opens one when 3 or more of its runs are named by no design issue yet, naming them. A design
- *    issue that was closed has had its fix: the runs it named do not count again.
+ *    issue that was closed has had its fix: the runs it named do not count again, under any shape they are set to since.
  * Returns `[{ shape, action: 'open' | 'add', issues: [number], design?: number }]`. */
 export function designPlan({ flaky, designs, now }) {
   const plans = [];
   for (const shape of SHAPE_NAMES) {
     const mine = designs.filter(design => markerOf(design.body) === shape);
     const open = mine.filter(design => design.state === 'open').sort((a, b) => a.number - b.number)[0];
-    const counted = new Set(mine.flatMap(design => named(design.body)));
+    // An issue any design issue named had its source fixed there, whatever shape it is set to now: one moved to a shape
+    // made later (#3226 moved #2720, #3271, #3275 and #3091 from `test wait` to `acted before ready`) is not counted again.
+    const counted = new Set(designs.flatMap(design => named(design.body)));
     const fixedAt = Math.max(-Infinity, ...mine.filter(fixedSource).map(design => Date.parse(design.closed_at ?? '')).filter(Number.isFinite));
     const stamped = flaky
       .filter(issue => shapeOf(issue.body) === shape && stampOf(issue.body) !== undefined)
@@ -205,7 +213,7 @@ export function designPlan({ flaky, designs, now }) {
       .map(issue => issue.number)
       .sort((a, b) => a - b);
     if (open) {
-      // Against every design issue of the shape, the closed ones too: an issue a finished design issue named has had its fix.
+      // Against every design issue, the closed ones too: an issue a finished design issue named has had its fix.
       const fresh = stamped.filter(number => !counted.has(number));
       if (fresh.length > 0) plans.push({ shape, action: 'add', design: open.number, issues: fresh });
     } else {

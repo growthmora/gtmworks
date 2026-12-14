@@ -6,7 +6,6 @@ import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { dialogExit, recordDialogExit, dialogRecords } from './dialog-exit';
 import { roleTemplates } from '../lib/role-templates.mjs';
-import { hydrated } from './hydrated';
 import { appByKey, appConfig } from '../lib/app-catalogue.mjs';
 import { appOrigin } from './lane.mjs';
 
@@ -153,7 +152,6 @@ test('a role asked for in one browser is marked asked in another, added once Lea
   await expect(second).toHaveURL(new RegExp(`/c/rs-learning/conversations/${asked}$`));
   // Lead makes the Agent in that Conversation, with the plugin's tool (the fake model calls it as the CALL line says).
   const box=page.getByLabel('Message',{exact:true});
-  await hydrated(box);
   await box.fill(`Go ahead\nCALL gtmworks_make_agent ${JSON.stringify({name:'Critic',speciality:'Reads each ad as a customer would.',instructions:'You critique RS Learning\'s ads.'})}`);
   await box.press('Enter');
   await expect(page.getByRole('group',{name:'Agent made: Critic'})).toBeVisible({timeout:30000});

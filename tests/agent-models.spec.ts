@@ -3,8 +3,6 @@ import { execFileSync } from 'node:child_process';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
-import { hydrated } from './hydrated';
-import { openRow } from './settings-row';
 import { settled } from './settled';
 import { readFile } from 'node:fs/promises';
 import { serverLogOf } from './lane.mjs';
@@ -80,7 +78,6 @@ test('the Owner gives a provider key and the Engine holds it; the page never dra
 // (#938, #2705).
 async function applyDefault(page:Page,name:RegExp) {
  const head=page.locator('#md-default-head');
- await hydrated(head);
  if(await head.getAttribute('aria-expanded')!=='true') await head.click();
  const answered=page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname==='/api/agent-settings');
  const choice=page.locator('#md-default-body').getByRole('radio',{name});
@@ -99,9 +96,6 @@ const storedChoices=()=>JSON.parse(query(`select coalesce((select model_choice f
 test('the Owner applies the Company default and chooses one Agent\'s own model, each read back and logged', async({page})=>{
  language(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000001'`);
  await openModels(page,'omar@example.com');
- // The model rows are drawn by the same section that holds the switch: a click before React has hydrated them does
- // nothing, so the default model is chosen only once it has its handlers.
- await hydrated(page.locator('[id^="mdl-sub-"]').first());
  // The key given above gave both Agents a model of its own: one for all, read from their profiles, which the row's value
  // names when every Agent holds it (#2705).
  await expect(page.locator('#md-default-value')).toHaveText(/\S/);
@@ -114,7 +108,7 @@ test('the Owner applies the Company default and chooses one Agent\'s own model, 
  await expect(page.locator('#md-default-value')).toHaveText('anthropic/claude-opus-4.6');
  // #2997: the Writer's own choices are read once the Owner reaches for its picker, not with the section's first read.
  // Each agent's own model is in its closed row.
- await openRow(page,'each');
+ await page.locator('#md-each-head').click();
  const writerModel=page.getByRole('combobox',{name:'Model for Writer'});
  await writerModel.hover();
  await writerModel.selectOption({label:'openai/gpt-5.5'});
@@ -142,7 +136,6 @@ test('the Owner changes the main Agent\'s model from its own page; it stays unti
  expect(storedChoices()).toEqual({writer:'-',lead:'-'});
  // Lead now runs on what the Writer runs on; the default applied again writes over both, naming them first.
  await page.goto('/c/rs-learning/settings?section=models');
- await hydrated(page.locator('[id^="mdl-sub-"]').first());
  await expect(page.locator(`#mdl-agent-${lead}-model`)).toHaveText(shownAs('openai/gpt-5.5'));
  await applyDefault(page,/^anthropic\/claude-opus-4\.6/);
  await expect.poll(()=>heldAt(co)).toBe('openrouter/anthropic/claude-opus-4.6');
@@ -154,14 +147,13 @@ test('the Owner changes the main Agent\'s model from its own page; it stays unti
 test('no Agent draws a sub-agents switch, every Agent has the Engine\'s sub-agent settings, and an old cached write changes nothing', async({page,browser})=>{
  language(`update public.people set language='en' where id in ('20000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000004')`);
  await openModels(page,'omar@example.com');
- await hydrated(page.locator('[id^="mdl-sub-"]').first());
  // #1055: every Agent has sub-agents, so no page draws the switch that turned them on for one.
  await expect(page.getByRole('switch',{name:'Sub-agents'})).toHaveCount(0);
  await expect(page.locator(`#mdl-sub-${writer}`)).toHaveCount(0);
  await expect(page.locator(`#mdl-sub-${writer}-state`)).toHaveCount(0);
  // The Engine's sub-agent settings wait in Each agent's closed row (#2705), under Advanced, closed until the Owner opens
  // it (#614), for every Agent.
- await openRow(page,'each');
+ await page.locator('#md-each-head').click();
  const advanced=page.locator(`#mdl-sub-${writer}-advanced`);
  await expect(advanced).not.toHaveAttribute('open');
  await expect(advanced.getByLabel('Sub-agent effort')).toBeHidden();
@@ -253,8 +245,9 @@ test('a model choice is marked and says Saving at once while the Engine writes i
  const before=fake.settings.profiles.get(writerProfile)?.model;
  const next=before==='openai/gpt-5.5'?'anthropic/claude-opus-4.6':'openai/gpt-5.5';
  await expect(modelRow(page,before!)).toHaveAttribute('aria-checked','true');
- // A click before React has hydrated the rows does nothing.
- await hydrated(page.locator('#set-model [role=radio]').first());
+ // The click below is the page's own, timed in it (markedWithin), not an act of the test's that waits for the rows to be
+ // wired (tests/wired.ts): a click before React has hydrated them does nothing, so the test waits for them itself.
+ await expect(page.locator('#set-model [role=radio]').first()).toBeWired();
  const drawn=await prefetchesSettled(reads);
  fake.settings.modelWriteDelay=3000;
  try {
@@ -287,7 +280,6 @@ test('a model save the Engine refuses puts the row back on the old model and say
  await writerPage(page);
  const before=fake.settings.profiles.get(writerProfile)?.model??'';
  const next=before==='openai/gpt-5.5'?'anthropic/claude-opus-4.6':'openai/gpt-5.5';
- await hydrated(page.locator('#set-model [role=radio]').first());
  fake.settings.modelWriteDelay=1000; fake.settings.failStep='model';
  try {
   await modelRow(page,next).click();
