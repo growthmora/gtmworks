@@ -814,7 +814,7 @@ test('pause_updater_timer stops the updater timer, waits for its run, and resume
     fake('systemctl', `echo "systemctl $*" >> "${dir}/calls"; case "$*" in '--user is-active --quiet gtmworks-updater.timer') exit ${systemd ? 0 : 1};; esac`);
     writeFileSync(resolve(dir, 'table'), table);
     fake('crontab', `case "$1" in -l) cat "${dir}/table";; -) cat > "${dir}/table"; echo "crontab -" >> "${dir}/calls";; *) cp "$1" "${dir}/table"; echo "crontab file" >> "${dir}/calls";; esac`);
-    const out = spawnSync('bash', ['-c', `set -o pipefail; . scripts/ci-install-lib.sh; pause_updater_timer /in.stall || exit 3; cat "${dir}/table" > "${dir}/paused"; resume_updater_timer`], {
+    const out = spawnSync('bash', ['-c', `set -o pipefail; . scripts/ci-install-lib.sh; pause_updater_timer /in.stall || exit 3; cat "${dir}/table" > "${dir}/paused"; echo "@daily added-meanwhile" >> "${dir}/table"; resume_updater_timer`], {
       encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: dir },
     });
     assert.equal(out.status, 0, out.stderr);
@@ -828,7 +828,7 @@ test('pause_updater_timer stops the updater timer, waits for its run, and resume
     const line = '* * * * * env PATH=/bin /home/u/.local/bin/gtmworks updater > /dev/null 2>&1 # gtmworks updater\n';
     const cron = run(false, `MAILTO=""\n${line}`);
     assert.equal(cron.paused, 'MAILTO=""\n', 'the cron line is out while the files are swapped, the rest of the table kept');
-    assert.equal(cron.table, `MAILTO=""\n${line}`, 'the table is back as it was');
+    assert.equal(cron.table, `MAILTO=""\n@daily added-meanwhile\n${line}`, 'the updater line is back, and a line added meanwhile is kept');
     // Only the cron line in the table: an empty table while paused, not a failure.
     assert.equal(run(false, line).paused, '');
   } finally {

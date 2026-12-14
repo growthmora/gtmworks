@@ -43,8 +43,9 @@ area_setup() {
 }
 # The updater's timer the line put on this machine (get.sh install_updater), stopped while an area puts an install's
 # files in place by hand and started again after (#3393): it runs every minute and would act on the files mid-way, as it
-# does on a person's (get.sh drop_gone_addons). A systemd user timer stops; a cron line leaves the table, the rest of it
-# kept in $RUNNER_TEMP. It returns once no run of the updater for the install in $1 is left, or fails after five minutes.
+# does on a person's (get.sh drop_gone_addons). A systemd user timer stops; a cron line leaves the table, kept in
+# $RUNNER_TEMP, and goes back onto the table as it then is. It returns once no run of the updater for the install in $1
+# is left, or fails after five minutes.
 pause_updater_timer() {
   paused_timer=
   if systemctl --user is-active --quiet gtmworks-updater.timer 2> /dev/null; then
@@ -64,7 +65,11 @@ pause_updater_timer() {
 resume_updater_timer() {
   case "$paused_timer" in
     systemd) systemctl --user start gtmworks-updater.timer;;
-    cron) crontab "$RUNNER_TEMP/updater-crontab";;
+    # Only the updater's own lines go back, onto the table as it is now: a line changed meanwhile is kept.
+    cron)
+      local table
+      table=$(crontab -l 2> /dev/null | grep -vF '# gtmworks updater') || true
+      { [ -z "$table" ] || printf '%s\n' "$table"; grep -F '# gtmworks updater' "$RUNNER_TEMP/updater-crontab"; } | crontab -;;
   esac
 }
 # The install's own Compose project and its database (docker-compose.install.yml).
