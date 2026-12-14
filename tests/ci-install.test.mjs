@@ -103,13 +103,11 @@ test('the install job loads the one image the run built and builds none of its o
   assert.equal(job.steps.some(step => (step.uses ?? '').startsWith('docker/build-push-action@')), false, 'no image build');
   assert.equal(job.steps.some(step => /(^|\s)docker build(\s|$)/.test(step.run ?? '')), false, 'no image built in a step');
   const steps = installJob().steps;
-  const download = steps.find(step => (step.uses ?? '').startsWith('actions/download-artifact@'));
+  const download = steps.find(step => step.uses === './.github/actions/download-archive');
   assert.equal(download.with.name, 'gtmworks-image', 'it takes the image artifact');
-  const load = steps.find(step => /docker --host tcp:\/\/127\.0\.0\.1:2375 load/.test(step.run ?? ''));
-  assert.match(load.run, /gtmworks-image\.tar/, 'it loads that archive');
-  // The source install's own compose tag, read from its compose file, which the release areas reuse: the installer then
-  // skips its build (tests only).
-  assert.match(load.run, /tag gtmworks:ci "\$web_image"/);
+  assert.ok(steps.some(step => (step.run ?? '').trim() === 'bash scripts/ci-install-machine.sh load'), 'the install machine loads it');
+  // It loads that archive under the source install's own compose tag, which the release areas reuse, and the installer
+  // then skips its build (tests only): tests/ci-install-machine.test.mjs runs the load.
   assert.equal(steps.find(step => step.name === 'the install proof').env.GTMWORKS_IMAGE_PREBUILT, 'true');
   // The switch is read only by the tests that load the run's one build; a source install anywhere else builds its image.
   const installer = readFileSync('scripts/install.sh', 'utf8');
@@ -123,15 +121,14 @@ test('the image an install machine loads carries the tag the compose file names 
   const compose = load(readFileSync('docker-compose.install.yml', 'utf8'));
   const image = compose.services.web.image;
   assert.equal(image, compose.services.worker.image, 'the app and the worker run one image');
-  const loadStep = installJob().steps.find(step => /load --input/.test(step.run ?? ''));
-  assert.ok(loadStep, 'the install machine loads the run build');
+  assert.ok(installJob().steps.some(step => (step.run ?? '').trim() === 'bash scripts/ci-install-machine.sh load'), 'the install machine loads the run build');
+  const loadStep = { run: readFileSync('scripts/ci-install-machine.sh', 'utf8').split('\nload() {\n')[1].split('\n}\n')[0].replace(/^  /gm, '') };
   assert.doesNotMatch(loadStep.run, new RegExp(image.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), 'no step hard-codes the tag');
   assert.match(loadStep.run, /docker-compose\.install\.yml/, 'the tag comes from the compose file');
   const assignment = loadStep.run.split('\n').find(line => /^web_image=/.test(line));
   assert.ok(assignment, 'the step reads the tag into web_image');
   const resolved = spawnSync('bash', ['-c', `${assignment}\nprintf '%s' "$web_image"`], { encoding: 'utf8' });
   assert.equal(resolved.stdout, image, 'the tag the step reads is the compose file\'s web image');
-  assert.match(loadStep.run, /tag gtmworks:ci "\$web_image"/, 'it tags the run build as that image');
 });
 
 // #411: the isolated machine, the run's image downloaded and loaded are one composite action both install jobs use, so
@@ -147,17 +144,20 @@ test('the install and measurement jobs share one composite action for their mach
   for (const step of action.runs.steps.filter(step => step.run)) assert.equal(step.shell, 'bash', `${step.name} names its shell`);
   const [start, image, sandbox, loadBoth] = action.runs.steps;
   assert.equal(start.run.trim(), 'bash scripts/ci-install-machine.sh start');
-  assert.equal(image.with.name, 'gtmworks-image');
+  // #3305: each archive is checked against the digest the image job wrote, and downloaded again when it was cut short.
+  assert.equal(image.uses, './.github/actions/download-archive');
+  assert.deepEqual(image.with, { name: 'gtmworks-image', file: 'gtmworks-image.tar', sha256: '${{ inputs.image-sha256 }}' });
   // #2485: the work sandbox image reaches the area as the run's artifact, never through the Actions cache, whose entries can be evicted.
-  assert.equal(sandbox.uses, 'actions/download-artifact@v4');
-  assert.deepEqual(sandbox.with, { name: 'gtmworks-sandbox-image', path: '${{ runner.temp }}' });
-  assert.equal(action.inputs, undefined, 'the action needs no cache key');
-  assert.match(loadBoth.run, /gtmworks-image\.tar" & app=\$!/, 'the two images load at once');
-  assert.match(loadBoth.run, /gtmworks-sandbox-image\.tar" & sandbox=\$!/);
-  assert.match(loadBoth.run, /wait "\$app" \|\| status=\$\?; wait "\$sandbox" \|\| status=\$\?\n\s*\(\( status == 0 \)\)/, 'a failed load fails the step once both have ended');
+  assert.equal(sandbox.uses, './.github/actions/download-archive');
+  assert.deepEqual(sandbox.with, { name: 'gtmworks-sandbox-image', file: 'gtmworks-sandbox-image.tar', sha256: '${{ inputs.sandbox-sha256 }}' });
+  assert.deepEqual(Object.keys(action.inputs), ['image-sha256', 'sandbox-sha256'], 'the action takes the two digests and no cache key');
+  // The loads themselves are scripts/ci-install-machine.sh load's (tests/ci-install-machine.test.mjs). A cut-short download
+  // is caught by the checked download before the load (#3305, which takes over #3293's second download after a failed load).
+  assert.equal(loadBoth.run.trim(), 'bash scripts/ci-install-machine.sh load');
+  assert.equal(loadBoth['continue-on-error'], undefined, 'a failed load fails the job');
   for (const name of ['install', measureJob]) {
     const used = ci.jobs[name].steps.find(step => step.uses === './.github/actions/install-machine');
-    assert.equal(used.with, undefined, `${name} passes the action nothing`);
+    assert.deepEqual(used.with, { 'image-sha256': '${{ needs.image.outputs.image-sha256 }}', 'sandbox-sha256': '${{ needs.image.outputs.sandbox-sha256 }}' }, `${name} passes the action the image job's two digests`);
     assert.equal(ci.jobs[name].steps.at(-1).run, 'bash scripts/ci-install-machine.sh stop', `${name} removes the machine`);
   }
 });
@@ -167,7 +167,8 @@ test('the install and measurement jobs share one composite action for their mach
 // cache can lose an entry saved minutes before (run 48541247993) and then every area failed.
 test('the image job builds the work sandbox image only when no image of its files is kept and hands it to the areas as an artifact', () => {
   const image = ci.jobs.image;
-  assert.equal(image.outputs, undefined, 'no area reads a cache key');
+  // #3305: the job's outputs are the archives' digests alone; no area reads a cache key.
+  assert.deepEqual(image.outputs, { 'image-sha256': '${{ steps.digests.outputs.image }}', 'sandbox-sha256': '${{ steps.digests.outputs.sandbox }}' });
   const key = image.steps.find(step => step.id === 'sandbox');
   assert.match(key.run, /^echo "key=install-sandbox-image-\$\{\{ hashFiles\('sandbox\/\*\*'\) \}\}" >> "\$GITHUB_OUTPUT"$/);
   const restore = image.steps.find(step => step.id === 'sandbox-cache');
@@ -262,11 +263,9 @@ test('the profile-size measurement is a job of its own, and the required check d
   assert.equal(calls.length, 1, 'one command of the repo runs the measurement');
   assert.equal(calls[0].env.GTMWORKS_IMAGE_PREBUILT, 'true');
   const steps = jobSteps(job);
-  const download = steps.find(step => (step.uses ?? '').startsWith('actions/download-artifact@'));
+  const download = steps.find(step => step.uses === './.github/actions/download-archive');
   assert.equal(download.with.name, 'gtmworks-image');
-  const load = steps.find(step => /docker --host tcp:\/\/127\.0\.0\.1:2375 load/.test(step.run ?? ''));
-  assert.match(load.run, /gtmworks-image\.tar/);
-  assert.match(load.run, /tag gtmworks:ci "\$web_image"/);
+  assert.ok(steps.some(step => (step.run ?? '').trim() === 'bash scripts/ci-install-machine.sh load'), 'it loads the run build as the install jobs do');
   const remove = job.steps.at(-1);
   assert.equal(remove.run, 'bash scripts/ci-install-machine.sh stop');
   assert.equal(remove.if, "${{ always() && runner.environment != 'github-hosted' }}", 'removed on a reused runner, also after a failure');

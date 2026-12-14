@@ -54,16 +54,22 @@ test('every Docker Hub image the proof lists is pinned by digest', () => {
 });
 
 // A stand-in `docker` that writes each call on a line of its own and answers `info` once the machine has been started.
-function withDocker(body, { failMirror = false } = {}) {
+function withDocker(body, { failMirror = false, failLoad = '' } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'install-machine-'));
   try {
     writeFileSync(join(dir, 'docker'), `#!/bin/sh
 printf '%s\\n' "$*" >> "${dir}/calls"
-case "$*" in *' info') grep -q -- '--name install-docker' "${dir}/calls";; ${failMirror ? "'pull -q mirror.gcr.io/'*) exit 1;;" : ''} esac
+case "$*" in *' info') grep -q -- '--name install-docker' "${dir}/calls";; ${failMirror ? "'pull -q mirror.gcr.io/'*) exit 1;;" : ''} ${failLoad ? `*' load --input '*/${failLoad}) touch "${dir}/load-$$"; echo 'unexpected EOF' >&2; exit 1;;` : ''} esac
+# A load ends only once both loads have started, so loads run one after the other never finish (#411).
+case "$*" in *' load --input '*)
+  touch "${dir}/load-$$"
+  for _ in $(seq 1 50); do [ "$(ls "${dir}" | grep -c '^load-')" -ge 2 ] && exit 0; sleep 0.1; done
+  echo 'the other load never started' >&2; exit 1;;
+esac
 `);
     chmodSync(join(dir, 'docker'), 0o755);
     const call = (...args) => spawnSync('bash', ['scripts/ci-install-machine.sh', ...args], {
-      encoding: 'utf8', env: { ...process.env, PATH: `${dir}:${process.env.PATH}` },
+      encoding: 'utf8', env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, RUNNER_TEMP: '/runner-temp' },
     });
     const calls = () => (existsSync(join(dir, 'calls')) ? readFileSync(join(dir, 'calls'), 'utf8').trim().split('\n') : []);
     return body({ call, calls });
@@ -101,3 +107,31 @@ test('stop removes the machine and is no failure when there is none', () => with
   assert.equal(out.status, 0, out.stderr);
   assert.deepEqual(calls(), ['rm -fv install-docker']);
 }));
+
+// The run's two images, loaded into the machine at once (#411, #2485), the app image under the tag the compose file's
+// `web` service names. #3293: a download that ended early left a cut-short archive (`unexpected EOF`); the load then
+// fails, after both loads have ended and without the tag. Since #3305 the install machine action checks each archive's
+// digest before the load and downloads a cut-short one again, so the load sees a whole archive.
+const webImage = readFileSync('docker-compose.install.yml', 'utf8').match(/^  web:\n(?:    .*\n)*?    image: (\S+)$/m)[1];
+test('load loads both images into the machine at once and tags the app image as the compose file\'s web image', () => withDocker(({ call, calls }) => {
+  const out = call('load');
+  // The stand-in's loads each wait for the other to start: a load run after the other would fail here.
+  assert.equal(out.status, 0, out.stderr);
+  const lines = calls();
+  assert.deepEqual(lines.slice(0, 2).sort(), [
+    '--host tcp://127.0.0.1:2375 load --input /runner-temp/gtmworks-image.tar',
+    '--host tcp://127.0.0.1:2375 load --input /runner-temp/gtmworks-sandbox-image.tar',
+  ]);
+  assert.deepEqual(lines.slice(2), [`--host tcp://127.0.0.1:2375 tag gtmworks:ci ${webImage}`]);
+}));
+
+for (const cut of ['gtmworks-image.tar', 'gtmworks-sandbox-image.tar']) {
+  test(`load fails on a cut-short ${cut}, once both loads have ended, and tags nothing`, () => withDocker(({ call, calls }) => {
+    const out = call('load');
+    assert.notEqual(out.status, 0, 'the cut-short archive fails the load');
+    assert.match(out.stderr, /unexpected EOF/);
+    const lines = calls();
+    assert.equal(lines.filter(line => line.includes(' load --input ')).length, 2, 'both loads ran to their end');
+    assert.equal(lines.some(line => line.includes(' tag ')), false, 'nothing is tagged');
+  }, { failLoad: cut }));
+}

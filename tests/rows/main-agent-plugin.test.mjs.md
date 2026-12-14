@@ -3,6 +3,7 @@ promise: gtmworks's plugin (#884; #1056, #1128) against the Hermes wire fake, as
 promise, and connecting an App only for an Administrator and only one already on the Apps screen (#1133)
 promise, and the main Agent's own prompt section names its team tools, the read-team tool saying to read the team before an Agent, a Routine or a Card for an Agent is made (#1134, #1886)
 promise; the fake Engine starts with the plugin loaded, as every install has it, so no test turns it on (#2939)
+promise; the revision is no longer kept in the source's `plugin.yaml` (#3206): the Engine reports this release's revision when it loaded the plugin's package, whose `plugin.yaml` names the revision of the plugin's other files, and a plugin loaded with no revision or another release's is not current
 promise; the plugin's own route answers on the main Agent's profile, and a session is marked as an Owner's through it, with the life gtmworks names, zero included, or the plugin's default, and with the tools it lets (a mark that names none lets both, as an earlier release's did, #1133).
 runtime: 0.2 s
 also guarded by: scripts/check-install-main-agent.mjs (the same on the pinned Engine, in the install proof's agents, update and backup areas)
@@ -10,3 +11,4 @@ also guarded by; scripts/check-install-profiles.mjs (every rule in a Run's, a Te
 also guarded by; docs/engine-probes/plugin-tool.md (the Engine internals it leans on)
 decision: new
 decision, extended (#2939)
+decision, extended (#3206)

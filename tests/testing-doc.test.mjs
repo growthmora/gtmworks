@@ -347,3 +347,180 @@ test('docs/testing.md says how to set a test aside and when it must come back', 
   const section = doc.slice(start, doc.indexOf('\n## ', start + 1));
   for (const words of ['test.fixme', 'tests/set-aside.json', 'issue', 'must come back within 7 days', 'never set aside']) assert.ok(section.includes(words), `the section names ${words}`);
 });
+
+// #3278: two tickets that extend one test each add their own decision, promise and case at the same place, the end of
+// a cell and of the cases, and git conflicts there even with a line each. A ticket's lines go in a file of its own beside
+// the row, `tests/rows/<test>.extensions/<n>.md`, so the two branches add two different files and merge in either order;
+// `--print` reads the row with every extension's lines after their cell's own, by ticket number.
+const extensionRow = [
+  'file: `a.spec.ts`',
+  'promise: The page draws (#1).',
+  'runtime: 1 s',
+  'also guarded by: —',
+  'decision: new (#1)',
+  '',
+  '## Cases',
+  '',
+  '| `a.spec.ts` "the page draws" | stays | New (#1): the page. |',
+  '',
+].join('\n');
+const extensionOf = n => [
+  `promise: Since #${n} it says ${n}.`,
+  `decision, extended (#${n})`,
+  `| \`a.spec.ts\` "it says ${n}" | stays | New (#${n}): the words. |`,
+  '',
+].join('\n');
+
+test('two branches that each extend one row merge in both orders, where the same lines in the row file conflict', t => {
+  mkdirSync('test-results', { recursive: true });
+  const dir = mkdtempSync(join('test-results', 'rows-extend-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const git = (...args) => spawnSync('git', ['-c', 'user.email=tests@example.test', '-c', 'user.name=testing doc', ...args], { cwd: dir, encoding: 'utf8' });
+  const must = (...args) => {
+    const run = git(...args);
+    assert.equal(run.status, 0, `git ${args.join(' ')}: ${run.stdout}${run.stderr}`);
+    return run.stdout.trim();
+  };
+  const rows = join(dir, 'tests/rows');
+  mkdirSync(rows, { recursive: true });
+  writeFileSync(join(dir, 'tests/a.spec.ts'), '// a spec\n');
+  writeFileSync(join(rows, 'a.spec.ts.md'), extensionRow);
+  must('init', '--quiet', '-b', 'main');
+  must('add', '--all');
+  must('commit', '--quiet', '-m', 'base');
+  const print = () => {
+    const run = spawnSync(process.execPath, [resolve('scripts/testing-doc.mjs'), '--print'], { cwd: dir, encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stderr);
+    return run.stdout;
+  };
+  const check = () => spawnSync(process.execPath, [resolve('scripts/testing-doc.mjs')], { cwd: dir, encoding: 'utf8' });
+  // Before: each ticket writes its lines into the row file, at the end of the promise, the decision and the cases.
+  const inline = n => extensionRow
+    .replace('runtime:', `promise: Since #${n} it says ${n}.\nruntime:`)
+    .replace('decision: new (#1)', `decision: new (#1)\ndecision, extended (#${n})`)
+    .replace(/\n$/, `\n| \`a.spec.ts\` "it says ${n}" | stays | New (#${n}): the words. |\n`);
+  const branch = (name, write) => {
+    must('checkout', '--quiet', '-b', name, 'main');
+    write();
+    must('add', '--all');
+    must('commit', '--quiet', '-m', name);
+  };
+  branch('inline-4', () => writeFileSync(join(rows, 'a.spec.ts.md'), inline(4)));
+  branch('inline-5', () => writeFileSync(join(rows, 'a.spec.ts.md'), inline(5)));
+  assert.equal(git('merge-tree', '--write-tree', 'inline-4', 'inline-5').status, 1, 'the same insertion point in the row file conflicts');
+  // After: each ticket's lines in a file of its own.
+  const extend = n => () => {
+    mkdirSync(join(rows, 'a.spec.ts.extensions'), { recursive: true });
+    writeFileSync(join(rows, 'a.spec.ts.extensions', `${n}.md`), extensionOf(n));
+  };
+  branch('extend-4', extend(4));
+  branch('extend-5', extend(5));
+  const outputs = [];
+  for (const [ours, theirs] of [['extend-4', 'extend-5'], ['extend-5', 'extend-4']]) {
+    must('checkout', '--quiet', ours);
+    must('checkout', '--quiet', '-B', `merged-${ours}`);
+    const merge = git('merge', '--no-edit', theirs);
+    assert.equal(merge.status, 0, `the branches conflicted:\n${merge.stdout}${merge.stderr}`);
+    assert.equal(must('status', '--porcelain'), '', 'the merge left nothing behind');
+    assert.equal(check().status, 0, check().stderr);
+    outputs.push(print());
+  }
+  assert.equal(outputs[0], outputs[1], 'both merge orders print the same tables');
+  assert.equal(outputs[0], [
+    '| File | Promise | Runtime | Also guarded by | Decision |',
+    '|---|---|---|---|---|',
+    '| `a.spec.ts` | The page draws (#1). Since #4 it says 4. Since #5 it says 5. | 1 s | — | new (#1), extended (#4), extended (#5) |',
+    '',
+    '| Case | Decision | Why, and what guards it now |',
+    '|---|---|---|',
+    '| `a.spec.ts` "the page draws" | stays | New (#1): the page. |',
+    '| `a.spec.ts` "it says 4" | stays | New (#4): the words. |',
+    '| `a.spec.ts` "it says 5" | stays | New (#5): the words. |',
+    '',
+  ].join('\n'));
+  // The row file itself was never touched, and prints as it did with no extension.
+  assert.equal(readFileSync(join(rows, 'a.spec.ts.md'), 'utf8'), extensionRow);
+});
+
+// #3278: an extension is read only as its ticket's own new evidence; anything else is named, never silently chosen.
+test('an extension that is orphaned, malformed, repeated or clashing is named, and one that adds to a case reads into it', t => {
+  mkdirSync('test-results', { recursive: true });
+  const dir = mkdtempSync(join('test-results', 'rows-guard-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const rows = join(dir, 'tests/rows');
+  const ext = join(rows, 'a.spec.ts.extensions');
+  mkdirSync(ext, { recursive: true });
+  writeFileSync(join(rows, 'a.spec.ts.md'), extensionRow);
+  const read = files => {
+    rmSync(ext, { recursive: true, force: true });
+    rmSync(join(rows, 'gone.spec.ts.extensions'), { recursive: true, force: true });
+    for (const [name, text] of Object.entries(files)) {
+      mkdirSync(join(rows, name, '..'), { recursive: true });
+      writeFileSync(join(rows, name), text);
+    }
+    const entries = readRows(dir);
+    return { problems: rowProblems(['a.spec.ts'], entries), entry: entries.find(entry => entry.path === 'a.spec.ts') };
+  };
+  // Two tickets that add to one case's reason both read into it, in ticket order, whichever file git wrote first.
+  const both = read({
+    'a.spec.ts.extensions/7.md': 'case "the page draws": Changed (#7): seven.\n',
+    'a.spec.ts.extensions/12.md': 'case "the page draws": Changed (#12): twelve.\n',
+  });
+  assert.deepEqual(both.problems, []);
+  assert.deepEqual(both.entry.cases, ['| `a.spec.ts` "the page draws" | stays | New (#1): the page. Changed (#7): seven. Changed (#12): twelve. |']);
+  assert.equal(both.entry.row, '| `a.spec.ts` | The page draws (#1). | 1 s | — | new (#1) |');
+  const named = files => read(files).problems;
+  assert.deepEqual(named({ 'gone.spec.ts.extensions/4.md': extensionOf(4) }), [
+    'tests/rows/gone.spec.ts.extensions/4.md: extends tests/rows/gone.spec.ts.md, which does not exist',
+  ]);
+  assert.deepEqual(named({ 'a.spec.ts.extensions/four.md': extensionOf(4) }), [
+    'tests/rows/a.spec.ts.extensions/four.md: an extension is named after its ticket, tests/rows/<test>.extensions/<n>.md',
+  ]);
+  assert.deepEqual(named({ 'a.spec.ts.extensions/4.md': extensionOf(5) }), ['tests/rows/a.spec.ts.extensions/4.md: names no #4, the ticket it is named after']);
+  assert.deepEqual(named({ 'a.spec.ts.extensions/4.md': '\n' }), ['tests/rows/a.spec.ts.extensions/4.md: an extension with no line']);
+  assert.deepEqual(named({ 'a.spec.ts.extensions/4.md': 'decision, extended (#4)\nruntime: 2 s\nsomething (#4)\n' }), [
+    'tests/rows/a.spec.ts.extensions/4.md: an extension adds to the promise, the other guards and the decision; the runtime stays in the row: runtime: 2 s',
+    'tests/rows/a.spec.ts.extensions/4.md: text that is neither a row line, a case row nor a case\'s added reason: something (#4)',
+  ]);
+  // Evidence written twice, in the row and an extension or in two extensions, and one case written by two entries.
+  assert.deepEqual(named({ 'a.spec.ts.extensions/4.md': 'decision: new (#1)\ndecision, extended (#4)\n' }), [
+    'tests/rows/a.spec.ts.extensions/4.md: evidence already written in the row or another extension: decision: new (#1)',
+  ]);
+  assert.deepEqual(named({ 'a.spec.ts.extensions/4.md': 'promise: Shared (#4, #5).\n', 'a.spec.ts.extensions/5.md': 'promise: Shared (#4, #5).\n' }), [
+    'tests/rows/a.spec.ts.extensions/5.md: evidence already written in the row or another extension: promise: Shared (#4, #5).',
+  ]);
+  assert.deepEqual(named({ 'a.spec.ts.extensions/4.md': '| `a.spec.ts` "the page draws" | removed | Gone (#4). |\n' }), [
+    'tests/rows/a.spec.ts.extensions/4.md: a case another entry already has; add to its reason with case "the page draws": <text>',
+  ]);
+  assert.deepEqual(named({ 'a.spec.ts.extensions/4.md': 'case "no such case": Changed (#4).\n' }), [
+    'tests/rows/a.spec.ts.extensions/4.md: adds to a case a.spec.ts has no row for: case "no such case": Changed (#4).',
+  ]);
+  assert.deepEqual(named({ 'a.spec.ts.extensions/4.md': 'case "the page draws": New (#1): the page.\ndecision, extended (#4)\n' }), [
+    'tests/rows/a.spec.ts.extensions/4.md: evidence already written in the case\'s reason: case "the page draws": New (#1): the page.',
+  ]);
+  // A guard the row has as — is replaced in the row file, never continued; a cell the row lacks begins with a colon.
+  assert.deepEqual(named({ 'a.spec.ts.extensions/4.md': 'also guarded by: b.test.mjs (#4)\n' }), [
+    'tests/rows/a.spec.ts.extensions/4.md: the row\'s also guarded by is —; write it in the row file in its place: also guarded by: b.test.mjs (#4)',
+  ]);
+  // A case title holding `": ` and a line with trailing spaces are read whole.
+  writeFileSync(join(rows, 'a.spec.ts.md'), extensionRow.replace('"the page draws"', '"the page says ": hi"'));
+  const odd = read({ 'a.spec.ts.extensions/4.md': 'case "the page says ": hi": Changed (#4): odd.   \n' });
+  assert.deepEqual(odd.problems, []);
+  assert.deepEqual(odd.entry.cases, ['| `a.spec.ts` "the page says ": hi" | stays | New (#1): the page. Changed (#4): odd. |']);
+  // A row file with only case rows, or a row still one table line, takes no cell line; the conversion then reads it in.
+  writeFileSync(join(rows, 'a.spec.ts.md'), '| `a.spec.ts` "the page draws" | moved | Moved (#1). |\n');
+  assert.ok(named({ 'a.spec.ts.extensions/4.md': 'decision, extended (#4)\n' })
+    .includes('tests/rows/a.spec.ts.extensions/4.md: extends a row that a.spec.ts does not have: decision, extended (#4)'));
+  writeFileSync(join(rows, 'a.spec.ts.md'), '| `a.spec.ts` | The page draws (#1). | 1 s | — | new (#1) |\n');
+  assert.match(named({ 'a.spec.ts.extensions/4.md': 'decision, extended (#4)\n' }).join('\n'), /extends a row written as one table line .*: decision, extended \(#4\)/);
+  const convert = spawnSync(process.execPath, [resolve('scripts/testing-rows-lines.mjs')], { cwd: dir, encoding: 'utf8' });
+  assert.equal(convert.status, 0, convert.stderr);
+  const converted = read({ 'a.spec.ts.extensions/4.md': 'decision, extended (#4)\n' });
+  assert.deepEqual(converted.problems, []);
+  assert.equal(converted.entry.row, '| `a.spec.ts` | The page draws (#1). | 1 s | — | new (#1), extended (#4) |');
+  // The CLI fails on an extension it cannot read, and names it.
+  read({ 'gone.spec.ts.extensions/4.md': extensionOf(4) });
+  const cli = spawnSync(process.execPath, [resolve('scripts/testing-doc.mjs')], { cwd: dir, encoding: 'utf8' });
+  assert.equal(cli.status, 1);
+  assert.match(cli.stderr, /gone\.spec\.ts\.extensions\/4\.md: extends tests\/rows\/gone\.spec\.ts\.md, which does not exist/);
+});

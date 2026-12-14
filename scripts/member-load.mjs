@@ -24,12 +24,13 @@
 // written before #3104 keeps its measurements, and its levels are marked not comparable (tests/member-load/measure.mjs replay).
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer, connect } from 'node:net';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { availableParallelism } from 'node:os';
+import { availableParallelism, tmpdir } from 'node:os';
 import { markdown, replay } from '../tests/member-load/measure.mjs';
+import { writePackage } from '../lib/engine/plugin-package.mjs';
 
 const repo=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const {values}=parseArgs({options:{
@@ -93,14 +94,18 @@ const name='member-load';
 // The stack's network is internal, its Engine with no route out: the setting a rootless probe uses to give it one
 // (STACK_INTERNAL=0) is refused rather than carried over from the caller's shell.
 if(process.env.STACK_INTERNAL==='0') { console.error('member-load: the pinned Engine runs on an internal network only; unset STACK_INTERNAL=0'); process.exit(2); }
+// gtmworks's plugin as an install mounts it (#3206): its package, written from the checkout's source with its revision in
+// plugin.yaml, into a folder of this run's own, so the checkout stays as it was.
+const pluginPackage=mkdtempSync(join(tmpdir(),'gtmworks-plugin-'));
+await writePackage(join(repo,'lib/engine/gtmworks-plugin'),pluginPackage);
 const stackEnv={...process.env,STACK_INTERNAL:'1',
  STACK_MOUNTS:[`${repo}/scripts/engine-managed.yml:/etc/hermes/config.yaml:ro`,`${repo}/scripts/engine-managed.env:/etc/hermes/.env:ro`,
-  `${repo}/scripts/engine-ssh-sync-files.sh:/etc/cont-init.d/06-engine-ssh-sync-files:ro`,`${repo}/lib/engine/gtmworks-plugin:/opt/hermes/plugins/gtmworks:ro`].join('\n'),
+  `${repo}/scripts/engine-ssh-sync-files.sh:/etc/cont-init.d/06-engine-ssh-sync-files:ro`,`${pluginPackage}:/opt/hermes/plugins/gtmworks:ro`].join('\n'),
  // As scripts/engine-template.yml: a failing cont-init hook stops the Engine, the workers' scratch is the root's, and the
  // address the app reaches the dashboard by is declared as its public host (its DNS-rebinding guard refuses any other).
  STACK_ENV:`S6_BEHAVIOUR_IF_STAGE2_FAILS=2\nTMPDIR=/opt/data/cache/scratch\nHERMES_DASHBOARD_PUBLIC_URL=http://${laneHost}:9119`};
 const up=spawnSync('sh',[stack,'up',name],{cwd:repo,env:stackEnv,stdio:'inherit'});
-if(up.status!==0) process.exit(up.status??1);
+if(up.status!==0) { rmSync(pluginPackage,{recursive:true,force:true}); process.exit(up.status??1); }
 let status=1;
 try {
  const state=process.env.STACK_STATE??join(process.env.TMPDIR??'/tmp','gtmworks-engine-stack');
@@ -112,6 +117,7 @@ try {
  try { status=await playwright(); } finally { close(); }
 } finally {
  const down=spawnSync('sh',[stack,'down',name],{cwd:repo,env:stackEnv,stdio:'inherit'});
+ rmSync(pluginPackage,{recursive:true,force:true});
  // stack.sh's removal passes over a Docker refusal, so the run looks for what is left of the stack itself: a run that
  // could not remove it says what is left and ends in failure, whatever its measurements did.
  const left=['ps -aq','volume ls -q','network ls -q'].flatMap(list=>spawnSync('sh',['-c',`docker ${list} --filter name=^probe-${name}-`],{encoding:'utf8'}).stdout.trim().split('\n').filter(Boolean));

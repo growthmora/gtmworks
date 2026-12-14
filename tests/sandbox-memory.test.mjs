@@ -17,7 +17,7 @@ const fn = name => {
   if (install.slice(start + 1).match(/^[a-z_]+\(\) \{ [^\n]*\}\n/)) return install.slice(start + 1, install.indexOf('\n', start + 1) + 1);
   return install.slice(start + 1, install.indexOf('\n}\n', start) + 3);
 };
-const helpers = ['engine_project', 'engine_folder', 'write_engine_env', 'sandbox_limit', 'write_limits', 'default_sandbox_memory', 'megabytes', 'raise_sandbox_memory'].map(fn).join('');
+const helpers = ['engine_project', 'engine_folder', 'package_plugin', 'plugin_release_revision', 'write_engine_env', 'sandbox_limit', 'write_limits', 'default_sandbox_memory', 'megabytes', 'raise_sandbox_memory'].map(fn).join('') + `${/^plugin_package=.*$/m.exec(install)[0]}\n`;
 const template = readFileSync('scripts/engine-template.yml', 'utf8');
 const defaultMemory = template.match(/mem_limit: \$\{SANDBOX_MEMORY:-([0-9]+[mg])\}/)[1];
 

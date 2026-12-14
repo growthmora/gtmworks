@@ -3,6 +3,13 @@
 # images the run's `image` job made (#608), loaded into that machine under the tags a source install names.
 name: Install machine
 description: Start the isolated Docker machine an install area runs on and load the run's images into it.
+inputs:
+  image-sha256:
+    description: The app image archive's sha256, the image job's `image-sha256` output.
+    required: true
+  sandbox-sha256:
+    description: The work sandbox image archive's sha256, the image job's `sandbox-sha256` output.
+    required: true
 runs:
   using: composite
   steps:
@@ -11,30 +18,26 @@ runs:
     - name: start the isolated Docker machine
       shell: bash
       run: bash scripts/ci-install-machine.sh start
-    # The image the run built once (#403), loaded under the tag the source install's compose file names.
+    # The image the run built once (#403), loaded under the tag the source install's compose file names. Each archive is
+    # checked against the digest the image job wrote, and downloaded again when it was cut short (#3305).
     - name: download the image
-      uses: actions/download-artifact@v4
+      uses: ./.github/actions/download-archive
       with:
         name: gtmworks-image
-        path: ${{ runner.temp }}
+        file: gtmworks-image.tar
+        sha256: ${{ inputs.image-sha256 }}
     # The work sandbox image (#392) the image job uploaded for this run (#2485). It travels as an artifact, as the app
     # image does, and not through the Actions cache, whose entries can be evicted between the image job and this area.
     - name: download the work sandbox image
-      uses: actions/download-artifact@v4
+      uses: ./.github/actions/download-archive
       with:
         name: gtmworks-sandbox-image
-        path: ${{ runner.temp }}
-    # The app image under the tag the compose file's `web` service names (#411), read from it, so a tag change there is
-    # the one place to make it: a hard-coded tag would leave the install building its own image silently. The work
-    # sandbox image keeps the tag a source install's work sandbox names (scripts/install.sh work_sandbox_tag), so the
-    # install builds no sandbox image either. The two load at once.
+        file: gtmworks-sandbox-image.tar
+        sha256: ${{ inputs.sandbox-sha256 }}
+    # The app image under the tag the compose file's `web` service names (#411), the work sandbox image under the tag a
+    # source install's work sandbox names: scripts/ci-install-machine.sh load says how, and loads the two at once.
+    # Each archive was checked against the image job's digest before this load, and downloaded again while it was cut
+    # short (#3305, which takes over #3293's second download after a failed load): a failed load is no short download.
     - name: load the images
       shell: bash
-      run: |
-        web_image=$(sed -n '/^  web:$/,/^  [a-z]/s/^    image: //p' docker-compose.install.yml | head -n 1)
-        docker --host tcp://127.0.0.1:2375 load --input "$RUNNER_TEMP/gtmworks-image.tar" & app=$!
-        docker --host tcp://127.0.0.1:2375 load --input "$RUNNER_TEMP/gtmworks-sandbox-image.tar" & sandbox=$!
-        # Both loads end before the step does, so a failed one leaves no other still loading.
-        status=0; wait "$app" || status=$?; wait "$sandbox" || status=$?
-        (( status == 0 ))
-        docker --host tcp://127.0.0.1:2375 tag gtmworks:ci "$web_image"
+      run: bash scripts/ci-install-machine.sh load

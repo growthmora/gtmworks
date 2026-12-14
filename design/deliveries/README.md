@@ -21,12 +21,13 @@ a correction to one delivered before #3209 edits its row in [DELIVERY.md](../DEL
 ```md
 # <screen>
 
-- Kind: reference screen (`design-reference/`, a screen of `scripts/design-compare-lib.mjs`), approved design (no
-  frozen reference: the design Omar approved on its issue), or motion.
+- Kind: reference screen (built against a frozen reference: `design-reference/`, `design-reference-conversation/`,
+  `design-reference-orb/` or `design-reference-card/`, named here), approved design (no frozen reference: the design
+  Omar approved on its issue), or motion.
 - Issue: #<issue>. Approved design: #<issue whose comment holds it>, for an approved design only.
 - Delivered in: #<pull request>, whose body holds the `## Delivery record` (design/COMPARE.md, "The delivery record").
-- Captures: where the side-by-side pictures are: the `Design compare` workflow's run, or `design/compare/<issue>/`
-  for an approved design or a motion delivery.
+- Captures: `design/compare/<issue>/`, where the pull request commits its side-by-side pictures (the `Design compare`
+  workflow's artifact expires after 14 days, so a run alone is not enough).
 - Motion: the test that holds what moves, or "none".
 ```
 

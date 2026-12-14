@@ -800,10 +800,57 @@ drop_install_env_key() {
   chmod 600 .install-lock/env.tmp || return 1
   mv .install-lock/env.tmp .env.install || return 1
 }
-# The plugin's revision, as plugin.yaml states it (lib/engine/gtmworks-plugin): a release whose plugin changed gets a new
-# one, and every Engine's file names it so Compose recreates the Engine and Hermes loads the new code (#1056).
+# gtmworks's plugin as every Engine loads it (#3206): the release's source (lib/engine/gtmworks-plugin) written into one
+# package folder, its plugin.yaml stating the revision of the plugin's other files, which the source never states, so
+# two changes to two plugin files never write one shared line. lib/engine/plugin-package.mjs is the one contract that
+# computes it: the installer's node image prints the package's plugin.yaml from the source, mounted read-only, so the host
+# needs no Node and no container writes the install's disk (a rootless Docker's user mapping could refuse it). The
+# installer copies the plugin's other files itself, __pycache__ left out as the contract leaves it out. The folder sits
+# in .engines/, beside the Engines that mount it read-only (scripts/engine-template.yml): no Engine's own folder (its
+# name starts with a dot, so engine_names never lists it) and nothing git keeps, so a source install's checkout stays
+# clean. It is built whole in a staging folder beside it first, so a failed copy leaves the mounted one as it was, and a
+# run whose package is the same (a Company added, a repeat install) leaves the mounted one untouched (#3353). Only a
+# changed package is written over it, in place, never replaced, as a running Engine bind-mounts it; an update keeps the
+# previous one first (keep_previous_engine). Every file is readable by the Engine's user under the installer's umask
+# 077. A release with no plugin (before #1056) writes none.
+plugin_package=.engines/.gtmworks-plugin
+package_plugin() {
+  [ -f lib/engine/gtmworks-plugin/plugin.yaml ] || return 0
+  staged=.engines/.gtmworks-plugin-staged
+  rm -rf "$staged" || return 1
+  mkdir -p "$staged" || return 1
+  { docker run --rm -v "$PWD/lib:/code:ro" "$node_image" node /code/engine/plugin-package-write.mjs manifest /code/engine/gtmworks-plugin \
+      > "$staged.yaml" &&
+    cp -R lib/engine/gtmworks-plugin/. "$staged/" &&
+    find "$staged" -name __pycache__ -prune -exec rm -rf {} + &&
+    mv "$staged.yaml" "$staged/plugin.yaml" &&
+    chmod -R a+rX "$staged"; } || { rm -rf "$staged" "$staged.yaml"; return 1; }
+  if [ -d "$plugin_package" ] && diff -r "$staged" "$plugin_package" > /dev/null 2>&1; then
+    rm -rf "$staged"
+    # The same bytes, but a run stopped between its copy and its chmod may have left them unreadable to the Engine's
+    # user (diff compares no modes): the modes are repaired in place, the files themselves kept.
+    chmod -R a+rX "$plugin_package" || return 1
+    return 0
+  fi
+  # A Company added never replaces the package the running Engines mount (#3353): only an install or an update writes a
+  # changed one, and an update keeps the previous one first for its rollback. A package on disk that is not this source's
+  # stops the Company here, before its Engine's file is written, and the running Engines keep theirs whole. So does a
+  # missing or incomplete one (an update stopped mid-copy): its repair is the install's, which writes every Engine's file.
+  if [ "${operation:-}" = company ]; then
+    rm -rf "$staged"
+    echo "The plugin the running Engines load is not this release's: run the install command first, then add the Company." >&2
+    return 1
+  fi
+  mkdir -p "$plugin_package" || return 1
+  find "$plugin_package" -mindepth 1 -exec rm -rf {} + || return 1
+  cp -R "$staged/." "$plugin_package/" || return 1
+  chmod -R a+rX "$plugin_package" || return 1
+  rm -rf "$staged"
+}
+# The plugin's revision, as the package's plugin.yaml states it: a release whose plugin changed gets a new one, and every
+# Engine's file names it so Compose recreates the Engine and Hermes loads the new code (#1056).
 plugin_release_revision() {
-  sed -n 's/.*Revision \([0-9a-f]\{12\}\)\..*/\1/p' lib/engine/gtmworks-plugin/plugin.yaml 2> /dev/null | head -n 1
+  sed -n 's/.*Revision \([0-9a-f]\{12\}\)\..*/\1/p' "$plugin_package/plugin.yaml" 2> /dev/null | head -n 1
 }
 # The plugin revision one Engine's own file names (#1056).
 engine_plugin_revision() {
@@ -866,6 +913,8 @@ write_engine_env() {
   # The Company's own sandbox limits (#396) stay when the file is written again, as each run writes the first Engine's,
   # with the default its memory limit was written under (#711), so an update does not raise the Owner's own limit again.
   kept=$(grep -E '^SANDBOX_(MEMORY|CPUS|MEMORY_DEFAULT|DISK)=' "$folder/.env" 2> /dev/null || true)
+  # The revision the file names is the package's on disk, written first (#3206).
+  package_plugin || return 1
   {
     printf 'ENGINE_NAME=%s\n' "$(engine_project "$slug")" &&
     printf 'ENGINE_KEY=%s\n' "$key" &&
@@ -881,6 +930,7 @@ write_engine_env() {
 # environment changed, so a release that changes only the plugin still loads it (#1056). A fresh install has no Engine file
 # yet; write_engine_env writes the same value when it makes one.
 write_plugin_revisions() {
+  package_plugin || return 1
   revision=$(plugin_release_revision)
   for name in $(engine_names); do
     file=$(engine_folder "$name")/.env
@@ -1075,6 +1125,14 @@ keep_previous_engine() {
   else
     rm -f .install-lock/previous-engine/plugin-kept
   fi
+  # And the package its template mounts (#3206), byte for byte as its Engines loaded it: a rollback puts the previous
+  # plugin back with the revision it was written with, never one this release computes. A previous release from before
+  # #3206 mounts its source folder and has none.
+  rm -rf .install-lock/previous-engine/gtmworks-plugin-package
+  if [ -f "$plugin_package/plugin.yaml" ]; then
+    cp -R "$plugin_package" .install-lock/previous-engine/gtmworks-plugin-package || return 1
+    chmod -R a+rX .install-lock/previous-engine/gtmworks-plugin-package || return 1
+  fi
   # Each Engine's plugin revision, as its file holds it before this release's update overwrites it: the rollback puts it
   # back with the plugin, so a retried update changes the service definition and recreates the Engine (#1056).
   : > .install-lock/previous-engine/plugin-revisions || return 1
@@ -1096,17 +1154,19 @@ previous_engine_kept() {
   done < "$record"
 }
 # The files on disk are one release before they are kept as the previous one (#3358): an update killed between the copy of
-# its plugin and the write of its revision into every Engine's file leaves one release's plugin beside another's
+# its plugin package and the write of its revision into every Engine's file leaves one release's plugin beside another's
 # revisions, and the update stops with a sentence, before anything changes, rather than keep what a rollback cannot
 # restore.
 refuse_plugin_not_one_release() {
   stated=$(plugin_release_revision)
+  # A release from before #3206 mounts its source folder and holds no package: its own plugin.yaml states the revision.
+  [ -n "$stated" ] || stated=$(sed -n 's/.*Revision \([0-9a-f]\{12\}\)\..*/\1/p' lib/engine/gtmworks-plugin/plugin.yaml 2> /dev/null | head -n 1)
   # A release install runs the install.sh it holds where it stands; a source checkout runs scripts/install.sh (#3358).
   if [ -n "$release_image" ]; then installer='sh install.sh'; else installer='sh scripts/install.sh'; fi
   for name in $(engine_names); do
     named=$(engine_plugin_revision "$name")
     [ "$named" = "$stated" ] || {
-      echo "The files on disk are not one release: $(engine_folder "$name")/.env names the plugin revision ${named:-none}, and the plugin on disk states ${stated:-none}. Nothing was changed. Run the install command ($installer) to finish the files on disk, or restore a backup ($installer restore <archive>), then run the update again." >&2
+      echo "The files on disk are not one release: $(engine_folder "$name")/.env names the plugin revision ${named:-none}, and the plugin package on disk states ${stated:-none}. Nothing was changed. Run the install command ($installer) to finish the files on disk, or restore a backup ($installer restore <archive>), then run the update again." >&2
       return 1
     }
   done
@@ -1146,6 +1206,16 @@ previous_engine_files_kept_back() {
     chmod -R a+rX lib/engine/gtmworks-plugin || return 1
   else
     rm -rf lib/engine/gtmworks-plugin
+  fi
+  # Its package comes back the same way, into the folder itself (#3206); a previous release from before #3206 mounts its
+  # source folder above, and this release's package goes.
+  if [ -d .install-lock/previous-engine/gtmworks-plugin-package ]; then
+    mkdir -p "$plugin_package" || return 1
+    find "$plugin_package" -mindepth 1 -exec rm -rf {} + || return 1
+    cp -R .install-lock/previous-engine/gtmworks-plugin-package/. "$plugin_package/" || return 1
+    chmod -R a+rX "$plugin_package" || return 1
+  else
+    rm -rf "${plugin_package:?}"
   fi
   # Each Engine's own file takes its previous plugin revision back, so the rollback starts the previous plugin and a
   # retried update sees the revision change again (#1056).

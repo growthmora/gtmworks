@@ -22,8 +22,11 @@ export async function GET(request:NextRequest) {
   const allowed=await routePermission(db,'app/api/board/route.ts','GET',company,user.id);
   if(allowed==='failed') return reply({error:'boardUnreachable'},503);
   if(allowed!=='allowed') return reply({error:'boardNotFound'},404);
-  const read=await readCompanyBoard(db,{company,me:user.id,board});
-  if(read.state==='found') return reply({cards:read.cards,main:read.main,lines:read.lines,columns:read.columns,manual:read.manual});
+  // `week=1` asks for the agents' week's own reads (#3339): archived Tasks finished this week and each stopped Task's
+  // stop. Only Numbers' week asks for them; the board and everything else that reads it pay for neither.
+  const week=request.nextUrl.searchParams.get('week')==='1';
+  const read=await readCompanyBoard(db,{company,me:user.id,board,week});
+  if(read.state==='found') return reply({cards:read.cards,...(week?{archivedDone:read.archivedDone}:{}),main:read.main,lines:read.lines,columns:read.columns,manual:read.manual});
   return reply({error:read.state==='noEngine'?'boardNoEngine':'boardUnreachable'},503);
  } catch { return reply({error:'boardFailed'},500); }
 }

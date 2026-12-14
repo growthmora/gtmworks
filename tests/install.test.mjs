@@ -2883,7 +2883,14 @@ test('a plugin-only release recreates the Engine, the old profile copy goes befo
  assert.match(installer,/worker_stopped=yes\n\s+compose stop worker/,'the previous worker is stopped before the Engines start');
  const template=readFileSync('scripts/engine-template.yml','utf8');
  assert.match(template,/GTMWORKS_PLUGIN_REVISION: \$\{ENGINE_PLUGIN_REVISION:-none\}/,'the revision is in the Engine service definition');
- assert.match(template,/\.\.\/lib\/engine\/gtmworks-plugin:\/opt\/hermes\/plugins\/gtmworks:ro/);
+ // #3206: the Engine mounts the install's package of the plugin, which states its revision, never the source, which does
+ // not; the package is written before every Engine file names its revision, and kept and brought back with the rest.
+ assert.match(template,/\.\.\/\.engines\/\.gtmworks-plugin:\/opt\/hermes\/plugins\/gtmworks:ro/);
+ assert.doesNotMatch(template,/lib\/engine\/gtmworks-plugin:/,'the source folder is not what the Engine loads');
+ assert.match(installer,/^plugin_package=\.engines\/\.gtmworks-plugin$/m);
+ assert.match(installer,/docker run --rm -v "\$PWD\/lib:\/code:ro" "\$node_image" node \/code\/engine\/plugin-package-write\.mjs manifest \/code\/engine\/gtmworks-plugin/,'one contract states the revision, from a read-only mount');
+ assert.match(installer,/write_plugin_revisions\(\) \{\n\s+package_plugin \|\| return 1/,'the package is written before the revision is read');
+ assert.match(installer,/previous-engine\/gtmworks-plugin-package/,'the previous package is kept with the Engine files');
 });
 
 // #883, #1511: the install proof's Conversation check sends its message as a Turn on the Engine's socket, through the

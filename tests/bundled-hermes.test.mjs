@@ -79,8 +79,9 @@ test('an Engine publishes no host port, joins its install network and its work n
  assert.ok(engine.volumes.includes('work:/opt/data/work:ro'));
  assert.ok(engine.volumes.includes('./engine-managed.yml:/etc/hermes/config.yaml:ro'));
  // #1056: gtmworks's plugin arrives with the install, read-only, where the Engine scans its bundled plugins; the managed
- // configuration enables it for every profile and pins its disabled list empty.
- assert.ok(engine.volumes.includes('../lib/engine/gtmworks-plugin:/opt/hermes/plugins/gtmworks:ro'),'the plugin is mounted where the Engine scans its bundled plugins');
+ // configuration enables it for every profile and pins its disabled list empty. What is mounted is the install's package of
+ // it (#3206), whose plugin.yaml states the revision the source never states.
+ assert.ok(engine.volumes.includes('../.engines/.gtmworks-plugin:/opt/hermes/plugins/gtmworks:ro'),'the plugin\'s package is mounted where the Engine scans its bundled plugins');
  assert.ok(engine.volumes.includes('./engine-listener-address.py:/etc/hermes/listener-address.py:ro'));
  assert.equal(template.volumes.data.name,'${ENGINE_VOLUME:?Run scripts/install.sh}');
  assert.equal(template.networks.engine.name,'${ENGINE_NETWORK:?Run scripts/install.sh}');

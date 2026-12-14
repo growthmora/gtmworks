@@ -25,7 +25,7 @@ type Agent={id:string,name:string};
 // that carries none (a write's answer drawn before the board read it) keeps the lines last read.
 export type BoardLine={slug:string,name:string};
 export type BoardColumn={key:string,label:string,icon:string,dragTarget:boolean};
-export type Board={cards:BoardCard[],main:Agent|null,lines?:BoardLine[],columns?:BoardColumn[],manual?:Record<string,string[]>};
+export type Board={cards:BoardCard[],archivedDone?:BoardCard[],main:Agent|null,lines?:BoardLine[],columns?:BoardColumn[],manual?:Record<string,string[]>};
 export type BoardRead={board:Board|null,state:'reading'|'read'|'failed'};
 
 // A read that failed is asked again after a pause, longer each time; a good one is read again when the board's live
@@ -42,9 +42,11 @@ type Selection={value:string,listeners:Set<()=>void>};
 const kept=new Map<string,Board>();
 const readers=new Map<string,Reader>();
 const selections=new Map<string,Selection>();
-const readerKey=(company:string,board:string)=>`${company}\n${board}`;
+// The week's read (#3339) is a read of its own, asked for only where Numbers draws the agents' week: it carries the stop
+// time of each stopped Card and the Tasks finished this week that a person has archived, and no other part pays for them.
+const readerKey=(company:string,board:string,week=false)=>`${company}\n${board}${week?'\nweek':''}`;
 const storageKey=(company:string)=>`gtmworks.kanban.${company}`;
-const reading=(company:string,board:string):BoardRead=>({board:kept.get(readerKey(company,board))??null,state:'reading'});
+const reading=(company:string,board:string,week=false):BoardRead=>({board:kept.get(readerKey(company,board,week))??null,state:'reading'});
 
 // The board this browser last chose for the Company, `default` when it never did. A choice is a slug the Engine reads.
 function storedBoard(company:string):string {
@@ -74,15 +76,16 @@ export function useBoardChoice(company:string):string {
  },[company]),()=>selectionOf(company).value,()=>'default');
 }
 
-function readerOf(company:string,board:string):Reader {
- const key=readerKey(company,board);
+function readerOf(company:string,board:string,week=false):Reader {
+ const key=readerKey(company,board,week);
  let reader=readers.get(key);
  if(!reader) {
-  const made:Reader={read:reading(company,board),listeners:new Set(),set:given=>{
+  const made:Reader={read:reading(company,board,week),listeners:new Set(),set:given=>{
    const before=kept.get(key);
    const board=given.board?{...given.board,
     lines:Array.isArray(given.board.lines)?given.board.lines:before?.lines??[],
     columns:Array.isArray(given.board.columns)?given.board.columns:before?.columns??[],
+    archivedDone:Array.isArray(given.board.archivedDone)?given.board.archivedDone:before?.archivedDone??[],
     manual:given.board.manual??before?.manual??{}}:null;
    const read={...given,board};
    if(read.board) kept.set(key,read.board); made.read=read; made.listeners.forEach(listener=>listener()); }};
@@ -91,7 +94,7 @@ function readerOf(company:string,board:string):Reader {
  return reader;
 }
 
-function start(company:string,board:string,reader:Reader) {
+function start(company:string,board:string,week:boolean,reader:Reader) {
  let stopped=false; let timer:ReturnType<typeof setTimeout>|undefined; let tries=0; let asking=false; let stale=false; let live=false;
  const controller=new AbortController();
  const next=(after:number)=>{ clearTimeout(timer); timer=setTimeout(ask,after); };
@@ -99,20 +102,21 @@ function start(company:string,board:string,reader:Reader) {
   if(stopped) return;
   if(asking) { stale=true; return; }
   asking=true; stale=false;
-  void fetch(`/api/board?company=${encodeURIComponent(company)}&board=${encodeURIComponent(board)}`,{cache:'no-store',signal:controller.signal})
+  void fetch(`/api/board?company=${encodeURIComponent(company)}&board=${encodeURIComponent(board)}${week?'&week=1':''}`,{cache:'no-store',signal:controller.signal})
    // The answer is read whole either way, so a refused read leaves no response open behind it.
-   .then(async response=>{ const body=await response.json().catch(()=>null) as {cards?:unknown,main?:Agent|null,lines?:unknown,columns?:unknown,manual?:unknown}|null; return response.ok?body:null; },()=>null)
+   .then(async response=>{ const body=await response.json().catch(()=>null) as {cards?:unknown,archivedDone?:unknown,main?:Agent|null,lines?:unknown,columns?:unknown,manual?:unknown}|null; return response.ok?body:null; },()=>null)
    .then(body=>{
     asking=false;
     if(stopped) return;
     if(body&&Array.isArray(body.cards)) {
      tries=0; reader.set({board:{cards:body.cards as BoardCard[],main:body.main??null,...Array.isArray(body.lines)?{lines:body.lines as BoardLine[]}:{},
+      ...Array.isArray(body.archivedDone)?{archivedDone:body.archivedDone as BoardCard[]}:{},
       ...Array.isArray(body.columns)?{columns:body.columns as BoardColumn[]}:{},...body.manual&&typeof body.manual==='object'?{manual:body.manual as Record<string,string[]>}:{}},state:'read'});
      const due=dueIn(body.cards as BoardCard[]);
      if(stale) ask(); else if(live) { clearTimeout(timer); if(due!==null) next(due); } else next(due===null?slowRead:Math.min(slowRead,due));
      return;
     }
-    reader.set({board:kept.get(readerKey(company,board))??null,state:'failed'});
+    reader.set({board:kept.get(readerKey(company,board,week))??null,state:'failed'});
     next(againAfter[Math.min(tries++,againAfter.length-1)]);
    });
  }
@@ -127,15 +131,15 @@ function start(company:string,board:string,reader:Reader) {
 // The first part that shows a Company's board starts its read, and the last one to go stops it; one that comes later
 // starts from the read as it stands. A read starts afresh each time, from the last good read kept.
 // No Company (a part drawn outside one) reads nothing.
-function subscribe(company:string,board:string,listener:()=>void) {
+function subscribe(company:string,board:string,week:boolean,listener:()=>void) {
  if(!company) return ()=>{};
- const reader=readerOf(company,board);
+ const reader=readerOf(company,board,week);
  reader.listeners.add(listener);
- if(!reader.stop) { reader.read=reading(company,board); reader.stop=start(company,board,reader); }
+ if(!reader.stop) { reader.read=reading(company,board,week); reader.stop=start(company,board,week,reader); }
  return ()=>{
   reader.listeners.delete(listener);
   if(reader.listeners.size) return;
-  reader.stop?.(); reader.stop=undefined; readers.delete(readerKey(company,board));
+  reader.stop?.(); reader.stop=undefined; readers.delete(readerKey(company,board,week));
  };
 }
 
@@ -147,12 +151,15 @@ export const boardQuery=(company:string)=>`board=${encodeURIComponent(boardChoic
 // A change the board's live stream does not report, made on this page (a Business line made in Settings, #1158), reads
 // the Company's board again at once where a part shows it; a part that starts later reads afresh anyway. `board` names the
 // board the change was made on, when an answer may come after a switch (#3103): another board's read is left as it is.
-export function rereadBoard(company:string,board:string=boardChoice(company)) { readers.get(readerKey(company,board))?.again?.(); }
+export function rereadBoard(company:string,board:string=boardChoice(company)) {
+ for(const key of [readerKey(company,board),readerKey(company,board,true)]) readers.get(key)?.again?.();
+}
 
 // `accept` takes the board a write answered with (#836): it is a read like any other, for every part that shows it.
-export function useBoard(company:string):BoardRead&{accept:(board:Board)=>void} {
+// `week` reads the week's own extras too (#3339), for the Numbers page's agents' week alone.
+export function useBoard(company:string,week=false):BoardRead&{accept:(board:Board)=>void} {
  const board=useBoardChoice(company);
- const read=useSyncExternalStore(useCallback((listener:()=>void)=>subscribe(company,board,listener),[company,board]),()=>readerOf(company,board).read,()=>serverRead);
+ const read=useSyncExternalStore(useCallback((listener:()=>void)=>subscribe(company,board,week,listener),[company,board,week]),()=>readerOf(company,board,week).read,()=>serverRead);
  const accept=useCallback((made:Board)=>readerOf(company,board).set({board:made,state:'read'}),[company,board]);
  return {...read,accept};
 }

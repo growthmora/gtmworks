@@ -414,13 +414,13 @@ jobs:
           PLAYWRIGHT_JSON_OUTPUT_FILE: playwright-report/times.json
           GTMWORKS_QUARANTINE: ${{ github.event_name == 'merge_group' && 'true' || 'false' }}
         run: ./ci.sh smoke
+      # Recovered at the upload when the store loses its answer, never by running the tests again (#3211).
       - name: upload Playwright report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: ./.github/actions/upload-playwright-report
         with:
           name: playwright-report-smoke
           path: playwright-report/html/
-          if-no-files-found: ignore
           retention-days: 30
       - name: upload the smoke set's test times
         if: always()
@@ -557,13 +557,13 @@ jobs:
           path: playwright-report/*.log
           if-no-files-found: ignore
           retention-days: 14
+      # Recovered at the upload when the store loses its answer, never by running the tests again (#3211).
       - name: upload the Playwright report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: ./.github/actions/upload-playwright-report
         with:
           name: playwright-report-budgets
           path: playwright-report/html/
-          if-no-files-found: ignore
           retention-days: 30
       # One open issue holds the latest failure on main: a new failure comments on it, or opens it when none is open. It opens
       # with a category and a state, as every issue does (docs/agents/triage-labels.md), and at p0 like the full suite's
@@ -614,6 +614,10 @@ jobs:
     # spec #710 changed sandbox/ and the work sandbox image was built again (#755).
     permissions:
       contents: read
+    # Each archive's sha256 (#3305): every job that loads one checks it after its download (.github/actions/download-archive).
+    outputs:
+      image-sha256: ${{ steps.digests.outputs.image }}
+      sandbox-sha256: ${{ steps.digests.outputs.sandbox }}
     steps:
       - uses: actions/checkout@v4
       # Docker Hub's images through Google's mirror of it (#2817): the builder's own image, then every base it reads.
@@ -690,6 +694,14 @@ jobs:
           retention-days: 1
           # Docker's archive is compressed already.
           compression-level: 0
+      # The sha256 of each archive this job uploaded, which every job that loads one checks after its download (#3305).
+      - name: the archives' digests
+        id: digests
+        run: |
+          echo "image=$(bash scripts/ci-archive.sh digest "$RUNNER_TEMP/gtmworks-image.tar")" >> "$GITHUB_OUTPUT"
+          if [[ -f $RUNNER_TEMP/gtmworks-sandbox-image.tar ]]; then
+            echo "sandbox=$(bash scripts/ci-archive.sh digest "$RUNNER_TEMP/gtmworks-sandbox-image.tar")" >> "$GITHUB_OUTPUT"
+          fi
       # The release builds the work sandbox for linux/amd64 and linux/arm64; this builds only its browser stage for both
       # (#572: arm64's Chromium is in another folder, and only the release found it missing). It downloads no package
       # under emulation, and its own layer cache makes it nearly free while the base and the step do not change.
@@ -806,12 +818,14 @@ jobs:
         with:
           path: ${{ runner.temp }}/supabase-images
           key: ${{ steps.images.outputs.key }}
-      # The image the image job built, loaded under the tag scripts/ci-image.sh runs (#403).
+      # The image the image job built, loaded under the tag scripts/ci-image.sh runs (#403), its archive checked against
+      # the digest the image job wrote and downloaded again when it was cut short (#3305).
       - name: download the image
-        uses: actions/download-artifact@v4
+        uses: ./.github/actions/download-archive
         with:
           name: gtmworks-image
-          path: ${{ runner.temp }}
+          file: gtmworks-image.tar
+          sha256: ${{ needs.image.outputs.image-sha256 }}
       - name: load the image
         run: docker load --input "$RUNNER_TEMP/gtmworks-image.tar"
       - name: integration
@@ -839,13 +853,13 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
       # Playwright's own HTML report: every failure, and each test that passed only on its retry marked flaky.
+      # Recovered at the upload when the store loses its answer, never by running the tests again (#3211).
       - name: upload Playwright report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: ./.github/actions/upload-playwright-report
         with:
           name: playwright-report-${{ matrix.shard }}
           path: playwright-report/html/
-          if-no-files-found: ignore
           retention-days: 30
       # The shard's Playwright JSON report: what `node scripts/browser-shards.mjs times` reads to measure the split again.
       - name: upload the shard's test times
@@ -952,13 +966,13 @@ jobs:
           GTMWORKS_TEST_LANES: "4"
           SUPABASE_IMAGES_ARCHIVE: ${{ runner.temp }}/supabase-images/images.tar
         run: ./ci.sh specs "$BASE_SHA"
+      # Recovered at the upload when the store loses its answer, never by running the tests again (#3211).
       - name: upload Playwright report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: ./.github/actions/upload-playwright-report
         with:
           name: playwright-report-specs
           path: playwright-report/html/
-          if-no-files-found: ignore
           retention-days: 30
       # Each lane's app server and stack write their output to files, not the job log: a server that never answers its
       # web-server check (Playwright's 240 s) says why only there. The stacks run on local test credentials only.
@@ -1046,13 +1060,13 @@ jobs:
         run: |
           printf '%s' "$FLAKY_TESTS" > "$RUNNER_TEMP/flaky-tests.json"
           ./ci.sh flaky-repeat "$RUNNER_TEMP/flaky-tests.json"
+      # Recovered at the upload when the store loses its answer, never by running the tests again (#3211).
       - name: upload Playwright reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: ./.github/actions/upload-playwright-report
         with:
           name: playwright-report-flaky-repeat
           path: playwright-report/html*/
-          if-no-files-found: ignore
           retention-days: 30
       - name: upload the lanes' server logs
         if: failure()
@@ -1175,13 +1189,13 @@ jobs:
           GTMWORKS_QUARANTINE: ${{ github.event_name == 'merge_group' && 'true' || 'false' }}
           SUPABASE_IMAGES_ARCHIVE: ${{ runner.temp }}/supabase-images/images.tar
         run: ./ci.sh chat-open
+      # Recovered at the upload when the store loses its answer, never by running the tests again (#3211).
       - name: upload Playwright report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: ./.github/actions/upload-playwright-report
         with:
           name: playwright-report-chat-open
           path: playwright-report/html/
-          if-no-files-found: ignore
           retention-days: 30
 
   # The walk a cloud session runs before a push (`npm run cloud:verify`, docs/agents/cloud-verify.md) as a stage of its own
@@ -1340,6 +1354,9 @@ jobs:
       # #411): the area of scripts/ci-install-check.sh the matrix names runs on it, and the last step removes it, also
       # after a failure, on a runner that is reused.
       - uses: ./.github/actions/install-machine
+        with:
+          image-sha256: ${{ needs.image.outputs.image-sha256 }}
+          sandbox-sha256: ${{ needs.image.outputs.sandbox-sha256 }}
       # On a miss the fixed release's image is built in a step of its own, before the proof, and a run on main keeps it at
       # once (#1446): every pull request and queue group reads main's entry, and a proof that fails or is cut off at the
       # job's limit can no longer lose the build, as the cache's post step it once waited for never ran then.
@@ -1393,6 +1410,9 @@ jobs:
       - uses: actions/checkout@v4
       # The isolated Docker machine and the image the run built once, as one action the install matrix also uses (#411).
       - uses: ./.github/actions/install-machine
+        with:
+          image-sha256: ${{ needs.image.outputs.image-sha256 }}
+          sandbox-sha256: ${{ needs.image.outputs.sandbox-sha256 }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
