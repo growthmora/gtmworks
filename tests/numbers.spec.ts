@@ -4,7 +4,8 @@ import { asAdmin, holdReads, unprefetched, watchPlaceholders, wholePages } from 
 import { i18n } from '../lib/i18n.mjs';
 
 // The Numbers page (#35). No app is connected in the seed, so the page shows the empty state and no numbers; the
-// waiting list and the agents' week are gtmworks's own records.
+// waiting list's rows and the agents' week's log lines are gtmworks's own records, and their Cards are the Engine board's,
+// which no Engine in this lane answers (#3284).
 const t=(page:Page)=>page.evaluate(()=>document.documentElement.lang).then(lang=>i18n(lang==='ar'?'ar':'en').t);
 
 const numbersPath='/c/rs-learning/numbers';
@@ -18,10 +19,15 @@ test('the Numbers page lists what waits on its reader from their own list',async
  // place, and a count read there would be read twice.
  const panel=page.getByRole('main').locator('.panel--wait');
  await expect(panel.getByRole('heading',{name:tr('numbersWaitingYou')})).toBeVisible();
- const rows=panel.locator('.panel-row');
- const empty=panel.locator('.wait-empty');
- await expect(rows.or(empty).first()).toBeVisible();
- await expect(panel.locator('.panel__h .muted')).toHaveText(String(await rows.count()));
+ // Its Cards are the Engine board's (#3284), and no Engine answers in this lane, so the board is never read: the panel
+ // says so and counts nothing it does not know, over the reader's own rows the server drew (none in the seed). A read
+ // board's count, the sidebar pill's sum, is numbers-board.spec.ts's.
+ const unread=panel.locator('.wait-empty[role="status"]');
+ await expect(unread).toBeVisible();
+ await expect(unread).toHaveText(tr('numbersBoardUnread'));
+ await expect(panel.locator('.panel__h .muted')).toHaveText('');
+ await expect(panel.locator('.panel-row')).toHaveCount(0);
+ await expect(panel.getByText(tr('numbersNothingWaiting'))).toHaveCount(0);
 
  // A page that arrives whole shows no placeholder (#172): opened, reached from the sidebar, or for another period.
  const tiles=page.locator('.kpis .kpi');

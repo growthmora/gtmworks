@@ -4,6 +4,10 @@
 // naming the region when it never settles, or when it never says it reads at all (no `aria-busy`). `scripts/fixed-waits.mjs`
 // holds the tests to it: no `waitForTimeout`, no loop bounded by a fixed step count.
 //
+// A Playwright locator is followed, not the element it first found: a region the server drew as a stand-in and the page
+// replaced once hydrated (a Conversation's first messages, `app/conversation/first-preview.tsx`, #3232) is waited for in
+// the element that took its place, never in the stand-in, which leaves the page still saying it reads.
+//
 // A test that moves a fake clock gives `advance`, which is asked for again each time the region is still busy, so the clock
 // goes on only as far as the region needs; the limit is real time, not a number of steps.
 import type { Locator } from '@playwright/test';
@@ -22,26 +26,53 @@ const nextTask = () => new Promise<void>(next => { const channel = new MessageCh
 const deadline = (within: number) => new Promise<void>(over => AbortSignal.timeout(within).addEventListener('abort', () => over()));
 
 // Runs in the page: resolves with the region's `aria-busy` once it is `false`, or the last value it held when `within` ms
-// passed. It is serialised for Playwright, so it holds nothing from this file.
-const untilSettled = (element: Element, within: number) => new Promise<string | null>(resolve => {
+// passed. With `follow`, it also resolves once the region has left the page (`gone`, with the value it last held), so the
+// locator is read again for the element that replaced it. It is serialised for Playwright, so it holds nothing from this file.
+type Held = { value: string | null, gone?: boolean };
+const untilSettled = (element: Element, { within, follow }: { within: number, follow: boolean }) => new Promise<Held>(resolve => {
   const value = () => element.getAttribute('aria-busy');
-  if (value() === 'false') return resolve('false');
-  const watch = new MutationObserver(() => { if (value() === 'false') { watch.disconnect(); resolve('false'); } });
-  watch.observe(element, { attributes: true, attributeFilter: ['aria-busy'] });
-  AbortSignal.timeout(within).addEventListener('abort', () => { watch.disconnect(); resolve(value()); });
+  if (value() === 'false') return resolve({ value: 'false' });
+  if (follow && !element.isConnected) return resolve({ value: value(), gone: true });
+  const watches: MutationObserver[] = [];
+  const end = (held: Held) => { for (const watch of watches) watch.disconnect(); resolve(held); };
+  const busy = new MutationObserver(() => { if (value() === 'false') end({ value: 'false' }); });
+  busy.observe(element, { attributes: true, attributeFilter: ['aria-busy'] });
+  watches.push(busy);
+  if (follow) {
+    const page = new MutationObserver(() => { if (!element.isConnected) end({ value: value(), gone: true }); });
+    page.observe(element.ownerDocument, { childList: true, subtree: true });
+    watches.push(page);
+  }
+  AbortSignal.timeout(within).addEventListener('abort', () => end({ value: value() }));
 });
 
 export async function settled(region: Region, name: string, { timeout = 15000, advance }: Options = {}): Promise<void> {
   const fail = (held: string | null) => new Error(`${name} never settled: its aria-busy is ${held === null ? 'missing, so it never says it reads' : `"${held}"`} after ${timeout} ms`);
   if ('evaluate' in region) {
-    const held = await region.evaluate(untilSettled, timeout, { timeout: timeout + 5000 });
-    if (held !== 'false') throw fail(held);
-    return;
+    // The locator is read again each time its element leaves the page, until the one it finds settles or the time is up.
+    // Between the swap's two halves the locator can find none, or both for a moment: Playwright's own error then says so,
+    // and the failure still names the region, with the value its last element held.
+    const until = realNow() + timeout;
+    let last: string | null = null;
+    for (;;) {
+      // One deadline bounds the locator's lookup and the page's wait together: Playwright's own limit covers only the
+      // lookup, so the time it takes is never added to the wait, and a region that settles after the limit fails.
+      const within = Math.max(0, Math.floor(until - realNow()));
+      const read = region.evaluate(untilSettled, { within, follow: true }, { timeout: within + 1000 }).catch((error: unknown) => {
+        throw new Error(`${fail(last).message} (${error instanceof Error ? error.message.split('\n')[0] : String(error)})`);
+      });
+      read.catch(() => {});
+      const held = await Promise.race([read, deadline(within).then((): Held => ({ value: last }))]);
+      if (held.value === 'false' && realNow() <= until) return;
+      if (held.value === 'false') throw fail(last);
+      last = held.value;
+      if (!held.gone || realNow() >= until) throw fail(held.value);
+    }
   }
   const element = 'element' in region ? region.element() : region;
   if (!advance) {
     // The page's own timer may be a test's fake one: the limit is the real clock's.
-    const held = await Promise.race([untilSettled(element, timeout), deadline(timeout).then(() => element.getAttribute('aria-busy'))]);
+    const held = await Promise.race([untilSettled(element, { within: timeout, follow: false }).then(held => held.value), deadline(timeout).then(() => element.getAttribute('aria-busy'))]);
     if (held !== 'false') throw fail(held);
     return;
   }

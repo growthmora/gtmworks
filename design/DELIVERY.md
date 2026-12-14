@@ -10,6 +10,10 @@ raw values (`tests/design-values.test.mjs`), and each component it draws has `DE
 
 How a delivery is recorded: [COMPARE.md, "The delivery record"](COMPARE.md#the-delivery-record).
 
+**Delivered after #3209:** each delivery is a file of its own in [`deliveries/`](deliveries/), named
+`<screen>-<issue>.md`, with the pull request that holds its record. The tables below are the deliveries before it and
+take no new rows, so unrelated deliveries never edit the same line.
+
 ## Screens
 
 Each name is a screen of the comparison tool (`scripts/design-compare-lib.mjs`, described in [COMPARE.md](COMPARE.md#screen-names)).
@@ -103,4 +107,4 @@ each width, language and theme the issue names, with its delivery record in the 
 | Numbers count up and a new Agent's tile flashes once (#134) | #492 |
 | A screen fades in when it opens, and the sidebar row fades to current (#135) | #496 |
 
-A screen added from now on records its own delivery in its pull request, in the format COMPARE.md gives, and adds its row here.
+Motion delivered from now on is a file in [`deliveries/`](deliveries/) too, not a row here.
