@@ -109,7 +109,6 @@
  "tests/live-steps.spec.ts",
  "tests/main-agent-makes-agent.spec.ts",
  "tests/member-load/workload.ts",
- "tests/mentions.spec.ts",
  "tests/message-drawn.spec.ts",
  "tests/message-sending.spec.ts",
  "tests/navigation.spec.ts",

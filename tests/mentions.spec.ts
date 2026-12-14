@@ -1,5 +1,4 @@
-import { test, expect, freshSeed } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync } from './fresh-seed';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 
@@ -8,7 +7,6 @@ import { signIn } from './sign-in';
 // Conversation (a channel's Members and Agents left with Channels, #922). The caret token, the entries, the
 // keys and the list the note field gets without Commands are proven in tests/composer-mentions.test.mjs,
 // components/message-box.test.tsx and components/card-sheet.test.tsx.
-const query = (sql: string) => execFileSync('npx', ['--no-install', 'supabase', 'db', 'query', sql, '-o', 'json', '--agent', 'no'], { encoding: 'utf8' });
 const company = '10000000-0000-0000-0000-000000000001';
 const contributor = '20000000-0000-0000-0000-000000000003';
 const id = (n: number) => `67000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
@@ -21,7 +19,7 @@ test.beforeAll(async ({}, testInfo) => {
  freshSeed(testInfo);
  // Two Agents exist: the Contributor may call the first, and the second stays hidden from them (#15). Each Agent names its
  // own profile on the bundled Hermes, as every Agent does (#342).
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
   update public.people set language='en' where id in ('${contributor}','20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000004');
   insert into public.hermes_agents(id,company_id,connection_id,name,profile) values
    ('${seen}','${company}','${id(11)}','Visible Agent','mention-seen'),
