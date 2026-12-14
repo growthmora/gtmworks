@@ -9,8 +9,9 @@ import { expect as baseExpect, type BrowserContext, type ElementHandle, type Fra
 //   its handlers: the app's root layout (lib/wired.tsx) and the Plan board's last module (addons/plan-board/public/page/
 //   wired.js). A page that never draws it (a static page, a card's embed) has no scripts to wait for.
 // - React leaves its props on each element it hydrates (`__reactProps$…`), and a part the server streamed in after the
-//   first draw hydrates on its own: an element waits for its own props, or, when React drew it as raw HTML or a library
-//   drew it inside an element React gave no children, for that element's.
+//   first draw hydrates on its own, inside its Suspense boundary's comments: an element waits for its own props, or, when
+//   React does not draw it (raw HTML, a library's node, one a script added), for the element React holds it in, unless
+//   it lies in a boundary React has not hydrated yet.
 //
 // Every act a test takes through a locator, a page or a frame (click, dblclick, tap, check, uncheck, hover, focus, fill,
 // press, type and pressSequentially, selectOption, setInputFiles, dispatchEvent, dragTo) waits for its target first,
@@ -33,14 +34,23 @@ const untilWired = (found: Node | Element[] | null, within: number) => new Promi
   if (!elements.length) return resolve('none');
   const wired = (element: Element) => {
     if (element.ownerDocument.documentElement.getAttribute('data-wired') === 'false') return false;
-    for (let node: Element | null = element; node; node = node.parentElement) {
-      const props = Object.getOwnPropertyNames(node).find(name => name.startsWith('__reactProps$'));
-      if (!props) continue;
+    // `top` is the child, on the way up, of the nearest element React holds.
+    let top: Element = element;
+    for (let node: Element | null = element; node; top = node, node = node.parentElement) {
+      if (!Object.getOwnPropertyNames(node).some(name => name.startsWith('__reactProps$'))) continue;
       if (node === element) return true;
-      // The nearest element React holds: one it gave children still hydrates the part this element is in; one it gave
-      // none (raw HTML, or a library's own element) holds this one, wired with it.
-      const children = (node as unknown as Record<string, { children?: unknown }>)[props].children;
-      return children === null || children === undefined || typeof children !== 'object';
+      // Under an element React holds, a server-drawn part it has not hydrated yet lies inside a boundary it has not
+      // reached: between the boundary's opening comment (`<!--$-->`, `<!--$?-->`, `<!--$!-->`; `<!--&-->` for an
+      // Activity) and its closing one (`<!--/$-->`, `<!--/&-->`). Anything else there is no element React draws: raw
+      // HTML, a library's own node, or one a script added, wired with the element that holds it.
+      let depth = 0;
+      for (let sibling = top.previousSibling; sibling; sibling = sibling.previousSibling) {
+        if (sibling.nodeType !== Node.COMMENT_NODE) continue;
+        const data = (sibling as Comment).data;
+        if (data === '/$' || data === '/&') depth++;
+        else if (data.startsWith('$') || data === '&') { if (depth === 0) return false; depth--; }
+      }
+      return true;
     }
     // No element React holds: not a React page, or one the root element already said is wired.
     return true;
