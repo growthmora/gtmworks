@@ -14,8 +14,10 @@ import '@/app/shell.css';
 import '@/app/board.css';
 import '@/app/numbers.css';
 
+// The address the page reads: a test that opens a Card over Waiting on you sets `date.search` (its id and its board).
+const address = { search: '' };
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
- usePathname: () => '/c/rs-learning/approvals', useSearchParams: () => new URLSearchParams() }));
+ usePathname: () => '/c/rs-learning/approvals', useSearchParams: () => new URLSearchParams(address.search) }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 // The Engine's live stream (#840) is not followed here: a read again is the window's focus, as in approvals-count.test.tsx.
 vi.mock('@/app/board-live', () => ({ followBoard: () => () => {}, useCardChanges: () => {} }));
@@ -69,7 +71,7 @@ beforeEach(() => {
  asked.length = 0;
  stub();
 });
-afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); Object.assign(document.documentElement, { lang: 'en', dir: 'ltr' }); });
+afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); address.search = ''; Object.assign(document.documentElement, { lang: 'en', dir: 'ltr' }); });
 
 test('the menu, Waiting on you, Home and Numbers list the Cards of every board, each naming its board', async () => {
  const screen = await show();
@@ -125,6 +127,22 @@ test('two boards\' Cards with one id each open on their own board', async () => 
   expect.stringContaining('board=default'), expect.stringContaining('board=nile')]));
  expect(feed().map(line => line.textContent).join(' ')).toContain('Nile Academy');
  expect(screen.container.querySelectorAll('.feed a[data-card="t_same0001"]').length).toBe(2);
+});
+
+// #3338 review (Claude round 3): an address that names a board picks that board's Card, even when another board holds
+// the same id, so the window never previews another board's Card while its own read is on its way.
+test('a Card opened by an address that names its board previews that board\'s Card, not another board\'s with one id', async () => {
+ const sand = (board: string, name: string, title: string, agent: string): BoardCard =>
+  ({ id: 't_same0001', title, column: 'blocked', symbol: { kind: 'question' }, agent: { id: 'a1', name: agent }, waits: { mine: true, person: null },
+   comments: 0, createdAt: now - 900, stoppedAt: now - 600, board: { slug: board, name } });
+ waiting = [sand('default', 'Default', 'The default board card', 'Ads'), sand('nile', 'Nile Academy', 'The Nile card', 'Seo')];
+ address.search = 'card=t_same0001&board=nile';
+ // The window's own read cannot answer here, so what it draws is the preview the page passed it.
+ await render(<LanguageProvider language="en"><div className="gw"><main className="content">
+  <Waiting company={company} slug="rs-learning" writer reviewer me="p1" items={[]} people={{ slug: 'rs-learning' }}/>
+ </main></div></LanguageProvider>);
+ await expect.poll(() => document.querySelector('dialog')?.textContent ?? '').toContain('The Nile card');
+ expect(document.querySelector('dialog')!.textContent).not.toContain('The default board card');
 });
 
 // #3338 review: a read that failed with nothing kept is not "nothing waits". The menu holds its place, Waiting on you says

@@ -25,11 +25,12 @@ export default function Waiting({company,slug,writer,reviewer,me,items,people,me
  const workflow={columns:every.columns??[],manual:every.manual??{},archived:'archived'};
  const columnName=(column:string)=>columnText(workflow,column,t,language==='ar');
  // The Card this page opened, and the board it lives on: the address names it, or the read of every board does. Its
- // window reads and writes that board alone, never the one this browser chose.
+ // window reads and writes that board alone, never the one this browser chose. A board named in the address also picks
+ // the Card: two boards may hold Cards with one id (an import keeps them), and the preview must be that board's Card.
  const params=useSearchParams();
  const opened=params.get('card'); const open=isTaskId(opened)?opened:null;
  const namedBoard=boardSlugOf(params.get('board')??'');
- const openCard=open?every.cards?.find(card=>card.id===open)??null:null;
+ const openCard=open?every.cards?.find(card=>card.id===open&&(!namedBoard||card.board?.slug===namedBoard))??null:null;
  const openBoard=namedBoard??openCard?.board?.slug;
  const onBoard=openBoard?every.cards?.filter(card=>card.board?.slug===openBoard)??[]:[];
  // A Task opens over this page at its own address, which reloads and is a link to share (#835); closing it puts the
