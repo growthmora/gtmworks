@@ -18,7 +18,8 @@ const fn = name => {
   return install.slice(start + 1, install.indexOf('\n}\n', start) + 3);
 };
 const helpers = ['engine_folder', 'sandbox_container', 'exit_container', 'screen_driver_container', 'exit_network', 'work_volume', 'old_work_volume', 'work_network', 'host_key_volume',
-  'engine_names', 'work_sandbox_ref', 'keep_previous_engine', 'keep_previous_release', 'keep_sandbox_parts', 'previous_engine_files_back', 'previous_engine_files_kept_back', 'new_engine_files_removed', 'remove_new_sandbox_parts'].map(fn).join('');
+  'engine_names', 'work_sandbox_ref', 'plugin_release_revision', 'engine_plugin_revision', 'previous_engine_kept', 'refuse_plugin_not_one_release',
+  'keep_previous_engine', 'keep_previous_release', 'keep_sandbox_parts', 'previous_engine_files_back', 'previous_engine_files_kept_back', 'new_engine_files_removed', 'remove_new_sandbox_parts'].map(fn).join('');
 
 // The stand-in: `volume ls`, `network ls`, `inspect`, `rm` over two files, every call written to a log on one line, and a failing
 // listing when LIST_FAILS is set, a refused removal when RM_FAILS is. `run` is only the key removal, logged with its volume.
@@ -65,6 +66,15 @@ function installFolder(t, { volumes, networks, engines }) {
 }
 
 const madeFor = slug => [[`gtmworks-work-${slug}`, `gtmworks-sandbox-hostkey-${slug}`], [`gtmworks-work-${slug}`, `gtmworks-exit-${slug}`]];
+
+// The release the files on disk are: the plugin its plugin.yaml states (lib/engine/gtmworks-plugin, #1056) and the
+// revision each Engine's own file names. An update killed hard leaves the two of another release's.
+const pluginYaml = revision => `name: gtmworks\ndescription: "gtmworks: its tools. Revision ${revision}."\n`;
+const releaseOnDisk = (install, { plugin, engines }) => {
+  mkdirSync(join(install.dir, 'lib/engine/gtmworks-plugin'), { recursive: true });
+  writeFileSync(join(install.dir, 'lib/engine/gtmworks-plugin/plugin.yaml'), pluginYaml(plugin));
+  for (const [name, revision] of Object.entries(engines)) writeFileSync(join(install.dir, `.engines/${name}/.env`), `ENGINE_PLUGIN_REVISION=${revision}\n`);
+};
 
 test('an update from a release before the work sandbox removes every sandbox volume, network and key it made', t => {
   const install = installFolder(t, {
@@ -177,6 +187,44 @@ test('the rollback removes the new sandbox parts after the previous Engines star
   const cleanup = restore.indexOf('remove_new_sandbox_parts');
   assert.ok(start >= 0 && cleanup >= 0, 'the rollback starts the Engines and removes the new parts');
   assert.ok(start < cleanup);
+});
+
+// #3358: an update killed hard after its files are on disk but before its Engines start must not make the update run
+// after it keep those files as "the previous release": a rollback would start the Engines with plugin files that are not
+// the ones their own files name. The snapshot the killed update took stays while it is the release those Engines run.
+test('a retried update keeps the release its Engines run, and a rollback brings back the plugin its files name', t => {
+  const install = installFolder(t, { volumes: [], networks: [], engines: { first: 'gtmworks-engine-first', acme: 'gtmworks-engine-acme' } });
+  releaseOnDisk(install, { plugin: 'aaaaaaaaaaaa', engines: { first: 'aaaaaaaaaaaa', acme: 'aaaaaaaaaaaa' } });
+  const kept = install.run('keep_previous_engine');
+  assert.equal(kept.status, 0, kept.stderr);
+  // The update that was killed had its own plugin and Engine files on disk, and its revision in no Engine's file yet.
+  releaseOnDisk(install, { plugin: 'bbbbbbbbbbbb', engines: {} });
+  writeFileSync(join(install.dir, 'scripts/engine-template.yml'), 'services: { this-release: {} }\n');
+  const retried = install.run('keep_previous_engine');
+  assert.equal(retried.status, 0, retried.stderr);
+  assert.deepEqual(readFileSync(join(install.dir, '.install-lock/previous-engine/plugin-revisions'), 'utf8').split('\n').filter(Boolean).sort(),
+    ['acme=aaaaaaaaaaaa', 'first=aaaaaaaaaaaa'], 'the snapshot stays the release those Engines run');
+  assert.equal(readFileSync(join(install.dir, '.install-lock/previous-engine/gtmworks-plugin/plugin.yaml'), 'utf8'), pluginYaml('aaaaaaaaaaaa'), 'with the plugin they loaded');
+  const back = install.run('previous_engine_files_back');
+  assert.equal(back.status, 0, back.stderr);
+  assert.equal(readFileSync(join(install.dir, 'lib/engine/gtmworks-plugin/plugin.yaml'), 'utf8'), pluginYaml('aaaaaaaaaaaa'), "the rollback brings back the plugin the Engines' files name");
+  for (const name of ['first', 'acme']) assert.match(readFileSync(join(install.dir, `.engines/${name}/.env`), 'utf8'), /^ENGINE_PLUGIN_REVISION=aaaaaaaaaaaa$/m);
+  assert.equal(readFileSync(join(install.dir, 'scripts/engine-template.yml'), 'utf8'), 'services: {}\n', 'and the Engine files it kept');
+});
+
+test('an update killed while it wrote the Engines\' revisions stops the retry before it changes anything', t => {
+  const install = installFolder(t, { volumes: [], networks: [], engines: { first: 'gtmworks-engine-first', acme: 'gtmworks-engine-acme' } });
+  releaseOnDisk(install, { plugin: 'aaaaaaaaaaaa', engines: { first: 'aaaaaaaaaaaa', acme: 'aaaaaaaaaaaa' } });
+  assert.equal(install.run('keep_previous_engine').status, 0);
+  const kept = readFileSync(join(install.dir, '.install-lock/previous-engine/plugin-revisions'), 'utf8');
+  // The update that was killed copied its plugin and wrote the first Engine's file, and stopped before the second's.
+  releaseOnDisk(install, { plugin: 'bbbbbbbbbbbb', engines: { first: 'bbbbbbbbbbbb' } });
+  const retried = install.run('keep_previous_engine');
+  assert.notEqual(retried.status, 0, 'two releases on disk are never kept as one');
+  assert.match(retried.stderr, /The files on disk are not one release: \.engines\/(acme|first)\/\.env names the plugin revision aaaaaaaaaaaa, and the plugin on disk states bbbbbbbbbbbb\. Nothing was changed\./);
+  assert.match(retried.stderr, /Run the install command \(sh scripts\/install\.sh\) to finish the files on disk, or restore a backup/);
+  assert.equal(readFileSync(join(install.dir, '.install-lock/previous-engine/plugin-revisions'), 'utf8'), kept, 'the snapshot is left as it was');
+  assert.equal(readFileSync(join(install.dir, '.install-lock/previous-engine/gtmworks-plugin/plugin.yaml'), 'utf8'), pluginYaml('aaaaaaaaaaaa'));
 });
 
 // #1056: a rollback repeated after its Engines start must not replace the plugin folder they bind-mount: a replaced

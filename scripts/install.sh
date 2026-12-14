@@ -785,6 +785,10 @@ drop_install_env_key() {
 plugin_release_revision() {
   sed -n 's/.*Revision \([0-9a-f]\{12\}\)\..*/\1/p' lib/engine/gtmworks-plugin/plugin.yaml 2> /dev/null | head -n 1
 }
+# The plugin revision one Engine's own file names (#1056).
+engine_plugin_revision() {
+  sed -n 's/^ENGINE_PLUGIN_REVISION=//p' "$(engine_folder "$1")/.env" 2> /dev/null
+}
 # A main Agent's own copy of gtmworks's plugin, from a release before #1056, is moved out of its profile before the Engine
 # starts: a profile's plugin folder takes precedence over the install's mounted one, and an Engine that loads the old copy
 # keeps it registered after the files go (spec #1054, #1056). It is kept in the profile's home, not under plugins/ which
@@ -1029,6 +1033,12 @@ engines_up() {
 # update whose Engines or work sandboxes do not all start puts them back, and so does one that fails before its Engines
 # start (#554). Nothing is kept for an install that has none.
 keep_previous_engine() {
+  # A snapshot another run already keeps stays while it is still the release these Engines run (#3358): one an update left
+  # when it was killed hard, its folder inherited by the installer it downloaded, is not taken again from the files that
+  # update had put on disk.
+  if previous_engine_kept; then return 0; fi
+  # What such a run left on disk must be one release before it is kept as the previous one (#3358).
+  refuse_plugin_not_one_release || return 1
   mkdir -p .install-lock/previous-engine
   for file in scripts/engine-*; do
     [ -f "$file" ] || continue
@@ -1049,11 +1059,35 @@ keep_previous_engine() {
   # back with the plugin, so a retried update changes the service definition and recreates the Engine (#1056).
   : > .install-lock/previous-engine/plugin-revisions || return 1
   for name in $(engine_names); do
-    revision=$(sed -n 's/^ENGINE_PLUGIN_REVISION=//p' "$(engine_folder "$name")/.env")
-    printf '%s=%s\n' "$name" "$revision" >> .install-lock/previous-engine/plugin-revisions || return 1
+    printf '%s=%s\n' "$name" "$(engine_plugin_revision "$name")" >> .install-lock/previous-engine/plugin-revisions || return 1
   done
   keep_previous_release || return 1
   keep_sandbox_parts
+}
+# The snapshot an update keeps is still the release these Engines run when every revision it kept is the one that Engine's
+# file names (#3358): an update that was killed after its own files reached the disk is not that release, and a rollback
+# from its snapshot would start the Engines with plugin files that are not the ones their files name.
+previous_engine_kept() {
+  record=.install-lock/previous-engine/plugin-revisions
+  [ -f .install-lock/previous-engine/engine-template.yml ] && [ -f "$record" ] || return 1
+  while IFS='=' read -r name revision; do
+    [ -n "$name" ] || continue
+    [ "$revision" = "$(engine_plugin_revision "$name")" ] || return 1
+  done < "$record"
+}
+# The files on disk are one release before they are kept as the previous one (#3358): an update killed between the copy of
+# its plugin and the write of its revision into every Engine's file leaves one release's plugin beside another's
+# revisions, and the update stops with a sentence, before anything changes, rather than keep what a rollback cannot
+# restore.
+refuse_plugin_not_one_release() {
+  stated=$(plugin_release_revision)
+  for name in $(engine_names); do
+    named=$(engine_plugin_revision "$name")
+    [ "$named" = "$stated" ] || {
+      echo "The files on disk are not one release: $(engine_folder "$name")/.env names the plugin revision ${named:-none}, and the plugin on disk states ${stated:-none}. Nothing was changed. Run the install command (sh scripts/install.sh) to finish the files on disk, or restore a backup (sh scripts/install.sh restore <archive>), then run the update again." >&2
+      return 1
+    }
+  done
 }
 # The release the install records it runs, kept beside the previous Engine files (#583; its name is no engine-* file, so
 # it never goes to scripts/): a release update removes the record while its files are on disk, and an update whose Engines
