@@ -3138,8 +3138,9 @@ while os.path.exists(marker):
                 state["active_agents"] = 1
                 with open(path + ".stale", "w") as stale:
                     json.dump(state, stale)
+                # Its own file, read before the rename (which keeps both): a gateway write just after it is seen next.
+                now = os.stat(path + ".stale")
                 os.replace(path + ".stale", path)
-            now = os.stat(path)
             seen = (now.st_ino, now.st_mtime_ns)
     except (OSError, ValueError):
         seen = None
@@ -3331,7 +3332,12 @@ end_busy_engine
 # ...though the Engine's saved count stays at 1 (#3096). The previous failure: read alone, as the updater before #3096
 # read it, that count is an Agent working on every run, so the quiet hour never began.
 start_stale_count
-legacy_busy=$(printf 'gtmworks-engine-first\t%s\n' "$engine_key" | compose exec -T web node scripts/engines-busy.mjs) || fail 'read the saved count alone'
+# Asked up to three times, a second apart, as stale_count_holds asks: a read inside the gateway's own write reads 0 (#3293).
+for attempt in 1 2 3; do
+  legacy_busy=$(printf 'gtmworks-engine-first\t%s\n' "$engine_key" | compose exec -T web node scripts/engines-busy.mjs) || fail 'read the saved count alone'
+  [[ $legacy_busy == 'Engine gtmworks-engine-first: 1 Agent working' ]] && break
+  sleep 1
+done
 [[ $legacy_busy == 'Engine gtmworks-engine-first: 1 Agent working' ]] || fail "the saved count alone reads as an Agent working (it read: $legacy_busy)"
 # The Engine's own live answer, the same gateway asked again on each run, lets the hour count on, and the log names the
 # disagreement and the time left.

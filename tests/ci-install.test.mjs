@@ -106,11 +106,8 @@ test('the install job loads the one image the run built and builds none of its o
   const download = steps.find(step => (step.uses ?? '').startsWith('actions/download-artifact@'));
   assert.equal(download.with.name, 'gtmworks-image', 'it takes the image artifact');
   assert.ok(steps.some(step => (step.run ?? '').trim() === 'bash scripts/ci-install-machine.sh load'), 'the install machine loads it');
-  const load = readFileSync('scripts/ci-install-machine.sh', 'utf8');
-  assert.match(load, /docker --host "\$machine" load --input "\$RUNNER_TEMP\/gtmworks-image\.tar"/, 'it loads that archive');
-  // The source install's own compose tag, read from its compose file, which the release areas reuse: the installer then
-  // skips its build (tests only).
-  assert.match(load, /tag gtmworks:ci "\$web_image"/);
+  // It loads that archive under the source install's own compose tag, which the release areas reuse, and the installer
+  // then skips its build (tests only): tests/ci-install-machine.test.mjs runs the load.
   assert.equal(steps.find(step => step.name === 'the install proof').env.GTMWORKS_IMAGE_PREBUILT, 'true');
   // The switch is read only by the tests that load the run's one build; a source install anywhere else builds its image.
   const installer = readFileSync('scripts/install.sh', 'utf8');
@@ -132,7 +129,6 @@ test('the image an install machine loads carries the tag the compose file names 
   assert.ok(assignment, 'the step reads the tag into web_image');
   const resolved = spawnSync('bash', ['-c', `${assignment}\nprintf '%s' "$web_image"`], { encoding: 'utf8' });
   assert.equal(resolved.stdout, image, 'the tag the step reads is the compose file\'s web image');
-  assert.match(loadStep.run, /tag gtmworks:ci "\$web_image"/, 'it tags the run build as that image');
 });
 
 // #411: the isolated machine, the run's image downloaded and loaded are one composite action both install jobs use, so
