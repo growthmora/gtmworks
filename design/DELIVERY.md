@@ -107,6 +107,4 @@ each width, language and theme the issue names, with its delivery record in the 
 | Numbers count up and a new Agent's tile flashes once (#134) | #492 |
 | A screen fades in when it opens, and the sidebar row fades to current (#135) | #496 |
 
-A screen or motion delivered from now on records its delivery in its pull request, in the format COMPARE.md gives, and
-adds its own file to [`deliveries/`](deliveries/) (its [README](deliveries/README.md) gives the name and the lines); it
-adds no row here.
+Motion delivered from now on is a file in [`deliveries/`](deliveries/) too, not a row here.

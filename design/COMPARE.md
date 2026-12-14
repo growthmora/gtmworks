@@ -139,7 +139,7 @@ A screen, or a part's motion, is matched with the reference once, in the pull re
 ```md
 ## Delivery record
 
-- Screen: `NAME` (`scripts/design-compare-lib.mjs`), or the motion issue it ships.
+- Screen: `NAME` (`scripts/design-compare-lib.mjs`), the page's name for a screen built from a design approved on its issue, or the motion issue it ships.
 - Captures: the side-by-side image for each width, language and theme the issue names (at least 1440 and 390 wide, Arabic and English), made by `npm run design:compare` or the `Design compare` workflow.
 - Motion: what moves, its time and curve as the reference has it, and the test that holds the behaviour (reduced motion, a timer, a press).
 - Differences kept on purpose: each one with its reason, or "none".
