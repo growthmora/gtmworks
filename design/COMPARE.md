@@ -139,13 +139,13 @@ A screen, or a part's motion, is matched with the reference once, in the pull re
 ```md
 ## Delivery record
 
-- Screen: `NAME` (`scripts/design-compare-lib.mjs`), or the motion issue it ships.
+- Screen: `NAME` (`scripts/design-compare-lib.mjs`), the page's name for a screen built from a design approved on its issue, or the motion issue it ships.
 - Captures: the side-by-side image for each width, language and theme the issue names (at least 1440 and 390 wide, Arabic and English), made by `npm run design:compare` or the `Design compare` workflow.
 - Motion: what moves, its time and curve as the reference has it, and the test that holds the behaviour (reduced motion, a timer, a press).
 - Differences kept on purpose: each one with its reason, or "none".
 ```
 
-The same pull request adds its row to [DELIVERY.md](DELIVERY.md), which lists every delivered screen with the pull request that holds its record. After delivery the screen is held to the design system (`DESIGN.md`, the tokens and `design-reference/`); no screenshot is compared with an approved image in CI (#805).
+The same pull request adds its own file to [`deliveries/`](deliveries/), named `<screen>-<issue>.md` as its [README](deliveries/README.md) says, with the pull request that holds its record; it edits no shared table (#3209). [DELIVERY.md](DELIVERY.md) is where every delivery is found: its tables hold those before #3209 and it links the folder for the rest. After delivery the screen is held to the design system (`DESIGN.md`, the tokens and `design-reference/`); no screenshot is compared with an approved image in CI (#805).
 
 ## Demo-only parts of the reference (do not build)
 

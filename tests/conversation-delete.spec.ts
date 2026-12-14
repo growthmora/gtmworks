@@ -55,6 +55,11 @@ test('A person exports their Conversation from its head and gets the Engine\'s o
    await page.getByRole('menuitem',{name:item}).click();
   };
 
+  // Opening the Conversation resumes its session on the Engine's socket (#1511), and the Engine marks a session resumed
+  // there with a `session_meta` row of its own (probe 7.6). The transcript is drawn from the page's HTML before its code
+  // runs (#3028), so the reply shows before that resume: the export waits for the Engine to hold the row (#3263).
+  await expect.poll(()=>fake.settings.sessions.get(chat.session)?.messages.at(-1)?.role,{timeout:20000}).toBe('session_meta');
+
   // Export: the Engine's own document of the session, every message as it wrote it, named by the title.
   const downloading=page.waitForEvent('download');
   await menu('Export the conversation');
@@ -62,8 +67,7 @@ test('A person exports their Conversation from its head and gets the Engine\'s o
   expect(download.suggestedFilename()).toBe(`${title}.json`);
   const file=JSON.parse(readFileSync((await download.path())!,'utf8'));
   expect(file.id).toBe(chat.session);
-  // Opening the Conversation resumed its session on the Engine's socket (#1511), and the Engine marks a session resumed
-  // there with a `session_meta` row of its own (probe 7.6): it is in the Engine's file, after the messages.
+  // The Engine's own `session_meta` row is in its file, after the messages.
   expect(file.messages.map((message:{role:string})=>message.role)).toEqual(['user','assistant','tool','assistant','session_meta']);
   expect(file.messages[1].tool_calls[0].function.name).toBe('skills_list');
   expect(rows(`select count(*)::int as n from public.company_log where source='conversation_deletes' and details->>'title'='${title}'`)[0].n,'an export leaves no row').toBe(0);
