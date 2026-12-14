@@ -13,10 +13,26 @@ umask 077
 # One install at a time, held on a file descriptor of .install.lock: the kernel releases it when this process ends,
 # however it ends, so a lock file left by an install that was killed is held by no one and never blocks the next run,
 # and an install that is still running keeps it, so it is never taken over. `.install-lock/` is this run's scratch
-# folder, made under the lock and removed on exit; the lock file itself is never removed, so every run opens the same one.
+# folder, made under the lock and removed on exit, all but the snapshot an update kept (clear_lock_folder, #3358); the
+# lock file itself is never removed, so every run opens the same one.
 command -v flock > /dev/null 2>&1 || {
   echo 'The installer needs flock to run one install at a time. It comes with util-linux, which nearly every Linux install has; install it, then run this again.' >&2
   exit 1
+}
+# The scratch folder .install-lock goes at the start and the end of every run, all but the snapshot an update keeps
+# before anything replaces its files (#554) when this run is told to keep it (#3358): an update killed hard leaves the
+# release that serves there, and every run that is not an update or an install (the updater's tick, a backup, a Company
+# added) leaves it as it is, so the update run after it keeps the release its Engines run instead of taking the files the
+# killed one left.
+# shortcut: an update or an install run drops it even when it fails, so one that dies before keep_previous_engine reads
+# it leaves the files on disk to the next run's refusal (refuse_plugin_not_one_release), not to that snapshot.
+clear_lock_folder() {
+  if [ "${1:-}" = keep ] && [ -d .install-lock/previous-engine ]; then
+    find .install-lock -mindepth 1 -maxdepth 1 ! -name previous-engine -exec rm -rf {} + || return 1
+    mkdir -p .install-lock
+    return 0
+  fi
+  rm -rf .install-lock
 }
 # A source update hands its run to the installer it downloaded (below): that installer inherits the lock on descriptor 9
 # and this run's scratch folder, which holds the previous release's Engine files.
@@ -38,8 +54,8 @@ flock -n 9 || { [ "${1:-}" != disks ] && [ "${1:-}" != images ] && echo "Waiting
 # its folder. Remove this once no install can still run a pre-#67 installer.
 old_pid=; if [ -f .install-lock/owner ]; then read -r _ old_pid _ < .install-lock/owner || true; fi
 case "$old_pid" in ''|*[!0-9]*) ;; *) if kill -0 "$old_pid" 2> /dev/null; then echo 'Another install is running (or remove stale .install-lock).' >&2; exit 75; fi;; esac
-rm -rf .install-lock
-mkdir .install-lock
+clear_lock_folder keep || exit 1
+mkdir -p .install-lock
 fi
 resume=no
 # Whether the backup before a drop stopped what serves (backup_before_drop): it starts again however the run ends.
@@ -112,7 +128,11 @@ cleanup() {
     fi
   fi
   rm -f .env.install.tmp
-  rm -rf .install-lock
+  # An update or an install run replaces the release a kept snapshot is (#3358): a run that finished replaced it, and one
+  # that stopped put it back, so its scratch folder goes with the rest.
+  keep=keep
+  case "${operation:-install}" in update|install) keep=no;; esac
+  clear_lock_folder "$keep" || status=1
   # The images an update replaced go only once every step left it whole, this handler's own included (#2110): an exit
   # that fails here can still send the update back, and that must remove nothing.
   if [ "$status" -eq 0 ] && { [ "${operation:-}" = update ] || [ "${operation:-}" = install ]; }; then record_install_images || true; fi
@@ -1081,10 +1101,12 @@ previous_engine_kept() {
 # restore.
 refuse_plugin_not_one_release() {
   stated=$(plugin_release_revision)
+  # A release install runs the install.sh it holds where it stands; a source checkout runs scripts/install.sh (#3358).
+  if [ -n "$release_image" ]; then installer='sh install.sh'; else installer='sh scripts/install.sh'; fi
   for name in $(engine_names); do
     named=$(engine_plugin_revision "$name")
     [ "$named" = "$stated" ] || {
-      echo "The files on disk are not one release: $(engine_folder "$name")/.env names the plugin revision ${named:-none}, and the plugin on disk states ${stated:-none}. Nothing was changed. Run the install command (sh scripts/install.sh) to finish the files on disk, or restore a backup (sh scripts/install.sh restore <archive>), then run the update again." >&2
+      echo "The files on disk are not one release: $(engine_folder "$name")/.env names the plugin revision ${named:-none}, and the plugin on disk states ${stated:-none}. Nothing was changed. Run the install command ($installer) to finish the files on disk, or restore a backup ($installer restore <archive>), then run the update again." >&2
       return 1
     }
   done
