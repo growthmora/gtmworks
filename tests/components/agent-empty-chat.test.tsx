@@ -464,7 +464,63 @@ test('a word no Agent answers to says so, and a ready-made role it names opens i
  await expect.element(menu.getByText('No agent named “ads”')).toBeVisible();
  await expect.element(menu.getByRole('option', { name: 'Meta ads manager' })).toBeVisible();
  await userEvent.keyboard('{Enter}');
- expect(push).toHaveBeenCalledWith('/c/rs-learning/chat?new=ready&role=meta');
+ expect(push).toHaveBeenCalledWith('/c/rs-learning/chat?new=ready&role=meta&back=chat');
+});
+
+// #3238 review: a card opened from a new chat's "@" is the same chat, so the box keeps its words through the gallery and
+// back, and the gallery closes back to that chat rather than to the new-agent flow.
+test('a ready-made card opened from a new chat keeps the box’s words through the gallery and back', async () => {
+ fetches.mockImplementation(async (url: unknown) => String(url).startsWith('/api/company-apps') ? new Response('', { status: 404 }) : new Response('{}', { status: 200 }));
+ await page.viewport(1440, 900);
+ const roles = readyRoles('en', false);
+ const tree = (gallery: ComponentProps<typeof AgentChat>['gallery'], newAgent = false) => <div className="gw"><LanguageProvider language="en"><AgentAboutsValue abouts={engineAbouts}>
+  <CallableAgentsProvider agents={[lead]}><AgentChat slug="rs-learning" company="co-1" agent={lead} details={null} writer team empty={{ state: 'known', example: null }} roles={[{ id: 'meta', name: 'Meta ads manager' }]} agents={seenKnown} newAgent={newAgent} gallery={gallery}/></CallableAgentsProvider>
+ </AgentAboutsValue></LanguageProvider></div>;
+ const screen = await render(tree(null));
+ const field = screen.getByRole('textbox', { name: 'Message' });
+ await userEvent.type(field, 'Plan launch with @ads');
+ await screen.getByRole('option', { name: 'Meta ads manager' }).click();
+ expect(push).toHaveBeenCalledWith('/c/rs-learning/chat?new=ready&role=meta&back=chat');
+ await screen.rerender(tree({ company: 'RS Learning', person: 'p-1', alone: false, roles, marks: {}, picked: 'meta', back: true }, true));
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Plan launch with @ads');
+ await screen.rerender(tree(null));
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Plan launch with @ads');
+});
+
+// #3238 review: the new-agent box names the Agent a mention calls too, and its own example comes back once the mention is gone.
+test('the new-agent box names the Agent a mention calls', async () => {
+ await page.viewport(1440, 900);
+ const screen = await render(<div className="gw"><LanguageProvider language="en"><AgentAboutsValue abouts={engineAbouts}>
+  <CallableAgentsProvider agents={[lead, metaAds]}><AgentChat slug="rs-learning" company="co-1" agent={lead} details={null} writer team empty={{ state: 'known', example: null }} agents={seenKnown} newAgent/></CallableAgentsProvider>
+ </AgentAboutsValue></LanguageProvider></div>);
+ const field = screen.getByRole('textbox', { name: 'Message' });
+ await expect.element(field).toHaveAttribute('placeholder', 'e.g. I want someone to follow up on WhatsApp leads');
+ await userEvent.type(field, '@Meta');
+ await screen.getByRole('option', { name: /Meta Ads/ }).click();
+ await expect.element(field).toHaveAttribute('placeholder', 'Write to Meta Ads…');
+ await expect.poll(() => screen.container.querySelector('.priv-line')?.textContent).toBe('This chat is just between you and Meta Ads');
+ await userEvent.clear(field);
+ await expect.element(field).toHaveAttribute('placeholder', 'e.g. I want someone to follow up on WhatsApp leads');
+});
+
+// #3238 review: a send whose answer was lost may have opened the Conversation with the Agent it named, so a mention
+// added to the retry cannot move the line to another Agent.
+test('a mention added after a send that may have gone keeps naming the Agent the Conversation holds', async () => {
+ fetches.mockRejectedValueOnce(new TypeError('offline'));
+ await page.viewport(1440, 900);
+ const screen = await render(<div className="gw"><LanguageProvider language="en"><AgentAboutsValue abouts={engineAbouts}>
+  <CallableAgentsProvider agents={[lead, metaAds]}><AgentChat slug="rs-learning" company="co-1" agent={lead} details={null} writer team empty={{ state: 'known', example: null }} agents={seenKnown}/></CallableAgentsProvider>
+ </AgentAboutsValue></LanguageProvider></div>);
+ const field = screen.getByRole('textbox', { name: 'Message' });
+ await userEvent.type(field, 'Plan the launch');
+ await userEvent.keyboard('{Enter}');
+ await expect.element(screen.getByRole('alert')).toHaveTextContent('Could not send the message. Try again.');
+ await userEvent.type(field, ' @Meta');
+ await screen.getByRole('option', { name: /Meta Ads/ }).click();
+ await userEvent.type(field, 'help');
+ await expect.element(field).toHaveValue('Plan the launch @Meta Ads help');
+ await expect.poll(() => screen.container.querySelector('.priv-line')?.textContent).toBe('This chat is just between you and Lead');
+ await expect.element(field).toHaveAttribute('placeholder', 'Write to Lead…');
 });
 
 // The Agent picked from the chips is the page's Agent for the Shell too (#1476): the search box's Ask then names, and

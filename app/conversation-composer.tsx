@@ -305,9 +305,11 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  const place=useContext(Place);
  const commands=commandList({administrator:!!place?.owner});
  // The Agent the words call (#3238), read as the send reads them (lib/composer-mentions.mjs: mentionedAgent), so a new
- // chat can name it in its head line and its box before Send.
+ // chat can name it in its head line and its box before Send. The words a send takes are reported itself, since an early
+ // Enter sends words the box no longer holds.
  const called=mention?.called;
- useEffect(()=>{ if(!called) return; const id=mentionedAgent(text,callable); called(id?callable.find(agent=>agent.id===id)??null:null); },[text,callable,called]);
+ const reportCall=useCallback((words:string)=>{ if(!called) return; const id=mentionedAgent(words,callable); called(id?callable.find(agent=>agent.id===id)??null:null); },[called,callable]);
+ useEffect(()=>{ reportCall(text); },[text,reportCall]);
  // The suggestion list's token, entries and marked entry (#154); the field keeps the keyboard and points at the entry.
  const [list,setList]=useState<SuggestionList|null>(null); const [listId]=useState(()=>`mention-${newId()}`); const [plusOpen,setPlusOpen]=useState(false);
  // #1490: the list "/" read last (each opening reads it again), the Skill chosen as a chip, and the command refused.
@@ -879,6 +881,8 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   // A refused early message (#1417) stays in the box as it was typed: the box held nothing of it until now.
   // One from the box keeps its words and its chips as they are.
   if(problem) { setError(refusalLine(problem)); if(!fromBox&&said!==text) setText(said+after); return; }
+  // The words a send takes name the Agent they go to, even when an early Enter sends words the box no longer holds (#3238).
+  reportCall(said);
   flying.current=true; sends.current+=1; walk.current=notWalking;
   setBusy(true); setError(''); setList(null); slashRead.current=false; touched();
   flights.fly(sendButton.current);

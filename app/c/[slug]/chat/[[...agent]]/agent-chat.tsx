@@ -54,7 +54,7 @@ export type ShownAgent={agent:DetailsAgent,empty:EmptyChat,details:AgentDetailsV
 // `roles` (#3238): the ready-made roles the Owner may add, as the gallery names them, so a new chat's "@" that names no
 // Agent can point at the one the word answers to; a mention of another Agent names it in the private line and the box
 // before Send, since the first message goes to it.
-export default function AgentChat({project:projectId=null,slug,company,agent,details,writer,team=false,empty={state:'known',example:null},newAgent=false,askOf=null,isNew=false,gallery=null,agents=[],roles,first,invites,noModel=null,importable=false}:{project?:string|null,slug:string,company:string,agent:DetailsAgent|null,details:AgentDetailsView|null,writer:boolean,team?:boolean,empty?:EmptyChat,newAgent?:boolean,askOf?:string[]|null,isNew?:boolean,gallery?:{company:string,person:string,alone:boolean,roles:ReadyRole[],marks:RoleMarks,picked?:string|null}|null,agents?:ShownAgent[],roles?:{id:string,name:string,words?:string}[],first?:'alone'|'team',invites?:number,noModel?:{owner:boolean}|null,importable?:boolean}) {
+export default function AgentChat({project:projectId=null,slug,company,agent,details,writer,team=false,empty={state:'known',example:null},newAgent=false,askOf=null,isNew=false,gallery=null,agents=[],roles,first,invites,noModel=null,importable=false}:{project?:string|null,slug:string,company:string,agent:DetailsAgent|null,details:AgentDetailsView|null,writer:boolean,team?:boolean,empty?:EmptyChat,newAgent?:boolean,askOf?:string[]|null,isNew?:boolean,gallery?:{company:string,person:string,alone:boolean,roles:ReadyRole[],marks:RoleMarks,picked?:string|null,back?:boolean}|null,agents?:ShownAgent[],roles?:{id:string,name:string,words?:string}[],first?:'alone'|'team',invites?:number,noModel?:{owner:boolean}|null,importable?:boolean}) {
  const {t}=useI18n(); const router=useRouter();
  // One Conversation per Agent, made the first time it is needed: coming back to an Agent whose send failed keeps the
  // Conversation and its send key, so a retry is the same send and the Engine starts nothing twice (#355 review).
@@ -88,12 +88,15 @@ export default function AgentChat({project:projectId=null,slug,company,agent,det
  const current=shown.agent;
  // The Agent the box's words call (#3238), as the send reads them: the first message goes to it, so the private line and
  // the box name it before Send. A project's message stays with its Agent, so it names no other there. Once a send is on
- // its way the words leave the box, and the line keeps naming its Agent until the page moves to the Conversation.
+ // its way the words leave the box, and the line keeps naming its Agent: a send whose answer was lost may have opened the
+ // Conversation with it, and the next send then cannot move it (start_engine_conversation keeps the row's Agent), so the
+ // box follows the words until a send is attempted and no later draft may change the name.
  const [called,setCalled]=useState<CallableAgent|null>(null); const sentIn=useRef(false);
- const takeCalled=useCallback((agent:CallableAgent|null)=>{ if(agent||!sentIn.current) setCalled(agent); },[]);
+ const takeCalled=useCallback((agent:CallableAgent|null)=>{ if(!sentIn.current) setCalled(agent); },[]);
  const named=!projectId&&called&&called.id!==current?.id?called:null;
  const chip=useRef<HTMLButtonElement|null>(null); const pickingAgent=useRef(false);
  // A chat opened for a project (?project=) is that Agent's own: no other Agent is picked, even before the project is read.
+ // Another Agent picked is another Conversation, whose first message may call any Agent again.
  const pick=(id:string)=>{ if(id===current?.id||sending||projectId) return; pickingAgent.current=true; setPicked(id); setConversation(conversationOf(id)); };
  // The pressed chip keeps the focus where the state the pick shows still draws it. Where it does not (the main Agent's
  // chat, a new Agent's), the focus moves into the empty chat that took its place, never back to the page.
@@ -101,6 +104,9 @@ export default function AgentChat({project:projectId=null,slug,company,agent,det
   if(chip.current) chip.current.focus(); else transcript.current?.querySelector<HTMLElement>('.empty-chat h2')?.focus();
  },[picked]);
  const opening=newAgent&&!picked;
+ // The box's identity (#3238): a ready-made card opened from a new chat's "@" is the same chat, so its words and files
+ // stay through the gallery and back (`back`); New agent (?new=agent) and its own gallery keep the box they started.
+ const boxKey=(gallery?!!gallery.back:!opening)?'chat':'new';
  // The head's face shows the Agent's state as the sidebar's tile does, with what this chat knows (lib/live-runs).
  const headState=useAgentState(current?.id??'');
  const projects=useProjects();
@@ -131,15 +137,17 @@ export default function AgentChat({project:projectId=null,slug,company,agent,det
     {current&&writer&&opening&&<div className="new-hint" role="note"><ShellIcon name="userPlus" className="new-hint__ic"/><p className="new-hint__t">{t('newAgentHint',current.name)}</p>
     <Link className="link-btn new-hint__alt" href={`/c/${slug}/chat?new=ready`}>{t('newAgentReadyMade')}</Link></div>}
     {/* The gallery is Lead's (the page opens it on Lead alone): a chip picked before it opened over the chat does not change whom the role is asked of. */}
-    {agent&&gallery&&<Suspense fallback={null}><ReadyMade slug={slug} company={company} person={gallery.person} agent={agent.id} companyName={gallery.company} alone={gallery.alone} lead={agent.name} roles={gallery.roles} marks={gallery.marks} picked={gallery.picked??null}/></Suspense>}
+    {agent&&gallery&&<Suspense fallback={null}><ReadyMade slug={slug} company={company} person={gallery.person} agent={agent.id} companyName={gallery.company} alone={gallery.alone} lead={agent.name} roles={gallery.roles} marks={gallery.marks} picked={gallery.picked??null} back={gallery.back??false}/></Suspense>}
     {current&&writer&&importable&&!opening&&!gallery&&!sending&&<ImportFromApp slug={slug} company={company} agent={{id:current.id,name:current.name}}/>}
-    {current&&(writer?<MessageBox key={`${opening}`} ref={box} focus={opening&&!gallery} drawn mention={{called:takeCalled,ready:roles,open:id=>router.push(`/c/${slug}/chat?new=ready&role=${encodeURIComponent(id)}`)}} placeholder={opening?t('newAgentExample'):t('writeTo',(named??current).name)} voice={{company,agent:current.id}} to={current.id} send={async(message,sendKey,files,after)=>{
+    {current&&(writer?<MessageBox key={boxKey} ref={box} focus={opening&&!gallery} drawn mention={{called:takeCalled,ready:roles,open:id=>router.push(`/c/${slug}/chat?new=ready&role=${encodeURIComponent(id)}${opening?'':'&back=chat'}`)}} placeholder={named?t('writeTo',named.name):opening?t('newAgentExample'):t('writeTo',current.name)} voice={{company,agent:current.id}} to={current.id} send={async(message,sendKey,files,after)=>{
     sentIn.current=true; setSending(true);
     const answered=draw(sendKey,message,files);
     let failure:string|null; let run:string|undefined;
     if(files.length) { const answer=await postMessageWithFilesAnswer({company,conversation,agent:current.id,message,sendKey,...inProject},files); failure=answer.failure; run=answer.answer?.run; }
     else { const answer=await postMessageAnswer({company,conversation,agent:current.id,message,sendKey,...inProject}); failure=answer.failure; run=answer.answer?.run; }
-    if(failure) { sentIn.current=false; answered(failure); setSending(false); return failure; }
+    // A send whose answer was lost may have been taken: its Conversation holds the Agent it named, so the line keeps that
+    // Agent. A refusal read from the server refused the message whole, and the box may follow the words again.
+    if(failure) { if(failure!=='conversationFailed') sentIn.current=false; answered(failure); setSending(false); return failure; }
     // The page moves to the Conversation just started; until it has, the box stays busy, so neither a suggestion nor a
     // second Enter can start another one, and the message stays drawn here as on its way: it is handed to the
     // Conversation, which keeps it, never this page.
