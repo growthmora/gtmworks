@@ -1,16 +1,16 @@
 -- #3357: only the server writes the Activity log's row of an act on a Kanban Task. The functions could not see whether the
 -- Engine act they were told about (a reclaim, a reassign, an ended Run, an archive, a restore, a delete) happened: a
 -- signed-in writer could call one with any Task id and any title and put an act on a Task of theirs in the Company's log
--- every Member reads. They are the server's alone now, as log_kanban_card_made is: the route has answered the Engine's own
--- act first and names the person under whose name the row stands, so no session writes one it did not perform.
+-- every Member reads. Each takes its person from the server now, as log_kanban_card_made does, and is the server's alone.
 --
--- Each function is the one #2159, #2161, #2528 and #3339 wrote with one argument more, `person` at its end, which defaults
--- to none: a call of the previous release still reaches it and is refused, and the new app's call names the person. Their
--- lists of acts, their one-act-one-row index and the log's source stay exactly as they were, so nothing already in the log
--- changes. The only writers are the server's own (lib/board-task-log.mjs, lib/company-board-delete.mjs), which pass the
--- person the route checked.
-drop function public.log_board_task(uuid,text,uuid,text,text,uuid);
-create function public.log_board_task(c uuid, act text, agent uuid, task text, title text, change uuid, person uuid default null) returns void
+-- The first step of a staged change (ADR 0023): it only adds. The release an update replaces keeps its own functions, the
+-- ones #2159, #2161, #2528 and #3339 wrote without a person, and its calls reach them until the cutover
+-- (20270709033571_board_task_log_server_only_cutover.sql) takes them away once this release's app answers. Each new
+-- function carries every argument the old one had, in order, and the person at its end, so an old call and a new one never
+-- meet on one function. Their lists of acts, their one-act-one-row index and the log's source stay exactly as they were,
+-- so nothing already in the log changes. The writers are the server's own (lib/board-task-log.mjs,
+-- lib/company-board-delete.mjs), which pass the person the route checked.
+create function public.log_board_task(c uuid, act text, agent uuid, task text, title text, change uuid, person uuid) returns void
  language plpgsql security definer set search_path='' as $$
 declare named text;
 begin
@@ -35,8 +35,7 @@ grant execute on function public.log_board_task(uuid,text,uuid,text,text,uuid,uu
 
 -- The delete's row and the forgetting of gtmworks's own row beside the Task in one step (#2161, #2528), the server's
 -- alone for the same reason: only an Administrator's or a Manager's session reaches the delete, through the route.
-drop function public.log_task_deleted(uuid,text,text,text,uuid,uuid);
-create function public.log_task_deleted(c uuid, board text, task text, title text, agent uuid, change uuid, person uuid default null) returns void
+create function public.log_task_deleted(c uuid, board text, task text, title text, agent uuid, change uuid, person uuid) returns void
  language plpgsql security definer set search_path='' as $$
 begin
  if person is null or not exists(select 1 from public.members m where m.company_id=c and m.person_id=person and m.removed_at is null and m.role in ('owner','manager'))

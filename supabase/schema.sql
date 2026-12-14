@@ -6792,7 +6792,7 @@ ALTER FUNCTION public.log_board_orchestration(c uuid, act text, agent uuid, sett
 -- Name: log_board_task(uuid, text, uuid, text, text, uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.log_board_task(c uuid, act text, agent uuid, task text, title text, change uuid, person uuid DEFAULT NULL::uuid) RETURNS void
+CREATE FUNCTION public.log_board_task(c uuid, act text, agent uuid, task text, title text, change uuid, person uuid) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $_$
@@ -7576,7 +7576,7 @@ ALTER FUNCTION public.log_skill_hub(c uuid, agent uuid, act text, skill text) OW
 -- Name: log_task_deleted(uuid, text, text, text, uuid, uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.log_task_deleted(c uuid, board text, task text, title text, agent uuid, change uuid, person uuid DEFAULT NULL::uuid) RETURNS void
+CREATE FUNCTION public.log_task_deleted(c uuid, board text, task text, title text, agent uuid, change uuid, person uuid) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $_$
