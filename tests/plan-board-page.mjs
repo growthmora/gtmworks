@@ -196,6 +196,14 @@ export async function pageInNode(html, { address = '', clock = false } = {}) {
     const request = { method: init.method ?? 'GET', path, body: typeof init.body === 'string' ? JSON.parse(init.body) : init.body, answered: false,
       answer(read, status = 200) { this.answered = true; resolve({ ok: status < 400, status, json: async () => read }); },
       fail(status = 500) { this.answered = true; resolve({ ok: false, status, json: async () => ({ error: String(status) }) }); },
+      /** An answer whose headers came and whose body is still on its way: the page's abort cuts the body, as fetch does. */
+      answerHeaders(status = 200) {
+        this.answered = true;
+        resolve({ ok: status < 400, status, json: () => new Promise((_, reject) => {
+          const cut = () => reject(init.signal?.reason ?? new TypeError('The operation was aborted.'));
+          if (init.signal?.aborted) cut(); else init.signal?.addEventListener('abort', cut, { once: true });
+        }) });
+      },
       drop() { this.answered = true; reject(new TypeError('Failed to fetch')); } };
     // The page let the request go at a time limit (`api`): the browser's fetch rejects, and its request is no longer open.
     init.signal?.addEventListener('abort', () => request.drop());

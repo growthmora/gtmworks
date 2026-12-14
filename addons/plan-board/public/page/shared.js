@@ -57,25 +57,29 @@ export const pageId = [...crypto.getRandomValues(new Uint8Array(16))].map(byte =
 export const later = tries => tries === 0 ? 200 : Math.min(1000 * 2 ** (tries - 1), 15000);
 
 /**
- * How long a write may go unanswered before it counts as lost (ms, #3166): generous, as a page sends files of 10 MiB and
- * an imported board of 32 MiB, which a slow line carries for minutes. Past it a dead connection is not waited on for ever.
+ * How long a write of the board's queue may go unanswered before it counts as lost (ms, #3166): generous, as a page sends
+ * files of 10 MiB through it, which a slow line carries for minutes. Past it a dead connection is not waited on for ever.
  */
 export const writeLimit = 300_000;
+/** A write let go at `writeLimit`: it may have been saved, unlike one the store refused (#3166). */
+const lost = cause => Object.assign(new Error(cause?.message ?? 'lost'), { lost: true, cause });
 /** The Add-on's API, under the gate's address (the page's base). */
 /**
  * One call of the Add-on's API. A write of the board's queue (`own`) names this page, so its change comes back on the
  * socket marked as the page's own and counted as one on its way; any other write's change comes back as anyone's would.
  * A file goes as its own bytes, its type as the request's: an image put in a description (#1373), or a file attached,
  * a cover or a sticker uploaded, its name in the `headers` given (#1375). Anything else goes as JSON.
- * A write the API does not answer within `writeLimit` is let go and counts as lost (#3166): a proxy may hold a connection
- * open for ever, and every write queued behind this one would wait as long (board.js's `write`, ADR 0064).
+ * A write of the queue the API does not answer within `writeLimit` is let go and counts as lost (#3166): a proxy may hold
+ * a connection open for ever, and every write queued behind this one would wait as long (board.js's `write`, ADR 0064).
+ * A write made for the person alone, a settings save or an import, is not cut: its answer may be the only copy of what it
+ * made, and no write waits behind it.
  */
 export async function api(method, path, body, own = false, headers = {}) {
   const file = body instanceof Blob;
   // A write sent and not yet answered (#3074): a page drawn by another Add-on waits for it before it reloads (upgraded.js).
   const writes = method !== 'GET';
-  // A lost write may still have been saved, so its caller reads the board again, as after a refusal (board.js's `write`).
-  const stop = writes ? new AbortController() : null;
+  // The board's queue, one write after another (ADR 0064): one the API never answers must not hold the rest for ever.
+  const stop = writes && own ? new AbortController() : null;
   const timer = stop && setTimeout(() => stop.abort(), writeLimit);
   if (writes) writesOut++;
   try {
@@ -83,9 +87,17 @@ export async function api(method, path, body, own = false, headers = {}) {
       method, headers: method === 'GET' ? {} : { ...(body ? { 'Content-Type': file ? body.type || 'application/octet-stream' : 'application/json' } : {}), ...(own ? { 'X-Plan-Board-Page': pageId } : {}), ...headers },
       body: file ? body : body ? JSON.stringify(body) : undefined, credentials: 'same-origin', signal: stop?.signal,
     });
-    const read = await answer.json().catch(() => ({}));
+    const read = await answer.json().catch(error => {
+      // Headers answered and the body cut by the limit: the write is lost all the same, not a success with nothing in it.
+      if (stop?.signal.aborted) throw error;
+      return {};
+    });
     if (!answer.ok) throw Object.assign(new Error(read.error || String(answer.status)), { status: answer.status, reason: read.error });
     return read;
+  } catch (error) {
+    // A write the limit let go may still have been saved, so its caller reads the board again, as after a refusal.
+    if (stop?.signal.aborted) throw lost(error);
+    throw error;
   } finally { clearTimeout(timer); if (writes) writesOut--; }
 }
 let writesOut = 0;

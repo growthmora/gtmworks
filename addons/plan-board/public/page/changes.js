@@ -45,7 +45,12 @@ export function drain() {
     // This page's own change is on it already: the board is drawn again only when a card it changed looks younger.
     // A change of the person's own that Z undoes is offered to undo, and the offer goes once it is undone (#1391).
     noticed(message.entry, message.own);
-    if (message.own) { held.ownOnItsWay--; changed ||= aged; ownChanged = true; continue; }
+    if (message.own) {
+      // A write this page lost (#3166) may be saved after the board was read again: the board is read again for its change,
+      // never taken as one the page already drew, since that read may be older than it.
+      if (held.lost > 0) { held.lost--; inbox.length = 0; refresh(); return; }
+      held.ownOnItsWay--; changed ||= aged; ownChanged = true; continue;
+    }
     if (held.waiting > 0) { held.stale = true; continue; }
     if (held.ownOnItsWay > 0) { inbox.length = 0; refresh(); return; }
     if (!apply(message)) { inbox.length = 0; refresh(); return; }

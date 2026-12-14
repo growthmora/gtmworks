@@ -202,6 +202,9 @@ Object.assign(held, { writes: Promise.resolve(), waiting: 0, stale: false, write
 // This page's writes saved whose change has not come back on its socket yet: a change of someone else's that comes
 // before it was made before it, and put on the page it could undo it there, so the board is read again instead.
 Object.assign(held, { ownOnItsWay: 0 });
+// Writes the API never answered within their limit (#3166), whose change may still come on the socket after the board was
+// read again: a change of one of theirs is read again, never taken as one this page already drew (changes.js `drain`).
+Object.assign(held, { lost: 0 });
 /** The lists whose move is still waiting, and how many of their moves wait. */
 export const moving = new Map();
 /**
@@ -225,7 +228,7 @@ export const write = (method, path, body, { gone, headers, changes } = {}) => {
       if (made?.spreadOut) placed(made.spreadOut);
       return made;
     }
-    catch (error) { say(gone && error?.status === 404 ? t(gone) : failedWith(error)); held.stale = true; return null; }
+    catch (error) { if (error?.lost) held.lost++; say(gone && error?.status === 404 ? t(gone) : failedWith(error)); held.stale = true; return null; }
     finally { if (--held.waiting === 0 && held.stale) { held.stale = false; await load(); } }
   });
   held.writes = run.then(() => {}, () => {});
