@@ -132,7 +132,7 @@ test('failed tests stay red and a cancelled run stays cancelled, whatever the re
 });
 
 // The read-back script, run on real folders: the runner's report and the copy the store gave back.
-function stored(files, { report = { 'html/index.html': '<p>report</p>', 'html/data/a.zip': 'zip' }, path = 'playwright-report/html/' } = {}) {
+function stored(files, { report = { 'html/index.html': '<p>report</p>', 'html/data/a.zip': 'zip' }, path = 'playwright-report/html/', env = {} } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'report-stored-'));
   const write = (base, tree) => {
     for (const [file, text] of Object.entries(tree)) {
@@ -144,7 +144,7 @@ function stored(files, { report = { 'html/index.html': '<p>report</p>', 'html/da
   if (files) write(join(root, 'stored'), files);
   try {
     const out = execFileSync('bash', [join(process.cwd(), 'scripts/ci-report-stored.sh')], {
-      cwd: root, encoding: 'utf8', stdio: 'pipe', env: { ...process.env, REPORT_PATH: path, STORED: files ? join(root, 'stored') : '' },
+      cwd: root, encoding: 'utf8', stdio: 'pipe', env: { ...process.env, REPORT_PATH: path, STORED: files ? join(root, 'stored') : '', ...env },
     });
     return { status: 0, out };
   } catch (error) {
@@ -169,6 +169,17 @@ test('the read-back fails clearly for no stored copy, another attempt\'s copy, a
   assert.equal(other.status, 1);
   assert.match(other.out, /::error::the store holds a Playwright report under this name that is not this attempt's/);
   assert.equal(stored({ 'index.html': '<p>report</p>' }).status, 1, 'a partial copy');
+  // The same bytes under other paths are not the report: a reader opens index.html and the attachments where it names them.
+  assert.equal(stored({ 'index.html': 'zip', 'data/a.zip': '<p>report</p>' }).status, 1, 'the files swapped');
+  assert.equal(stored({ 'report.html': '<p>report</p>', 'data/a.zip': 'zip' }).status, 1, 'a file renamed');
+  assert.equal(stored({ 'html/index.html': 'two', 'html-2/index.html': 'one' },
+    { report: { 'html/index.html': 'one', 'html-2/index.html': 'two' }, path: 'playwright-report/html*/' }).status, 1, 'two folders swapped');
+  // A hash that fails part way (an unreadable file) ends the check: a shorter list on both sides never compares equal.
+  const bin = mkdtempSync(join(tmpdir(), 'report-stored-bin-'));
+  writeFileSync(join(bin, 'sha256sum'), '#!/bin/sh\necho "0000  data/a.zip"\nexit 1\n', { mode: 0o755 });
+  const broken = stored({ 'index.html': '<p>report</p>', 'data/a.zip': 'zip' }, { env: { PATH: `${bin}:${process.env.PATH}` } });
+  assert.notEqual(broken.status, 0);
+  assert.doesNotMatch(broken.out, /the stored copy is this attempt's/);
   const gone = stored({ 'index.html': 'x' }, { report: {}, path: 'playwright-report/html/' });
   assert.equal(gone.status, 1);
   assert.match(gone.out, /::error::the Playwright report's folder/);
