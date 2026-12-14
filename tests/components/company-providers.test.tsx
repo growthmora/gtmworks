@@ -20,7 +20,10 @@ import '@/app/archive-confirm.css';
 // last row opens the Add an account dialog: a search box and a grid of the providers' logos.
 const refresh = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh, replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }) }));
-afterEach(() => { refresh.mockReset(); vi.unstubAllGlobals(); document.querySelectorAll('dialog').forEach(dialog => dialog.remove()); });
+// No dialog is torn out of the page here: each is React's, and vitest-browser-react unmounts every tree before the next
+// test. A dialog removed by hand while its close event still waited left React a node no longer on the page, and its
+// removal threw NotFoundError (removeChild) into whichever test ran next (#3172).
+afterEach(() => { refresh.mockReset(); vi.unstubAllGlobals(); });
 
 const company = 'c-1';
 const companyName = 'RS Learning';
@@ -535,6 +538,7 @@ test('Remove says when it cannot tell which Agents would stop: the Agents or the
   await expect.element(ask.getByText(en.providersRemoveUnknown)).toBeVisible();
   expect(document.body.textContent).not.toContain(en.providersRemoveNoneStop);
   await ask.getByRole('button', { name: en.cancel }).click();
+  await expect.element(ask).not.toBeInTheDocument();
 });
 
 test('a connected subscription the Engine did not list account by account has no Remove', async () => {
