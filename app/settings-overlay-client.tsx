@@ -92,7 +92,7 @@ export function InviteLink({company,agents}:{company:string,agents:TeamAgent[]})
   if(answer.link) redraw.inPlace();
   return answer;
  };
- return <InviteLinkSection agents={agents.filter(agent=>!agent.is_default)} make={make}/>;
+ return <InviteLinkSection company={company} agents={agents.filter(agent=>!agent.is_default)} make={make}/>;
 }
 
 // The pending Invite links of a Company worked alone (#951), cancelled through the Administrator's action; the page reads

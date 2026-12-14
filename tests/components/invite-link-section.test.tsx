@@ -16,7 +16,7 @@ afterEach(() => { make.mockReset(); vi.unstubAllGlobals(); });
 const link = `http://127.0.0.1:3000/join#code=${'c'.repeat(64)}`;
 const agents = [{ id: 'a-2', name: 'Meta Ads' }, { id: 'a-3', name: 'SEO' }];
 const show = (language: Language = 'en') => render(<LanguageProvider language={language}>
- <div className="gw"><div className="sov"><InviteLinkSection agents={agents} make={make}/></div></div><ToastHost/>
+ <div className="gw"><div className="sov"><InviteLinkSection company="co-1" agents={agents} make={make}/></div></div><ToastHost/>
 </LanguageProvider>);
 
 test('the form takes a name, a Role without Administrator and the Agents, and shows the made link once with a copy button', async () => {
@@ -102,10 +102,10 @@ for (const language of ['en', 'ar'] as const) test(`on a phone in ${language} th
 
 // #3171: the page drawn again after a make (app/settings-redraw.ts) can answer with its tree drawn anew above the section,
 // so React mounts a new section in the old one's place in the same commit. The link is shown only once: the new section
-// still shows it, until Done. A section closed and drawn again later (the page left and opened again) shows none.
-test('a made link stays shown when its section is drawn anew in the same place, and a section drawn later shows none', async () => {
+// still shows it, until Done. Another Company's section, or a section drawn later (the page left and opened again), shows none.
+test('a made link stays shown when its section is drawn anew in the same place, and another Company\'s section or one drawn later shows none', async () => {
  make.mockResolvedValue({ link });
- const drawn = (key: string) => <LanguageProvider language="en"><div className="gw"><div className="sov" key={key}><InviteLinkSection agents={agents} make={make}/></div></div><ToastHost/></LanguageProvider>;
+ const drawn = (key: string, company = 'co-1') => <LanguageProvider language="en"><div className="gw"><div className="sov" key={key}><InviteLinkSection company={company} agents={agents} make={make}/></div></div><ToastHost/></LanguageProvider>;
  const screen = await render(drawn('before'));
  await screen.getByRole('button', { name: 'Make an invite link' }).click();
  await userEvent.type(document.getElementById('lnk-label')!, 'Nour Salah');
@@ -123,8 +123,18 @@ test('a made link stays shown when its section is drawn anew in the same place, 
  await userEvent.type(document.getElementById('lnk-label')!, 'Nour Salah');
  await screen.getByRole('button', { name: 'Make the link' }).click();
  await expect.element(screen.getByLabelText('Invite link for Nour Salah')).toHaveValue(link);
+ // Another Company's section drawn in its place takes none of it.
+ await screen.rerender(drawn('other', 'co-2'));
+ await expect.element(screen.getByRole('button', { name: 'Make an invite link' })).toBeVisible();
+ expect(document.body.textContent).not.toContain('c'.repeat(64));
+ await screen.rerender(drawn('back'));
+ await screen.getByRole('button', { name: 'Make an invite link' }).click();
+ await userEvent.type(document.getElementById('lnk-label')!, 'Nour Salah');
+ await screen.getByRole('button', { name: 'Make the link' }).click();
+ await expect.element(screen.getByLabelText('Invite link for Nour Salah')).toHaveValue(link);
  screen.unmount();
- await new Promise(resolve => setTimeout(resolve, 50));
+ // The drop waits one task: the next one finds nothing carried.
+ await new Promise(resolve => setTimeout(resolve, 0));
  const later = await render(drawn('later'));
  await expect.element(later.getByRole('button', { name: 'Make an invite link' })).toBeVisible();
  expect(document.body.textContent).not.toContain('c'.repeat(64));

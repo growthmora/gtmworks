@@ -176,7 +176,7 @@ export function TeamTable({company,members,ended,links=[],agents,allowed,userId,
  {passwordLink&&<PasswordLinkMade key={passwordLink.link} made={passwordLink} close={()=>setPasswordLink(null)}/>}
  {hint&&<p className="set-hint ta-hint">{t('settingsTeamHint')}</p>}
  {/* An Invite link (#950): the Administrator's way in for a new Person, with the Agents they will see. */}
- {owner&&makeLink&&<InviteLinkSection agents={others} make={makeLink}/>}
+ {owner&&makeLink&&<InviteLinkSection company={company} agents={others} make={makeLink}/>}
  {/* A Person from another Company the Administrator administers, with a Role and Agents and no link (#952). */}
  {owner&&add&&candidates&&candidates.length>0&&<AddMemberSection people={candidates} agents={others} add={add}/>}</>;
 }
