@@ -23,9 +23,11 @@ Engine with a route out makes a guest Nous identity by itself on the first hoste
 them (C3, C10 "With a route out"). ``refusal`` refuses by what a call asks for, whoever asks, every call the pinned
 Engine's source shows reaching the portal: each hosted action (``display``, ``status`` and the default, ``connect``,
 ``reconnect``, ``rename``), and an MCP action naming a server the profile does not have, which the tool looks up among
-the hosted connectors. What is left, the sign-in of the profile's own Apps, ``__init__.py``'s ``pre_tool_call`` hook lets
-only in a session an Administrator asked in, with the words the Apps screen uses. The plugin's prompt section says the
-same (``__init__.py`` ``RULE``), so the Agent does not try.
+the hosted connectors. A refusal that is not about an App the profile lacks answers with the truth about its own Apps
+(#3336): each App on its Apps screen, and each browser sign-in still waiting for an Administrator's Sign in, so the Agent
+tells the person to press Sign in, never to add an App that is there. What is left, the sign-in of the profile's own
+Apps, ``__init__.py``'s ``pre_tool_call`` hook lets only in a session an Administrator asked in, with the words the Apps
+screen uses. The plugin's prompt section says the same (``__init__.py`` ``RULE``), so the Agent does not try.
 """
 from __future__ import annotations
 
@@ -47,30 +49,51 @@ NOT_OWNER = ("Only an Administrator of this Company can connect an App. Ask an A
 NOT_HERE = ("Apps are connected on the Apps screen only, by an Administrator of this Company: this tool does not start a "
             "hosted connector or an App that is not on your Apps screen. If the App is missing, ask an Administrator to "
             "add it there; once it is on your Apps screen, its sign-in starts with action \"authorize\" and \"mcp\": true.")
+# A refused call that names no App the profile lacks: the truth about its own Apps (#3336), so an Agent whose App waits
+# for a sign-in tells the person to press Sign in there, never that the App is not on the Apps screen.
+NOT_HOSTED = ("Apps are connected on the Apps screen only, by an Administrator of this Company: this tool does not start a "
+              "hosted connector.")
+SCREEN = " This Agent's Apps screen holds {names}."
+WAITING = (" \"{app}\" is on the Apps screen and waits for a sign-in: an Administrator of this Company presses \"Sign in\" "
+           "for this Agent there, or starts it in a conversation an Administrator is in with action \"authorize\" and "
+           "\"mcp\": true. Do not ask for it to be added.")
 # How long a kept receiver is used: the Engine's own flow gives the person 300 s, so an entry older than this is one a
 # later process may hold, and is never tried.
 KEPT_SECONDS = 3600
+
+
+def _screen(home: str) -> str:
+    """The truth about a profile's own Apps, for a call refused for another reason than a missing one (#3336): each App on
+    its Apps screen, and each browser sign-in still waiting for an Administrator's Sign in."""
+    from . import apps
+    names = apps.named(home)
+    return (NOT_HOSTED + SCREEN.format(names=", ".join(names) if names else "no Apps yet")
+            + "".join(WAITING.format(app=name) for name in apps.waiting(home)))
 
 
 def refusal(args: dict | None, home: str) -> str | None:
     """Why this call of the tool is refused whoever asks, or None for the sign-in of Apps on the profile's own Apps
     screen: every target an ``"mcp": true`` App of its ``mcp_servers``, switched on or off. Read as the Engine reads the
     call (tools/connectors/tool.py, targets.py normalize_targets). A profile whose Apps cannot be read raises, and the hook
-    refuses (``__init__.py`` ``_pre_tool_call``)."""
+    refuses (``__init__.py`` ``_pre_tool_call``). A call refused for another reason than a name the profile does not have
+    answers with the truth about its own Apps (``_screen``), never "add it" for one already there (#3336)."""
     args = args if isinstance(args, dict) else {}
-    if str(args.get("action") or "status").strip().lower() not in MCP_ACTIONS:
-        return NOT_HERE
     targets = args.get("connectors")
     targets = [targets] if isinstance(targets, (str, dict)) else targets if targets is not None else []
-    if not isinstance(targets, list):
-        return NOT_HERE
     # Imported here: the dashboard's route loads this file on its own, outside the plugin's package
     # (dashboard/plugin_api.py _beside), where a relative import at the top would fail and take the route down.
     from . import apps
     own = set(apps.named(home))
+    if not isinstance(targets, list):
+        return _screen(home)
     for target in targets:
-        if not (isinstance(target, dict) and target.get("mcp") and str(target.get("name") or "").strip().lower() in own):
+        name = target.get("name") if isinstance(target, dict) else target
+        if str(name or "").strip().lower() not in own:
             return NOT_HERE
+    if str(args.get("action") or "status").strip().lower() not in MCP_ACTIONS:
+        return _screen(home)
+    if not all(isinstance(target, dict) and target.get("mcp") for target in targets):
+        return _screen(home)
     return None
 
 
