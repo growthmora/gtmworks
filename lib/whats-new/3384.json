@@ -1,0 +1,6 @@
+{
+ "issue": 3384,
+ "date": "2026-12-14",
+ "en": { "title": "The Activity log keeps your place in its Who filter, a Routine's line opens that Routine, and Numbers says what it really reads", "body": "Arrow keys in Who step through people and Agents without dropping the focus, a Routine's line opens the Routine it names even after a rename, the team-chat switch reads as a setting rather than a send, Numbers no longer says no app is connected when some are, and Back from a task returns to the agents' week." },
+ "ar": { "title": "سجل النشاط بيحافظ على مكانك في فلتر «مين»، وسطر الروتين بيفتح الروتين نفسه، والأرقام بتقول الحقيقة عن اللي بتقراه", "body": "الأسهم في «مين» بتمشي على الناس والوكلاء من غير ما الفوكس يضيع، وسطر الروتين بيفتح الروتين اللي بيسميه حتى بعد ما اسمه يتغيّر، ومفتاح شات الفريق بقى مقروء كإعداد مش كإرسال، والأرقام مابقتش تقول مفيش تطبيق متوصل وفيه تطبيقات متوصلة، والرجوع من مهمة بيرجّعك لأسبوع الوكلاء." }
+}

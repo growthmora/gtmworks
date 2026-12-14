@@ -4,7 +4,7 @@ export type LogRow = { id: number, created_at: string, actor_kind: 'person' | 'a
 // thing is gone says so in its own words and carries no link.
 export type LogLink = { inAct?: string } & (
  | { kind: 'app', key: string }
- | { kind: 'routine', agent: string, name: string }
+ | { kind: 'routine', agent: string, id: string }
  | { kind: 'agent', id: string, tab?: 'advanced' }
  | { kind: 'member', id: string });
 export type LogLine = { act: [string, ...LogValue[]], obj?: string, from?: LogValue, to?: LogValue, note?: string, skill?: { agent: string, name: string }, link?: LogLink };

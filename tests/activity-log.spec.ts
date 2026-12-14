@@ -40,6 +40,22 @@ test('the Activity log filters by who, and a filter no row matches offers everyt
  await expect(empty.getByRole('link',{name:tr('logShowAll')})).toHaveAttribute('href','/c/rs-learning/log');
 });
 
+// #3384: the Who select is not mounted anew for each filter it picks, so the keyboard keeps its place: each arrow key is
+// a filter of its own and the select still holds the focus once the page is drawn again.
+test('the Who select keeps the keyboard through each arrow key\'s filter',async({page})=>{
+ await signIn(page,'manager@example.com','/c/rs-learning/log');
+ const who=page.locator('#lg-who');
+ await expect(who).toBeVisible();
+ const second=await who.locator('option').nth(2).getAttribute('value');
+ expect(second).toMatch(/^p:/);
+ await who.focus();
+ await page.keyboard.press('ArrowDown');
+ await page.keyboard.press('ArrowDown');
+ await page.keyboard.press('Enter');
+ await expect.poll(()=>new URL(page.url()).searchParams.get('who')).toBe(second);
+ await expect(who).toBeFocused();
+});
+
 test('older rows are reached page by page in a stable order, each row once',async({page})=>{
  // A Company of its own, so its rows weigh on no other test: a page and two more of the Viewer's rows at a few moments,
  // so the first page ends inside a run of rows with the same time and the next page has to split them by id. The
@@ -180,7 +196,7 @@ test('an Activity log line opens the App, Routine, Agent setting and Member it i
   insert into public.hermes_agents(id,company_id,name,profile) values ('${agent}','${company}','Logs Desk','logs-desk-${stamp}');
   insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,action,agent_id,person_id,details,source,source_id,created_at) values
    ('${company}','${owner}','person','عمر','company','app_connected',null,null,'{"app":"airtable"}','work_activity',${source}+1,now()-interval '7 minutes'),
-   ('${company}','${owner}','person','عمر','agent','routine_changed','${agent}',null,'{"agent_name":"Logs Desk","routine":"Weekly report"}','work_activity',${source}+2,now()-interval '6 minutes'),
+   ('${company}','${owner}','person','عمر','agent','routine_changed','${agent}',null,'{"agent_name":"Logs Desk","routine":"Weekly report","routine_id":"aa00000000b1"}','work_activity',${source}+2,now()-interval '6 minutes'),
    ('${company}','${owner}','person','عمر','agent','agent_setting_changed','${agent}',null,'{"agent_name":"Logs Desk","field":"about"}','work_activity',${source}+3,now()-interval '5 minutes'),
    ('${company}','${owner}','person','عمر','member','member_changed',null,'${owner}','{"person_name":"عمر","old_role":"owner","new_role":"owner"}','work_activity',${source}+4,now()-interval '4 minutes'),
    ('${company}','${owner}','person','عمر','agent','routine_deleted','${agent}',null,'{"agent_name":"Logs Desk","routine":"Old report"}','work_activity',${source}+5,now()-interval '3 minutes');`);
@@ -193,7 +209,7 @@ test('an Activity log line opens the App, Routine, Agent setting and Member it i
   await expect(page).toHaveURL(new RegExp(`/c/${slug}/settings\\?section=apps&app=airtable$`));
   await page.goto(log);
   await rows.getByRole('link',{name:/Weekly report/}).click();
-  await expect(page).toHaveURL(new RegExp(`/c/${slug}/settings\\?section=routines&agent=${agent}&routine=Weekly\\+report$`));
+  await expect(page).toHaveURL(new RegExp(`/c/${slug}/settings\\?section=routines&agent=${agent}&routine=aa00000000b1$`));
   await page.goto(log);
   // The setting changed on the Agent's own page, so the Agent's name opens it.
   await rows.getByRole('link',{name:'Logs Desk',exact:true}).click();

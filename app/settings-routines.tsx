@@ -75,13 +75,13 @@ export function RoutinesSection({company,state,agents,canManage,now,agent:wanted
   justMade=null; setFlash(id); revealRoutine(row,true);
  },[company,agents,setFlash]);
  // A Routine an Activity log line opened (#3370): its own row is brought into view and marked, so the line lands on the
- // thing it names. The row is found by the Routine's name, the only name the log keeps; a Routine deleted since has no row.
+ // thing it names. The row is found by the Engine's own id of the Routine (#3384), which a renamed Routine keeps and a
+ // same-named one never takes; a Routine deleted since has no row.
  const revealed=useRef(false);
  useEffect(()=>{
   if(revealed.current||!wantedRoutine) return;
-  const named=(each:Routine)=>(each.name||each.prompt)===wantedRoutine;
-  const owner=agents.find(each=>each.agent===wantedAgent&&each.routines?.some(named))??agents.find(each=>each.routines?.some(named));
-  const found=owner?.routines?.find(named);
+  const owner=(wantedAgent?agents.filter(each=>each.agent===wantedAgent):agents).find(each=>each.routines?.some(routine=>routine.id===wantedRoutine));
+  const found=owner?.routines?.find(routine=>routine.id===wantedRoutine);
   if(!found) return;
   const row=[...document.querySelectorAll<HTMLElement>('.rt-row')].find(each=>each.dataset.rt===found.id);
   if(!row) return;

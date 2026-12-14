@@ -15,6 +15,24 @@ let chosen:Period|null=null;
 let picked:Period|null=null;
 const drawn=new Map<string,number>();
 
+// The Numbers page scrolls inside `.dash` (app/numbers.css), which the browser's own scroll restoration does not cover
+// (#3384): the place the person reached is kept for the address and put back when the page is drawn again, as the
+// Activity log keeps its own place, so a Task opened from the agents' week returns to the week and not the page head.
+export function DashPlace() {
+ useLayoutEffect(()=>{
+  const box=document.querySelector<HTMLElement>('.numbers-page .dash');
+  if(!box) return;
+  const key=`numbers-place:${location.pathname}${location.search}`;
+  let saved=0;
+  try { saved=Number(sessionStorage.getItem(key)); } catch { /* A storage the browser refuses keeps no place. */ }
+  if(Number.isFinite(saved)&&saved>0) box.scrollTop=saved;
+  const keep=()=>{ try { sessionStorage.setItem(key,String(box.scrollTop)); } catch { /* Nothing is kept. */ } };
+  box.addEventListener('scroll',keep,{passive:true});
+  return ()=>{ box.removeEventListener('scroll',keep); keep(); };
+ },[]);
+ return null;
+}
+
 // The Numbers page's "Last 7 days / Last 30 days" (design-reference: renderDashboard's segmented). After a change the
 // focus stays on the period chosen (design-reference: the period's click and loadDashboard).
 export function PeriodSwitch({slug,period}:{slug:string,period:Period}) {
