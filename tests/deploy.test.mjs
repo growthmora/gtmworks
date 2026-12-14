@@ -87,6 +87,8 @@ test('bootstrap validates email before CLI', t=>{
  assert.equal(validateEmail('Owner@Example.test'),'owner@example.test');
  const sql=bootstrapSql("o'$bootstrap$@example.test");
  assert.ok(!sql.includes("o'$bootstrap$@example.test"));
+ // #3155: the person's lock comes before the table locks, as Delete account takes them, so the two cannot deadlock.
+ assert.ok(sql.indexOf('for share')<sql.indexOf('lock table public.companies'),'the person lock is taken before the table locks');
 });
 
 test('bootstrap propagates second-Owner refusal and has no remote target', t=>{

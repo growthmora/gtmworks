@@ -1,0 +1,6 @@
+{
+ "issue": 3155,
+ "date": "2026-12-14",
+ "en": { "title": "Delete account names the Company that blocks it, even one just added", "body": "If a Company named you while your account deletion was under way, the refusal now names that Company too, so you know whom to make an Administrator before you try to delete again." },
+ "ar": { "title": "مسح الحساب بيقول اسم الشركة اللي بتمنعه، حتى لو اتضافت لسه", "body": "لو شركة ضافتك وإنت بتعمل مسح لحسابك، رسالة الرفض بقت بتقول اسم الشركة دي كمان، عشان تعرف تعمل مين أدمن قبل ما تحاول تمسح تاني." }
+}
