@@ -44,7 +44,7 @@ const slowRead=30000;
 // second after the soonest one is due, never sooner than every five seconds and never later than every hour.
 const dueIn=(cards:BoardCard[])=>{ const soonest=Math.min(...cards.map(card=>card.staleIn??Infinity)); return Number.isFinite(soonest)?Math.min(Math.max(soonest*1000+1000,5000),3600000):null; };
 
-type Reader={read:BoardRead,listeners:Set<()=>void>,set:(read:BoardRead)=>void,stop?:()=>void,again?:()=>void};
+type Reader={read:BoardRead,listeners:Set<()=>void>,set:(read:BoardRead)=>void,stop?:()=>void,again?:()=>void,generation:number};
 type Selection={value:string,listeners:Set<()=>void>};
 const kept=new Map<string,Board>();
 const readers=new Map<string,Reader>();
@@ -85,7 +85,7 @@ function readerOf(company:string,board:string):Reader {
  const key=readerKey(company,board);
  let reader=readers.get(key);
  if(!reader) {
-  const made:Reader={read:reading(company,board),listeners:new Set(),set:given=>{
+  const made:Reader={read:reading(company,board),listeners:new Set(),generation:0,set:given=>{
    const before=kept.get(key);
    const board=given.board?{...given.board,
     lines:Array.isArray(given.board.lines)?given.board.lines:before?.lines??[],
@@ -105,13 +105,15 @@ function start(company:string,board:string,reader:Reader) {
  function ask() {
   if(stopped) return;
   if(asking) { stale=true; return; }
-  asking=true; stale=false;
+  asking=true; stale=false; const at=reader.generation;
   void fetch(`/api/board?company=${encodeURIComponent(company)}&board=${encodeURIComponent(board)}`,{cache:'no-store',signal:controller.signal})
    // The answer is read whole either way, so a refused read leaves no response open behind it.
    .then(async response=>{ const body=await response.json().catch(()=>null) as {cards?:unknown,main?:Agent|null,lines?:unknown,columns?:unknown,manual?:unknown}|null; return response.ok?body:null; },()=>null)
    .then(body=>{
     asking=false;
     if(stopped) return;
+    // An answer read for another person signed in on this tab is not drawn: read again (#3338).
+    if(reader.generation!==at) { ask(); return; }
     if(body&&Array.isArray(body.cards)) {
      tries=0; reader.set({board:{cards:body.cards as BoardCard[],main:body.main??null,...Array.isArray(body.lines)?{lines:body.lines as BoardLine[]}:{},
       ...Array.isArray(body.columns)?{columns:body.columns as BoardColumn[]}:{},...body.manual&&typeof body.manual==='object'?{manual:body.manual as Record<string,string[]>}:{}},state:'read'});
@@ -168,19 +170,19 @@ export function useBoard(company:string):BoardRead&{accept:(board:Board)=>void} 
 /**
  * The Cards of the Company's Engine's every board that wait on the reader (#841, #3338): a question or a review they
  * may decide, or a Card given to them, newest first (ADR 0013); worked out on the server for each read and never written
- * anywhere. Undefined while the first read is on its way; while the Engine does not answer, those of the last good read,
- * and none when there has been none. `company` empty reads nothing.
+ * anywhere. Undefined while the first read is on its way, and while the Engine does not answer with nothing kept before:
+ * no screen may say nothing waits when it does not know (#3338). `company` empty reads nothing.
  */
 export function useWaitingCards(company:string):BoardCard[]|undefined {
- const {cards,state}=useEveryBoardCards(company);
+ const {cards}=useEveryBoardCards(company);
  if(!company) return noCards;
- if(cards) return cards.filter(card=>card.waits?.mine).sort((a,b)=>(b.createdAt??0)-(a.createdAt??0));
- return state==='failed'?noCards:undefined;
+ if(!cards) return undefined;
+ return cards.filter(card=>card.waits?.mine).sort((a,b)=>(b.createdAt??0)-(a.createdAt??0));
 }
 
 // Every board's read (#3338): one for each Company, shared by what waits on the reader and Numbers' Agents' week, and
 // followed live on each board the answer names, as the board's own read is. A read that failed keeps the last good one.
-type EveryReader={read:EveryBoardRead,listeners:Set<()=>void>,set:(read:EveryBoardRead)=>void,stop?:()=>void,again?:()=>void};
+type EveryReader={read:EveryBoardRead,listeners:Set<()=>void>,set:(read:EveryBoardRead)=>void,stop?:()=>void,again?:()=>void,generation:number};
 const everyReaders=new Map<string,EveryReader>();
 const everyKept=new Map<string,EveryBoardRead>();
 const everyReading=(company:string):EveryBoardRead=>everyKept.get(company)??{cards:undefined,state:'reading'};
@@ -188,7 +190,7 @@ const everyReading=(company:string):EveryBoardRead=>everyKept.get(company)??{car
 function everyReaderOf(company:string):EveryReader {
  let reader=everyReaders.get(company);
  if(!reader) {
-  const made:EveryReader={read:everyReading(company),listeners:new Set(),set:given=>{
+  const made:EveryReader={read:everyReading(company),listeners:new Set(),generation:0,set:given=>{
    const before=everyKept.get(company);
    const read={...given,...!given.lines&&before?.lines?{lines:before.lines}:{},...!given.columns&&before?.columns?{columns:before.columns}:{},
     ...!given.manual&&before?.manual?{manual:before.manual}:{}};
@@ -203,20 +205,25 @@ function startEvery(company:string,reader:EveryReader) {
  let stopped=false; let timer:ReturnType<typeof setTimeout>|undefined; let tries=0; let asking=false; let stale=false;
  const controller=new AbortController();
  const following=new Map<string,()=>void>();
- // Each board the answer names is followed live: a change on any of them reads every board again at once.
+ // Each board the answer names is followed live: a change on any of them reads every board again at once. A board the
+ // answer no longer names is let go, so a board deleted elsewhere holds no socket or retry (#3338).
  const follow=(boards:string[])=>{
+  const wanted=new Set(boards);
+  for(const [board,unfollow] of following) if(!wanted.has(board)) { unfollow(); following.delete(board); }
   for(const board of boards) if(!following.has(board)) following.set(board,followBoard(company,board,{changed:()=>ask()}));
  };
  const next=(after:number)=>{ clearTimeout(timer); timer=setTimeout(ask,after); };
  function ask() {
   if(stopped) return;
   if(asking) { stale=true; return; }
-  asking=true; stale=false;
+  asking=true; stale=false; const at=reader.generation;
   void fetch(`/api/board/every?company=${encodeURIComponent(company)}`,{cache:'no-store',signal:controller.signal})
    .then(async response=>{ const body=await response.json().catch(()=>null) as {cards?:unknown,boards?:unknown,lines?:unknown,columns?:unknown,manual?:unknown}|null; return response.ok?body:null; },()=>null)
    .then(body=>{
     asking=false;
     if(stopped) return;
+    // An answer read for another person signed in on this tab is not drawn: read again (#3338).
+    if(reader.generation!==at) { ask(); return; }
     if(body&&Array.isArray(body.cards)) {
      tries=0;
      reader.set({cards:body.cards as BoardCard[],...Array.isArray(body.lines)?{lines:body.lines as BoardLine[]}:{},
@@ -265,4 +272,16 @@ export function useEveryBoardCards(company:string):EveryBoardRead&{reread:()=>vo
 
 /** Reads every board again at once, where a part shows one (#3338): a write's answer, or a page's own change. */
 function rereadEveryBoard(company:string) { everyReaders.get(company)?.again?.(); }
+
+/**
+ * Drops every Card a read kept and reads again (#3338): the server answers each person its own Cards, so what one account
+ * read must never be drawn to the next one signed in on this tab (CWE-524). `app/company-apps-read.ts` calls it where the
+ * Shell sees a different person signed in; a read still on its way for the person before is not drawn either.
+ */
+export function forgetBoardReads() {
+ kept.clear();
+ for(const reader of readers.values()) { reader.generation+=1; reader.read={board:null,state:'reading'}; reader.listeners.forEach(listener=>listener()); reader.again?.(); }
+ everyKept.clear();
+ for(const reader of everyReaders.values()) { reader.generation+=1; reader.read={cards:undefined,state:'reading'}; reader.listeners.forEach(listener=>listener()); reader.again?.(); }
+}
 const noCards:BoardCard[]=[];

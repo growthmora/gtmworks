@@ -20,7 +20,7 @@ export type WaitingPeople={slug:string};
 export function WaitingRows({items,cards,columnName,people,cardHref}:{items:WaitingItem[],cards:BoardCard[],columnName:(column:string)=>string,people:WaitingPeople,cardHref?:(card:BoardCard)=>string}) {
  const row=useRowView(people);
  return <>
-  {cards.map(card=><BoardCardTile key={`card:${card.id}`} card={card} href={cardHref?.(card)??cardAddress(people.slug,card.id,card.board?.slug)} columnName={columnName}/>)}
+  {cards.map(card=><BoardCardTile key={`card:${card.board?.slug??''}:${card.id}`} card={card} href={cardHref?.(card)??cardAddress(people.slug,card.id,card.board?.slug)} columnName={columnName}/>)}
   {items.map(row)}
  </>;
 }

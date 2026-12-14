@@ -5,7 +5,7 @@ import { CountPill } from '@/app/approvals-count-pill';
 import Waiting from '@/app/c/[slug]/[[...section]]/waiting';
 import { HomeFigures } from '@/app/c/[slug]/[[...section]]/home-board';
 import { AgentsWeek, WaitingPanel } from '@/app/c/[slug]/numbers/numbers-board';
-import type { BoardCard } from '@/app/board-read';
+import { forgetBoardReads, type BoardCard } from '@/app/board-read';
 import { LanguageProvider } from '@/lib/i18n-client';
 import { i18n } from '@/lib/i18n.mjs';
 import '@/app/globals.css';
@@ -35,12 +35,15 @@ const answer = (body: unknown, status = 200) => new Response(JSON.stringify(body
 let company = '';
 let companies = 0;
 let waiting: BoardCard[] = [];
+// The next read of every board may be made to fail, as a Company whose Engine does not answer.
+let everyFails = false;
 const asked: string[] = [];
 const read = (board: string) => board === 'nile' ? [there] : [here];
 const stub = () => {
  vi.stubGlobal('fetch', async (url: string) => {
   asked.push(url);
-  if (url.startsWith('/api/board/every?')) return answer({ cards: waiting, boards: [{ slug: 'default', name: 'Default' }, { slug: 'nile', name: 'Nile Academy' }], columns, manual: {} });
+  if (url.startsWith('/api/board/every?')) return everyFails ? answer({ error: 'boardUnreachable' }, 503)
+   : answer({ cards: waiting, boards: [{ slug: 'default', name: 'Default' }, { slug: 'nile', name: 'Nile Academy' }], columns, manual: {} });
   if (url.startsWith('/api/board?')) return answer({ cards: read(new URL(url, 'http://x').searchParams.get('board') ?? 'default'), main: null, columns, manual: {} });
   return answer({}, 404);
  });
@@ -62,6 +65,7 @@ const statOf = (label: string) => [...document.querySelectorAll<HTMLElement>('.s
 beforeEach(() => {
  company = `10000000-0000-0000-0000-${String(++companies).padStart(12, '0')}`;
  waiting = [here, there];
+ everyFails = false;
  asked.length = 0;
  stub();
 });
@@ -106,4 +110,46 @@ test('one Card answered leaves the other counted and listed, never "Nothing wait
  expect(document.querySelector('.waiting-view')!.textContent).not.toContain(i18n('en').t('nothingWaitingOnYou'));
  await expect.poll(() => statOf(i18n('en').t('boardColWaiting')).querySelector('strong')?.textContent).toBe('1');
  await expect.poll(() => document.querySelector('.panel--wait .panel__h .muted')?.textContent).toBe('1');
+});
+
+// #3338 review: an import keeps a board's Task ids, so two boards may hold one id. Each week line opens its own board's
+// Card, never the other's, and the list keys them apart.
+test('two boards\' Cards with one id each open on their own board', async () => {
+ const sand = (board: string, name: string, completedAt: number): BoardCard =>
+  ({ id: 't_same0001', title: 'Weekly report', column: 'done', symbol: null, agent: { id: 'a1', name: 'Ads' }, comments: 0,
+   createdAt: now - 3 * 86400, completedAt, warnings: null, board: { slug: board, name } });
+ waiting = [sand('default', 'Default', now - 3600), sand('nile', 'Nile Academy', now - 7200)];
+ const screen = await show();
+ await expect.poll(() => feed().length).toBe(2);
+ expect(feed().map(line => line.querySelector('a')?.getAttribute('href'))).toEqual(expect.arrayContaining([
+  expect.stringContaining('board=default'), expect.stringContaining('board=nile')]));
+ expect(feed().map(line => line.textContent).join(' ')).toContain('Nile Academy');
+ expect(screen.container.querySelectorAll('.feed a[data-card="t_same0001"]').length).toBe(2);
+});
+
+// #3338 review: a read that failed with nothing kept is not "nothing waits". The menu holds its place, Waiting on you says
+// it could not refresh and claims no empty list, and Numbers says the same (CWE-524 is the sign-in case below).
+test('a Company whose read never answered says it does not know, never that nothing waits', async () => {
+ everyFails = true;
+ const screen = await show();
+ await expect.element(screen.getByRole('link', { name: i18n('en').t('approvals') })).toBeInTheDocument();
+ await expect.poll(() => document.querySelector('.waiting-view')?.textContent ?? '').toContain(i18n('en').t('waitingRefreshFailed'));
+ expect(document.querySelector('.waiting-view')!.textContent).not.toContain(i18n('en').t('nothingWaitingOnYou'));
+ expect(document.querySelector('.panel--wait .panel__h .muted')?.textContent).toBe('');
+ await expect.poll(() => document.querySelector('.panel--wait .wait-empty')?.textContent ?? '').toContain(i18n('en').t('numbersBoardUnread'));
+});
+
+// #3338 review (CWE-524): what one account's read kept is dropped when another person signs in on the tab, and the read is
+// asked again. The server answers each person its own Cards.
+test('what the last read kept is dropped when another person signs in', async () => {
+ const screen = await show();
+ await expect.poll(() => tiles().length).toBe(2);
+ const before = asked.filter(url => url.startsWith('/api/board/every?')).length;
+ // The next read cannot answer, so the pill stays without a count if the kept Cards are really gone.
+ everyFails = true;
+ forgetBoardReads();
+ await expect.poll(() => asked.filter(url => url.startsWith('/api/board/every?')).length).toBeGreaterThan(before);
+ await expect.element(screen.getByRole('link', { name: i18n('en').t('approvals') })).toBeInTheDocument();
+ await expect.poll(() => tiles().length).toBe(0);
+ expect(document.querySelector('.waiting-view')!.textContent).not.toContain(i18n('en').t('nothingWaitingOnYou'));
 });

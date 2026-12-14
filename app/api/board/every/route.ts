@@ -26,6 +26,9 @@ export async function GET(request:NextRequest) {
    const cards=read.cards.map(card=>{ const shown={...card}; delete shown.description; delete shown.result; delete shown.summary; return shown; });
    return reply({cards,boards:read.boards,lines:read.lines,columns:read.columns,manual:read.manual});
   }
-  return reply({error:read.state==='noEngine'?'boardNoEngine':'boardUnreachable'},503);
+  // A Company with no Engine to read has no board and no Card on one, so nothing waits on the reader: a read that is
+  // known empty, never a read that failed, so the screens can tell "nothing" from "not known" (#3338).
+  if(read.state==='noEngine') return reply({cards:[],boards:[]});
+  return reply({error:'boardUnreachable'},503);
  } catch { return reply({error:'boardFailed'},500); }
 }

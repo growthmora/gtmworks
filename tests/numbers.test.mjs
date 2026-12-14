@@ -102,3 +102,16 @@ test('the agents\' week is the board\'s Tasks an Agent finished or stopped on in
  ]);
  assert.deepEqual(agentsWeek([], now * 1000), []);
 });
+
+// #3338: every board is read, and an import keeps a board's Task ids, so two boards may hold one id. Each line names its
+// own board, and a screen opens each on it, never the other's.
+test('each of the agents\' week lines names its own board, two boards\' Cards with one id apart', () => {
+ const now = 1_800_000_000, day = 86400, ads = { id: 'a1', name: 'Ads' };
+ const card = (board, completedAt) => ({ id: 't_same', title: 'Weekly report', column: 'done', symbol: null, agent: ads, comments: 0,
+  createdAt: now - 9 * day, completedAt, warnings: null, board: { slug: board, name: board === 'default' ? 'Default' : 'Nile Academy' } });
+ const lines = agentsWeek([card('default', now - day), card('nile', now - 2 * day)], now * 1000);
+ assert.deepEqual(lines.map(({ id, board, at }) => [id, board, at]), [['t_same', 'default', now - day], ['t_same', 'nile', now - 2 * day]]);
+ const withoutBoard = { ...card('default', now - day) };
+ delete withoutBoard.board;
+ assert.deepEqual(agentsWeek([withoutBoard], now * 1000).map(line => line.board), [null], 'a line of a board read that names none carries none');
+});

@@ -56,9 +56,10 @@ export function AgentsWeek({company,slug,logged}:{company:string,slug:string,log
  const {t,language}=useI18n();
  const every=useEveryBoardCards(company);
  const quote=quoteIn(language);
- const cards=new Map((every.cards??[]).map(card=>[card.id,card]));
- const tasks=agentsWeek(every.cards??[]).map(line=>{ const at=new Date(line.at*1000).toISOString(); const card=cards.get(line.id); return {key:`card:${line.id}`,at,node:<>
-  {face(line.agent)}<div className="feed__body"><span className="feed__t">{t(weekLineKey[line.kind],line.agent.name)} <Link href={cardAddress(slug,line.id,card?.board?.slug)} data-card={line.id}><bdi>{quote(line.title)}</bdi></Link></span>
+ // Two boards may hold Cards with one id (an import keeps them), so a line reads its own board's Card, never another's.
+ const cards=new Map((every.cards??[]).map(card=>[`${card.board?.slug??''}:${card.id}`,card]));
+ const tasks=agentsWeek(every.cards??[]).map(line=>{ const at=new Date(line.at*1000).toISOString(); const card=cards.get(`${line.board??''}:${line.id}`); return {key:`card:${line.board??''}:${line.id}`,at,node:<>
+  {face(line.agent)}<div className="feed__body"><span className="feed__t">{t(weekLineKey[line.kind],line.agent.name)} <Link href={cardAddress(slug,line.id,line.board??undefined)} data-card={line.id}><bdi>{quote(line.title)}</bdi></Link></span>
    {card?.board&&<span className="feed__m"><bdi>{card.board.name}</bdi></span>}<FeedWhen value={at}/></div></>}; });
  const lines=[...tasks,...logged.map(row=>({key:`log:${row.id}`,at:row.at,node:row.node}))].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)).slice(0,weekShown);
  return <section className="panel" aria-labelledby="h-feed"><div className="panel__h"><h2 id="h-feed">{t('numbersAgentsDid')}</h2></div>

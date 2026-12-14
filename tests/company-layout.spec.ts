@@ -1,11 +1,16 @@
 import { test, expect, freshSeed } from './fresh-seed';
+import { laneHermes } from './lane-hermes';
 import type { Page, Route } from '@playwright/test';
 import { signIn, openNavigation } from './sign-in';
 import { idle } from './navigation-measure';
 
 // #789, #771: the Company's layout draws the Shell once; a page move draws only the page, and a press paints the page's
 // loading frame inside the Shell before the page's data arrives.
-test.beforeAll(async ({}, testInfo) => { freshSeed(testInfo); });
+// The lane's fake Engine (#342) answers the board reads the Shell's count makes, as an empty board: a read that failed
+// would hold the count with no number, which is not what this file measures (#3338).
+let fake:Awaited<ReturnType<typeof laneHermes>>;
+test.beforeAll(async ({}, testInfo) => { freshSeed(testInfo); fake = await laneHermes(); });
+test.afterAll(async () => { await fake?.close(); });
 
 // Every RSC answer a page move gets (the page itself and any prefetch), as text.
 function pageAnswers(page: Page) {
