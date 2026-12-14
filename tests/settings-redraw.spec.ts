@@ -69,7 +69,7 @@ test('a save at Settings\' address moves nothing of the person\'s: the dialog, t
   await drawnWithoutReload(page,async()=>{
    await overlay.locator('#co-name').press('Enter');
    await expect(page.locator('.toast')).toHaveText(`The company is now called ${renamed}`);
-  });
+  },{dialog:true});
   await expect(overlay.locator('.sov__co')).toHaveText(renamed);
   expect(await markOf(page,'.sov'),'the dialog is the one drawn before the save').toBe('dialog');
   expect(await markOf(page,'section[aria-labelledby="co-h-name"]'),'the section is the one drawn before the save').toBe('name');
@@ -88,7 +88,7 @@ test('a save at Settings\' address moves nothing of the person\'s: the dialog, t
   // The Member's Role, by its own value, saved from the row's controls whatever language the page speaks.
   const change=overlay.locator('.ta-change').last();
   await change.locator('select').selectOption('viewer');
-  await drawnWithoutReload(page,async()=>{ await change.locator('button').first().click(); });
+  await drawnWithoutReload(page,async()=>{ await change.locator('button').first().click(); },{dialog:true});
   expect(await markOf(page,'.sov'),'the dialog is the one drawn before the role save').toBe('moved-dialog');
   expect(await markOf(page,'section[aria-labelledby="lnk-h"]'),'the Invite section is the one whose form was open').toBe('invite');
   expect(await markOf(page,'#lnk-label'),'the open form\'s field is the one drawn before the role save').toBe('label');
@@ -96,7 +96,7 @@ test('a save at Settings\' address moves nothing of the person\'s: the dialog, t
   await drawnWithoutReload(page,async()=>{
    await overlay.getByRole('button',{name:'Make the link'}).click();
    await expect(overlay.getByLabel(`Invite link for ${label}`)).toHaveValue(/\/join#code=[a-f0-9]{64}$/);
-  });
+  },{dialog:true});
   expect(await markOf(page,'.sov'),'the dialog is the one drawn before the make').toBe('moved-dialog');
   expect(await markOf(page,'section[aria-labelledby="lnk-h"]'),'the Invite section is the one whose form was open').toBe('invite');
   await overlay.locator('section[aria-labelledby="lnk-h"]').getByRole('button',{name:'Done'}).click();
