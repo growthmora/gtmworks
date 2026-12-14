@@ -799,7 +799,8 @@ test('the proxy area checks the work sandbox carries no Open Design and no Engin
 // #3393: the line puts the updater's timer on the install machine, and it runs every minute there too, removing the
 // container of an Add-on whose files a person put in place by hand (get.sh drop_gone_addons) before the one-line area's
 // own installer can. The area stops it while it swaps files by hand, after any run it started ends, and starts it again
-// as it was: a systemd user timer, or the cron line, with the rest of the table kept.
+// as it was: a systemd user timer, or the cron line, with the rest of the table kept (#3398: in its place when nothing
+// changed meanwhile, and never over a table it could not read).
 test('pause_updater_timer stops the updater timer, waits for its run, and resume_updater_timer starts it again', () => {
   const dir = mkdtempSync(resolve(tmpdir(), 'updater-timer-'));
   const bin = resolve(dir, 'bin');
@@ -808,13 +809,15 @@ test('pause_updater_timer stops the updater timer, waits for its run, and resume
   // A run of the updater is under way for its first two looks, then ends.
   fake('pgrep', `echo "$*" >> "${dir}/pgrep.log"; n=$(cat "${dir}/runs" 2> /dev/null || echo 0); echo $((n+1)) > "${dir}/runs"; [ "$n" -lt 2 ]`);
   fake('sleep', 'true');
-  const run = (systemd, table) => {
+  // meanwhile: what happens to the table while the files are swapped: a line added, nothing, or the table unreadable.
+  const run = (systemd, table, meanwhile = 'echo "@daily added-meanwhile" >> "$table"') => {
     rmSync(resolve(dir, 'runs'), { force: true });
     rmSync(resolve(dir, 'calls'), { force: true });
     fake('systemctl', `echo "systemctl $*" >> "${dir}/calls"; case "$*" in '--user is-active --quiet gtmworks-updater.timer') exit ${systemd ? 0 : 1};; esac`);
     writeFileSync(resolve(dir, 'table'), table);
-    fake('crontab', `case "$1" in -l) cat "${dir}/table";; -) cat > "${dir}/table"; echo "crontab -" >> "${dir}/calls";; *) cp "$1" "${dir}/table"; echo "crontab file" >> "${dir}/calls";; esac`);
-    const out = spawnSync('bash', ['-c', `set -o pipefail; . scripts/ci-install-lib.sh; pause_updater_timer /in.stall || exit 3; cat "${dir}/table" > "${dir}/paused"; resume_updater_timer`], {
+    rmSync(resolve(dir, 'unreadable'), { force: true });
+    fake('crontab', `case "$1" in -l) [ ! -e "${dir}/unreadable" ] || exit 1; cat "${dir}/table";; -) cat > "${dir}/table"; echo "crontab -" >> "${dir}/calls";; *) cp "$1" "${dir}/table"; echo "crontab file" >> "${dir}/calls";; esac`);
+    const out = spawnSync('bash', ['-c', `set -o pipefail; . scripts/ci-install-lib.sh; pause_updater_timer /in.stall || exit 3; cat "${dir}/table" > "${dir}/paused"; table="${dir}/table"; ${meanwhile}; resume_updater_timer`], {
       encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: dir },
     });
     assert.equal(out.status, 0, out.stderr);
@@ -828,9 +831,14 @@ test('pause_updater_timer stops the updater timer, waits for its run, and resume
     const line = '* * * * * env PATH=/bin /home/u/.local/bin/gtmworks updater > /dev/null 2>&1 # gtmworks updater\n';
     const cron = run(false, `MAILTO=""\n${line}`);
     assert.equal(cron.paused, 'MAILTO=""\n', 'the cron line is out while the files are swapped, the rest of the table kept');
-    assert.equal(cron.table, `MAILTO=""\n${line}`, 'the table is back as it was');
+    assert.equal(cron.table, `MAILTO=""\n@daily added-meanwhile\n${line}`, 'the updater line is back, and a line added meanwhile is kept');
     // Only the cron line in the table: an empty table while paused, not a failure.
     assert.equal(run(false, line).paused, '');
+    // Nothing changed meanwhile: the table comes back whole, the updater's line before a setting written after it.
+    const ordered = `${line}SHELL=/bin/bash\n@daily other\n`;
+    assert.equal(run(false, ordered, 'true').table, ordered, 'the updater line keeps its place among the settings');
+    // A table that cannot be read at resume is never taken for an empty one: the table from before the pause goes back.
+    assert.equal(run(false, `MAILTO=""\n${line}`, `touch "${dir}/unreadable"`).table, `MAILTO=""\n${line}`, 'an unreadable table gets the one from before the pause');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
