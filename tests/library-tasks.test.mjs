@@ -84,6 +84,23 @@ test('a done Task the reader archives keeps its files in the Library, marked arc
  } finally { await fake.close(); }
 });
 
+test('a live and archive answer over the Engine client\'s limit keeps the live files and says some may be missing (#3189)', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const ad=profileOf(ads);
+  const live=kanban.task({title:'Monthly report',status:'done',assignee:ad}).id;
+  kanban.run(live,{profile:ad,status:'done',outcome:'completed',ended_at:1797200000,summary:`MEDIA:/work/${ad}/monthly-report.md`});
+  // An archived Task whose body alone pushes the live+archive answer past the Engine client's 4 MiB read.
+  const big=kanban.task({title:'Old export',status:'done',assignee:ad,body:'x'.repeat(4*1024*1024)}).id;
+  kanban.run(big,{profile:ad,status:'done',outcome:'completed',ended_at:1797100000,summary:`MEDIA:/work/${ad}/old-export.md`});
+  kanban.status(big,'archived');
+  const read=await library(reader(),omar);
+  assert.equal(read.failed,true,'the Library says the archive may be missing');
+  assert.deepEqual(read.files.map(file=>[file.name,file.card.archived]),[['monthly-report.md',false]],'the live Task keeps its file; the archive is what could not be read');
+ } finally { await fake.close(); }
+});
+
 test('a reader without the Task\'s Agent or Role sees neither its live nor its archived files (#3189)', async () => {
  const fake=await engineServing(company);
  try {
