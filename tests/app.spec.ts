@@ -1,5 +1,6 @@
-import { test, expect, laneRows, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, laneRowsAsync, type Page } from './fresh-seed';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { createClient } from '@supabase/supabase-js';
 import { chooseLanguageInSettings } from './choose-language';
 import { signIn, chooseCompany } from './sign-in';
@@ -146,7 +147,7 @@ test('an Administrator changes a Member\'s Role and removes a Member in Settings
  // Every change is in the change log, newest first, and in the Activity log as before (member_audit, #1351).
  await expect(log.getByRole('listitem').first()).toContainText('عمر: Changed member permissions · مشاهد');
  await expect(log.getByRole('listitem').first()).toContainText('Member role: Viewer to Contributor');
- expect(laneRows(`select action,details->>'old_role' as old,details->>'new_role' as new from public.company_log where company_id='${rsLearning}' and source='member_audit' and details->>'person_name'='مشاهد' order by created_at desc limit 1`)).toEqual([{action:'member_changed',old:'viewer',new:'contributor'}]);
+ expect((await laneRowsAsync(`select action,details->>'old_role' as old,details->>'new_role' as new from public.company_log where company_id='${rsLearning}' and source='member_audit' and details->>'person_name'='مشاهد' order by created_at desc limit 1`))).toEqual([{action:'member_changed',old:'viewer',new:'contributor'}]);
  await role.selectOption('viewer'); await settings.getByRole('button',{name:'Save · مشاهد'}).click();
  await expect(row('مشاهد').locator('.ta-role')).toHaveText('Viewer');
  // A removal names the Member before it happens; the Member leaves the table and the log says so.
@@ -155,7 +156,7 @@ test('an Administrator changes a Member\'s Role and removes a Member in Settings
  await settings.getByRole('group',{name:'Remove ليلى'}).getByRole('button',{name:'Remove ليلى'}).click();
  await expect(row('ليلى')).toHaveCount(0);
  await expect(log.getByRole('listitem').first()).toContainText('عمر: Removed a member · ليلى');
- expect(laneRows(`select action from public.company_log where company_id='${rsLearning}' and source='member_audit' and details->>'person_name'='ليلى' order by created_at desc limit 1`)).toEqual([{action:'member_removed'}]);
+ expect((await laneRowsAsync(`select action from public.company_log where company_id='${rsLearning}' and source='member_audit' and details->>'person_name'='ليلى' order by created_at desc limit 1`))).toEqual([{action:'member_removed'}]);
  expect((await page.goto('/all-brands'))?.status()).toBe(404);
  // A Viewer reads the Members and their change log, as on the old page, and changes nothing.
  await context.clearCookies(); await signIn(page,'viewer@example.com','/c/rs-learning/settings/members');
@@ -192,7 +193,7 @@ test('a Manager has no control on an Administrator\'s row or their own, still ch
  await refused(manager.rpc('remove_member',{target_company:rsLearning,target_person:omar}));
  await refused(manager.from('members').update({role:'owner'}).eq('company_id',rsLearning).eq('person_id',self));
  await refused(manager.from('members').update({role:'owner'}).eq('company_id',rsLearning).eq('person_id',viewer));
- expect(laneRows(`select person_id::text,role from public.members where company_id='${rsLearning}' and person_id in ('${omar}','${self}','${viewer}') and removed_at is null order by person_id`))
+ expect((await laneRowsAsync(`select person_id::text,role from public.members where company_id='${rsLearning}' and person_id in ('${omar}','${self}','${viewer}') and removed_at is null order by person_id`)))
   .toEqual([{person_id:omar,role:'owner'},{person_id:self,role:'manager'},{person_id:viewer,role:'viewer'}]);
 });
 
@@ -259,7 +260,7 @@ test('an error thrown right after load on a slow CPU is still reported to the se
 // A Member's own database session, signed in by email link (tests/team-work.spec.ts): what a server action does with
 // their Role, asked directly.
 async function memberSession(email:string) {
- const env=execFileSync('npx',['--no-install','supabase','status','-o','env'],{encoding:'utf8'});
+ const env=(await promisify(execFile)('npx',['--no-install','supabase','status','-o','env'],{encoding:'utf8',timeout:30000})).stdout;
  const value=(name:string)=>env.match(new RegExp(`^${name}="(.*)"$`,'m'))![1];
  const options={auth:{persistSession:false,autoRefreshToken:false}};
  const service=createClient(value('API_URL'),value('SERVICE_ROLE_KEY'),options);

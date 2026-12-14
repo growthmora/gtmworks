@@ -1,7 +1,5 @@
-import { test, expect, freshSeed, laneRows } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
 import type { APIRequestContext, Browser } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
-import { dbContainerOf } from './lane.mjs';
 import { holdErasure } from './plan-board-erasure';
 import { signIn } from './sign-in';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
@@ -21,7 +19,6 @@ const people={
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const en=catalogues.en;
 const ar=catalogues.ar;
-const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qAtc',sql],{encoding:'utf8'});
 
 test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{ freshSeed(testInfo); });
@@ -184,7 +181,7 @@ test('through the gate, the Company\'s Members make, rename and delete collectio
   expect((await member.request.post(`${addon}/collections/${events}/delete`,{maxRedirects:0})).status()).toBe(303);
   expect((await call(member.request,'GET','collections')).body).toEqual([]);
   expect((await call(member.request,'GET',`boards/${open}`)).status).toBe(200);
-  expect(laneRows(`select count(*)::int as n from plan_board.collection_boards where board_id in ('${open}','${secret}')`)[0].n).toBe(0);
+  expect((await laneRowsAsync(`select count(*)::int as n from plan_board.collection_boards where board_id in ('${open}','${secret}')`))[0].n).toBe(0);
  } finally { for(const one of [admin,member,viewer,outsider]) await one.context.close(); }
 });
 
@@ -250,7 +247,7 @@ test('through the gate, a person\'s calendar link serves that board\'s dated car
   expect((await call(admin.request,'DELETE',`boards/${board}/members/${people.manager}`)).status).toBe(200);
   expect((await feed(third)).status).toBe(404);
   expect((await call(member.request,'DELETE',`boards/${board}/calendar`)).status).toBe(200);
-  expect(laneRows(`select count(*)::int as n from plan_board.calendar_links where person_id='${people.manager}'`)[0].n).toBe(0);
+  expect((await laneRowsAsync(`select count(*)::int as n from plan_board.calendar_links where person_id='${people.manager}'`))[0].n).toBe(0);
   // A Company Viewer has their own to a board they read.
   expect((await call(viewer.request,'POST',`boards/${elsewhere}/calendar`)).status).toBe(201);
  } finally { for(const one of [admin,member,viewer]) await one.context.close(); await calendar.close(); }
@@ -262,7 +259,7 @@ test('through the gate, a board an Administrator asked to delete is neither copi
   const answer=await request.fetch(`${aleem}/api/${path}`,{method,headers:body===undefined?{}:{'content-type':'application/json'},data:body===undefined?undefined:JSON.stringify(body)});
   return {status:answer.status(),body:readText(await answer.text())};
  };
- query(`insert into public.company_addons(company_id,addon,turned_on) values ('${aleemId}','plan-board',true) on conflict (company_id,addon) do update set turned_on=true`);
+ await query(`insert into public.company_addons(company_id,addon,turned_on) values ('${aleemId}','plan-board',true) on conflict (company_id,addon) do update set turned_on=true`);
  const {context,request}=await signedIn(browser,'multi@example.com','/c/aleem/home');
  // Held pending, so the eraser passes it by while the store still reads it as pending (#1807).
  let hold: Awaited<ReturnType<typeof holdErasure>>|undefined;
@@ -271,11 +268,11 @@ test('through the gate, a board an Administrator asked to delete is neither copi
   await there(request,'POST',`boards/${going}/lists`,{name:'Its list'});
   expect((await there(request,'PUT',`boards/${going}/template`,{template:true})).status).toBe(200);
   hold=await holdErasure(aleemId,`(select made_at+interval '1 microsecond' from plan_board.boards where id='${going}')`);
-  const boards=query(`select count(*) from plan_board.boards where company_id='${aleemId}'`).trim();
+  const boards=(await query(`select count(*) from plan_board.boards where company_id='${aleemId}'`)).trim();
   expect(await there(request,'POST',`boards/${going}/from-template`,{name:'Kept'})).toEqual({status:409,body:{error:'erasing'}});
   expect(await there(request,'POST',`boards/${going}/copy`,{name:'Kept'})).toEqual({status:409,body:{error:'erasing'}});
   // Refused whole: no board is left behind outside the erasure's reach.
-  expect(query(`select count(*) from plan_board.boards where company_id='${aleemId}'`).trim()).toBe(boards);
+  expect((await query(`select count(*) from plan_board.boards where company_id='${aleemId}'`)).trim()).toBe(boards);
  } finally {
   await hold?.dispose();
   await context.close();
@@ -284,7 +281,7 @@ test('through the gate, a board an Administrator asked to delete is neither copi
 
 for(const [language,t] of [['en',en],['ar',ar]] as const) {
  test(`an Admin makes a board a template, a Member makes boards from it, groups them in a collection and filters by it, and takes the board's calendar link, in ${language==='en'?'English':'Arabic'} (#1383)`,async({browser})=>{
-  query(`update public.people set language='${language}' where id in ('${people.reviewer}','${people.manager}')`);
+  await query(`update public.people set language='${language}' where id in ('${people.reviewer}','${people.manager}')`);
   const admin=await signedIn(browser,'reviewer@example.com');
   const member=await signedIn(browser,'manager@example.com');
   const calendar=await browser.newContext();
@@ -385,14 +382,14 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
   } finally {
    for(const one of [admin,member]) await one.context.close();
    await calendar.close();
-   query(`update public.people set language='en' where id in ('${people.reviewer}','${people.manager}')`);
+   await query(`update public.people set language='en' where id in ('${people.reviewer}','${people.manager}')`);
   }
  });
 }
 
 for(const [language,t] of [['en',en],['ar',ar]] as const) {
  test(`the gallery's Marketing category offers every Company the built-in Campaign plan, and a Member makes a board from it with its lists in their language, in ${language==='en'?'English':'Arabic'} (#3074)`,async({browser})=>{
-  query(`update public.people set language='${language}' where id='${people.manager}'`);
+  await query(`update public.people set language='${language}' where id='${people.manager}'`);
   const member=await signedIn(browser,'manager@example.com');
   try {
    // Filed under Marketing, ready-made, and in no other category.
@@ -417,14 +414,14 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    const read=(await call(member.request,'GET',`boards/${id}`)).body as {name:string,lists:{name:string,cards:unknown[]}[]};
    expect(read.name).toBe(`Spring launch ${language}`);
    // Its maker is its one member, its Admin.
-   expect(query(`select person_id||' '||role from plan_board.members where board_id='${id}'`).trim()).toBe(`${people.manager} admin`);
+   expect((await query(`select person_id||' '||role from plan_board.members where board_id='${id}'`)).trim()).toBe(`${people.manager} admin`);
    expect(read.lists.map(list=>[list.name,list.cards.length])).toEqual(lists.map(name=>[name,0]));
    // Its first entry names the template it was made from.
    const [made]=((await call(member.request,'GET',`boards/${id}/activity`)).body as {kind:string,after:Record<string,unknown>}[]).slice(-1);
    expect(made).toMatchObject({kind:'board.created',after:{name:`Spring launch ${language}`,visibility:'company',fromTemplate:'campaign-plan'}});
   } finally {
    await member.context.close();
-   query(`update public.people set language='en' where id='${people.manager}'`);
+   await query(`update public.people set language='en' where id='${people.manager}'`);
   }
  });
 }

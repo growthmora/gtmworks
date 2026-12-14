@@ -1,6 +1,6 @@
-import { test, expect, freshSeed, laneRows } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
-import { execFileSync, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
@@ -15,7 +15,6 @@ const company='10000000-0000-0000-0000-000000000001';
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const en=catalogues.en;
 const ar=catalogues.ar;
-const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 
 // Files made here: a one-pixel PNG, a one-page PDF and a text file.
@@ -50,7 +49,7 @@ async function send(request:APIRequestContext,path:string,name:string,type:strin
  return {status:answer.status(),body:read(await answer.text())};
 }
 /** The files of a Company in the storage bucket. */
-const stored=(of=company)=>laneRows(`select name from storage.objects where bucket_id='plan-board' and name like '${of}/%' order by name`).map(row=>String(row.name).split('/')[1]);
+const stored=async (of=company)=>(await laneRowsAsync(`select name from storage.objects where bucket_id='plan-board' and name like '${of}/%' order by name`)).map(row=>String(row.name).split('/')[1]);
 type Entry={kind:string,card:string|null,before:unknown,after:unknown};
 const activity=async(request:APIRequestContext,board:string)=>(await call(request,'GET',`boards/${board}/activity`)).body as Entry[];
 
@@ -64,15 +63,15 @@ test('through the gate, files go to the install\'s storage under the Company, ar
   const board=(await call(request,'POST','boards',{name:'Attachments'})).body.id as string;
   const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
   const card=(await call(request,'POST',`lists/${list}/cards`,{name:'Launch post'})).body.id as string;
-  const before=stored();
+  const before=(await stored());
   // A file is kept in the Company's folder of the storage, by a new id; the card names it, its type and size.
   const photo=await send(request,`cards/${card}/attachments`,'Launch photo.png','image/png',png);
   expect(photo.status).toBe(201);
   const attached=photo.body.attachments.find((one:{id:string})=>one.id===photo.body.attachment);
   expect(attached).toMatchObject({name:'Launch photo.png',type:'image/png',size:png.length,url:null,by:reviewer});
-  expect(stored()).toEqual([...before,attached.file].sort());
+  expect((await stored())).toEqual([...before,attached.file].sort());
   // Nothing of the file is in the Engine's or the Add-on's tables: only its id.
-  expect(laneRows(`select count(*)::int as n from plan_board.attachments where file='${attached.file}'`)).toEqual([{n:1}]);
+  expect((await laneRowsAsync(`select count(*)::int as n from plan_board.attachments where file='${attached.file}'`))).toEqual([{n:1}]);
   // It is read through the gate: an image in place, or saved with `?download`.
   let file=await request.get(`${addon}/api/files/${attached.file}`);
   expect([file.status(),file.headers()['content-type'],file.headers()['content-disposition']]).toEqual([200,'image/png',`inline; filename*=UTF-8''Launch%20photo.png`]);
@@ -105,7 +104,7 @@ test('through the gate, files go to the install\'s storage under the Company, ar
   // A file past 10 MiB is refused and nothing of it is kept.
   const large=await send(request,`cards/${card}/attachments`,'large.bin','application/octet-stream',Buffer.alloc(10*1024*1024+1));
   expect([large.status,large.body]).toEqual([413,{error:'fileTooLarge'}]);
-  expect(stored().length).toBe(before.length+3);
+  expect((await stored()).length).toBe(before.length+3);
 
   // The cover: an image attachment, at half size first, then full; a colour in its place; an upload made the cover.
   const cover=await call(request,'PUT',`cards/${card}/cover`,{attachment:photo.body.attachment});
@@ -119,9 +118,9 @@ test('through the gate, files go to the install\'s storage under the Company, ar
   const upload=await send(request,`cards/${card}/attachments?cover=true`,'cover.png','image/png',png);
   expect(upload.body.cover).toEqual({attachment:upload.body.attachment,colour:null,size:'full'});
   // A file that is no image is no cover, and is not kept.
-  const kept=stored();
+  const kept=(await stored());
   expect(await send(request,`cards/${card}/attachments?cover=true`,'notes.txt','text/plain',text)).toEqual({status:400,body:{error:'notImage'}});
-  await expect.poll(()=>stored()).toEqual(kept);
+  await expect.poll(async ()=>(await stored())).toEqual(kept);
   // Removed.
   expect((await call(request,'DELETE',`cards/${card}/cover`)).body.cover).toBeNull();
   await call(request,'PUT',`cards/${card}/cover`,{attachment:photo.body.attachment});
@@ -133,12 +132,12 @@ test('through the gate, files go to the install\'s storage under the Company, ar
   expect(await call(viewer.page.request,'PATCH',`attachments/${photo.body.attachment}`,{name:'Mine'})).toEqual({status:403,body:{error:'readOnly'}});
   expect(await call(viewer.page.request,'DELETE',`attachments/${photo.body.attachment}`)).toEqual({status:403,body:{error:'readOnly'}});
   expect(await call(viewer.page.request,'PUT',`cards/${card}/cover`,{colour:'red'})).toEqual({status:403,body:{error:'readOnly'}});
-  await expect.poll(()=>stored()).toEqual(kept);
-  query(`insert into public.company_addons(company_id,addon,turned_on) values ('10000000-0000-0000-0000-000000000003','plan-board',true)
+  await expect.poll(async ()=>(await stored())).toEqual(kept);
+  await query(`insert into public.company_addons(company_id,addon,turned_on) values ('10000000-0000-0000-0000-000000000003','plan-board',true)
    on conflict (company_id,addon) do update set turned_on=true`);
   expect((await other.page.request.get(`/c/aleem/plan/addon/api/files/${attached.file}`)).status()).toBe(404);
   expect((await send(other.page.request,`cards/${card}/attachments`,'theirs.png','image/png',png,'/c/aleem/plan/addon')).status).toBe(404);
-  expect(stored('10000000-0000-0000-0000-000000000003')).toEqual([]);
+  expect((await stored('10000000-0000-0000-0000-000000000003'))).toEqual([]);
   expect((await visitor.get(`${addon}/api/files/${attached.file}`)).status()).toBe(404);
   expect((await call(request,'PATCH',`boards/${board}`,{visibility:'public'})).status).toBe(200);
   expect((await visitor.get(`${addon}/api/files/${attached.file}`)).status()).toBe(200);
@@ -152,8 +151,8 @@ test('through the gate, files go to the install\'s storage under the Company, ar
   expect(deleted.body.attachments.map((one:{id:string})=>one.id)).not.toContain(photo.body.attachment);
   expect((await request.get(`${addon}/api/files/${attached.file}`)).status()).toBe(404);
   // Its file was listed with the row's delete; the worker deletes it and takes it off the list.
-  await expect.poll(()=>stored(),{timeout:20000}).not.toContain(attached.file);
-  await expect.poll(()=>laneRows(`select count(*)::int as n from public.plan_board_file_drops where company_id='${company}'`),{timeout:20000}).toEqual([{n:0}]);
+  await expect.poll(async ()=>(await stored()),{timeout:20000}).not.toContain(attached.file);
+  await expect.poll(async ()=>(await laneRowsAsync(`select count(*)::int as n from public.plan_board_file_drops where company_id='${company}'`)),{timeout:20000}).toEqual([{n:0}]);
 
   const kinds=(await activity(request,board)).filter(entry=>entry.card===card).map(entry=>entry.kind);
   expect(kinds.slice(0,14)).toEqual(['card.cover_changed','card.attachment_deleted','card.cover_changed','card.cover_changed','card.cover_changed',
@@ -186,18 +185,18 @@ test('through the gate, stickers of gtmworks\'s own set and a person\'s uploads 
   expect(moved.body.stickers[0]).toMatchObject({x:12.5,y:80,rotate:10});
   expect((await call(request,'PATCH',`stickers/${star.body.sticker}`,{rotate:-30})).body.stickers[0]).toMatchObject({x:12.5,y:80,rotate:-30});
   // A file is sent only where one is taken: anywhere else the gate refuses it and keeps nothing.
-  const none=stored();
+  const none=(await stored());
   for(const path of [`cards/${card}/stickers`,`boards/${board}/labels`,`cards/${card}`]) {
    expect(await send(request,path,'stray.png','image/png',png),path).toEqual({status:400,body:{error:'noFileHere'}});
   }
-  expect(stored()).toEqual(none);
+  expect((await stored())).toEqual(none);
   // A person's upload: an image alone, theirs to place; another person neither places nor deletes it.
-  const before=stored();
+  const before=(await stored());
   expect(await send(request,'me/stickers','sticker.txt','text/plain',text)).toEqual({status:400,body:{error:'notImage'}});
-  await expect.poll(()=>stored()).toEqual(before);
+  await expect.poll(async ()=>(await stored())).toEqual(before);
   const mine=await send(request,'me/stickers','sticker.png','image/png',png);
   expect(mine.status).toBe(201);
-  expect(stored()).toEqual([...before,mine.body.file].sort());
+  expect((await stored())).toEqual([...before,mine.body.file].sort());
   expect((await call(request,'GET','me/stickers')).body).toEqual([{id:mine.body.id,file:mine.body.file,type:'image/png'}]);
   expect((await call(manager.page.request,'GET','me/stickers')).body).toEqual([]);
   expect(await call(manager.page.request,'POST',`cards/${card}/stickers`,{upload:mine.body.id,x:5,y:5})).toEqual({status:400,body:{error:'stickerInvalid'}});
@@ -215,7 +214,7 @@ test('through the gate, stickers of gtmworks\'s own set and a person\'s uploads 
   // An upload deleted goes from every card it was on, and from the storage.
   expect((await call(request,'DELETE',`me/stickers/${mine.body.id}`)).body).toEqual({id:mine.body.id});
   expect((await call(request,'GET',`boards/${board}`)).body.lists[0].cards[0].stickers).toEqual([]);
-  await expect.poll(()=>stored(),{timeout:20000}).toEqual(before);
+  await expect.poll(async ()=>(await stored()),{timeout:20000}).toEqual(before);
   expect((await call(request,'GET','me/stickers')).body).toEqual([]);
   // At most 30 on one card.
   for(let index=0;index<30;index++) await call(request,'POST',`cards/${card}/stickers`,{sticker:'heart',x:index,y:index});
@@ -236,7 +235,7 @@ test('a copied list keeps its cards\' attachments, covers and stickers, each fil
   await call(request,'PUT',`cards/${coloured}/cover`,{colour:'teal'});
   // A cover that is a library photo (#1775), kept as the row holds it: no file of the install's to copy.
   const photographed=(await call(request,'POST',`lists/${list}/cards`,{name:'Photographed'})).body.id as string;
-  query(`update plan_board.cards set cover_photo='{"id":"sea1","image":"https://images.example/sea1.png","thumb":"https://images.example/sea1-small.png","link":"https://library.example/photos/sea1","by":"Mona Ali","byLink":"https://library.example/@mona"}' where id='${photographed}'`);
+  await query(`update plan_board.cards set cover_photo='{"id":"sea1","image":"https://images.example/sea1.png","thumb":"https://images.example/sea1-small.png","link":"https://library.example/photos/sea1","by":"Mona Ali","byLink":"https://library.example/@mona"}' where id='${photographed}'`);
   // A photo, a PDF and a link, the photo the card's cover at full size; a sticker of gtmworks's and one person's upload.
   const photo=await send(request,`cards/${card}/attachments`,'Launch photo.png','image/png',png);
   const photoFile=(photo.body.attachments as Array<{id:string,file:string}>).find(one=>one.id===photo.body.attachment)!.file;
@@ -274,14 +273,14 @@ test('a copied list keeps its cards\' attachments, covers and stickers, each fil
    ['star',null,40,50,10],[null,mine.body.file,60,30,0]]);
   expect(copy.stickers.map(one=>one.id)).not.toEqual([star.body.sticker,placed.body.sticker]);
   // The worker writes each copy's file, and nothing waits.
-  await expect.poll(()=>[copiedPhoto.file,copiedBrief.file].every(file=>file!==null&&stored().includes(file)),{timeout:20000}).toBe(true);
-  await expect.poll(()=>laneRows(`select count(*)::int as n from public.plan_board_file_writes where company_id='${company}'`),{timeout:20000}).toEqual([{n:0}]);
+  await expect.poll(async()=>{ const files=await stored(); return [copiedPhoto.file,copiedBrief.file].every(file=>file!==null&&files.includes(file)); },{timeout:20000}).toBe(true);
+  await expect.poll(async ()=>(await laneRowsAsync(`select count(*)::int as n from public.plan_board_file_writes where company_id='${company}'`)),{timeout:20000}).toEqual([{n:0}]);
 
   // The source card deleted from its archive takes its attachments' files, and none of the copy's: it has its own.
   await call(request,'PATCH',`cards/${card}`,{archived:true});
   expect((await call(request,'POST',`boards/${board}/archived`,{act:'delete',cards:[card]})).body.cards).toEqual([card]);
-  await expect.poll(()=>stored(),{timeout:20000}).not.toContain(photoFile);
-  expect(stored()).toEqual(expect.arrayContaining([copiedPhoto.file,copiedBrief.file]));
+  await expect.poll(async ()=>(await stored()),{timeout:20000}).not.toContain(photoFile);
+  expect((await stored())).toEqual(expect.arrayContaining([copiedPhoto.file,copiedBrief.file]));
   const kept=await request.get(`${addon}/api/files/${copiedPhoto.file}`);
   expect([kept.status(),Buffer.from(await kept.body()).equals(png)]).toEqual([200,true]);
  } finally { await context.close(); }
@@ -289,7 +288,7 @@ test('a copied list keeps its cards\' attachments, covers and stickers, each fil
 
 test('a Company\'s Plan board data deleted takes the files of its rows with it, and keeps the files of a board made after the request',async({browser})=>{
  const aleem='10000000-0000-0000-0000-000000000003', at='/c/aleem/plan/addon';
- query(`insert into public.company_addons(company_id,addon,turned_on) values ('${aleem}','plan-board',true) on conflict (company_id,addon) do update set turned_on=true`);
+ await query(`insert into public.company_addons(company_id,addon,turned_on) values ('${aleem}','plan-board',true) on conflict (company_id,addon) do update set turned_on=true`);
  const {context,page}=await signedIn(browser,'multi@example.com','/c/aleem/home');
  const request=page.request;
  try {
@@ -303,16 +302,16 @@ test('a Company\'s Plan board data deleted takes the files of its rows with it, 
   const sticker=(await send(request,'me/stickers','sticker.png','image/png',png,at)).body.file as string;
   const kept=await cardOn('Staying');
   const keptFile=(await send(request,`cards/${kept.card}/attachments`,'kept.png','image/png',png,at)).body.attachments[0].file as string;
-  expect(stored(aleem)).toEqual([oldFile,sticker,keptFile].sort());
+  expect((await stored(aleem))).toEqual([oldFile,sticker,keptFile].sort());
   // The request's cutoff falls between the two boards: the first goes with its file, and the sticker uploaded before it.
-  query(`insert into public.addon_erasures(company_id,addon,requested_at) select '${aleem}','plan-board',made_at-interval '1 microsecond'
+  await query(`insert into public.addon_erasures(company_id,addon,requested_at) select '${aleem}','plan-board',made_at-interval '1 microsecond'
    from plan_board.boards where id='${kept.board}'`);
-  await expect.poll(()=>stored(aleem),{timeout:20000}).toEqual([keptFile]);
-  await expect.poll(()=>laneRows(`select count(*)::int as n from public.plan_board_file_drops where company_id='${aleem}'`),{timeout:20000}).toEqual([{n:0}]);
+  await expect.poll(async ()=>(await stored(aleem)),{timeout:20000}).toEqual([keptFile]);
+  await expect.poll(async ()=>(await laneRowsAsync(`select count(*)::int as n from public.plan_board_file_drops where company_id='${aleem}'`)),{timeout:20000}).toEqual([{n:0}]);
   expect((await request.get(`${at}/api/files/${keptFile}`)).status()).toBe(200);
   expect((await call(request,'GET',`boards/${old.board}`,undefined,at)).status).toBe(404);
  } finally {
-  query(`delete from public.addon_erasures where company_id='${aleem}' and addon='plan-board'`);
+  await query(`delete from public.addon_erasures where company_id='${aleem}' and addon='plan-board'`);
   await context.close();
  }
 });
@@ -333,15 +332,15 @@ test('a Plan card deleted from the archive, and a closed board deleted, take the
   // A link names no file, and lists none.
   expect((await call(request,'POST',`cards/${archived.card}/attachments`,{url:'https://example.com'})).status).toBe(201);
   await call(request,'POST',`lists/${archived.list}/archive-cards`,{which:'all'});
-  expect(stored()).toContain(archived.file);
+  expect((await stored())).toContain(archived.file);
   expect((await call(request,'POST',`boards/${archived.board}/archived`,{act:'delete',cards:[archived.card]})).body.cards).toEqual([archived.card]);
-  await expect.poll(()=>stored(),{timeout:15000}).not.toContain(archived.file);
+  await expect.poll(async ()=>(await stored()),{timeout:15000}).not.toContain(archived.file);
   // A closed board deleted (#1381): its cards' files go with it.
   const closed=await cardOn('Closed');
   expect((await call(request,'PATCH',`boards/${closed.board}`,{closed:true})).status).toBe(200);
   expect((await call(request,'DELETE',`boards/${closed.board}`)).status).toBe(200);
-  await expect.poll(()=>stored(),{timeout:15000}).not.toContain(closed.file);
-  await expect.poll(()=>laneRows(`select count(*)::int as n from public.plan_board_file_drops where file in ('${archived.file}','${closed.file}')`),{timeout:15000}).toEqual([{n:0}]);
+  await expect.poll(async ()=>(await stored()),{timeout:15000}).not.toContain(closed.file);
+  await expect.poll(async ()=>(await laneRowsAsync(`select count(*)::int as n from public.plan_board_file_drops where file in ('${archived.file}','${closed.file}')`)),{timeout:15000}).toEqual([{n:0}]);
  } finally { await context.close(); }
 });
 
@@ -358,17 +357,17 @@ test('a file the Add-on has not taken ten minutes after it was stored is deleted
   await new Promise<void>(resolve=>holding.stdout.on('data',chunk=>{ if(String(chunk).includes('held')) resolve(); }));
   const waiting=send(request,`cards/${card}/attachments`,'slow.png','image/png',png);
   // The gate listed the file and stored it; the Add-on waits on the board.
-  await expect.poll(()=>laneRows(`select file from public.plan_board_file_drops where company_id='${company}' and upload`).length,{timeout:10000}).toBe(1);
-  const [{file}]=laneRows(`select file from public.plan_board_file_drops where company_id='${company}' and upload`) as {file:string}[];
-  expect(stored()).toContain(file);
+  await expect.poll(async ()=>(await laneRowsAsync(`select file from public.plan_board_file_drops where company_id='${company}' and upload`)).length,{timeout:10000}).toBe(1);
+  const [{file}]=(await laneRowsAsync(`select file from public.plan_board_file_drops where company_id='${company}' and upload`)) as {file:string}[];
+  expect((await stored())).toContain(file);
   // Ten minutes on, the worker takes it and deletes it.
-  query(`update public.plan_board_file_drops set asked_at=now()-interval '11 minutes' where company_id='${company}' and file='${file}'`);
-  await expect.poll(()=>stored(),{timeout:15000}).not.toContain(file);
-  await expect.poll(()=>laneRows(`select count(*)::int as n from public.plan_board_file_drops where file='${file}'`),{timeout:15000}).toEqual([{n:0}]);
+  await query(`update public.plan_board_file_drops set asked_at=now()-interval '11 minutes' where company_id='${company}' and file='${file}'`);
+  await expect.poll(async ()=>(await stored()),{timeout:15000}).not.toContain(file);
+  await expect.poll(async ()=>(await laneRowsAsync(`select count(*)::int as n from public.plan_board_file_drops where file='${file}'`)),{timeout:15000}).toEqual([{n:0}]);
   // Let go, the Add-on finds the file gone and makes no row for it.
   holding.stdin.end();
   expect(await waiting).toEqual({status:409,body:{error:'fileGone'}});
-  expect(laneRows(`select count(*)::int as n from plan_board.attachments where file='${file}'`)).toEqual([{n:0}]);
+  expect((await laneRowsAsync(`select count(*)::int as n from plan_board.attachments where file='${file}'`))).toEqual([{n:0}]);
  } finally {
   holding.kill();
   await context.close();
@@ -389,17 +388,17 @@ test('a file whose answer the gate gave up on is kept when the Add-on\'s transac
   // The gate waits 30 seconds for the Add-on's answer, then answers 503: whether the file was taken is not known.
   const answered=await send(request,`cards/${card}/attachments`,'late.png','image/png',png);
   expect(answered.status).toBe(503);
-  const [{file}]=laneRows(`select file from public.plan_board_file_drops where company_id='${company}' and upload`) as {file:string}[];
-  expect(stored()).toContain(file);
+  const [{file}]=(await laneRowsAsync(`select file from public.plan_board_file_drops where company_id='${company}' and upload`)) as {file:string}[];
+  expect((await stored())).toContain(file);
   // Let go, the Add-on's transaction commits: the file it took off the list stays, named by its row.
   holding.stdin.end();
-  await expect.poll(()=>laneRows(`select count(*)::int as n from plan_board.attachments where file='${file}'`),{timeout:10000}).toEqual([{n:1}]);
-  expect(laneRows(`select count(*)::int as n from public.plan_board_file_drops where file='${file}'`)).toEqual([{n:0}]);
+  await expect.poll(async ()=>(await laneRowsAsync(`select count(*)::int as n from plan_board.attachments where file='${file}'`)),{timeout:10000}).toEqual([{n:1}]);
+  expect((await laneRowsAsync(`select count(*)::int as n from public.plan_board_file_drops where file='${file}'`))).toEqual([{n:0}]);
   // A file listed now is deleted by the worker's next pass: once it is gone, that pass, after the commit, has left the
   // committed file alone, and it is still read.
-  query(`insert into public.plan_board_file_drops(company_id,file) values ('${company}','0b0a0000-0000-4000-8000-00000000c0de')`);
-  await expect.poll(()=>laneRows(`select count(*)::int as n from public.plan_board_file_drops where file='0b0a0000-0000-4000-8000-00000000c0de'`),{timeout:15000}).toEqual([{n:0}]);
-  expect(stored()).toContain(file);
+  await query(`insert into public.plan_board_file_drops(company_id,file) values ('${company}','0b0a0000-0000-4000-8000-00000000c0de')`);
+  await expect.poll(async ()=>(await laneRowsAsync(`select count(*)::int as n from public.plan_board_file_drops where file='0b0a0000-0000-4000-8000-00000000c0de'`)),{timeout:15000}).toEqual([{n:0}]);
+  expect((await stored())).toContain(file);
   expect((await request.get(`${addon}/api/files/${file}`)).status()).toBe(200);
  } finally {
   holding.kill();
@@ -409,7 +408,7 @@ test('a file whose answer the gate gave up on is kept when the Add-on\'s transac
 
 test('a sticker uploaded while a request to delete the Company\'s Plan board data has not committed stays, and so does its file',async({browser})=>{
  const aleem='10000000-0000-0000-0000-000000000003', at='/c/aleem/plan/addon';
- query(`insert into public.company_addons(company_id,addon,turned_on) values ('${aleem}','plan-board',true) on conflict (company_id,addon) do update set turned_on=true`);
+ await query(`insert into public.company_addons(company_id,addon,turned_on) values ('${aleem}','plan-board',true) on conflict (company_id,addon) do update set turned_on=true`);
  const {context,page}=await signedIn(browser,'multi@example.com','/c/aleem/home');
  const holding=spawn('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-qAt']);
  try {
@@ -420,17 +419,17 @@ test('a sticker uploaded while a request to delete the Company\'s Plan board dat
   expect(sticker.status).toBe(201);
   holding.stdin.end('commit;\n');
   // The Add-on erases what was made before the request; the sticker, made after its cutoff, stays with its file.
-  await expect.poll(()=>laneRows(`select count(*)::int as n from public.addon_erasures where company_id='${aleem}' and erased_at is not null`),{timeout:15000}).toEqual([{n:1}]);
+  await expect.poll(async ()=>(await laneRowsAsync(`select count(*)::int as n from public.addon_erasures where company_id='${aleem}' and erased_at is not null`)),{timeout:15000}).toEqual([{n:1}]);
   // A file listed now is deleted by the worker's next pass: once it is gone, that pass has left the sticker alone.
-  query(`insert into public.plan_board_file_drops(company_id,file) values ('${aleem}','0b0a0000-0000-4000-8000-00000000beef')`);
-  await expect.poll(()=>laneRows(`select count(*)::int as n from public.plan_board_file_drops where company_id='${aleem}'`),{timeout:15000}).toEqual([{n:0}]);
-  expect(laneRows(`select count(*)::int as n from plan_board.sticker_uploads where file='${sticker.body.file}'`)).toEqual([{n:1}]);
-  expect(laneRows(`select count(*)::int as n from public.plan_board_file_drops where file='${sticker.body.file}'`)).toEqual([{n:0}]);
-  expect(stored(aleem)).toContain(sticker.body.file);
+  await query(`insert into public.plan_board_file_drops(company_id,file) values ('${aleem}','0b0a0000-0000-4000-8000-00000000beef')`);
+  await expect.poll(async ()=>(await laneRowsAsync(`select count(*)::int as n from public.plan_board_file_drops where company_id='${aleem}'`)),{timeout:15000}).toEqual([{n:0}]);
+  expect((await laneRowsAsync(`select count(*)::int as n from plan_board.sticker_uploads where file='${sticker.body.file}'`))).toEqual([{n:1}]);
+  expect((await laneRowsAsync(`select count(*)::int as n from public.plan_board_file_drops where file='${sticker.body.file}'`))).toEqual([{n:0}]);
+  expect((await stored(aleem))).toContain(sticker.body.file);
   expect((await page.request.get(`${at}/api/files/${sticker.body.file}`)).status()).toBe(200);
  } finally {
   holding.kill();
-  query(`delete from public.addon_erasures where company_id='${aleem}' and addon='plan-board'`);
+  await query(`delete from public.addon_erasures where company_id='${aleem}' and addon='plan-board'`);
   await context.close();
  }
 });
@@ -440,7 +439,7 @@ const inside=(page:Page)=>page.frameLocator('iframe');
 
 for(const [language,t] of [['en',en],['ar',ar]] as const) {
  test(`a Member attaches by choosing, dragging and pasting, adds a link, views an image and a PDF, sets a cover and places stickers, in ${language==='en'?'English':'Arabic'}`,async({browser})=>{
-  query(`update public.people set language='${language}' where id='${reviewer}'`);
+  await query(`update public.people set language='${language}' where id='${reviewer}'`);
   const {context,page}=await signedIn(browser,'reviewer@example.com');
   const request=page.request;
   try {
@@ -588,7 +587,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(reopened.locator('.attachments .attachment')).toHaveCount(4);
    await expect.poll(async()=>(await call(request,'GET',`boards/${board}`)).body.lists[0].cards[0].attachments.length).toBe(4);
   } finally {
-   query(`update public.people set language='en' where id='${reviewer}'`);
+   await query(`update public.people set language='en' where id='${reviewer}'`);
    await context.close();
   }
  });
@@ -627,7 +626,7 @@ test('a Viewer sees a card\'s attachments, cover and stickers, opens the viewer,
 // popover; the card's buttons, run from there, and the board's rules that act on the card. A Viewer has neither bar button.
 for(const [language,t,scheme] of [['en',en,'light'],['ar',ar,'dark']] as const) {
  test(`a Member attaches a recent card, board or link, opens the card's Power-Ups and Automation popovers, and a Viewer is offered neither, in ${language==='en'?'English':'Arabic'} (#2551)`,async({browser},testInfo)=>{
-  query(`update public.people set language='${language}' where id='${reviewer}'`);
+  await query(`update public.people set language='${language}' where id='${reviewer}'`);
   const context=await browser.newContext({viewport:{width:1280,height:900},colorScheme:scheme});
   const page=await context.newPage();
   await signIn(page,'reviewer@example.com',frame);
@@ -642,7 +641,7 @@ for(const [language,t,scheme] of [['en',en,'light'],['ar',ar,'dark']] as const) 
    // A private board of another person, which the Member opened once and then left: never offered.
    const hidden=(await call(request,'POST','boards',{name:`Left ${language}`,visibility:'private'})).body.id as string;
    expect((await request.get(`${addon}/b/${hidden}`)).status()).toBe(200);
-   query(`delete from plan_board.members where board_id='${hidden}'; update plan_board.boards set made_by='20000000-0000-0000-0000-000000000001' where id='${hidden}'`);
+   await query(`delete from plan_board.members where board_id='${hidden}'; update plan_board.boards set made_by='20000000-0000-0000-0000-000000000001' where id='${hidden}'`);
    // A card button and a rule that acts on the card's comments; a rule on another list's cards does not act on it.
    const doneList=(await call(request,'POST',`boards/${board}/lists`,{name:'Done'})).body.id as string;
    expect((await call(request,'POST',`boards/${board}/rules`,{name:'Mark it done',trigger:{kind:'button',on:'card',icon:'check',zone:'UTC'},actions:[{do:'complete',on:true}]})).status).toBe(201);

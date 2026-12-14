@@ -1,8 +1,6 @@
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
-import { test, expect, freshSeed, laneRows } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
-import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -17,7 +15,6 @@ import { pathToFileURL } from 'node:url';
 const people={reviewer:'20000000-0000-0000-0000-000000000003',manager:'20000000-0000-0000-0000-000000000002'};
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const {en,ar}=cataloguesOf('addons/plan-board/messages');
-const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 type Run={rule:string,card:string|null,outcome:string,why:string|null,did:string[],severity:string};
 
@@ -136,18 +133,23 @@ test('through the gate, each new trigger fires once on its event, each new actio
   // A signal with its own bound, not a fixed wait, and it covers every rule, not only the one that hears the comment.
   const marker=(await call(api,'POST',`lists/${ideas}/cards`,{name:'Marker'})).body.id as string;
   await step('POST',`cards/${marker}/comments`,{body:'The last one'});
-  const bound=Number(laneRows(`select max(id) as id from plan_board.activity where board_id='${board}' and card_id='${marker}'`)[0].id);
+  const bound=Number((await laneRowsAsync(`select max(id) as id from plan_board.activity where board_id='${board}' and card_id='${marker}'`))[0].id);
   // The kinds each rule hears, from the Add-on's own module, read as an ES module (as plan-board-erase.spec.ts reads its
   // store): a static import would compile it and refused.mjs as the test's own, which another spec's import of the store
   // in the same worker then cannot link.
   const {heardKinds}=await import(pathToFileURL(resolve('addons/plan-board/rules.mjs')).href) as typeof import('../addons/plan-board/rules.mjs');
-  const behind=()=>laneRows(`select id,trigger from plan_board.rules where board_id='${board}'`).filter(rule=>{
-   const kinds=heardKinds(rule.trigger as Parameters<typeof heardKinds>[0]).map(kind=>`'${kind}'`).join(',');
-   if(!kinds) return false;
-   const [{last,seen}]=laneRows(`select coalesce((select max(a.id) from plan_board.activity a where a.board_id='${board}' and a.kind in (${kinds}) and a.id<=${bound}),0) as last,
-    (select seen from plan_board.rules where id='${rule.id}') as seen`);
-   return Number(seen)<Number(last);
-  }).map(rule=>rule.id);
+  const behind=async()=>{
+   const rules=await laneRowsAsync<{id:string,trigger:unknown}>(`select id,trigger from plan_board.rules where board_id='${board}'`);
+   const waiting:string[]=[];
+   for(const rule of rules) {
+    const kinds=heardKinds(rule.trigger as Parameters<typeof heardKinds>[0]).map(kind=>`'${kind}'`).join(',');
+    if(!kinds) continue;
+    const [{last,seen}]=(await laneRowsAsync(`select coalesce((select max(a.id) from plan_board.activity a where a.board_id='${board}' and a.kind in (${kinds}) and a.id<=${bound}),0) as last,
+     (select seen from plan_board.rules where id='${rule.id}') as seen`));
+    if(Number(seen)<Number(last)) waiting.push(rule.id);
+   }
+   return waiting;
+  };
   await expect.poll(behind,{message:'every rule has read the board past the marker',timeout:60000}).toEqual([]);
   expect((await runsOf(rules.commentPosted)).filter(run=>run.card===marker).length).toBe(1);
   for(const [event,rule] of Object.entries(rules)) {
@@ -157,12 +159,12 @@ test('through the gate, each new trigger fires once on its event, each new actio
   }
   expect([await runsOf(quiet),await runsOf(onlyMe)]).toEqual([[],[]]);
   // The comments the rules made are theirs, one for each event of the card; the lists' rules each made their card.
-  const said=laneRows(`select body from plan_board.comments where card_id='${card}' order by id`).map(row=>row.body);
+  const said=(await laneRowsAsync(`select body from plan_board.comments where card_id='${card}' order by id`)).map(row=>row.body);
   expect(said.filter(text=>String(text).startsWith('heard ')).sort()).toEqual(events.map(([event])=>`heard ${event}`).sort());
-  expect(laneRows(`select name,list_id from plan_board.cards where board_id='${board}' and name like 'List %' order by name`)).toEqual([
+  expect((await laneRowsAsync(`select name,list_id from plan_board.cards where board_id='${board}' and name like 'List %' order by name`))).toEqual([
    {name:'List archived',list_id:done},{name:'List created',list_id:expect.any(String)},{name:'List renamed',list_id:expect.any(String)}]);
   // A list's rule made its card in the list it heard: List created's in each list made after it, so one in each of the four.
-  expect(laneRows(`select count(*)::int as n from plan_board.cards where board_id='${board}' and name='List created'`)[0].n).toBe(1);
+  expect((await laneRowsAsync(`select count(*)::int as n from plan_board.cards where board_id='${board}' and name='List created'`))[0].n).toBe(1);
 
   // Each new action, by one rule that runs on a card moved into Review: a card in its own list, a checklist with items (one
   // ticked, one given to the Manager with a due date), a text and a dropdown Custom Field set; and by a second that
@@ -179,19 +181,19 @@ test('through the gate, each new trigger fires once on its event, each new actio
   await expect.poll(async()=>(await runsOf(spawn.body.id)).length,{timeout:60000}).toBe(1);
   const [ran]=await runsOf(spawn.body.id);
   expect(ran).toMatchObject({outcome:'done',why:null,card:work,severity:'warning',did:['createCard','addChecklist','item','item','item','item','item','setField','setField','removeNothing']});
-  const items=()=>laneRows(`select i.name,i.checked,i.person_id,i.due_at is not null as due,k.name as checklist from plan_board.checklist_items i join plan_board.checklists k on k.id=i.checklist_id
-   where k.card_id='${work}' order by i.position`);
-  expect(items()).toEqual([{name:'Draft',checked:true,person_id:null,due:false,checklist:'Launch steps'},{name:'Proof',checked:false,person_id:people.manager,due:true,checklist:'Launch steps'}]);
-  expect(laneRows(`select f.name,v.text_value,v.option_id from plan_board.card_field_values v join plan_board.custom_fields f on f.id=v.field_id where v.card_id='${work}' order by f.name`))
+  const items=async ()=>(await laneRowsAsync(`select i.name,i.checked,i.person_id,i.due_at is not null as due,k.name as checklist from plan_board.checklist_items i join plan_board.checklists k on k.id=i.checklist_id
+   where k.card_id='${work}' order by i.position`));
+  expect(await items()).toEqual([{name:'Draft',checked:true,person_id:null,due:false,checklist:'Launch steps'},{name:'Proof',checked:false,person_id:people.manager,due:true,checklist:'Launch steps'}]);
+  expect((await laneRowsAsync(`select f.name,v.text_value,v.option_id from plan_board.card_field_values v join plan_board.custom_fields f on f.id=v.field_id where v.card_id='${work}' order by f.name`)))
    .toEqual([{name:'Platform',text_value:'Instagram',option_id:null},{name:'Stage',text_value:null,option_id:live}]);
-  expect(laneRows(`select list_id,created_by is not null as made from plan_board.cards where board_id='${board}' and name='Spawned'`)).toEqual([{list_id:review,made:true}]);
-  const kinds=laneRows(`select kind from plan_board.activity where board_id='${board}' and rule_id='${spawn.body.id}' order by id`).map(row=>row.kind);
+  expect((await laneRowsAsync(`select list_id,created_by is not null as made from plan_board.cards where board_id='${board}' and name='Spawned'`))).toEqual([{list_id:review,made:true}]);
+  const kinds=(await laneRowsAsync(`select kind from plan_board.activity where board_id='${board}' and rule_id='${spawn.body.id}' order by id`)).map(row=>row.kind);
   expect(kinds).toEqual(['card.created','checklist.added','item.added','item.added','item.checked','item.member_changed','item.due_changed','card.field_set','card.field_set']);
   await step('PATCH',`cards/${work}`,{list:done,position:1000});
   await expect.poll(async()=>(await runsOf(tidy.body.id)).length,{timeout:60000}).toBe(1);
   expect((await runsOf(tidy.body.id))[0]).toMatchObject({outcome:'done',did:['item','item','clearField']});
-  expect(items()).toEqual([{name:'Draft',checked:false,person_id:null,due:false,checklist:'Launch steps'}]);
-  expect(laneRows(`select f.name from plan_board.card_field_values v join plan_board.custom_fields f on f.id=v.field_id where v.card_id='${work}'`)).toEqual([{name:'Stage'}]);
+  expect(await items()).toEqual([{name:'Draft',checked:false,person_id:null,due:false,checklist:'Launch steps'}]);
+  expect((await laneRowsAsync(`select f.name from plan_board.card_field_values v join plan_board.custom_fields f on f.id=v.field_id where v.card_id='${work}'`))).toEqual([{name:'Stage'}]);
 
   // A scheduled rule or a board button makes a card once for its run, not once for each card of its list.
   const weekly=(await make({name:'Weekly',trigger:{kind:'button',on:'board',icon:'bolt',zone:'UTC',list:review},actions:[{do:'createCard',name:'Weekly review'}]})).body.id as string;
@@ -199,7 +201,7 @@ test('through the gate, each new trigger fires once on its event, each new actio
   const pressed=await call(api,'POST',`rules/${weekly}/press`,{});
   expect(pressed.body).toMatchObject({outcome:'done',did:['createCard']});
   expect(pressed.body).not.toHaveProperty('close');
-  expect(laneRows(`select count(*)::int as n from plan_board.cards where board_id='${board}' and name='Weekly review' and list_id='${review}'`)[0].n).toBe(1);
+  expect((await laneRowsAsync(`select count(*)::int as n from plan_board.cards where board_id='${board}' and name='Weekly review' and list_id='${review}'`))[0].n).toBe(1);
 
   // A card button's "Close the card after running": it says so when its actions are done, and not when they failed or it has not the option.
   const closing=(await make({name:'Done and close',trigger:{kind:'button',on:'card',icon:'check',zone:'UTC',close:true},actions:[{do:'complete',on:false}]})).body;
@@ -221,7 +223,7 @@ test('through the gate, each new trigger fires once on its event, each new actio
 for(const [language,t] of [['en',en],['ar',ar]] as const) for(const scheme of ['light','dark'] as const) {
  test(`the rule editor offers each new trigger and action, Custom Fields only while they are on, and a card button's close option closes its card, in ${language==='en'?'English':'Arabic'}, ${scheme} (#2594)`,async({browser})=>{
   test.setTimeout(120000);
-  query(`update public.people set language='${language}' where id='${people.reviewer}'`);
+  await query(`update public.people set language='${language}' where id='${people.reviewer}'`);
   const admin=await signedIn(browser,'reviewer@example.com',scheme);
   admin.page.setDefaultTimeout(10000);
   try {
@@ -321,7 +323,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) for(const scheme of ['
    await inner.locator(`.card[data-card="${card}"]`).click();
    await inner.getByRole('button',{name:'Done and close'}).click();
    await expect(open).toHaveCount(0);
-   expect(laneRows(`select complete from plan_board.cards where id='${card}'`)).toEqual([{complete:true}]);
+   expect((await laneRowsAsync(`select complete from plan_board.cards where id='${card}'`))).toEqual([{complete:true}]);
 
    // #2670: the press's answer held until the person has closed the card and opened it again: that opening is not the
    // press's to close. Then held while they type the card's title: the card stays open with what they typed, and closes
@@ -343,7 +345,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) for(const scheme of ['
    release();
    await expect(open.locator('.button-said')).toHaveText(t.buttonRan);
    await expect(open).toBeVisible();
-   expect(laneRows(`select complete from plan_board.cards where id='${card}'`)).toEqual([{complete:true}]);
+   expect((await laneRowsAsync(`select complete from plan_board.cards where id='${card}'`))).toEqual([{complete:true}]);
    expect((await call(api,'PATCH',`cards/${card}`,{complete:false})).status).toBe(200);
    await expect(open.locator('.button-said')).toHaveCount(0);
    // The second hold is in place before the press, so the press cannot slip past it.
@@ -363,10 +365,10 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) for(const scheme of ['
    await opened.locator('#card-title').press('Enter');
    await expect(opened).toHaveCount(0);
    await expect(inner.locator(`.card[data-card="${card}"] .card-name`)).toHaveText('Launch post, renamed');
-   await expect.poll(()=>laneRows(`select name,complete from plan_board.cards where id='${card}'`)).toEqual([{name:'Launch post, renamed',complete:true}]);
+   await expect.poll(async ()=>(await laneRowsAsync(`select name,complete from plan_board.cards where id='${card}'`))).toEqual([{name:'Launch post, renamed',complete:true}]);
    await admin.page.unroute('**/api/rules/*/press');
   } finally {
-   query(`update public.people set language='en' where id='${people.reviewer}'`);
+   await query(`update public.people set language='en' where id='${people.reviewer}'`);
    await admin.context.close();
   }
  });

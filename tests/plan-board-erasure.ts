@@ -1,6 +1,7 @@
-import { execFileSync, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { expect } from '@playwright/test';
 import { dbContainerOf } from './lane.mjs';
+import { laneRunAsync } from './fresh-seed';
 
 // A Plan board erasure held open in its own psql session (#1807, #1801, #1738): the Add-on's eraser
 // (addons/plan-board/store/erase.mjs) takes a pending request with `for update skip locked`, so one held here
@@ -8,13 +9,14 @@ import { dbContainerOf } from './lane.mjs';
 // cleanup for every case that needs it (#1882).
 //
 // `requestedAt` is the SQL for the request's cutoff: `now()`, or a scalar subquery reading a board's `made_at`.
+// Its statements run with `laneRunAsync`, never a synchronous child process: the fake Engine answers from the
+// worker's own process (#2659).
 const psqlAs = ['-U', 'supabase_admin', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1'];
-const query = (sql: string) => execFileSync('docker', ['exec', '-i', dbContainerOf(), 'psql', ...psqlAs, '-qAtc', sql], { encoding: 'utf8' }).trim();
 
 /** Holds a Plan board erasure pending and returns the handles that let it go and clean it up. */
 export async function holdErasure(company: string, requestedAt = 'now()') {
   // Done first, so the eraser cannot take it between the insert and the hold; then held, then made pending.
-  const id = query(`insert into public.addon_erasures(company_id,addon,requested_at,erased_at)
+  const id = await laneRunAsync(`insert into public.addon_erasures(company_id,addon,requested_at,erased_at)
     select '${company}','plan-board',${requestedAt},now() returning id`);
   const holding = spawn('docker', ['exec', '-i', dbContainerOf(), 'psql', ...psqlAs, '-qAt']);
   const closed = new Promise<void>(resolve => holding.once('close', () => resolve()));
@@ -32,10 +34,10 @@ export async function holdErasure(company: string, requestedAt = 'now()') {
     await expect.poll(() => held, { timeout: 10_000, message: 'holdErasure: the erasure was not held within 10 s' }).not.toBe('waiting');
     expect(held, 'holdErasure: psql ended before it held the erasure').toBe('held');
     // A column that is no key may be updated while `for key share` is held: the lock it takes does not conflict.
-    query(`update public.addon_erasures set erased_at=null where id=${id}`);
+    await laneRunAsync(`update public.addon_erasures set erased_at=null where id=${id}`);
   } catch (error) {
     await end('rollback;\n').catch(() => {});
-    query(`delete from public.addon_erasures where id=${id}`);
+    await laneRunAsync(`delete from public.addon_erasures where id=${id}`);
     throw error;
   }
   return {
@@ -43,9 +45,9 @@ export async function holdErasure(company: string, requestedAt = 'now()') {
     async release() { await end('rollback;\n'); },
     /** Cleans up however the case ended: one still held is made done before it is let go, so the eraser never takes it, then the row is removed. */
     async dispose() {
-      query(`update public.addon_erasures set erased_at=now() where id=${id}`);
+      await laneRunAsync(`update public.addon_erasures set erased_at=now() where id=${id}`);
       await end('rollback;\n');
-      query(`delete from public.addon_erasures where id=${id}`);
+      await laneRunAsync(`delete from public.addon_erasures where id=${id}`);
     },
   };
 }

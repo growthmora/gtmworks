@@ -1,8 +1,7 @@
-import { test, expect, freshSeed, laneRows } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
-import { execFileSync } from 'node:child_process';
-import { dbContainerOf, receivingDomain, receivingSecret } from './lane.mjs';
+import { receivingDomain, receivingSecret } from './lane.mjs';
 import { settled } from './settled';
 import { signIn } from './sign-in';
 
@@ -15,7 +14,6 @@ import { signIn } from './sign-in';
 const people={omar:'20000000-0000-0000-0000-000000000001',manager:'20000000-0000-0000-0000-000000000002',reviewer:'20000000-0000-0000-0000-000000000003'};
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const {en,ar}=cataloguesOf('addons/plan-board/messages');
-const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 const addressPattern=new RegExp(`^[a-z2-7]{24}@${receivingDomain.replaceAll('.','\\.')}$`);
 
@@ -45,8 +43,8 @@ type Drawer={board:string,list:string,cards:{id:string,name:string,description:s
 const drawerOf=async(request:APIRequestContext)=>(await call(request,'GET','me/drawer')).body as Drawer;
 const archivedOf=async(request:APIRequestContext)=>((await call(request,'GET','me/inbox/archived')).body as {cards:{id:string,name:string}[]}).cards;
 /** A person's Drawer's cards in the database, newest at the top, as the Drawer shows them. */
-const drawerCards=(person:string)=>laneRows(`select c.name,c.description from plan_board.cards c join plan_board.boards b on b.id=c.board_id
- where b.drawer_of='${person}' and c.archived_at is null order by c.position,c.created_at,c.id`);
+const drawerCards=async (person:string)=>(await laneRowsAsync(`select c.name,c.description from plan_board.cards c join plan_board.boards b on b.id=c.board_id
+ where b.drawer_of='${person}' and c.archived_at is null order by c.position,c.created_at,c.id`));
 const inside=(page:Page)=>page.frameLocator('iframe');
 
 test('through the gate, a mail to a person\'s address is a card in their Drawer alone, a mail to an ended address makes nothing, and the archived cards are theirs alone (#2596)',async({browser})=>{
@@ -70,20 +68,20 @@ test('through the gate, a mail to a person\'s address is a card in their Drawer 
   await call(request,'POST',`lists/${(await drawerOf(request)).list}/cards`,{name:'Already there'});
   expect(await deliver(request,first.address,{from:'Reviewer <REVIEWER@example.com>',subject:'Fwd: Plan the launch',text:'Draft the launch plan.'}))
    .toEqual({status:201,body:{card:expect.any(String)}});
-  expect(drawerCards(people.reviewer)).toEqual([{name:'Plan the launch',description:'Draft the launch plan.'},{name:'Already there',description:''}]);
+  expect((await drawerCards(people.reviewer))).toEqual([{name:'Plan the launch',description:'Draft the launch plan.'},{name:'Already there',description:''}]);
   expect((await drawerOf(request)).cards.map(card=>card.name)).toEqual(['Plan the launch','Already there']);
   // The subject's words work as on a board, the Drawer's owner being its one person: `@reviewer` is taken out of the name.
   expect((await deliver(request,first.address,{from:'reviewer@example.com',subject:'@reviewer Call the printer',text:''})).status).toBe(201);
-  expect(drawerCards(people.reviewer).map(card=>card.name)).toEqual(['Call the printer','Plan the launch','Already there']);
+  expect((await drawerCards(people.reviewer)).map(card=>card.name)).toEqual(['Call the printer','Plan the launch','Already there']);
   // It is in their Drawer alone: no one else's Drawer holds it.
-  expect(drawerCards(people.manager).map(card=>card.name)).not.toContain('Plan the launch');
-  expect(drawerCards(people.omar).map(card=>card.name)).not.toContain('Plan the launch');
+  expect((await drawerCards(people.manager)).map(card=>card.name)).not.toContain('Plan the launch');
+  expect((await drawerCards(people.omar)).map(card=>card.name)).not.toContain('Plan the launch');
 
   // A mail from anyone else to it is dropped, and nothing is written.
-  const before=drawerCards(people.reviewer).length;
+  const before=(await drawerCards(people.reviewer)).length;
   expect(await deliver(request,first.address,{from:'manager@example.com',subject:'Sneaky',text:'x'})).toEqual({status:202,body:{dropped:'unknownSender'}});
   expect(await deliver(request,first.address,{from:'stranger@example.com',subject:'Spam',text:'x'})).toEqual({status:202,body:{dropped:'unknownSender'}});
-  expect(drawerCards(people.reviewer)).toHaveLength(before);
+  expect((await drawerCards(people.reviewer))).toHaveLength(before);
 
   // A new address ends the old one: a mail to the old one makes nothing, to the new one a card.
   const renewed=(await call(request,'PUT','me/inbox/email',{renew:true})).body as {address:string};
@@ -91,9 +89,9 @@ test('through the gate, a mail to a person\'s address is a card in their Drawer 
   expect(renewed.address).not.toBe(first.address);
   expect((await call(request,'GET','me/inbox/email')).body).toEqual(renewed);
   expect(await deliver(request,first.address,{from:'reviewer@example.com',subject:'To the old one',text:'x'})).toEqual({status:404,body:{error:'noSuchAddress'}});
-  expect(drawerCards(people.reviewer)).toHaveLength(before);
+  expect((await drawerCards(people.reviewer))).toHaveLength(before);
   expect((await deliver(request,renewed.address,{from:'reviewer@example.com',subject:'To the new one',text:'x'})).status).toBe(201);
-  expect(drawerCards(people.reviewer).map(card=>card.name)[0]).toBe('To the new one');
+  expect((await drawerCards(people.reviewer)).map(card=>card.name)[0]).toBe('To the new one');
   expect((await call(request,'PUT','me/inbox/email',{renew:'yes'})).status).toBe(400);
 
   // The archived cards: a card archived leaves the Drawer and is listed to its owner, newest first, and to no one else.
@@ -117,8 +115,8 @@ test('through the gate, a mail to a person\'s address is a card in their Drawer 
 
 for(const [language,t] of [['en',en],['ar',ar]] as const) for(const scheme of ['light','dark'] as const) {
  test(`a Member makes cards in their Drawer by email, a web page and the archive, and sees the sources of an empty Drawer, in ${language==='en'?'English':'Arabic'}, ${scheme} (#2596)`,async({browser})=>{
-  query(`update public.people set language='${language}' where id='${people.reviewer}'`);
-  query(`update plan_board.person_settings set layout=null where person_id='${people.reviewer}'`);
+  await query(`update public.people set language='${language}' where id='${people.reviewer}'`);
+  await query(`update plan_board.person_settings set layout=null where person_id='${people.reviewer}'`);
   const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1400,height:900});
   await page.emulateMedia({colorScheme:scheme});
   const request=page.request;
@@ -184,7 +182,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) for(const scheme of ['
    await more.getByRole('button',{name:t.inboxWebAdd}).click();
    await expect(more.getByText(fill(t.inboxWebAdded,`Named page ${language} ${scheme}`))).toBeVisible();
    await expect(drawer.locator('.drawer-card-name')).toHaveText([`Named page ${language} ${scheme}`,'https://example.com/launch?x=1',`Mailed in ${language} ${scheme}`]);
-   expect(drawerCards(people.reviewer).map(card=>[card.name,card.description])[0]).toEqual([`Named page ${language} ${scheme}`,'https://example.com/named']);
+   expect((await drawerCards(people.reviewer)).map(card=>[card.name,card.description])[0]).toEqual([`Named page ${language} ${scheme}`,'https://example.com/named']);
 
    // The archived cards: the Drawer's own, each sent back to it.
    const [mailed]=(await drawerOf(request)).cards.filter(card=>card.name===`Mailed in ${language} ${scheme}`);

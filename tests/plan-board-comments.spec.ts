@@ -1,7 +1,5 @@
-import { test, expect, freshSeed, laneRows } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
-import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 
@@ -22,7 +20,6 @@ const people={
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const en=catalogues.en;
 const ar=catalogues.ar;
-const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 
 test.describe.configure({mode:'serial'});
@@ -42,11 +39,11 @@ async function call(request:APIRequestContext,method:string,path:string,body?:un
 }
 /** An answer's JSON, or its text when it is none (the gate's missing page). */
 function read(text:string) { try { return text?JSON.parse(text):null; } catch { return text; } }
-const kinds=(board:string)=>laneRows(`select kind from plan_board.activity where board_id='${board}' order by id`).map(row=>row.kind as string);
+const kinds=async (board:string)=>(await laneRowsAsync(`select kind from plan_board.activity where board_id='${board}' order by id`)).map(row=>row.kind as string);
 const inside=(page:Page)=>page.frameLocator('iframe');
 /** Writes comments on a card, oldest first, each its own second: enough of them to need more than one page (#1718). */
-function manyComments(board:string,card:string,count:number) {
- query(`insert into plan_board.comments(company_id,board_id,card_id,person_id,body,made_at)
+async function manyComments(board:string,card:string,count:number) {
+ await query(`insert into plan_board.comments(company_id,board_id,card_id,person_id,body,made_at)
   select company_id,'${board}','${card}','${people.reviewer}','Comment '||n,now()-interval '1 day'+(n||' seconds')::interval
   from generate_series(1,${count}) n cross join plan_board.boards where id='${board}'`);
 }
@@ -71,9 +68,9 @@ test('through the gate, comments are written, mentioned, reacted to, edited and 
   const sentAs=async(body:string)=>{ const answer=await member.request.fetch(`${addon}/api/cards/${card}/comments`,{method:'POST',headers:{'content-type':'application/json'},data:body}); return [answer.status(),answer.status()===201?null:(await answer.json()).error]; };
   expect(await sentAs(escaped('ك'.repeat(16384)))).toEqual([201,null]);
   expect(await sentAs(escaped('ك'.repeat(16385)))).toEqual([400,'commentTooLong']);
-  const long=laneRows(`select id from plan_board.comments where card_id='${card}' and length(body)=16384`)[0].id as string;
+  const long=(await laneRowsAsync(`select id from plan_board.comments where card_id='${card}' and length(body)=16384`))[0].id as string;
   expect((await call(member.request,'DELETE',`comments/${long}`)).status).toBe(200);
-  const before=kinds(board).length;
+  const before=(await kinds(board)).length;
 
   // A comment in Markdown that mentions a member of the board: kept as written, the mention by the person's id.
   const text=`**Draft** is ready, [@مدير](mention:${people.manager}) please look.\n- one\n- two`;
@@ -105,7 +102,7 @@ test('through the gate, comments are written, mentioned, reacted to, edited and 
    const answer=await asked;
    expect([answer.status,answer.body?.error??null]).toEqual([status,reason]);
   }
-  expect(kinds(board).length).toBe(before+2);
+  expect((await kinds(board)).length).toBe(before+2);
 
   // Its author edits it: marked edited; the same text again writes nothing.
   const edited=await call(admin.request,'PATCH',`comments/${first}`,{body:`**Draft v2** is ready, [@مدير](mention:${people.manager}).`});
@@ -142,7 +139,7 @@ test('through the gate, comments are written, mentioned, reacted to, edited and 
   expect(history.comments[1]).toMatchObject({body:`**Draft v2** is ready, [@مدير](mention:${people.manager}).`,reactions:[{emoji:'👍'}]});
   expect(history.activity.map((entry:{kind:string})=>entry.kind)).toEqual(['card.member_added','card.created']);
   // Every comment, edit, reaction and watch is an entry of the board's activity, naming the comment alone: none of its text.
-  const entries=laneRows(`select kind,after,before from plan_board.activity where board_id='${board}' order by id offset ${before}`) as Array<{kind:string,after:Record<string,unknown>|null,before:Record<string,unknown>|null}>;
+  const entries=(await laneRowsAsync(`select kind,after,before from plan_board.activity where board_id='${board}' order by id offset ${before}`)) as Array<{kind:string,after:Record<string,unknown>|null,before:Record<string,unknown>|null}>;
   expect(entries.map(entry=>entry.kind)).toEqual(['comment.added','comment.added','comment.edited','comment.reacted','comment.reacted','comment.reacted',
    'comment.unreacted','card.watched','board.watched','card.watched','card.unwatched']);
   expect(entries[0].after).toEqual({comment:first});
@@ -151,7 +148,7 @@ test('through the gate, comments are written, mentioned, reacted to, edited and 
   // A reminder of the card's due date is recorded for its members and then those who watch it.
   const due=new Date(Date.now()+60_000).toISOString();
   expect((await call(admin.request,'PATCH',`cards/${card}`,{dates:{start:null,due,repeat:null,reminder:5}})).status).toBe(200);
-  await expect.poll(()=>laneRows(`select people,watchers from plan_board.reminders where card_id='${card}'`),{timeout:15000})
+  await expect.poll(async ()=>(await laneRowsAsync(`select people,watchers from plan_board.reminders where card_id='${card}'`)),{timeout:15000})
    .toEqual([{people:[people.manager],watchers:[people.multi]}]);
   // Who watches is each person's own: its watcher reads themselves among those reminded, another reader only its members.
   expect((await call(observer.request,'GET',`cards/${card}/reminders`)).body).toEqual([expect.objectContaining({due,people:[people.manager,people.multi]})]);
@@ -159,7 +156,7 @@ test('through the gate, comments are written, mentioned, reacted to, edited and 
 
   // Its author deletes it, with its reactions: nothing of it is left.
   expect((await call(admin.request,'DELETE',`comments/${first}`)).status).toBe(200);
-  expect(laneRows(`select (select count(*) from plan_board.comments where id='${first}')::int as comments,(select count(*) from plan_board.comment_reactions where comment_id='${first}')::int as reactions`))
+  expect((await laneRowsAsync(`select (select count(*) from plan_board.comments where id='${first}')::int as comments,(select count(*) from plan_board.comment_reactions where comment_id='${first}')::int as reactions`)))
    .toEqual([{comments:0,reactions:0}]);
   expect((await call(admin.request,'GET',`cards/${card}/history`)).body.comments.map((one:{id:string})=>one.id)).toEqual([second]);
   expect((await call(admin.request,'PATCH',`comments/${first}`,{body:'Back?'})).status).toBe(404);
@@ -169,16 +166,16 @@ test('through the gate, comments are written, mentioned, reacted to, edited and 
   // A comment follows its card to another board of the Company with its list (#1380).
   const other=(await call(admin.request,'POST','boards',{name:'Elsewhere',visibility:'private'})).body.id as string;
   expect((await call(admin.request,'PATCH',`lists/${list}`,{board:other,position:65536})).status).toBe(200);
-  expect(laneRows(`select board_id from plan_board.comments where id='${second}'`)).toEqual([{board_id:other}]);
+  expect((await laneRowsAsync(`select board_id from plan_board.comments where id='${second}'`))).toEqual([{board_id:other}]);
   expect((await call(member.request,'GET',`cards/${card}/history`)).status).toBe(404);
   expect((await call(admin.request,'GET',`cards/${card}/history`)).body.comments.map((one:{id:string})=>one.id)).toEqual([second]);
   // Its watcher, the Observer, is not on the private board it is now on, nor is its member (#1663): a reminder of its
   // next due date is neither's. The board's Admin, who reads it, watches it too and is reminded.
-  expect(laneRows(`select person_id from plan_board.card_watchers where card_id='${card}'`)).toEqual([{person_id:people.multi}]);
+  expect((await laneRowsAsync(`select person_id from plan_board.card_watchers where card_id='${card}'`))).toEqual([{person_id:people.multi}]);
   expect((await call(admin.request,'PUT',`cards/${card}/watch`,{watching:true})).status).toBe(200);
   const later=new Date(Date.now()+120_000).toISOString();
   expect((await call(admin.request,'PATCH',`cards/${card}`,{dates:{start:null,due:later,repeat:null,reminder:5}})).status).toBe(200);
-  await expect.poll(()=>laneRows(`select people,watchers from plan_board.reminders where card_id='${card}' and due_at='${later}'`),{timeout:15000})
+  await expect.poll(async ()=>(await laneRowsAsync(`select people,watchers from plan_board.reminders where card_id='${card}' and due_at='${later}'`)),{timeout:15000})
    .toEqual([{people:[],watchers:[people.reviewer]}]);
  } finally { for(const one of [admin,member,observer,viewer]) await one.context.close(); }
 });
@@ -190,7 +187,7 @@ test('a card\'s history gives its comments a page at a time, newest first, with 
   const list=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
   const card=(await call(admin.request,'POST',`lists/${list}/cards`,{name:'Many comments'})).body.id as string;
   const count=commentsPage+7;
-  manyComments(board,card,count);
+  await manyComments(board,card,count);
   // A read gives the newest comments, at most a page of them, and a cursor for the older ones.
   const first=(await call(admin.request,'GET',`cards/${card}/history`)).body;
   const bodies=(read:{comments:Array<{body:string}>})=>read.comments.map(one=>one.body);
@@ -202,7 +199,7 @@ test('a card\'s history gives its comments a page at a time, newest first, with 
   expect(older.cursor).toBeNull();
   // One page alone says there are no older ones, and what is no cursor is the first page.
   const small=(await call(admin.request,'POST',`lists/${list}/cards`,{name:'One page of comments'})).body.id as string;
-  manyComments(board,small,commentsPage);
+  await manyComments(board,small,commentsPage);
   expect((await call(admin.request,'GET',`cards/${small}/history`)).body).toMatchObject({cursor:null});
   expect(bodies((await call(admin.request,'GET',`cards/${card}/history?before=nonsense`)).body)).toEqual(bodies(first));
  } finally { await admin.context.close(); }
@@ -211,21 +208,20 @@ test('a card\'s history gives its comments a page at a time, newest first, with 
 test('the database keeps each Company to its own comments, reactions and watchers (row-level security)',async()=>{
  const rs='10000000-0000-0000-0000-000000000001', aleem='10000000-0000-0000-0000-000000000003';
  /** One statement as the Add-on's own role, in a transaction that names a Company (or none). */
- const asAddon=(company:string|null,sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qtA'],
-  {encoding:'utf8',stdio:['pipe','pipe','pipe'],input:`begin; set local role plan_board;${company?` select set_config('plan_board.company','${company}',true);`:''}\n${sql};\nrollback;`}).trim().split('\n').at(-1);
+ const asAddon=async(company:string|null,sql:string)=>(await query(`begin; set local role plan_board;${company?` select set_config('plan_board.company','${company}',true);`:''}\n${sql};\nrollback;`)).split('\n').at(-1);
  const seen=`select (select count(*) from plan_board.comments)||'/'||(select count(*) from plan_board.comment_reactions)||'/'||(select count(*) from plan_board.card_watchers)||'/'||(select count(*) from plan_board.board_watchers)`;
  // The first test left this Company a comment with a reaction, a card watched and a board watched.
- expect(asAddon(rs,seen)).toMatch(/^[1-9]\d*\/[1-9]\d*\/[1-9]\d*\/[1-9]\d*$/);
- expect(asAddon(aleem,seen)).toBe('0/0/0/0');
- expect(asAddon(null,seen)).toBe('0/0/0/0');
- const [row]=laneRows('select board_id,card_id,person_id from plan_board.comments limit 1') as Array<{board_id:string,card_id:string,person_id:string}>;
- expect(()=>asAddon(aleem,`insert into plan_board.comments(company_id,board_id,card_id,person_id,body) values ('${rs}','${row.board_id}','${row.card_id}','${row.person_id}','Theirs')`)).toThrow(/row-level security/);
+ expect((await asAddon(rs,seen))).toMatch(/^[1-9]\d*\/[1-9]\d*\/[1-9]\d*\/[1-9]\d*$/);
+ expect((await asAddon(aleem,seen))).toBe('0/0/0/0');
+ expect((await asAddon(null,seen))).toBe('0/0/0/0');
+ const [row]=(await laneRowsAsync('select board_id,card_id,person_id from plan_board.comments limit 1')) as Array<{board_id:string,card_id:string,person_id:string}>;
+ await expect(await asAddon(aleem,`insert into plan_board.comments(company_id,board_id,card_id,person_id,body) values ('${rs}','${row.board_id}','${row.card_id}','${row.person_id}','Theirs')`)).rejects.toThrow(/row-level security/);
 });
 
 for(const language of ['en','ar'] as const) {
  const t=language==='ar'?ar:en;
  test(`a Member comments, mentions, reacts, replies, edits, deletes and links to a comment, sees the card's details, and watches a card and a list, in ${language==='en'?'English':'Arabic'}`,async({browser})=>{
-  query(`update public.people set language='${language}' where id in ('${people.reviewer}','${people.manager}')`);
+  await query(`update public.people set language='${language}' where id in ('${people.reviewer}','${people.manager}')`);
   const author=await signedIn(browser,'reviewer@example.com');
   const reader=await signedIn(browser,'manager@example.com');
   await author.context.grantPermissions(['clipboard-read','clipboard-write']);
@@ -263,7 +259,7 @@ for(const language of ['en','ar'] as const) {
    const comment=open.locator('.history-item.comment').first();
    await expect(comment.locator('strong')).toHaveText('Draft');
    await expect(comment.locator('.mention')).toHaveText('@مدير');
-   const stored=laneRows(`select id,body from plan_board.comments where card_id='${card}'`) as Array<{id:string,body:string}>;
+   const stored=(await laneRowsAsync(`select id,body from plan_board.comments where card_id='${card}'`)) as Array<{id:string,body:string}>;
    expect(stored).toEqual([{id:expect.any(String),body:`**Draft** is ready [@مدير](mention:${people.manager}) please look`}]);
    const id=stored[0].id;
 
@@ -284,7 +280,7 @@ for(const language of ['en','ar'] as const) {
    await reader.page.keyboard.type('on it');
    await seen.getByRole('button',{name:t.postComment,exact:true}).click();
    await expect(open.locator('.history-item.comment').first().locator('.mention')).toHaveText('@مراجع');
-   expect(laneRows(`select body from plan_board.comments where card_id='${card}' and person_id='${people.manager}'`)).toEqual([{body:`[@مراجع](mention:${people.reviewer}) on it`}]);
+   expect((await laneRowsAsync(`select body from plan_board.comments where card_id='${card}' and person_id='${people.manager}'`))).toEqual([{body:`[@مراجع](mention:${people.reviewer}) on it`}]);
    // Another's comment offers neither Edit nor Delete.
    await expect(open.locator('.history-item.comment').first().getByRole('button',{name:t.edit,exact:true})).toHaveCount(0);
 
@@ -298,7 +294,7 @@ for(const language of ['en','ar'] as const) {
    await expect(ownComment.locator('strong')).toHaveText('Draft v2');
    await expect(ownComment.getByText(`(${t.edited})`)).toBeVisible();
    await expect(theirComment.locator('strong')).toHaveText('Draft v2');
-   expect(laneRows(`select body from plan_board.comments where id='${id}'`)).toEqual([{body:`**Draft v2** is ready [@مدير](mention:${people.manager}) please look`}]);
+   expect((await laneRowsAsync(`select body from plan_board.comments where id='${id}'`))).toEqual([{body:`**Draft v2** is ready [@مدير](mention:${people.manager}) please look`}]);
 
    // Show details puts the card's other activity between the comments, newest first.
    await open.getByRole('button',{name:t.showDetails}).click();
@@ -332,7 +328,7 @@ for(const language of ['en','ar'] as const) {
    await ownComment.getByRole('button',{name:t.deleteComment}).click();
    await expect(open.locator(`[data-comment="${id}"]`)).toHaveCount(0);
    await expect(seen.locator(`[data-comment="${id}"]`)).toHaveCount(0);
-   expect(laneRows(`select count(*)::int as n from plan_board.comments where id='${id}'`)).toEqual([{n:0}]);
+   expect((await laneRowsAsync(`select count(*)::int as n from plan_board.comments where id='${id}'`))).toEqual([{n:0}]);
 
    // Watching: the card from Add's menu, marked on it and on its front; a list from its menu (the board is watched from its menu, #1381).
    await open.getByRole('button',{name:t.cardAdd,exact:true}).click();
@@ -340,7 +336,7 @@ for(const language of ['en','ar'] as const) {
    await expect(open.getByRole('button',{name:`◉ ${t.watchingButton}`})).toHaveAttribute('aria-pressed','true');
    await expect(open.getByText(t.watchingCard)).toBeVisible();
    // Closed once the watching is kept and has come back on the socket, so the card is not drawn again under the press.
-   await expect.poll(()=>laneRows(`select count(*)::int as n from plan_board.card_watchers where card_id='${card}'`)).toEqual([{n:1}]);
+   await expect.poll(async ()=>(await laneRowsAsync(`select count(*)::int as n from plan_board.card_watchers where card_id='${card}'`))).toEqual([{n:1}]);
    await open.getByRole('button',{name:t.closeCard}).click();
    await expect(open).toHaveCount(0);
    await expect(mine.locator(`li.card[data-card="${card}"] .watching-mark`)).toHaveAttribute('aria-label',t.watchingCard);
@@ -353,12 +349,12 @@ for(const language of ['en','ar'] as const) {
    await author.page.reload();
    await expect(mine.locator(`li.card[data-card="${card}"] .watching-mark`)).toBeVisible();
    await expect(mine.locator(`[data-list="${ideas}"]`).getByRole('img',{name:t.watching,exact:true})).toBeVisible();
-   expect(laneRows(`select (select count(*) from plan_board.card_watchers where card_id='${card}')::int as cards,(select count(*) from plan_board.list_watchers where list_id='${ideas}')::int as lists`))
+   expect((await laneRowsAsync(`select (select count(*) from plan_board.card_watchers where card_id='${card}')::int as cards,(select count(*) from plan_board.list_watchers where list_id='${ideas}')::int as lists`)))
     .toEqual([{cards:1,lists:1}]);
 
    // A card with more comments than a page shows its newest, and offers the older ones a page at a time (#1718).
-   manyComments(board,card,commentsPage+7);
-   const total=laneRows(`select count(*)::int as n from plan_board.comments where card_id='${card}'`)[0].n as number;
+   await manyComments(board,card,commentsPage+7);
+   const total=(await laneRowsAsync(`select count(*)::int as n from plan_board.comments where card_id='${card}'`))[0].n as number;
    await author.page.goto(`${frame}/c/${card}`);
    const many=inside(author.page).getByRole('dialog',{name:'Launch post'});
    const page1=many.locator('.history-item.comment');
@@ -372,7 +368,7 @@ for(const language of ['en','ar'] as const) {
    await call(author.request,'POST',`cards/${card}/comments`,{body:'A newer comment'});
    await expect(page1).toHaveCount(total+1);
    // A link to a comment older than the first page opens the card at it too, reading the pages until it is in.
-   const oldest=laneRows(`select id from plan_board.comments where card_id='${card}' order by made_at limit 1`)[0].id;
+   const oldest=(await laneRowsAsync(`select id from plan_board.comments where card_id='${card}' order by made_at limit 1`))[0].id;
    const deepLink=await author.context.newPage();
    await deepLink.goto(`${new URL(author.page.url()).origin}${frame}/c/${card}#comment-${oldest}`);
    const atComment=inside(deepLink).locator(`[data-comment="${oldest}"]`);
@@ -385,7 +381,7 @@ for(const language of ['en','ar'] as const) {
 }
 
 test('an Observer reads a card\'s comments and watches it, and is offered no box to comment in',async({browser})=>{
- query(`update public.people set language='en' where id='${people.multi}'`);
+ await query(`update public.people set language='en' where id='${people.multi}'`);
  const admin=await signedIn(browser,'reviewer@example.com');
  const observer=await signedIn(browser,'multi@example.com');
  try {
@@ -402,7 +398,7 @@ test('an Observer reads a card\'s comments and watches it, and is offered no box
   await expect(open.getByRole('button',{name:en.reply})).toHaveCount(0);
   await open.getByRole('button',{name:en.watch,exact:true}).click();
   await expect(open.getByRole('button',{name:`◉ ${en.watchingButton}`})).toHaveAttribute('aria-pressed','true');
-  await expect.poll(()=>laneRows(`select person_id from plan_board.card_watchers where card_id='${card}'`)).toEqual([{person_id:people.multi}]);
+  await expect.poll(async ()=>(await laneRowsAsync(`select person_id from plan_board.card_watchers where card_id='${card}'`))).toEqual([{person_id:people.multi}]);
  } finally { await admin.context.close(); await observer.context.close(); }
 });
 
@@ -420,8 +416,8 @@ test('through the gate, a card or board mention is kept with no title, written o
   const secret=(await call(author.request,'POST','boards',{name:'Secret plans',visibility:'private'})).body.id as string;
   const secretList=(await call(author.request,'POST',`boards/${secret}/lists`,{name:'Hidden'})).body.id as string;
   const hidden=(await call(author.request,'POST',`lists/${secretList}/cards`,{name:'Merger'})).body.id as string;
-  const mentionsBefore=laneRows('select count(*)::int as n from public.plan_board_mentions')[0].n;
-  const notesBefore=laneRows('select count(*)::int as n from plan_board.notifications')[0].n;
+  const mentionsBefore=(await laneRowsAsync('select count(*)::int as n from public.plan_board_mentions'))[0].n;
+  const notesBefore=(await laneRowsAsync('select count(*)::int as n from plan_board.notifications'))[0].n;
 
   // Written with titles, kept with none.
   const said=`See [@Launch plan](card:${shown}), [@Merger](card:${hidden}) and [@Secret plans](board:${secret})`;
@@ -429,7 +425,7 @@ test('through the gate, a card or board mention is kept with no title, written o
   expect(made.status).toBe(201);
   const kept=`See [@card](card:${shown}), [@card](card:${hidden}) and [@board](board:${secret})`;
   expect(made.body.body).toBe(kept);
-  expect(laneRows(`select body from plan_board.comments where id='${made.body.id}'`)).toEqual([{body:kept}]);
+  expect((await laneRowsAsync(`select body from plan_board.comments where id='${made.body.id}'`))).toEqual([{body:kept}]);
   // The reader who is not on the private board may not mention its card or the board, nor a card of no board at all.
   for(const body of [`[@x](card:${hidden})`,`[@x](board:${secret})`,'[@x](card:72000000-0000-4000-8000-000000000999)'])
    expect(await call(reader.request,'POST',`cards/${card}/comments`,{body})).toEqual({status:400,body:{error:'mentionLinkInvalid'}});
@@ -450,8 +446,8 @@ test('through the gate, a card or board mention is kept with no title, written o
   expect((await call(author.request,'GET',`mentioned?cards=${shown}`)).body).toEqual({cards:[],boards:[]});
   expect((await call(author.request,'GET','mentioned?cards=nope')).body).toEqual({error:'mentionLinkInvalid'});
   // No Run, no notification.
-  expect(laneRows('select count(*)::int as n from public.plan_board_mentions')[0].n).toBe(mentionsBefore);
-  expect(laneRows('select count(*)::int as n from plan_board.notifications')[0].n).toBe(notesBefore);
+  expect((await laneRowsAsync('select count(*)::int as n from public.plan_board_mentions'))[0].n).toBe(mentionsBefore);
+  expect((await laneRowsAsync('select count(*)::int as n from plan_board.notifications'))[0].n).toBe(notesBefore);
  } finally { await Promise.all([author.context.close(),reader.context.close()]); }
 });
 
@@ -459,7 +455,7 @@ for(const language of ['en','ar'] as const) {
  const t=language==='en'?en:ar;
  test(`a Member mentions a card and a board in a comment and in a description, each opening it, and a reader who may not see one reads no title, in ${language==='en'?'English':'Arabic'} (#2455)`,async({browser})=>{
   test.setTimeout(150_000);
-  query(`update public.people set language='${language}' where id in ('${people.reviewer}','${people.manager}')`);
+  await query(`update public.people set language='${language}' where id in ('${people.reviewer}','${people.manager}')`);
   const author=await signedIn(browser,'reviewer@example.com');
   const reader=await signedIn(browser,'manager@example.com');
   try {
@@ -492,7 +488,7 @@ for(const language of ['en','ar'] as const) {
    const comment=open.locator('.history-item.comment').first();
    await expect(comment.locator(`[data-mention-card="${target}"] a`)).toHaveText(`@Zebra launch ${language}`);
    await expect(comment.locator(`[data-mention-board="${secret}"] a`)).toHaveText(`@Zebra secrets ${language}`);
-   await expect.poll(()=>laneRows(`select body from plan_board.comments where card_id='${card}'`)).toEqual([{body:`Read [@card](card:${target}) and [@board](board:${secret})`}]);
+   await expect.poll(async ()=>(await laneRowsAsync(`select body from plan_board.comments where card_id='${card}'`))).toEqual([{body:`Read [@card](card:${target}) and [@board](board:${secret})`}]);
    await author.page.screenshot({path:test.info().outputPath(`plan-board-mention-drawn-${language}.png`)});
 
    // The description's @ offers them too.
@@ -503,7 +499,7 @@ for(const language of ['en','ar'] as const) {
    await expect(area).toHaveValue(`Before [@Zebra secrets ${language}](board:${secret}) `);
    await open.getByRole('button',{name:t.save,exact:true}).click();
    await expect(open.locator(`.card-description [data-mention-board="${secret}"] a`)).toHaveText(`@Zebra secrets ${language}`);
-   await expect.poll(()=>laneRows(`select description from plan_board.cards where id='${card}'`)).toEqual([{description:`Before [@board](board:${secret}) `}]);
+   await expect.poll(async ()=>(await laneRowsAsync(`select description from plan_board.cards where id='${card}'`))).toEqual([{description:`Before [@board](board:${secret}) `}]);
 
    // The Member, not on the private board, reads the card's name and no title of the board.
    await reader.page.goto(`${frame}/c/${card}`);

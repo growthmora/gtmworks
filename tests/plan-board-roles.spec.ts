@@ -1,7 +1,5 @@
-import { test, expect, freshSeed, laneRows } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
-import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 
@@ -20,7 +18,6 @@ const people={
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const en=catalogues.en;
 const ar=catalogues.ar;
-const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 
 test.describe.configure({mode:'serial'});
@@ -40,7 +37,7 @@ async function call(request:APIRequestContext,method:string,path:string,body?:un
 }
 /** An answer's JSON, or its text when it is none (the gate's missing page). */
 function read(text:string) { try { return text?JSON.parse(text):null; } catch { return text; } }
-const activityCount=(board:string)=>Number(laneRows(`select count(*)::int as n from plan_board.activity where board_id='${board}'`)[0].n);
+const activityCount=async (board:string)=>Number((await laneRowsAsync(`select count(*)::int as n from plan_board.activity where board_id='${board}'`))[0].n);
 const inside=(page:Page)=>page.frameLocator('iframe');
 
 test('through the gate, every role on a board is refused what it may not do, and a refusal leaves no activity',async({browser,playwright})=>{
@@ -72,7 +69,7 @@ test('through the gate, every role on a board is refused what it may not do, and
    expect((await call(who.request,'GET',`boards/${board}`)).body.you.role).toBe(role);
   }
 
-  const before=activityCount(board);
+  const before=(await activityCount(board));
   const changeCards:Array<[string,string,unknown]>=[
    ['POST',`boards/${board}/lists`,{name:'More'}],['PATCH',`lists/${list}`,{name:'Renamed'}],['POST',`lists/${list}/cards`,{name:'More'}],['PATCH',`cards/${card}`,{position:5}],
   ];
@@ -101,7 +98,7 @@ test('through the gate, every role on a board is refused what it may not do, and
   expect((await call(outsider.request,'GET','boards')).body.map((one:{id:string})=>one.id)).not.toContain(board);
   // Nor does someone signed out, nor through the board's address.
   for(const path of [`boards/${board}`,`boards/${board}/members`]) expect((await visitor.get(`${addon}/api/${path}`)).status(),path).toBe(404);
-  expect(activityCount(board)).toBe(before);
+  expect((await activityCount(board))).toBe(before);
 
   // A Member makes the changes a Member may.
   expect((await call(member.request,'POST',`boards/${board}/lists`,{name:'Member list'})).status).toBe(201);
@@ -153,21 +150,21 @@ test('through the gate, a list moves to another board only when the person is a 
   expect((await call(admin.request,'POST',`boards/${from}/members`,{person:people.manager,role:'member'})).status).toBe(201);
   expect((await call(admin.request,'POST',`boards/${mine}/members`,{person:people.manager,role:'member'})).status).toBe(201);
   const list=(await call(admin.request,'POST',`boards/${from}/lists`,{name:'Moving'})).body.id as string;
-  const counts=()=>[from,mine,hidden,seen].map(activityCount);
-  const before=counts();
+  const counts=async()=>Promise.all([from,mine,hidden,seen].map(activityCount));
+  const before=await counts();
   // A private board they are not on is no board they may name; a Company board they read but are not on, they may not change.
   expect(await call(member.request,'PATCH',`lists/${list}`,{board:hidden,position:1})).toEqual({status:400,body:{error:'boardInvalid'}});
   expect(await call(member.request,'PATCH',`lists/${list}`,{board:seen,position:1})).toEqual({status:403,body:{error:'readOnly'}});
   // An Observer of the board the list is on may not move it away, even to a board they are a Member of.
   expect((await call(admin.request,'PATCH',`boards/${from}/members/${people.manager}`,{role:'observer'})).status).toBe(200);
-  const observing=counts();
+  const observing=await counts();
   expect(await call(member.request,'PATCH',`lists/${list}`,{board:mine,position:1})).toEqual({status:403,body:{error:'readOnly'}});
-  expect(counts()).toEqual(observing);
+  expect(await counts()).toEqual(observing);
   expect(observing.slice(1)).toEqual(before.slice(1));
   // A Member of both moves it.
   expect((await call(admin.request,'PATCH',`boards/${from}/members/${people.manager}`,{role:'member'})).status).toBe(200);
   expect((await call(member.request,'PATCH',`lists/${list}`,{board:mine,position:1})).status).toBe(200);
-  expect(laneRows(`select board_id from plan_board.lists where id='${list}'`)).toEqual([{board_id:mine}]);
+  expect((await laneRowsAsync(`select board_id from plan_board.lists where id='${list}'`))).toEqual([{board_id:mine}]);
  } finally { await Promise.all([admin.context.close(),member.context.close()]); }
 });
 
@@ -185,7 +182,7 @@ async function openMovePicker(page:Page,board:string,t:Record<string,string>) {
 }
 for(const [language,t] of [['en',en],['ar',ar]] as const) {
  test(`the Move list panel offers only the boards the person may change, in ${language==='en'?'English':'Arabic'}`,async({browser})=>{
-  query(`update public.people set language='${language}' where id='${people.manager}'`);
+  await query(`update public.people set language='${language}' where id='${people.manager}'`);
   const admin=await signedIn(browser,'reviewer@example.com');
   const member=await signedIn(browser,'manager@example.com');
   const owner=await signedIn(browser,'omar@example.com');
@@ -197,7 +194,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    for(const [id,role] of [[from,'member'],[mine,'member'],[led,'admin'],[observed,'observer']] as const)
     expect((await call(admin.request,'POST',`boards/${id}/members`,{person:people.manager,role})).status).toBe(201);
    // A Company Viewer given Member by a row the API would refuse acts as the Observer they are at most.
-   query(`insert into plan_board.members(company_id,board_id,person_id,role,added_by) values ('10000000-0000-0000-0000-000000000001','${mine}','${people.viewer}','member','${people.reviewer}')`);
+   await query(`insert into plan_board.members(company_id,board_id,person_id,role,added_by) values ('10000000-0000-0000-0000-000000000001','${mine}','${people.viewer}','member','${people.reviewer}')`);
    await call(admin.request,'POST',`boards/${from}/lists`,{name:'Moving'});
    // Through the gate, each board the person reads carries their role on it: none on a board they only read.
    const listed=new Map(((await call(member.request,'GET','boards')).body as Array<{id:string,role:string|null}>).map(one=>[one.id,one.role]));
@@ -218,7 +215,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect.poll(await openMovePicker(owner.page,from,en))
     .toEqual(expect.arrayContaining([`Picker mine ${language}`,`Picker led ${language}`,`Picker seen ${language}`,`Picker observed ${language}`,`Picker hidden ${language}`]));
   } finally {
-   query(`update public.people set language='en' where id='${people.manager}'`);
+   await query(`update public.people set language='en' where id='${people.manager}'`);
    await Promise.all([admin,member,owner,viewer].map(one=>one.context.close()));
   }
  });
@@ -297,7 +294,7 @@ test('through the gate, an Admin invites by name or email, changes roles, remove
   expect((await call(outsider.request,'GET',`boards/${board}`)).status).toBe(404);
 
   // Every one of these is in the board's activity, with its author.
-  const kinds=laneRows(`select kind,person_id as person from plan_board.activity where board_id='${board}' order by id`) as Array<{kind:string,person:string}>;
+  const kinds=(await laneRowsAsync(`select kind,person_id as person from plan_board.activity where board_id='${board}' order by id`)) as Array<{kind:string,person:string}>;
   expect(kinds.map(one=>one.kind)).toEqual(['board.created','member.added','member.added','member.role','member.role','member.left','member.left','member.added',
    'member.removed','link.made','link.made','link.made','member.joined','member.joined','link.deleted','join.asked','member.added','member.removed','join.asked','join.declined']);
   expect(kinds.find(one=>one.kind==='member.left')?.person).toBe(people.manager);
@@ -311,10 +308,10 @@ test('through the gate, an Admin invites by name or email, changes roles, remove
   // Only who acts as Admin keeps a board its Admin: a Company Viewer given Admin before they were one acts as an
   // Observer, is listed so, and does not let the last real Admin go. A Company Administrator on the board acts as its
   // Admin whatever they were given, is listed so, and lets the other Admin go; they leave no board they are not on.
-  query(`update plan_board.members set role='admin' where board_id='${board}' and person_id='${people.viewer}'`);
+  await query(`update plan_board.members set role='admin' where board_id='${board}' and person_id='${people.viewer}'`);
   expect((await call(admin.request,'PATCH',`boards/${board}/members/${people.reviewer}`,{role:'member'})).body).toEqual({error:'lastAdmin'});
   expect((await call(admin.request,'DELETE',`boards/${board}/members/${people.reviewer}`)).body).toEqual({error:'lastAdmin'});
-  query(`insert into plan_board.members(company_id,board_id,person_id,role,added_by) values ('10000000-0000-0000-0000-000000000001','${board}','${people.omar}','observer','${people.reviewer}')`);
+  await query(`insert into plan_board.members(company_id,board_id,person_id,role,added_by) values ('10000000-0000-0000-0000-000000000001','${board}','${people.omar}','observer','${people.reviewer}')`);
   const listed=(await call(admin.request,'GET',`boards/${board}/members`)).body.members;
   expect(listed.map((one:{id:string,role:string})=>[one.id,one.role])).toEqual([[people.reviewer,'admin'],[people.manager,'member'],[people.viewer,'observer'],[people.omar,'admin']]);
   expect((await call(admin.request,'PATCH',`boards/${board}/members/${people.reviewer}`,{role:'member'})).body).toEqual({id:people.reviewer,role:'member'});
@@ -330,7 +327,7 @@ test('through the gate, an Admin invites by name or email, changes roles, remove
 for(const [language,t] of [['en',en],['ar',ar]] as const) {
  test(`an Admin shares a private board by name, by invite link and by a request, and makes it public, in ${language==='en'?'English':'Arabic'}`,async({browser})=>{
   test.setTimeout(120000);
-  for(const person of [people.reviewer,people.viewer,people.agent1,people.manager]) query(`update public.people set language='${language}' where id='${person}'`);
+  for(const person of [people.reviewer,people.viewer,people.agent1,people.manager]) await query(`update public.people set language='${language}' where id='${person}'`);
   const admin=await signedIn(browser,'reviewer@example.com');
   const viewer=await signedIn(browser,'viewer@example.com');
   const asker=await signedIn(browser,'agent1@example.com');
@@ -398,13 +395,13 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(dialog.locator('[data-member]')).toHaveCount(4);
    // The Admin changes the Member's role, then makes the board public.
    await dialog.getByLabel(fill(t.roleOf,'مدير')).selectOption('observer');
-   await expect.poll(()=>laneRows(`select role from plan_board.members where board_id='${boardId}' and person_id='${people.manager}'`)).toEqual([{role:'observer'}]);
+   await expect.poll(async ()=>(await laneRowsAsync(`select role from plan_board.members where board_id='${boardId}' and person_id='${people.manager}'`))).toEqual([{role:'observer'}]);
    await dialog.getByRole('button',{name:t.close}).click();
    await expect(dialog).toBeHidden();
    await board.getByRole('button',{name:fill(t.visibilityIs,t.visibilityPrivate)}).click();
    await board.getByRole('menuitemradio',{name:new RegExp(t.visibilityPublic)}).click();
    await expect(board.getByRole('button',{name:fill(t.visibilityIs,t.visibilityPublic)})).toBeVisible();
-   await expect.poll(()=>laneRows(`select visibility from plan_board.boards where id='${boardId}'`)).toEqual([{visibility:'public'}]);
+   await expect.poll(async ()=>(await laneRowsAsync(`select visibility from plan_board.boards where id='${boardId}'`))).toEqual([{visibility:'public'}]);
    // Someone signed out opens its address: the board, read only, with nothing of the Company around it.
    const visitorPage=await stranger.newPage();
    await visitorPage.goto(`${frame}/b/${boardId}`);
@@ -420,16 +417,16 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await closed.getByRole('button',{name:t.share,exact:true}).click();
    await closed.getByRole('button',{name:t.leaveBoard}).click();
    await expect(closed.getByText(t.notOnBoard)).toBeVisible();
-   expect(laneRows(`select count(*)::int as n from plan_board.members where board_id='${boardId}' and person_id='${people.agent1}'`)).toEqual([{n:0}]);
+   expect((await laneRowsAsync(`select count(*)::int as n from plan_board.members where board_id='${boardId}' and person_id='${people.agent1}'`))).toEqual([{n:0}]);
    await asker.page.screenshot({path:test.info().outputPath(`plan-board-left-${language}.png`)});
    // Made private again, the signed-out visitor's address goes to sign-in and back, as any board's does.
    await board.getByRole('button',{name:fill(t.visibilityIs,t.visibilityPublic)}).click();
    await board.getByRole('menuitemradio',{name:new RegExp(t.visibilityPrivate)}).click();
-   await expect.poll(()=>laneRows(`select visibility from plan_board.boards where id='${boardId}'`)).toEqual([{visibility:'private'}]);
+   await expect.poll(async ()=>(await laneRowsAsync(`select visibility from plan_board.boards where id='${boardId}'`))).toEqual([{visibility:'private'}]);
    await visitorPage.reload();
    await expect(visitorPage).toHaveURL(new RegExp(`/sign-in\\?next=${encodeURIComponent(`${frame}/b/${boardId}`)}$`));
   } finally {
-   for(const person of [people.reviewer,people.viewer,people.agent1,people.manager]) query(`update public.people set language='en' where id='${person}'`);
+   for(const person of [people.reviewer,people.viewer,people.agent1,people.manager]) await query(`update public.people set language='en' where id='${person}'`);
    await Promise.all([admin.context.close(),viewer.context.close(),asker.context.close(),stranger.close()]);
   }
  });
@@ -482,14 +479,14 @@ test('someone signed out, or no Member of the Company, opens a public board\'s c
   // Someone signed in who is no Member of the Company is a visitor too: the public card is theirs to read, and any
   // other board's card is the missing page.
   const left=await signedIn(browser,'viewer@example.com');
-  query(`update public.members set removed_at=now() where person_id='${people.viewer}' and company_id=(select id from public.companies where slug='rs-learning')`);
+  await query(`update public.members set removed_at=now() where person_id='${people.viewer}' and company_id=(select id from public.companies where slug='rs-learning')`);
   try {
    await left.page.goto(`${frame}/c/${shared.card}`);
    await expect(inside(left.page).getByRole('dialog',{name:'Launch post'})).toBeVisible();
    await expect(inside(left.page).getByText(en.publicReadOnly)).toBeVisible();
    for(const {card} of [kept,company]) expect((await left.page.goto(`${frame}/c/${card}`))?.status(),card).toBe(404);
   } finally {
-   query(`update public.members set removed_at=null where person_id='${people.viewer}' and company_id=(select id from public.companies where slug='rs-learning')`);
+   await query(`update public.members set removed_at=null where person_id='${people.viewer}' and company_id=(select id from public.companies where slug='rs-learning')`);
    await left.context.close();
   }
   // Made private, the public card's address is no longer read by its visitor.
@@ -564,7 +561,7 @@ for(const when of ['before the change was sent','while the change was on its way
     await readPrivate();
     releaseChange();
    }
-   await expect.poll(()=>laneRows(`select visibility from plan_board.boards where id='${boardId}'`)).toEqual([{visibility:'public'}]);
+   await expect.poll(async ()=>(await laneRowsAsync(`select visibility from plan_board.boards where id='${boardId}'`))).toEqual([{visibility:'public'}]);
    // The change has been answered (the control no longer busy) before the held read is.
    await expect(board.locator('#visibility-button')).toHaveAttribute('aria-busy','false');
    await expect(board.getByRole('button',{name:fill(en.visibilityIs,en.visibilityPublic)})).toBeVisible();

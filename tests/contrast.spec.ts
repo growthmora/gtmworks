@@ -109,19 +109,19 @@ async function open(page: Page, path: string, ready: string, language: string) {
   await idle(page);
 }
 
-test.afterAll(() => asAdmin(`update public.people set language='en' where id='${omar}'`));
+test.afterAll(async () => { await asAdmin(`update public.people set language='en' where id='${omar}'`); });
 
 for (const language of languages) {
   test(`every key screen keeps its text at 4.5:1 in ${language}, dark and light`, async ({ page }) => {
     test.setTimeout(300000);
-    asAdmin(`update public.people set language='${language}' where id='${omar}'`);
+    await asAdmin(`update public.people set language='${language}' where id='${omar}'`);
     await signIn(page, 'omar@example.com', '/c/rs-learning/home');
     for (const screen of screens) {
       await test.step(screen.name, async () => {
         // A screen whose data the seed does not hold writes it first, and one whose data the Engine holds reads it from a
         // fake Engine made for this screen alone.
         const state = screen.state ? screenStates[screen.state] : undefined;
-        if (state) { asAdmin(state.unset); asAdmin(state.set); asAdmin(givenLooks); }
+        if (state) { await asAdmin(state.unset); await asAdmin(state.set); await asAdmin(givenLooks); }
         const engine = state?.engine ? await laneHermes() : null;
         if (engine) state!.engine!(engine);
         try {
@@ -138,7 +138,7 @@ for (const language of languages) {
           }
         } finally {
           await engine?.close();
-          if (state) asAdmin(state.unset);
+          if (state) await asAdmin(state.unset);
         }
       });
     }

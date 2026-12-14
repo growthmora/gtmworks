@@ -208,6 +208,10 @@ jobs:
       steps: ${{ steps.fast.outputs.steps }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The blocking-calls guard compares a pull request's changed specs with its base, which a shallow checkout
+          # does not hold (tests/blocking-calls.test.mjs, #2659).
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         id: node
         with:
@@ -267,6 +271,9 @@ jobs:
         id: fast
         env:
           NPX_CACHE: ${{ runner.temp }}/npx-cache
+          # The base a pull request's blocking-calls guard compares its changed specs with (#2659); empty on a push or a
+          # queue group, where that part of the guard is skipped.
+          GTMWORKS_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: ./ci.sh fast
       - name: save npx packages
         if: ${{ steps.npx.outputs.cache-hit != 'true' }}

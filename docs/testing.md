@@ -387,6 +387,13 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   timed by `Date.now()` is passed by moving the lane's web server clock on (`moveServerClockOn`, `tests/server-time.ts`;
   `GTMWORKS_TEST_CLOCK`, which `playwright.config.ts` alone sets, `lib/test-hooks.mjs`), and "a worker pass later" waits
   for each loop's `worker pass: <name>` line in the lane's log (`workerPasses`; `GTMWORKS_WORKER_PASSES`).
+- A browser test starts no synchronous child process (`tests/blocking-calls.test.mjs`, #2659): the fake Engine answers
+  from the worker's own process, so `execFileSync`, `execSync` and `spawnSync` leave it silent for the call's length, 3 to
+  6 s a call on a loaded runner, and the page meets a 503 or a 40 s hold of the Engine's test queue. Read and write the
+  lane's database with `laneRowsAsync` and `laneRunAsync` (`tests/fresh-seed.ts`), or a child process with `execFile`.
+  The seed's restore (`tests/seed-restore.ts`) is the one named exception. `tests/blocking-calls.json` lists today's uses
+  and only shrinks: a new use fails, a line whose use is gone fails, and a pull request fails until a spec it changes has
+  no synchronous call left and its line is removed.
 - The nightly `Time zones` workflow (`time-zones.yml`, #266) runs the node tests (`npm test`) and `./ci.sh components`
   under `TZ=Africa/Cairo` and `TZ=America/Sao_Paulo`. The day boundary is checked with fixed instants in the runner's
   zone, so it holds whatever the hour; the run is set for an hour when Sao Paulo is still on the day before Cairo and

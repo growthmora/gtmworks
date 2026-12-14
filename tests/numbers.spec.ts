@@ -69,7 +69,7 @@ test('while its figures are slow Numbers keeps its title and period switch over 
  const placeholders=await watchPlaceholders(page);
  // Only the figures read the log (Figures in app/c/[slug]/numbers/page.tsx); the page's frame and the sidebar do not.
  const pages=await unprefetched(page);
- asAdmin(agentWeek.unset); asAdmin(agentWeek.set);
+ await asAdmin(agentWeek.unset); await asAdmin(agentWeek.set);
  let figures:Awaited<ReturnType<typeof holdReads>>|undefined;
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/home');
@@ -110,5 +110,5 @@ test('while its figures are slow Numbers keeps its title and period switch over 
   await expect(placeholder).toHaveCount(0);
   await expect(last30).toBeFocused();
   expect(placeholders.seen()).toEqual([tr('numbersLoading'),tr('numbersLoading')]);
- } finally { await figures?.stop(); asAdmin(agentWeek.unset); }
+ } finally { await figures?.stop(); await asAdmin(agentWeek.unset); }
 });

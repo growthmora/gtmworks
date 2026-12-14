@@ -1,8 +1,6 @@
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
-import { test, expect, freshSeed, laneRows } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
 import type { APIRequestContext, Browser, FrameLocator, Page } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
-import { dbContainerOf } from './lane.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 
@@ -23,7 +21,6 @@ const company='10000000-0000-0000-0000-000000000001';
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon', home='/c/rs-learning/home';
 const {en,ar}=cataloguesOf('addons/plan-board/messages');
 const fill=(said:string,...values:Array<string|number>)=>said.replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)]??''));
-const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qAtc',sql],{encoding:'utf8'}).trim();
 
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 let profile='';
@@ -31,10 +28,10 @@ test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
- query(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile)
+ await query(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile)
   select 'a2451000-0000-4000-8000-000000000001','${company}',gen_random_uuid(),'Lead',true,'co-10000000000000000000000000000001'
   where not exists(select 1 from public.hermes_agents where company_id='${company}' and is_default)`);
- profile=String(laneRows(`select profile from public.hermes_agents where company_id='${company}' and is_default`)[0].profile);
+ profile=String((await laneRowsAsync(`select profile from public.hermes_agents where company_id='${company}' and is_default`))[0].profile);
  if(!fake.settings.profiles.has(profile)) fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  fake.settings.ending='completed'; fake.settings.failure=undefined;
 });
@@ -90,7 +87,7 @@ test('through the gate: reports reach the Administrators alone, List Limits and 
   for(const [body,reason] of [[{reason:'nope',text:'x'},'reportReasonInvalid'],[{reason:'spam',text:'   '},'reportMissing'],[{reason:'spam',text:'x'.repeat(2001)},'reportTooLong']] as const) {
    expect(await call(member.request,'POST',`boards/${board}/abuse-reports`,body),JSON.stringify(body).slice(0,40)).toEqual({status:400,body:{error:reason}});
   }
-  expect(query(`select count(*) from plan_board.abuse_reports where board_id='${board}'`)).toBe('0');
+  expect((await query(`select count(*) from plan_board.abuse_reports where board_id='${board}'`))).toBe('0');
   expect(await call(member.request,'POST',`boards/${board}/abuse-reports`,{reason:'spam',text:'Selling followers.',card})).toEqual({status:201,body:{sent:true}});
   expect((await call(viewer.request,'POST',`boards/${board}/abuse-reports`,{reason:'harassment',text:'Rude comment.'})).status).toBe(201);
   // Only the Company's Administrators read the reports and close them: an Admin of the board who is not one is refused.
@@ -102,14 +99,14 @@ test('through the gate: reports reach the Administrators alone, List Limits and 
    ['harassment','Rude comment.',null,people.viewer,null],['spam','Selling followers.','Launch post',people.manager,null]]);
   expect(await call(member.request,'POST',`abuse-reports/${reports[0].id}/handled`)).toEqual({status:403,body:{error:'adminOnly'}});
   expect((await call(owner.request,'POST',`abuse-reports/${reports[0].id}/handled`)).status).toBe(200);
-  expect(query(`select handled_by from plan_board.abuse_reports where id='${reports[0].id}'`)).toBe(people.omar);
+  expect((await query(`select handled_by from plan_board.abuse_reports where id='${reports[0].id}'`))).toBe(people.omar);
   // Handled, it goes after the open ones.
   expect(((await call(owner.request,'GET','abuse-reports')).body as typeof reports).map(report=>[report.text,report.handled===null])).toEqual([
    ['Selling followers.',true],['Rude comment.',false]]);
   // Nothing is mailed: the report is a row the Administrators read, nothing else.
-  expect(query(`select count(*) from plan_board.abuse_reports where company_id='${company}'`)).toBe('2');
+  expect((await query(`select count(*) from plan_board.abuse_reports where company_id='${company}'`))).toBe('2');
   // The queue page shows 50 at a time, the open ones first, and links the older ones: none is out of the Administrators' reach.
-  query(`insert into plan_board.abuse_reports(company_id,board_id,person_id,reason,body,made_at)
+  await query(`insert into plan_board.abuse_reports(company_id,board_id,person_id,reason,body,made_at)
    select '${company}','${board}','${people.manager}','other','Paged report '||n,now()+make_interval(secs=>n) from generate_series(1,50) n`);
   try {
    const first=await owner.request.get(`${addon}/abuse-reports`).then(answer=>answer.text());
@@ -126,7 +123,7 @@ test('through the gate: reports reach the Administrators alone, List Limits and 
    expect((await owner.request.get(`${addon}/abuse-reports?before=nope`)).status()).toBe(404);
    // A cursor of the right shape that names no report is the missing page too, not the first page again.
    expect((await owner.request.get(`${addon}/abuse-reports?before=00000000-0000-4000-8000-000000000000`)).status()).toBe(404);
-  } finally { query(`delete from plan_board.abuse_reports where body like 'Paged report %'`); }
+  } finally { await query(`delete from plan_board.abuse_reports where body like 'Paged report %'`); }
 
   // #2449: List Limits off (as a new board starts): no limit is set, and none is drawn on the list.
   expect(await call(admin.request,'PATCH',`lists/${list}`,{cardLimit:3})).toEqual({status:403,body:{error:'featureOff'}});
@@ -134,7 +131,7 @@ test('through the gate: reports reach the Administrators alone, List Limits and 
   expect((await call(admin.request,'PATCH',`lists/${list}`,{cardLimit:3})).status).toBe(200);
   expect((await call(admin.request,'PATCH',`boards/${board}/features`,{feature:'listLimits',on:false})).status).toBe(200);
   // Removed, the list keeps its limit for when it is added again.
-  expect(query(`select card_limit from plan_board.lists where id='${list}'`)).toBe('3');
+  expect((await query(`select card_limit from plan_board.lists where id='${list}'`))).toBe('3');
   expect((await call(member.request,'PATCH',`boards/${board}/features`,{feature:'listLimits',on:true})).status).toBe(403);
   // Voting: the board's members vote; with "Members of the Company" any Member who reads the board does; never a Viewer.
   // A Member of the Company who reads the board but is not on it votes only once the board lets the Company vote; a
@@ -202,17 +199,17 @@ test('through the gate: reports reach the Administrators alone, List Limits and 
   // Offered to the person who asked, and to no one else; nothing is made until they make it.
   expect((await call(admin.request,'GET','board-acts')).body.act).toBe(null);
   expect(await call(admin.request,'POST',`acts/${asked.id}/add`)).toMatchObject({status:404});
-  expect(query(`select count(*) from plan_board.boards where name='December campaigns'`)).toBe('0');
+  expect((await query(`select count(*) from plan_board.boards where name='December campaigns'`))).toBe('0');
   const made=(await call(member.request,'POST',`acts/${asked.id}/add`)).body.board as {id:string,name:string};
   expect(made.name).toBe('December campaigns');
   expect((await call(member.request,'GET',`boards/${made.id}/members`)).body.members.map((one:{id:string,role:string})=>[one.id,one.role])).toEqual([[people.manager,'admin']]);
-  expect(laneRows(`select l.name as list,c.name as card,c.description,c.created_by as by from plan_board.lists l left join plan_board.cards c on c.list_id=l.id
-   where l.board_id='${made.id}' order by l.position,c.position`)).toEqual([
+  expect((await laneRowsAsync(`select l.name as list,c.name as card,c.description,c.created_by as by from plan_board.lists l left join plan_board.cards c on c.list_id=l.id
+   where l.board_id='${made.id}' order by l.position,c.position`))).toEqual([
    {list:'Ideas',card:'Gift guide post',description:'A post of our December picks.',by:people.manager},{list:'Ideas',card:'Year in review',description:'',by:people.manager},
    {list:'Doing',card:'Newsletter',description:'',by:people.manager},{list:'Done',card:null,description:null,by:null}]);
   // Recorded under the person's own name, as a board they made by hand.
-  expect(query(`select person_id from plan_board.activity where board_id='${made.id}' and kind='board.created'`)).toBe(people.manager);
-  expect(query(`select decision||','||(suggestion is null) from plan_board.agent_acts where id='${asked.id}'`)).toBe('added,true');
+  expect((await query(`select person_id from plan_board.activity where board_id='${made.id}' and kind='board.created'`))).toBe(people.manager);
+  expect((await query(`select decision||','||(suggestion is null) from plan_board.agent_acts where id='${asked.id}'`))).toBe('added,true');
   // A Run that fails, and one that ends with nothing to propose, each say so; dismissed, nothing is made.
   const failing=(await call(member.request,'POST','board-acts',{prompt:'please fail'})).body.id as string;
   expect((await boardActEnded(member.request)).state).toBe('failed');
@@ -231,7 +228,7 @@ for(const language of ['en','ar'] as const) {
  const t=language==='en'?en:ar;
  test(`a person uses the board menu's Stickers, Report abuse and Power-Ups and the top bar's menus, in ${language==='en'?'English':'Arabic'}`,async({browser})=>{
   test.setTimeout(240000);
-  query(`update public.people set language='${language}' where id in ('${people.manager}','${people.omar}','${people.viewer}')`);
+  await query(`update public.people set language='${language}' where id in ('${people.manager}','${people.omar}','${people.viewer}')`);
   const admin=await signedIn(browser,'reviewer@example.com',home);
   const board=(await call(admin.request,'POST','boards',{name:`Stickers ${language}`,visibility:'company'})).body.id as string;
   expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.manager,role:'member'})).status).toBe(201);
@@ -254,8 +251,8 @@ for(const language of ['en','ar'] as const) {
    await inner.locator('#board-sticker-star').dragTo(front(card));
    await expect(front(card).locator('.stickers img')).toHaveCount(1);
    // The front shows the sticker as it is placed, before its write is saved: the row is waited for.
-   await expect.poll(()=>(laneRows(`select sticker from plan_board.card_stickers where card_id='${card}'`) as Array<{sticker:string}>).map(one=>one.sticker)).toEqual(['star']);
-   const placed=laneRows(`select sticker,x,y from plan_board.card_stickers where card_id='${card}'`) as Array<{sticker:string,x:number,y:number}>;
+   await expect.poll(async ()=>((await laneRowsAsync(`select sticker from plan_board.card_stickers where card_id='${card}'`)) as Array<{sticker:string}>).map(one=>one.sticker)).toEqual(['star']);
+   const placed=(await laneRowsAsync(`select sticker,x,y from plan_board.card_stickers where card_id='${card}'`)) as Array<{sticker:string,x:number,y:number}>;
    expect(placed[0].x).toBeGreaterThan(0);
    // With the keyboard: the sticker held, then the card chosen with Enter.
    await inner.locator('#board-sticker-heart').focus();
@@ -264,7 +261,7 @@ for(const language of ['en','ar'] as const) {
    await front(other).focus();
    await front(other).press('Enter');
    await expect(front(other).locator('.stickers img')).toHaveCount(1);
-   await expect.poll(()=>laneRows(`select sticker from plan_board.card_stickers where card_id='${other}'`)).toEqual([{sticker:'heart'}]);
+   await expect.poll(async ()=>(await laneRowsAsync(`select sticker from plan_board.card_stickers where card_id='${other}'`))).toEqual([{sticker:'heart'}]);
    // The same record the card's own popover places: the card reads it.
    expect(((await call(member.request,'GET',`cards/${other}`)).body.stickers as Array<{sticker:string}>).map(one=>one.sticker)).toEqual(['heart']);
    if(language==='en') await member.page.screenshot({path:test.info().outputPath('plan-board-stickers-panel-en.png')});
@@ -290,7 +287,7 @@ for(const language of ['en','ar'] as const) {
    await expect(report).toBeVisible();
    await report.getByRole('button').click();
    await expect(reports.getByText(t.reportMarkedHandled)).toBeVisible();
-   expect(query(`select handled_by from plan_board.abuse_reports where body='A card with an offensive picture (${language}).'`)).toBe(people.omar);
+   expect((await query(`select handled_by from plan_board.abuse_reports where body='A card with an offensive picture (${language}).'`))).toBe(people.omar);
    // A Member is not shown the page.
    expect((await member.request.get(`${addon}/abuse-reports`)).status()).toBe(404);
 
@@ -338,7 +335,7 @@ for(const language of ['en','ar'] as const) {
    if(language==='en') await member.page.screenshot({path:test.info().outputPath('plan-board-info-menu-en.png')});
    // The account menu: the person's name, and each entry a real page.
    await inner.locator('#tb-account').click();
-   await expect(inner.locator('#menu-person-name')).toHaveText(query(`select name from public.people where id='${people.manager}'`));
+   await expect(inner.locator('#menu-person-name')).toHaveText((await query(`select name from public.people where id='${people.manager}'`)));
    for(const [href,word] of [['switch','switchAccounts'],['profile','profileVis'],['help','helpItem']]) await expect(inner.locator(`#menu-pop a[href="${href}"]`)).toHaveText(t[word]);
    await expect(inner.locator('#menu-pop a[target="_top"]').filter({hasText:t.manageAccount})).toHaveAttribute('href',/\/c\/rs-learning\/settings\?section=account$/);
    await expect(inner.locator('#menu-pop').getByText(/Create Workspace|اعمل مساحة عمل/)).toHaveCount(0);
@@ -349,7 +346,7 @@ for(const language of ['en','ar'] as const) {
    // Search: the cards the person opened lately, newest first.
    await front(other).click();
    await expect(inner.locator('.card-window')).toHaveAttribute('data-open-card',other);
-   await expect.poll(()=>query(`select count(*) from plan_board.card_views where person_id='${people.manager}' and card_id='${other}'`)).toBe('1');
+   await expect.poll(async ()=>(await query(`select count(*) from plan_board.card_views where person_id='${people.manager}' and card_id='${other}'`))).toBe('1');
    await member.page.goto(`${frame}/b/${board}`);
    await inner.locator('#search-q').click();
    await expect(inner.locator('#search-recent-cards li').first()).toContainText('Second');
@@ -369,7 +366,7 @@ for(const language of ['en','ar'] as const) {
    // a press made before the new page shows lands on the one about to go, and its menu goes with it (#3091).
    await expect(inner.locator('#board-name')).toHaveText('December campaigns',{timeout:15000});
    await expect(inner.locator('.list .list-name').first()).toHaveText('Ideas',{timeout:15000});
-   expect(query(`select made_by from plan_board.boards where name='December campaigns' order by made_at desc limit 1`)).toBe(people.manager);
+   expect((await query(`select made_by from plan_board.boards where name='December campaigns' order by made_at desc limit 1`))).toBe(people.manager);
    // The Viewer's Create menu, once it is wired and open, offers no Create board with AI (#3074): a press made before
    // page/menus.js wires the button opens nothing, and the missing item would prove nothing.
    await menusReady(seen,'tb-create','create');
@@ -384,7 +381,7 @@ for(const language of ['en','ar'] as const) {
    await expect(member.page).toHaveURL(/\/sign-in/);
   } finally {
    for(const one of [admin,member,viewer,owner]) await one.context.close();
-   query(`update public.people set language='en' where id in ('${people.manager}','${people.omar}','${people.viewer}')`);
+   await query(`update public.people set language='en' where id in ('${people.manager}','${people.omar}','${people.viewer}')`);
   }
  });
 }
@@ -398,7 +395,7 @@ test('the new menus and panels in light and dark, wide and narrow, in English an
  try {
   for(const language of ['en','ar'] as const) for(const colorScheme of ['light','dark'] as const) for(const width of [1440,390]) {
    const t=language==='en'?en:ar;
-   query(`update public.people set language='${language}',theme='${colorScheme}' where id='${people.reviewer}'`);
+   await query(`update public.people set language='${language}',theme='${colorScheme}' where id='${people.reviewer}'`);
    const at=await signedIn(browser,'reviewer@example.com',`${frame}/b/${board}`,{width,colorScheme});
    const inner=inside(at.page);
    try {
@@ -430,6 +427,6 @@ test('the new menus and panels in light and dark, wide and narrow, in English an
     }
    } finally { await at.context.close(); }
   }
- } finally { query(`update public.people set language='en',theme='device' where id='${people.reviewer}'`); }
+ } finally { await query(`update public.people set language='en',theme='device' where id='${people.reviewer}'`); }
  expect(fill(en.boardProposedCount,4,3)).toBe('4 lists, 3 cards');
 });
