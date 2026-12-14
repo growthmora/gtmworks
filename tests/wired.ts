@@ -83,6 +83,7 @@ async function handleWired(what: string, find: () => Promise<ElementHandle | nul
     if (Date.now() >= until) throw never(what, until);
     const element = await find().catch(error => { if (navigated(error)) return undefined; throw error; });
     if (element === null) return;
+    // A navigation cut the read short; the next read waits for the new document's context, so it reads again at once.
     if (element === undefined) continue;
     const state = await element.evaluate(untilWired, lookFor).catch(error => { if (navigated(error)) return 'unwired' as const; throw error; });
     await element.dispose().catch(() => {});
@@ -119,13 +120,19 @@ async function focused(page: Page) {
   }
 }
 
+// Where each page's pointer is, when an act of this file's own moved it last: a locator's click, hover or drag moves it
+// to a place this file does not know, so `mouse.down()` after one makes no wait of its own (that act waited already).
+const pointers = new WeakMap<Page, { x: number, y: number } | null>();
+const moving = new Set(['click', 'dblclick', 'tap', 'check', 'uncheck', 'hover', 'dragAndDrop']);
+
 // A spec whose subject is a press before the page is wired turns the wait off for its tests (tests/offline-browser.ts).
 let atOnce = false;
 export function actBeforeWired(on: boolean) { atOnce = on; }
 
 type ActOptions = { timeout?: number, force?: boolean } | undefined;
 /** Waits for the targets of an act, and gives the act what is left of its time limit. */
-async function beforeAct(frame: Frame, selectors: string[], options: ActOptions) {
+async function beforeAct(frame: Frame, act: string, selectors: string[], options: ActOptions) {
+  if (moving.has(act)) pointers.set(frame.page(), null);
   if (atOnce || options?.force) return options;
   const until = deadlineOf(options?.timeout);
   for (const selector of selectors) await locatorWired(frame.locator(selector), until);
@@ -145,7 +152,7 @@ function waitInFrames(frame: Frame) {
     const act = prototype[name] as Act;
     if (typeof act !== 'function') throw new Error(`Playwright's Frame has no ${name}() to wait before (tests/wired.ts)`);
     prototype[name] = async function (this: Frame, selector: string, ...rest: unknown[]) {
-      const options = await beforeAct(this, [selector], rest[at] as ActOptions);
+      const options = await beforeAct(this, name, [selector], rest[at] as ActOptions);
       if (options !== rest[at]) rest[at] = options;
       return act.call(this, selector, ...rest);
     };
@@ -153,7 +160,7 @@ function waitInFrames(frame: Frame) {
   const drag = prototype.dragAndDrop as Act;
   if (typeof drag !== 'function') throw new Error('Playwright\'s Frame has no dragAndDrop() to wait before (tests/wired.ts)');
   prototype.dragAndDrop = async function (this: Frame, source: string, target: string, options?: ActOptions) {
-    return drag.call(this, source, target, await beforeAct(this, [source, target], options));
+    return drag.call(this, source, target, await beforeAct(this, 'dragAndDrop', [source, target], options));
   };
   prototype[installed] = true;
 }
@@ -169,19 +176,20 @@ function waitOnPage(page: Page) {
     };
   }
   // Where the pointer is: a press with no place of its own (`mouse.down()`) is made there.
-  let pointer = { x: 0, y: 0 };
+  pointers.set(page, { x: 0, y: 0 });
   const move = mouse.move.bind(mouse);
-  mouse.move = async (x, y, options) => { pointer = { x, y }; return move(x, y, options); };
+  mouse.move = async (x, y, options) => { pointers.set(page, { x, y }); return move(x, y, options); };
   const down = mouse.down.bind(mouse);
   mouse.down = async options => {
-    if (!atOnce) await handleWired(`the element at ${pointer.x}, ${pointer.y}`, () => elementAt(page, pointer.x, pointer.y));
+    const pointer = pointers.get(page);
+    if (!atOnce && pointer) await handleWired(`the element at ${pointer.x}, ${pointer.y}`, () => elementAt(page, pointer.x, pointer.y));
     return down(options);
   };
   for (const name of ['click', 'dblclick'] as const) {
     const act = mouse[name].bind(mouse);
     mouse[name] = async (x: number, y: number, options?: Parameters<typeof act>[2]) => {
       if (!atOnce) await handleWired(`the element at ${x}, ${y}`, () => elementAt(page, x, y));
-      pointer = { x, y };
+      pointers.set(page, { x, y });
       return act(x, y, options);
     };
   }
@@ -196,14 +204,15 @@ export function actWhenWired(context: BrowserContext) {
 /**
  * `expect(locator).toBeWired()`: every element the locator finds has its handlers, waited for within `timeout` (the test's
  * own limit when none is given). For a spec whose subject is the page's wiring; any other spec's acts wait for it already.
- * `.not.toBeWired()` reads it once, as it is now.
+ * `.not.toBeWired()` reads it once, as it is now, and passes only on an element found and not wired yet.
  */
 export const expect = baseExpect.extend({
   async toBeWired(target: Locator, options: { timeout?: number } = {}) {
     const name = 'toBeWired';
     if (this.isNot) {
       const state = await target.evaluateAll(untilWired, 0);
-      return { name, pass: state === 'wired', message: () => `${target} is ${state === 'wired' ? 'wired' : state === 'none' ? 'not on the page' : 'not wired yet'} (tests/wired.ts)` };
+      // A locator that finds nothing is not a control waiting for its handlers: `.not` fails on it too.
+      return { name, pass: state !== 'unwired', message: () => `${target} is ${state === 'wired' ? 'wired' : state === 'none' ? 'not on the page' : 'not wired yet'} (tests/wired.ts)` };
     }
     try {
       await locatorWired(target, deadlineOf(options.timeout));

@@ -90,6 +90,7 @@ test('the models screen says what makes the Company\'s images and applies the Ch
   await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
   const images=row(page,'images');
   await page.locator('#md-images-head').click();
+  await expect(page.locator('#md-images-head')).toHaveAttribute('aria-expanded','true');
   // The Engine's own row is the ChatGPT sign-in, named in gtmworks's words, and the picker starts on it.
   const chatgpt=images.getByRole('radio',{name:en('settingsImagesChatgpt')});
   await expect(chatgpt).toHaveAttribute('aria-checked','true');
@@ -101,6 +102,7 @@ test('the models screen says what makes the Company\'s images and applies the Ch
   delete fake.settings.defaultCredentials['openai-codex'];
   await page.reload();
   await page.locator('#md-images-head').click();
+  await expect(page.locator('#md-images-head')).toHaveAttribute('aria-expanded','true');
   await expect(row(page,'images')).toContainText(en('settingsImagesNoBackend'),{timeout:15000});
  } finally { delete fake.settings.defaultCredentials['openai-codex']; }
 });
@@ -149,6 +151,7 @@ test('an Administrator picks a model for a side job the Engine describes, every 
   await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
   const side=row(page,'jobs');
   await page.locator('#md-jobs-head').click();
+  await expect(page.locator('#md-jobs-head')).toHaveAttribute('aria-expanded','true');
   // A side job gtmworks names is shown in its words, never the Engine's (#2700); one it does not name keeps the Engine's.
   for(const [,words,name] of jobs) {
    await expect(side.getByRole('group',{name,exact:true})).toBeVisible();
@@ -164,6 +167,7 @@ test('an Administrator picks a model for a side job the Engine describes, every 
   // Read again from the Engine, the screen shows the same; the side jobs left alone still say the Engine chooses.
   await page.reload();
   await page.locator('#md-jobs-head').click();
+  await expect(page.locator('#md-jobs-head')).toHaveAttribute('aria-expanded','true');
   await expect(page.locator('#md-job-vision-model')).toHaveValue('anthropic/claude-sonnet-4-6',{timeout:15000});
   await expect(page.locator('#md-job-made_up_job-model')).toHaveValue('');
   await expect(page.locator('#md-jobs-value')).toHaveText(en('settingsSideJobsOwn','1','3'));

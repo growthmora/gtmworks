@@ -60,6 +60,7 @@ async function fallbackPicks(page:Page) {
  // A closed row (#2705), opened once its choices are there.
  await expect(group.locator('[role="radio"]').nth(1)).toBeAttached({timeout:30000});
  await page.locator('#md-fallback-head').click();
+ await expect(page.locator('#md-fallback-head')).toHaveAttribute('aria-expanded','true');
  await expect(group.getByRole('radio').nth(1)).toBeVisible();
  return (await group.getByRole('radio').evaluateAll(nodes=>nodes.map(node=>(node as HTMLElement).innerText.replace(/\s+/g,' ').trim()))).slice(1);
 }

@@ -46,6 +46,7 @@ test('an Owner whose model choices cannot be read sees each Agent\'s model and s
  // The sub-agent limit its profile holds, which an Owner's unread choices used to hide (#3020), in Each agent's row (#2705).
  const advanced=page.locator(`#mdl-sub-${lead}-advanced`);
  await page.locator('#md-each-head').click();
+ await expect(page.locator('#md-each-head')).toHaveAttribute('aria-expanded','true');
  await advanced.getByText('Advanced',{exact:true}).click();
  await expect(page.locator(`#mdl-sub-${lead}-max_concurrent_children`)).toHaveValue('4');
  // Its own picker read its choices once reached for: unread too, and said so.

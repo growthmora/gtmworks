@@ -92,10 +92,12 @@ test('"Subscription and models" reads each Agent\'s level beside its model, and 
  const effort=overlay.locator('#md-effort');
  await expect(overlay.locator('#md-effort-value')).toHaveText('Medium');
  await overlay.locator('#md-effort-head').click();
+ await expect(overlay.locator('#md-effort-head')).toHaveAttribute('aria-expanded','true');
  await expect(effort.locator('#mdl-eff-medium')).toHaveAttribute('aria-current','true');
  await expect(effort.getByText('A good balance for most daily work.')).toBeVisible();
  await expect(effort.locator('[role=radio]')).toHaveCount(0);
  await overlay.locator('#md-each-head').click();
+ await expect(overlay.locator('#md-each-head')).toHaveAttribute('aria-expanded','true');
  await expect(overlay.locator(`#mdl-agent-${lead}-model`)).toContainText('Max');
  await expect(overlay.locator(`#mdl-agent-${writer}-model`)).toContainText('Low');
 });

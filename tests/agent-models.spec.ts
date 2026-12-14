@@ -109,6 +109,7 @@ test('the Owner applies the Company default and chooses one Agent\'s own model, 
  // #2997: the Writer's own choices are read once the Owner reaches for its picker, not with the section's first read.
  // Each agent's own model is in its closed row.
  await page.locator('#md-each-head').click();
+ await expect(page.locator('#md-each-head')).toHaveAttribute('aria-expanded','true');
  const writerModel=page.getByRole('combobox',{name:'Model for Writer'});
  await writerModel.hover();
  await writerModel.selectOption({label:'openai/gpt-5.5'});
@@ -154,6 +155,7 @@ test('no Agent draws a sub-agents switch, every Agent has the Engine\'s sub-agen
  // The Engine's sub-agent settings wait in Each agent's closed row (#2705), under Advanced, closed until the Owner opens
  // it (#614), for every Agent.
  await page.locator('#md-each-head').click();
+ await expect(page.locator('#md-each-head')).toHaveAttribute('aria-expanded','true');
  const advanced=page.locator(`#mdl-sub-${writer}-advanced`);
  await expect(advanced).not.toHaveAttribute('open');
  await expect(advanced.getByLabel('Sub-agent effort')).toBeHidden();

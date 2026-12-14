@@ -162,6 +162,7 @@ test('an Agent set alone to another model is counted as differing and keeps it u
  await testInfo.attach('default-model-one-differs',{body:await page.locator('#md-default').screenshot(),contentType:'image/png'});
  // Opening the row writes nothing; picking the model most of them run on writes over the one that differs.
  await page.locator('#md-default-head').click();
+ await expect(page.locator('#md-default-head')).toHaveAttribute('aria-expanded','true');
  expect(modelAt(criticProfile)).toBe(gpt);
  await apply(page,{row:'md-default',choice:'mdl-def-anthropic-claude-sonnet-4-6'});
  await expect(page.locator('#md-default-held')).toHaveCount(0);
@@ -196,6 +197,7 @@ test('a Manager reads the default model with no control, and cannot apply it', a
  const section=page.locator('#md-default');
  await expect(page.locator('#md-default-value')).toHaveText(sonnetName,{timeout:30000});
  await page.locator('#md-default-head').click();
+ await expect(page.locator('#md-default-head')).toHaveAttribute('aria-expanded','true');
  await expect(section.getByText('Only an Administrator changes a model.')).toBeVisible();
  await expect(section.getByRole('radio')).toHaveCount(0);
  const from=fake.settings.managementRequests.length;
