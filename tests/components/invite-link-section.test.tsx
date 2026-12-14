@@ -99,3 +99,33 @@ for (const language of ['en', 'ar'] as const) test(`on a phone in ${language} th
   expect(area.seen, `${control.id || control.textContent} keeps at least 22px`).toBeGreaterThanOrEqual(22);
  }
 });
+
+// #3171: the page drawn again after a make (app/settings-redraw.ts) can answer with its tree drawn anew above the section,
+// so React mounts a new section in the old one's place in the same commit. The link is shown only once: the new section
+// still shows it, until Done. A section closed and drawn again later (the page left and opened again) shows none.
+test('a made link stays shown when its section is drawn anew in the same place, and a section drawn later shows none', async () => {
+ make.mockResolvedValue({ link });
+ const drawn = (key: string) => <LanguageProvider language="en"><div className="gw"><div className="sov" key={key}><InviteLinkSection agents={agents} make={make}/></div></div><ToastHost/></LanguageProvider>;
+ const screen = await render(drawn('before'));
+ await screen.getByRole('button', { name: 'Make an invite link' }).click();
+ await userEvent.type(document.getElementById('lnk-label')!, 'Nour Salah');
+ await screen.getByRole('button', { name: 'Make the link' }).click();
+ await expect.element(screen.getByLabelText('Invite link for Nour Salah')).toHaveValue(link);
+ const before = document.getElementById('lnk-link');
+ // The page's redraw: a new section where the old one was.
+ await screen.rerender(drawn('after'));
+ await expect.element(screen.getByLabelText('Invite link for Nour Salah')).toHaveValue(link);
+ expect(document.getElementById('lnk-link'), 'the section was drawn anew').not.toBe(before);
+ await screen.getByRole('button', { name: 'Done' }).click();
+ expect(document.body.textContent).not.toContain('c'.repeat(64));
+ // Made again and left: a section drawn afterwards starts closed.
+ await screen.getByRole('button', { name: 'Make an invite link' }).click();
+ await userEvent.type(document.getElementById('lnk-label')!, 'Nour Salah');
+ await screen.getByRole('button', { name: 'Make the link' }).click();
+ await expect.element(screen.getByLabelText('Invite link for Nour Salah')).toHaveValue(link);
+ screen.unmount();
+ await new Promise(resolve => setTimeout(resolve, 50));
+ const later = await render(drawn('later'));
+ await expect.element(later.getByRole('button', { name: 'Make an invite link' })).toBeVisible();
+ expect(document.body.textContent).not.toContain('c'.repeat(64));
+});

@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { inviteRoles } from '@/lib/member-roles.mjs';
 import { AgentFace } from '@/components/agent-face';
@@ -11,6 +11,14 @@ export type MakeLink=(label:string,role:string,agents:string[])=>Promise<{link?:
 type LinkAgent={id:string,name:string};
 type State={step:'closed'}|{step:'form',label:string,role:string,agents:string[],error:string,pending:boolean}|{step:'made',label:string,link:string};
 const fresh:State={step:'form',label:'',role:'contributor',agents:[],error:'',pending:false};
+// The made link, carried to a section drawn anew in the same place (#3171). The page is drawn again after a make
+// (app/settings-redraw.ts), and an answer whose tree differs above the section makes React mount a new section where the
+// old one was, in the same commit: the link, shown only once, would be lost with the old one's state. The old section's
+// unmount leaves it here for the rest of that task, and a section mounted meanwhile takes it; otherwise it is dropped, so a
+// section closed with its page and drawn again later shows none. It is kept in this tab's memory only, never in storage.
+type Made={label:string,link:string};
+let carried:Made|null=null;
+let dropping:ReturnType<typeof setTimeout>|undefined;
 
 // "Make an invite link" on the Team page (#950, ADR 0019), for an Administrator: the Person's name as its label, the
 // Role it gives (never Administrator) and the Agents the Person will see beside the main Agent, which everyone sees.
@@ -18,7 +26,12 @@ const fresh:State={step:'form',label:'',role:'contributor',agents:[],error:'',pe
 // holds only its hash. It takes its make as a prop, so its component test renders it with no server action.
 export function InviteLinkSection({agents,make}:{agents:LinkAgent[],make:MakeLink}) {
  const {t}=useI18n();
- const [state,setState]=useState<State>({step:'closed'});
+ const [state,setState]=useState<State>(()=>carried?{step:'made',...carried}:{step:'closed'});
+ useLayoutEffect(()=>{ carried=state.step==='made'?{label:state.label,link:state.link}:null; },[state]);
+ useLayoutEffect(()=>{
+  clearTimeout(dropping);
+  return ()=>{ const left=carried; if(left) dropping=setTimeout(()=>{ if(carried===left) carried=null; },0); };
+ },[]);
  const [copied,setCopied]=useState(false);
  const focusNext=useRef<string|null>(null);
  const timer=useRef<ReturnType<typeof setTimeout>>(undefined);
