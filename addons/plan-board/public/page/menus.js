@@ -107,12 +107,13 @@ const accountPanel = () => ({
     const name = el('span', { class: 'menu-person-name', id: 'menu-person-name', dir: 'auto', text: profile?.name || t('accountH') });
     const handle = el('span', { class: 'menu-sub', id: 'menu-person-handle', dir: 'ltr', text: profile?.username ? `@${profile.username}` : '', hidden: !profile?.username });
     readProfile();
-    // The person's settings are gtmworks's (#3420): Your profile and Your account, in the whole window.
+    // The person's settings are gtmworks's (#3420): Your profile and Your account, in the whole window. A Guest has no
+    // Settings of gtmworks's (they see the boards they are on and nothing else), so neither is offered them.
+    const settings = role === 'guest' ? [] : [topLink(settingsAt('profile'), '', t('yourProfile')), topLink(settingsAt('account'), '', t('yourAccount'))];
     body.append(
       el('p', { class: 'menu-section', text: t('accountH') }),
       el('div', { class: 'menu-person' }, el('span', { class: 'menu-avatar', id: 'menu-person-face', 'aria-hidden': 'true' }, profile?.photo ? photoOf(profile) : icon('person')), el('span', { class: 'menu-stack' }, name, handle)),
-      topLink(settingsAt('profile'), '', t('yourProfile')),
-      topLink(settingsAt('account'), '', t('yourAccount')),
+      ...settings,
       separator(),
       el('p', { class: 'menu-section', text: t('appPlanBoard') }),
       link('cards', '', t('myCards')),
@@ -228,7 +229,7 @@ const appsPanel = () => ({
     ['guest', 'visitor'].includes(role) ? null : link('views', 'template', t('appWorkspace')),
     onBoard() && document.getElementById('automation-button') ? el('button', { type: 'button', class: 'menu-item', id: 'apps-automation', onclick: press('automation-button') }, icon('bolt'), stackOf(t('appAutomation'))) : null,
     onBoard() && document.getElementById('power-ups-button') ? el('button', { type: 'button', class: 'menu-item', id: 'apps-power-ups', onclick: press('power-ups-button') }, icon('plug'), stackOf(t('appPowerUps'))) : null,
-    topLink(settingsAt('account'), 'person', t('appAccount')),
+    role === 'guest' ? null : topLink(settingsAt('account'), 'person', t('appAccount')),
     topLink(new URL('../../', document.baseURI).href, 'external', t('appGtmworks'))),
 });
 const openShortcuts = () => toggleShortcuts(true);

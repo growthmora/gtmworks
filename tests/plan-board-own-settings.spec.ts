@@ -23,9 +23,17 @@ test('colour-blind mode and shortcuts switched in Settings reach the open board 
  test.setTimeout(120000);
  await signIn(page,'omar@example.com',`/c/${slug}/home`);
  const board=await makeBoard(page.request,'Live settings');
+ // A Plan card with a label: its bar on the card's front shows its pattern in colour-blind mode alone.
+ const ask=async(method:string,path:string,body?:unknown)=>(await page.request.fetch(`${addon}/api/${path}`,{method,headers:{'content-type':'application/json'},data:body===undefined?undefined:JSON.stringify(body)})).json();
+ const list=(await ask('POST',`boards/${board}/lists`,{name:'Ideas'})).id as string;
+ const card=(await ask('POST',`lists/${list}/cards`,{name:'Labelled'})).id as string;
+ const label=(await ask('GET',`boards/${board}`)).labels[0].id as string;
+ await ask('POST',`cards/${card}/labels`,{label});
  await page.goto(`${frame}/b/${board}`);
  const inner=page.frameLocator('iframe');
+ const bar=inner.locator(`.card[data-card="${card}"] .label-bar`);
  await expect(inner.locator('main#board')).not.toHaveClass(/colour-blind/);
+ await expect(bar).toHaveCSS('background-image','none');
  await expect(inner.locator('body')).toHaveAttribute('data-shortcuts','on');
  // Settings opens over the board, which stays loaded underneath.
  await page.locator('.sidebar #btn-settings').click();
@@ -45,6 +53,7 @@ test('colour-blind mode and shortcuts switched in Settings reach the open board 
  await blind.click();
  await expect(blind).toHaveAttribute('aria-checked','true');
  await expect(inner.locator('main#board')).toHaveClass(/colour-blind/);
+ await expect(bar).toHaveCSS('background-image',/gradient/);
  await expect(inner.locator('body')).toHaveAttribute('data-shortcuts','off');
  expect(await inner.locator('body').evaluate(body=>(body.ownerDocument.defaultView as Window&{kept?:boolean}).kept)).toBe(true);
  await settings.locator('#sov-close').click();

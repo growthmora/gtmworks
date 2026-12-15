@@ -261,7 +261,7 @@ export function homePage(at,boards,said='',closed=[],{collections=[],collection=
    // Create Workspace (#2458): a Workspace is a Company, which only the install owner makes, on gtmworks's server.
    +(at.makesCompanies?createWorkspace(t,{icon}):''))
   +`<div class="hm-sep"></div><nav class="hm-nav" aria-label="${escape(t('yourPages'))}"><ul>`
-  +navLink('cards','myCards',false,'card')+navLink('activity','myActivity',false,'clock')+(at.role===guest?navLink('views','companyViews',false,'card'):'')+navLink(`${settingsHref}?section=account`,'yourAccount',false,'gear',true)+'</ul></nav></aside>';
+  +navLink('cards','myCards',false,'card')+navLink('activity','myActivity',false,'clock')+(at.role===guest?navLink('views','companyViews',false,'card'):'')+(at.role===guest?'':navLink(`${settingsHref}?section=account`,'yourAccount',false,'gear',true))+'</ul></nav></aside>';
  return page(at,t('planBoards'),`<main class="home hm-wrap" id="hm-main" data-view="${view}" data-photos="${at.photos===true&&makes}">${nav}<div class="hm-content">`
   +(view==='home'?homeFeed(t,upNext,recent,{icon,language:at.language})
    :view==='templates'?templatesGallery(t,templates,{category,makes,visibilityChoice,icon,dismissed})

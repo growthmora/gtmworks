@@ -514,6 +514,14 @@ test('a Guest opens Your cards and Your activity through the frame, each of only
   await page.goto(`${frame}/settings`);
   await expect(page).toHaveURL(new RegExp(`${frame}$`));
   await expect(inside.getByRole('heading',{name:en.planBoards,exact:true})).toBeVisible();
+  // Nor do Home's sidebar or the account and apps menus offer them one, which would be the missing page.
+  await expect(inside.locator('a[href*="settings?section="]')).toHaveCount(0);
+  await inside.locator('#tb-account').click();
+  await expect(inside.locator('#menu-pop a[href*="settings?section="]')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await inside.locator('#tb-apps').click();
+  await expect(inside.locator('#menu-pop a[href*="settings?section="]')).toHaveCount(0);
+  await page.keyboard.press('Escape');
 
   // Each tab of theirs leads to a page that opens, at its own address in the frame, which opens again on a reload. Home and
   // the Company views are reached from Home's own way; their own pages (#2362) are drawn in Trello's settings frame, so
