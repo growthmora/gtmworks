@@ -101,6 +101,9 @@ async function wait(caller:Caller,conversation:string,seconds:number) {
   // person's is other work, never offered to steer_turn or stop_turn as this one's.
   const open=known?openTurn(found.id):undefined;
   const named=open&&(awaited===null||begunBySelf(found.id,open))?open:undefined;
+  // That other Turn is followed by the next wait, which names it; no act is offered on it from here, unbound to a run.
+  if(open&&!named) return {state:'working' as const,stepsDone:steps,
+   next:'The Agent is answering another message of this person\'s before the sub-agent\'s result. Call wait_for_reply again to follow that Turn.'};
   return {state:'working' as const,...(named?{run:named}:{}),stepsDone:steps,...(now?{now}:{}),...(said?{said:said.length>partialLimit?`…${said.slice(-partialLimit)}`:said}:{}),
    next:'The Agent is still working. Call wait_for_reply again to go on waiting, steer_turn to correct it, or stop_turn to stop it.'};
  };
