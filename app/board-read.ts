@@ -127,10 +127,11 @@ function start(company:string,board:string,reader:Reader) {
      if(stale) ask(); else if(live) { clearTimeout(timer); if(due!==null) next(due); } else next(due===null?slowRead:Math.min(slowRead,due));
      return;
     }
-    // No longer a Member: nothing kept is drawn, and no timer asks again; a focus or the stream still reads, so one added back sees the board.
-    if(body===gone) { tries=0; kept.delete(readerKey(company,board)); reader.set({board:null,state:'gone'}); clearTimeout(timer); return; }
+    // No longer a Member: nothing kept is drawn. A read asked meanwhile is still made, and a slow timer reads again, so a
+    // person added back sees the board without a reload.
+    if(body===gone) { tries=0; kept.delete(readerKey(company,board)); reader.set({board:null,state:'gone'}); if(stale) ask(); else next(slowRead); return; }
     // A read that fails after one found no Member keeps saying so: nothing is known to have changed.
-    if(reader.read.state==='gone') return;
+    if(reader.read.state==='gone') { next(slowRead); return; }
     reader.set({board:kept.get(readerKey(company,board))??null,state:'failed'});
     next(againAfter[Math.min(tries++,againAfter.length-1)]);
    });
@@ -173,7 +174,8 @@ export function rereadBoard(company:string,board:string=boardChoice(company)) { 
 export function useBoard(company:string):BoardRead&{accept:(board:Board)=>void} {
  const board=useBoardChoice(company);
  const read=useSyncExternalStore(useCallback((listener:()=>void)=>subscribe(company,board,listener),[company,board]),()=>readerOf(company,board).read,()=>serverRead);
- const accept=useCallback((made:Board)=>readerOf(company,board).set({board:made,state:'read'}),[company,board]);
+ // A write's answer landing after a read found the person no Member draws nothing: only a read of the board draws it again.
+ const accept=useCallback((made:Board)=>{ const reader=readerOf(company,board); if(reader.read.state!=='gone') reader.set({board:made,state:'read'}); },[company,board]);
  return {...read,accept};
 }
 

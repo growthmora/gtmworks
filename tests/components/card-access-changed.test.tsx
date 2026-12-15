@@ -81,3 +81,16 @@ test('a Continue refused for a lowered Role says it failed, not that commenting 
  (screen.container.querySelector('.cw-call__acts button') as HTMLButtonElement).click();
  await expect.poll(() => screen.container.querySelector('[role="alert"]')?.textContent).toBe(c('cwContinueFailed'));
 });
+
+test('an answer refused for a lowered Role leaves Continue to a Card that then stops on a failure', async () => {
+ refusing('boardNotAllowed', 403);
+ const c = say('en');
+ const asking = cardOf({ column: 'waiting', symbol: { kind: 'question' }, question: 'Which angle?' });
+ const draw = (card: CompanyCard) => <CardCallout company={company} writer card={card} person={person} ui="ltr" c={c} sym={<span/>} at={String} onDone={() => {}}/>;
+ const screen = await drawn('en', draw(asking));
+ await screen.getByRole('textbox').fill('Price first.');
+ (screen.container.querySelector('.cw-call__acts button') as HTMLButtonElement).click();
+ await expect.poll(() => screen.container.querySelector('[role="alert"]')?.textContent).toBe(c('cwRoleChanged'));
+ await screen.rerender(<LanguageProvider language="en"><LooksProvider looks={{ agents: {}, removed: {} }}><div className="gw">{draw(cardOf({ column: 'blocked', symbol: { kind: 'failed' } }))}</div></LooksProvider></LanguageProvider>);
+ await expect.poll(() => screen.container.querySelector('.cw-call__acts button')?.textContent).toBe(c('cwContinue'));
+});

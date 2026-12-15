@@ -115,7 +115,7 @@ export function CardCallout({company,board=boardChoice(company),card,writer,pers
  }
  return <section className="cw-call cw-call--wait" aria-label={c('cwFailedCall')}>
   {head(card.limit?<p className="cw-call__q" dir="auto">{c('cwLimitWhy')} {limitWhen(card.limit.resetsAt,c,at)}</p>:<p className="cw-call__q" dir="auto">{c('cwFailedWhy')}</p>)}
-  {writer&&!shut&&<div className="cw-call__acts"><button type="button" className="btn btn--primary btn--sm" disabled={busy}
+  {writer&&<div className="cw-call__acts"><button type="button" className="btn btn--primary btn--sm" disabled={busy}
    onClick={()=>void act(()=>post(company,board,'/api/board/card/run',{company,card:card.id,action:'continue'}),{cardNotStopped:'cwNotStopped'},'cwContinueFailed')}>
    <ShellIcon name="play"/><span>{c('cwContinue')}</span></button></div>}
   {said&&<p className="cw-said is-bad" role="alert">{said}</p>}

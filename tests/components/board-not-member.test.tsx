@@ -3,7 +3,7 @@ import type { ComponentProps } from 'react';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import Board from '@/app/c/[slug]/[[...section]]/board';
-import { rereadBoard } from '@/app/board-read';
+import { rereadBoard, useBoard } from '@/app/board-read';
 import { LanguageProvider } from '@/lib/i18n-client';
 import { LooksProvider } from '@/lib/agent-looks-client';
 import { i18n, type Language } from '@/lib/i18n.mjs';
@@ -63,4 +63,25 @@ test('a read that fails for another reason keeps the last read and says it could
  rereadBoard(company);
  await expect.element(page.getByText(t('boardRefreshFailed'))).toBeVisible();
  await expect.element(page.getByText('Excel course ad')).toBeVisible();
+});
+
+// Code-review of #3403: a write's answer that lands after the read found the person no Member draws nothing, and a person
+// added back sees the board again on the next read, with no reload.
+function Writer({ onAccept }: { onAccept: (accept: ReturnType<typeof useBoard>['accept']) => void }) {
+ const read = useBoard(company); onAccept(read.accept);
+ return <p data-testid="state">{read.state}:{read.board?.cards.length ?? '-'}</p>;
+}
+test('a write answer landing after the removal does not draw the board again; a good read does', async () => {
+ let accept: ReturnType<typeof useBoard>['accept'] = () => {};
+ const screen = await render(<Writer onAccept={given => { accept = given; }}/>);
+ await expect.element(screen.getByTestId('state')).toHaveTextContent('read:1');
+ answer = { status: 404, body: { error: 'boardNotFound' } };
+ rereadBoard(company);
+ await expect.element(screen.getByTestId('state')).toHaveTextContent('gone:-');
+ accept({ cards: cards as never, main: null });
+ await new Promise(done => setTimeout(done, 100));
+ await expect.element(screen.getByTestId('state')).toHaveTextContent('gone:-');
+ answer = good;
+ rereadBoard(company);
+ await expect.element(screen.getByTestId('state')).toHaveTextContent('read:1');
 });
