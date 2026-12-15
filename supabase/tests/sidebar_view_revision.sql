@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(18);
+select plan(19);
 -- #3489: a view is kept over the revision it was built on; a write over an older one changes nothing and answers the
 -- view kept now, and Reset view keeps the revision rising. #3490: the database keeps only the sidebar's own choices, a
 -- Member calling set_sidebar_view straight through PostgREST too. RS Learning: 1 Owner, 4 Viewer.
@@ -32,6 +32,7 @@ select throws_ok($$select public.set_sidebar_view('10000000-0000-0000-0000-00000
 select throws_ok($$select public.set_sidebar_view('10000000-0000-0000-0000-000000000001','{"sections":{"hidden":["bogus"]}}',0)$$,'23514',null,'an unknown section is refused');
 select throws_ok($$select public.set_sidebar_view('10000000-0000-0000-0000-000000000001',jsonb_build_object('projects',jsonb_build_object('order',(select jsonb_agg('p'||n) from generate_series(1,201) n))),0)$$,
  '23514',null,'a list of 201 items is refused');
+select throws_ok($$select public.set_sidebar_view('10000000-0000-0000-0000-000000000001','{"conversations":{"agents":[1]}}',0)$$,'23514',null,'a list item that is not a string is refused');
 select is(public.set_sidebar_view('10000000-0000-0000-0000-000000000001',
  '{"conversations":{"sort":"activity","group":"day","unread":false,"agents":["lead"]},"projects":{"sort":"manual","agents":[],"order":["ads p1"]},"sections":{"order":["agents","projects","conversations","addons","more"],"hidden":["more"],"folded":["agents"]}}',0)->>'kept',
  'true','a view the route would keep is kept');
