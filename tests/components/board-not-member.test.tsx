@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { ComponentProps } from 'react';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import Board from '@/app/c/[slug]/[[...section]]/board';
 import { rereadBoard, useBoard } from '@/app/board-read';
@@ -181,4 +181,43 @@ test.each(['en', 'ar'] as const)('in the %s interface an Agent\'s Tasks say the 
  await expect.element(page.getByRole('alert')).toHaveTextContent(`${t('boardNotMember', 'Agents Test')} ${t('boardNotMemberHome')}`);
  await expect.element(page.getByRole('link', { name: t('boardNotMemberHome') })).toHaveAttribute('href', '/');
  expect(document.body.textContent).not.toContain('Excel course ad');
+});
+
+// CodeRabbit on #3438: New task kept under the removal line sends nothing and shows none of the Agents it read before, and
+// once a read finds the person a Member again it sends with the line and the Agent they chose.
+test('a removed Member\'s New task sends nothing and names no Agent until a read draws the board, then sends the line chosen', async () => {
+ const { t } = i18n('en');
+ const sent: { line?: string, assignee?: string, key: string }[] = [];
+ const lined = { status: 200, body: { ...good.body, lines: [{ slug: 'sales', name: 'Sales' }] } };
+ answer = lined;
+ vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+  if (url.startsWith('/api/board/cards?') && init?.method === 'POST') { sent.push(JSON.parse(String(init.body))); throw new TypeError('the answer was lost'); }
+  if (url.startsWith('/api/board/cards?')) return new Response(JSON.stringify({ agents: [{ id: 'a-1', name: 'Writer Agent' }] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  const read = url.startsWith(`/api/board?company=${company}`);
+  return new Response(JSON.stringify(read ? answer.body : {}), { status: read ? answer.status : 404, headers: { 'Content-Type': 'application/json' } });
+ });
+ await showBoard('en');
+ await expect.element(page.getByText('Excel course ad')).toBeVisible();
+ await page.getByRole('button', { name: t('newCard') }).first().click();
+ await page.getByLabelText(t('title'), { exact: true }).fill('Spring sale post');
+ await page.getByRole('button', { name: t('ncAgentIs', t('ncNoOneYet')) }).click();
+ await page.getByRole('menuitemradio', { name: 'Writer Agent' }).click();
+ await page.getByRole('button', { name: t('ncLineIs', t('wholeCompany')) }).click();
+ await page.getByRole('menuitemradio', { name: 'Sales' }).click();
+ answer = { status: 404, body: { error: 'boardNotFound' } };
+ rereadBoard(company);
+ const dialog = page.getByRole('dialog');
+ await expect.element(dialog.getByRole('alert')).toHaveTextContent(`${t('boardNotMember', 'Agents Test')} ${t('boardNotMemberHome')}`);
+ await expect.element(dialog.getByRole('button', { name: t('ncAdd') })).toBeDisabled();
+ expect(document.querySelector('dialog')!.textContent, 'no Agent read before the removal is shown').not.toContain('Writer Agent');
+ await userEvent.keyboard('{Enter}');
+ await new Promise(done => setTimeout(done, 100));
+ expect(sent, 'nothing is sent while the person is no Member').toEqual([]);
+ answer = lined;
+ rereadBoard(company);
+ await expect.element(dialog.getByRole('button', { name: t('ncAdd') })).toBeEnabled();
+ await expect.element(dialog.getByRole('button', { name: t('ncAgentIs', 'Writer Agent') })).toBeVisible();
+ await dialog.getByRole('button', { name: t('ncAdd') }).click();
+ await expect.poll(() => sent.length).toBe(1);
+ expect(sent[0]).toMatchObject({ line: 'sales', assignee: 'agent:a-1' });
 });
