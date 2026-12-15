@@ -122,12 +122,19 @@ test('what follows a command completes only for the commands the person\'s Role 
  await options(managerPage,'/personality').filter({hasText:/^helpful/}).click();
  await expect(managerPage.getByLabel('Message',{exact:true})).toHaveValue('/personality helpful ');
  // Opening "+" while arguments are still being read keeps its menu: the read is dropped, never drawn in its place (#1918).
+ // Each held read is answered to the page before the menu is looked at again and before the route is removed: on a slow
+ // Engine its own read (route.fetch) is still on its way when the test lets it go, and a route removed then is sent on
+ // by Playwright itself, so its answer later met a route already handled (#3154, #3301).
  let release=()=>{}; const held=new Promise<void>(resolve=>{ release=resolve; });
+ const answered:Promise<void>[]=[];
  let asking=false; const commandsRoute=(url:URL)=>url.pathname==='/api/conversation-commands';
- await managerPage.route(commandsRoute,async route=>{
+ await managerPage.route(commandsRoute,route=>{
   const body=route.request().method()==='POST'?route.request().postDataJSON() as {intent?:string}|null:null;
   if(body?.intent!=='complete') return route.continue();
-  asking=true; const response=await route.fetch(); await held; await route.fulfill({response});
+  asking=true;
+  const answer=(async()=>{ const response=await route.fetch(); await held; await route.fulfill({response}); })();
+  answered.push(answer);
+  return answer;
  });
  await box(managerPage).fill('/personality ');
  await expect.poll(()=>asking,{timeout:20000}).toBe(true);
@@ -135,6 +142,7 @@ test('what follows a command completes only for the commands the person\'s Role 
  const menu=managerPage.getByRole('menu',{name:'More'});
  await expect(menu).toBeVisible({timeout:20000});
  release();
+ await Promise.all(answered);
  await expect(menu).toBeVisible({timeout:20000});
  await expect(after(managerPage,'/personality')).toHaveCount(0);
  await managerPage.unroute(commandsRoute);
