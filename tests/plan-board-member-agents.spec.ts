@@ -380,6 +380,38 @@ test('Invariant 8, the actor is right: a member Agent\'s comment is its own and 
  } finally { await admin.context.close(); }
 });
 
+const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
+for(const [language,t] of [['en',en],['ar',ar]] as const) {
+ test(`the rule editor offers each member, an Agent too, and anyone except one, and says the rule's sender, in ${language==='en'?'English':'Arabic'}`,async({browser})=>{
+  test.setTimeout(120000);
+  await query(`update public.people set language='${language}' where id='${people.manager}'`);
+  const admin=await signedIn(browser,'manager@example.com');
+  try {
+   const {board,lists}=await boardWith(admin.request,`Senders ${language}`,['Review','Review done'],[[nour,'member']]);
+   const rule=(await call(admin.request,'POST',`boards/${board}/rules`,{name:'Not Nour',trigger:{kind:'card',event:'added',list:lists['Review done'],by:`except:${nour.id}`},actions:[{do:'move',list:lists.Review,at:'top'}]})).body;
+   await admin.page.goto(`${frame}/b/${board}`);
+   const inside=admin.page.frameLocator('iframe');
+   await inside.locator('#automation-button').click();
+   const panel=inside.locator('#automation-panel');
+   await expect(panel.locator('.rule .rule-says')).toContainText(fill(t.ruleSaidByAnyoneExcept,fill(t.ruleWhenAdded,'Review done'),'Nour'));
+   await panel.locator(`#rule-edit-${rule.id}`).click();
+   const by=panel.locator('#rule-by');
+   await expect(by.locator('option:checked')).toHaveText(fill(t.ruleByAnyoneExcept,'Nour'));
+   const offered=await by.locator('option').allTextContents();
+   for(const choice of [t.ruleByAnyone,t.ruleByMe,fill(t.ruleByMember,'Nour'),fill(t.ruleByAnyoneExcept,t.ruleMe),fill(t.ruleByAnyoneExcept,'Nour')]) expect(offered).toContain(choice);
+   // Only Nour, then: saved and said so.
+   await by.selectOption({label:fill(t.ruleByMember,'Nour')});
+   await panel.locator('#rule-save').click();
+   await expect(panel.locator('.rule .rule-says')).toContainText(fill(t.ruleSaidByMember,fill(t.ruleWhenAdded,'Review done'),'Nour'));
+   expect(((await call(admin.request,'GET',`boards/${board}/rules`)).body.rules as Array<{id:string,trigger:{by:string}}>).find(one=>one.id===rule.id)!.trigger.by).toBe(nour.id);
+   await admin.page.screenshot({path:test.info().outputPath(`rule-senders-${language}.png`)});
+  } finally {
+   await query(`update public.people set language='en' where id='${people.manager}'`);
+   await admin.context.close();
+  }
+ });
+}
+
 for(const [language,t] of [['en',en],['ar',ar]] as const) {
  test(`an Admin adds an Agent from the members picker, and its card is drawn live and again after a dropped connection, in ${language==='en'?'English':'Arabic'}`,async({browser,request})=>{
   test.setTimeout(180000);
