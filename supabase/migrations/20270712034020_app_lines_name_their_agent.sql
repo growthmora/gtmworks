@@ -6,7 +6,8 @@
 -- empty; an empty agent_id passes can_see_agent for every Member, so a Contributor or a Viewer read "Karim stopped
 -- Weekly Wins using “client-kb2”" about an Agent kept from them. The trigger now copies company_audit.agent_id to the
 -- row (null for a Company-wide line, which every Member reads as before), and the rows already written take theirs from
--- the company_audit row they were made from. The name stays in details: it is the Agent's name at the time.
+-- the company_audit row they were made from. Every company_audit row that names an Agent is about that one Agent (today
+-- the App and Skill-hub lines alone write one), so every such line follows the Agent's visibility. The name stays in details: it is the Agent's name at the time.
 create or replace function public.log_company_change() returns trigger
 language plpgsql security definer set search_path='' as $$
 begin
