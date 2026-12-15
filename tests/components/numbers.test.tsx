@@ -238,7 +238,7 @@ test('with reduced motion the figures are drawn at their value at once', async (
 });
 
 // #3369: Numbers' Agents' work is the Agents' own figures for the page's period: the Tasks finished and stopped on from
-// the board's read, and Conversations, tokens and the Engine's estimated cost from Usage's read, with the link to Usage.
+// the board's read, and the runs and chats, tokens and the Engine's estimated cost from Usage's read, with the link to Usage.
 // It holds with no ad app connected, where the four ad figures still read "—".
 let figureCompany = 0;
 const figureCards = () => {
@@ -285,7 +285,7 @@ for (const [width, language] of [[390, 'en'], [1440, 'en'], [390, 'ar'], [1440, 
   await expect.poll(figureValues).toEqual([
     [t('numbersTasksFinished'), num(1)],
     [t('numbersTasksStopped'), num(1)],
-    [t('numbersConversations'), num(3)],
+    [t('numbersRunsChats'), num(3)],
     [t('numbersTokens'), num(6294)],
     [t('numbersCost'), new Intl.NumberFormat(localeFor(language), { style: 'currency', currency: 'USD' }).format(3.91)],
   ]);
@@ -295,7 +295,7 @@ for (const [width, language] of [[390, 'en'], [1440, 'en'], [390, 'ar'], [1440, 
   expect(getComputedStyle(grid).gridTemplateColumns.split(' ')).toHaveLength(width === 390 ? 2 : 5);
   expect(document.querySelector('.dash__inner')!.scrollWidth).toBeLessThanOrEqual(document.querySelector('.dash__inner')!.clientWidth + 1);
   if (language === 'ar') {
-    for (const key of ['numbersTasksFinished', 'numbersTasksStopped', 'numbersConversations', 'numbersTokens', 'numbersCost']) await expect.element(screen.getByText(t(key), { exact: true })).toBeVisible();
+    for (const key of ['numbersTasksFinished', 'numbersTasksStopped', 'numbersRunsChats', 'numbersTokens', 'numbersCost']) await expect.element(screen.getByText(t(key), { exact: true })).toBeVisible();
   }
 });
 
@@ -325,7 +325,7 @@ test('a partial usage read shows the usage figures as unavailable, never a subto
   await expect.poll(() => figureValues()).toEqual([
     ['Tasks finished', '1'],
     ['Tasks stopped', '1'],
-    ['Conversations', '—'],
+    ['Runs and chats', '—'],
     ['Tokens', '—'],
     ['Estimated cost', '—'],
   ]);

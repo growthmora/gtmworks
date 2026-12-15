@@ -39,9 +39,9 @@
   "numbersAgentsWorkSub": "اللي عملوه الوكلاء في الفترة دي، وتقدير المحرك لتكلفته.",
   "numbersTasksFinished": "مهام خلصت",
   "numbersTasksStopped": "مهام وقفت",
-  "numbersConversations": "المحادثات",
+  "numbersRunsChats": "التشغيلات والمحادثات",
   "numbersTokens": "التوكنز",
   "numbersCost": "التكلفة التقديرية",
-  "numbersCostNote": "تقدير المحرك، بالدولار الأمريكي.",
+  "numbersCostNote": "التشغيلات والمحادثات بتعدّ كل تشغيلة لمهمة أو روتين وكل محادثة مع وكيل. التكلفة تقدير المحرك، بالدولار الأمريكي.",
   "numbersUsageLink": "شوف الاستهلاك"
 }

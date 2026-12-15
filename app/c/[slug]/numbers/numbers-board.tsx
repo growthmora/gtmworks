@@ -47,8 +47,9 @@ function WaitingCard({card,slug,writer}:{card:BoardCard,slug:string,writer:boole
 }
 
 // The Agents' own figures for the page's period (#3369, decision 0199 س4): the Tasks they finished and stopped on from
-// the board's one week read (lib/numbers.mjs agentCounts), and the Conversations, tokens and the Engine's estimated cost
-// from the same usage read Settings' Usage makes (app/settings-part-read.tsx, the `usage` part). A reader who may not open
+// the board's one week read (lib/numbers.mjs agentCounts), and the runs and chats, tokens and the Engine's estimated cost
+// from the same usage read Settings' Usage makes (the Engine's `total_sessions` counts every session of the profile, a
+// Task's or a Routine's Run as well as a Conversation, so it is never called Conversations, and the note says so) (app/settings-part-read.tsx, the `usage` part). A reader who may not open
 // Usage is shown none of it, as #32 keeps that screen to the Owner and the Managers; every figure unknown to its read is
 // drawn as unavailable, never as a zero. The link opens Usage for the same period.
 export function AgentsFigures({company,slug,period,canUsage}:{company:string,slug:string,period:'7'|'30',canUsage:boolean}) {
@@ -63,7 +64,7 @@ export function AgentsFigures({company,slug,period,canUsage}:{company:string,slu
  const counts=every.cards?agentCounts(every.cards,every.archivedDone,Number(period)):null;
  const boardFailed=!every.cards&&every.state==='failed';
  const count=(value:number)=>new Intl.NumberFormat(locale).format(value);
- const figure=(name:'finished'|'stopped'|'conversations'|'tokens'|'cost',label:string,value:number|null|undefined,money=false)=>{
+ const figure=(name:'finished'|'stopped'|'runs'|'tokens'|'cost',label:string,value:number|null|undefined,money=false)=>{
   const shown=value===undefined?'':value===null?'—':money?usageMoney(value,locale):count(value);
   return <div className="agent-work__figure" data-figure={name} key={name}><dt>{label}</dt>
    <dd className={value===null?'num agent-work__none':'num'} aria-label={value===null?t('unavailable'):undefined}>{shown}</dd></div>;
@@ -76,7 +77,7 @@ export function AgentsFigures({company,slug,period,canUsage}:{company:string,slu
   <dl className="agent-work__figures">
    {figure('finished',t('numbersTasksFinished'),counts?counts.finished:boardFailed?null:undefined)}
    {figure('stopped',t('numbersTasksStopped'),counts?counts.stopped:boardFailed?null:undefined)}
-   {figure('conversations',t('numbersConversations'),usage?usage.sessions:totals?null:usageWaiting?undefined:null)}
+   {figure('runs',t('numbersRunsChats'),usage?usage.sessions:totals?null:usageWaiting?undefined:null)}
    {figure('tokens',t('numbersTokens'),usage?usage.tokens:totals?null:usageWaiting?undefined:null)}
    {figure('cost',t('numbersCost'),usage&&usage.cost!==null?usage.cost:usage?null:totals?null:usageWaiting?undefined:null,true)}
   </dl>

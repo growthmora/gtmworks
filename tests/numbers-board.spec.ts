@@ -11,8 +11,8 @@ import { businessLinesSkill } from '../lib/business-lines-skill.mjs';
 // the sidebar's pill does, "What the agents did this week" reads the week's own extras of every board (#3339) and lists
 // the Tasks an Agent finished or stopped on that week, each naming its board and opening its Card on it, and with none it
 // says no Agent finished or stopped one. "The Agents' work" (#3369) counts the period's finished and stopped Tasks and
-// reads Conversations, tokens and the Engine's estimated cost from Settings' Usage read, beside the four ad figures that
-// stay unavailable with no app connected. At 390 the By channel empty state and its button lie inside their panel.
+// reads the runs and chats (every Engine session, a Task's or a Routine's Run as well as a Conversation), tokens and the
+// Engine's estimated cost from Settings' Usage read, beside the four ad figures that stay unavailable with no app connected. At 390 the By channel empty state and its button lie inside their panel.
 const rs='10000000-0000-0000-0000-000000000001';
 const rsProfile=`co-${rs.replaceAll('-','')}`;
 const space=`cs-${rs.replaceAll('-','')}`;
@@ -65,7 +65,7 @@ test('a Task an Agent finished two days ago and one it stopped on are its week, 
  const figure=(name:string)=>work.locator(`.agent-work__figure[data-figure="${name}"] dd`);
  await expect(figure('finished')).toHaveText('1');
  await expect(figure('stopped')).toHaveText('1');
- await expect(figure('conversations')).toHaveText('1');
+ await expect(figure('runs')).toHaveText('1');
  await expect(figure('tokens')).toHaveText('6,100');
  await expect(figure('cost')).toHaveText('$3.78');
  await expect(work.getByText('The Engine’s estimate, in US dollars.',{exact:true})).toBeVisible();

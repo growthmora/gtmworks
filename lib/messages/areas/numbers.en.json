@@ -39,9 +39,9 @@
   "numbersAgentsWorkSub": "What the Agents did in this period, and what the Engine estimates it cost.",
   "numbersTasksFinished": "Tasks finished",
   "numbersTasksStopped": "Tasks stopped",
-  "numbersConversations": "Conversations",
+  "numbersRunsChats": "Runs and chats",
   "numbersTokens": "Tokens",
   "numbersCost": "Estimated cost",
-  "numbersCostNote": "The Engine’s estimate, in US dollars.",
+  "numbersCostNote": "Runs and chats counts every run of a Task or a Routine and every chat with an Agent. The cost is the Engine’s estimate, in US dollars.",
   "numbersUsageLink": "See usage"
 }
