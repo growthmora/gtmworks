@@ -84,7 +84,11 @@ const api=(path,init={})=>fetch(`${connection.address}${path}`,{...init,headers:
 const toolsets=async name=>(await (await api(`/p/${encodeURIComponent(name)}/v1/toolsets`)).json()).data.filter(one=>one.enabled).map(one=>one.name);
 const toolsetOf=async(name,toolset)=>(await (await api(`/p/${encodeURIComponent(name)}/v1/toolsets`)).json()).data.find(one=>one.enabled&&one.name===toolset)??null;
 // The plugin's tools every Agent's profile is offered (lib/engine/gtmworks-plugin/plan.py, #1384).
-const planCardTools=['gtmworks_plan_card','gtmworks_plan_board','gtmworks_plan_comment','gtmworks_plan_suggest'];
+// The Plan board tools every Agent's profile is offered: a mention's (#1384, plan.py) and a board member's (#3421, board.py).
+const planCardTools=['gtmworks_plan_card','gtmworks_plan_board','gtmworks_plan_comment','gtmworks_plan_suggest',
+ 'plan_list_boards','plan_get_board','plan_get_card','plan_add_card_to_list','plan_update_card_details','plan_move_card',
+ 'plan_archive_card','plan_restore_card','plan_add_comment','plan_add_checklist_item','plan_update_checklist_item',
+ 'plan_delete_checklist_item','plan_attach_file_to_card'];
 const profiles=async()=>(await (await manage('/api/profiles')).json()).profiles;
 const route=`/api/plugins/gtmworks/owner-sessions?profile=${profile}`;
 
@@ -108,7 +112,7 @@ const offered=async()=>{
   assert.ok(!clean.enabled,`${name} holds no line enabling the plugin`);
   assert.ok(!clean.disabled,`${name} holds no line disabling the plugin`);
   assert.ok(!clean.section,`${name} holds no section written by gtmworks in its instructions`);
-  // Every other Agent is offered the plugin's toolset for the three Plan card tools alone (#1384), none of the main
+  // Every other Agent is offered the plugin's toolset for the Plan board tools alone (#1384, #3421), none of the main
   // Agent's own.
   if(name!==profile) {
    const set=await toolsetOf(name,'gtmworks');
@@ -372,8 +376,8 @@ if(step==='make') {
   assert.ok(listed,`${made.profile} is one of the Engine's profiles`);
   assert.equal(listed.display_name,name);
   assert.equal(listed.description,'Writes the install check.');
-  // It starts with the fixed set every Agent gets, never the Engine's defaults, and of the plugin's toolset the three Plan
-  // card tools alone (#1384), without the main Agent's own.
+  // It starts with the fixed set every Agent gets, never the Engine's defaults, and of the plugin's toolset the Plan board
+  // tools alone (#1384, #3421), without the main Agent's own.
   const tools=await toolsets(made.profile);
   assert.deepEqual(forbiddenOf(tools),[],`${made.profile} offers no tool no Agent gets`);
   assert.deepEqual([...tools].filter(one=>one!=='gtmworks').sort(),[...fixedToolsets()].sort(),`${made.profile} offers exactly the fixed set`);
