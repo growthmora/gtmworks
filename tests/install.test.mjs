@@ -1765,24 +1765,26 @@ case "$*" in
   *'exec -T plan-board node'*) [ -z "\${ADDON_RACE:-}" ] || printf 'requested %s\n' "$ADDON_RACE" > "$ADDON_ROW"; printf '%s\n' "\${ADDON_RUNS:-0.1.0}";;
   *' -v addon='*) sql=$(cat); case "$sql" in *'coalesce(version'*) printf '%s' "\${INSTALLED:-}";; *"'waiting'"*) printf '%s\n' "$sql" >> "$ADDON_SQL.asked"; printf '%s' "$WAITING";;
    *update*) printf '%s\n' "$sql" >> "$ADDON_SQL"
+    # PIN_WRITE_FAILS: the write of the pin alone does not reach the database.
+    case "$sql" in *'set pinned=nullif'*) [ -z "\${PIN_WRITE_FAILS:-}" ] || exit 1;; esac
     # ADDON_ROW holds the row as "state pinned": each statement whose where clause names the pin changes it only while
     # the row names that pin, as the database would.
     pinned=; for arg; do case "$arg" in pinned=*) pinned=\${arg#pinned=};; esac; done
     read -r row_state row_pin < "$ADDON_ROW" || true
     case "$sql" in *"pinned is not distinct from"*) [ "$row_pin" = "$pinned" ] || exit 0;; esac
     case "$sql" in *"set state='"*) row_state=$(printf '%s' "$sql" | sed -n "s/.*set state='\\([a-z]*\\)'.*/\\1/p" | head -n 1);; esac
-    case "$sql" in *"set pinned=nullif"*) row_pin=$pinned;; esac
+    case "$sql" in *"pinned=nullif"*) row_pin=$pinned;; esac
     printf '%s %s\n' "$row_state" "$row_pin" > "$ADDON_ROW";;
    esac;;
   *'exec -T db psql'*) cat > /dev/null;;
 esac
 `,{mode:0o755});
  const row=join(directory,'addon-row');
- const run=(waiting,runs='',race='',before='requested ',installed='')=>{
+ const run=(waiting,runs='',race='',before='requested ',installed='',pinFails='')=>{
   for(const file of ['commands','addon.sql','addon.sql.asked']) rmSync(join(directory,file),{force:true});
   writeFileSync(row,`${before}\n`);
   const result=spawnSync('sh',['scripts/install.sh'],{cwd:directory,encoding:'utf8',env:{...process.env,PATH:`${directory}/bin:${process.env.PATH}`,
-   COMMANDS:join(directory,'commands'),ADDON_SQL:join(directory,'addon.sql'),WAITING:waiting,ENGINE_KEY:'a1'.repeat(32),ADDON_RUNS:runs,ADDON_ROW:row,ADDON_RACE:race,INSTALLED:installed}});
+   COMMANDS:join(directory,'commands'),ADDON_SQL:join(directory,'addon.sql'),WAITING:waiting,ENGINE_KEY:'a1'.repeat(32),ADDON_RUNS:runs,ADDON_ROW:row,ADDON_RACE:race,INSTALLED:installed,PIN_WRITE_FAILS:pinFails}});
   assert.equal(result.status,0,result.stderr);
   return {result,row:readFileSync(row,'utf8'),commands:readFileSync(join(directory,'commands'),'utf8'),sql:existsSync(join(directory,'addon.sql'))?readFileSync(join(directory,'addon.sql'),'utf8'):''};
  };
@@ -1794,7 +1796,7 @@ esac
  const waited=run('waiting');
  assert.match(waited.commands,/build plan-board/);
  assert.match(waited.commands,/up -d --no-deps --wait --wait-timeout 300 plan-board/);
- assert.match(waited.sql,/set version=:'version' where[\s\S]*set state='done', changed_at=now\(\) where addon=:'addon' and state in \('requested','working','failed'\)/,'the request, or a failed one, is marked done with the version that runs');
+ assert.match(waited.sql,/set version=:'version', pinned=nullif\(:'pinned',''\) where[\s\S]*set state='done', changed_at=now\(\) where addon=:'addon' and state in \('requested','working','failed'\)/,'the request, or a failed one, is marked done with the version that runs');
  assert.match(waited.result.stdout,/The plan-board Add-on runs, version 0\.1\.0\./);
  assert.equal(waited.row,`done ${pin}\n`,'the row names the image this run started');
  // #3474: another run pinned the row to its own image while this one started: this run's done, or its failure, is
@@ -1805,6 +1807,10 @@ esac
  // so it is this run that finishes it, waiting or not.
  for(const waiting of ['waiting',''])
   assert.equal(run(waiting,'','','working gtmworks-plan-board:other','0.1.0').row,`done ${pin}\n`,waiting||'not waiting');
+ // The pin could not be written: the outcome is written by the Add-on's name and takes the pin, so a failure of this
+ // run's is never lost (the updater asks failed rows again) and a success is recorded.
+ assert.equal(run('waiting','0.1.0 (main a1b2c3d); drop','','done gtmworks-plan-board:other','','1').row,`failed ${pin}\n`);
+ assert.equal(run('waiting','','','failed gtmworks-plan-board:other','','1').row,`done ${pin}\n`);
  // A main build's Add-on names its build after the version (#3410), which its row holds as printed.
  const main=run('waiting','0.1.0 (main a1b2c3d)');
  assert.match(main.result.stdout,/The plan-board Add-on runs, version 0\.1\.0 \(main a1b2c3d\)\./);

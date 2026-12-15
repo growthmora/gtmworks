@@ -1955,7 +1955,11 @@ addons_again() {
     waiting=$(addon_waiting "$addon" 2> /dev/null || true)
     [ -n "$waiting" ] || [ -n "$(addon_version "$addon" 2> /dev/null)" ] || continue
     addon_pinned=$(addon_image_tag "$addon")
-    addon_sql "/* installed addons */ update public.install_addons set pinned=nullif(:'pinned','') where addon=:'addon';" "$addon" '' "$addon_pinned" > /dev/null || true
+    # A row the pin could not be written on is written by its name alone, and takes the pin with its outcome, so a
+    # failure is never lost to a predicate that names a pin the row never got.
+    addon_scope="pinned is not distinct from nullif(:'pinned','')"
+    addon_sql "/* installed addons */ update public.install_addons set pinned=nullif(:'pinned','') where addon=:'addon';" "$addon" '' "$addon_pinned" > /dev/null \
+      || addon_scope=true
     # Its output whole, so a failure of addon_up is not lost in a pipe; its last line is the version that runs.
     if output=$(addon_up "$addon") && running=$(printf '%s\n' "$output" | tail -n 1) \
       && addon_version_line "$running"; then
@@ -1963,18 +1967,18 @@ addons_again() {
       if [ -n "$waiting" ]; then
         # Done while the row waits, failed, or is an updater's run this one took over by its pin (its outcome is then
         # dropped, so the row would stay working).
-        addon_sql "/* installed addons */ update public.install_addons set version=:'version' where addon=:'addon' and pinned is not distinct from nullif(:'pinned','');
+        addon_sql "/* installed addons */ update public.install_addons set version=:'version', pinned=nullif(:'pinned','') where addon=:'addon' and $addon_scope;
           update public.install_addons set state='done', changed_at=now() where addon=:'addon' and state in ('requested','working','failed')
-            and pinned is not distinct from nullif(:'pinned','');" "$addon" "$running" "$addon_pinned" > /dev/null || true
+            and $addon_scope;" "$addon" "$running" "$addon_pinned" > /dev/null || true
       else
-        addon_sql "/* installed addons */ update public.install_addons set version=:'version' where addon=:'addon' and pinned is not distinct from nullif(:'pinned','');
+        addon_sql "/* installed addons */ update public.install_addons set version=:'version', pinned=nullif(:'pinned','') where addon=:'addon' and $addon_scope;
           update public.install_addons set state='done', changed_at=now() where addon=:'addon' and state='working'
-            and pinned is not distinct from nullif(:'pinned','');" "$addon" "$running" "$addon_pinned" > /dev/null || true
+            and $addon_scope;" "$addon" "$running" "$addon_pinned" > /dev/null || true
       fi
       echo "The $addon Add-on runs, version $running."
     else
       printf '%s\n' "${output:-}" >&2
-      addon_sql "/* installed addons */ update public.install_addons set state='failed', changed_at=now() where addon=:'addon' and pinned is not distinct from nullif(:'pinned','');" \
+      addon_sql "/* installed addons */ update public.install_addons set state='failed', pinned=nullif(:'pinned',''), changed_at=now() where addon=:'addon' and $addon_scope;" \
         "$addon" '' "$addon_pinned" > /dev/null || true
       echo "The $addon Add-on did not start: gtmworks serves without it. Run the install command again." >&2
     fi
