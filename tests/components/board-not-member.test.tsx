@@ -210,6 +210,10 @@ test('a removed Member\'s New task sends nothing and names no Agent until a read
  await expect.element(dialog.getByRole('alert')).toHaveTextContent(`${t('boardNotMember', 'Agents Test')} ${t('boardNotMemberHome')}`);
  await expect.element(dialog.getByRole('button', { name: t('ncAdd') })).toBeDisabled();
  expect(document.querySelector('dialog')!.textContent, 'no Agent read before the removal is shown').not.toContain('Writer Agent');
+ // Enter in the title is the form's other way to send (CodeRabbit on #3448): pressed there, it sends nothing either.
+ const title = page.getByLabelText(t('title'), { exact: true });
+ (title.element() as HTMLInputElement).focus();
+ await expect.element(title).toHaveFocus();
  await userEvent.keyboard('{Enter}');
  await new Promise(done => setTimeout(done, 100));
  expect(sent, 'nothing is sent while the person is no Member').toEqual([]);
