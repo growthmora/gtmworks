@@ -1803,6 +1803,11 @@ test('the Add-on prints its version, and a main build its build after it', () =>
  const at=build=>spawnSync('node',['-p',expression],{cwd:'addons/plan-board',encoding:'utf8',env:{...process.env,PLAN_BOARD_BUILD:build}}).stdout.trim();
  assert.equal(at(''),own);
  assert.equal(at('main a1b2c3d'),`${own} (main a1b2c3d)`);
+ // One pattern for that line, in the installer, the updater (shipped apart, scripts/get.sh) and the database's check.
+ const pattern=String.raw`^[0-9]+\.[0-9]+\.[0-9]+( \(main [0-9a-f]{7}\))?$`;
+ assert.ok(script.includes(`grep -Eq '${pattern}'`),'scripts/install.sh');
+ assert.ok(readFileSync('scripts/get.sh','utf8').includes(`grep -Eq '${pattern}'`),'scripts/get.sh');
+ assert.ok(readFileSync('supabase/schema.sql','utf8').includes(`CONSTRAINT install_addons_version_check CHECK ((version ~ '${pattern}'::text))`),'supabase/schema.sql');
 });
 
 // #1672: files of a release without an Add-on's service (one that dropped it): compose removes no container of a service

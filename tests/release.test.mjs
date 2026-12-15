@@ -90,6 +90,19 @@ test('the release compose file refuses a Plan board Add-on image without a diges
  assert.throws(()=>releaseCompose(sourceCompose.replace('build: addons/plan-board','build: addons/other'),app,planBoard),/build/);
 });
 
+// #3410: a main build pins the Plan board Add-on it built from its own commit, under the moving tag main; a tagged build
+// pins its catalogue's versioned image. Either is named by digest, and nothing else of the files differs.
+test('a main build\'s install files name the Plan board Add-on built from its own commit, by digest; a tagged build\'s the versioned one (#3410)', () => {
+ const mainApp=`ghcr.io/${repository}:main@sha256:`+'a'.repeat(64),mainAddon=`ghcr.io/${repository}-plan-board:main@sha256:`+'e'.repeat(64);
+ const main=load(releaseCompose(sourceCompose,mainApp,mainAddon));
+ assert.equal(main.services['plan-board'].image,mainAddon);
+ assert.equal(main.services.web.image,mainApp);
+ const tagged=load(releaseCompose(sourceCompose,app,planBoard));
+ assert.equal(tagged.services['plan-board'].image,planBoard);
+ assert.deepEqual(Object.keys(main.services),Object.keys(tagged.services));
+ for(const name of Object.keys(main.services)) if(!['plan-board'].includes(name)&&main.services[name].image!==mainApp) assert.equal(main.services[name].image,tagged.services[name].image,name);
+});
+
 test('the release compose file refuses an app reference without a digest', () => {
  for(const reference of [`ghcr.io/${repository}:1.2.3`,`ghcr.io/${repository}@sha256:abc`,'x y@sha256:'+'a'.repeat(64)])
   assert.throws(()=>releaseCompose(sourceCompose,reference,planBoard),/digest/);

@@ -17,13 +17,13 @@ const gh=(path,jq)=>{
  catch(error) { return refuse(`cannot read ${path}: ${String(error.stderr||error.message).trim()}`); }
 };
 
-const [version,revision,release]=process.argv.slice(2);
+const [version,revision,releaseCommit]=process.argv.slice(2);
 if(!process.env.GITHUB_REPOSITORY) refuse('GITHUB_REPOSITORY is not set');
 if(!/^\d+\.\d+\.\d+$/.test(version??'')) refuse(`not a Plan board Add-on version: ${version??''}`);
 if(!/^[0-9a-f]{40}$/.test(revision??'')) refuse(`no commit for the pinned Plan board Add-on image: ${revision??''}`);
-if(!/^[0-9a-f]{40}$/.test(release??'')) refuse(`no commit for this release: ${release??''}`);
-if(revision===release) {
- console.log(`Plan board Add-on ${version}: its pinned image was built from this release's own commit (${release}), so ${contract} is this release's`);
+if(!/^[0-9a-f]{40}$/.test(releaseCommit??'')) refuse(`no commit for this release: ${releaseCommit??''}`);
+if(revision===releaseCommit) {
+ console.log(`Plan board Add-on ${version}: its pinned image was built from this release's own commit (${releaseCommit}), so ${contract} is this release's`);
  process.exit(0);
 }
 const atImage=Buffer.from(gh(`contents/${contract}?ref=${revision}`,'.content'),'base64');

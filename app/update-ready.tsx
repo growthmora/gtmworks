@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/paperclip/ui/dialog';
 import { ShellIcon } from '@/components/shell-icon';
-import { unseenEntries, updateKey as keyOf, type WhatsNewEntry } from '@/lib/updates.mjs';
+import { unseenEntries, updateKey, type WhatsNewEntry } from '@/lib/updates.mjs';
 import { CopyCommand } from './settings-backup-copy';
 import InstallUpdate from './install-update';
 import { counted } from '@/lib/i18n.mjs';
@@ -49,7 +49,7 @@ export default function UpdateReady({person,installOwner}:{person:string,install
   let live=true;
   fetch('/api/update',{cache:'no-store'}).then(response=>response.ok?response.json():null).then((body:{joined?:string,update?:Update|null,shipped?:Entry[]}|null)=>{
    if(!live||!body) return;
-   if(body.update&&read(hiddenKey(person))!==keyOf(body.update)) setUpdate(body.update);
+   if(body.update&&read(hiddenKey(person))!==updateKey(body.update)) setUpdate(body.update);
    // What's new as this build ships it, read by the server from its files (#1231).
    const shipped=Array.isArray(body.shipped)?body.shipped:[];
    if(!shipped.length) return;
@@ -60,7 +60,7 @@ export default function UpdateReady({person,installOwner}:{person:string,install
   return ()=>{live=false;};
  },[person,installOwner]);
  if(!installOwner) return null;
- const hide=()=>{ if(update) write(hiddenKey(person),keyOf(update)); setOpen(false); setUpdate(null); };
+ const hide=()=>{ if(update) write(hiddenKey(person),updateKey(update)); setOpen(false); setUpdate(null); };
  return <>
   {update&&<button type="button" className="sb-item sb-update" aria-haspopup="dialog" onClick={()=>setOpen(true)}>
    <ShellIcon name="download"/><span className="od-fill">{t('updateReady')}</span><span className="sb-update__dot" aria-hidden="true"/></button>}

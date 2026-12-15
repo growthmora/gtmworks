@@ -17,9 +17,10 @@ function checkApp(app, what = 'app') {
  if (!appPattern.test(app || '')) throw new Error(`The ${what} image must be a reference with a sha256 digest: ${app}`);
 }
 
-// The Plan board Add-on (#1366, ADR 0045) is built from its own folder by a source install. A release runs the image its
-// own release tag published instead (#1546, plan-board-vX.Y.Z), which the release workflow pins by digest: the version is
-// the one gtmworks's catalogue offers (lib/addons.mjs), and the workflow refuses a release whose version is unpublished.
+// The Plan board Add-on (#1366, ADR 0045) is built from its own folder by a source install. A tagged release runs the image
+// its own release tag published instead (#1546, plan-board-vX.Y.Z), which the release workflow pins by digest: the version
+// is the one gtmworks's catalogue offers (lib/addons.mjs), and the workflow refuses a release whose version is unpublished.
+// A main build runs the image it built from its own commit, the moving tag main, pinned by digest the same way (#3410).
 const localAddon = /^gtmworks-plan-board-local:/;
 const builds = new Set(['.', 'addons/plan-board']);
 
