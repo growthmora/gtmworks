@@ -6,3 +6,4 @@ also guarded by: supabase/tests/install_owner_handover.sql
 also guarded by, `install-companies` (`scripts/ci-install-check.sh`)
 decision: new (#2685)
 decision, extended (#2992)
+decision, extended (#3420): the refusal moved from the Plan board's Account page to Settings › Your account

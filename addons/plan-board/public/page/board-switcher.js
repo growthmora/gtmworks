@@ -72,8 +72,6 @@ function drawSwitcher() {
   const starred = found.filter(one => one.starred);
   // Recent boards in the order they were viewed, each of them a board the list read now holds (so its star is current).
   const recent = switcherRecent.map(id => found.find(one => one.id === id)).filter(Boolean);
-  // Your Workspaces: the Company's boards and its templates.
-  const workspace = found;
   const row = one => el('div', { class: 'switch-row' },
     el('a', { href: `b/${one.id}`, class: 'switch-board', 'aria-current': one.id === boardId ? 'page' : undefined,
       'aria-label': t(one.starred ? 'openStarredBoard' : 'openBoard', one.name) },
@@ -88,11 +86,11 @@ function drawSwitcher() {
   if (!found.length) body.push(el('p', { class: 'empty', text: t('noMatches') }));
   if (starred.length) body.push(...section(t('starredBoards'), starred));
   if (recent.length) body.push(...section(t('switchRecent'), recent));
-  if (workspace.length) {
+  if (found.length) {
     const name = switcherCompany || t('workspaceWord');
     body.push(el('div', { class: 'sec-h', text: t('yourWorkspaces') }),
       el('div', { class: 'switch-ws' }, el('span', { class: 'switch-ws-tile', 'aria-hidden': 'true', text: [...name][0]?.toLocaleUpperCase() ?? '' }), el('span', { dir: 'auto', text: name })),
-      ...workspace.map(row));
+      ...found.map(row));
   }
   switcher.replaceChildren(
     el('div', { class: 'switch-head' }, el('h2', { text: t('switchBoards') }), el('button', { type: 'button', class: 'switch-close', 'aria-label': t('close'), onclick: () => closeSwitcher({ focus: true }) }, icon('close'))),

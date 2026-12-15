@@ -48,7 +48,8 @@ export default async function PlanBoardPage({params,searchParams}:{params:Promis
    // the boards they are on, as the Add-on judges, and a board they are on or a Plan card of one; any other address is
    // the missing page, as inside.
    // A page that left the Plan board (#3420) leads a Guest, who has no Settings, to the board's Home.
-   if(path.length===1&&goneAddressTo(slug,path[0],{guest:true})) redirect(goneAddressTo(slug,path[0],{guest:true})!);
+   const goneHome=path.length===1?goneAddressTo(slug,path[0],{guest:true}):null;
+   if(goneHome) redirect(goneHome);
    const theirs=path.length===0||(path.length===1&&guestPages.has(path[0]))||(path.length===2&&(path[0]==='b'||path[0]==='c')&&await planBoardGuestReads(db,slug,reader.user.id,`${path[0]}/${path[1]}`));
    if(!theirs) notFound();
    return alone();
