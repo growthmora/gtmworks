@@ -30,8 +30,8 @@ export function SettingsGear({slug}:{slug:string}) {
 
 // "More" (#3418): the Company's pages the sidebar has no entry for (lib/sidebar.mjs moreSections), shown under the row
 // while it is open. Opening a page closes it, as does moving to another page any other way. Each row is a sidebar entry
-// (app/sidebar-entry.tsx): marked while its page is shown, and a Settings section (Usage) remembers the page it was
-// opened from, so closing Settings returns there (app/settings-opener.ts). Its last row opens Customize
+// (app/sidebar-entry.tsx), marked while its page is shown; a Settings section (Usage) remembers the page it was opened
+// from, so closing Settings returns there (app/settings-opener.ts). Its last row opens Customize
 // the sidebar (#3426), where a hidden section is shown again.
 export function SidebarMore({slug}:{slug:string}) {
  const {t}=useI18n(); const pathname=usePathname();
