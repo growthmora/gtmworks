@@ -104,6 +104,9 @@ test('in a Conversation the sent message and the reply rise once, the working li
   expect(await page.evaluate(([text])=>(window as unknown as {starts:{name:string,text:string,cls:string}[]}).starts.filter(start=>start.name==='gw-rise'&&start.cls.includes('turn--user')&&start.text.includes(text)).length,[text])).toBe(1);
   // Opened again, the Conversation holds the same turns and moves nothing.
   await page.reload();
+  // The page's HTML draws the first messages before its code runs, and the transcript takes their place once hydrated
+  // (#3028): read the transcript, not the HTML's list, whose rows leave the page as it does (#1706).
+  await expect(page.locator('.transcript:not(.sk-hold)')).toHaveAttribute('aria-busy','false',{timeout:20000});
   await expect(reply).toBeVisible({timeout:20000});
   await expect(page.locator('.msg')).toHaveText([new RegExp(text),new RegExp(`Reply to: ${text}`),/Thanks/,/Reply to: Thanks/]);
   expect(await mine.evaluate(element=>getComputedStyle(element).animationName)).toBe('none');
