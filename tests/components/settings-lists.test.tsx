@@ -21,7 +21,7 @@ import '@/app/settings.css';
 // (team-table, settings-apps, settings-models); these are the Agents, an Agent's Skills, the Skills learned, the Routines
 // and the Business lines.
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/settings', useParams: () => ({ slug: 'rs-learning' }) }));
-vi.mock('@/lib/link', () => ({ default: ({ replace: _replace, ...props }: ComponentProps<'a'> & { replace?: boolean }) => <a {...props}/> }));
+vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'> & { replace?: boolean }) => <a {...Object.fromEntries(Object.entries(props).filter(([name]) => name !== 'replace'))}/> }));
 vi.mock('@/app/board-read', () => ({ rereadBoard: vi.fn() }));
 vi.mock('@/app/business-lines-actions', () => ({ editBusinessLine: vi.fn(), makeBusinessLine: vi.fn(), countBusinessLineCards: vi.fn(), removeBusinessLine: vi.fn() }));
 afterEach(() => { vi.unstubAllGlobals(); });
