@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, laneRowsAsync, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
@@ -11,7 +10,6 @@ import { signIn } from './sign-in';
 // /retry and /undo do what their buttons do, with their notices. The fake Engine answers as the pinned one did
 // (docs/engine-probes/conversation-socket.md, part 14). No step waits a fixed time: a Turn is held at its DELAY until the
 // test releases it, and an answer read is waited for by its response.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const manager='20000000-0000-0000-0000-000000000002';
@@ -25,8 +23,8 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- query(`update public.people set language='en' where id in ('${omar}','${manager}','${contributor}')`);
- query(`do $$ begin
+ await laneRunAsync(`update public.people set language='en' where id in ('${omar}','${manager}','${contributor}')`);
+ await laneRunAsync(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${agent}','${company}','${randomUUID()}','Ads',false,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
@@ -35,15 +33,14 @@ test.beforeAll(async({},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake.close(); });
 
-const fresh=(person:string,session:string|null=null)=>{
+const fresh=async(person:string,session:string|null=null)=>{
  const conversation=randomUUID();
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${person}','${agent}','Ads',${session?`'${session}'`:'null'})`);
+ await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${person}','${agent}','Ads',${session?`'${session}'`:'null'})`);
  return conversation;
 };
 type LiveChat={stored:string,live:string,running:boolean};
 const liveOf=(stored:string)=>([...fake.settings.chat.live.values()] as LiveChat[]).find(chat=>chat.stored===stored)!;
-// The polls read the database without blocking this worker, which also serves the fake Engine (#1930, #1229): a
-// synchronous query only writes a test's rows before its page reads from the fake.
+// The database is read and written without blocking this worker, which also serves the fake Engine (#1930, #1229, #2659).
 const storedOf=async(conversation:string)=>String((await laneRowsAsync<{hermes_session_id:string|null}>(`select hermes_session_id from public.conversations where id='${conversation}'`))[0]?.hermes_session_id);
 const running=async(conversation:string)=>{ try { return liveOf(await storedOf(conversation))?.running===true; } catch { return false; } };
 const release=async(conversation:string)=>fake.settings.chat.release(liveOf(await storedOf(conversation)).live);
@@ -92,7 +89,7 @@ test('what follows a command completes only for the commands the person\'s Role 
  test.setTimeout(150000);
  // A Contributor: /skills offers its writer's subcommands only; /personality is a Manager's, so the Engine is asked nothing.
  const contributorPage=await (await browser.newContext()).newPage();
- await signIn(contributorPage,'reviewer@example.com',`/c/rs-learning/conversations/${fresh(contributor)}`);
+ await signIn(contributorPage,'reviewer@example.com',`/c/rs-learning/conversations/${await fresh(contributor)}`);
  await commandsReady(contributorPage);
  const skills=await arguments_(contributorPage,'/skills ');
  expect(skills.items.map(item=>item.text)).toEqual(['search','browse','inspect','audit']);
@@ -105,7 +102,7 @@ test('what follows a command completes only for the commands the person\'s Role 
  // A Manager: /skills offers the Manager's own too, but not a locked one; the letters typed narrow it; /personality
  // offers the Engine's names, and one picked is written after the command.
  const managerPage=await (await browser.newContext()).newPage();
- await signIn(managerPage,'manager@example.com',`/c/rs-learning/conversations/${fresh(manager)}`);
+ await signIn(managerPage,'manager@example.com',`/c/rs-learning/conversations/${await fresh(manager)}`);
  await commandsReady(managerPage);
  // A command picked from "/" asks for what can follow it at once, as typing its space does (#1918).
  await box(managerPage).fill('/perso');
@@ -155,7 +152,7 @@ test('what follows a command completes only for the commands the person\'s Role 
 
 test('"?" in an empty box opens the quick help with only what the person may run; Esc closes it and keeps the "?"',async({page})=>{
  test.setTimeout(120000);
- await signIn(page,'reviewer@example.com',`/c/rs-learning/conversations/${fresh(contributor)}`);
+ await signIn(page,'reviewer@example.com',`/c/rs-learning/conversations/${await fresh(contributor)}`);
  await commandsReady(page);
  await box(page).fill('?');
  const help=page.getByRole('dialog',{name:'Quick help'});
@@ -183,7 +180,7 @@ test('"?" in an empty box opens the quick help with only what the person may run
 
 test('a command with an attachment is not sent: the box says why, and the server refuses one sent anyway',async({page})=>{
  test.setTimeout(120000);
- const conversation=fresh(omar);
+ const conversation=await fresh(omar);
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await commandsReady(page);
  await page.locator('.composer__file-input').setInputFiles({name:'brief.png',mimeType:'image/png',buffer:Buffer.from('89504e470d0a1a0a','hex')});
@@ -222,7 +219,7 @@ test('a command with an attachment is not sent: the box says why, and the server
 
 test('Esc with a list open closes the list and the Turn goes on; Esc in the chat stops the Turn',async({page})=>{
  test.setTimeout(150000);
- const conversation=fresh(omar);
+ const conversation=await fresh(omar);
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await commandsReady(page);
  await send(page,'Write the ad copy.\nDELAY 60\nREPLY never seen');
@@ -253,7 +250,7 @@ test('Esc with a list open closes the list and the Turn goes on; Esc in the chat
 test('the typed /steer, /queue, /retry and /undo do what their buttons do, with their notices',async({page})=>{
  test.setTimeout(180000);
  // Nothing to run again in a Conversation with no message.
- const empty=fresh(omar);
+ const empty=await fresh(omar);
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${empty}`);
  await commandsReady(page);
  await run(page,'/retry');
@@ -263,7 +260,7 @@ test('the typed /steer, /queue, /retry and /undo do what their buttons do, with 
  await expect(noteOf(page,'/steer')).toContainText('No reply is running, so it waits as the next message.',{timeout:20000});
  await expect(replies(page).last()).toContainText('The plan is started.',{timeout:20000});
 
- const conversation=fresh(omar);
+ const conversation=await fresh(omar);
  await page.goto(`/c/rs-learning/conversations/${conversation}`);
  await commandsReady(page);
  await send(page,'Write the ad copy.\nDELAY 60\nCALL skills_list {}\nREPLY never seen');
@@ -313,7 +310,7 @@ test('the typed /steer, /queue, /retry and /undo do what their buttons do, with 
 // #1930: 150 turns on a session, the person scrolled back a page, so the older pages' cursor (100) is past the newest
 // page's; the newest page's read and the older pages' reads go through `onRead`, by their offset.
 const scrolledBack=async(page:Page,onRead:(offset:string)=>Promise<'go'|'fail'>)=>{
- const session=`gtmworks-${randomUUID()}`; const conversation=fresh(omar,session);
+ const session=`gtmworks-${randomUUID()}`; const conversation=await fresh(omar,session);
  const start=Math.floor(Date.now()/1000)-100000;
  const messages=Array.from({length:150},(_,n)=>[{role:'user',content:`Message ${n}`,timestamp:start+n*2},{role:'assistant',content:`Reply ${n}`,finish_reason:'stop',timestamp:start+n*2+1}]).flat();
  fake.settings.sessions.set(session,{profile,messages});
@@ -402,7 +399,7 @@ const answered=async(page:Page,conversation:string,words:string)=>{
 
 test('a read asked before /undo that lands after it draws none of the rows /undo took',async({page})=>{
  test.setTimeout(120000);
- const conversation=fresh(omar);
+ const conversation=await fresh(omar);
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await commandsReady(page);
  await answered(page,conversation,'First.');
@@ -429,7 +426,7 @@ test('a read asked before /undo that lands after it draws none of the rows /undo
 
 test('a cut whose read failed is drawn by the next read, even when /undo leaves nothing',async({page})=>{
  test.setTimeout(120000);
- const conversation=fresh(omar);
+ const conversation=await fresh(omar);
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await commandsReady(page);
  await answered(page,conversation,'Only.');
@@ -451,7 +448,7 @@ test('a cut whose read failed is drawn by the next read, even when /undo leaves 
 // the session. A cut asked before the reload forgets it, so a read that has not landed draws none of what the cut took.
 test('after /undo whose read failed, a reload draws none of the rows it took',async({page})=>{
  test.setTimeout(120000);
- const conversation=fresh(omar);
+ const conversation=await fresh(omar);
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await commandsReady(page);
  await answered(page,conversation,'Only.');
