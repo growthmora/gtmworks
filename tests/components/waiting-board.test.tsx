@@ -42,7 +42,7 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 const show = (which: 'board' | 'waiting') => render(<LanguageProvider language="en"><LooksProvider looks={{ agents: {}, removed: {} }}><main className="content">
- {which === 'board' ? <Board company={company} slug="rs-learning" writer reviewer me="p-1"/> : <Waiting company={company} slug="rs-learning" writer reviewer me="p-1" items={[item]} people={{ slug: 'rs-learning' }}/>}
+ {which === 'board' ? <Board company={company} name="RS Learning" slug="rs-learning" writer reviewer me="p-1"/> : <Waiting company={company} slug="rs-learning" writer reviewer me="p-1" items={[item]} people={{ slug: 'rs-learning' }}/>}
 </main></LooksProvider></LanguageProvider>);
 
 test('Waiting on you is its own page: the reader\'s waiting Tasks and their other rows, and no board column', async () => {

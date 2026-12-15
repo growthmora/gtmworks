@@ -129,6 +129,8 @@ function start(company:string,board:string,reader:Reader) {
     }
     // No longer a Member: nothing kept is drawn, and no timer asks again; a focus or the stream still reads, so one added back sees the board.
     if(body===gone) { tries=0; kept.delete(readerKey(company,board)); reader.set({board:null,state:'gone'}); clearTimeout(timer); return; }
+    // A read that fails after one found no Member keeps saying so: nothing is known to have changed.
+    if(reader.read.state==='gone') return;
     reader.set({board:kept.get(readerKey(company,board))??null,state:'failed'});
     next(againAfter[Math.min(tries++,againAfter.length-1)]);
    });

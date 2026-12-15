@@ -76,7 +76,7 @@ export type { BoardCard } from '@/app/board-read';
 const kanbanDocs='https://hermes-agent.nousresearch.com/docs/user-guide/features/kanban';
 type Agent={id:string,name:string};
 
-export default function Board({company,name='',slug,writer,reviewer=false,admin=false,me='',creating=false,plan=null}:{company:string,name?:string,slug:string,writer:boolean,reviewer?:boolean,admin?:boolean,me?:string,creating?:boolean,plan?:string|null}) {
+export default function Board({company,name,slug,writer,reviewer=false,admin=false,me='',creating=false,plan=null}:{company:string,name:string,slug:string,writer:boolean,reviewer?:boolean,admin?:boolean,me?:string,creating?:boolean,plan?:string|null}) {
  const {t,language}=useI18n(); const b=useBulkText(); const dl=useDeleteText();
  const planAbout=t('boardAboutPlan','{0}').split('{0}');
  const read=useBoard(company); const board=useBoardChoice(company);

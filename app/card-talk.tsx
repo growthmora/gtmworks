@@ -23,16 +23,18 @@ import './card-talk.css';
 type Say=(key:string,...values:unknown[])=>string;
 type Done=(answer:BoardAnswer)=>void;
 
-async function post(company:string,board:string,path:string,body:object):Promise<{ok:boolean,body:(BoardAnswer&{error?:string})|null}> {
+type Sent={ok:boolean,status:number,body:(BoardAnswer&{error?:string})|null};
+async function post(company:string,board:string,path:string,body:object):Promise<Sent> {
  try {
   const response=await fetch(`${path}?${boardQuery(company,board)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-  return {ok:response.ok,body:await response.json().catch(()=>null)};
- } catch { return {ok:false,body:null}; }
+  return {ok:response.ok,status:response.status,body:await response.json().catch(()=>null)};
+ } catch { return {ok:false,status:0,body:null}; }
 }
 // A refusal that is about the person, not the send (#3403): a Member whose Role was lowered below the route's is refused
 // 403 `boardNotAllowed`, and a person removed from the Company 404 `boardNotFound` (app/api/board/guard.ts notAllowed).
-// Either says so in place of "Try again", and the box that would write goes, since pressing again cannot succeed.
-const accessRefusal=(error:unknown)=>error==='boardNotAllowed'?'cwRoleChanged':error==='boardNotFound'?'cwNotMember':null;
+// Either says so in place of "Try again", and the box that would write goes, since pressing again cannot succeed. The
+// status is matched too: a signed-out tab's 401 `boardNotAllowed` is not a Role change.
+const accessRefusal=({status,body}:Sent)=>status===403&&body?.error==='boardNotAllowed'?'cwRoleChanged':status===404&&body?.error==='boardNotFound'?'cwNotMember':null;
 const sends=(event:KeyboardEvent<HTMLTextAreaElement>,go:()=>void)=>{
  if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing) { event.preventDefault(); event.stopPropagation(); go(); }
 };
@@ -48,7 +50,7 @@ export function CommentField({company,board=boardChoice(company),card,person,c,o
   const sent=await post(company,board,'/api/board/card/comments',{company,card:card.id,body:text,answer});
   setBusy(false);
   if(sent.ok) { kept.clear(); if(sent.body) onDone(sent.body); return; }
-  const access=accessRefusal(sent.body?.error);
+  const access=accessRefusal(sent);
   if(access) { setShut(true); setSaid(c(access)); return; }
   setSaid(c(sent.body?.error==='cardNotAsking'?'cwNotAsking':sent.body?.error==='cardTooLong'?'cwTooLong':'cwCommentFailed'));
   if(sent.body?.error==='cardNotAsking') onDone({});
@@ -77,13 +79,14 @@ export function CardCallout({company,board=boardChoice(company),card,writer,pers
  if(kind!=='question'&&kind!=='failed') return null;
  const face=card.agent?<span className="cw-call__face" title={card.agent.name}><AgentFace agent={card.agent.id} size={28}/></span>:null;
  const head=(body:ReactNode)=><div className="cw-call__head">{sym}{face}<div className="cw-call__body">{body}</div></div>;
- async function act(go:()=>Promise<{ok:boolean,body:(BoardAnswer&{error?:string})|null}>,refused:Record<string,string>,failed:string) {
+ async function act(go:()=>Promise<Sent>,refused:Record<string,string>,failed:string) {
   setBusy(true); setSaid('');
   const sent=await go();
   setBusy(false);
   if(sent.ok) { kept.clear(); if(sent.body) onDone(sent.body); return; }
   const error=sent.body?.error??'';
-  const access=accessRefusal(error);
+  // The Role line speaks of commenting: it answers the answer box only, and a refused Continue says it failed.
+  const access=kind==='question'?accessRefusal(sent):null;
   if(access) { setShut(true); setSaid(c(access)); return; }
   // A text past the limit is not a stale Card: it says why and keeps the words without asking the window to read again.
   setSaid(c(error==='cardTooLong'?'cwTooLong':refused[error]??failed));

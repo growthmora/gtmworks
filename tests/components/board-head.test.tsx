@@ -48,7 +48,7 @@ const frame = (language: Language, body: React.ReactNode) => {
  return render(<LanguageProvider language={language}><LooksProvider looks={{ agents: {}, removed: {} }}><Frame sidebar={null}>
   <PageFrame title={i18n(language).t('marketingBoard')}><main className="content">{body}</main></PageFrame></Frame></LooksProvider></LanguageProvider>);
 };
-const showBoard = (language: Language, writer = true) => frame(language, <Board company={company} slug="rs-learning" writer={writer} reviewer me="p-1"/>);
+const showBoard = (language: Language, writer = true) => frame(language, <Board company={company} name="RS Learning" slug="rs-learning" writer={writer} reviewer me="p-1"/>);
 // As the app titles it (lib/navigation.ts sections), the board is "Marketing board".
 
 // Every tool the row draws sits on one line, inside the window: their vertical middles agree.

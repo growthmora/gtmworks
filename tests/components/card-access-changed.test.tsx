@@ -64,12 +64,20 @@ test('an answer refused for a lowered Role says the Role changed and drops the a
  expect(screen.container.textContent, 'the question stays to read').toContain('Which angle?');
 });
 
-test('a comment that fails for any other reason still says "Try again" and keeps the box', async () => {
- refusing('boardFailed', 500);
+test.each([['boardFailed', 500], ['boardNotAllowed', 401]] as const)('a comment refused %s %i still says "Try again" and keeps the box: a signed-out tab is no Role change', async (error, status) => {
+ refusing(error, status);
  const c = say('en');
  const screen = await drawn('en', <CommentField company={company} card={cardOf()} person={person} c={c} onDone={() => {}}/>);
  await screen.getByRole('textbox').fill('A comment.');
  (screen.container.querySelector('.composer__send') as HTMLButtonElement).click();
  await expect.poll(() => screen.container.querySelector('[role="alert"]')?.textContent).toBe(c('cwCommentFailed'));
  expect(screen.container.querySelector<HTMLTextAreaElement>('#ta-note')?.value).toBe('A comment.');
+});
+
+test('a Continue refused for a lowered Role says it failed, not that commenting is closed', async () => {
+ refusing('boardNotAllowed', 403);
+ const c = say('en');
+ const screen = await drawn('en', <CardCallout company={company} writer card={cardOf({ column: 'blocked', symbol: { kind: 'failed' } })} person={person} ui="ltr" c={c} sym={<span/>} at={String} onDone={() => {}}/>);
+ (screen.container.querySelector('.cw-call__acts button') as HTMLButtonElement).click();
+ await expect.poll(() => screen.container.querySelector('[role="alert"]')?.textContent).toBe(c('cwContinueFailed'));
 });

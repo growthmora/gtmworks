@@ -48,6 +48,11 @@ test.each(['en', 'ar'] as const)('in the %s interface a read answering 404 after
  expect(document.querySelector('[data-card]'), 'the board it last read is gone').toBeNull();
  expect(document.body.textContent).not.toContain('Excel course ad');
  expect(document.body.textContent).not.toContain(t('boardRefreshFailed'));
+ // A read that then fails (the Engine down, the network gone) knows nothing new: the line stays.
+ answer = { status: 503, body: { error: 'boardUnreachable' } };
+ rereadBoard(company);
+ await new Promise(done => setTimeout(done, 300));
+ await expect.element(page.getByRole('alert')).toHaveTextContent(`${t('boardNotMember', 'Agents Test')} ${t('boardNotMemberHome')}`);
 });
 
 test('a read that fails for another reason keeps the last read and says it could not refresh', async () => {
