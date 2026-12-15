@@ -402,8 +402,6 @@ test('Move all cards of three cards, and of none, leaves the page\'s count of it
   // at zero, that change is drawn as it came on the socket, with no read of the board.
   const reads=boardReads(one.page,board);
   const othersRenameDrawnAsItCame=async(name:string)=>{
-   // What the page does with its own answer and socket messages is done before the other person writes.
-   await boardFrame.locator('body').evaluate(()=>new Promise(done=>setTimeout(done,0)));
    const before=reads.length;
    expect((await call(other.page.request,'PATCH',`cards/${two}`,{name})).status).toBe(200);
    await expect.poll(()=>cardNames(boardFrame,'Done')).toContain(name);
