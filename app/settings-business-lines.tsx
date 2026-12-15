@@ -11,6 +11,7 @@ import { rereadBoard } from './board-read';
 import { counted } from '@/lib/i18n.mjs';
 import { useSettingsList } from './settings-list-bar';
 import { byText } from '@/lib/settings-list.mjs';
+import { whileSaving } from './while-saving';
 
 // Settings → Business lines (#1157, spec #1050): the Company's lines, read from the business-lines Skill of its shared
 // space in the Engine (lib/business-lines.mjs), each with its name, its short description and the slug its Cards carry.
@@ -65,6 +66,9 @@ function LineRow({company,line,owner,hidden,onChanged}:{company:string,line:Busi
  const toggle=()=>{ setOpen(!open); setRemoving(false); setName(line.name); setDescription(line.description); setError('');
   setOpened({instance:line.instance,name:line.name,description:line.description}); setNow(null); };
  const toggleRemove=()=>{ setRemoving(!removing); setOpen(false); };
+ // The form's buttons keep the keyboard focus while it is saved (whileSaving, #3518); the form closed, by a save or by
+ // Cancel, gives it to the line's Edit, so the next Tab goes on from the row.
+ const close=()=>{ toggle(); document.getElementById(`${id}-edit`)?.focus(); };
  const save=(event:FormEvent)=>{ event.preventDefault(); if(pending) return; startTransition(async()=>{
   const answer:{outcome:string,slug?:string,line?:BusinessLine}=await editBusinessLine(company,line.slug,opened,name,description).catch(()=>({outcome:'businessLineFailed'}));
   // A line gone meanwhile leaves the list once it is read again, so its answer is a toast, not the row's error.
@@ -72,7 +76,7 @@ function LineRow({company,line,owner,hidden,onChanged}:{company:string,line:Busi
   // Changed by someone else: the person's words stay in the fields, and the line as it is now is shown under them.
   if(answer.outcome==='businessLineChanged'&&answer.line) { const held=answer.line; setOpened({instance:held.instance,name:held.name,description:held.description}); setNow(held); setError(answer.outcome); onChanged(); return; }
   if(answer.outcome!=='businessLineEdited'&&answer.outcome!=='businessLineEditedOpenKept'&&answer.outcome!=='businessLineUnchanged') { setError(answer.outcome); return; }
-  setError(''); setNow(null); setOpen(false);
+  setError(''); setNow(null); setOpen(false); document.getElementById(`${id}-edit`)?.focus();
   toast(t(answer.outcome,name.trim(),line.slug));
   onChanged();
  }); };
@@ -100,8 +104,8 @@ function LineRow({company,line,owner,hidden,onChanged}:{company:string,line:Busi
    {now&&<div className="set-field" id={`${id}-now`} role="group" aria-label={t('linesNow')}><span className="set-label">{t('linesNow')}</span>
     <span className="panel-row__t"><bdi>{now.name}</bdi></span><span className="panel-row__d" dir="auto">{now.description}</span></div>}
    <div className="panel-form__row panel-form__row--end">
-    <button type="button" className="btn btn--secondary btn--sm" id={`${id}-cancel`} disabled={pending} onClick={toggle}>{t('cancel')}</button>
-    <button type="submit" className="btn btn--primary btn--sm" id={`${id}-save`} disabled={pending}>{t('save')}</button></div>
+    <button type="button" className="btn btn--secondary btn--sm" id={`${id}-cancel`} {...whileSaving(pending)} onClick={()=>{ if(!pending) close(); }}>{t('cancel')}</button>
+    <button type="submit" className="btn btn--primary btn--sm" id={`${id}-save`} {...whileSaving(pending)}>{t('save')}</button></div>
   </form>}
  </li>;
 }
@@ -137,8 +141,8 @@ function RemoveLine({company,line,id,onCancel,onChanged}:{company:string,line:Bu
   {count&&error!=='businessLineInUse'&&<p id={`${id}-count`} role="status">{told}</p>}
   {refusal&&<p className="set-err" id={`${id}-remove-err`} role="alert">{refusal}</p>}
   <div className="panel-form__row panel-form__row--end">
-   <button type="button" className="btn btn--secondary btn--sm" id={`${id}-remove-cancel`} disabled={pending} onClick={onCancel}>{t('cancel')}</button>
-   {count&&!count.open&&<button type="button" className="btn btn--primary btn--sm" id={`${id}-remove-go`} disabled={pending} onClick={remove}>{t('linesRemoveConfirm')}</button>}</div>
+   <button type="button" className="btn btn--secondary btn--sm" id={`${id}-remove-cancel`} {...whileSaving(pending)} onClick={()=>{ if(!pending) onCancel(); }}>{t('cancel')}</button>
+   {count&&!count.open&&<button type="button" className="btn btn--primary btn--sm" id={`${id}-remove-go`} {...whileSaving(pending)} onClick={remove}>{t('linesRemoveConfirm')}</button>}</div>
  </div>;
 }
 
@@ -165,7 +169,7 @@ function NewLine({company,onMade}:{company:string,onMade:()=>void}) {
     <input className="set-input" id="bl-description" type="text" dir="auto" autoComplete="off" value={description} readOnly={pending}
      aria-describedby="bl-err" aria-invalid={!!error||undefined} onChange={event=>{ setDescription(event.target.value); setError(''); }}/></div>
    {error&&<p className="set-err" id="bl-err" role="alert">{t(error)}</p>}
-   <div className="panel-form__row panel-form__row--end"><button type="submit" className="btn btn--primary btn--sm" id="bl-add" disabled={pending}>{t('linesAdd')}</button></div>
+   <div className="panel-form__row panel-form__row--end"><button type="submit" className="btn btn--primary btn--sm" id="bl-add" {...whileSaving(pending)}>{t('linesAdd')}</button></div>
   </form>
  </section>;
 }

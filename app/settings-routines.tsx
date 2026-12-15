@@ -15,6 +15,7 @@ import { counted } from '@/lib/i18n.mjs';
 import { useSettingsRedraw } from './settings-redraw';
 import { useSettingsList } from './settings-list-bar';
 import { byText } from '@/lib/settings-list.mjs';
+import { whileSaving } from './while-saving';
 
 type T=ReturnType<typeof useI18n>['t'];
 // The zone the person's clock is in: a Routine made or rescheduled here runs at that wall time (the Engine reads a job's
@@ -217,7 +218,18 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
  },[following,readLast,redraw]);
  const id=`${idPrefix}-${routine.id}`;
  const at=new Date(now);
+ // A form closed (saved or cancelled) gives the focus back to the link that opened it, drawn again in its place (#3518).
+ const editButton=useRef<HTMLButtonElement>(null); const changeButton=useRef<HTMLButtonElement>(null);
+ const refocus=useRef<'edit'|'change'|null>(null);
+ useEffect(()=>{
+  const back=refocus.current==='edit'?editButton.current:refocus.current==='change'?changeButton.current:null;
+  if(back) { refocus.current=null; back.focus(); }
+ });
+ const closeEditor=()=>{ refocus.current='edit'; setEditingText(false); };
+ const closeChange=()=>{ refocus.current='change'; setEditing(false); };
+ // A control pressed keeps the keyboard focus while its change is sent (whileSaving, #3518): a press meanwhile does nothing.
  const act=(action:RoutineAction,fields:Record<string,unknown>={},done?:()=>void)=>{
+  if(pending) return;
   setFailed(null);
   if(action==='run') setRunning(true);
   startTransition(async()=>{
@@ -241,23 +253,23 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
     {routine.skills.length>0&&<span className="rt-uses__skills">{t('routineUsesSkills')} <bdi dir="ltr">{routine.skills.join(', ')}</bdi></span>}</span>}
    <span className="rt-meta"><span className={`rt-next${routine.on?'':' is-off'}`}>{next}</span>
     {running?<span className="rt-running shimmer" role="status">{t('routineRunning')}</span>
-     :canManage&&routine.on&&<button type="button" className="link-btn rt-run" disabled={pending} aria-label={t('routineRunLabel',title)} onClick={()=>act('run',{routine:routine.id},()=>toast(t('routineStarted',title)))}>{t('routineRunNow')}</button>}
+     :canManage&&routine.on&&<button type="button" className="link-btn rt-run" {...whileSaving(pending)} aria-label={t('routineRunLabel',title)} onClick={()=>act('run',{routine:routine.id},()=>toast(t('routineStarted',title)))}>{t('routineRunNow')}</button>}
     <button type="button" className="link-btn rt-last" aria-expanded={!!lastResult} aria-controls={lastResult?`${id}-last`:undefined} aria-label={lastResult?undefined:t('routineLastResultLabel',title)} onClick={()=>void showLast()}>{lastResult?t('routineLastResultHide'):t('routineLastResult')}</button>
-    {canManage&&!editingText&&<button type="button" className="link-btn rt-edit" disabled={pending} aria-label={t('routineEditLabel',title)} onClick={()=>{ setEditing(false); setEditingText(true); }}>{t('routineEdit')}</button>}
-    {canManage&&!editing&&<button type="button" className="link-btn rt-change" disabled={pending} aria-label={t('routineChangeLabel',title)} onClick={()=>{ setEditingText(false); setEditing(true); }}>{t('routineChange')}</button>}</span>
+    {canManage&&!editingText&&<button type="button" className="link-btn rt-edit" ref={editButton} {...whileSaving(pending)} aria-label={t('routineEditLabel',title)} onClick={()=>{ if(pending) return; setEditing(false); setEditingText(true); }}>{t('routineEdit')}</button>}
+    {canManage&&!editing&&<button type="button" className="link-btn rt-change" ref={changeButton} {...whileSaving(pending)} aria-label={t('routineChangeLabel',title)} onClick={()=>{ if(pending) return; setEditingText(false); setEditing(true); }}>{t('routineChange')}</button>}</span>
    {canManage?<span className="rt-chat">
-     <button type="button" className="switch" role="switch" aria-checked={routine.toTeamChat} aria-label={t('routineToTeamChatLabel',title)} aria-describedby={`${id}-chat-d`} disabled={pending} onClick={()=>act('deliver',{routine:routine.id,toTeamChat:!routine.toTeamChat})}/>
+     <button type="button" className="switch" role="switch" aria-checked={routine.toTeamChat} aria-label={t('routineToTeamChatLabel',title)} aria-describedby={`${id}-chat-d`} {...whileSaving(pending)} onClick={()=>act('deliver',{routine:routine.id,toTeamChat:!routine.toTeamChat})}/>
      <span className="rt-chat__text"><span className="rt-chat__t" aria-hidden="true">{t('routineToTeamChat')}</span><span className="rt-chat__d" id={`${id}-chat-d`}><bdi>{t('routineToTeamChatCost',agentName)}</bdi></span></span></span>
     :routine.toTeamChat&&<span className="rt-chat rt-chat__d">{t('routineSendsToTeamChat')}</span>}
    {failed&&<span className="set-err" role="alert">{t(failed)}</span>}
    {lastResult&&<LastResult t={t} id={`${id}-last`} agent={agent} routine={routine.id} read={lastResult} timezone={routine.timezone} now={now}/>}
-   {editingText&&<RoutineEditor t={t} company={company} agent={agent} routine={routine} idPrefix={`${idPrefix}-x-${routine.id}`} onClose={()=>setEditingText(false)}
+   {editingText&&<RoutineEditor t={t} company={company} agent={agent} routine={routine} idPrefix={`${idPrefix}-x-${routine.id}`} onClose={closeEditor}
     onChanged={()=>{ if(onChanged) onChanged(); else redraw.inPlace(); }}/>}
    {editing&&<SchedulePicker t={t} idPrefix={`${idPrefix}-e-${routine.id}`} initial={formOf(routine.schedule.expr)} busy={pending} submitLabel={t('routineSave')}
-    onCancel={()=>setEditing(false)} onSubmit={form=>act('change',{routine:routine.id,schedule:cronOf(form),timezone:routine.timezone},()=>{ setEditing(false); toast(t('routineSaved')); })}
+    onCancel={closeChange} onSubmit={form=>act('change',{routine:routine.id,schedule:cronOf(form),timezone:routine.timezone},()=>{ closeChange(); toast(t('routineSaved')); })}
     onDelete={()=>act('delete',{routine:routine.id},()=>toast(t('routineDeleted',title)))} deleteLabel={t('routineDeleteLabel',title)}/>}
   </span>
-  {canManage?<button type="button" className="switch" role="switch" aria-checked={routine.on} aria-labelledby={id} disabled={pending} onClick={()=>act(routine.on?'pause':'resume',{routine:routine.id})}/>
+  {canManage?<button type="button" className="switch" role="switch" aria-checked={routine.on} aria-labelledby={id} {...whileSaving(pending)} onClick={()=>act(routine.on?'pause':'resume',{routine:routine.id})}/>
    :<span className="panel-row__meta">{routine.on?t('routineOn'):t('routineOff')}</span>}
  </li>;
 }
@@ -271,7 +283,7 @@ export function SchedulePicker({t,idPrefix,initial,busy,submitLabel,onSubmit,onC
  const [time,setTime]=useState(initial&&initial.kind!=='hourly'&&'h' in initial&&initial.h!==undefined?`${String(initial.h).padStart(2,'0')}:${String(initial.m??0).padStart(2,'0')}`:'09:00');
  const submit=(event:React.FormEvent)=>{
   event.preventDefault();
-  if(check&&!check()) return;
+  if(busy||check&&!check()) return;
   const [h,m]=time.split(':').map(Number);
   onSubmit(kind==='hourly'?{kind}:kind==='weekly'?{kind,dow,h,m}:{kind,h,m});
  };
@@ -289,9 +301,9 @@ export function SchedulePicker({t,idPrefix,initial,busy,submitLabel,onSubmit,onC
   </div>
   {footer}
   <div className="panel-form__row panel-form__row--end">
-   {onDelete&&<button type="button" className="btn btn--secondary btn--sm rt-delete" disabled={busy} aria-label={deleteLabel} onClick={onDelete}>{t('routineDelete')}</button>}
-   <button type="button" className="btn btn--secondary btn--sm" disabled={busy} onClick={onCancel}>{t('routineCancel')}</button>
-   <button type="submit" className="btn btn--primary btn--sm" disabled={busy}>{submitLabel}</button></div>
+   {onDelete&&<button type="button" className="btn btn--secondary btn--sm rt-delete" {...whileSaving(busy)} aria-label={deleteLabel} onClick={()=>{ if(!busy) onDelete(); }}>{t('routineDelete')}</button>}
+   <button type="button" className="btn btn--secondary btn--sm" {...whileSaving(busy)} onClick={()=>{ if(!busy) onCancel(); }}>{t('routineCancel')}</button>
+   <button type="submit" className="btn btn--primary btn--sm" {...whileSaving(busy)}>{submitLabel}</button></div>
  </form>;
 }
 
@@ -379,6 +391,7 @@ function RoutineEditor({t,company,agent,routine,idPrefix,onClose,onChanged}:{t:T
  const agentModel=found?.agentModel?t('routineAgentModel',`${found.agentModel.provider}/${found.agentModel.model}`):t('routineAgentModelNone');
  const save=(event:React.FormEvent)=>{
   event.preventDefault();
+  if(pending) return;
   const base=opened.current;
   const nameChanged=name.trim()!==base.name; const promptChanged=text.trim()!==base.prompt;
   const textChanged=nameChanged||promptChanged;
@@ -438,7 +451,7 @@ function RoutineEditor({t,company,agent,routine,idPrefix,onClose,onChanged}:{t:T
   </>}
   {failed.map(error=><span key={error} className="set-err" role="alert">{t(error)}</span>)}
   <div className="panel-form__row panel-form__row--end">
-   <button type="button" className="btn btn--secondary btn--sm" disabled={pending} onClick={onClose}>{t('routineCancel')}</button>
-   <button type="submit" className="btn btn--primary btn--sm" disabled={pending}>{t('routineSave')}</button></div>
+   <button type="button" className="btn btn--secondary btn--sm" {...whileSaving(pending)} onClick={()=>{ if(!pending) onClose(); }}>{t('routineCancel')}</button>
+   <button type="submit" className="btn btn--primary btn--sm" {...whileSaving(pending)}>{t('routineSave')}</button></div>
  </form>;
 }
