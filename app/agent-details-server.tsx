@@ -58,7 +58,7 @@ export async function agentDetails(db:Db,{company,companyName,agent,name:named,s
   </span></li>):undefined}/>;
 
  // Its Cards on the Company's Engine board (spec #831, #846), read in the browser after the panel is drawn (ADR 0030).
- const tasksTab=<AgentBoardTasks key={`tasks-${agent}`} company={company} name={companyName} slug={slug} agent={agent}/>;
+ const tasksTab=<AgentBoardTasks key={`tasks-${agent}`} company={company} companyName={companyName} slug={slug} agent={agent}/>;
 
  const log=rows.length?<div className="lg-wrap"><LogDays items={rows.map(row=>({id:row.id,at:row.created_at,node:<LogEntry row={row} people={people} me={me} t={t} language={language} faceSize={24} slug={slug} role={role}/>}))}/></div>:undefined;
 

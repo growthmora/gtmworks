@@ -108,6 +108,7 @@ function readerOf(company:string,board:string):Reader {
 type Answer={cards?:unknown,main?:Agent|null,lines?:unknown,columns?:unknown,manual?:unknown,error?:unknown};
 const gone:Answer={};
 function start(company:string,board:string,reader:Reader) {
+ const key=readerKey(company,board);
  let stopped=false; let timer:ReturnType<typeof setTimeout>|undefined; let tries=0; let asking=false; let stale=false; let live=false;
  const controller=new AbortController();
  const next=(after:number)=>{ clearTimeout(timer); timer=setTimeout(ask,after); };
@@ -125,7 +126,7 @@ function start(company:string,board:string,reader:Reader) {
     // An answer read for another person signed in on this tab is not drawn: read again (#3338).
     if(reader.generation!==at) { ask(); return; }
     if(body&&Array.isArray(body.cards)) {
-     tries=0; removed.delete(readerKey(company,board)); reader.set({board:{cards:body.cards as BoardCard[],main:body.main??null,...Array.isArray(body.lines)?{lines:body.lines as BoardLine[]}:{},
+     tries=0; removed.delete(key); reader.set({board:{cards:body.cards as BoardCard[],main:body.main??null,...Array.isArray(body.lines)?{lines:body.lines as BoardLine[]}:{},
       ...Array.isArray(body.columns)?{columns:body.columns as BoardColumn[]}:{},...body.manual&&typeof body.manual==='object'?{manual:body.manual as Record<string,string[]>}:{}},state:'read'});
      const due=dueIn(body.cards as BoardCard[]);
      if(stale) ask(); else if(live) { clearTimeout(timer); if(due!==null) next(due); } else next(due===null?slowRead:Math.min(slowRead,due));
@@ -133,10 +134,10 @@ function start(company:string,board:string,reader:Reader) {
     }
     // No longer a Member: nothing kept is drawn. A read asked meanwhile is still made, and a slow timer reads again, so a
     // person added back sees the board without a reload.
-    if(body===gone) { tries=0; kept.delete(readerKey(company,board)); removed.add(readerKey(company,board)); reader.set({board:null,state:'gone'}); if(stale) ask(); else next(slowRead); return; }
+    if(body===gone) { tries=0; kept.delete(key); removed.add(key); reader.set({board:null,state:'gone'}); if(stale) ask(); else next(slowRead); return; }
     // A read that fails after one found no Member keeps saying so, in a part drawn since too: nothing is known to have changed.
-    if(removed.has(readerKey(company,board))) { if(reader.read.state!=='gone') reader.set({board:null,state:'gone'}); next(slowRead); return; }
-    reader.set({board:kept.get(readerKey(company,board))??null,state:'failed'});
+    if(removed.has(key)) { if(reader.read.state!=='gone') reader.set({board:null,state:'gone'}); next(slowRead); return; }
+    reader.set({board:kept.get(key)??null,state:'failed'});
     next(againAfter[Math.min(tries++,againAfter.length-1)]);
    });
  }

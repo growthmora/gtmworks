@@ -4,7 +4,7 @@ import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import Board from '@/app/c/[slug]/[[...section]]/board';
 import { rereadBoard, useBoard } from '@/app/board-read';
-import { HomeFigures, HomeNotMember, RecentCards } from '@/app/c/[slug]/[[...section]]/home-board';
+import { AgentWork, HomeFigures, HomeNotMember, RecentCards } from '@/app/c/[slug]/[[...section]]/home-board';
 import { AgentBoardTasks } from '@/app/agent-board-tasks';
 import { LanguageProvider } from '@/lib/i18n-client';
 import { LooksProvider } from '@/lib/agent-looks-client';
@@ -154,6 +154,7 @@ test.each(['en', 'ar'] as const)('in the %s interface Home says the person is no
  });
  await render(<LanguageProvider language={language}><main className="content"><div className="home-dashboard">
   <HomeNotMember company={company} name="Agents Test"/>
+  <article className="panel role-agent"><AgentWork company={company} slug="agents-test" agent="a-1"/></article>
   <section className="stats"><HomeFigures company={company} slug="agents-test" rows={0}/></section>
   <RecentCards company={company} slug="agents-test"/>
  </div></main></LanguageProvider>);
@@ -165,6 +166,7 @@ test.each(['en', 'ar'] as const)('in the %s interface Home says the person is no
  await expect.element(page.getByRole('alert')).toHaveTextContent(`${t('boardNotMember', 'Agents Test')} ${t('boardNotMemberHome')}`);
  await expect.element(page.getByRole('link', { name: t('boardNotMemberHome') })).toHaveAttribute('href', '/');
  expect(document.body.textContent).not.toContain('Excel course ad');
+ expect(document.querySelector('.role-agent')!.textContent, 'an Agent\'s card claims nothing of the board').toBe('');
  for (const label of [t('boardColWaiting'), t('stoppedCards')]) expect(figure(label), label).toBe(t('unavailable'));
 });
 
@@ -172,7 +174,7 @@ test.each(['en', 'ar'] as const)('in the %s interface an Agent\'s Tasks say the 
  const { t } = i18n(language);
  const mine = [{ ...cards[0], agent: { id: 'a-1', name: 'Writer' } }];
  answer = { status: 200, body: { ...good.body, cards: mine } };
- await render(<LanguageProvider language={language}><AgentBoardTasks company={company} name="Agents Test" slug="agents-test" agent="a-1"/></LanguageProvider>);
+ await render(<LanguageProvider language={language}><AgentBoardTasks company={company} companyName="Agents Test" slug="agents-test" agent="a-1"/></LanguageProvider>);
  await expect.element(page.getByText('Excel course ad')).toBeVisible();
  answer = { status: 404, body: { error: 'boardNotFound' } };
  rereadBoard(company);

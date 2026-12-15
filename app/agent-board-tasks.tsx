@@ -11,11 +11,11 @@ import { BoardNotMember } from '@/app/board-not-member';
 // by column as the Engine's workflow orders them, each opening over the board. Until the board has answered the tab says
 // nothing; with no good read it says it cannot be read; when the read finds the person no longer a Member of the Company
 // (#3403, #3423), it says so, as the board does.
-export function AgentBoardTasks({company,name,slug,agent}:{company:string,name:string,slug:string,agent:string}) {
+export function AgentBoardTasks({company,companyName,slug,agent}:{company:string,companyName:string,slug:string,agent:string}) {
  const {t,language}=useI18n();
  const read=useBoard(company);
  const board=`/c/${slug}/work/kanban`;
- if(read.state==='gone') return <section className="dp-sec"><div className="panel-card"><BoardNotMember name={name} className="panel-empty"/></div></section>;
+ if(read.state==='gone') return <section className="dp-sec"><div className="panel-card"><BoardNotMember name={companyName} className="panel-empty"/></div></section>;
  if(!read.board) return read.state==='failed'?<section className="dp-sec"><div className="panel-card"><p className="panel-empty">{t('boardReadFailed')}</p></div></section>:null;
  const workflow={columns:read.board.columns??[],manual:read.board.manual??{},archived:'archived'};
  const order=workflow.columns.map(column=>column.key);
