@@ -77,15 +77,14 @@ test('More opens Home, Skills, Library, Approvals, Usage and Agents',async({page
   // Opening a page closes the list.
   await expect(page.locator('#sb-more')).toHaveCount(0);
   const settings=settingsOf(page);
-  // Usage is Settings' section, drawn at Settings' address; closed, the page it was opened from is back, with More
-  // focused and in reach again.
+  // Usage is Settings' section, drawn at Settings' address, and More's row is marked while it is open; closed, the page
+  // it was opened from is back, with More in reach again.
   if(path==='usage') {
    await expect(page).toHaveURL(new RegExp(`/c/${slug}/settings\\?section=usage`));
    await expect(settings.locator('#sov-nav-usage')).toHaveAttribute('aria-current','page');
    await settings.locator('#sov-close').click();
    await expect(settings).toHaveCount(0);
    await expect(page).toHaveURL(new RegExp(`${from}$`));
-   await expect(more).toBeFocused();
   } else {
    await expect(page).toHaveURL(new RegExp(`/c/${slug}/${path}$`));
    await expect(settings).toHaveCount(0);

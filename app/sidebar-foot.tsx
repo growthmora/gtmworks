@@ -6,7 +6,7 @@ import Link from '@/lib/link';
 import { ShellIcon } from '@/components/shell-icon';
 import { moreSections } from '@/lib/sidebar.mjs';
 import { rememberOpener } from './settings-opener';
-import { opensHere } from '@/lib/opens-here';
+import { SidebarEntry } from './sidebar-entry';
 import { PersonFace } from './person-face';
 import { useSidebarView } from './sidebar-view';
 
@@ -29,9 +29,9 @@ export function SettingsGear({slug}:{slug:string}) {
 }
 
 // "More" (#3418): the Company's pages the sidebar has no entry for (lib/sidebar.mjs moreSections), shown under the row
-// while it is open. Opening a page closes it, as does moving to another page any other way. A Settings section (Usage)
-// remembers the page it was opened from, so closing Settings returns there with More focused (app/settings-opener.ts),
-// as a sidebar entry that opens Settings does (app/sidebar-entry.tsx). Its last row opens Customize
+// while it is open. Opening a page closes it, as does moving to another page any other way. Each row is a sidebar entry
+// (app/sidebar-entry.tsx): marked while its page is shown, and a Settings section (Usage) remembers the page it was
+// opened from, so closing Settings returns there (app/settings-opener.ts). Its last row opens Customize
 // the sidebar (#3426), where a hidden section is shown again.
 export function SidebarMore({slug}:{slug:string}) {
  const {t}=useI18n(); const pathname=usePathname();
@@ -44,7 +44,7 @@ export function SidebarMore({slug}:{slug:string}) {
    <ShellIcon name="dots"/><span className="od-fill">{t('shellMore')}</span><ShellIcon name={open?'collapse':'expand'}/>
   </button>
   {open&&<ul className="sb-more__list" id="sb-more" aria-label={t('shellMoreSections')}>{moreSections.map(([path,label,icon])=><li key={path}>
-   <Link className="sb-item" href={`/c/${slug}/${path}`} aria-current={pathname===`/c/${slug}/${path}`?'page':undefined} onClick={event=>{ setOpenOn(null); if(path.startsWith('settings?')&&opensHere(event,event.currentTarget)) rememberOpener('btn-more'); }}><ShellIcon name={icon}/><span className="od-fill">{t(label)}</span></Link>
+   <SidebarEntry className="sb-item" entry={path} href={`/c/${slug}/${path}`} onClick={()=>setOpenOn(null)}><ShellIcon name={icon}/><span className="od-fill">{t(label)}</span></SidebarEntry>
   </li>)}
    <li><button type="button" className="sb-item" onClick={()=>{ setOpenOn(null); customize(document.getElementById('btn-more')); }}><ShellIcon name="sort"/><span className="od-fill">{t('sbViewCustomize')}</span></button></li>
   </ul>}
