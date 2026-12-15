@@ -5,4 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 if [[ ${NEXT_SKIP_CHECKS:-} != true ]]; then npx --no-install eslint app components lib proxy.ts; fi
+# The build's own identity (#3525, lib/build-identity.mjs): one for this build and every worker it starts, fresh unless
+# the caller names one.
+export NEXT_DEPLOYMENT_ID=${NEXT_DEPLOYMENT_ID:-$(node lib/build-identity.mjs fresh)}
 exec npx --no-install next build

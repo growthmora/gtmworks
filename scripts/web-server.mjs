@@ -20,6 +20,12 @@ const standalone = !dev && !existsSync(join(dir, 'next.config.mjs'));
 if (standalone) {
   process.env.NODE_ENV = 'production';
   process.env.__NEXT_PRIVATE_STANDALONE_CONFIG = JSON.stringify(JSON.parse(readFileSync(join(dir, '.next/required-server-files.json'), 'utf8')).config);
+} else if (!dev && !process.env.NEXT_DEPLOYMENT_ID) {
+  // A production server started from a checkout loads next.config.mjs again, which does not know the identity its build
+  // was given (#3525, lib/build-identity.mjs): it serves with that one, so its pages and its build's files agree.
+  const { builtIdentity } = await import('../lib/build-identity.mjs');
+  const id = builtIdentity(dir);
+  if (id) process.env.NEXT_DEPLOYMENT_ID = id;
 }
 const port = Number.parseInt(process.env.PORT ?? '', 10) || 3000;
 const host = standalone ? process.env.HOSTNAME || '0.0.0.0' : undefined;
@@ -44,7 +50,9 @@ const handle = app.getRequestHandler();
 // and every response refuses to be framed by another site but a Plan card's embed view (lib/frame-ancestors.mjs, #1954, #1789).
 // No answer carries the empty rewritten query Next 16 writes for an intercepted route (lib/rendered-search.mjs, #2886).
 const server = createServer((request, response) => { if (clock?.(new URL(request.url ?? '/', 'http://gtmworks').pathname, request, response)) return; markPeer(request); refuseForeignFrames(response, request.url); keepRenderedSearch(response); void handle(request, response); });
-const upgrade = webUpgrades({ dev, streams: { [screenStreamPath]: screenStreams(), [boardStreamPath]: boardStreams(), [wakeStreamPath]: wakeStreams() }, dashboard: dashboardSockets(), planBoard: planBoardSockets() });
+const { webRole } = await import('../lib/web-role.mjs');
+// A page process (#3523) takes no WebSocket: every upgrade is refused (lib/web-upgrades.mjs).
+const upgrade = webUpgrades({ dev, page: webRole() === 'page', streams: { [screenStreamPath]: screenStreams(), [boardStreamPath]: boardStreams(), [wakeStreamPath]: wakeStreams() }, dashboard: dashboardSockets(), planBoard: planBoardSockets() });
 // An upgrade this server takes is never seen by Next's own handler, which it attaches to this server on the first
 // request and which ends any upgrade on a path an app route matches (a Company's Hermes dashboard, #869).
 const emit = server.emit;
