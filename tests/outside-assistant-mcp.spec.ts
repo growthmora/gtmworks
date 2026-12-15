@@ -280,6 +280,40 @@ const sessionOf = async (conversation: string) => {
  return engineText(conversation).session;
 };
 
+test('a Turn that hands work to a background sub-agent is waited for to the Agent\'s answer to its result, not its interim line (#3400)', async () => {
+ test.setTimeout(150000);
+ const client = await connectOutsideAssistant(current);
+ try {
+  const goal = 'Critic pass on the draft';
+  const context = ['CALL read_file {"path":"draft"}', 'DELAY 1', 'REPLY The draft reads well.'].join('\n');
+  const started = await call(client, 'start_conversation', { company: 'rs-learning', agent: lead, message: `Have the critic read the draft\nCALL delegate_task ${JSON.stringify({ goal, context })}\nREPLY The critic is reading it.` });
+  const conversation = started.conversation as string;
+  const chat = fake.settings.chat as unknown as { held: Map<string, () => void>; release: (id: string) => boolean; subagents: Map<string, { goal: string }> };
+  await expect.poll(() => [...chat.subagents].find(([, sub]) => sub.goal === goal)?.[0] ?? '', { timeout: 30000 }).not.toBe('');
+  const sub = [...chat.subagents].find(([, sub]) => sub.goal === goal)![0];
+  await expect.poll(() => chat.held.has(sub), { timeout: 30000 }).toBe(true);
+  // The Turn ended at its interim line while the sub-agent works: the wait answers still working, never that line as the reply.
+  const working = await call(client, 'wait_for_reply', { conversation, seconds: 3 });
+  expect(working.state).toBe('working');
+  expect(working.reply).toBeUndefined();
+  // The Engine answers the sub-agent's result in a Turn of its own: that answer is the reply of the person's Turn. The sub-agent
+  // goes on while the wait is under way, so the one wait follows that Turn to its end.
+  const waiting = call(client, 'wait_for_reply', { conversation, seconds: 30 });
+  await new Promise(resolve => setTimeout(resolve, 1500));
+  chat.release(sub);
+  const done = await waiting;
+  expect(done).toMatchObject({ state: 'ended', outcome: 'done' });
+  expect(done.reply.body).toBe('The draft reads well. (status=completed) ---');
+  expect(done.note).toBeUndefined();
+  // read_messages draws the person's message and the Agent's answer, and no row of the Engine's result as the person's.
+  const page = await call(client, 'read_messages', { conversation });
+  const said = page.messages.filter((message: { author: string }) => message.author === 'person' || message.author === 'agent').map((message: { author: string; body: string }) => `${message.author}: ${message.body.split('\n')[0]}`);
+  expect(said).toEqual(['person: Have the critic read the draft', 'agent: The critic is reading it.', 'agent: The draft reads well. (status=completed) ---']);
+ } finally {
+  await client.close();
+ }
+});
+
 test('a reply is waited for: still working at the limit, then the reply with the file the Agent sent, fetched with the token', async () => {
  test.setTimeout(150000);
  const client = await connectOutsideAssistant(current);
