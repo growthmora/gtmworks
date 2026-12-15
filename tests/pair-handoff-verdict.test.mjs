@@ -29,7 +29,7 @@ const passing = {
   ranToEnd: [true],
   quietStartup: [{ sampled: 40, effects: [], privateReads: [{ at: 1, what: 'home', method: 'GET' }] }],
   oneOwner: [[{ id: 'callback-1', owner: 'web', destinations: ['web'], effects: 1 }]],
-  exclusiveControl: [{ holders: ['Owner'], secondClaim: 'refused', lease: 'human' }],
+  exclusiveControl: [{ holders: ['Owner'], secondClaim: 'refused', lease: 'human', pageProcess: 421 }],
   distinctBuilds: [[{ name: 'A', identity: 'ga' }, { name: 'B', identity: 'gb' }]],
   noExposure: [[{ place: 'client files', found: false }]],
   refusedRequests: [[{ what: 'unknown identity', status: 421 }]],
@@ -203,6 +203,13 @@ test('replay requires every observation a run records, each by name and check', 
   // #3523: the Screen, the callback and the job, timer and mail owners are exercised now, so no invariant a run records
   // is left unexercised.
   assert.deepEqual(expectedObservations.filter(({ check }) => check === 'unexercised'), []);
+  // An unexercised invariant a run does record is still read again as inconclusive, never a pass, so a run holding
+  // one is never go.
+  const withUnexercised = complete();
+  withUnexercised.observations['an invariant this install cannot exercise'] = { check: 'unexercised', args: ['no such part here'] };
+  const replayed = judgeAgain(withUnexercised, [...exercised, { name: 'an invariant this install cannot exercise', check: 'unexercised' }]);
+  assert.equal(replayed['an invariant this install cannot exercise'].verdict, 'inconclusive');
+  assert.equal(overall(replayed), 'inconclusive');
   for (const { name } of expectedObservations) {
     const evidence = complete(expectedObservations);
     delete evidence.observations[name];

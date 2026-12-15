@@ -4167,10 +4167,13 @@ run_updater_once || fail 'one run of the updater'
 # loopback address, which the proof starts in its network namespace, and the handover's secret and the sink's login are
 # throwaways of this run; no mail leaves the machine. The app and the Add-on start again with them, the installer's
 # Engines file read too, so the app stays on its Engine's network.
+# They are exported as well, since Compose takes the shell's value over the file's: a value exported before the run
+# could otherwise send the Add-on's mail out, or give the app a secret the proof does not hold.
 throwaway() { node -e "console.log(require('node:crypto').randomBytes($1).toString('hex'))"; }
-{ printf 'PLAN_BOARD_EMAIL_SMTP=smtp://pair:%s@127.0.0.1:2525\n' "$(throwaway 12)"
-  printf 'PLAN_BOARD_EMAIL_FROM=plan-board@pair.test\nPLAN_BOARD_RECEIVING_DOMAIN=pair.test\n'
-  printf 'PLAN_BOARD_RECEIVING_SECRET=%s\n' "$(throwaway 32)"; } >> .env.install
+export PLAN_BOARD_EMAIL_SMTP="smtp://pair:$(throwaway 12)@127.0.0.1:2525" PLAN_BOARD_EMAIL_FROM=plan-board@pair.test \
+  PLAN_BOARD_RECEIVING_DOMAIN=pair.test PLAN_BOARD_RECEIVING_SECRET=$(throwaway 32)
+printf '%s\n' "PLAN_BOARD_EMAIL_SMTP=$PLAN_BOARD_EMAIL_SMTP" "PLAN_BOARD_EMAIL_FROM=$PLAN_BOARD_EMAIL_FROM" \
+  "PLAN_BOARD_RECEIVING_DOMAIN=$PLAN_BOARD_RECEIVING_DOMAIN" "PLAN_BOARD_RECEIVING_SECRET=$PLAN_BOARD_RECEIVING_SECRET" >> .env.install
 docker compose --env-file .env.install -f docker-compose.install.yml -f docker-compose.engines.yml --profile addons \
   up -d --no-deps --force-recreate --wait --wait-timeout 300 web plan-board > /dev/null 2>&1 \
   || fail 'the app and the Plan board Add-on started again with the local mail settings'
