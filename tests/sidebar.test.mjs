@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { orderAgents, groupRecents, conversationAt, conversationUnread, sidebarChats, waitingLabel, themeChoices, companyAgents, moreSections, isNewFor } from '../lib/sidebar.mjs';
+import { arrangeConversations, arrangeProjects, projectsFiltered, moveTo, moveBy, sidebarSections, conversationsFiltered, defaultSidebarView, sidebarView, orderAgents, groupRecents, conversationAt, conversationUnread, sidebarChats, waitingLabel, themeChoices, companyAgents, moreSections, isNewFor } from '../lib/sidebar.mjs';
 import { beforeMidnight, runnerZone, uuid } from './clock.mjs';
 import { messages as appMessages } from '../lib/i18n.mjs';
 
@@ -127,4 +127,135 @@ test('the sidebar keeps the twenty newest current Conversations, and every pinne
  chats.push({ id: 'archived', at: '2026-12-05T00:00:00Z', archived: true, pinned: false, unread: false });
  const kept = sidebarChats(chats).map(chat => chat.id);
  assert.deepEqual(kept, [...Array.from({ length: 20 }, (_, n) => `c${n}`), 'c23', 'c24']);
+});
+
+// #3426: the sidebar's own view. The Conversations a person lists are sorted, grouped and filtered as they chose, and
+// the pinned ones stay on top in every combination.
+const viewChats = (() => {
+ const at = (day, hour) => new Date(2026, 10, day, hour).toISOString();
+ return [
+  { id: 'brief', title: 'Brief', agent: 'ads', at: at(12, 8), created: at(1, 9), unread: true },
+  { id: 'audit', title: 'audit', agent: 'lead', at: at(11, 20), created: at(11, 19) },
+  { id: 'copy', title: 'Copy', agent: 'ads', at: at(3, 10), created: at(10, 9) },
+  { id: 'pin-old', title: 'Zeta', agent: 'lead', at: at(2, 10), created: at(2, 9), pinned: true },
+  { id: 'pin-new', title: 'Alpha', agent: 'ads', at: at(12, 7), created: at(12, 6), pinned: true, unread: true },
+ ];
+})();
+const shape = arranged => arranged.groups.map(group => [group.key, group.items.map(item => item.id)]);
+const viewWith = conversations => sidebarView({ conversations });
+const arrangeAt = (conversations, extra = {}) => arrangeConversations(viewChats, viewWith(conversations), { now: new Date(2026, 10, 12, 9, 0), ...extra });
+
+test('the default view is last activity, grouped by day, nothing filtered: the list as before (#3426)', () => {
+ const arranged = arrangeConversations(viewChats, defaultSidebarView, { now: new Date(2026, 10, 12, 9, 0) });
+ assert.deepEqual(shape(arranged), [['pinned', ['pin-new', 'pin-old']], ['today', ['brief']], ['yesterday', ['audit']], ['earlier', ['copy']]]);
+ assert.equal(arranged.hidden, 0);
+ assert.deepEqual(shape(arranged), groupRecents(viewChats, new Date(2026, 10, 12, 9, 0)).map(group => [group.day, group.items.map(item => item.id)]));
+});
+
+test('Sort orders every group by last activity, by when it was started, or by name; Pinned stays first (#3426)', () => {
+ assert.deepEqual(shape(arrangeAt({ group: 'none', sort: 'activity' })), [['pinned', ['pin-new', 'pin-old']], ['all', ['brief', 'audit', 'copy']]]);
+ assert.deepEqual(shape(arrangeAt({ group: 'none', sort: 'created' })), [['pinned', ['pin-new', 'pin-old']], ['all', ['audit', 'copy', 'brief']]]);
+ assert.deepEqual(shape(arrangeAt({ group: 'none', sort: 'name' })), [['pinned', ['pin-new', 'pin-old']], ['all', ['audit', 'brief', 'copy']]], 'by name, whatever the case');
+ assert.deepEqual(shape(arrangeAt({ group: 'day', sort: 'name' })), [['pinned', ['pin-new', 'pin-old']], ['today', ['brief']], ['yesterday', ['audit']], ['earlier', ['copy']]]);
+ assert.deepEqual(shape(arrangeAt({ group: 'day', sort: 'created' })).slice(0, 1), [['pinned', ['pin-new', 'pin-old']]]);
+});
+
+test('Group puts the Conversations under their Agent, their project, their day, or under none; Pinned stays first (#3426)', () => {
+ const agents = [{ id: 'lead', name: 'Lead' }, { id: 'ads', name: 'Ads' }];
+ assert.deepEqual(shape(arrangeAt({ group: 'agent' }, { agents })), [['pinned', ['pin-new', 'pin-old']], ['agent:lead', ['audit']], ['agent:ads', ['brief', 'copy']]], 'in the sidebar\'s order of Agents');
+ const projects = [{ key: 'ads p1', name: 'Launch' }];
+ const projectOf = id => (id === 'copy' || id === 'pin-new' ? projects[0] : null);
+ assert.deepEqual(shape(arrangeAt({ group: 'project' }, { projects, projectOf })), [['pinned', ['pin-new', 'pin-old']], ['project:ads p1', ['copy']], ['project:', ['brief', 'audit']]], 'those in no project last');
+ assert.deepEqual(shape(arrangeAt({ group: 'none' })), [['pinned', ['pin-new', 'pin-old']], ['all', ['brief', 'audit', 'copy']]]);
+ const named = arrangeAt({ group: 'agent' }, { agents }).groups.find(group => group.key === 'agent:ads');
+ assert.equal(named.name, 'Ads', 'a group carries its Agent\'s name');
+});
+
+test('Filter keeps the unread ones, or those of the chosen Agents, pinned ones too, and counts what it hid (#3426)', () => {
+ const unread = arrangeAt({ group: 'none', unread: true });
+ assert.deepEqual(shape(unread), [['pinned', ['pin-new']], ['all', ['brief']]]);
+ assert.equal(unread.hidden, 3);
+ const lead = arrangeAt({ group: 'day', agents: ['lead'] });
+ assert.deepEqual(shape(lead), [['pinned', ['pin-old']], ['yesterday', ['audit']]]);
+ assert.equal(lead.hidden, 3);
+ const both = arrangeAt({ group: 'none', agents: ['lead', 'ads'], unread: true });
+ assert.deepEqual(shape(both), [['pinned', ['pin-new']], ['all', ['brief']]]);
+ const none = arrangeAt({ unread: true, agents: ['lead'] });
+ assert.deepEqual(none.groups, []);
+ assert.equal(none.hidden, 5);
+ assert.equal(conversationsFiltered(viewWith({ unread: true })), true);
+ assert.equal(conversationsFiltered(viewWith({ agents: ['lead'] })), true);
+ assert.equal(conversationsFiltered(defaultSidebarView), false);
+});
+
+test('Pinned is on top in every combination of sort, group and filter (#3426)', () => {
+ for (const sort of ['activity', 'created', 'name']) for (const group of ['day', 'agent', 'project', 'none']) for (const unread of [false, true]) {
+  const arranged = arrangeAt({ sort, group, unread }, { agents: [{ id: 'lead', name: 'Lead' }, { id: 'ads', name: 'Ads' }] });
+  const pins = arranged.groups.flatMap(one => one.items).map(item => !!item.pinned);
+  assert.deepEqual(pins, [...pins].sort((a, b) => Number(b) - Number(a)), `${sort} ${group} ${unread}`);
+  assert.equal(arranged.groups[0].key, 'pinned', `${sort} ${group} ${unread}`);
+ }
+});
+
+test('Projects sort by their newest Conversation, by name, or by the person\'s own order, and filter by Agent (#3426)', () => {
+ const projects = [{ key: 'ads p1', agent: 'ads', name: 'Launch' }, { key: 'lead p2', agent: 'lead', name: 'brand' }, { key: 'ads p3', agent: 'ads', name: 'Copy' }];
+ const activity = { 'ads p1': '2026-11-10T00:00:00Z', 'ads p3': '2026-11-12T00:00:00Z' };
+ const keys = (sort, extra = {}) => arrangeProjects(projects, sidebarView({ projects: { sort, ...extra } }), activity).shown.map(project => project.key);
+ assert.deepEqual(keys('activity'), ['ads p3', 'ads p1', 'lead p2'], 'one with no Conversation listed goes last');
+ assert.deepEqual(keys('name'), ['lead p2', 'ads p3', 'ads p1'], 'by name, whatever the case');
+ assert.deepEqual(keys('manual', { order: ['ads p3', 'gone p9', 'lead p2'] }), ['ads p3', 'lead p2', 'ads p1'], 'one the person never placed goes last; one gone is passed over');
+ const ads = arrangeProjects(projects, sidebarView({ projects: { agents: ['ads'] } }), activity);
+ assert.deepEqual(ads.shown.map(project => project.key), ['ads p3', 'ads p1']);
+ assert.equal(ads.hidden, 1);
+ assert.equal(projectsFiltered(sidebarView({ projects: { agents: ['ads'] } })), true);
+ assert.equal(projectsFiltered(defaultSidebarView), false);
+});
+
+test('a project moved by hand lands where it was dropped or one place up or down, and the order is kept (#3426)', () => {
+ const shown = ['a', 'b', 'c', 'd'];
+ assert.deepEqual(moveTo(shown, 'd', 1), ['a', 'd', 'b', 'c']);
+ assert.deepEqual(moveTo(shown, 'a', 3), ['b', 'c', 'd', 'a']);
+ assert.deepEqual(moveBy(shown, 'b', -1), ['b', 'a', 'c', 'd']);
+ assert.deepEqual(moveBy(shown, 'a', -1), shown, 'the first goes no higher');
+ assert.deepEqual(moveBy(shown, 'd', 1), shown, 'the last goes no lower');
+ assert.deepEqual(moveTo(shown, 'x', 0), shown, 'one not listed moves nothing');
+});
+
+test('a stored view is read whole: an unknown or wrong choice is the default\'s, and every section is in the order once (#3426)', () => {
+ assert.deepEqual(sidebarView(null), defaultSidebarView);
+ assert.deepEqual(sidebarView('nonsense'), defaultSidebarView);
+ assert.deepEqual(sidebarView({ conversations: { sort: 'size', group: 'colour', unread: 'yes', agents: 'lead' } }).conversations, defaultSidebarView.conversations);
+ const read = sidebarView({ conversations: { sort: 'name', group: 'agent', unread: true, agents: ['lead', 'lead', 3, ''] },
+  projects: { sort: 'manual', order: ['ads p1'], agents: ['ads'] },
+  sections: { order: ['more', 'conversations', 'bogus', 'more'], hidden: ['addons', 'bogus'], folded: ['agents', 'addons'] } });
+ assert.deepEqual(read.conversations, { sort: 'name', group: 'agent', unread: true, agents: ['lead'] });
+ assert.deepEqual(read.projects, { sort: 'manual', agents: ['ads'], order: ['ads p1'] });
+ assert.deepEqual(read.sections.order, ['agents', 'projects', 'more', 'conversations', 'addons'], 'a missing section where the default has it');
+ assert.deepEqual(read.sections.hidden, ['addons']);
+ assert.deepEqual(read.sections.folded, ['agents'], 'Add-ons has no head to fold under');
+ assert.deepEqual(sidebarSections, ['agents', 'projects', 'conversations', 'addons', 'more']);
+ assert.ok(sidebarView({ projects: { order: Array.from({ length: 900 }, (_, n) => `p${n}`) } }).projects.order.length <= 200, 'a stored view stays small');
+});
+
+test('More and Conversations, which both open Customize, are never hidden together: More comes back (#3426)', () => {
+ assert.deepEqual(sidebarView({ sections: { hidden: ['more', 'conversations', 'agents'] } }).sections.hidden, ['conversations', 'agents']);
+ assert.deepEqual(sidebarView({ sections: { hidden: ['more'] } }).sections.hidden, ['more']);
+});
+
+test('every view the sidebar keeps fits what public.sidebar_views stores, however long its lists and names (#3426)', async () => {
+ const { readFileSync } = await import('node:fs');
+ const most = Number(/octet_length\(view::text\) <= (\d+)/.exec(readFileSync(new URL('../supabase/migrations/20270714034260_sidebar_views.sql', import.meta.url), 'utf8'))?.[1]);
+ // The bytes of a view as jsonb writes it: its JSON in UTF-8, and a space after each `:` and `,` between its parts.
+ const separators = value => Array.isArray(value) ? Math.max(0, value.length - 1) + value.reduce((sum, item) => sum + separators(item), 0)
+  : value && typeof value === 'object' ? Object.keys(value).length * 2 - 1 + Object.values(value).reduce((sum, item) => sum + separators(item), 0) : 0;
+ const stored = view => Buffer.byteLength(JSON.stringify(view)) + separators(view);
+ // The longest each list holds, of the longest names, each a character jsonb writes as six bytes.
+ const longest = n => Array.from({ length: 900 }, (_, index) => `${String(index).padStart(4, '0')}${'\u0001'.repeat(195)}${n}`);
+ const view = sidebarView({ conversations: { agents: longest('a') }, projects: { agents: longest('b'), order: longest('c') } });
+ assert.ok(stored(view) <= most, `${stored(view)} bytes, at most ${most}`);
+ assert.ok(view.projects.order.length > 0 && view.conversations.agents.length > 0 && view.projects.agents.length > 0, 'each list keeps what fits');
+ // A view of the size people make is kept whole: 200 Agents in each filter and 200 projects in a hand-made order.
+ const real = sidebarView({ conversations: { agents: Array.from({ length: 200 }, (_, n) => uuid(n)) }, projects: { agents: Array.from({ length: 200 }, (_, n) => uuid(n + 200)), order: Array.from({ length: 200 }, (_, n) => `${uuid(n)} ${uuid(n + 400)}`) } });
+ assert.deepEqual([real.conversations.agents.length, real.projects.agents.length, real.projects.order.length], [200, 200, 200]);
+ assert.ok(stored(real) <= most);
 });

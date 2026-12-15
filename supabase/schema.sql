@@ -12144,6 +12144,27 @@ end $_$;
 ALTER FUNCTION public.set_provider_model(c uuid, provider_entry text, provider_model text, turned_on boolean) OWNER TO postgres;
 
 --
+-- Name: set_sidebar_view(uuid, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.set_sidebar_view(c uuid, chosen jsonb) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ if auth.uid() is null or not public.is_member(c) then return false; end if;
+ if chosen is null then
+  delete from public.sidebar_views where company_id=c and person_id=auth.uid();
+ else
+  insert into public.sidebar_views(company_id, person_id, view, changed_at) values (c, auth.uid(), chosen, now())
+   on conflict (person_id, company_id) do update set view=excluded.view, changed_at=excluded.changed_at;
+ end if;
+ return true;
+end $$;
+
+ALTER FUNCTION public.set_sidebar_view(c uuid, chosen jsonb) OWNER TO postgres;
+
+--
 -- Name: set_theme(text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -12396,6 +12417,19 @@ CREATE FUNCTION public.shared_space_profile(c uuid) RETURNS text
 $$;
 
 ALTER FUNCTION public.shared_space_profile(c uuid) OWNER TO postgres;
+
+--
+-- Name: sidebar_view(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.sidebar_view(c uuid) RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select v.view from public.sidebar_views v where v.company_id=c and v.person_id=auth.uid() and public.is_member(c);
+$$;
+
+ALTER FUNCTION public.sidebar_view(c uuid) OWNER TO postgres;
 
 --
 -- Name: start_app_sign_in(uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -15489,6 +15523,26 @@ CREATE TABLE public.setup_claim (
 ALTER TABLE public.setup_claim OWNER TO postgres;
 
 --
+-- Name: sidebar_views; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.sidebar_views (
+    company_id uuid NOT NULL,
+    person_id uuid NOT NULL,
+    view jsonb DEFAULT '{}'::jsonb NOT NULL,
+    changed_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT sidebar_views_view_check CHECK (((jsonb_typeof(view) = 'object'::text) AND (octet_length((view)::text) <= 65536)))
+);
+
+ALTER TABLE public.sidebar_views OWNER TO postgres;
+
+--
+-- Name: TABLE sidebar_views; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON TABLE public.sidebar_views IS 'Each person''s own view of the sidebar in a Company (#3426): sort, group and filter of their Conversations and projects, and the sections shown, ordered and folded.';
+
+--
 -- Name: stopped_runs; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -16568,6 +16622,13 @@ ALTER TABLE ONLY public.setup_claim
     ADD CONSTRAINT setup_claim_pkey PRIMARY KEY (singleton);
 
 --
+-- Name: sidebar_views sidebar_views_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.sidebar_views
+    ADD CONSTRAINT sidebar_views_pkey PRIMARY KEY (person_id, company_id);
+
+--
 -- Name: stopped_runs stopped_runs_once; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -17079,6 +17140,12 @@ CREATE INDEX routine_results_night ON public.routine_results USING btree (compan
 --
 
 CREATE INDEX routine_runs_open_agent ON public.routine_runs_open USING btree (company_id, agent_id, seen_at DESC);
+
+--
+-- Name: sidebar_views_company; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX sidebar_views_company ON public.sidebar_views USING btree (company_id);
 
 --
 -- Name: team_chat_answers_agent; Type: INDEX; Schema: public; Owner: postgres
@@ -18743,6 +18810,20 @@ ALTER TABLE ONLY public.routine_runs_open
     ADD CONSTRAINT routine_runs_open_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
 
 --
+-- Name: sidebar_views sidebar_views_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.sidebar_views
+    ADD CONSTRAINT sidebar_views_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+--
+-- Name: sidebar_views sidebar_views_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.sidebar_views
+    ADD CONSTRAINT sidebar_views_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id) ON DELETE CASCADE;
+
+--
 -- Name: stopped_runs stopped_runs_channel_message_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -19854,6 +19935,12 @@ ALTER TABLE public.routine_runs_open ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.setup_claim ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: sidebar_views; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.sidebar_views ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: stopped_runs; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -23697,6 +23784,13 @@ REVOKE ALL ON FUNCTION public.set_provider_model(c uuid, provider_entry text, pr
 GRANT ALL ON FUNCTION public.set_provider_model(c uuid, provider_entry text, provider_model text, turned_on boolean) TO authenticated;
 
 --
+-- Name: FUNCTION set_sidebar_view(c uuid, chosen jsonb); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.set_sidebar_view(c uuid, chosen jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.set_sidebar_view(c uuid, chosen jsonb) TO authenticated;
+
+--
 -- Name: FUNCTION set_theme(chosen_theme text); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -23770,6 +23864,13 @@ GRANT ALL ON FUNCTION public.shared_skills_work() TO service_role;
 --
 
 REVOKE ALL ON FUNCTION public.shared_space_profile(c uuid) FROM PUBLIC;
+
+--
+-- Name: FUNCTION sidebar_view(c uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.sidebar_view(c uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.sidebar_view(c uuid) TO authenticated;
 
 --
 -- Name: FUNCTION start_app_sign_in(c uuid, app_key text, flow text); Type: ACL; Schema: public; Owner: postgres

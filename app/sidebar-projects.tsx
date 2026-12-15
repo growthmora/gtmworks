@@ -12,8 +12,10 @@ import { useMoreMenu } from './more-menu';
 import { toast } from './toast';
 import { useShellPlace } from './shell-place';
 import { useSidebarChats } from './sidebar-live';
-import { ProjectMark, markStyle, useProjects, type Placed } from './projects';
+import { ProjectMark, markStyle, projectKey, useProjects, type Placed } from './projects';
 import { useChatRows, type Chat } from './recent-chats';
+import { FilterOn, FoldButton, ViewMenu, agentChoices, useMoveSaid, useSectionFold, useSidebarView, useViewActs } from './sidebar-view';
+import { arrangeProjects, moveTo, projectsFiltered } from '@/lib/sidebar.mjs';
 import './archive-confirm.css';
 
 const colourWord=(colour:string)=>`lookColour${colour[0].toUpperCase()}${colour.slice(1)}`;
@@ -27,6 +29,10 @@ const colourWord=(colour:string)=>`lookColour${colour[0].toUpperCase()}${colour.
 // through app/api/projects; the list is read back from the Engine after each. A project's Conversations are drawn as the
 // flat list draws them (useChatRows), unread dot and menu included; a folded project with an unread one shows the dot.
 // The sidebar's list holds the newest Conversations, so older ones in a project are in All conversations, as it says.
+// The person's own view (#3426, app/sidebar-view): the head's view options sort the projects by their newest listed
+// Conversation, by name, or by hand (a project's row dragged, or moved up and down from its ⋯ by the keyboard), and
+// filter them by Agent, a filter that hides some saying so under the head with one press to clear it; the head's chevron
+// folds the section, which stays folded.
 // The Projects section's height as it was last drawn, kept in this browser (#3028 review): while a later page reads the
 // Engine's projects, the section holds that much, so a person with projects keeps the Conversations under it in place.
 // The server knows none of it, so the first draw holds the heading's place alone and this follows once hydrated.
@@ -47,6 +53,8 @@ export default function SidebarProjects({slug,chats:drawn}:{slug:string,chats:Ch
  const [deleting,setDeleting]=useState<Placed|null>(null);
  const [picking,setPicking]=useState(false);
  const section=useRef<HTMLElement>(null); const held=useHeldHeight(projects?.company);
+ const {view,change:changeView}=useSidebarView(); const acts=useViewActs(); const {folded:sectionFolded}=useSectionFold('projects');
+ const {say,live}=useMoveSaid(); const [dragged,setDragged]=useState<string|null>(null);
  useLayoutEffect(()=>{ const height=section.current?.getBoundingClientRect().height; if(height&&projects?.read) keepHeight(projects.company,height); });
  if(!projects) return null;
  // Until the Engine's projects are read, the section's place is held (#3028): its heading at once and one line where its
@@ -55,12 +63,37 @@ export default function SidebarProjects({slug,chats:drawn}:{slug:string,chats:Ch
  if(!projects.read) return <section className="sb-sec prj-sec" aria-labelledby="lbl-projects" aria-busy="true" style={held?{minHeight:held}:undefined}>
   <div className="prj-head"><h2 className="sb-label" id="lbl-projects">{t('projects')}</h2>
    <button type="button" className="ibtn prj-add" aria-label={t('projectOpenFolder')} title={t('projectOpenFolder')} aria-haspopup="dialog" disabled><ShellIcon name="plus"/></button></div>
-  <ul className="prj-list" aria-labelledby="lbl-projects"><li className="prj-zero prj-wait" aria-hidden="true">{t('projectsNone')}</li></ul>
+  {!sectionFolded&&<ul className="prj-list" aria-labelledby="lbl-projects"><li className="prj-zero prj-wait" aria-hidden="true">{t('projectsNone')}</li></ul>}
  </section>;
  const {act,refresh}=projects;
- const all=projects.read.agents.flatMap(agent=>agent.projects.map(project=>({...project,agent:agent.agent,agentName:agent.name})));
- const shown=all.filter(project=>!project.hidden); const hidden=all.filter(project=>project.hidden);
- const key=(project:Placed)=>`${project.agent} ${project.id}`;
+ const key=projectKey;
+ const all=projects.read.agents.flatMap(agent=>agent.projects.map(project=>{ const placed={...project,agent:agent.agent,agentName:agent.name}; return {...placed,key:key(placed)}; }));
+ // Each project by the newest of all the person's Conversations in it (lib/conversation-projects.mjs), or of one the
+ // sidebar lists when that is newer (a Turn heard since the projects were read), for Sort by last activity.
+ const newer=(a:string,b:string)=>(Date.parse(b)||-Infinity)>(Date.parse(a)||-Infinity)?b:a;
+ const activity=Object.fromEntries(all.map(project=>[project.key,project.conversations.flatMap(id=>chats?.find(chat=>chat.id===id)?.at??[]).reduce(newer,project.at??'')]));
+ const visible=arrangeProjects(all.filter(project=>!project.hidden),view,activity); const unseen=arrangeProjects(all.filter(project=>project.hidden),view,activity);
+ const shown=visible.shown; const hidden=unseen.shown;
+ const filtered=projectsFiltered(view); const filteredOut=visible.hidden+unseen.hidden;
+ const setProjects=(part:Partial<typeof view.projects>)=>changeView(was=>({...was,projects:{...was.projects,...part}}));
+ // By hand: the whole order the person keeps, every project in it (one hidden in the Engine keeps its place for when it
+ // is shown again), unfiltered. A project moves to the place of a project shown beside it, or of the one it was dropped
+ // on, and its new place among those shown is said aloud. Choosing By hand starts from the order on the screen.
+ const manual=view.projects.sort==='manual';
+ const wholeOrder=(sort=view.projects.sort)=>arrangeProjects(all,{...view,projects:{...view.projects,sort,agents:[]}},activity).shown.map(project=>project.key);
+ const shownKeys=shown.map(project=>project.key);
+ const moveOnto=(project:Placed,onto:string)=>{
+  const whole=wholeOrder(); const order=moveTo(whole,key(project),whole.indexOf(onto)); setProjects({order});
+  const placed=order.filter(one=>shownKeys.includes(one));
+  say(t('sbViewMoved',project.name,placed.indexOf(key(project))+1,placed.length));
+ };
+ const chooseSort=(sort:typeof view.projects.sort)=>setProjects(sort==='manual'&&!view.projects.order.length?{sort,order:wholeOrder()}:{sort});
+ const sortWords={activity:'sbViewSortActivity',name:'sbViewSortName',manual:'sbViewSortManual'} as const;
+ const agentsOf=projects.read.agents.map(agent=>({id:agent.agent,name:agent.name}));
+ const menu=<ViewMenu label={t('sbViewProjects')} on={filtered||view.projects.sort!=='activity'} acts={acts} groups={[
+  {key:'sort',label:t('sbViewSort'),kind:'radio',choices:(['activity','name','manual'] as const).map(sort=>({key:sort,label:t(sortWords[sort]),note:sort==='manual'?t('sbViewSortManualNote'):undefined,checked:view.projects.sort===sort,run:()=>chooseSort(sort)}))},
+  {key:'filter',label:t('sbViewFilter'),kind:'check',choices:agentChoices(agentsOf,view.projects.agents,chosen=>setProjects({agents:chosen}))},
+ ]}/>;
  const failed=(error:string)=>toast(t(error),{icon:'x'});
  const change=async(project:Placed,body:Record<string,unknown>)=>{
   const answer=await act({agent:project.agent,id:project.id,...body});
@@ -89,8 +122,14 @@ export default function SidebarProjects({slug,chats:drawn}:{slug:string,chats:Ch
   const here=project.conversations.includes(current??'');
   const inside=project.conversations.flatMap(id=>chats?.find(chat=>chat.id===id)??[]);
   const unread=!open&&inside.some(chat=>chat.unread);
+  const movable=manual&&!project.hidden;
+  const at=shownKeys.indexOf(key(project));
   const head=renaming===key(project)?<Rename project={project} done={async name=>{ setRenaming(null); if(name&&name!==project.name) await change(project,{act:'rename',name}); }}/>
-   :<div className="thread-row prj-row">
+   :<div className={`thread-row prj-row${dragged===key(project)?' is-dragged':''}`} draggable={movable||undefined} data-project={key(project)}
+    onDragStart={movable?event=>{ event.dataTransfer.effectAllowed='move'; event.dataTransfer.setData('text/plain',project.name); setDragged(key(project)); }:undefined}
+    onDragOver={movable?event=>{ if(dragged&&dragged!==key(project)) event.preventDefault(); }:undefined}
+    onDrop={movable?event=>{ event.preventDefault(); const from=all.find(one=>one.key===dragged); setDragged(null); if(from&&from.key!==key(project)) moveOnto(from,key(project)); }:undefined}
+    onDragEnd={movable?()=>setDragged(null):undefined}>
     <button type="button" className={`sb-item prj-item${here?' is-active':''}${project.hidden?' is-hidden':''}`} aria-expanded={project.hidden?undefined:open}
      aria-label={[project.name,t(...counted('projectConversations',n)),here?t('projectOpenHere'):'',unread?t('teamChatNew'):'',project.hidden?t('projectHiddenMark'):''].filter(Boolean).join(', ')}
      onClick={()=>{ if(!project.hidden) setFolded(was=>({...was,[key(project)]:!open})); }}>
@@ -98,7 +137,10 @@ export default function SidebarProjects({slug,chats:drawn}:{slug:string,chats:Ch
      {!project.hidden&&<ShellIcon name="chevronDown" className="prj-chev"/>}</button>
     <ProjectMenu project={project} items={[
      ...(project.hidden?[]:[{key:'new',icon:'compose' as const,label:t('projectNewConversation'),note:t('projectNewConversationNote',project.agentName),run:()=>startIn(project)}]),
-     {key:'rename',icon:'pencil',label:t('projectRename'),run:()=>setRenaming(key(project))}]}
+     {key:'rename',icon:'pencil',label:t('projectRename'),run:()=>setRenaming(key(project))},
+     // By hand, the keyboard's way to move a project: one place up or down.
+     ...(movable&&at>0?[{key:'up',icon:'up' as const,label:t('sbViewMoveProjectUp'),run:()=>moveOnto(project,shownKeys[at-1])}]:[]),
+     ...(movable&&at>=0&&at<shownKeys.length-1?[{key:'down',icon:'arrowDown' as const,label:t('sbViewMoveProjectDown'),run:()=>moveOnto(project,shownKeys[at+1])}]:[])]}
      colour={colour=>void change(project,{act:'colour',color:colour}).then(done=>{ if(done) toast(t('projectColoured',project.name,t(colourWord(colour)))); })}
      after={[{key:'idea',icon:'bulb',label:t('projectIdeaTitle'),note:t('projectIdeaNote'),run:()=>projects.openIdea(project),apart:true},
       project.hidden?{key:'show',icon:'eye',label:t('projectShow'),run:()=>void change(project,{act:'hidden',on:false}).then(done=>{ if(done) toast(t('projectShown',project.name),{icon:'eye'}); })}
@@ -113,12 +155,18 @@ export default function SidebarProjects({slug,chats:drawn}:{slug:string,chats:Ch
  };
  return <section ref={section} className="sb-sec prj-sec" aria-labelledby="lbl-projects">
   <div className="prj-head"><h2 className="sb-label" id="lbl-projects">{t('projects')}</h2>
-   <button type="button" className="ibtn prj-add" aria-label={t('projectOpenFolder')} title={t('projectOpenFolder')} aria-haspopup="dialog" onClick={()=>setPicking(true)}><ShellIcon name="plus"/></button></div>
-  <ul className="prj-list" aria-labelledby="lbl-projects">{shown.map(row)}
+   <FoldButton section="projects" name={t('projects')} controls="sb-projects"/>
+   <button type="button" className="ibtn prj-add" aria-label={t('projectOpenFolder')} title={t('projectOpenFolder')} aria-haspopup="dialog" onClick={()=>setPicking(true)}><ShellIcon name="plus"/></button>
+   {/* Last in the head, as the Conversations': its menu opens under it to the inside, within the sidebar. */}
+   {menu}</div>
+  {filtered&&!sectionFolded&&<div className="sb-filterline"><FilterOn hidden={filteredOut} clear={()=>setProjects({agents:[]})}/></div>}
+  {!sectionFolded&&<ul className="prj-list" id="sb-projects" aria-labelledby="lbl-projects">{shown.map(row)}
    {!!hidden.length&&<li className="prj-hid"><button type="button" className="sb-item prj-hidbtn" aria-expanded={showHidden} onClick={()=>setShowHidden(!showHidden)}><ShellIcon name="eyeOff"/>
     <span className="od-fill">{t('projectsHidden',hidden.length)}</span><span className="prj-hidbtn__a">{t(showHidden?'projectsFold':'projectsShow')}</span></button></li>}
    {showHidden&&hidden.map(row)}
-   {!all.length&&<li className="prj-zero">{t('projectsNone')}</li>}</ul>
+   {!all.length&&<li className="prj-zero">{t('projectsNone')}</li>}
+   {!!all.length&&!shown.length&&!hidden.length&&<li className="prj-zero">{t('sbViewNoProjectMatch')}</li>}</ul>}
+  {live}
   {dialogs}
   {deleting&&<DeleteProject project={deleting} cancel={()=>setDeleting(null)} confirm={()=>void remove(deleting)}/>}
   {picking&&<FolderPicker close={()=>setPicking(false)} opened={(folder,made)=>{ setPicking(false); toast(t('projectMade',folder),{icon:'folder'}); startIn(made); }}/>}

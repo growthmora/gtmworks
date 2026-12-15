@@ -6,9 +6,9 @@ The move onto Hermes is done when no table is `off` and no loop copies from the 
 
 ## Counts
 
-| Tables | 96 |
+| Tables | 97 |
 |---|---|
-| people | 33 |
+| people | 34 |
 | install | 9 |
 | exception | 9 |
 | off | 45 |
@@ -42,7 +42,7 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `routine_results` | `routine_results_agent_id_fkey` | cascade |
 | `routine_runs_open` | `routine_runs_open_agent_id_fkey` | cascade |
 
-## Tables: people (33)
+## Tables: people (34)
 
 | Table | Why it exists | Switched-off columns |
 |---|---|---|
@@ -72,6 +72,7 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `outside_assistant_uses` | When an Outside assistant last acted for a person, so their account page says when (ADR 0051); the grant itself stays in Supabase Auth. |  |
 | `members` | Who belongs to which Company, and with which Role. | `grant_publishing`, `grant_money_figures`, `grant_customer_data` |
 | `people` | Each person who signs in: their name, their language and their account. |  |
+| `sidebar_views` | Each person's own view of the sidebar in a Company (#3426): how their Conversations and projects are sorted, grouped and filtered, and which sections show, in which order, folded or not, so every device shows the same. |  |
 | `team_chat_answers` | Who answered an Agent's question or Permission request in its team chat (#2083): the Member, the Engine's id of the prompt and of the Bot Chat session it was answered in (#3122), and no text of the chat, the question or the answer. |  |
 | `team_chat_opens` | When each Member last opened each Agent's team chat (#1028), so the sidebar marks a chat with a newer message: no message, text or session of the chat. |  |
 | `team_chat_stops` | Who stopped a Turn of an Agent's team chat (#2082): the Member, the Turn's execution generation and the Engine's id of the Bot Chat session it was stopped in (#3122), and no text of the chat. |  |
