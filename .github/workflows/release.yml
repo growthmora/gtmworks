@@ -14,9 +14,10 @@
 # upstream tag must not run with packages or contents write. tests/release.test.mjs lists the reviewed commits.
 # A plan-board-vX.Y.Z tag publishes the Plan board Add-on's image alone (#1546): proven as a release tag is, built from
 # addons/plan-board for both platforms and pushed as X.Y.Z, once; a re-run of a published version builds nothing. A
-# gtmworks release pins the Add-on version gtmworks's catalogue offers (lib/addons.mjs) by digest, and fails before
+# tagged gtmworks release pins the Add-on version gtmworks's catalogue offers (lib/addons.mjs) by digest, and fails before
 # building anything when that version is not published or its pinned image was built from a commit holding another
-# contract.mjs than the release (#1773).
+# contract.mjs than the release (#1773). A main build ships the Add-on of its own commit instead (#3410): it builds
+# addons/plan-board as the moving tag main, or pins the published one again when that folder is unchanged.
 # The first push creates the package private. Its owner makes it public once (README, Releases); until then the install
 # test stops on the anonymous read below, and stable, latest and the GitHub Release are not published.
 name: Release
@@ -315,22 +316,86 @@ jobs:
           registry: ghcr.io
           username: ${{ github.repository_owner }}
           password: ${{ github.token }}
-      # The Plan board Add-on version this release pins is the one gtmworks's catalogue offers (lib/addons.mjs, #1546): its
-      # image must be published, for both platforms, from a commit on main, before anything of this release is built. Its
-      # tag is read once and the digest it names is what the release pins; every later read is by that digest.
+      # A main build ships the Plan board Add-on of its own commit (#3410, ADR 0045), as it ships the app: a merged Plan
+      # board change reaches a main-channel install with the app's update, with no version raised or tag pushed.
+      # addons/plan-board is built for both platforms and pushed as the moving tag main, recording the commit and the
+      # folder's git tree. When the folder is the very tree the published main Add-on was built from, nothing is built and
+      # that image is pinned again. A tagged release builds no Add-on: it pins its catalogue's published version below.
+      - name: the Plan board Add-on of this main commit is built, unless the published one holds the same folder
+        id: plan-board-main
+        if: ${{ needs.provenance.outputs.tag == 'main' }}
+        env:
+          SHA: ${{ needs.provenance.outputs.sha }}
+        run: |
+          set -o pipefail
+          fail() { echo "::error::$1" >&2; exit 1; }
+          tree=$(git rev-parse "HEAD:addons/plan-board") || fail "addons/plan-board cannot be read at $SHA"
+          printf '%s\n' "tree=$tree" "mark=main ${SHA:0:7}" >> "$GITHUB_OUTPUT"
+          # The registry's error goes under RUNNER_TEMP, never the checkout: tests read every tracked file (#1401).
+          registry_error="$RUNNER_TEMP/registry-error"
+          if digest=$(docker buildx imagetools inspect "$IMAGE-plan-board:main" --format '{{json .Manifest}}' 2> "$registry_error" | jq -r .digest); then
+            [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || fail "$IMAGE-plan-board:main names no digest: $digest"
+            index=$(docker buildx imagetools inspect --raw "$IMAGE-plan-board@$digest") || fail "$IMAGE-plan-board@$digest cannot be read"
+            built=$(jq -r '.annotations["io.gtmworks.plan-board.tree"] // empty' <<< "$index")
+          # The first main Add-on: ghcr answers `denied` for a tag of a package it has never held.
+          elif grep -Eq 'not found|denied' "$registry_error"; then
+            built=
+          else
+            cat "$registry_error" >&2; fail "the published main Plan board Add-on cannot be read"
+          fi
+          if [[ -n "$built" && "$built" == "$tree" ]]; then
+            echo "::notice::addons/plan-board is the tree $tree the published main Add-on was built from: nothing is built, and $IMAGE-plan-board:main@$digest is pinned again."
+            echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          else
+            echo "addons/plan-board is the tree $tree, and the published main Add-on was built from ${built:-none}: it is built from $SHA."
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: build and push the main Plan board Add-on for linux/amd64 and linux/arm64
+        id: plan-board-build
+        if: ${{ steps.plan-board-main.outputs.build == 'true' }}
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: addons/plan-board
+          file: addons/plan-board/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ env.IMAGE }}-plan-board:main
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          # The commit it is built from, as a versioned Add-on records it, and its folder's tree, which the next main run
+          # compares with its own to build only a changed Add-on.
+          annotations: |
+            index:org.opencontainers.image.revision=${{ needs.provenance.outputs.sha }}
+            index:io.gtmworks.plan-board.tree=${{ steps.plan-board-main.outputs.tree }}
+          # Which build it is, which the install prints after its version (scripts/install.sh addon_up): main and the
+          # commit's short SHA.
+          build-args: PLAN_BOARD_BUILD=${{ steps.plan-board-main.outputs.mark }}
+          cache-from: type=gha,scope=release-plan-board
+          cache-to: type=gha,mode=max,scope=release-plan-board
+      # The Plan board Add-on this release pins, before anything of the app is built: a main build's own (above); a tagged
+      # release's is the version gtmworks's catalogue offers (lib/addons.mjs, #1546), whose image must be published. Either
+      # must hold both platforms, from a commit on main. A tag is read once and the digest it names is what the release
+      # pins; every later read is by that digest.
       - name: the Plan board Add-on this release pins is published
         id: plan-board
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.provenance.outputs.tag }}
+          SHA: ${{ needs.provenance.outputs.sha }}
+          MAIN_DIGEST: ${{ steps.plan-board-build.outputs.digest || steps.plan-board-main.outputs.digest }}
         # A step with no shell runs as bash -e alone: a failed command inside a pipe must stop it too.
         run: |
           set -o pipefail
           fail() { echo "::error::$1" >&2; exit 1; }
           version=$(node --input-type=module -e "const {catalogueAddon}=await import('./lib/addons.mjs'); console.log(catalogueAddon('plan-board')?.version ?? '')")
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "lib/addons.mjs names no Plan board Add-on version: $version"
-          ref="$IMAGE-plan-board:$version"
-          digest=$(docker buildx imagetools inspect "$ref" --format '{{json .Manifest}}' | jq -r .digest) \
-            || fail "this release pins the Plan board Add-on $version (lib/addons.mjs), and $ref cannot be read: its tag plan-board-v$version publishes it first"
+          if [[ "$TAG" == main ]]; then
+            ref="$IMAGE-plan-board:main"
+            digest=$MAIN_DIGEST
+          else
+            ref="$IMAGE-plan-board:$version"
+            digest=$(docker buildx imagetools inspect "$ref" --format '{{json .Manifest}}' | jq -r .digest) \
+              || fail "this release pins the Plan board Add-on $version (lib/addons.mjs), and $ref cannot be read: its tag plan-board-v$version publishes it first"
+          fi
           [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || fail "$ref names no digest: $digest"
           index=$(docker buildx imagetools inspect --raw "$IMAGE-plan-board@$digest") || fail "$IMAGE-plan-board@$digest cannot be read"
           for arch in amd64 arm64; do
@@ -342,8 +407,9 @@ jobs:
           status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$revision...main" --jq .status) || fail "cannot compare $revision with main"
           [[ "$status" == ahead || "$status" == identical ]] || fail "$ref was built from $revision, which is not on main (compare: $status)"
           # The gate and the Add-on ship as a pair (#1773): the pinned image records the commit it was built from, whose
-          # contract.mjs must be this release's, or a visitor's board would never start.
-          node scripts/check-plan-board-pair.mjs "$version" "$revision"
+          # contract.mjs must be this release's, or a visitor's board would never start. A main build's own holds by
+          # construction (#3410).
+          node scripts/check-plan-board-pair.mjs "$version" "$revision" "$SHA"
           # Installs pull it with no account, main's as much as a tagged release's: a private package stops here.
           if ! DOCKER_CONFIG="$RUNNER_TEMP/no-account" docker manifest inspect "$IMAGE-plan-board@$digest" > /dev/null; then
             settings="https://github.com/users/$GITHUB_REPOSITORY_OWNER/packages/container/${GITHUB_REPOSITORY#*/}-plan-board/settings"
@@ -375,8 +441,12 @@ jobs:
           push: true
           tags: ${{ env.IMAGE }}:${{ needs.provenance.outputs.tag }}
           labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
-          # The commit the image is built from, which the next main release reads back (#448).
-          annotations: index:org.opencontainers.image.revision=${{ needs.provenance.outputs.sha }}
+          # The commit the image is built from, which the next main release reads back (#448), and the Plan board Add-on
+          # it pins, which Update ready compares with the install's own, so a build that changes only the Add-on is still
+          # an update (lib/updates.mjs, #3410).
+          annotations: |
+            index:org.opencontainers.image.revision=${{ needs.provenance.outputs.sha }}
+            index:io.gtmworks.plan-board.image=${{ steps.plan-board.outputs.image }}
           # The image knows its own version (X.Y.Z or main) and so its channel, for Update ready (#442).
           # It also names the work sandbox image built just before it from the same commit, by tag and digest, and the Plan
           # board Add-on's image checked above, so a main build's install files pin those (release-assets.mjs, Dockerfile).

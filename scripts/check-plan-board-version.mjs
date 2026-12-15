@@ -4,7 +4,9 @@ import { readFileSync } from 'node:fs';
 // A step of the required `check` (.github/workflows/ci.yml, #2892). The Release gate (scripts/check-plan-board-pair.mjs)
 // refuses a main commit whose addons/plan-board/contract.mjs differs from the one the pinned Add-on image was built from,
 // but it runs only after the merge: a pull request that changed the contract without raising the Add-on's version merged
-// green, and the main image froze for 31 hours over 117 merges (#2888). This fails such a pull request before it merges:
+// green, and the main image froze for 31 hours over 117 merges (#2888). A main build now pins the Add-on it built from its
+// own commit (#3410), so main no longer freezes; a tagged release still pins a published version, and its pair gate
+// would refuse the next gtmworks release tag. This fails such a pull request before it merges:
 // its diff against the base it was tested on (the merge commit's first parent, or the ref given as the one argument)
 // touches a file the pair compares while addons/plan-board/package.json's version is not past the newest plan-board-v*
 // tag, unless the change puts back the contract that version's own tag published. A version the base already raised past
@@ -57,7 +59,7 @@ if (!parts) refuse(`addons/plan-board/package.json names no Plan board Add-on ve
 else if (order(parts, floor) > 0)
   console.log(`This change touches ${changed.join(', ')} and raises the Plan board Add-on to ${version}, past ${pending ? `the ${pending.join('.')} its base raised to and ` : ''}its newest tag plan-board-v${newest}.`);
 else if (pending && order(parts, newestParts) > 0)
-  refuse(`This change touches ${changed.join(', ')} while the Plan board Add-on's version is still ${version}, which the base already raised to and plan-board-v${pending.join('.')} will publish from its merge commit, holding that commit's contract (the newest tag is plan-board-v${newest}). Merged as it is, that image's contract differs from main's and every Release run refuses main (#2899, #2888). ${raise}`);
+  refuse(`This change touches ${changed.join(', ')} while the Plan board Add-on's version is still ${version}, which the base already raised to and plan-board-v${pending.join('.')} will publish from its merge commit, holding that commit's contract (the newest tag is plan-board-v${newest}). Merged as it is, that image's contract differs from main's and every gtmworks release tag is refused until a newer version is tagged (#2899, #2888). ${raise}`);
 else {
   // A version a tag published pairs with the contract that tag's commit holds: a change that puts those very bytes back
   // (a rollback that clears a mismatch with the image already published) is the pair the Release gate accepts.
@@ -68,5 +70,5 @@ else {
     return git(['show', `${tag}:${file}`], `${file} at ${tag}`) === readFileSync(file, 'utf8');
   });
   if (restored) console.log(`This change puts ${changed.join(', ')} back to what ${tag} published: the Add-on ${version} pairs with it.`);
-  else refuse(`This change touches ${changed.join(', ')} while the Plan board Add-on's version is still ${version}, ${tagged ? `which its tag ${tag} already published` : 'which is not past the newest tag'} (the newest is plan-board-v${newest}). The gate and the Add-on ship as a pair (#1773): merged as it is, every Release run refuses main (#2888). ${raise}`);
+  else refuse(`This change touches ${changed.join(', ')} while the Plan board Add-on's version is still ${version}, ${tagged ? `which its tag ${tag} already published` : 'which is not past the newest tag'} (the newest is plan-board-v${newest}). The gate and the Add-on ship as a pair (#1773): merged as it is, every gtmworks release tag is refused until a newer version is tagged (#2888). ${raise}`);
 }

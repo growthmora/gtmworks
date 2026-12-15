@@ -221,7 +221,8 @@ case "$*" in
   # The Add-ons' rows (#1367): the waiting requests come from ADDON_ROWS, every write is logged with its values.
   sql=$(cat)
   case "$sql" in
-   *"select addon||"*) [ -z "\${ADDON_ROWS:-}" ] || printf '%s\n' $ADDON_ROWS;;
+   *"select addon from"*) [ -z "\${ADDON_ROWS:-}" ] || printf '%s\n' "\${ADDON_ROWS%%|*}";;
+   *"select coalesce(version,'')"*) printf '%s\n' "\${ADDON_ROWS#*|}";;
    *) for arg; do case "$arg" in addon=*|version=*) sql="$sql $arg";; esac; done; printf '%s' "$sql" | tr '\\n' ' ' >> "$ADDONS_LOG"; echo >> "$ADDONS_LOG";;
   esac;;
  *'exec -T db psql'*)
@@ -1825,6 +1826,10 @@ test('the updater carries out an Add-on an Administrator asked for, and writes h
  // or any status but a lock it could not take, #1596) is failed.
  assert.match(after({ADDON_ROWS:'plan-board|0.2.0'}).at(-1),/state='current', version=:'version'.* version=0\.2\.0$/);
  for(const status of ['1','4']) assert.match(after({ADDON_ROWS:'plan-board|0.1.0',ADDON_FAILS:status}).at(-1),/state='failed'/,status);
+ // A main build's Add-on names its build after the version (#3410): read whole, spaces and all, and written as it ran.
+ assert.match(after({ADDON_ROWS:'plan-board|0.2.0',ADDON_VERSION:'0.2.0 (main a1b2c3d)'}).at(-1),/state='done', version=:'version'.* version=0\.2\.0 \(main a1b2c3d\)$/);
+ assert.match(after({ADDON_ROWS:'plan-board|0.2.0 (main a1b2c3d)',ADDON_VERSION:'0.2.0 (main a1b2c3d)'}).at(-1),/state='current', version=:'version'.* version=0\.2\.0 \(main a1b2c3d\)$/);
+ assert.match(after({ADDON_ROWS:'plan-board|0.2.0',ADDON_VERSION:'0.2.0 (main a1b2c3d); rm'}).at(-1),/state='failed'/);
  // Nothing asked: nothing done; an Add-on outside the catalogue is never passed to the installer.
  assert.deepEqual(after({}),[]);
  assert.deepEqual(after({ADDON_ROWS:'evil;rm|'}),[]);

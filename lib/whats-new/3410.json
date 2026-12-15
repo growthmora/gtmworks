@@ -1,0 +1,6 @@
+{
+ "issue": 3410,
+ "date": "2026-12-15",
+ "en": { "title": "The Plan board updates with gtmworks on the main channel", "body": "An install that follows main now gets each merged Plan board change with gtmworks's own update, with nothing to install by hand, and the Add-ons page names the build it runs, such as 0.4.0 (main a1b2c3d)." },
+ "ar": { "title": "الـPlan board بقت بتتحدث مع gtmworks على قناة main", "body": "السيرفر اللي ماشي على main بقى بياخد كل تعديل في الـPlan board مع تحديث gtmworks نفسه من غير ما تنزّل حاجة بإيدك، وصفحة الإضافات بتقولك أنهي نسخة شغالة، زي 0.4.0 (main a1b2c3d)." }
+}

@@ -4,13 +4,13 @@ import { useEffect, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/paperclip/ui/dialog';
 import { ShellIcon } from '@/components/shell-icon';
-import { unseenEntries, type WhatsNewEntry } from '@/lib/updates.mjs';
+import { unseenEntries, updateKey as keyOf, type WhatsNewEntry } from '@/lib/updates.mjs';
 import { CopyCommand } from './settings-backup-copy';
 import InstallUpdate from './install-update';
 import { counted } from '@/lib/i18n.mjs';
 
 type Entry=WhatsNewEntry;
-type Update={version:string,date:string,entries:Entry[]};
+type Update={version:string,date:string,entries:Entry[],addon?:string};
 // Lines shown by title; the rest are counted (#442: "Plus N more").
 const shownLines=5;
 const updateCommand='gtmworks update';
@@ -19,8 +19,6 @@ export const hiddenKey=(person:string)=>`gtmworks.update.hidden:${person}`, seen
 const read=(key:string)=>{ try { return localStorage.getItem(key); } catch { return null; } };
 const write=(key:string,value:string)=>{ try { localStorage.setItem(key,value); return true; } catch { return false; } };
 const seenList=(person:string)=>{ try { const list=JSON.parse(read(seenKey(person))||'null'); return Array.isArray(list)?list as number[]:null; } catch { return null; } };
-// A release is named by its tag; a main build by what it brings, so each newer merge with an entry is a newer version.
-const keyOf=(update:Update)=>update.version==='main'?`main:${update.entries.map(item=>item.issue).join(',')}`:update.version;
 
 function Lines({entries,limit=shownLines}:{entries:Entry[],limit?:number}) {
  const {t,language}=useI18n();

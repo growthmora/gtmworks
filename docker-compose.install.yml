@@ -179,8 +179,9 @@ services:
       SENTRY_DSN: ${SENTRY_DSN:-}
     command: [sh, -c, "node lib/install-env.mjs validate worker && exec node worker/index.mjs"]
   # The Plan board Add-on (#1366, ADR 0045): a container of its own on the install network, with no published port, reached
-  # only through the app's gate, which holds the same key. Built from its own folder by a source install; a release runs
-  # the image its plan-board-vX.Y.Z tag published, pinned by digest (#1546, scripts/release-assets.mjs).
+  # only through the app's gate, which holds the same key. Built from its own folder by a source install; a tagged release
+  # runs the image its plan-board-vX.Y.Z tag published, and a main build the image it built from its own commit (#3410),
+  # each pinned by digest (#1546, scripts/release-assets.mjs, ADR 0045), so an update to a build that pins another runs it.
   plan-board:
     build: addons/plan-board
     image: gtmworks-plan-board-local:1

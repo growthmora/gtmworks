@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
@@ -14,10 +16,13 @@ export const dynamic = 'force-dynamic';
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 const hour=3600_000, fiveMinutes=300_000;
 let kept:{until:number,update:ReturnType<typeof checkUpdate>}|undefined;
+// The Plan board Add-on this build pins (#1546), written beside its release sources (Dockerfile): a main build whose only
+// difference is another Add-on is still an update (#3410). A build with none (a source checkout) names nothing.
+const ownAddon=()=>{ try { return readFileSync(join(process.cwd(),'release-source','plan-board-image'),'utf8').trim(); } catch { return ''; } };
 function newest() {
  const named=!!process.env.GTMWORKS_UPDATE_SOURCE;
  if(!kept||Date.now()>=kept.until) {
-  const checked=checkUpdate({installed:process.env.GTMWORKS_VERSION,local:shippedWhatsNew(),source:updateSource(process.env.GTMWORKS_UPDATE_SOURCE)});
+  const checked=checkUpdate({installed:process.env.GTMWORKS_VERSION,local:shippedWhatsNew(),source:updateSource(process.env.GTMWORKS_UPDATE_SOURCE),addon:ownAddon()});
   const mine=kept={until:named?0:Date.now()+hour,update:checked.catch(()=>null)};
   checked.catch(()=>{ mine.until=named?0:Date.now()+fiveMinutes; });
  }

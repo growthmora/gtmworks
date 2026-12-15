@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(30);
+select plan(33);
 -- #1367: an Administrator installs, removes and updates an Add-on of the catalogue for their Company. The first install
 -- waits for the updater; on an install that runs it, another Company's install only turns it on. Removing keeps the data;
 -- deleting it is its own act, confirmed by the Company's name, and both are in the Activity log. Nobody else asks, and no
@@ -20,7 +20,11 @@ select throws_ok($$select public.install_addon('10000000-0000-0000-0000-00000000
 select ok(public.company_addons('10000000-0000-0000-0000-000000000001') is null,'and reads nothing of the Add-ons page');
 select throws_ok($$select public.remove_addon('10000000-0000-0000-0000-000000000001','plan-board')$$,'42501','addonNotAllowed','nor remove');
 reset role;
--- The updater, as postgres, writes how the install ended.
+-- The updater, as postgres, writes how the install ended: the version the install printed, a main build's with its build
+-- after it (#3410), and nothing else.
+select lives_ok($$update public.install_addons set version='0.2.0 (main a1b2c3d)'$$,'a main build''s Add-on is recorded with its build');
+select throws_ok($$update public.install_addons set version='0.2.0 (main a1b2c3d); drop'$$,'23514',null,'a version line with anything else is refused');
+select throws_ok($$update public.install_addons set version='main'$$,'23514',null,'and a build with no version');
 update public.install_addons set state='done', version='0.2.0', changed_at=now();
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000004',true);
