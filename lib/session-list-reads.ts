@@ -6,19 +6,28 @@
 // session, then takes the message), unless the Engine answered it missing or the last try failed. A Conversation just started is so listed by its first words with the
 // sidebar's next poll rather than by its Agent's name until the read is stale (#2731). A session asked for while a read
 // begun before was out counts as asked for the first time until a read begun after it answers, as that read may not hold
-// it: it was drawn by its Agent's name until the read was stale.
+// it: it was drawn by its Agent's name until the read was stale. That read may fail: no read begun after the session was
+// asked has then been tried, so the next ask begins one; only a read begun after it that fails waits for the list to be
+// stale (#3301). Asks and reads are ordered by the list's own count, never by their times: an ask's time is taken by its
+// caller, maybe before a read another ask began, and two times can be equal (#3453).
 // `read`: begin a read now. `wait`: the list waits a moment for the read out, as it may hold what was asked.
 export const youngFor=10*60*1000;
 const freshFor=15000, settleEvery=2000;
 
 type Listed={title?:string|null,preview?:string|null};
-export type ListKept={at:number,began:number,tried:number,reading:unknown,sessions:Map<string,Listed>,wanted:Map<string,number>,missing:Set<string>};
+// `at` and `tried`: when the last good read ended and when the last read was tried, for the paces only. `beganOrder` and
+// `triedOrder`: the place in the list's count of the read the last good read was and of the last read tried; `wanted`:
+// each session's place in that count when it was first asked for.
+export type ListKept={at:number,tried:number,beganOrder:number,triedOrder:number,reading:unknown,sessions:Map<string,Listed>,wanted:Map<string,number>,missing:Set<string>};
 
 export function listRead(kept:ListKept,asked:string[],young:ReadonlySet<string>,now:number):{read:boolean,wait:boolean} {
- // `began`: when the last good read began; `wanted`: when each session was first asked for. A read out, or the last one
- // answered: a session asked for after the last good read began waits for the next.
- const answered=kept.at>=kept.tried;
- const unheld=asked.some(id=>!kept.wanted.has(id)||(answered||!!kept.reading)&&kept.wanted.get(id)!>kept.began);
+ // A read out, or the last one answered: a session asked for after the last good read began waits for the next. The last
+ // one failed: a session asked for after it was tried waits for the next, one asked before waits for the list to be stale.
+ const answered=kept.beganOrder>=kept.triedOrder;
+ const unheld=asked.some(id=>{
+  const order=kept.wanted.get(id);
+  return order===undefined||order>kept.beganOrder&&(answered||!!kept.reading||order>kept.triedOrder);
+ });
  const unsettled=asked.some(id=>{
   if(!young.has(id)||!kept.wanted.has(id)||kept.missing.has(id)) return false;
   const held=kept.sessions.get(id);
