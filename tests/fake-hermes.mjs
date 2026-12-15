@@ -2680,7 +2680,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(!['exclude','only','include'].includes(archived)) return send(response,400,{detail:'archived must be one of: exclude, only, include'});
     // A Run on a session makes it, as the Engine stores a Run's turns in its session: one this fake holds no messages
     // for is listed from its Runs, the first one's input as its first words and their starts as its activity.
-    const held=new Map([...settings.sessions].filter(([,session])=>session.profile===profile));
+    // A sub-agent's session is not listed, as the probe's list of the Engine's did not (#3400).
+    const held=new Map([...settings.sessions].filter(([,session])=>session.profile===profile&&session.source!=='subagent'));
     for(const run of settings.runs) if(run.session&&(run.profile||'default')===profile&&!held.has(run.session)) held.set(run.session,{profile,messages:[]});
     for(const [id,session] of held) if(!session.messages.length) {
      const ran=settings.runs.filter(run=>run.session===id);
@@ -2714,11 +2715,27 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(!found||found.profile!==owner) return send(response,404,{detail:'Session not found'});
     return send(response,200,{id,title:settings.sessionTitles.get(`${owner}:${id}`)??null,profile_name:owner,model:found.model??null,started_at:found.started_at??null,messages:found.messages});
    }
+   // The pinned release's resolve_resume_session_id (hermes_state_messages.py, #3400): from a session, the newest child that
+   // is no branch, no sub-agent's marked _delegate_from and no tool's, down to 32 deep, and the deepest that holds messages;
+   // the session itself when none does. A sub-agent's child that lost its mark is walked into.
+   const resumeTip=(/** @type {string} */ from)=>{
+    let current=from; let best=null; const seen=new Set([from]);
+    for(let depth=0;depth<32;depth++) {
+     if(settings.sessions.get(current)?.messages.length) best=current;
+     const child=[...settings.sessions].filter(([,row])=>row.parent_session_id===current&&!row.branched_from&&!row.delegate_from&&row.source!=='tool')
+      .sort((a,b)=>(b[1].started_at??0)-(a[1].started_at??0))[0]?.[0];
+     if(!child||seen.has(child)) break;
+     current=child; seen.add(child);
+    }
+    return best??from;
+   };
    const sessionMessages=url.pathname.match(/^\/api\/sessions\/([^/]+)\/messages$/);
    if(sessionMessages&&request.method==='GET') {
-    const id=decodeURIComponent(sessionMessages[1]); const found=settings.sessions.get(id);
+    const asked=decodeURIComponent(sessionMessages[1]); const named=settings.sessions.get(asked);
     // A session the Engine made and has not stored yet is not found (#1921, tests/fake-hermes-socket/sessions.mjs storeLater).
-    if(!found||settings.chat?.unstored?.has(id)||found.profile!==(url.searchParams.get('profile')||'default')) return send(response,404,{detail:'Session not found'});
+    if(!named||settings.chat?.unstored?.has(asked)||named.profile!==(url.searchParams.get('profile')||'default')) return send(response,404,{detail:'Session not found'});
+    // The read lands where a resume would (#3400): the session's deepest child holding messages.
+    const id=resumeTip(asked); const found=settings.sessions.get(id)??named;
     const limit=Math.min(Number(url.searchParams.get('limit')??500),500); const offset=Number(url.searchParams.get('offset')??0);
     if(settings.messagesFail(offset,limit)) return send(response,500,{detail:'Internal Server Error'});
     let messages=found.messages;

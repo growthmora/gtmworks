@@ -1,5 +1,6 @@
 export function readSession(connection:import('../engine.mjs').EngineConnection,session:string):Promise<import('../engine.mjs').SessionRead>;
 export function readSessionMessages(connection:import('../engine.mjs').EngineConnection,session:string,page?:{offset?:number,limit?:number}):Promise<import('../engine.mjs').SessionMessagesRead>;
+export function strayedTo(connection:import('../engine.mjs').EngineConnection,asked:string,answered:string):Promise<boolean|null>;
 export function readSessionUsage(connection:import('../engine.mjs').EngineConnection,session:string):Promise<import('../engine.mjs').SessionUsage|null>;
 // The Engine's own row of a session: the source it was made under and its start (#2009).
 export type SessionRecord={state:'found',source:string|null,startedAt:number|null}|{state:'missing'|'unreachable'};

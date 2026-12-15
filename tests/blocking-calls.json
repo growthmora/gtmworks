@@ -96,7 +96,6 @@
  "tests/offline.spec.ts",
  "tests/one-hermes.spec.ts",
  "tests/outside-assistant-cards.spec.ts",
- "tests/outside-assistant-mcp.spec.ts",
  "tests/outside-assistant.spec.ts",
  "tests/page-fade.spec.ts",
  "tests/password.spec.ts",
