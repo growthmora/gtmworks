@@ -129,12 +129,14 @@ test('a second right-click moves the menu, a press outside closes it, and an act
  // opened at its middle, would be over that end of row 1 too, so it is closed first.
  await page.keyboard.press('Escape');
  await expect(menu).toHaveCount(0);
- const {box:rowBox}=await centre(chatRow(page,1));
- await chatRow(page,1).click({button:'right',position:{x:rowBox.width-2,y:rowBox.height/2}});
+ const row1=chatRow(page,1); const more=row1.locator('.thread-more');
+ const rowBox=(await row1.boundingBox())!; const dots=(await more.boundingBox())!;
+ // The middle of the gutter between the ⋯ button and the row's end.
+ const past=(dots.x+dots.width+rowBox.x+rowBox.width)/2;
+ await row1.click({button:'right',position:{x:past-rowBox.x,y:rowBox.height/2}});
  const atPointer=(await menu.boundingBox())!;
- const dots=(await chatRow(page,1).locator('.thread-more').boundingBox())!;
  expect(atPointer.x).toBeGreaterThanOrEqual(dots.x+dots.width);
- await chatRow(page,1).locator('.thread-more').click();
+ await more.click();
  await expect(menu).toHaveCount(1);
  expect(Math.abs((await menu.boundingBox())!.x-atPointer.x)).toBeGreaterThan(20);
  await page.keyboard.press('Escape');
