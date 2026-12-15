@@ -27,6 +27,8 @@ export function sessionsOf(ctx) {
   // is played, after the Turn that dispatched it ended; a `DELAY` line of its goal holds it there until
   // `release(<its id>)`, and a `FAIL` line ends it failed.
   subagents:/** @type {Map<string,{goal:string,delegation:string,live:string}>} */(new Map()),
+  // A sub-agent's session row written without the Engine's _delegate_from mark (#3400), as one was seen live.
+  markless:false,
   commands:[...knownCommands],
   // What each command run on the socket was (slash.exec or command.dispatch), in order; a built-in's words a test sets,
   // by its name; and the Engine's own count of a Skill's use (commands.catalog's `skills`).

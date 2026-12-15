@@ -314,6 +314,38 @@ test('a Turn that hands work to a background sub-agent is waited for to the Agen
  }
 });
 
+test('a Conversation whose sub-agent\'s session the Engine reads in its place is never answered as that session (#3400)', async () => {
+ test.setTimeout(150000);
+ const client = await connectOutsideAssistant(current);
+ const chat = fake.settings.chat as unknown as { markless: boolean; subagents: Map<string, { goal: string }> };
+ // As on the live install: the sub-agent's row lost the Engine's _delegate_from mark, so the Engine's read of the Conversation's
+ // session resolves forward into the sub-agent's.
+ chat.markless = true;
+ try {
+  const goal = 'Second critic pass';
+  const started = await call(client, 'start_conversation', { company: 'rs-learning', agent: lead, message: `Have the critic read it again\nCALL delegate_task ${JSON.stringify({ goal, context: 'REPLY Still reads well.' })}\nREPLY The critic is on it.` });
+  const conversation = started.conversation as string;
+  const session = await sessionOf(conversation);
+  // The sub-agent wrote its own rows, and the Engine now answers them for the Conversation's session.
+  await expect.poll(() => (fake.settings.sessions.get(session)?.messages as Array<{ display_kind?: string }> | undefined)?.some(row => row.display_kind === 'async_delegation_complete') ?? false, { timeout: 30000 }).toBe(true);
+  expect([...fake.settings.sessions.values()].some(row => (row as { source?: string }).source === 'subagent' && (row as { parent_session_id?: string }).parent_session_id === session)).toBe(true);
+  // read_messages never answers the sub-agent's goal as the person's words nor its answer as the Agent's.
+  const result = await client.callTool({ name: 'read_messages', arguments: { conversation } });
+  const words = (result.content as Array<{ type: string; text?: string }>).find(part => part.type === 'text')?.text || '';
+  expect(result.isError, words).toBe(true);
+  expect(words).not.toContain(goal);
+  expect(words).not.toContain('Still reads well.');
+  // Nor does wait_for_reply take the sub-agent's answer as the reply.
+  const waited = await client.callTool({ name: 'wait_for_reply', arguments: { conversation, seconds: 5 } });
+  const waitedWords = (waited.content as Array<{ type: string; text?: string }>).find(part => part.type === 'text')?.text || '';
+  expect(waitedWords).not.toContain('Still reads well.');
+  expect(waitedWords).not.toContain(goal);
+ } finally {
+  chat.markless = false;
+  await client.close();
+ }
+});
+
 test('a reply is waited for: still working at the limit, then the reply with the file the Agent sent, fetched with the token', async () => {
  test.setTimeout(150000);
  const client = await connectOutsideAssistant(current);

@@ -27,8 +27,15 @@ export function turnsOf(ctx) {
   const tasks=Array.isArray(args?.tasks)?args.tasks:[args];
   const goals=tasks.map(task=>String(task?.goal??''));
   const delegation=`deleg_${hex(8)}`;
-  const subs=tasks.map((task,index)=>({id:`sa-${index}-${hex(8)}`,goal:goals[index],script:String(task?.context||task?.goal||''),index}));
+  const subs=tasks.map((task,index)=>({id:`sa-${index}-${hex(8)}`,goal:goals[index],script:String(task?.context||task?.goal||''),index,
+   session:`${chat.stored.split('_').slice(0,2).join('_')}_${hex(6)}`}));
   for(const sub of subs) {
+   // Each sub-agent writes a session of its own (#3400): source subagent, its parent the dispatching session, marked
+   // model_config._delegate_from as the probe read it right after (docs/engine-probes/conversation-socket.md section 8);
+   // `markless` drops the mark, as a live row was seen to lose it, so a read resolved forward lands in it.
+   settings.sessions.set(sub.session,{profile:chat.profile,messages:[],started_at:at(),source:'subagent',model:chat.model,parent_session_id:chat.stored,
+    ...(state.markless?{}:{delegate_from:chat.stored})});
+   state.made.add(sub.session);
    state.subagents.set(sub.id,{goal:sub.goal,delegation,live:chat.live});
    const base={goal:sub.goal,task_count:subs.length,task_index:sub.index,subagent_id:sub.id,depth:0,model:chat.model,text:sub.goal};
    emit(chat,'subagent.spawn_requested',base);
@@ -54,6 +61,8 @@ export function turnsOf(ctx) {
     for(const call of planOf(line).calls) emit(chat,'subagent.tool',{...base,tool_name:call.name,tool_preview:previewOf(call.args),text:previewOf(call.args)});
    }
    if(plan.calls.length) emit(chat,'subagent.progress',{...base,text:`🔀 [set 1] ${plan.calls.map(call=>call.name).join(', ')}`});
+   // The sub-agent's own rows: its goal as its message, its reply as its answer.
+   for(const row of [{role:'user',content:sub.goal},{role:'assistant',content:plan.reply,finish_reason:'stop'}]) { const rowId=++state.rows; settings.sessions.get(sub.session)?.messages.push({...row,id:rowId,row_id:rowId,timestamp:at()}); }
    const status=/^FAIL\b/m.test(sub.script)?'failed':'completed';
    if(status==='failed') failed++;
    emit(chat,'subagent.complete',{...base,status,summary:plan.reply,duration_seconds:(Date.now()-started)/1000,api_calls:plan.calls.length+1,
