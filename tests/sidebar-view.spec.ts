@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { appOrigin } from './lane.mjs';
@@ -11,7 +10,6 @@ import { openNavigation, signIn } from './sign-in';
 // dragging) and filter by Agent; Customize hides a section and reorders them by the keyboard and by dragging; a folded
 // section stays folded. The view is kept on the server: a reload and a second browser show the same, and Reset view
 // puts the default back. Every wait is on what the page shows.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const lead='a3426000-0000-0000-0000-000000000001';
@@ -29,8 +27,8 @@ test.beforeAll(async({},testInfo)=>{
  fake=await laneHermes();
  for(const one of [main,miraProfile]) fake.settings.profiles.set(one,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  const made=randomUUID().slice(0,8);
- query(`update public.people set language='en' where id='${omar}'`);
- query(`do $$ begin
+ await laneRunAsync(`update public.people set language='en' where id='${omar}'`);
+ await laneRunAsync(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${main}');
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${mira}','${company}','${randomUUID()}','Mira',false,'${miraProfile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${main}',true)
@@ -38,7 +36,7 @@ test.beforeAll(async({},testInfo)=>{
  end $$;`);
  for(const [index,[title,agent,hours,read,pinned]] of chats.entries()) {
   const n=index+1; const id=agent==='lead'?lead:mira; const profile=agent==='lead'?main:miraProfile;
-  query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id,created_at,read_at,pinned_at) values ('${chatId(n)}','${company}','${omar}','${id}','${agent==='lead'?'Lead':'Mira'}','session-${made}-${n}',now()-interval '${hours} hours',${read?'now()':'null'},${pinned?'now()':'null'})`);
+  await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id,created_at,read_at,pinned_at) values ('${chatId(n)}','${company}','${omar}','${id}','${agent==='lead'?'Lead':'Mira'}','session-${made}-${n}',now()-interval '${hours} hours',${read?'now()':'null'},${pinned?'now()':'null'})`);
   fake.settings.sessions.set(`session-${made}-${n}`,{profile,messages:[{role:'user',content:title,timestamp:Math.floor(Date.now()/1000)-hours*3600}]});
  }
  fake.settings.chat.projects.clear();
@@ -93,7 +91,7 @@ test('Sort, Group and Filter change the Conversations as named, Pinned stays on 
  await expect(sidebar(page).getByRole('button',{name:'View options for Conversations'})).toBeFocused();
  const filterOn=sidebar(page).getByRole('button',{name:'Filtered · 3 hidden. Clear the filter'});
  await expect(filterOn).toBeVisible();
- await expect(sidebar(page).locator('.lhead .lcount')).toHaveText('2');
+ await expect(sidebar(page).locator('.lhead .lcount')).toHaveAttribute('title','2 unread');
  // One Agent: Mira's, whether read or not; the pinned one is Lead's and goes too.
  await filterOn.click();
  await expect(filterOn).toHaveCount(0);
@@ -177,7 +175,7 @@ test('sections are hidden, reordered by the keyboard and by dragging, and folded
   await expect.poll(()=>groupsShown(shown)).toEqual(['pinned',`agent:${lead}`,`agent:${mira}`]);
  };
  // The save is the server's before the page is read again.
- await expect.poll(async()=>JSON.parse(query(`select view from public.sidebar_views where person_id='${omar}' and company_id='${company}'`))[0]?.view?.sections?.folded).toEqual(['projects']);
+ await expect.poll(async()=>(await laneRowsAsync<{view:{sections?:{folded?:string[]}}}>(`select view from public.sidebar_views where person_id='${omar}' and company_id='${company}'`))[0]?.view?.sections?.folded).toEqual(['projects']);
  await page.reload(); await openNavigation(page);
  await kept(page);
  const other=await browser.newContext({baseURL:appOrigin});
@@ -193,5 +191,5 @@ test('sections are hidden, reordered by the keyboard and by dragging, and folded
  await expect(sidebar(page).getByRole('button',{name:'More sections'})).toBeVisible();
  await expect(sidebar(page).getByRole('button',{name:'Projects section'})).toHaveAttribute('aria-expanded','true');
  await expect.poll(()=>groupsShown(page)).not.toContain(`agent:${lead}`);
- await expect.poll(()=>query(`select count(*)::int as n from public.sidebar_views where person_id='${omar}'`)).toContain('"n": 0');
+ await expect.poll(async()=>(await laneRowsAsync<{n:number}>(`select count(*)::int as n from public.sidebar_views where person_id='${omar}'`))[0]?.n).toBe(0);
 });
