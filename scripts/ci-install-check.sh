@@ -3060,8 +3060,10 @@ docker image rm "$later" > /dev/null || fail 'the pinned Add-on image is pulled,
 db -c "update public.install_addons set changed_at=changed_at - interval '10 minutes' where addon='plan-board';" > /dev/null || fail 'the failure ten minutes old'
 gtmworks updater > "$RUNNER_TEMP/later-updater.log" 2>&1 || { cat "$RUNNER_TEMP/later-updater.log"; fail 'the run of the updater that starts the pinned Add-on'; }
 cat "$RUNNER_TEMP/later-updater.log"
-[[ $(db -c "select state||' '||version||' '||pinned from public.install_addons where addon='plan-board'") == "done $addon_version $later" ]] \
-  || fail "the updater starts the pinned Add-on and its row is done: $(db -c "select state||' '||coalesce(version,'-')||' '||coalesce(pinned,'-') from public.install_addons where addon='plan-board'")"
+# The pinned image is the first build's under another tag, so it runs the version the row already names: current, as
+# get.sh writes an update that finds that version running; done had the version differed.
+[[ $(db -c "select state||' '||version||' '||pinned from public.install_addons where addon='plan-board'") =~ ^(done|current)\ $addon_version\ $later$ ]] \
+  || fail "the updater starts the pinned Add-on and its row is no longer failed: $(db -c "select state||' '||coalesce(version,'-')||' '||coalesce(pinned,'-') from public.install_addons where addon='plan-board'")"
 addon_id=$(compose ps -q --status running plan-board) && [[ -n $addon_id && $(docker inspect -f '{{.Config.Image}}' "$addon_id") == "$later" ]] \
   || fail 'the Add-on container runs the image the files pin'
 # The gate's answer about the contract is kept five seconds (lib/plan-board-contract.mjs).
