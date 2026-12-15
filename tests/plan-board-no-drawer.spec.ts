@@ -26,7 +26,7 @@ test('a board has no Drawer, Planner or foot bar, Move has no Drawer tab, and a 
  test.setTimeout(120000);
  await signIn(page,'reviewer@example.com',`/c/${slug}/home`);
  const {request}=page;
- const board=(await call(request,'POST','boards',{name:'Without a Drawer'})).body.id as string;
+ const board=(await call(request,'POST','boards',{name:'Plain board'})).body.id as string;
  const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
  const card=(await call(request,'POST',`lists/${list}/cards`,{name:'Photo here'})).body.id as string;
  expect((await request.put(`/api/profile/photo?person=${reviewer}`,{headers:{'Content-Type':'image/png'},data:pixel})).status()).toBe(200);
