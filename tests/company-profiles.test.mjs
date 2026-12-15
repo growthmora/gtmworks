@@ -688,6 +688,11 @@ test('the Providers list reads each Agent\'s own pool, so an Agent the provider 
     assert.notEqual(answering.state,'all','not "All agents are answering"');
     assert.deepEqual([answering.state,answering.count,answering.until],['stopped',1,reset]);
     assert.deepEqual(answering.agents.map(row=>[row.id,row.state,row.until]),[['lead','stopped',reset],['ads','answering',null],['watch','answering',null]]);
+    // The shared space's pool failing alone leaves the quota read: each Agent's own pool answers it, so the quota is not
+    // asked again (#3437).
+    fake.settings.poolFailAt.add(space);
+    assert.deepEqual(await withDriver(SIGNINS,driver,()=>readCompanyKeysOut(owner.db,{company:two})),expected);
+    fake.settings.poolFailAt.delete(space);
     // An Agent whose own pool cannot be read is not sure, never answering.
     fake.settings.poolFailAt.add(ads);
     const unsure=await withDriver(SIGNINS,driver,()=>readCompanyKeysOut(owner.db,{company:two}));
