@@ -530,7 +530,7 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
   * whether it reached the link's page, and whether its document survived. */
  const moveInside=async(page,seen,marker)=>{
   const from=seen.length;
-  const link=page.locator(`a[href^="/c/${slug}/"]:not([href="${new URL(page.url()).pathname}"])`).first();
+  const link=page.locator(`a[href^="/c/${slug}/"]:not([href="${new URL(page.url()).pathname}"]):visible`).first();
   const to=await link.getAttribute('href').catch(()=>null);
   await link.click({timeout:10000}).catch(error=>note(`an in-app link could not be pressed: ${String(error.message).slice(0,80)}`));
   await sleep(4000);
@@ -839,7 +839,7 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  const jobStored=Number(await sql(`select count(*) from storage.objects where bucket_id='plan-board' and name='${company}/${jobFile}'`));
  note(`queued job: ${jobDone?'taken':'not taken within 40 s'}; ${jobLines.length} storage writes from ${[...new Set(jobLines.map(line=>line.from))].join(',')||'none'}; stored ${jobStored}`);
  // A due timer the worker keeps: a held Agent change 16 minutes old, which its "Held changes" pass logs once.
- const timerAt=await asSuperuser(`insert into public.held_agent_changes(company_id,agent_id,agent_name,actor_id,act,held_at) values ('${company}','${profile.id}','Pair timer','${admin.person}','memory_reset',date_trunc('milliseconds',now())-interval '16 minutes') returning to_char(held_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS')`);
+ const timerAt=await asSuperuser(`insert into public.held_agent_changes(company_id,agent_id,agent_name,actor_id,act,held_at) values ('${company}','${profile.id}','Pair timer','${admin.person}','memory_reset',date_trunc('milliseconds',now())-interval '16 minutes') returning to_char(held_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS')`).then(out=>out.split('\n')[0].trim());
  const timerFrom=wall();
  const timerLogged=async()=>Number(await sql(`select count(*) from public.company_log where company_id='${company}' and source='hermes_agent_audit' and agent_id='${profile.id}' and details->>'unconfirmed'='true' and created_at at time zone 'UTC'='${timerAt}'`));
  let timerCount=0;
