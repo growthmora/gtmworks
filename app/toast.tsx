@@ -12,7 +12,8 @@ import { leave } from '@/lib/motion';
 type ToastAction={label:string,run:()=>void};
 // `from`: the page a toast raised as its page opens another was raised on (opensPage); its clock waits until the page
 // shown is another one.
-type Toast={id:number,text:string,icon:ShellIconName,action?:ToastAction,from?:string};
+// `time`: how long it shows, where its raiser says (an update's turn, #3409); else as `toastTime` says.
+type Toast={id:number,text:string,icon:ShellIconName,action?:ToastAction,from?:string,time?:number};
 type ToastState={toast:Toast,leaving:boolean}|null;
 
 // One toast at a time for the whole page (design-reference/app.js: toast). toastOut in toast.css runs 140ms.
@@ -42,9 +43,9 @@ function place() {
 // (`opensPage`: a drop the board refuses opens the Card it is about) starts its clock once that page is shown, so a page
 // that takes longer to arrive than the toast's time still shows it there (#746).
 export const toastTime={plain:2800,action:6000};
-export function toast(text:string,{icon='check',action,opensPage=false}:{icon?:ShellIconName,action?:ToastAction,opensPage?:boolean}={}) {
+export function toast(text:string,{icon='check',action,opensPage=false,time}:{icon?:ShellIconName,action?:ToastAction,opensPage?:boolean,time?:number}={}) {
  place(); stop(); stop=()=>{};
- show({toast:{id:++count,text,icon,action,from:opensPage?location.pathname:undefined},leaving:false});
+ show({toast:{id:++count,text,icon,action,from:opensPage?location.pathname:undefined,time},leaving:false});
 }
 
 // A toast's time runs from the first frame the page draws after it is put on the page, not from the call (#561): a page
@@ -60,7 +61,7 @@ export function afterDrawn(ms:number,run:()=>void):()=>void {
 // development), and a clock left running would bring the old toast back over the new one.
 function startClock(current:Toast) {
  stop();
- stop=afterDrawn(current.action?toastTime.action:toastTime.plain,()=>{ stop=leave(140,()=>show({toast:current,leaving:true}),()=>show(null)); });
+ stop=afterDrawn(current.time??(current.action?toastTime.action:toastTime.plain),()=>{ stop=leave(140,()=>show({toast:current,leaving:true}),()=>show(null)); });
 }
 
 // Take the toast away now, as an action on it does once it has taken the person where they were going.

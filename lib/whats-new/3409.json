@@ -1,0 +1,6 @@
+{
+ "issue": 3409,
+ "date": "2026-12-15",
+ "en": { "title": "Updates no longer interrupt you", "body": "Nothing pops up after an update and nothing moves the page: a green dot on the updates item at the foot of the sidebar says there is something new, a short note says when an update starts and ends and then goes away, and pressing either opens What's new and how the update went." },
+ "ar": { "title": "التحديثات مبقتش بتقاطعك", "body": "مفيش حاجة بتطلع لوحدها بعد التحديث ومفيش حاجة بتحرّك الصفحة: نقطة خضرا على زرار التحديثات تحت في الشريط الجانبي بتقولك إن في جديد، وتنبيه صغير بيقولك إمتى التحديث بدأ وخلص وبعدين بيختفي، ولما تدوس على أي واحد فيهم بيفتح لك الجديد والتحديث مشي إزاي." }
+}

@@ -14853,7 +14853,7 @@ CREATE TABLE public.install_updates (
     generation integer DEFAULT 0 NOT NULL,
     CONSTRAINT install_updates_attempt_check CHECK ((attempt >= 0)),
     CONSTRAINT install_updates_generation_check CHECK ((generation >= 0)),
-    CONSTRAINT install_updates_reason_check CHECK ((reason = ANY (ARRAY['space'::text, 'interrupted'::text]))),
+    CONSTRAINT install_updates_reason_check CHECK ((reason = ANY (ARRAY['space'::text, 'interrupted'::text, 'unfinished'::text]))),
     CONSTRAINT install_updates_recovery_check CHECK ((recovery = ANY (ARRAY['kept'::text, 'restored'::text, 'unconfirmed'::text]))),
     CONSTRAINT install_updates_singleton_check CHECK (singleton),
     CONSTRAINT install_updates_stage_check CHECK ((stage = ANY (ARRAY['download'::text, 'backup'::text, 'install'::text, 'start'::text, 'check'::text]))),

@@ -36,8 +36,6 @@
   "updateUnmeasured": "The server gives no total for this step, so no percentage is shown.",
   "updateNoStages": "This server does not report the update's steps. This window follows it until it ends.",
   "updateReconnecting": "Reconnecting… gtmworks may be restarting. The last step the server confirmed stays shown.",
-  "updateMinimize": "Minimize",
-  "updateRestore": "Show",
   "updateDoneTitle": "gtmworks is updated",
   "updateRunningVersion": "gtmworks {0} is running.",
   "updateCurrentTitle": "Already up to date",
@@ -59,7 +57,14 @@
   "updateRecoveryUnconfirmedUnknown": "Whether the version from before is running again could not be confirmed.",
   "updateNextRetry": "You can try Update now again in an hour. For details, ask whoever installed gtmworks to run: gtmworks status",
   "updateNextRepair": "Ask whoever installed gtmworks to run: gtmworks status, then gtmworks install if gtmworks does not answer.",
-  "updateStripWaiting": "Update: waiting for the server",
-  "updateStripStage": "Updating: {0}",
-  "updateStripReconnecting": "reconnecting…"
+  "updatesTitle": "Updates",
+  "updatesSub": "What’s new in gtmworks, and how its updates go.",
+  "updateDotNew": "(new)",
+  "updateNothingNew": "Nothing new: gtmworks is up to date.",
+  "updateToastStarted": "gtmworks is updating",
+  "updateToastUpdated": "gtmworks was updated",
+  "updateToastFailed": "The update did not finish",
+  "updateToastOpen": "Details",
+  "updateReasonUnfinished": "The new version stayed half installed: its files are in place, and the version from before still serves.",
+  "updateNextFinish": "gtmworks finishes this update by itself in the next quiet hour while automatic updates are on, or with Update now from an hour after it stopped. Nobody needs to run a command on the server."
 }
