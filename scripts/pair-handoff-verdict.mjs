@@ -177,27 +177,65 @@ export function overall(verdicts) {
 }
 
 const checks={continuity,coherentPairs,exactlyOnce,liveEvents,noForcedNavigation,sameOwners,noCandidateEffects,accessUnchanged,routingGate,ranToEnd,unexercised};
-/** The checks a complete run makes at least once, each as an ordinary observation, the completion marker among them;
- * a complete run also holds at least one deliberately broken fixture. */
-export const requiredChecks=['continuity','coherentPairs','exactlyOnce','liveEvents','noForcedNavigation','sameOwners','noCandidateEffects','accessUnchanged','routingGate','ranToEnd'];
+/** The journeys a run probes throughout, every 100 ms. */
+export const journeys=['signed-out page','member page','Add-on API','health'];
+const continuityWindows=['warm-up to recovery','an unready candidate and a broken pin','failure after an acknowledged write','failure around the commit','failure after an acknowledged write, with failover'];
+/** Every observation a complete run records (`scripts/check-install-pair-handoff.mjs`), by name, with the check that
+ * judges it and, for a deliberately broken fixture, `fixture: true`; replay requires each one. */
+export const expectedObservations=[
+ ...journeys.flatMap(journey=>[...continuityWindows.map(window=>({name:`continuity: ${journey}, ${window}`,check:'continuity'})),{name:`broken fixture: service gap (${journey})`,check:'continuity',fixture:true}]),
+ {name:'candidate warms with no side effects',check:'noCandidateEffects'},
+ {name:'coherent pairs: probes, new tab and voluntary refresh',check:'coherentPairs'},
+ {name:'broken fixture: mixed pair',check:'coherentPairs',fixture:true},
+ {name:'old tab: lazily loaded files of its own build',check:'exactlyOnce'},
+ {name:'old tab: API after the switch',check:'exactlyOnce'},
+ {name:'old tab: Server Action saved exactly once after the switch',check:'exactlyOnce'},
+ {name:'old tab: no forced navigation after its Server Action',check:'noForcedNavigation'},
+ {name:'old tab: no forced navigation on an in-app move after the switch',check:'noForcedNavigation'},
+ {name:'writes during the overlap, read back after rollback',check:'exactlyOnce'},
+ {name:'lost acknowledgement and retry: comment exactly once',check:'exactlyOnce'},
+ {name:'Agent events exactly once',check:'exactlyOnce'},
+ {name:'acknowledged write before B failed, after rollback',check:'exactlyOnce'},
+ {name:'in-flight work when B failed',check:'exactlyOnce'},
+ {name:'acknowledged write before B failed, with failover',check:'exactlyOnce'},
+ {name:'in-flight work when B failed, with failover',check:'exactlyOnce'},
+ {name:'competing same-key writes from A and B, serialized by the one owner',check:'exactlyOnce'},
+ {name:'Screen control stays exclusive across generations against a second claim',check:'unexercised'},
+ {name:'one callback destination',check:'unexercised'},
+ {name:'one job, timer and mail owner',check:'unexercised'},
+ {name:'broken fixture: duplicate effect',check:'exactlyOnce',fixture:true},
+ {name:'broken fixture: lost write (a rewind)',check:'exactlyOnce',fixture:true},
+ {name:'board stream on A: every move once, in order, across generations',check:'liveEvents'},
+ {name:'broken fixture: missing live event',check:'liveEvents',fixture:true},
+ {name:'single owners: gateway, web A, worker, Add-on, Engine, database',check:'sameOwners'},
+ {name:'database: roles, grants and migrations unchanged',check:'sameOwners'},
+ {name:'one worker, never a second',check:'sameOwners'},
+ {name:'one Turn socket owner while B warms',check:'sameOwners'},
+ {name:'access: the private board stays refused',check:'accessUnchanged'},
+ {name:'routing gate: a ready, pinned candidate accepted; an unready one and a broken pin refused',check:'routingGate'},
+ {name:'the run reached its end',check:'ranToEnd'},
+];
 /** Every verdict of a run judged again from the observations its evidence file holds (`observations.<name>` is
  * `{check, args}`, with `expect: 'fail'` for a deliberately broken fixture, judged by `caught`), never from a verdict
  * written beside them. `coherentPairs`'s allowed set is recorded as `[{from, identities}]`, the identities allowed from
- * each time on. Evidence that lacks a required check, the completion marker or any broken fixture gets an inconclusive
- * `missing: …` verdict for each, so a file with observations left out is never go, while a failure it does hold stays
- * no-go. @param {{observations?:Record<string,{check:string,args:any[],expect?:'fail'}>}} evidence */
-export function judgeAgain(evidence) {
+ * each time on. Every expected observation the file lacks, or holds under another check or fixture kind, gets an
+ * inconclusive `missing: <name>` verdict, so evidence with any observation left out is never go, while a failure it
+ * does hold stays no-go. @param {{observations?:Record<string,{check:string,args:any[],expect?:'fail'}>}} evidence
+ * @param {{name:string,check:string,fixture?:boolean}[]} [expected] the observations required, every one of a run by default */
+export function judgeAgain(evidence,expected=expectedObservations) {
  /** @type {Record<string,Judged>} */
  const verdicts={};
- const observed=Object.entries(evidence.observations??{});
- for(const [name,{check,args,expect}] of observed) {
+ for(const [name,{check,args,expect}] of Object.entries(evidence.observations??{})) {
   const judge=/** @type {Record<string,(...args:any[])=>Judged>} */ (checks)[check];
   if(!judge) { verdicts[name]=unknown(`no check named ${check}`); continue; }
   const given=check==='coherentPairs'?[args[0],allowedFrom(args[1])]:args;
   verdicts[name]=expect==='fail'?caught(judge(...given)):judge(...given);
  }
- for(const check of requiredChecks) if(!observed.some(([,found])=>found.check===check&&found.expect!=='fail')) verdicts[`missing: ${check}`]=unknown(`the evidence holds no ${check} observation, so the run is incomplete`);
- if(!observed.some(([,found])=>found.expect==='fail')) verdicts['missing: broken fixtures']=unknown('the evidence holds no deliberately broken fixture, so no check was shown able to fail');
+ for(const {name,check,fixture} of expected) {
+  const found=evidence.observations?.[name];
+  if(!found) verdicts[`missing: ${name}`]=unknown('the evidence does not hold this observation, so the run is incomplete');
+  else if(found.check!==check||(found.expect==='fail')!==Boolean(fixture)) verdicts[`missing: ${name}`]=unknown(`recorded as ${found.check}${found.expect==='fail'?' (broken fixture)':''}, not as ${check}${fixture?' (broken fixture)':''}`);
+ }
  return verdicts;
 }
 
