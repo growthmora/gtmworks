@@ -188,4 +188,7 @@ test('the model to continue on works for every Agent whose Fallback Continue rep
  // No model works for both: nothing to continue on.
  const none=agentsAnswering({agents,accounts:[{...claude,out:true},key,codex],known,limits:{anthropic:back},options:[goOption]});
  assert.equal(none.suggestion,null);
+ // An Agent whose own pool could not be read is not known to work on a key's model: it is not written as its Fallback.
+ const unread=agentsAnswering({agents:[{...lead,keysOut:{}},{...ads,keysOut:null}],accounts:[{...claude,out:true},key],known,limits:{anthropic:back},options:[goOption]});
+ assert.equal(unread.suggestion,null);
 });
