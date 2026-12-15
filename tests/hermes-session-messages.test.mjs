@@ -123,6 +123,24 @@ test('a session that grows while its page is read keeps each row once in the pag
  } finally { await fake.close(); }
 });
 
+// #3301: the page after is asked for the same way, so a row written before its read moves it one row newer: the row just
+// after the page is still read, never skipped.
+test('a session that grows before the page after it is read still reads the row just after the page',async()=>{
+ const fake=await fakeHermes();
+ try {
+  const rows=Array.from({length:120},(_,n)=>({...replied(1000+n,`Message ${n}`),id:n+1}));
+  const session={profile,messages:rows};
+  fake.settings.sessions.set('session-grows-after',session);
+  let reads=0;
+  fake.settings.messagesFail=()=>{ if(reads++===1) session.messages.push({role:'session_meta',content:'',timestamp:1200,id:121}); return false; };
+  const read=await readSessionMessages(connection(fake),'session-grows-after',{offset:50,limit:50});
+  assert.equal(read.state,'found');
+  assert.deepEqual(read.state==='found'&&[read.messages[0].id,read.messages.at(-1).id],[21,70]);
+  assert.deepEqual(read.state==='found'&&read.suffix.slice(0,2).map(message=>message.id),[71,72],'the rows just after the page, none skipped');
+  assert.ok(read.state==='found'&&!read.suffix.some(message=>message.id<=70),'no row of the page again');
+ } finally { await fake.close(); }
+});
+
 test('a session the Engine does not know is missing, a read past its page size is refused, and no odd id is sent',async()=>{
  const fake=await fakeHermes();
  try {
