@@ -133,18 +133,23 @@ test('an Agent whose own pool found the key out is stopped until its reset, whil
  assert.deepEqual([chained.state,chained.agents[0].state,chained.until],['stopped','stopped',null]);
 });
 
-// #3431: the model to continue the stopped Agents on is judged by their own pools, not the Company-wide state: a key out
-// for another Agent is still offered to a stopped Agent whose own copy of it works.
-test('the model to continue on is one whose key works in the stopped Agents\' own pools', () => {
+// #3431: the model to continue the stopped Agents on is judged by each Agent's own pool, not the Company-wide state: a
+// key the Company's row marks out is still offered when every Agent's own copy of it works. Continue writes it as every
+// Agent's Fallback, so a key out in any Agent's own pool is not offered (#3443).
+test('the model to continue on is one whose key works in the Agents\' own pools', () => {
  const until='2026-12-18T08:00:00.000Z';
  const router={provider:'openrouter',on:true,out:true,key:true};
  const routerOption={provider:'openrouter',providerName:'OpenRouter',model:'moonshotai/kimi-k2'};
- // Lead is stopped on Anthropic; its own pool marks nothing of OpenRouter, while Coder's found the OpenRouter key out.
- const read=agentsAnswering({agents:[{...lead,keysOut:{}},{...coder,model:'opencode-go/qwen3-coder',keysOut:{openrouter:until}}],
+ // Lead is stopped on Anthropic; neither its own pool nor Coder's marks anything of OpenRouter.
+ const read=agentsAnswering({agents:[{...lead,keysOut:{}},{...coder,model:'opencode-go/qwen3-coder',keysOut:{}}],
   accounts:[{...claude,out:true},router,go],known,limits:{anthropic:back},options:[routerOption]});
  assert.equal(read.state,'stopped');
  assert.deepEqual(read.agents.map(row=>[row.id,row.state]),[['a1','stopped'],['a3','answering']]);
  assert.deepEqual(read.suggestion,routerOption);
+ // Coder's own pool found the OpenRouter key out: as Coder's Fallback it would not answer, so it is not offered.
+ const other=agentsAnswering({agents:[{...lead,keysOut:{}},{...coder,model:'opencode-go/qwen3-coder',keysOut:{openrouter:until}}],
+  accounts:[{...claude,out:true},router,go],known,limits:{anthropic:back},options:[routerOption]});
+ assert.equal(other.suggestion,null);
  // A key out in the stopped Agent's own pool is not offered.
  const own=agentsAnswering({agents:[{...lead,keysOut:{openrouter:until}}],accounts:[{...claude,out:true},router],known,limits:{anthropic:back},options:[routerOption]});
  assert.equal(own.suggestion,null);
@@ -165,4 +170,22 @@ test('an Agent whose own model the Engine cooled on every key is stopped until t
  assert.deepEqual([moved.state,moved.agents[0].model,moved.until],['fallback','opencode-go/glm-5',until]);
  const both=agentsAnswering({agents:[{...coder,fallback:{model:'opencode-go/glm-5'},keysOut:{...cooled,'opencode-go/glm-5':until}}],accounts:[key],known,limits:{},options});
  assert.deepEqual([both.state,both.agents[0].state],['stopped','stopped']);
+});
+
+// #3443: Continue writes the model it offers as every Agent's Fallback (app/settings-providers-status.tsx, the Company's
+// fallback write), so it is offered only for a model that works for every Agent, not only for the stopped ones: an Agent
+// answering on its own Fallback keeps one that works.
+test('the model to continue on works for every Agent whose Fallback Continue replaces, not only the stopped ones', () => {
+ const until='2026-12-18T08:00:00.000Z';
+ const key={...go,out:false,key:true};
+ const goOption={provider:'opencode-go',providerName:'OpenCode Go',model:'qwen3-coder'};
+ const codexOption={provider:'openai-codex',providerName:'ChatGPT',model:'gpt-5'};
+ // Lead is stopped on Anthropic. Ads answers on its own Fallback (ChatGPT), and its own pool cooled the Go model.
+ const agents=[{...lead,keysOut:{}},{...ads,fallback:{model:'openai-codex/gpt-5'},keysOut:{'opencode-go/qwen3-coder':until}}];
+ const read=agentsAnswering({agents,accounts:[{...claude,out:true},key,codex],known,limits:{anthropic:back},options:[goOption,codexOption]});
+ assert.deepEqual(read.agents.map(row=>[row.id,row.state]),[['a1','stopped'],['a2','fallback']]);
+ assert.deepEqual(read.suggestion,codexOption,'the cooled model would stop Ads: the one that works for both is offered');
+ // No model works for both: nothing to continue on.
+ const none=agentsAnswering({agents,accounts:[{...claude,out:true},key,codex],known,limits:{anthropic:back},options:[goOption]});
+ assert.equal(none.suggestion,null);
 });
