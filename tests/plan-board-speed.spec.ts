@@ -127,8 +127,11 @@ test('a comment, a tick and a move the Add-on refuses are said and put back as t
   // What was typed is kept, to send again.
   await expect(page.locator('.comment-editor textarea').first()).toHaveValue('Refused comment');
 
-  await holdWrites(one.context,'PATCH',/\/api\/items\/[0-9a-f-]+$/,500);
-  await page.locator(`li.item[data-item="${item}"] input[type=checkbox]`).check();
+  const ticks=await holdWrites(one.context,'PATCH',/\/api\/items\/[0-9a-f-]+$/,500);
+  // A click, not check(): check() clicks again until the box stays ticked, and a refused tick is put back unticked.
+  await page.locator(`li.item[data-item="${item}"] input[type=checkbox]`).click();
+  await expect.poll(()=>ticks.held.length).toBe(1);
+  await expect(page.locator('#status')).toHaveText(en.saveFailed);
   await expect(page.locator(`li.item[data-item="${item}"]`)).not.toHaveClass(/\bchecked\b/);
   await expect(page.locator(`li.item[data-item="${item}"] input[type=checkbox]`)).not.toBeChecked();
   await one.page.keyboard.press('Escape');
