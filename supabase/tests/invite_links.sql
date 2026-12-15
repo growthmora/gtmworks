@@ -128,12 +128,12 @@ select is((select count(*)::int from public.pending_invite_links('10000000-0000-
 -- #3401: a press on a link that has already stopped says why, so the Administrator is never told a joined Person was stopped.
 select is(public.cancel_invite_link('10000000-0000-0000-0000-000000000001','b9510000-0000-0000-0000-000000000001'),'{"outcome":"ended"}'::jsonb,'cancelling it again changes nothing and says it had already ended');
 select is(public.cancel_invite_link('10000000-0000-0000-0000-000000000001','b9510000-0000-0000-0000-000000000005'),'{"outcome":"used","name":"Nour"}'::jsonb,'a used link is never marked cancelled, and the answer names the Member who joined with it');
-select is(public.cancel_invite_link('10000000-0000-0000-0000-000000000001','b9510000-0000-0000-0000-000000000003'),'{"outcome":"ended"}'::jsonb,'a link past its end is not cancelled again, and says it had already ended');
+select is(public.cancel_invite_link('10000000-0000-0000-0000-000000000001','b9510000-0000-0000-0000-000000000003'),'{"outcome":"ended"}'::jsonb,'a link past its end says it had already ended');
 reset role;
 
 select ok((select cancelled_at is not null from public.company_links where id='b9510000-0000-0000-0000-000000000001')
  and (select cancelled_at is null and used_at is not null from public.company_links where id='b9510000-0000-0000-0000-000000000005')
- and (select cancelled_at is null from public.company_links where id='b9510000-0000-0000-0000-000000000003'),'the cancelled link is marked cancelled, and the used and ended ones are left as they were');
+ and (select cancelled_at is not null from public.company_links where id='b9510000-0000-0000-0000-000000000003'),'the cancelled link is marked cancelled, the used one is left as it was, and the ended one is marked too, so a join already on its way cannot finish through it');
 select is((select count(*)::int from public.company_log where action='invite_link_cancelled'),1,'cancelling is written in the log once, however often Cancel is pressed');
 select is((select actor_id::text||' '||(details->>'label')||' '||(details->>'role') from public.company_log where action='invite_link_cancelled'),
  '20000000-0000-0000-0000-000000000001 Pending One viewer','by the Administrator, with the link''s label and Role');
