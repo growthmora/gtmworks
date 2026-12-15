@@ -603,7 +603,7 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
   * except one the candidate holds open over 20 s (a socket, whose log line is written only when it closes). */
  const auditStart=async(/** @type {string} */ container,/** @type {string} */ label,{settleMs=20000,during=null,windows=[]}={})=>{
   const startedAt=now();
-  const seen=[]; let sampled=0, ready=null, duringDone=null;
+  const seen=[]; let sampled=0, ready=null, duringDone=null, duringEnd=null;
   /** @type {Map<number,{from:number,to:number}>} each outbound connection to the gateway, by its local port */
   const held=new Map();
   const ips=await ipsOf(container);
@@ -622,13 +622,18 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
     const sessions=Number(await sql(`select count(*) from pg_stat_activity where client_addr in (${ips.map(ip=>`'${ip}'`).join(',')||"'0.0.0.0'"})`).catch(()=>'NaN'));
     if(sessions) seen.push({at:now(),kind:'database session',what:`${sessions} sessions from the candidate`});
    }
-   if(!ready&&(await inspect(container))?.State?.Health?.Status==='healthy') { ready=now(); note(`${label}: healthy ${Math.round(ready-startedAt)} ms after start`); if(during) duringDone=during(); }
-   if(ready&&now()-ready>settleMs) break;
+   if(!ready&&(await inspect(container))?.State?.Health?.Status==='healthy') { ready=now(); note(`${label}: healthy ${Math.round(ready-startedAt)} ms after start`); if(during) duringDone=during().finally(()=>{ duringEnd=now(); }); }
+   // The settle period is sampled too, from readiness, or from the end of the run's own checks when there are some.
+   const settledFrom=during?duringEnd:ready;
+   if(settledFrom&&now()-settledFrom>settleMs) break;
    await sleep(250);
   }
   if(duringDone) await duringDone;
-  // Through the gateway: every request from the candidate's address, its method and path (never its query).
-  const requests=(await gatewayLog()).filter(line=>ips.some(ip=>names.get(ip)===line.from||line.from===ip)&&line.at>=0).map(line=>({at:now(),kind:'request',what:`${line.method} ${line.uri}`,method:line.method==='POST'&&line.uri.startsWith('/rpc/')?'CALL':line.method,stamp:line.at}));
+  // A call the database declares stable or immutable is a read (`pg_proc.provolatile`); any other call through
+  // `/rest/v1/rpc/` may write, so it is judged as a write (#3523).
+  const called=[...new Set((await gatewayLog()).filter(line=>line.method==='POST'&&line.uri.startsWith('/rpc/')).map(line=>line.uri.slice(5)).filter(name=>/^[a-z_][a-z0-9_]*$/.test(name)))];
+  const readOnly=new Set(called.length?(await sql(`select proname from pg_proc group by proname having bool_and(provolatile in ('s','i')) and proname in (${called.map(name=>`'${name}'`).join(',')})`).catch(()=>'')).split('\n').filter(Boolean):[]);  // Through the gateway: every request from the candidate's address, its method and path (never its query).
+  const requests=(await gatewayLog()).filter(line=>ips.some(ip=>names.get(ip)===line.from||line.from===ip)&&line.at>=0).map(line=>({at:now(),kind:'request',what:`${line.method} ${line.uri}`,method:line.method==='POST'&&line.uri.startsWith('/rpc/')&&readOnly.has(line.uri.slice(5))?'CALL':line.method,stamp:line.at}));
   const processes=(await inside(container,['sh','-c','for f in /proc/[0-9]*/cmdline; do tr "\\0" " " < "$f"; echo; done 2>/dev/null']).catch(()=>({out:''}))).out.split('\n').map(line=>line.trim()).filter(Boolean);
   // Beside the server: its own health check, this read, and `runc init`, the container runtime starting an exec (a
   // health check or one of the run's reads) before it becomes that command, none of them the app's.
@@ -675,7 +680,7 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
   repeated.push({audit:await auditStart(candidate,`candidate B, start ${again+1}`),from,to:wall()});
  }
  // The run's own private signed-in checks: a signed-in page and the Plan board through B's own address, from inside
- // it, each in a window of its own; the candidate is then audited 20 s more.
+ // it, each in a window of its own; the candidate is then sampled 20 s more after the last.
  const windows=[];
  const privateCheck=async()=>{
   for(const path of [`/c/${slug}/home`,`/c/${slug}/settings?section=account`]) {
@@ -686,11 +691,13 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
   }
  };
  const privateFrom=wall();
- const privateAudit=await auditStart(candidate,'candidate B, private checks',{settleMs:1000,during:async()=>{ await privateCheck(); await sleep(20000); },windows});
+ const privateAudit=await auditStart(candidate,'candidate B, private checks',{during:privateCheck,windows});
  const privateTo=wall();
  note(`candidate's private signed-in checks: ${windows.map(window=>window.what).join('; ')}`);
  observe('candidate start-up: first start, before traffic and while warming','quietStartup',[withRequests(firstStart,[],{from:warmWall,to:firstStartWall})]);
- observe('candidate start-up: repeated starts','quietStartup',[repeated.reduce((all,{audit,from,to})=>{ const one=withRequests(audit,[],{from,to}); return {sampled:all.sampled+one.sampled,effects:[...all.effects,...one.effects],privateReads:[...all.privateReads,...one.privateReads]}; },{sampled:0,effects:[],privateReads:[]})]);
+ // Each restart is observed on its own: one never ready or never sampled leaves the whole unobserved (no samples).
+ const restarts=repeated.map(({audit,from,to})=>({...withRequests(audit,[],{from,to}),ready:audit.ready}));
+ observe('candidate start-up: repeated starts','quietStartup',[{sampled:restarts.every(one=>one.ready&&one.sampled)?restarts.reduce((sum,one)=>sum+one.sampled,0):0,effects:restarts.flatMap(one=>one.effects),privateReads:restarts.flatMap(one=>one.privateReads)}]);
  observe('candidate start-up: private signed-in checks','quietStartup',[withRequests(privateAudit,windows,{from:privateFrom,to:privateTo})]);
  evidence.startup={first:{ready:firstStart.ready-warmStart,samples:firstStart.sampled},repeated:repeated.map(({audit})=>({samples:audit.sampled,effects:audit.effects.length})),privateWindows:windows.map(({from,to,what})=>({from,to,what}))};
  const candidateLog=(await docker('GET',`/containers/${candidate}/logs?stdout=true&stderr=true&tail=40`,undefined,{raw:true})).replace(/[^\x20-\x7e\n]/g,'').split('\n').map(line=>line.trim()).filter(line=>line&&!/key|token|secret|password/i.test(line)).map(line=>line.slice(0,160));
@@ -829,6 +836,14 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
 
  // ---- The owners, across the overlap (#3523): every stateful piece reaches A, the worker or the Add-on, once ----
  phase('owners: the Screen, a queued job, a due timer, a callback, mail and the Conversation stream, during the overlap');
+ // The Conversation's live read of the held Turn, through the gateway, opened first and read for six seconds: each
+ // JSON line's kind is kept (a beat is not the Turn's), and whether the Turn's own word is in it.
+ const streamPair=token('pair-conversation-live');
+ const streamReading=fetch(`${origin}/api/conversation-live?company=${company}&conversation=${heldTurn.conversation}&pair=${streamPair}`,{headers:{cookie:admin.cookie,origin},signal:AbortSignal.timeout(6000)}).then(async answer=>{
+  let text=''; try { for await (const chunk of answer.body) text+=Buffer.from(chunk).toString('utf8'); } catch { /* the read ends at its time */ }
+  const lines=text.split('\n').filter(Boolean).map(line=>{ try { const said=JSON.parse(line); return 'beat' in said?'beat':'end' in said?`end:${said.end}`:Object.keys(said)[0]??'empty'; } catch { return 'unreadable'; } });
+  return {status:answer.status,bytes:Buffer.byteLength(text),lines,word:text.includes(heldWord)};
+ },()=>({status:'failed',bytes:0,lines:[],word:false}));
  const { default: WebSocketClient }=await import('ws');
  const candidateIp=(await ipsOf(candidate))[0];
  /** A Screen socket (ADR 0060) opened as a person, through the gateway or straight to one process; it answers the
@@ -910,13 +925,12 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  const callback=async(base,id,address)=>{ const answer=await fetch(`${base}/api/plan-board-email?to=${encodeURIComponent(address)}&pair=${id}`,{method:'POST',headers:{authorization:`Bearer ${receivingSecret}`,'content-type':'message/rfc822'},body:callbackMail(address,id),signal:AbortSignal.timeout(20000)}).catch(()=>null); return answer?.status??'failed'; };
  const callbackStatus=boardAddress?await callback(origin,callbackId,boardAddress):'no address';
  await sleep(1500);
- const cardsByMail=async(id)=>Number(await sql(`select count(*) from plan_board.cards where name like '%${id}%'`).catch(()=>'NaN'));
+ // A count that could not be read is null, never a number (scripts/pair-handoff-verdict.mjs oneOwner).
+ const cardsByMail=async(id)=>{ const read=await sql(`select count(*) from plan_board.cards where name like '%${id}%'`).catch(()=>null); return read!==null&&/^\d+$/.test(read)?Number(read):null; };
  const callbackCards=await cardsByMail(callbackId);
  note(`callback: ${callbackStatus}; cards written ${callbackCards}`);
- // The Conversation's live read of the held Turn, through the gateway, read for a few seconds.
- const streamPair=token('pair-conversation-live');
- const streamRead=await fetch(`${origin}/api/conversation-live?company=${company}&conversation=${heldTurn.conversation}&pair=${streamPair}`,{headers:{cookie:admin.cookie,origin},signal:AbortSignal.timeout(4000)}).then(async answer=>{ let bytes=0; try { for await (const chunk of answer.body) bytes+=chunk.length; } catch { /* the read ends at its time */ } return {status:answer.status,bytes}; },()=>({status:'failed',bytes:0}));
- note(`the held Turn's live read: ${streamRead.status}, ${streamRead.bytes} bytes`);
+ const streamRead=await streamReading;
+ note(`the held Turn's live read: ${streamRead.status}, ${streamRead.bytes} bytes, ${streamRead.lines.length} lines (${[...new Set(streamRead.lines)].join(',')||'none'}), the held Turn's word ${streamRead.word?'seen':'not seen'}`);
 
  // The old tab's draft, still in its document while both generations serve.
  const oldDraftDuring=await draftOf(oldTab);
@@ -966,6 +980,9 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  // B retired once the last document it drew is closed (never on a timer): a request naming it, or an identity no
  // build has, is refused, never answered by A.
  await bTab.close(); await newTab.close();
+ // Any other tab whose document B drew (the home tab after its voluntary refresh) is closed too: B serves until the
+ // last of them is gone.
+ for(const tab of [...adminContext.pages(),...memberContext.pages()]) if(!tab.isClosed()&&generationOf(await tab.content().catch(()=>''))==='B') await tab.close();
  await route(alone(),'A alone, B retired after its last document closed',['A']);
  const unknownIdentity=`g${'0'.repeat(24)}`;
  const refusals=[];
@@ -995,31 +1012,47 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  await attemptSwitch('a ready candidate whose pair breaks the pin','refused',candidate,{...pairB,addon:`sha256:${'0'.repeat(64)}`},switched());
  const unreadyTo=now();
 
+ /** A write B itself acknowledges (#3523): a new Settings tab, drawn by B, saves the other theme by its Server Action,
+  * answered by B (the gateway's log says who answered, judged at the end); read back after B is gone. */
+ const ackOnB=async()=>{
+  const tab=await adminContext.newPage(); watch(tab,'tab drawn by B');
+  await tab.goto(`/c/${slug}/settings?section=account`,{waitUntil:'networkidle'});
+  const drawnBy=generationOf(await tab.content());
+  const current=await themeOf(admin.person);
+  const to=/** @type {string} */ (themes.find(theme=>theme!==current));
+  const pressed=await pressTheme(tab,to,admin.person);
+  await tab.close();
+  return {drawnBy,to,pressed,status:pressed.actions.map(action=>action.status).join(',')||'none'};
+ };
+ /** The B-acknowledged write, once: its theme kept after B failed, when B (and only B) answered its Server Action. */
+ const ackKept=(/** @type {{drawnBy:string|null,to:string,pressed:any}} */ ack,/** @type {string|null} */ themeNow)=>{
+  if(ack.drawnBy!=='B'||ack.pressed.saved!==ack.to) return null;
+  const by=servedBy(actionLines(ack.pressed));
+  return by.length===1&&by[0]==='candidate'?(themeNow===ack.to?1:0):null;
+ };
  phase('adverse: failure right after B acknowledged a write, work in flight');
  await attemptSwitch('page parts to B (second switch)','accepted',candidate,pairB,switched());
- const failDescription=token('draft');
- const acknowledged=await saveDescription(member.cookie,failDescription);
+ const acknowledged=await ackOnB();
  const inFlight=pageInFlight();
  const killedAt=now();
  await docker('POST',`/containers/${candidate}/kill`);
  const rolledAt=await route(alone(),'all to A after B failed');
  const inFlightResult=await inFlight;
- const afterFail=await descriptionNow();
- note(`B acknowledged ${acknowledged.status}, killed at ${killedAt} ms, routed back ${Math.round(rolledAt-killedAt)} ms later; in-flight page ${JSON.stringify(inFlightResult)}; acknowledged description ${afterFail===failDescription?'kept once':'LOST'}`);
+ const afterFail=await themeOf(admin.person);
+ note(`B acknowledged ${acknowledged.status} (a tab drawn by ${acknowledged.drawnBy}), killed at ${killedAt} ms, routed back ${Math.round(rolledAt-killedAt)} ms later; in-flight page ${JSON.stringify(inFlightResult)}; acknowledged theme ${afterFail===acknowledged.to?'kept once':'LOST'}`);
 
  phase('adverse: failure right after B acknowledged a write, with per-request failover to A');
  await startHealthy(candidate);
  await attemptSwitch('page parts to B with A as backup (third switch)','accepted',candidate,pairB,routedConf({page:candidateName,builds:{[builds.A]:'web',[builds.B]:candidateName},failover:true}));
- const failoverDescription=token('draft');
- const failoverAck=await saveDescription(member.cookie,failoverDescription);
+ const failoverAck=await ackOnB();
  const failoverInFlight=pageInFlight();
  const failoverKilledAt=now();
  await docker('POST',`/containers/${candidate}/kill`);
  await sleep(3000);
  const failoverRolledAt=await route(alone(),'all to A after B failed (failover)');
  const failoverInFlightResult=await failoverInFlight;
- const afterFailover=await descriptionNow();
- note(`with failover: B acknowledged ${failoverAck.status}, killed at ${failoverKilledAt} ms, routed back ${Math.round(failoverRolledAt-failoverKilledAt)} ms later; in-flight page ${JSON.stringify(failoverInFlightResult)}; acknowledged description ${afterFailover===failoverDescription?'kept once':'LOST'}`);
+ const afterFailover=await themeOf(admin.person);
+ note(`with failover: B acknowledged ${failoverAck.status}, killed at ${failoverKilledAt} ms, routed back ${Math.round(failoverRolledAt-failoverKilledAt)} ms later; in-flight page ${JSON.stringify(failoverInFlightResult)}; acknowledged theme ${afterFailover===failoverAck.to?'kept once':'LOST'}`);
 
  phase('adverse: B fails around the commit');
  await startHealthy(candidate);
@@ -1160,11 +1193,14 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  const keys={A:await actionKeyOf(webA),B:await actionKeyOf(candidate)};
  /** Whether any of the keys is in a text; null when a key or the text could not be read. */
  const holdsKey=(/** @type {string|null} */ text,/** @type {(string|null)[]} */ which=[keys.A,keys.B])=>text===null||which.some(key=>!key)?null:which.some(key=>text.includes(/** @type {string} */ (key)));
- /** Whether a container's folder holds a key: grep inside it, the key in that command's environment only. */
+ /** Whether a container's folder holds a key: grep inside it, the key in that command's environment only; null when
+  * the folder could not be read. */
  const folderHolds=async(/** @type {string} */ container,/** @type {string} */ folder,/** @type {string|null} */ key)=>{
   if(!key) return null;
-  const found=await inside(container,['sh','-c','grep -rlF -e "$PAIR_KEY" "$1" > /dev/null && echo found || echo clean','grep',folder],{env:[`PAIR_KEY=${key}`]}).catch(()=>null);
-  return found?.out.includes('found')?true:found?.out.includes('clean')?false:null;
+  // grep's own status: 0 found, 1 read and not found, anything else (a folder it could not read) unread.
+  const found=await inside(container,['sh','-c','grep -rqF -e "$PAIR_KEY" "$1"; echo "grep $?"','grep',folder],{env:[`PAIR_KEY=${key}`]}).catch(()=>null);
+  const status=found?.out.match(/grep (\d+)/)?.[1];
+  return status==='0'?true:status==='1'?false:null;
  };
  const imageText=async(/** @type {string} */ image)=>{ try { return JSON.stringify(await docker('GET',`/images/${encodeURIComponent(image)}/json`))+JSON.stringify(await docker('GET',`/images/${encodeURIComponent(image)}/history`)); } catch { return null; } };
  const logText=async(/** @type {string} */ container)=>docker('GET',`/containers/${container}/logs?stdout=true&stderr=true`,undefined,{raw:true}).catch(()=>null);
@@ -1219,9 +1255,6 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
   observe(`continuity: ${name}, failure after an acknowledged write, with failover`,'continuity',[samples,{from:failoverKilledAt-2000,to:failoverKilledAt+8000},{cadence,blindLimit}]);
   brokenFixture(`service gap (${name})`,'continuity',[samples,{from:gapFrom,to:gapTo},{cadence,blindLimit}]);
  }
- observe('candidate start-up: first start, before traffic and while warming','quietStartup',[withRequests(firstStart,[],{from:warmWall,to:firstStartWall})]);
- observe('candidate start-up: repeated starts','quietStartup',[repeated.reduce((all,{audit,from,to})=>{ const one=withRequests(audit,[],{from,to}); return {sampled:all.sampled+one.sampled,effects:[...all.effects,...one.effects],privateReads:[...all.privateReads,...one.privateReads]}; },{sampled:0,effects:[],privateReads:[]})]);
- observe('candidate start-up: private signed-in checks','quietStartup',[withRequests(privateAudit,windows,{from:privateFrom,to:privateTo})]);
  brokenFixture('a candidate started as a second owner','quietStartup',[secondOwnerAudit]);
  const visitSamples=['signed-out page','member page'].flatMap(name=>evidence.journeys[name].filter(sample=>sample.identity&&sample.at>=window.from&&sample.at<unreadyFrom).map(sample=>({at:sample.at,identity:sample.identity})));
  const steps=[{from:0,identities:['A']}];
@@ -1256,11 +1289,13 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
   ...oldApi.map(found=>({id:`old tab: API ${found.path}`,owner:'web',destinations:servedBy(log.filter(line=>line.pair===found.pair)),effects:found.status===200?1:0}))]]);
  // The candidate-era tab after rollback: its files, RSC read and Server Action each on B, once.
  const bLines=log.filter(line=>line.identity===builds.B&&line.at>=bTheme.from-60000&&line.at<=bTheme.to+10000);
+ /** One effect on B: answered, and every gateway line of it names B as the one who answered; no line is unobserved. */
+ const onB=(/** @type {typeof log} */ lines,/** @type {boolean} */ answered)=>!answered?0:!servedBy(lines).length?null:servedBy(lines).every(to=>to==='candidate')?1:0;
  observe('candidate-era tab after rollback: files, RSC read and Server Action on its own build','exactlyOnce',[[
-  ...bLazy.map(found=>({key:`its file ${found.file}`,count:found.status===200&&servedBy(log.filter(line=>line.pair===found.pair)).every(to=>to==='candidate')?1:0})),
-  {key:'its RSC read on B',count:bMove.reads.length?(bMove.reads.every(read=>read.identity===builds.B&&read.status===200)?1:0):null},
-  {key:'its Server Action on B',count:bTheme.saved===bThemeTo&&servedBy(actionLines(bTheme)).every(to=>to==='candidate')?actionLines(bTheme).length:0},
-  {key:'nothing of its build answered by A',count:servedBy(bLines).includes('web')?0:1}]]);
+  ...bLazy.map(found=>({key:`its file ${found.file}`,count:onB(log.filter(line=>line.pair===found.pair),found.status===200)})),
+  {key:'its RSC read on B',count:bMove.reads.length?onB(bLines.filter(line=>!line.action&&!line.uri.startsWith('/_next/static/')),bMove.reads.every(read=>read.status===200)):null},
+  {key:'its Server Action on B',count:bTheme.saved===bThemeTo&&servedBy(actionLines(bTheme)).length&&servedBy(actionLines(bTheme)).every(to=>to==='candidate')?actionLines(bTheme).length:bTheme.saved===bThemeTo&&!servedBy(actionLines(bTheme)).length?null:0},
+  {key:'nothing of its build answered by A',count:bLines.length?servedBy(bLines).includes('web')?0:1:null}]]);
  observe('candidate-era tab after rollback: no forced navigation','noForcedNavigation',[{opened:bMarker,now:bMove.kept===bMarker&&bDraftKept!==bDraft?'draft lost':bMove.kept,moved:bMove.moved}]);
  observe('fail closed: an unknown identity and a retired build are refused','refusedRequests',[refusals]);
  observe('no Server Action key exposed: client files, pages, image metadata, logs and evidence','noExposure',[exposure]);
@@ -1274,9 +1309,9 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  observe('writes during the overlap, read back after rollback','exactlyOnce',[[{key:'description saved during the overlap',count:drafted.status===200?countIn(draft,history1)?1:0:null},{key:'comment during the overlap',count:overlapCommented.status===201?countIn(overlapComment,history1):null},{key:'baseline comment on A',count:countIn(baselineComment,history2)},{key:'comment sent across the switch (late answer)',count:/ 201 /.test(lateStatus)?countIn(lateComment,history2):null},{key:'move during the overlap',count:overlapMove.status===200?moveIds.length>=2?1:0:null}]]);
  observe('lost acknowledgement and retry: comment exactly once','exactlyOnce',[[{key:'comment sent again after its answer was lost',count:countIn(lostAck,history2)}]]);
  observe('Agent events exactly once','exactlyOnce',[[{key:'baseline Turn on A',count:baselineDelivered},{key:'Turn held across warm-up and switch',count:heldDelivered}]]);
- observe('acknowledged write before B failed, after rollback','exactlyOnce',[[{key:'description acknowledged before B failed',count:acknowledged.status===200?(afterFail===failDescription?1:0):null}]]);
+ observe('acknowledged write before B failed, after rollback','exactlyOnce',[[{key:'theme saved by B\'s Server Action before B failed',count:ackKept(acknowledged,afterFail)}]]);
  observe('in-flight work when B failed','exactlyOnce',[[{key:'page in flight on B',count:inFlightResult.status===200?1:0}]]);
- observe('acknowledged write before B failed, with failover','exactlyOnce',[[{key:'description acknowledged before B failed',count:failoverAck.status===200?(afterFailover===failoverDescription?1:0):null}]]);
+ observe('acknowledged write before B failed, with failover','exactlyOnce',[[{key:'theme saved by B\'s Server Action before B failed',count:ackKept(failoverAck,afterFailover)}]]);
  observe('in-flight work when B failed, with failover','exactlyOnce',[[{key:'page in flight on B',count:failoverInFlightResult.status===200?1:0}]]);
  // Each side of the competing writes, acknowledged, is the text kept; refused (409, the text changed since it was opened)
  // it is not an effect; both acknowledged means one was overwritten unseen, a lost write.
@@ -1284,7 +1319,9 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  observe('competing same-key writes from A and B, serialized by the one owner','exactlyOnce',[[{key:'one of the two kept',count:[competing.A,competing.B].filter(text=>competedTo===text).length},...[['A',competedA,competing.A],['B',competedB,competing.B]].filter(([,status])=>status!==409).map(([side,status,text])=>({key:`write through ${side}, acknowledged ${status}`,count:competedCount(status,text)}))]]);
  // The Screen: one holder through the overlap and after rollback, each second claim refused, the page process refusing
  // every socket (421).
- const screenWhole={holders:[...new Set([...screenDuring.holders,...screenAfter.holders])],secondClaim:screenDuring.second==='granted'||screenAfter.second==='granted'?'granted':screenDuring.second==='refused'&&screenAfter.second==='refused'?'refused':null,lease:screenDuring.lease==='human'&&screenAfter.lease==='human'?'human':screenDuring.lease??screenAfter.lease,pageProcess:screenDuring.page,ownerHeld:screenDuring.ownerHeld,handshake:screenDuring.handshake,woken:woken.error?'refused':'running'};
+ // Each phase is judged on its own: a holder or a lease missing after rollback is not made up by the overlap's.
+ const samePhases=screenDuring.holders.length===1&&screenAfter.holders.length===1&&screenDuring.holders[0]===screenAfter.holders[0];
+ const screenWhole={holders:screenDuring.holders.length>1||screenAfter.holders.length>1?[...new Set([...screenDuring.holders,...screenAfter.holders])]:samePhases?screenDuring.holders:[],secondClaim:screenDuring.second==='granted'||screenAfter.second==='granted'?'granted':screenDuring.second==='refused'&&screenAfter.second==='refused'?'refused':null,lease:screenDuring.lease==='human'&&screenAfter.lease==='human'?'human':[screenDuring.lease,screenAfter.lease].find(lease=>lease&&lease!=='human')??null,leases:{during:screenDuring.lease,after:screenAfter.lease},pageProcess:screenDuring.page,ownerHeld:screenDuring.ownerHeld,handshake:screenDuring.handshake,woken:woken.error?'refused':'running'};
  observe('Screen control stays exclusive across generations against a second claim','exclusiveControl',[screenWhole]);
  brokenFixture('dual Screen claim through a second owner','exclusiveControl',[dualScreen]);
  // Every synthetic identifier of the overlap: the process that took it, from the gateway's log (the worker's by the
@@ -1293,7 +1330,8 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  observe('one owner and one effect per synthetic identifier','oneOwner',[[
   {id:'a Turn sent before the switch',owner:'web',destinations:await destinationsOf(baselineTurn.pair),effects:baselineDelivered},
   {id:'a Turn held across the switch',owner:'web',destinations:await destinationsOf(heldTurn.pair),effects:heldDelivered},
-  {id:'the Conversation\'s live read',owner:'web',destinations:await destinationsOf(streamPair),effects:streamRead.status===200?1:0},
+  // The live read is one effect when it carried the Turn itself: a line that is neither a beat nor an end of nothing.
+  {id:'the Conversation\'s live read',owner:'web',destinations:await destinationsOf(streamPair),effects:streamRead.status!==200?0:streamRead.lines.some(kind=>kind!=='beat'&&kind!=='end:none'&&kind!=='end:unreachable'&&kind!=='unreadable')?1:0},
   {id:'the board stream',owner:'web',destinations:await destinationsOf(boardPair),effects:boardLive.status===101?1:0},
   {id:'the Screen, held by the Owner',owner:'web',destinations:await destinationsOf(screenPairs.owner),effects:ownerHeld?1:0},
   {id:'the Screen, a second claim',owner:'web',destinations:await destinationsOf(screenPairs.second),effects:secondScreen.refused?1:0},

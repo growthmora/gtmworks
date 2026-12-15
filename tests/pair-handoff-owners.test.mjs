@@ -23,14 +23,18 @@ test('one owner per identifier passes; a dual delivery, a misrouted one, a dupli
   assert.equal(oneOwner([...control, { id: 'mail-1', owner: 'plan-board', destinations: ['plan-board'], effects: 2 }]).verdict, 'fail', 'dual effect');
   assert.equal(oneOwner([...control, { id: 'timer-1', owner: 'worker', destinations: [], effects: null }]).verdict, 'inconclusive', 'missing observation');
   assert.equal(oneOwner([]).verdict, 'inconclusive');
+  assert.equal(oneOwner([...control, { id: 'callback-3', owner: 'web', destinations: ['web'], effects: NaN }]).verdict, 'inconclusive', 'a count that failed to read');
+  assert.equal(oneOwner([...control, { id: 'callback-4', owner: 'web', destinations: ['web'], effects: 0.5 }]).verdict, 'inconclusive', 'no whole count');
 });
 
-test('exclusive Screen control: one holder and a refused second claim pass; two holders fail; a claim not seen is inconclusive', () => {
-  assert.equal(exclusiveControl({ holders: ['Owner'], secondClaim: 'refused', lease: 'human' }).verdict, 'pass');
+test('exclusive Screen control: one holder, a refused second claim and the page process refusing pass; two holders or a socket on the page process fail; a claim not seen is inconclusive', () => {
+  assert.equal(exclusiveControl({ holders: ['Owner'], secondClaim: 'refused', lease: 'human', pageProcess: 421 }).verdict, 'pass');
   assert.equal(exclusiveControl({ holders: ['Owner', 'Member'], secondClaim: 'granted', lease: 'human' }).verdict, 'fail', 'dual claim');
-  assert.equal(exclusiveControl({ holders: ['Owner'], secondClaim: 'granted', lease: 'human' }).verdict, 'fail');
-  assert.equal(exclusiveControl({ holders: ['Owner'], secondClaim: null, lease: 'human' }).verdict, 'inconclusive', 'missing observation');
-  assert.equal(exclusiveControl({ holders: [], secondClaim: 'refused', lease: null }).verdict, 'inconclusive');
+  assert.equal(exclusiveControl({ holders: ['Owner'], secondClaim: 'granted', lease: 'human', pageProcess: 421 }).verdict, 'fail');
+  assert.equal(exclusiveControl({ holders: ['Owner'], secondClaim: 'refused', lease: 'human', pageProcess: 101 }).verdict, 'fail', 'a Screen socket opened on the page process');
+  assert.equal(exclusiveControl({ holders: ['Owner'], secondClaim: 'refused', lease: 'human', pageProcess: null }).verdict, 'inconclusive', 'the page process\'s answer unread');
+  assert.equal(exclusiveControl({ holders: ['Owner'], secondClaim: null, lease: 'human', pageProcess: 421 }).verdict, 'inconclusive', 'missing observation');
+  assert.equal(exclusiveControl({ holders: [], secondClaim: 'refused', lease: null, pageProcess: 421 }).verdict, 'inconclusive');
 });
 
 test('build identities: distinct ones pass; a shared or a missing one fails; one build alone decides nothing', () => {

@@ -29,7 +29,7 @@ const passing = {
   ranToEnd: [true],
   quietStartup: [{ sampled: 40, effects: [], privateReads: [{ at: 1, what: 'home', method: 'GET' }] }],
   oneOwner: [[{ id: 'callback-1', owner: 'web', destinations: ['web'], effects: 1 }]],
-  exclusiveControl: [{ holders: ['Owner'], secondClaim: 'refused', lease: 'human' }],
+  exclusiveControl: [{ holders: ['Owner'], secondClaim: 'refused', lease: 'human', pageProcess: 421 }],
   distinctBuilds: [[{ name: 'A', identity: 'ga' }, { name: 'B', identity: 'gb' }]],
   noExposure: [[{ place: 'client files', found: false }]],
   refusedRequests: [[{ what: 'unknown identity', status: 421 }]],

@@ -173,9 +173,11 @@ export function quietStartup(observed) {
  * @param {{id:string,owner:string,destinations:string[],effects:number|null}[]} deliveries */
 export function oneOwner(deliveries) {
  if(!deliveries.length) return unknown('no delivery recorded');
- const wrong=deliveries.filter(found=>found.destinations.some(to=>to!==found.owner)||found.destinations.length>1||found.effects===0||(found.effects??0)>1);
+ // An effect is counted only from a whole number read back: a failed read (null, NaN) is not a count.
+ const counted=(/** @type {unknown} */ effects)=>Number.isInteger(effects);
+ const wrong=deliveries.filter(found=>found.destinations.some(to=>to!==found.owner)||found.destinations.length>1||(counted(found.effects)&&(found.effects===0||found.effects>1)));
  if(wrong.length) return fail(`${wrong.length} of ${deliveries.length} deliveries did not reach one owner once`,{wrong:wrong.slice(0,10)});
- const unread=deliveries.filter(found=>!found.destinations.length||found.effects===null);
+ const unread=deliveries.filter(found=>!found.destinations.length||!counted(found.effects));
  if(unread.length) return unknown(`${unread.length} deliveries were not observed`,{unread:unread.map(found=>found.id)});
  return pass(`${deliveries.length} deliveries each reached their one owner, once`);
 }
@@ -185,7 +187,9 @@ export function oneOwner(deliveries) {
  * dual claim. @param {{holders:string[],secondClaim:'refused'|'granted'|null,lease:string|null}} control */
 export function exclusiveControl(control) {
  if(control.holders.length>1||control.secondClaim==='granted') return fail(`${control.holders.length} holders at once, second claim ${control.secondClaim}`,control);
- if(control.holders.length!==1||control.secondClaim!=='refused'||control.lease!=='human') return unknown('the Screen\'s control was not observed whole',control);
+ // The page process must refuse the Screen's socket (421): one it opened (101, or any other answer) is a second way in.
+ if(typeof control.pageProcess==='number'&&control.pageProcess!==421) return fail(`the page process answered the Screen's socket ${control.pageProcess}`,control);
+ if(control.holders.length!==1||control.secondClaim!=='refused'||control.lease!=='human'||control.pageProcess!==421) return unknown('the Screen\'s control was not observed whole',control);
  return pass('one holder; the second claim was refused; the Engine\'s lease is that person\'s',control);
 }
 
