@@ -1,6 +1,5 @@
 [
  "scripts/first-run-db.mjs",
- "tests/addons.spec.ts",
  "tests/agent-details-routines.spec.ts",
  "tests/agent-details-working-now.spec.ts",
  "tests/agent-face.spec.ts",
