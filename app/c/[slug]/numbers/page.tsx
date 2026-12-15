@@ -17,11 +17,13 @@ import { SystemMark } from '../log/icons';
 import { AgentFace } from '@/components/agent-face';
 import { NoApp, NumbersFigures, NumbersHead, WaitingRow } from './parts';
 import { NumbersPlaceholder } from './numbers-client';
-import { AgentsWeek, WaitingPanel } from './numbers-board';
+import { AgentsFigures, AgentsWeek, WaitingPanel } from './numbers-board';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 
 // The Numbers page (#35, design-reference: renderDashboard). The four figures, the leads chart and the channel table
-// are read only from the Company's connected apps. "Waiting on you" lists the reader's rows and the Cards of the Engine's
+// are read only from the Company's connected apps. "The Agents' work" (#3369) is the Agents' own: the Tasks they finished
+// and stopped on from the board's read, and Conversations, tokens and the Engine's estimated cost from Settings' Usage
+// read, with the link there. "Waiting on you" lists the reader's rows and the Cards of the Engine's
 // board that wait on them; "What the agents did this week" lists the Tasks an Agent finished or stopped on that week on
 // the board and an Agent's own acts in the log (#3284): the board's are read in the browser (numbers-board.tsx), as the
 // sidebar's count and Waiting on you read them. The app figures are read through readNumbers (lib/numbers.mjs); connecting apps arrives with
@@ -69,6 +71,9 @@ async function Figures({db,company,slug,period,writer,role,queue,t,language}:{db
  };
  return <div className="dash__inner">
   <NumbersFigures t={t} language={language} locale={locale} period={period} connected={connected} tiles={tiles}/>
+  {/* The Agents' own figures for the period (#3369): from the board's read and Settings' Usage read, for the Roles that
+      may open Usage. */}
+  <AgentsFigures company={company} slug={slug} period={period} canUsage={roleAtLeast(role,'manager')}/>
   <div className="dash-row">
    <section className="panel" aria-labelledby="h-chart"><div className="panel__h"><h2 id="h-chart">{t('numbersLeadsPerDay')}</h2></div>
     <div className="chart-empty">{noApp}</div></section>

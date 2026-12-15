@@ -4,7 +4,8 @@ import { cdp, page } from 'vitest/browser';
 // Gives cdp() Playwright's session type (its send), as the config's provider does at run time.
 import type {} from '@vitest/browser-playwright';
 import type { ComponentProps } from 'react';
-import { AgentsWeek } from '@/app/c/[slug]/numbers/numbers-board';
+import { AgentsFigures, AgentsWeek } from '@/app/c/[slug]/numbers/numbers-board';
+import type { UsageRow } from '@/lib/company-app-items';
 import { NoApp, NumbersFigures, NumbersHead, WaitingRow } from '@/app/c/[slug]/numbers/parts';
 import { LogFilters } from '@/app/c/[slug]/log/log-client';
 import { LanguageProvider } from '@/lib/i18n-client';
@@ -234,4 +235,112 @@ test('with reduced motion the figures are drawn at their value at once', async (
  await expect.poll(() => [seen('spend'), seen('leads'), seen('costPerLead'), seen('revenue')]).toEqual(['EGP12,400', '400', 'EGP31.0', '—']);
  expect([heard('spend'), heard('leads')]).toEqual(['EGP12,400', '400']);
  expect(frame).not.toHaveBeenCalled();
+});
+
+// #3369: Numbers' Agents' work is the Agents' own figures for the page's period: the Tasks finished and stopped on from
+// the board's read, and the runs and chats, tokens and the Engine's estimated cost from Usage's read, with the link to Usage.
+// It holds with no ad app connected, where the four ad figures still read "—".
+let figureCompany = 0;
+const figureCards = () => {
+  const now = Math.floor(Date.now() / 1000), ads = { id: 'a-lead', name: 'Lead' };
+  return [
+    { id: 't_done', title: 'Done', column: 'done', symbol: null, agent: ads, comments: 0, createdAt: now - 3 * 86400, completedAt: now - 2 * 86400, stoppedAt: null, board: { slug: 'default', name: 'Default' } },
+    { id: 't_stop', title: 'Stopped', column: 'blocked', symbol: { kind: 'failed' }, agent: ads, comments: 0, createdAt: now - 5 * 86400, completedAt: null, stoppedAt: now - 86400, board: { slug: 'default', name: 'Default' } },
+    { id: 't_old', title: 'Old', column: 'done', symbol: null, agent: ads, comments: 0, createdAt: now - 41 * 86400, completedAt: now - 40 * 86400, stoppedAt: null, board: { slug: 'default', name: 'Default' } },
+  ];
+};
+const figureRows = (company: string): UsageRow[] => [{ company_id: company, company_name: 'RS Learning', company_slug: 'rs-learning', agents: [{ id: 'a-lead', name: 'Lead' }],
+  input: 6200, output: 94, sessions: 3, cost: 3.91, actual: 0.6, daily: [], models: [] }];
+const stubFigures = (cards = figureCards(), archivedDone: unknown[] = [], rows?: (company: string) => UsageRow[]) => {
+  const company = `30000000-0000-0000-0000-${String(++figureCompany).padStart(12, '0')}`;
+  vi.stubGlobal('WebSocket', Socket);
+  vi.stubGlobal('fetch', async (url: string) => {
+    const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    if (url.startsWith('/api/board/every?')) return json({ cards, archivedDone, boards: [] });
+    if (url.includes('kept=1')) return json({ kept: false });
+    if (url.startsWith('/api/settings-parts?')) return json({ data: rows ? rows(company) : figureRows(company), readAt: 1 });
+    return new Response('{}', { status: 404, headers: { 'Content-Type': 'application/json' } });
+  });
+  return company;
+};
+const agentsScreen = (company: string, period: Period, language: Language = 'en', canUsage = true) => {
+  const { t } = i18n(language);
+  return <LanguageProvider language={language}><div className="gw" dir={language === 'ar' ? 'rtl' : 'ltr'}><main className="numbers-page"><div className="dash"><div className="dash__inner">
+    <NumbersFigures t={t} language={language} locale={localeFor(language)} period={period} {...numbersTiles([], period)}/>
+    <AgentsFigures company={company} slug="rs-learning" period={period} canUsage={canUsage}/>
+  </div></div></main></div></LanguageProvider>;
+};
+const figureValues = () => [...document.querySelectorAll('.agent-work__figure')].map(node => [node.querySelector('dt')!.textContent, node.querySelector('dd')!.textContent]);
+
+for (const [width, language] of [[390, 'en'], [1440, 'en'], [390, 'ar'], [1440, 'ar']] as const) test(`the Agents' figures show for the period at ${width} in ${language}, beside the four ad figures on "—"`, async () => {
+  await page.viewport(width, 900);
+  document.documentElement.dir = language === 'ar' ? 'rtl' : 'ltr';
+  const { t } = i18n(language);
+  const screen = await render(agentsScreen(stubFigures(), '7', language));
+  await expect.element(screen.getByRole('heading', { name: t('numbersAgentsWork') })).toBeVisible();
+  await expect.element(screen.getByText(t('numbersAgentsWorkSub'), { exact: true })).toBeVisible();
+  await expect.element(screen.getByText(t('numbersCostNote'), { exact: true })).toBeVisible();
+  await expect.element(screen.getByRole('link', { name: t('numbersUsageLink') })).toHaveAttribute('href', '/c/rs-learning/settings?section=usage');
+  const num = (value: number) => new Intl.NumberFormat(localeFor(language)).format(value);
+  await expect.poll(figureValues).toEqual([
+    [t('numbersTasksFinished'), num(1)],
+    [t('numbersTasksStopped'), num(1)],
+    [t('numbersRunsChats'), num(3)],
+    [t('numbersTokens'), num(6294)],
+    [t('numbersCost'), new Intl.NumberFormat(localeFor(language), { style: 'currency', currency: 'USD' }).format(3.91)],
+  ]);
+  // The four ad figures are still unavailable with no ad app connected.
+  expect(screen.getByLabelText(t('unavailable')).elements().map(node => node.textContent)).toEqual(['—', '—', '—', '—']);
+  const grid = document.querySelector('.agent-work__figures')!;
+  expect(getComputedStyle(grid).gridTemplateColumns.split(' ')).toHaveLength(width === 390 ? 2 : 5);
+  expect(document.querySelector('.dash__inner')!.scrollWidth).toBeLessThanOrEqual(document.querySelector('.dash__inner')!.clientWidth + 1);
+  if (language === 'ar') {
+    for (const key of ['numbersTasksFinished', 'numbersTasksStopped', 'numbersRunsChats', 'numbersTokens', 'numbersCost']) await expect.element(screen.getByText(t(key), { exact: true })).toBeVisible();
+  }
+});
+
+// The 30-day period counts a finished Task archived nine days ago, which the seven-day period leaves out.
+test('the figures follow the page’s period', async () => {
+  await page.viewport(1440, 900);
+  const archived = { id: 't_archived', title: 'Archived', column: 'done', symbol: null, agent: { id: 'a-lead', name: 'Lead' }, comments: 0,
+    createdAt: Math.floor(Date.now() / 1000) - 10 * 86400, completedAt: Math.floor(Date.now() / 1000) - 9 * 86400, stoppedAt: null, board: { slug: 'default', name: 'Default' } };
+  const company = stubFigures(figureCards(), [archived]);
+  const screen = await render(agentsScreen(company, '7', 'en'));
+  await expect.poll(() => figureValues()[0]).toEqual(['Tasks finished', '1']);
+  await expect.element(screen.getByRole('link', { name: 'See usage' })).toHaveAttribute('href', '/c/rs-learning/settings?section=usage');
+  await screen.rerender(agentsScreen(company, '30', 'en'));
+  await expect.poll(() => figureValues()[0]).toEqual(['Tasks finished', '2']);
+  // #3369: the link opens Usage on the same period the figures count.
+  await expect.element(screen.getByRole('link', { name: 'See usage' })).toHaveAttribute('href', '/c/rs-learning/settings?section=usage&period=30');
+});
+
+// #3369: one profile the Engine did not answer makes the usage figures unknown, never a subtotal of the other profiles.
+test('a partial usage read shows the usage figures as unavailable, never a subtotal', async () => {
+  await page.viewport(1440, 900);
+  const company = stubFigures(figureCards(), [], id => [
+    ...figureRows(id),
+    { company_id: id, company_name: 'RS Learning', company_slug: 'rs-learning', agents: [{ id: 'a-other', name: 'Other' }], input: null, output: null, sessions: null, cost: null, actual: null, daily: null, models: null },
+  ]);
+  const screen = await render(agentsScreen(company, '7', 'en'));
+  await expect.poll(() => figureValues()).toEqual([
+    ['Tasks finished', '1'],
+    ['Tasks stopped', '1'],
+    ['Runs and chats', '—'],
+    ['Tokens', '—'],
+    ['Estimated cost', '—'],
+  ]);
+  expect(screen.getByLabelText('Unavailable').elements().map(node => node.textContent)).toEqual(['—', '—', '—', '—', '—', '—', '—']);
+});
+
+test('a reader who may not open Usage sees no Agents’ figures, and no usage is asked of the server', async () => {
+  let usageAsked = false;
+  vi.stubGlobal('WebSocket', Socket);
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.startsWith('/api/settings-parts?')) usageAsked = true;
+    return new Response(JSON.stringify({ cards: [], boards: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  });
+  const screen = await render(agentsScreen('30000000-0000-0000-0000-000000009999', '7', 'en', false));
+  await expect.poll(() => document.querySelector('.agent-work')).toBeNull();
+  expect(usageAsked).toBe(false);
+  expect(screen.getByLabelText('Unavailable').elements()).toHaveLength(4);
 });

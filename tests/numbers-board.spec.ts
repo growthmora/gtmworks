@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
@@ -11,8 +10,9 @@ import { businessLinesSkill } from '../lib/business-lines-skill.mjs';
 // and Waiting on you read it: "Waiting for your approval" lists a blocked Card that waits on the reader and counts it as
 // the sidebar's pill does, "What the agents did this week" reads the week's own extras of every board (#3339) and lists
 // the Tasks an Agent finished or stopped on that week, each naming its board and opening its Card on it, and with none it
-// says no Agent finished or stopped one. At 390 the By channel empty state and its button lie inside their panel.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+// says no Agent finished or stopped one. "The Agents' work" (#3369) counts the period's finished and stopped Tasks and
+// reads the runs and chats (every Engine session, a Task's or a Routine's Run as well as a Conversation), tokens and the
+// Engine's estimated cost from Settings' Usage read, beside the four ad figures that stay unavailable with no app connected. At 390 the By channel empty state and its button lie inside their panel.
 const rs='10000000-0000-0000-0000-000000000001';
 const rsProfile=`co-${rs.replaceAll('-','')}`;
 const space=`cs-${rs.replaceAll('-','')}`;
@@ -26,13 +26,16 @@ test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
    insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}');
    insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${rs}','Ads',false,'${adsProfile}');
    insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${rs}','${rsProfile}',true)
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
   end $$;`);
  fake.settings.profiles.set(rsProfile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ // #3369: one Conversation of the period, its tokens and the Engine's estimate and actual cost, for "The Agents' work".
+ // It is the Ads Agent's own profile, the one Agent this Company's Engine holds in this lane.
+ fake.settings.sessions.set('n-usage',{profile:adsProfile,messages:[],input_tokens:6000,output_tokens:100,model:'anthropic/claude-opus-4.6',started_at:now-3600,actual_cost:0.6});
  await giveSharedSpace(fake,rs,{key:null});
  fake.settings.skills.set(space,new Map(lockedSkills.map(({name,content})=>[name,content])));
  fake.settings.skills.get(space)!.set('business-lines',businessLinesSkill([{slug:'rs-learning',name:'RS Learning',description:'The online platform.'}]));
@@ -56,6 +59,18 @@ test('a Task an Agent finished two days ago and one it stopped on are its week, 
  put('stuck',{title:'Weekly report',status:'ready',assignee:adsProfile,created_at:now-day});
  fake.settings.kanban.block(cards.stuck,{reason:'Which numbers should the report show?',kind:'needs_input'});
  const main=await open(page);
+ // #3369: the Agents' own figures for the page's period, beside the four ad figures still unavailable with no app.
+ const work=main.locator('.agent-work');
+ await expect(work.getByRole('heading',{name:'The Agents’ work'})).toBeVisible();
+ const figure=(name:string)=>work.locator(`.agent-work__figure[data-figure="${name}"] dd`);
+ await expect(figure('finished')).toHaveText('1');
+ await expect(figure('stopped')).toHaveText('1');
+ await expect(figure('runs')).toHaveText('1');
+ await expect(figure('tokens')).toHaveText('6,100');
+ await expect(figure('cost')).toHaveText('$3.78');
+ await expect(work.getByText('Runs and chats counts every run of a Task or a Routine and every chat with an Agent. The cost is the Engine’s estimate, in US dollars.',{exact:true})).toBeVisible();
+ await expect(work.getByRole('link',{name:'See usage'})).toHaveAttribute('href','/c/rs-learning/settings?section=usage');
+ await expect(main.locator('.kpis .kpi__val--none'),'the four ad figures stay unavailable').toHaveText(['—','—','—','—']);
  const week=main.locator('section[aria-labelledby="h-feed"]');
  await expect(week.locator('.feed li')).toHaveCount(2);
  await expect(week.locator('.feed li .feed__t')).toHaveText(['Ads is blocked on “Weekly report”','Ads’s task is done: “Write the reel script”']);
