@@ -87,10 +87,14 @@ const omar='20000000-0000-0000-0000-000000000001';
 const row=(set:string)=>laneRunAsync(`insert into public.install_updates(singleton) values(true) on conflict (singleton) do nothing; update public.install_updates set ${set}, changed_at=now()`);
 const toastOf=(page:import('@playwright/test').Page)=>page.locator('.toast');
 // A toast is shown for 8 seconds from the first frame drawn after it, then leaves (app/toast.tsx).
-// The page reads the update every few seconds while one runs: its clock is moved a second at a time until the toast shows.
-const toastShows=async(page:import('@playwright/test').Page,text:string)=>{
- for(let second=0;second<15&&!(await toastOf(page).textContent().catch(()=>''))?.includes(text);second++) await page.clock.runFor(1000);
-};
+// The page reads the update every few seconds while one runs: its clock is moved a quarter second at a time until the toast
+// shows, so at most a quarter of a second of the toast's 8 has passed when it is seen.
+const toastShows=(page:import('@playwright/test').Page,text:string)=>
+ expect.poll(async()=>{
+  const shown=await toastOf(page).textContent().catch(()=>null)??'';
+  if(!shown.includes(text)) await page.clock.runFor(250);
+  return shown;
+ },{timeout:30000}).toContain(text);
 const leavesAfterEight=async(page:import('@playwright/test').Page,text:string)=>{
  await expect(toastOf(page)).toContainText(text);
  await page.clock.runFor(7000);

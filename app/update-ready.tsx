@@ -18,7 +18,7 @@ type Update={version:string,date:string,entries:Entry[]};
 const shownLines=5;
 const updateCommand='gtmworks update';
 // An update's turn shows as a toast this long, then leaves by itself (#3409).
-export const turnToastTime=8000;
+const turnToastTime=8000;
 // Kept in this browser for each person (#442, Decisions): the update they hid until a newer one, and the entries they saw.
 export const hiddenKey=(person:string)=>`gtmworks.update.hidden:${person}`, seenKey=(person:string)=>`gtmworks.whatsNew.seen:${person}`;
 const read=(key:string)=>{ try { return localStorage.getItem(key); } catch { return null; } };
