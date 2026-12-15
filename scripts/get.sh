@@ -659,7 +659,10 @@ op_install() {
   save_pending "$pin" .
   # The updater's own finish of an update that did not finish (#3411) is asked again right before it starts anything, as an
   # automatic update is before it switches: someone who came back or an Agent that began working meanwhile holds it.
-  # A person's own gtmworks install, and Update now, name no decision and never wait.
+  # Every image the installer runs before its Engines start is downloaded before that asking, as an update's are (#3116),
+  # so no download is left between it and the Engines' recreation. A person's own gtmworks install, and Update now, name
+  # no decision and never wait.
+  automatic_images "$dir" || fail "Could not download the images gtmworks $target runs, so the update that did not finish waits: the release from before keeps serving."
   automatic_quiet || automatic_waits
   run_installer
   record_target "$target"
@@ -787,13 +790,15 @@ ROW
 # installer, as before.
 automatic_images() {
   case "${GTMWORKS_AUTOMATIC_UPDATE:-}" in ''|*[!0-9]*) return 0;; esac
+  # The folder that holds the release's two files: the update's stage, or the install itself for a finish (#3411).
+  files=${1:-$stage}
   template=$(docker run --rm "$release_ref" cat /app/install/scripts/engine-template.yml) || return 1
   # The first image the template names is the Engine's (scripts/release-assets.mjs checks it is pinned): one it cannot
   # read stops the update rather than leave the Engine's download after the last asking.
   engine_image=$(printf '%s\n' "$template" | sed -n 's/^ *image: *\([^$ ][^ ]*\) *$/\1/p' | head -n 1)
   [ -n "$engine_image" ] || return 1
-  helpers=$(sed -n 's/^node_image=//p; s/^alpine_image=//p; s/^sandbox_image=//p' "$stage/install.sh")
-  gateway_image=$(sed -n '/^  gateway:$/,/^  [^ ]/s/^    image: //p' "$stage/docker-compose.install.yml" | head -n 1)
+  helpers=$(sed -n 's/^node_image=//p; s/^alpine_image=//p; s/^sandbox_image=//p' "$files/install.sh")
+  gateway_image=$(sed -n '/^  gateway:$/,/^  [^ ]/s/^    image: //p' "$files/docker-compose.install.yml" | head -n 1)
   # Each is pinned by digest, so one Docker already holds for its own platform is exactly the image the release names: a
   # warm host's update does not wait on the registry for it, nor fail while the registry does not answer (#3195). One held
   # for another platform, or whose platform cannot be read, is pulled (#3212).

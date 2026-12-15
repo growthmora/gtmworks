@@ -2722,6 +2722,16 @@ test('an automatic update that failed after its migrations finishes itself in th
  assert.deepEqual(m.installer(),[],'nothing started');
  assert.match(m.file('.gtmworks-updater.log'),/^The automatic update waits: someone used gtmworks 0 minutes ago, after it was decided\./m);
  assert.equal(m.file('.install-release'),`${ref('v1.2.3')}\n`);
+ // Someone comes back while the finish downloads the images its installer runs before the Engines start: those downloads
+ // come before the last asking, so it waits too, with nothing started (CodeRabbit, #3434).
+ m.setRow('button=t auto=t state=failed used=7200');
+ m.idle();
+ m.clear(); m.clearUpdates();
+ const pulling=m.gtmworks(['updater'],{extra:{AT_PULL:`sed -i 's/used=[0-9]*/used=0/' "$UPDATES_FILE"`}});
+ ok(pulling);
+ assert.deepEqual(m.installer(),[],'nothing started');
+ assert.match(m.docker(),/^pull /m,'it downloaded before it asked');
+ assert.match(m.file('.gtmworks-updater.log'),/^The automatic update waits: someone used gtmworks 0 minutes ago, after it was decided\./m);
  // Quiet, and the finish fails again: the install records no release while it runs, and none is put back from a backup,
  // since this release's migrations ran; the window is told it still waits to finish (CodeRabbit, #3434).
  m.setRow('button=t auto=t state=failed used=7200');
