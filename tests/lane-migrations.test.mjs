@@ -1,16 +1,19 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { checkoutVersions } from '../scripts/migration-version.mjs';
 
 // A local browser run checks, before each lane's stack starts, that the lane's database has every migration of the tree
 // (#3459): the real scripts/lane-migrations.mjs runs against a stand-in `docker` whose psql prints the recorded versions.
-const tree = readdirSync('supabase/migrations').filter(name => name.endsWith('.sql') && !name.endsWith('.verify.sql')).map(name => name.split('_')[0]).sort();
+const tree = checkoutVersions();
 const newest = tree.at(-1);
 
-function check(t, lane, { recorded, fails = false }) {
+// The stand-in also records scripts/local-default-privileges.sql's version, which scripts/local-db.sh applies to every
+// lane and the tree does not hold: a version the database has beyond the tree's never stops the run.
+function check(t, lane, { recorded, fails = false, env: extra = {} }) {
  const bin = mkdtempSync(join(tmpdir(), 'gtmworks-lane-migrations-'));
  t.after(() => rmSync(bin, { recursive: true, force: true }));
  writeFileSync(join(bin, 'versions'), recorded.join('\n') + '\n');
@@ -22,6 +25,7 @@ function check(t, lane, { recorded, fails = false }) {
  chmodSync(join(bin, 'docker'), 0o755);
  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}` };
  delete env.CI;
+ Object.assign(env, extra);
  const run = spawnSync(process.execPath, ['scripts/lane-migrations.mjs', String(lane)], { env, encoding: 'utf8' });
  return { ...run, asked: readFileSync(join(bin, 'args'), 'utf8') };
 }
@@ -47,4 +51,10 @@ test('a lane database that cannot be read stops the run with the same rebuild co
  assert.match(run.stderr, /could not read lane 2's migrations/);
  assert.match(run.stderr, /No such container: supabase_db_repo-lane-2/);
  assert.match(run.stderr, /LANE=2 scripts\/local-db\.sh/);
+});
+
+test('a CI run, which builds a fresh database for each run, skips the check (#3459)', t => {
+ const run = check(t, 1, { recorded: [], fails: true, env: { CI: 'true' } });
+ assert.equal(run.status, 0, run.stderr);
+ assert.equal(run.asked, '');
 });

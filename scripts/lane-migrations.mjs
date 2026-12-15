@@ -6,24 +6,18 @@
 //
 // Usage: node scripts/lane-migrations.mjs <lane>
 import { execFileSync } from 'node:child_process';
-import { readdirSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { dbContainerOf } from '../tests/lane.mjs';
+import { dbContainerOf, maxLanes } from '../tests/lane.mjs';
+import { checkoutVersions } from './migration-version.mjs';
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const lane = process.argv[2] ?? '0';
-if (!/^[0-6]$/.test(lane)) {
- console.error('usage: node scripts/lane-migrations.mjs <lane 0 to 6>');
+const lane = process.argv[2] ?? '';
+if (!/^\d$/.test(lane) || Number(lane) >= maxLanes) {
+ console.error(`usage: node scripts/lane-migrations.mjs <lane 0 to ${maxLanes - 1}>`);
  process.exit(2);
 }
 if (process.env.CI === 'true') process.exit(0);
 
-// The versions the tree holds: a migration file's name starts with its version; a verify file is no migration.
-const tree = readdirSync(join(root, 'supabase/migrations'))
- .filter(name => name.endsWith('.sql') && !name.endsWith('.verify.sql'))
- .map(name => name.split('_')[0])
- .sort();
+// The versions the tree holds, the verify files left out (scripts/migration-version.mjs).
+const tree = checkoutVersions();
 const container = dbContainerOf(Number(lane));
 const rebuild = `LANE=${lane} scripts/local-db.sh`;
 
@@ -36,7 +30,7 @@ try {
  process.exit(1);
 }
 const applied = new Set(recorded.split('\n').map(line => line.trim()).filter(Boolean));
-const missing = [...new Set(tree)].filter(version => !applied.has(version));
+const missing = tree.filter(version => !applied.has(version));
 if (missing.length) {
  console.error(`lane ${lane}'s database is missing ${missing.length} migration${missing.length === 1 ? '' : 's'}: ${missing.join(', ')}; rebuild it with: ${rebuild}`);
  process.exit(1);
