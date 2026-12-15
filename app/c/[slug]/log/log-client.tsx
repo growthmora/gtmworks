@@ -88,9 +88,13 @@ export function LogFilters({slug,filters,people,agents,about=[],count}:{slug:str
  // Every arrow key of a closed select is a change of its own (#3384): the field is not mounted anew for the filter it
  // picks, so the keyboard keeps its place; once the page is drawn again with the chosen filter, the field takes the focus
  // back, unless the person has moved it elsewhere meanwhile.
+ // On its first run the field is left as the person set it: a choice made before the page finished loading is the one
+ // the effect above has just sent, and drawing the old filter over it would show what is no longer asked for.
+ const whoDrawn=useRef(false);
  useEffect(()=>{
   const field=whoField.current; if(!field) return;
-  if(field.value!==who) field.value=who;
+  if(whoDrawn.current&&field.value!==who) field.value=who;
+  whoDrawn.current=true;
   if(pickedWho===null||pickedWho!==who) return;
   pickedWho=null;
   const focused=document.activeElement;

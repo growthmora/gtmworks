@@ -54,7 +54,11 @@ export type LiveRoutines = ReadonlyMap<string, ReadonlySet<string>>;
 function livingLink(link: LogLink | undefined, people: LogPeople, routines?: LiveRoutines): LogLink | undefined {
  if (!link) return undefined;
  if (link.kind === 'app') return link;
- if (link.kind === 'routine') { const held = routines?.get(link.agent); return !held || held.has(link.id) ? link : undefined; }
+ if (link.kind === 'routine') {
+  // An Agent gone for good takes its Routines with it, whatever the Engine's read said.
+  if (!people.agents.some(each => each.id === link.agent)) return undefined;
+  const held = routines?.get(link.agent); return !held || held.has(link.id) ? link : undefined;
+ }
  if (link.kind === 'member') return people.members.some(member => member.person_id === link.id && !member.removed_at) ? link : undefined;
  return people.agents.some(each => each.id === link.id) ? link : undefined;
 }

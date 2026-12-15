@@ -20,7 +20,7 @@ begin
   jsonb_build_object('routine',case when public.secret_like(routine) then null else routine end,
    'withheld',case when public.secret_like(routine) then true end,'schedule',schedule,'change',change,'routine_id',routine_id));
 end $_$;
-revoke all on function public.log_routine_change(uuid,uuid,text,text,text,uuid,boolean,text) from public;
+revoke all on function public.log_routine_change(uuid,uuid,text,text,text,uuid,boolean,text) from public,anon,service_role;
 grant execute on function public.log_routine_change(uuid,uuid,text,text,text,uuid,boolean,text) to authenticated;
 
 drop function if exists public.log_routine_edit(uuid,uuid,text,text,text,uuid,boolean);
@@ -41,7 +41,7 @@ begin
   jsonb_build_object('routine',case when public.secret_like(routine) then null else routine end,
    'withheld',case when public.secret_like(routine) then true end,'new',value,'change',change,'routine_id',routine_id));
 end $_$;
-revoke all on function public.log_routine_edit(uuid,uuid,text,text,text,uuid,boolean,text) from public;
+revoke all on function public.log_routine_edit(uuid,uuid,text,text,text,uuid,boolean,text) from public,anon,service_role;
 grant execute on function public.log_routine_edit(uuid,uuid,text,text,text,uuid,boolean,text) to authenticated;
 
 -- The one key the log writer keeps for a row whose text was withheld (#2020), and the Routine's own id (#3384).

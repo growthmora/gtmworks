@@ -92,4 +92,8 @@ test('a Routine line links only while the Engine holds its id',()=>{
  // An Agent the Engine did not answer for, or no read at all: the line keeps the link it had.
  expect(line(new Map([['a9',new Set(['cc00000000c3'])]])).link).toEqual({kind:'routine',agent:lead,id:'aa00000000b1'});
  expect(line().link).toEqual({kind:'routine',agent:lead,id:'aa00000000b1'});
+ // An Agent removed for good keeps its rows but no Routine to open, whether or not the Engine's read answered.
+ const removed={members:[],agents:[]};
+ expect(entryLine(row,removed,i18n('en').t,'en').link).toBeUndefined();
+ expect(entryLine(row,removed,i18n('en').t,'en',new Map()).link).toBeUndefined();
 });

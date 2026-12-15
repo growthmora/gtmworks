@@ -3,11 +3,11 @@
 select json_build_object(
  'check_for_members',has_function_privilege('authenticated','public.check_routine_change(uuid,uuid,text,text,text,boolean)','execute')
   and not has_function_privilege('anon','public.check_routine_change(uuid,uuid,text,text,text,boolean)','execute'),
- 'log_for_members',has_function_privilege('authenticated','public.log_routine_change(uuid,uuid,text,text,text,uuid,boolean)','execute')
-  and not has_function_privilege('anon','public.log_routine_change(uuid,uuid,text,text,text,uuid,boolean)','execute'),
+ 'log_for_members',has_function_privilege('authenticated','public.log_routine_change(uuid,uuid,text,text,text,uuid,boolean,text)','execute')
+  and not has_function_privilege('anon','public.log_routine_change(uuid,uuid,text,text,text,uuid,boolean,text)','execute'),
  'managers_checked',position('can_manage_company' in pg_get_functiondef('public.check_routine_change(uuid,uuid,text,text,text,boolean)'::regprocedure))>0,
- 'one_row_per_change',position('pg_advisory_xact_lock' in pg_get_functiondef('public.log_routine_change(uuid,uuid,text,text,text,uuid,boolean)'::regprocedure))>0
-  and position('''change''' in pg_get_functiondef('public.log_routine_change(uuid,uuid,text,text,text,uuid,boolean)'::regprocedure))>0,
+ 'one_row_per_change',position('pg_advisory_xact_lock' in pg_get_functiondef('public.log_routine_change(uuid,uuid,text,text,text,uuid,boolean,text)'::regprocedure))>0
+  and position('''change''' in pg_get_functiondef('public.log_routine_change(uuid,uuid,text,text,text,uuid,boolean,text)'::regprocedure))>0,
  'log_writer_private',not has_function_privilege('authenticated','public.log_agent_event(uuid,uuid,text,uuid,text,jsonb)','execute'),
  'routine_kept',position('''routine''' in pg_get_functiondef('public.log_agent_event(uuid,uuid,text,uuid,text,jsonb)'::regprocedure))>0
   and position('''setting''' in pg_get_functiondef('public.log_agent_event(uuid,uuid,text,uuid,text,jsonb)'::regprocedure))>0
