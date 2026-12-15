@@ -98,7 +98,7 @@ test('English default, account language across sessions/devices, automatic conte
    // would before using the account menu.
    await page.keyboard.press('Escape');
    await expect(page.locator('.sov-root')).toHaveCount(0);
-   // Home has no sidebar entry; it opens from the account menu's "More sections" (#8).
+   // Home has no sidebar entry; it opens from the sidebar's More row (#8, #3418).
    await openMoreSection(page,'home');
    await expect(page.locator('.topbar')).toHaveText(t('home'));
    for(const section of Object.keys(sections).filter(section=>section!=='work/new')) {
@@ -108,14 +108,10 @@ test('English default, account language across sessions/devices, automatic conte
     await expect(page.locator('.sidebar .sb-nav .sb-item').first()).toHaveText(t('chats'));
    }
    // The last section is Settings, whose overlay covers the shell (#1351 took the old Members page that came after it):
-   // the account menu is opened from Home.
+   // the sidebar's gear (#3418) is read from Home, named in the chosen language.
    await page.goto('/c/rs-learning/home');
-   // Settings moved from the sidebar's bottom row into the account menu; it is still in the chosen language.
-   await page.getByRole('button',{name:t('accountMenu'),exact:true}).click();
-   // Anchored at the start: "More sections" (#8) also lists Work settings, whose name contains the word.
-   await expect(page.getByRole('menu').getByRole('menuitem').filter({hasText:new RegExp(`^${t('settings')}`)})).toHaveAttribute('href','/c/rs-learning/settings');
-   await page.keyboard.press('Escape');
-   await expect(page.getByRole('menu')).toHaveCount(0);
+   await expect(page.locator('.sidebar #btn-settings')).toHaveAttribute('aria-label',t('settings'));
+   await expect(page.locator('.sidebar #btn-settings')).toHaveAttribute('href','/c/rs-learning/settings');
    await page.goto('/c/rs-learning/work/kanban');
    for(const [index,title] of titles.entries()) {
     const link=page.locator('#board-cols .kcard').getByRole('link',{name:title,exact:true});

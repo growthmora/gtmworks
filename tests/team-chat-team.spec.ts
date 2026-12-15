@@ -205,3 +205,27 @@ test('a Member removed from the Company still has their name over their earlier 
  await expect(theirs.locator('.sender--user')).toHaveText('Nour');
  await expect(page.locator('.msg[data-author=person]').filter({hasText:'Write the ad'}).locator('.sender--user')).toHaveText('Nour');
 });
+
+// #3418: a name changed on Your profile is the name over the person's messages at once, as it is in the sidebar, and the
+// old one is over none of them: the chat names its writers as the database names them now.
+test('a name changed on Your profile shows in the sidebar and over the person\'s earlier messages at once',async({page})=>{
+ test.setTimeout(120000);
+ try {
+  await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+  const mine=page.locator('.msg[data-author=person]').filter({hasText:'Plan the launch'});
+  await expect(mine.locator('.sender--user')).toHaveText('Omar');
+  await page.locator('.sidebar #btn-settings').click();
+  const settings=page.getByRole('dialog',{name:'Settings'});
+  await settings.locator('#sov-nav-profile').click();
+  await settings.getByLabel('Name',{exact:true}).fill('  Omar Said  ');
+  await settings.getByRole('button',{name:'Save profile'}).click();
+  await expect(page.getByText('Your profile is saved.')).toBeVisible();
+  await expect(settings.getByLabel('Name',{exact:true})).toHaveValue('Omar Said');
+  await settings.locator('#sov-close').click();
+  await expect(settings).toHaveCount(0);
+  await expect(page.locator('.sidebar #btn-me')).toContainText('Omar Said');
+  await expect(page.locator('.sidebar #btn-me')).toHaveAttribute('aria-label','Omar Said, your profile');
+  await expect(mine.locator('.sender--user')).toHaveText('Omar Said');
+  await expect(page.locator('.sender--user').filter({hasText:/^Omar$/})).toHaveCount(0);
+ } finally { query(`update public.people set name='Omar' where id='${omar}'`); }
+});

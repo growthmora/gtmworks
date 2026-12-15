@@ -53,7 +53,7 @@
 .gw .dp-tabs { box-shadow: var(--gw-border-2) 0 0 0 0.5px inset; }
 .gw .pv-img { box-shadow: var(--gw-border-2) 0 0 0 0.5px; }
 .gw .details .mem-search input:focus { box-shadow: 0 0 0 3px var(--gw-bg-active); }
-.gw :is(.sov, .modal.team-dlg, .details) .set-input:focus { box-shadow: 0 0 0 3px var(--gw-bg-active); }
+.gw :is(.sov, .details) .set-input:focus { box-shadow: 0 0 0 3px var(--gw-bg-active); }
 .gw .details .rt-add input:focus { box-shadow: 0 0 0 3px var(--gw-bg-active); }
 .gw .details .btn--secondary { box-shadow: var(--gw-btn2-ring) 0 0 0 1px inset; }
 .gw .details .scr { box-shadow: var(--gw-border-2) 0 0 0 0.5px inset; }

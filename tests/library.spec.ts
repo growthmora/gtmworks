@@ -121,8 +121,8 @@ test('the Conversation\'s file opens its Conversation, and the Library is listed
  await expect(page.getByRole('dialog')).toContainText('# The plan');
  await page.getByRole('dialog').getByRole('link',{name:'Go to the conversation'}).click();
  await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
- await page.locator('.sidebar #btn-me').click();
- const more=page.getByRole('menu').locator('[role=group] a[role=menuitem]');
+ await page.locator('.sidebar #btn-more').click();
+ const more=page.locator('#sb-more a');
  const hrefs=await more.evaluateAll(links=>links.map(link=>link.getAttribute('href')?.split('/').pop()));
  expect(hrefs.indexOf('library')).toBe(hrefs.indexOf('skills')+1);
 });

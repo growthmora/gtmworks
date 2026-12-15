@@ -1,0 +1,191 @@
+import { test, expect, freshSeed, type Page } from './fresh-seed';
+import { execFileSync } from 'node:child_process';
+import { signIn } from './sign-in';
+
+// #3418 (spec #3415): one door into Settings and a person's own profile. The person row at the sidebar's foot opens
+// Settings › Your profile and the gear beside it opens Settings; the upward person menu is gone. Your profile changes the
+// person's own name and photo, and nobody else's, an Administrator included; a photo over 2 MB or a file that is not an
+// image is refused with why, and removing a photo brings the initial back. "More" opens the pages the sidebar has no entry
+// for, and Your account holds the theme, the language, the Plan board part and leaving. A changed name over a chat's
+// messages is tests/team-chat-team.spec.ts's, and the Plan board's people view reading the name and photo is
+// supabase/tests/person_name_photo.sql's.
+const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const rows=(sql:string)=>JSON.parse(query(sql)) as Record<string,unknown>[];
+const omar='20000000-0000-0000-0000-000000000001';
+const manager='20000000-0000-0000-0000-000000000002';
+const slug='rs-learning';
+const settingsOf=(page:Page)=>page.getByRole('dialog',{name:'Settings'});
+const person=(page:Page)=>page.locator('.sidebar #btn-me');
+// A square PNG of one pixel: a photo the browser can draw and crop.
+const pixel=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==','base64');
+const nameOf=(id:string)=>rows(`select name from public.people where id='${id}'`)[0]?.name;
+const photoOf=(id:string)=>rows(`select photo from public.people where id='${id}'`)[0]?.photo;
+
+test.describe.configure({mode:'serial'});
+test.beforeAll(async({},testInfo)=>{
+ freshSeed(testInfo);
+ query(`update public.people set name=case id when '${omar}' then 'Omar' when '${manager}' then 'Nour' else name end,language='en',theme='device' where id in ('${omar}','${manager}')`);
+});
+test.afterEach(()=>{ query(`update public.people set name=case id when '${omar}' then 'Omar' else 'Nour' end,language='en',theme='device',photo=null where id in ('${omar}','${manager}')`); });
+
+test('the person row opens Your profile and the gear opens Settings, both named, with no menu above them',async({page})=>{
+ test.setTimeout(120000);
+ await signIn(page,'omar@example.com',`/c/${slug}/home`);
+ const row=person(page), gear=page.locator('.sidebar #btn-settings');
+ await expect(row).toHaveAccessibleName('Omar, your profile');
+ await expect(gear).toHaveAccessibleName('Settings');
+ // Neither opens a menu: there is no upward person menu, and no theme button where the gear is.
+ for(const door of [row,gear]) { await expect(door).not.toHaveAttribute('aria-haspopup',/.+/); await expect(door).not.toHaveAttribute('aria-expanded',/.+/); }
+ await expect(page.locator('.sidebar #btn-theme')).toHaveCount(0);
+ await expect(page.locator('.sidebar').getByRole('menu')).toHaveCount(0);
+ await row.click();
+ const settings=settingsOf(page);
+ await expect(settings).toBeVisible();
+ await expect(page).toHaveURL(new RegExp(`/c/${slug}/settings\\?section=profile$`));
+ await expect(settings.locator('#sov-nav-profile')).toHaveAttribute('aria-current','page');
+ await expect(settings.getByLabel('Name',{exact:true})).toHaveValue('Omar');
+ await settings.locator('#sov-close').click();
+ await expect(settings).toHaveCount(0);
+ await expect(row).toBeFocused();
+ // The keyboard alone opens Settings from the gear.
+ await gear.focus();
+ await page.keyboard.press('Enter');
+ await expect(settings).toBeVisible();
+ await expect(page).toHaveURL(new RegExp(`/c/${slug}/settings$`));
+});
+
+test('More opens Home, Skills, Library, Approvals, Usage and Agents',async({page})=>{
+ test.setTimeout(120000);
+ await signIn(page,'omar@example.com',`/c/${slug}/chat`);
+ const more=page.locator('.sidebar #btn-more');
+ for(const [path,name] of [['home','Home'],['skills','Skills'],['library','Library'],['approvals','Approvals'],['usage','Usage'],['agents','Agents']]) {
+  await expect(more).toHaveAttribute('aria-expanded','false');
+  await more.click();
+  await expect(more).toHaveAttribute('aria-expanded','true');
+  await page.locator('#sb-more').getByRole('link',{name,exact:true}).click();
+  // Opening a page closes the list.
+  await expect(page.locator('#sb-more')).toHaveCount(0);
+  const settings=settingsOf(page);
+  // Usage is Settings' section, drawn at Settings' address; closed, More is in reach again.
+  if(path==='usage') {
+   await expect(page).toHaveURL(new RegExp(`/c/${slug}/settings\\?section=usage`));
+   await expect(settings.locator('#sov-nav-usage')).toHaveAttribute('aria-current','page');
+   await settings.locator('#sov-close').click();
+   await expect(settings).toHaveCount(0);
+  } else {
+   await expect(page).toHaveURL(new RegExp(`/c/${slug}/${path}$`));
+   await expect(settings).toHaveCount(0);
+  }
+ }
+});
+
+test('Your profile changes the person\'s own name, trimmed and never empty, and the sidebar shows it at once',async({page})=>{
+ test.setTimeout(120000);
+ await signIn(page,'omar@example.com',`/c/${slug}/settings?section=profile`);
+ const settings=settingsOf(page), name=settings.getByLabel('Name',{exact:true}), save=settings.getByRole('button',{name:'Save profile'});
+ await expect(name).toHaveValue('Omar');
+ await expect(name).toHaveAttribute('maxlength','80');
+ await name.fill('   ');
+ await expect(save).toBeDisabled();
+ await name.fill('  Omar Said  ');
+ await save.click();
+ await expect(page.getByText('Your profile is saved.')).toBeVisible();
+ await expect(name).toHaveValue('Omar Said');
+ expect(nameOf(omar)).toBe('Omar Said');
+ await settings.locator('#sov-close').click();
+ await expect(person(page)).toContainText('Omar Said');
+ await expect(person(page)).toHaveAccessibleName('Omar Said, your profile');
+ // Members name them as they are now, and the old name is nowhere on it.
+ await page.goto(`/c/${slug}/settings?section=members`);
+ await expect(settings.getByText('Omar Said').first()).toBeVisible();
+ await expect(settings.getByText(/^Omar$/)).toHaveCount(0);
+ // The route refuses a blank name and one too long, as the database does.
+ for(const [sent,error] of [['  ','nameRequired'],['a'.repeat(81),'nameTooLong']]) {
+  const answer=await page.request.put('/api/profile',{headers:{'Content-Type':'application/json'},data:JSON.stringify({person:omar,name:sent})});
+  expect(answer.status()).toBe(400);
+  expect((await answer.json()).error).toBe(error);
+ }
+ expect(nameOf(omar)).toBe('Omar Said');
+});
+
+test('nobody changes another person\'s name or photo, an Administrator included',async({page})=>{
+ test.setTimeout(120000);
+ // Omar is the Company's Administrator, Nour one of its Managers.
+ await signIn(page,'omar@example.com',`/c/${slug}/home`);
+ const named=await page.request.put('/api/profile',{headers:{'Content-Type':'application/json'},data:JSON.stringify({person:manager,name:'Changed'})});
+ expect(named.status()).toBe(409);
+ const nobody=await page.request.put('/api/profile',{headers:{'Content-Type':'application/json'},data:JSON.stringify({name:'Changed'})});
+ expect(nobody.status()).toBe(409);
+ for(const method of ['put','delete'] as const) {
+  const photo=await page.request[method](`/api/profile/photo?person=${manager}`,method==='put'?{headers:{'Content-Type':'image/png'},data:pixel}:{});
+  expect(photo.status()).toBe(409);
+  expect((await photo.json()).error).toBe('profileOtherPerson');
+ }
+ expect(nameOf(manager)).toBe('Nour');
+ expect(photoOf(manager)).toBeNull();
+ expect(nameOf(omar)).toBe('Omar');
+});
+
+test('a photo is uploaded, cropped square and shown for the initial; one too large or not an image is refused with why; removing it brings the initial back',async({page})=>{
+ test.setTimeout(120000);
+ await signIn(page,'omar@example.com',`/c/${slug}/settings?section=profile`);
+ const settings=settingsOf(page), file=settings.locator('#pf-photo-file'), alert=settings.locator('.pf-err[role=alert]');
+ await expect(person(page).locator('.me__av')).toHaveText('O');
+ // Refused in the page before anything is sent, with why.
+ await file.setInputFiles({name:'notes.txt',mimeType:'text/plain',buffer:Buffer.from('not a photo')});
+ await expect(alert).toHaveText('That file isn’t a photo. Choose a PNG, JPEG or WebP image.');
+ await file.setInputFiles({name:'large.png',mimeType:'image/png',buffer:Buffer.concat([pixel,Buffer.alloc(2*1024*1024)])});
+ await expect(alert).toHaveText('That photo is over 2 MB. Choose a smaller one.');
+ // The route refuses both again, whatever page sent them.
+ const large=await page.request.put(`/api/profile/photo?person=${omar}`,{headers:{'Content-Type':'image/png'},data:Buffer.concat([pixel,Buffer.alloc(2*1024*1024)])});
+ expect(large.status()).toBe(413);
+ expect((await large.json()).error).toBe('photoTooLarge');
+ const text=await page.request.put(`/api/profile/photo?person=${omar}`,{headers:{'Content-Type':'image/png'},data:Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>')});
+ expect(text.status()).toBe(400);
+ expect((await text.json()).error).toBe('photoNotImage');
+ expect(photoOf(omar)).toBeNull();
+ // A photo: cropped in the square, moved by the keyboard, and saved.
+ await file.setInputFiles({name:'me.png',mimeType:'image/png',buffer:pixel});
+ await expect(alert).toHaveCount(0);
+ const crop=settings.getByRole('img',{name:'Your photo in the square it is cropped to'});
+ await expect(crop).toBeVisible();
+ const [width,height]=await crop.evaluate(canvas=>[(canvas as HTMLCanvasElement).width,(canvas as HTMLCanvasElement).height]);
+ expect(width).toBe(height);
+ await crop.focus();
+ await page.keyboard.press('ArrowLeft');
+ await settings.getByRole('button',{name:'Save photo'}).click();
+ await expect(page.getByText('Your photo is saved.')).toBeVisible();
+ expect(String(photoOf(omar))).toMatch(new RegExp(`^${omar}/[0-9a-f]{32}\\.jpg$`));
+ await expect(settings.locator('.pf-av.me__av--photo')).toBeVisible();
+ await settings.locator('#sov-close').click();
+ // The sidebar shows the photo where the initial was, and the photo is served to the person who may read it.
+ const face=person(page).locator('img.me__av--photo');
+ await expect(face).toBeVisible();
+ const served=await page.request.get((await face.getAttribute('src'))!);
+ expect(served.status()).toBe(200);
+ expect(served.headers()['content-type']).toBe('image/jpeg');
+ // Removed, the initial is drawn again.
+ await person(page).click();
+ await settingsOf(page).getByRole('button',{name:'Remove photo'}).click();
+ await expect(page.getByText('Your photo is removed.')).toBeVisible();
+ expect(photoOf(omar)).toBeNull();
+ await settingsOf(page).locator('#sov-close').click();
+ await expect(person(page).locator('.me__av')).toHaveText('O');
+ await expect(person(page).locator('img')).toHaveCount(0);
+});
+
+test('Your account holds the theme, the language, the Plan board part and leaving',async({page})=>{
+ test.setTimeout(120000);
+ await signIn(page,'omar@example.com',`/c/${slug}/settings?section=account`);
+ const settings=settingsOf(page);
+ await settings.locator('#ac-th-dark').click();
+ await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
+ await expect(settings.locator('#ac-th-dark')).toHaveAttribute('aria-checked','true');
+ await expect(settings.getByRole('heading',{name:'Plan board'})).toBeVisible();
+ await expect(settings.getByRole('button',{name:'Log out of all',exact:true})).toBeVisible();
+ await expect(settings.getByRole('button',{name:'Delete account'})).toBeVisible();
+ await settings.locator('#ac-lang-ar').click();
+ await expect(page.locator('html')).toHaveAttribute('lang','ar');
+ await expect(page.locator('html')).toHaveAttribute('dir','rtl');
+ expect(rows(`select theme,language from public.people where id='${omar}'`)[0]).toEqual({theme:'dark',language:'ar'});
+});

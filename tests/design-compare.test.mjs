@@ -170,9 +170,8 @@ test('every screen says how to reach it in the reference and which built page it
   assert.equal(screens.learning.builtPath, '/c/rs-learning/settings?section=learning');
   assert.ok(!readFileSync(fixture.file, 'utf8').includes('agent_rules'), 'the fixture writes no rule');
   for (const table of ['lead_agent_requests', 'agent_access_requests', 'agent_change_proposals']) assert.ok(!readFileSync(fixture.file, 'utf8').includes(table), `the fixture writes no ${table} row`);
-  // The keyboard (#173): Arrow Down in the open account menu, and "N" on the board, pressed where the focus is.
-  assert.deepEqual(screens['account-menu-keys'].builtSteps.at(-1), { press: 'ArrowDown' });
-  assert.deepEqual(screens['account-menu-keys'].reference.steps.at(-1), { press: 'ArrowDown' });
+  // The keyboard (#173): "N" on the board, pressed where the focus is. The account menu is gone (#3418), and its screen with it.
+  assert.ok(!Object.hasOwn(screens, 'account-menu-keys'));
   assert.deepEqual(screens['new-chat-key'].reference.steps, [...screens.board.reference.steps, { press: 'n' }, { waitFor: '#ta-main:focus' }]);
   assert.deepEqual(screens['new-chat-key'].builtSteps, [{ press: 'KeyN' }, { waitFor: '.composer__input:focus' }]);
   // #172. The built placeholder: the workflow's setup file adds the page's rows and slows its one waiting table, then

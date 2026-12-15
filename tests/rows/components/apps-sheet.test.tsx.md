@@ -1,7 +1,7 @@
 file: `components/apps-sheet.test.tsx`
-promise: Connect apps as a sheet (#201): the sidebar button and the account menu item open it with the keyboard in the search field; the close button, Escape and a press on the backdrop close it with its leave, back to the opener (the account button for the menu)
+promise: Connect apps as a sheet (#201): the sidebar button opens it with the keyboard in the search field; the close button, Escape and a press on the backdrop close it with its leave, back to the button
 promise; while the apps are read it draws its head and search with no list; an app's button opens its page inside the sheet with no router call and back returns to that button; Disconnect returns to the list and keeps the keyboard on the button once the apps are read again; back stays while a sign-in is followed; an app whose test never reached the Engine says it could not check, and its Try again opens the app and runs the test in one click, showing Needs attention and the Engine's own reason, never Reconnect (#1025)
-promise; a non-Owner reads it with no button; the count on the button and the menu item is the badge's, read once after the page is drawn and again when the sheet opens, and an Engine that cannot be read leaves it out and the sheet says only so; on a phone the sheet opened from the drawer holds Tab and Escape closes it alone.
+promise; a non-Owner reads it with no button; the count on the button is the badge's, read once after the page is drawn and again when the sheet opens, and an Engine that cannot be read leaves it out and the sheet says only so; on a phone the sheet opened from the drawer holds Tab and Escape closes it alone.
 promise: The apps are read by the browser (`GET /api/company-apps`)
 promise, kept per Company and language: a read under a minute old serves the next page with no read of its own, another language reads again, and a read that fails after a good one keeps the count and the open app's page; Disconnect reads them again without drawing the page behind; back is marked unavailable while a sign-in is followed, and closing the sheet then cancels the sign-in (sent with keepalive)
 promise, closes the vendor's window and says so in a toast.
@@ -16,3 +16,4 @@ decision, extended (#2498): a refused read drops the kept list, and a kept list 
 decision, extended (#2513)
 decision, extended (#2754): a sheet opened while a read of the Company's apps is on its way is given that read (#2634)
 decision, extended (#2736)
+decision, extended (#3418): the account menu is gone, and its Connect apps item with it

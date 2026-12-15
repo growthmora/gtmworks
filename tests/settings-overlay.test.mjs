@@ -8,12 +8,12 @@ import { messages } from '../lib/i18n.mjs';
 // knowledge and Business lines (#1157); Agents holds Agents, Learning, Routines and Apps; Engine holds Providers and Usage; Backups, Your
 // account and About stand on their own at the end.
 test('the overlay lists its sections in groups, Backups, Your account, Your voice and About on their own at the end', () => {
-  assert.deepEqual(overlaySections.map(([key]) => key), ['company', 'members', 'knowledge', 'lines', 'addons', 'agents', 'learning', 'routines', 'apps', 'models', 'voice', 'tools', 'usage', 'hermes', 'backup', 'account', 'your-voice', 'about']);
+  assert.deepEqual(overlaySections.map(([key]) => key), ['company', 'members', 'knowledge', 'lines', 'addons', 'agents', 'learning', 'routines', 'apps', 'models', 'voice', 'tools', 'usage', 'hermes', 'backup', 'profile', 'account', 'your-voice', 'about']);
   assert.deepEqual(overlayGroups('owner', true).map(({ group, sections }) => [group, sections.map(([key]) => key)]), [
     ['company', ['company', 'members', 'knowledge', 'lines', 'addons']],
     ['agents', ['agents', 'learning', 'routines', 'apps']],
     ['engine', ['models', 'voice', 'tools', 'usage', 'hermes']],
-    [null, ['backup', 'account', 'your-voice', 'about']],
+    [null, ['backup', 'profile', 'account', 'your-voice', 'about']],
   ]);
   for (const [key, label] of overlaySections) for (const language of ['en', 'ar']) assert.ok(messages[language][label], `${key}: ${language} label`);
   for (const { group, label } of overlayGroups('owner')) for (const language of ['en', 'ar']) assert.ok(group === null || messages[language][label], `${group}: ${language} label`);
@@ -21,19 +21,21 @@ test('the overlay lists its sections in groups, Backups, Your account, Your voic
 });
 
 test('a Viewer sees only the Members, the Business lines, the Agents, their account and About; Usage is the Owner’s and the Managers’, in the same order', () => {
-  assert.deepEqual(visibleSections('viewer').map(([key]) => key), ['members', 'lines', 'agents', 'account', 'about']);
+  assert.deepEqual(visibleSections('viewer').map(([key]) => key), ['members', 'lines', 'agents', 'profile', 'account', 'about']);
+  // Your profile is everyone's, a Viewer's too (#3418): their own name and photo are theirs to change.
+  assert.equal(pickSection('profile', 'viewer'), 'profile');
   // A Viewer still starts on the Agents (#1157), and reads the Members as the old Members page let them (#1351).
   assert.equal(pickSection(undefined, 'viewer'), 'agents');
   assert.equal(pickSection('lines', 'viewer'), 'lines');
   assert.equal(pickSection('members', 'viewer'), 'members');
-  assert.deepEqual(visibleSections('contributor').map(([key]) => key), ['company', 'members', 'knowledge', 'lines', 'agents', 'learning', 'routines', 'apps', 'models', 'account', 'your-voice', 'about']);
+  assert.deepEqual(visibleSections('contributor').map(([key]) => key), ['company', 'members', 'knowledge', 'lines', 'agents', 'learning', 'routines', 'apps', 'models', 'profile', 'account', 'your-voice', 'about']);
   // Your voice is for everyone with a box (#1481): a Viewer has none.
   assert.ok(!visibleSections('viewer').some(([key]) => key === 'your-voice'));
   assert.notEqual(pickSection('your-voice', 'viewer'), 'your-voice');
   assert.deepEqual(visibleSections('manager').map(([key]) => key), overlaySections.map(([key]) => key).filter(key => key !== 'backup' && key !== 'hermes' && key !== 'tools' && key !== 'addons'));
   assert.deepEqual(visibleSections('owner', true).map(([key]) => key), overlaySections.map(([key]) => key));
   // A group none of whose pages the person may open is not drawn at all.
-  assert.deepEqual(overlayGroups('viewer').map(({ group, sections }) => [group, sections.map(([key]) => key)]), [['company', ['members', 'lines']], ['agents', ['agents']], [null, ['account', 'about']]]);
+  assert.deepEqual(overlayGroups('viewer').map(({ group, sections }) => [group, sections.map(([key]) => key)]), [['company', ['members', 'lines']], ['agents', ['agents']], [null, ['profile', 'account', 'about']]]);
   assert.deepEqual(overlayGroups('contributor').find(({ group }) => group === 'engine').sections.map(([key]) => key), ['models']);
 });
 
@@ -51,12 +53,12 @@ test('the breadcrumb names the group of the open page, and nothing for a page on
   assert.equal(sectionGroup('members')?.label, 'settingsCompany');
   assert.equal(sectionGroup('routines')?.label, 'agents');
   assert.equal(sectionGroup('usage')?.label, 'settingsGroupEngine');
-  for (const key of ['backup', 'account', 'about']) assert.equal(sectionGroup(key), null, key);
+  for (const key of ['backup', 'profile', 'account', 'about']) assert.equal(sectionGroup(key), null, key);
 });
 
 test('the install owner alone sees Backup (#33, #917)', () => {
-  assert.equal(visibleSections('owner', true).length, 18);
-  assert.equal(visibleSections('owner').length, 16);
+  assert.equal(visibleSections('owner', true).length, 19);
+  assert.equal(visibleSections('owner').length, 17);
   // The install owner sees it whatever their Role in this Company, as the database checks it (#917).
   for (const role of ['owner', 'manager', 'contributor', 'viewer']) {
     assert.ok(visibleSections(role, true).some(([key]) => key === 'backup'), `Backup is the install owner's: ${role}`);
@@ -290,7 +292,10 @@ test('Settings → Models is one lazy unit with no boundary of its own, and its 
 test('a search finds the sections the Role sees by their name in the interface language, and nothing else', () => {
   const en = key => messages.en[key], ar = key => messages.ar[key];
   assert.deepEqual(findSections('', 'owner', en).map(([key]) => key), visibleSections('owner').map(([key]) => key));
-  assert.deepEqual(findSections('  ', 'viewer', en).map(([key]) => key), ['members', 'lines', 'agents', 'account', 'about']);
+  assert.deepEqual(findSections('  ', 'viewer', en).map(([key]) => key), ['members', 'lines', 'agents', 'profile', 'account', 'about']);
+  // A person's own name and photo are found on Your profile (#3418), their language and theme on Your account.
+  assert.deepEqual(findSections('photo', 'viewer', en).map(([key]) => key), ['profile']);
+  assert.deepEqual(findSections('صورتك', 'viewer', ar).map(([key]) => key), ['profile']);
   assert.deepEqual(findSections('back', 'owner', en, true).map(([key]) => key), ['backup']);
   assert.deepEqual(findSections('  ACCOUNT ', 'owner', en).map(([key]) => key), ['account']);
   // The section's own name finds it.

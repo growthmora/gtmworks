@@ -99,8 +99,8 @@ test('a fresh install walks from the setup link to sign-in, Lead, the board, Age
  await expect(leadTile).toHaveCount(1);
  await expect(leadTile).toHaveAccessibleName(/^Team chat with Lead · Main · /);
  await expect(leadTile.locator('.agent-tile__main')).toHaveText('Main');
- await page.locator('.sidebar #btn-me').click();
- await page.getByRole('menu').getByRole('menuitem',{name:'Agents',exact:true}).click();
+ await page.locator('.sidebar #btn-more').click();
+ await page.locator('#sb-more').getByRole('link',{name:'Agents',exact:true}).click();
  await expect(page).toHaveURL(`/c/${slug}/agents`);
  await expect(page.getByRole('heading',{level:1,name:'Agents'})).toBeVisible();
  await expect(page.locator('.company-hermes-agents').getByText('Lead',{exact:true})).toBeVisible();

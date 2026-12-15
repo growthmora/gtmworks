@@ -161,16 +161,15 @@ test('The Owner starts a private conversation from the board and from Home, and 
  } finally { detach(agents); await fake.close(); }
 });
 
-// The sidebar's Connect apps and the account menu's item open the apps as a sheet over the page (#201); each way out
-// gives the keyboard back to what opened it.
-test('Connect apps opens its sheet from the sidebar and the account menu, and its close button, Escape and the backdrop each close it back to its opener',async({page})=>{
+// The sidebar's Connect apps opens the apps as a sheet over the page (#201); each way out gives the keyboard back to it.
+// The account menu's item went with the menu (#3418).
+test('Connect apps opens its sheet from the sidebar, and its close button, Escape and the backdrop each close it back to its opener',async({page})=>{
  await page.setViewportSize({width:1440,height:900});
  await ownerSignIn(page);
  const sheet=page.locator('dialog.apps-sheet');
  const opened=async(open:()=>Promise<void>)=>{ await open(); await expect(sheet).toBeVisible(); await expect(sheet.locator('#apps-q')).toBeFocused(); };
  const closedTo=async(opener:string)=>{ await expect(sheet).toBeHidden(); await expect(page.locator(opener)).toBeFocused(); };
  const fromSidebar=()=>page.locator('.sidebar #btn-apps').click();
- const fromMenu=async()=>{ await page.locator('.sidebar #btn-me').click(); await page.getByRole('menuitem',{name:/^Connect apps/}).click(); };
  await opened(fromSidebar);
  await sheet.locator('#apps-close').click();
  await closedTo('.sidebar #btn-apps');
@@ -181,16 +180,6 @@ test('Connect apps opens its sheet from the sidebar and the account menu, and it
  await opened(fromSidebar);
  await page.mouse.click(20,450);
  await closedTo('.sidebar #btn-apps');
- await opened(fromMenu);
- await expect(page.getByRole('menu')).toHaveCount(0);
- await page.keyboard.press('Escape');
- await closedTo('.sidebar #btn-me');
- await opened(fromMenu);
- await sheet.locator('#apps-close').click();
- await closedTo('.sidebar #btn-me');
- await opened(fromMenu);
- await page.mouse.click(20,450);
- await closedTo('.sidebar #btn-me');
  await expect(page).toHaveURL(/\/c\/rs-learning\/home$/);
 });
 

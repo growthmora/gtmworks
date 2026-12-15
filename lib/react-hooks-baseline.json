@@ -57,8 +57,5 @@
  },
  "app/settings-part-read.tsx": {
   "react-hooks/exhaustive-deps": 1
- },
- "app/team-dialog.tsx": {
-  "react-hooks/exhaustive-deps": 1
  }
 }

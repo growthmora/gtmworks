@@ -74,8 +74,7 @@ test('a look chosen in Your account at Settings\' address is the page\'s look at
   await overlay.locator('#sov-close').click();
   await expect(overlay).toHaveCount(0);
  });
- // The sidebar's own theme button, read with the layout, knows the look.
- await expect(page.locator('#btn-theme')).toHaveAttribute('aria-pressed','true');
+ // The page left under Settings keeps the look: the sidebar has no theme button of its own any more (#3418).
  await expect(html(page)).toHaveAttribute('data-theme','dark');
 });
 
@@ -101,7 +100,7 @@ test('a Your voice choice at Settings\' address is kept, shown again when the se
 
 test('opened over a page, and at Settings\' address before any move, a language, a look and a voice choice still show, with no reload',async({page})=>{
  await signIn(page,'omar@example.com','/c/aleem/home');
- // Over a page: the account menu's Settings, then Your account. The sidebar follows at once.
+ // Over a page: a Settings link of the sidebar, then Your account. The sidebar follows at once.
  await expect(async()=>{ await sidebar(page).getByRole('link',{name:'Company knowledge'}).click(); await expect(overlayOf(page)).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
  const overlay=overlayOf(page);
  await overlay.locator('#sov-nav-account').click();
@@ -116,7 +115,6 @@ test('opened over a page, and at Settings\' address before any move, a language,
   await arabic.locator('#ac-th-dark').click();
   await expect(html(page)).toHaveAttribute('data-theme','dark');
  });
- await expect(page.locator('#btn-theme')).toHaveAttribute('aria-pressed','true');
  await arabic.locator('#sov-nav-your-voice').click();
  await expect(page).toHaveURL(/section=your-voice$/);
  await drawnWithoutReload(page,async()=>{

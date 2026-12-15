@@ -380,13 +380,6 @@ test('the board\'s Assignee filter opens a menu that shows every choice, at 1440
    for(const card of ours) await expect(cardOn(page,card)).toHaveCount(shownCards.includes(card)?1:0);
   }
  }
- await page.setViewportSize({width:1440,height:900});
- await page.locator('#btn-me').click();
- const account=page.locator('#me-menu');
- await expect(account).toBeVisible();
- const [menuBox,buttonBox]=[(await account.boundingBox())!,(await page.locator('#btn-me').boundingBox())!];
- expect(menuBox.y+menuBox.height).toBeLessThanOrEqual(buttonBox.y+4);
- expect(menuBox.height).toBeGreaterThan(100);
 });
 
 test('a Viewer is offered none of these changes and is refused each on the server, with nothing asked of the Engine',async({page})=>{

@@ -1,13 +1,11 @@
 import { test, expect, freshSeed, laneRowsAsync, type Page, laneRunAsync as query } from './fresh-seed';
 import { signIn, openNavigation } from './sign-in';
 
-// #187: "Team" in the account menu, for an Owner and a Manager only, opening the Team dialog over the page. The table
-// is Settings, Company's, so a switch turned there is the same change and holds at once; the Owner makes Invite links
-// from it (#950) and a Manager has no way to. A Company worked alone gets the narrower dialog. The dialog's keyboard and
-// closing are proven in tests/components/account-menu.test.tsx; the rows behind the table in supabase/tests/
-// member_agent_visibility.sql.
+// #187, #3418: Team, which Agents each Member works with, in Settings › Members for an Owner and a Manager only (the
+// account menu's Team dialog is gone, #3418). A switch turned there is read by the second Member's sidebar; the Owner
+// makes Invite links from it (#950) and adds a Person from another Company they administer (#952), and a Manager has no
+// way to do either. The rows behind the table are proven in supabase/tests/member_agent_visibility.sql.
 const company='10000000-0000-0000-0000-000000000001';
-const alone='10000000-0000-0000-0000-000000000002';
 const aleem='10000000-0000-0000-0000-000000000003';
 const omar='20000000-0000-0000-0000-000000000001';
 const id=(n:number)=>`67000000-0000-0000-0000-${String(n).padStart(12,'0')}`;
@@ -35,38 +33,30 @@ test.beforeAll(async ({},testInfo)=>{
  end $$;`);
 });
 
-// Opens the account menu and chooses "Team", as a person does; the menu may still be drawing while the page lands.
+// Opens Settings › Members, where the Team table is, as the sidebar's gear and the Members row do.
 async function openTeam(page:Page) {
- await openNavigation(page);
- const item=page.getByRole('menu').getByRole('menuitem').filter({hasText:/^Team/});
- await expect(async()=>{ if(!await item.isVisible()) await page.locator('.sidebar #btn-me').click(); await expect(item).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
- const detail=await item.locator('.menu__d').textContent();
- await item.click();
- await expect(page.getByRole('menu')).toHaveCount(0);
- const dialog=page.getByRole('dialog',{name:'Team'});
- await expect(dialog).toBeVisible();
- return {dialog,detail};
+ await page.goto('/c/rs-learning/settings?section=members');
+ const dialog=page.getByRole('dialog',{name:'Settings'});
+ await expect(dialog.locator('.ta-table')).toBeVisible();
+ return {dialog};
 }
 
-test('the Owner turns a switch in the Team dialog: Settings reads it and the second Member sees that Agent in the sidebar',async({page,browser})=>{
+test('the Owner turns a switch in Settings › Members: Settings reads it again and the second Member sees that Agent in the sidebar',async({page,browser})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
- const {dialog,detail}=await openTeam(page);
- expect(detail).toBe('Who works with which agents');
- await expect(dialog.getByRole('heading',{name:'Team',exact:true})).toBeVisible();
- await expect(dialog.getByText(/The company has one set of agents and one memory/)).toBeVisible();
+ const {dialog}=await openTeam(page);
  const row=dialog.locator('.ta-table tbody tr').filter({hasText:'مراجع'});
  await expect(row.getByText('Shown to all').first()).toBeVisible();
  await expect(row.getByRole('switch',{name:'مراجع · Lead'})).toHaveCount(0);
  const toggle=row.getByRole('switch',{name:'مراجع · Meta Ads'});
  await expect(toggle).toHaveAttribute('aria-checked','false');
- await expect(page.getByRole('dialog').locator('.ta-table tbody tr').filter({hasText:'Administrator'}).getByText('Administrators see every agent')).toBeVisible();
+ await expect(dialog.locator('.ta-table tbody tr').filter({hasText:'Administrator'}).getByText('Administrators see every agent')).toBeVisible();
  await toggle.click();
  await expect(page.locator('.toast')).toHaveText('Meta Ads now shows for مراجع');
  await expect(toggle).toHaveAttribute('aria-checked','true');
  await expect(toggle).toBeEnabled();
 
- // The same switch in Settings, Members, read after the change; the Owner's add from another Company is there too (#952).
- await page.goto('/c/rs-learning/settings?section=members');
+ // The same switch, read again after the change; the Owner's add from another Company is there too (#952).
+ await page.reload();
  const settingsTable=page.getByRole('dialog',{name:'Settings'}).locator('.ta-table');
  const inSettings=settingsTable.locator('tbody tr').filter({hasText:'مراجع'}).getByRole('switch',{name:'مراجع · Meta Ads'});
  await expect(inSettings).toHaveAttribute('aria-checked','true');
@@ -130,33 +120,13 @@ test('a Manager holds the Team table and can turn a switch, and makes no Invite 
  await expect(toggle).toBeEnabled();
 });
 
-test('a Contributor and a Viewer have no Team item',async({page})=>{
+test('a Contributor and a Viewer read the Members with no Team table',async({page})=>{
  for(const email of ['reviewer@example.com','viewer@example.com']) {
   await page.context().clearCookies();
-  await signIn(page,email,'/c/rs-learning/home');
-  await openNavigation(page);
-  await page.locator('.sidebar #btn-me').click();
-  await expect(page.getByRole('menu')).toBeVisible();
-  await expect(page.getByRole('menu').getByRole('menuitem').filter({hasText:/^Team/})).toHaveCount(0);
-  await page.keyboard.press('Escape');
+  await signIn(page,email,'/c/rs-learning/settings?section=members');
+  const dialog=page.getByRole('dialog',{name:'Settings'});
+  await expect(dialog.locator('.ta-member').first()).toBeVisible();
+  await expect(dialog.locator('.ta-table')).toHaveCount(0);
+  await expect(dialog.getByRole('switch')).toHaveCount(0);
  }
-});
-
-test('a Company worked alone opens the narrower dialog: the Owner’s row, the Invite link button and the note',async({page})=>{
- await query(`update public.companies set work_mode='alone' where id='${alone}'`);
- await signIn(page,'omar@example.com','/c/rs-consultations/home');
- const {dialog,detail}=await openTeam(page);
- expect(detail).toBe('Just you for now · invite a member');
- await expect(dialog.getByText(/It’s just you in this workspace for now/)).toBeVisible();
- await expect(dialog.getByText('(you)')).toBeVisible();
- await expect(dialog.getByText('Administrator · You see every agent and approve everything')).toBeVisible();
- await expect(dialog.getByRole('button',{name:'Make an invite link'})).toBeFocused();
- await dialog.getByRole('button',{name:'Make an invite link'}).click();
- await expect(dialog.getByLabel('Person’s name')).toBeFocused();
- await expect(dialog.getByText('As soon as someone you invite joins, per-member agents turn on by themselves.')).toBeVisible();
- const box=await page.locator('dialog.team-dlg--solo').boundingBox();
- expect(box?.width).toBeLessThan(700);
- await dialog.getByRole('button',{name:'Done'}).click();
- await expect(page.getByRole('dialog',{name:'Team'})).toHaveCount(0);
- await expect(page.locator('.sidebar #btn-me')).toBeFocused();
 });
