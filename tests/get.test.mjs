@@ -203,6 +203,8 @@ case "$*" in
    recovery=*) recovery=\${arg#recovery=};; reason=*) reason=\${arg#reason=};; done=*) done=\${arg#done=};; total=*) total=\${arg#total=};; unit=*) unit=\${arg#unit=};; attempt=*) claimed=\${arg#attempt=};; generation=*) wrote_generation=\${arg#generation=};; esac; done
   # A database that keeps a generation may still refuse its write (#3168), as a database that cannot answer does.
   [ -z "\${GENERATION_WRITE_FAILS:-}" ] || [ "$step" != generation ] || exit 3
+  # A database from before #3411 refuses the reason unfinished, as its check constraint does.
+  [ -z "\${UNFINISHED_REFUSED:-}" ] || [ "$reason" != unfinished ] || { echo 'ERROR:  new row for relation "install_updates" violates check constraint "install_updates_reason_check"' >&2; exit 3; }
   button=t auto=f state=idle used= attempt= generation=
   [ ! -f "$UPDATES_FILE" ] || . "$UPDATES_FILE"
   # A result names the attempt of the run that wrote it (#3168): a statement written for another attempt updates no row.
@@ -2766,6 +2768,17 @@ test('an automatic update that failed after its migrations finishes itself in th
  assert.match(stale.stdout,/^The update that did not finish was finished meanwhile: nothing to do\.$/m);
  assert.deepEqual(m.installer(),[]);
  assert.equal(m.file('.install-release'),`${ref('v1.10.0')}\n`);
+});
+
+// A database that stopped before this release's migrations has no reason unfinished yet: the failure is still recorded,
+// with no reason, never lost (Claude review, #3434).
+test('a failure the database cannot name unfinished is recorded with no reason', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ m.setRow('button=t auto=f state=requested used=');
+ m.clear(); m.clearUpdates();
+ assert.equal(m.gtmworks(['updater'],{extra:{ENGINE_FAIL_REF:ref('v1.10.0'),UNFINISHED_REFUSED:'1'}}).status,1);
+ assert.deepEqual(m.outcomes(),['install unconfirmed '],'written again with no reason');
 });
 
 test('Update now finishes an update that did not finish, at once', t => {

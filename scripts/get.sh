@@ -1680,7 +1680,10 @@ ROW
   if { [ -n "$after" ] || [ -n "$repair" ]; } && unfinished; then
     reason=unfinished
     [ -n "$failed_stage" ] || failed_stage=install
-    updates failed "$(running_version)" "$failed_stage" "$recovery" "$reason" "$attempt" > /dev/null || true
+    # A database the update stopped before migrating still has the reasons from before #3411 and refuses this one: the
+    # failure is then recorded with no reason rather than lost.
+    updates failed "$(running_version)" "$failed_stage" "$recovery" "$reason" "$attempt" > /dev/null 2>&1 \
+      || updates failed "$(running_version)" "$failed_stage" "$recovery" '' "$attempt" > /dev/null || true
     say "The update did not finish; gtmworks $(running_version | grep . || echo '(unrecorded)') stays on its files. The updater finishes it in the next quiet hour with automatic updates on, or when Update now is pressed. See $log." >&2
     return 1
   fi
