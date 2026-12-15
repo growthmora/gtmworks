@@ -91,7 +91,7 @@ test('a day with no chats has no group', () => {
 });
 
 test('"More sections" reaches every existing section the reference has no place for, each named in both languages', () => {
- assert.deepEqual(moreSections.map(([, key]) => key), ['home', 'skills', 'library', 'approvals', 'usage', 'agents'], 'the Library sits beside Skills (#2786)');
+ assert.deepEqual(moreSections.map(([path, key]) => [path, key]), [['home', 'home'], ['skills', 'skills'], ['library', 'library'], ['approvals', 'approvals'], ['settings?section=usage&period=30', 'usage'], ['agents', 'agents']], 'the Library sits beside Skills (#2786)');
  // Usage opens Settings' own Usage address (#3483), as the Numbers board's link does: its old address only redirects there,
  // and a link to it leaves that redirect under Settings, which sends the router back to Settings over and over and can
  // undo the move Close makes.
