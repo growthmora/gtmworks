@@ -1322,10 +1322,10 @@ addon_sql() {
 # image that will not start never holds every run of the updater. A row no Company wants is left as it is.
 addons_behind() {
   # Its own names: sh has no local variables, and the updater reads image and running after it.
-  for addon in plan-board; do
-    behind_pin=$(sed -n "/^  $addon:\$/,/^  [^ ]/s/^    image: //p" docker-compose.install.yml | head -n 1)
+  for behind_addon in plan-board; do
+    behind_pin=$(sed -n "/^  $behind_addon:\$/,/^  [^ ]/s/^    image: //p" docker-compose.install.yml | head -n 1)
     [ -n "$behind_pin" ] || continue
-    behind_container=$(docker ps -q --filter label=com.docker.compose.project=gtmworks-install --filter "label=com.docker.compose.service=$addon") || continue
+    behind_container=$(docker ps -q --filter label=com.docker.compose.project=gtmworks-install --filter "label=com.docker.compose.service=$behind_addon") || continue
     behind_image=
     if [ -n "$behind_container" ]; then
       # shellcheck disable=SC2086 # one container ID per word
@@ -1333,7 +1333,7 @@ addons_behind() {
     fi
     [ "$behind_image" != "$behind_pin" ] || continue
     addon_sql "update public.install_addons set state='requested', changed_at=now() where addon=:'addon' and state='failed'
-      and changed_at < now() - interval '10 minutes' and exists(select 1 from public.company_addons c where c.addon=:'addon' and c.turned_on);" "$addon" > /dev/null 2>&1 || true
+      and changed_at < now() - interval '10 minutes' and exists(select 1 from public.company_addons c where c.addon=:'addon' and c.turned_on);" "$behind_addon" > /dev/null 2>&1 || true
   done
 }
 addon_requests() {

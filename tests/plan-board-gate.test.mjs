@@ -42,7 +42,7 @@ process.env.SUPABASE_SERVICE_ROLE_KEY='service-role-test';
 process.env.PLAN_BOARD_ADDRESS=`http://127.0.0.1:${addon.address().port}`;
 process.env.PLAN_BOARD_KEY=randomBytes(32).toString('hex');
 // The gate is loaded after its server's own address is known, since it reads that address on first use.
-const { forgetContract, forgetKeptFiles, planBoardAnswer, planBoardKeptFile }=await import('../lib/plan-board-gate.mjs');
+const { forgetContractAnswer, forgetKeptFiles, planBoardAnswer, planBoardKeptFile }=await import('../lib/plan-board-gate.mjs');
 after(()=>{ supabase.closeAllConnections(); supabase.close(); addon.closeAllConnections(); addon.close(); });
 
 const slug='acme';
@@ -176,14 +176,14 @@ test('a Member\'s page admitted in full warms the minute for the files it asks f
 // question (the missing page): the board's page says it is being updated and loads again, anything else is 503. Once the
 // pinned one runs, the next ask after five seconds passes requests on again.
 test('an Add-on built with another contract is passed nothing, and the board\'s page says it is being updated (#3429)',async()=>{
- forgetKeptFiles(); forgetContract();
+ forgetKeptFiles(); forgetContractAnswer();
  let clock=5_000_000;
  const now=()=>clock;
  const page={headers:{'sec-fetch-dest':'iframe',accept:'text/html'}};
  const asked=(path,{token='session-contract',...options}={})=>memberAsk(path,{now,token,...options});
  try {
   for(const other of ['0'.repeat(64),null]) {
-   forgetContract(); said.contract=other;
+   forgetContractAnswer(); said.contract=other;
    const before=said.passed;
    const shown=await memberAsk(`/b/${board}`,{now,token:'session-contract',...page});
    assert.equal(shown.status,503);
@@ -211,5 +211,5 @@ test('an Add-on built with another contract is passed nothing, and the board\'s 
   const before=said.passed;
   assert.equal((await asked(`/api/boards/${board}`)).status,200);
   assert.equal(said.passed,before+1);
- } finally { said.contract=contractHash; member.language='en'; forgetContract(); }
+ } finally { said.contract=contractHash; member.language='en'; forgetContractAnswer(); }
 });

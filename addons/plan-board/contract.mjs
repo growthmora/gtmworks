@@ -454,7 +454,7 @@ export function cameWithKey(headers,key) {
  */
 export function cameThroughGate(headers,key) {
  const read=(/** @type {string} */ name)=>{ const value=headers[name]; return typeof value==='string'?value:''; };
- if(!isGateKey(key)||!sameKey(read(gateHeaders.key),key)) return null;
+ if(!cameWithKey(headers,key)) return null;
  const person=read(gateHeaders.person), company=read(gateHeaders.company), role=read(gateHeaders.role);
  const language=read(gateHeaders.language), theme=read(gateHeaders.theme), prefix=read(gateHeaders.prefix), onSince=read(gateHeaders.onSince);
  if(!uuid.test(company)) return null;
