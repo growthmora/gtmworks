@@ -9,7 +9,8 @@ import { AgentFace } from '@/components/agent-face';
 import { agentFaceStates, faceStateWords, type AgentFaceState } from '@/lib/agent-face-states';
 import { pickSection, refusedSection, pageReadAt, overlayHref, agentsMainFirst, agentTab, agentTabFocus, agentToolsAnchor, type OverlaySection, type AgentTab } from '@/lib/settings-overlay.mjs';
 import { OverlayChrome } from './settings-overlay-chrome';
-import { Group, Head, Label, SubLabel } from './settings-overlay-parts';
+import { Group, Head, Label, SubLabel, ReadOnlyNote } from './settings-overlay-parts';
+import { readOnlyNote } from '@/lib/settings-read-only.mjs';
 import { BackLink, FocusReturn } from './settings-overlay-frame';
 import { SettingsDrawnIn } from './settings-drawn-in';
 import { voicePreferencesRead } from '@/lib/voice-preferences.mjs';
@@ -53,6 +54,10 @@ import { counted } from '@/lib/i18n.mjs';
 import { outsideAssistantGrants, outsideAssistantUses, companyOutsideAssistants } from '@/lib/outside-assistant.mjs';
 import { AssistantsWithAccess, CompanyAssistants, type CompanyAssistant, type OutsideAssistant } from './settings-assistants';
 import { ReadRegion } from './settled';
+import { YourProfile } from './settings-profile';
+import { PlanBoardChoices, LeaveAccount } from './settings-account-parts';
+import { PersonFace } from './person-face';
+import { photoHref } from '@/lib/person-profile.mjs';
 
 type Agent={id:string,connection_id:string,name:string,is_default:boolean,created_at:string|null,requested_by:string|null,requester_opened_at:string|null,requester:unknown};
 type Member={person_id:string,role:string,people:{name:string|null}|null};
@@ -78,7 +83,7 @@ export default async function SettingsOverlay({slug,company,userId,role,installO
  // here at once and the page waits for them together, so its first byte waits for its slowest read, never for the sum
  // of them (#1565: an Agent's page read seven in a row, and a busy server pushed it past half a second). The install
  // owner's flag is the reader's own read (lib/company-reader, #915, #917).
- const [agentRows,memberRows,memberCount,accessRows,ended,links,auditRead,names,order,voiceRead,memberNote,faces,candidates,storedLearning,knowledge,addons,assistantGrants,assistantUses,companyAssistants,keptPage]=await Promise.all([
+ const [agentRows,memberRows,memberCount,accessRows,ended,links,auditRead,names,order,voiceRead,memberNote,faces,candidates,storedLearning,knowledge,addons,assistantGrants,assistantUses,companyAssistants,keptPage,ownProfile,planBoardOn]=await Promise.all([
   needAgents?db.from('hermes_agents').select(`id,connection_id,name,is_default,${madeColumns}`).eq('company_id',company.id).order('name').then(({data})=>data||[]):[],
   section==='members'?db.from('members').select('person_id,role,people(name)').eq('company_id',company.id).is('removed_at',null).then(({data})=>data||[]):[],
   // The team's size, for the Company page's way of working line; the people themselves are on Members (#612).
@@ -126,6 +131,11 @@ export default async function SettingsOverlay({slug,company,userId,role,installO
   section==='members'&&owner?companyOutsideAssistants(db,company.id):null,
   // What the web process kept of this section's parts for this reader (#2477): drawn with the page, never fetched after it.
   keptForPage(db,{company:company.id,person:userId,role,section}),
+  // The person's own name, username, bio and photo (#3418), their own row alone. A read that fails draws the section as
+  // unread, never as an empty name a save would then send.
+  section==='profile'?db.from('people').select('name,username,bio,photo').eq('id',userId).maybeSingle().then(({data,error})=>error||!data?null:{person:userId,name:String(data.name||''),username:data.username as string|null,bio:data.bio as string|null,photo:photoHref(userId,data.photo as string|null)}):null,
+  // Whether this Company has the Plan board on (#3418), for Your account's Plan board part; a read that fails leaves the part out.
+  section==='account'&&planBoardRuns()?db.rpc('addons_on',{c:company.id}).then(({data,error})=>!error&&Array.isArray(data)&&data.includes('plan-board')):false,
  ]);
  const agents:Agent[]=agentsMainFirst(agentRows);
  const members:Member[]=orderMembers(memberRows as unknown as Member[]);
@@ -142,7 +152,9 @@ export default async function SettingsOverlay({slug,company,userId,role,installO
  const stateOf=faces?faces.of:()=>({state:'idle' as const});
  markSettingsOpen('reads',section);
  const roleNames:Record<string,string>={owner:t('owner'),manager:t('manager'),contributor:t('contributor'),viewer:t('viewer')};
- const ro=!canManage&&<p className="ro-note"><SettingsIcon name="shield"/><span>{t('settingsRO')}</span></p>;
+ // The note names who changes the section (#3404): Administrators and Managers, or Administrators alone.
+ const roKey=readOnlyNote(section);
+ const ro=!canManage&&<ReadOnlyNote text={t(roKey)}/>;
  // A section asked for that this person may not open (a Viewer sent to Apps from Numbers, #3402) is named above the one
  // opened, never swapped for it silently.
  const refused=refusedSection(query.section,role,installOwner);
@@ -156,8 +168,9 @@ export default async function SettingsOverlay({slug,company,userId,role,installO
   // Voice is the Owner's and the Managers' (#863): pickSection opens it for no other Role, and only the Owner changes it.
   :section==='voice'&&canManage?<><Head title={t('settingsVoicePage')} info={t('settingsVoicePageSub')}/><VoiceSettings company={company.id} slug={slug} owner={owner}/></>
   :section==='usage'?<UsagePart slug={slug} company={company.id} period={query.period==='30'?30:7} asked={readAt}/>
-  :section==='learning'?(skillAsked?<SkillPagePart slug={slug} company={company.id} agent={query.agent!} skill={query.skill!} canManage={canManage} stored={storedLearning} asked={readAt}/>:<LearningPart slug={slug} company={company.id} canManage={canManage} stored={storedLearning} asked={readAt}/>)
-  :section==='account'?<AccountSection t={t} theme={theme} personName={personName} role={role} roleName={roleNames[role]||''} companyName={company.name} company={company.id} memberNote={memberNote} assistants={assistants} assistantsUsesUnread={assistantsUsesUnread}/>
+  :section==='learning'?(skillAsked?<SkillPagePart slug={slug} company={company.id} agent={query.agent!} skill={query.skill!} canManage={canManage} stored={storedLearning} asked={readAt}/>:<LearningPart slug={slug} company={company.id} canManage={canManage} stored={storedLearning} asked={readAt} readOnly={roKey}/>)
+  :section==='profile'?<><Head title={t('settingsProfile')} info={t('settingsProfileSub')}/>{ownProfile?<YourProfile profile={ownProfile}/>:<div className="panel-card"><p className="panel-empty" role="alert">{t('profileUnread')}</p></div>}</>
+  :section==='account'?<AccountSection t={t} theme={theme} slug={slug} userId={userId} planBoard={planBoardOn} personName={personName} role={role} roleName={roleNames[role]||''} companyName={company.name} company={company.id} memberNote={memberNote} assistants={assistants} assistantsUsesUnread={assistantsUsesUnread}/>
   :section==='your-voice'&&canWrite?<><Head title={t('settingsYourVoice')} info={t('settingsYourVoiceSub')}/>{ownVoice?<OwnVoice preferences={ownVoice} asked={readAt}/>:<div className="panel-card"><p className="panel-empty" role="alert">{t('yourVoiceUnread')}</p></div>}</>
   :section==='routines'?<>{ro}<RoutinesPart company={company.id} canManage={canManage} asked={readAt} agent={query.agent} routine={query.routine}/></>
   :section==='knowledge'?<><Head title={t('settingsKnowledge')} info={t('settingsKnowledgeSub')}/>{ro}<CompanyKnowledge slug={slug} company={company.id} canManage={canManage} person={userId} stored={knowledge!} asked={readAt}/></>
@@ -179,8 +192,6 @@ export default async function SettingsOverlay({slug,company,userId,role,installO
  // Drawn in the language and look just read, which at Settings' own address can be newer than the layout's (#3121).
  return <SettingsDrawnIn language={language} theme={theme}><OverlayChrome t={t} slug={slug} companyName={company.name} role={role} installOwner={installOwner} readOnly={!canManage} section={section} initialFocus={section==='learning'&&skillAsked?'sov-skill-back':agent?agentTabFocus(tab):undefined}><PartsReader person={userId}/><DrawnParts kept={keptPage}>{refusedNote}{page}</DrawnParts></OverlayChrome></SettingsDrawnIn>;
 }
-
-const initial=(name:string)=>name.trim().slice(0,1).toUpperCase()||'?';
 
 function CompanySection({t,company,solo,count,owner,ro,readAt}:{t:T,company:{id:string,name:string},solo:boolean,count:number,owner:boolean,ro:ReactNode,readAt:number}) {
  const name=<section className="dp-sec" aria-labelledby="co-h-name"><Label id="co-h-name">{t('settingsCompanyName')}</Label>
@@ -217,7 +228,7 @@ function MembersSection({t,company,solo,members,ended,links,agents,allowed,candi
   {links.length>0&&<section className="dp-sec" aria-labelledby="co-h-links"><Label id="co-h-links">{t('inviteLinks')}</Label><PendingInviteLinks company={company.id} links={links}/></section>}
   <InviteLink company={company.id} agents={agents}/><AddMember company={company.id} candidates={candidates} agents={agents}/></>;
  const list=<section className="dp-sec" aria-labelledby="co-h-mem"><Label id="co-h-mem">{t('members')} <span className="muted num">{count}</span></Label>
-  <div className="panel-card">{members.map(member=><div className="panel-row ta-member" id={`member-${member.person_id}`} key={member.person_id}><span className="me__av pp-av" aria-hidden="true">{initial(member.people?.name||t('member'))}</span><span className="panel-row__text"><span className="panel-row__t"><bdi>{member.people?.name||t('member')}</bdi>{member.person_id===userId&&<> <span className="ch-you">{t('settingsYouMark')}</span></>}</span><span className="panel-row__d">{roleNames[member.role]||''}</span></span></div>)}</div></section>;
+  <div className="panel-card">{members.map(member=><div className="panel-row ta-member" id={`member-${member.person_id}`} key={member.person_id}><PersonFace person={member.person_id} name={member.people?.name||t('member')} className="me__av pp-av"/><span className="panel-row__text"><span className="panel-row__t"><bdi>{member.people?.name||t('member')}</bdi>{member.person_id===userId&&<> <span className="ch-you">{t('settingsYouMark')}</span></>}</span><span className="panel-row__d">{roleNames[member.role]||''}</span></span></div>)}</div></section>;
  const names=Object.fromEntries(members.map(member=>[member.person_id,member.people?.name||t('member')]));
  const assistantsPanel=owner&&<CompanyAssistants company={company.id} assistants={assistants}/>;
  return <><Head title={t('members')}/>{ro}{solo?<>{invite}{assistantsPanel}</>:<>{canManage?table:list}{assistantsPanel}<MemberChangeLog t={t} audit={audit} names={names}/></>}</>;
@@ -352,18 +363,21 @@ function AgentPage({t,rtl,slug,company,userId,personName,agent,tab,status,readAt
  </>;
 }
 
-function AccountSection({t,theme,personName,role,roleName,companyName,company,memberNote,assistants,assistantsUsesUnread}:{t:T,theme:string,personName:string,role:string,roleName:string,companyName:string,company:string,memberNote:string,assistants:OutsideAssistant[]|null,assistantsUsesUnread:boolean}) {
+function AccountSection({t,theme,slug,userId,planBoard,personName,role,roleName,companyName,company,memberNote,assistants,assistantsUsesUnread}:{t:T,theme:string,slug:string,userId:string,planBoard:boolean,personName:string,role:string,roleName:string,companyName:string,company:string,memberNote:string,assistants:OutsideAssistant[]|null,assistantsUsesUnread:boolean}) {
  return <><Head title={t('settingsAccount')} info={t('settingsAccountSub')}/>
   <div className="panel-card">
-   <div className="panel-row"><span className="me__av sov-av" aria-hidden="true">{initial(personName)}</span><span className="panel-row__text"><span className="panel-row__t"><bdi>{personName}</bdi></span><span className="panel-row__d">{roleName} · <bdi>{companyName}</bdi></span></span></div>
+   <div className="panel-row"><PersonFace person={userId} name={personName} className="me__av sov-av"/><span className="panel-row__text"><span className="panel-row__t"><bdi>{personName}</bdi></span><span className="panel-row__d">{roleName} · <bdi>{companyName}</bdi></span></span></div>
    <div className="panel-row"><span className="panel-row__icon"><SettingsIcon name="shield"/></span><span className="panel-row__text"><span className="panel-row__t">{t('settingsYourRole',roleName)}</span>{roleDescription[role]&&<span className="panel-row__d">{t(roleDescription[role])}</span>}</span></div>
   </div>
   {assistants===null
    ?<section className="dp-sec" aria-labelledby="sov-assistants"><h4 className="dp-label" id="sov-assistants">{t('settingsAssistants')}</h4><div className="panel-card"><p className="panel-empty" role="alert">{t('settingsAssistantsUnread')}</p></div></section>
    :<AssistantsWithAccess assistants={assistants} usesUnread={assistantsUsesUnread}/>}
   <AccountChoices theme={theme}/>
+  {/* The person's own Plan board choices (#3418), where this Company has the Plan board on. */}
+  {planBoard&&<PlanBoardChoices slug={slug}/>}
   <MemberNote company={company} note={memberNote}/>
-  <PasswordSettings variant="overlay"/></>;
+  <PasswordSettings variant="overlay"/>
+  <LeaveAccount/></>;
 }
 
 // The company's sections whose features come later (#29–#33): each keeps the reference's heading, its explanation and

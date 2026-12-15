@@ -1,6 +1,6 @@
 import { test, expect, freshSeed, laneRowsAsync, type Page, laneRunAsync as query } from './fresh-seed';
 import { createHash, randomBytes } from 'node:crypto';
-import { signIn, openNavigation, seededPassword } from './sign-in';
+import { signIn, seededPassword } from './sign-in';
 import type { Locator } from '@playwright/test';
 
 // #950, ADR 0019: an Administrator makes an Invite link in the Team dialog with the Person's name, a Role and the
@@ -39,12 +39,12 @@ test.beforeAll(async ({},testInfo)=>{
  end $$;`);
 });
 
+// Team is in Settings › Members (#3418: the account menu's Team dialog is gone), opened at its address for the Company
+// of the page the person is on, read afresh each time.
 async function openTeam(page:Page) {
- await openNavigation(page);
- const item=page.getByRole('menu').getByRole('menuitem').filter({hasText:/^Team/});
- await expect(async()=>{ if(!await item.isVisible()) await page.locator('.sidebar #btn-me').click(); await expect(item).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
- await item.click();
- const dialog=page.getByRole('dialog',{name:'Team'});
+ const slug=new URL(page.url()).pathname.split('/')[2];
+ await page.goto(`/c/${slug}/settings?section=members`);
+ const dialog=page.getByRole('dialog',{name:'Settings'});
  await expect(dialog).toBeVisible();
  return dialog;
 }
@@ -263,7 +263,6 @@ test('pending links list their label, Role, maker and end; Cancel stops one at o
  expect((await laneRowsAsync(`select count(*)::int n from public.company_log where action='invite_link_cancelled'`))).toEqual([{n:1}]);
  expect((await laneRowsAsync(`select cancelled_at is null kept from public.company_links where secret_hash='${hash(second.split('#code=')[1])}'`))).toEqual([{kept:true}]);
  // The used link leaves the list and the Person shows as a Member.
- await dialog.getByRole('button',{name:'Done'}).click();
  const again=await openTeam(page);
  const member=again.getByRole('row').filter({hasText:'Mona Adel'});
  await expect(member).toHaveCount(1);
@@ -273,7 +272,7 @@ test('pending links list their label, Role, maker and end; Cancel stops one at o
  expect((await laneRowsAsync(`select used_at is not null used from public.company_links where secret_hash='${hash(second.split('#code=')[1])}'`))).toEqual([{used:true}]);
 });
 
-test('a Company worked alone lists its pending Invite link in the Team dialog and in Members settings, cancels it in both, and a link made in settings joins the list at once',async({page})=>{
+test('a Company worked alone lists its pending Invite link in Members settings, cancels it there, and a link made in settings joins the list at once',async({page})=>{
  const soloCompany='10000000-0000-0000-0000-000000000002', solo='rs-consultations';
  await query(`insert into public.member_invitations(company_id,email,role,created_at,ended_at) values ('${soloCompany}','ended-953@example.test','viewer',now()-interval '2 days',now()-interval '1 day')`);
  await query(`do $$ begin
@@ -297,7 +296,7 @@ test('a Company worked alone lists its pending Invite link in the Team dialog an
  await list.getByRole('button',{name:'Cancel Solo Person’s invite link'}).click();
  await expect(page.getByText('The invite link for Solo Person was cancelled.')).toBeVisible();
  await expect(dialog.getByRole('list',{name:'Invite links'})).toHaveCount(0);
- // Members settings, worked alone, shows the same list and cancels the link there too.
+ // Read again at its address, Members settings shows the same list and cancels the link again.
  await makeLink(page,dialog,'Solo Person','viewer','SEO');
  await dialog.locator('section[aria-labelledby="lnk-h"]').getByRole('button',{name:'Done'}).click();
  await page.goto(`/c/${solo}/settings?section=members`);

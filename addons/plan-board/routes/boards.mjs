@@ -21,6 +21,8 @@ export const boardsRoutes=[
   return [201,await store.make(by,name,body.visibility)];
  }],
  ['GET',new RegExp(`^/api/boards/${id}$`,'i'),async(store,by,[board])=>[200,await store.contents(by,board)]],
- // A person's own colour-blind mode: theirs alone, so a Viewer sets it too.
+ // A person's own choices (colour-blind mode, keyboard shortcuts, AI): theirs alone, so a Viewer reads and sets them too.
+ // gtmworks's Settings › Your account reads them here through the gate (#3418) and writes them with the PUT.
+ ['GET',/^\/api\/me\/settings$/,async(store,by)=>{ const {colourBlind,shortcuts,aiActs,aiAgent}=await store.settings(by); return [200,{colourBlind,shortcuts,aiActs,aiAgent}]; },true],
  ['PUT',/^\/api\/me\/settings$/,async(store,by,_,request)=>[200,await store.changeSettings(by,await bodyOf(request))],true],
 ];

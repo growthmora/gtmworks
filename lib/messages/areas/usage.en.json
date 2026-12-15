@@ -4,7 +4,7 @@
   "usageAgent": "Agent",
   "usageInput": "Input tokens",
   "usageOutput": "Output tokens",
-  "usageSessions": "Conversations",
+  "usageSessions": "Runs and chats",
   "usageUnknown": "Usage unknown",
   "usageNone": "No usage to show in this period.",
   "usageModel": "Model",
@@ -14,5 +14,6 @@
   "usageEngineEstimate": "The Engine’s estimate, from the model prices it knows.",
   "usagePerDay": "Per day",
   "usageDay": "Day",
-  "usageModelSum": "This table’s estimate is above the total: the Engine counts its auxiliary work here too, like reading an image or compressing a conversation."
+  "usageModelSum": "This table’s estimate is above the total: the Engine counts its auxiliary work here too, like reading an image or compressing a conversation.",
+  "usageSessionsNote": "Runs and chats counts every run of a Task or a Routine, every Conversation and the Team chat."
 }

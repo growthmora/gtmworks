@@ -1,20 +1,22 @@
 import { test, expect, type Page } from './fresh-seed';
 import { createServerClient } from '@supabase/ssr';
-import { signIn, openNavigation, closeNavigation } from './sign-in';
+import { signIn, openNavigation } from './sign-in';
 import { appOrigin } from './lane.mjs';
 
-// The account menu keeps the three theme choices, System included, as named menu radio items; System is saved as
-// the account's "device" (#616).
+// The theme is chosen in Settings › Your account (#616, #3418: the account menu is gone): Light, Dark and System, System
+// saved as the account's "device". Settings are opened from the sidebar's gear and closed back to the page.
 async function chooseTheme(page: Page, choice: string) {
+ const key = choice === 'System' ? 'device' : choice.toLowerCase();
  await openNavigation(page);
- await page.getByRole('button', { name: 'Account menu' }).click();
- await page.getByRole('menuitemradio', { name: choice, exact: true }).click();
- await expect(page.locator('html')).toHaveAttribute('data-theme', choice === 'System' ? 'device' : choice.toLowerCase());
- await page.getByRole('button', { name: 'Account menu' }).click();
- await expect(page.getByRole('menuitemradio', { name: choice, exact: true })).toHaveAttribute('aria-checked', 'true');
+ await page.locator('.sidebar #btn-settings').click();
+ const overlay = page.getByRole('dialog', { name: 'Settings' });
+ await overlay.locator('#sov-nav-account').click();
+ await expect(overlay.locator('#sov-nav-account')).toHaveAttribute('aria-current', 'page');
+ await overlay.locator(`#ac-th-${key}`).click();
+ await expect(page.locator('html')).toHaveAttribute('data-theme', key);
+ await expect(overlay.locator(`#ac-th-${key}`)).toHaveAttribute('aria-checked', 'true');
  await page.keyboard.press('Escape');
- await expect(page.getByRole('menu')).toHaveCount(0);
- await closeNavigation(page);
+ await expect(overlay).toHaveCount(0);
 }
 test('device default, server-rendered theme and saved choice across sessions and devices', async ({ page, browser }) => {
  await page.emulateMedia({ colorScheme: 'dark' });

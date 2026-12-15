@@ -5,7 +5,8 @@ import { routeAllowed } from '@/lib/route-permissions.mjs';
 import { changeCompanyApp } from '@/lib/company-apps.mjs';
 import { agentToolItems, agentToolTest, companyAppItems, companyAppTest } from '@/lib/company-app-items';
 import { getI18n } from '@/lib/i18n-server';
-import { inReadScope, seenAgents } from '@/lib/engine/handle.mjs';
+import { inReadScope, readStats, seenAgents } from '@/lib/engine/handle.mjs';
+import type { ScopeStats } from '@/lib/engine/read-scope.mjs';
 import { engineOf } from '@/lib/company-engine.mjs';
 import { appsWithin, keepRead, keptKey, keptRead, measuredRead } from '@/lib/settings-part-kept.mjs';
 import { settingsPartReadLine } from '@/lib/diagnostics.mjs';
@@ -51,7 +52,8 @@ export async function GET(request:NextRequest) {
   // The last good read is the reader's own, for the Agents they see now: no kept read is given or made without both known.
   const [{data:member},seen,record]=await Promise.all([db.from('members').select('role').eq('company_id',company).eq('person_id',user.id).is('removed_at',null).maybeSingle(),seenAgents(db,company),engineOf(company)]);
   const key=seen&&record?keptKey({company,engine:record.address,person:user.id,role:String(member?.role??''),seen,part:'apps',language}):null;
-  const written=(source:'engine'|'kept',profiles:number)=>{ try { const ms=performance.now()-began; after(()=>{ try { console.log(settingsPartReadLine({company,part:'apps',ms,profiles,source})); } catch { /* A broken log never breaks a read. */ } }); } catch { /* Nor does a log that cannot be scheduled. */ } };
+  // An Engine read names its calls and its slowest route as a Settings part's does (#3266), so a slow list says what it waited on.
+  const written=(source:'engine'|'kept',profiles:number,engine?:ScopeStats)=>{ try { const ms=performance.now()-began; after(()=>{ try { console.log(settingsPartReadLine({company,part:'apps',ms,profiles,source,engine})); } catch { /* A broken log never breaks a read. */ } }); } catch { /* Nor does a log that cannot be scheduled. */ } };
   // The browser's first ask for a list it shows nothing of: what was last read, with no Engine call, or nothing kept.
   if(request.nextUrl.searchParams.get('kept')==='1') {
    const entry=key?keptRead(key):null;
@@ -61,13 +63,14 @@ export async function GET(request:NextRequest) {
   }
   const readAt=Date.now();
   // Every Agent's profile is read in one call to the Engine (#2478), kept for this read alone.
-  const read=await measuredRead(()=>inReadScope(()=>companyAppItems(company,language)));
+  let engine:ScopeStats|undefined;
+  const read=await measuredRead(()=>inReadScope(async()=>{ try { return await companyAppItems(company,language); } finally { engine=readStats(); } }));
   // A list the Engine did not give (null), or one an Engine call inside it did not answer, is no read to keep. Nor is one
   // that names an Agent the key's view does not hold: the list read the Agents it may show itself, so a grant between the
   // two reads must not leave a broader list under the narrower view's key.
   const inView=appsWithin(read.value,seen);
   if(key&&record) keepRead(key,{data:{apps:read.value},readAt,engine:record.address,profiles:read.profiles,good:read.good&&inView,company,person:user.id,section:keptSection});
-  written('engine',read.profiles);
+  written('engine',read.profiles,engine);
   return reply({apps:read.value,person:user.id});
  } catch { return reply({error:'appsFailed'},500); }
 }

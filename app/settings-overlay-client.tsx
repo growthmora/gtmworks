@@ -115,7 +115,7 @@ export function AddMember({company,candidates,agents}:{company:string,candidates
 }
 
 // The Team table (#187), with its switches and its Administrator's Invite links bound to the server actions that check
-// the Role again. The same table is drawn by the Team dialog in the account menu (app/team-dialog.tsx). A pending Invite
+// the Role again. A pending Invite
 // link (#951) is made and cancelled through the Administrator's actions; the page reads the table again after either. A
 // Person from another Company the Administrator administers is added through its action (#952). A Member's Role is
 // changed, or the Member removed, through changeMember (#1351), and the page reads the table and its change log again.

@@ -30,9 +30,6 @@ function trackPageRequests() {
   return () => { window.fetch = fetch; requests.clear(); };
 }
 
-// The page a person is opening through one of these links lives in lib/page-opening, which the frame reads too.
-export { pageBeingOpened } from './page-opening';
-
 export function NavigationFeedback() {
   useLayoutEffect(trackPageRequests, []);
   // A page that landed is no longer being opened.

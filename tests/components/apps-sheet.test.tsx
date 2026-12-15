@@ -3,7 +3,6 @@ import type { ComponentProps, MouseEvent } from 'react';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import { AppsSheetProvider, AppsButton } from '@/app/apps-sheet';
-import AccountMenuView from '@/app/account-menu-view';
 import { Frame, PageFrame } from '@/app/frame';
 import type { AppItem } from '@/app/settings-apps-client';
 import { ToastHost } from '@/app/toast';
@@ -75,7 +74,6 @@ let companies = 0;
 const shell = (owner = true, company = `c-${++companies}`, language: 'en' | 'ar' = 'en', person = 'p-owner') => <div className="gw"><LanguageProvider language={language}>
  <AppsSheetProvider company={company} person={person} owner={owner} rtl={language === 'ar'}>
   <AppsButton/>
-  <AccountMenuView saveLanguage={async () => ''} saveTheme={async () => ''} slug="rs-learning" personName="Omar" role="Owner" theme="light" companyName="RS Learning"/>
  </AppsSheetProvider>
  <ToastHost/>
 </LanguageProvider></div>;
@@ -120,20 +118,7 @@ test('the sidebar button opens the sheet with the keyboard in the search field, 
  await closedBack(appsButton(), () => page.elementLocator(dialog()).click({ position: { x: -20, y: 20 } }));
 });
 
-test('the account menu item carries the count, closes the menu and opens the sheet, which closes back to the account button', async () => {
- engine(items);
- const screen = await render(shell());
- await screen.getByRole('button', { name: 'Account menu' }).click();
- const item = screen.getByRole('menuitem', { name: /^Connect apps/ });
- await expect.element(item).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
- // Pressed in the page itself: with the shell's styles and no sidebar around it, the menu opens above the window's top.
- (item.element() as HTMLButtonElement).click();
- await expect.element(screen.getByRole('menu'), busyBrowser).not.toBeInTheDocument();
- await expect.element(screen.getByRole('searchbox', { name: 'Search apps' }), busyBrowser).toHaveFocus();
- await closedBack(document.querySelector<HTMLElement>('#btn-me')!, () => userEvent.keyboard('{Escape}'));
-});
-
-test('the count on the button and on the menu item is the sheet\'s badge, read once after the page is drawn and again when the sheet opens', async () => {
+test('the count on the button is the sheet\'s badge, read once after the page is drawn and again when the sheet opens', async () => {
  const seen = engine(items);
  const screen = await render(shell());
  await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
@@ -231,7 +216,7 @@ test('while the apps are being read the sheet draws its head with the search fie
  expect(dialog().querySelectorAll('.app-card, .apps-count, .tpl-cats')).toHaveLength(0);
 });
 
-test('an Engine that cannot be read leaves the count out of the button and the menu item, and the sheet says only so, as Settings does', async () => {
+test('an Engine that cannot be read leaves the count out of the button, and the sheet says only so, as Settings does', async () => {
  engine(null);
  const screen = await render(shell());
  await screen.getByRole('button', { name: /^Connect apps/ }).click();
@@ -240,9 +225,6 @@ test('an Engine that cannot be read leaves the count out of the button and the m
  await userEvent.keyboard('{Escape}');
  await expect.poll(() => document.querySelector('dialog.apps-sheet')).toBeNull();
  expect(appsButton().textContent).toBe('Connect apps');
- await screen.getByRole('button', { name: 'Account menu' }).click();
- await expect.element(screen.getByRole('menuitem', { name: /^Connect apps/ })).toBeInTheDocument();
- expect(screen.getByRole('menuitem', { name: /^Connect apps/ }).element().textContent).toBe('Connect apps');
 });
 
 test('an app\'s button opens its page inside the sheet with no change of address, and back returns to the list on that button', async () => {

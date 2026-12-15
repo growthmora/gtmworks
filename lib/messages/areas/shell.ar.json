@@ -14,7 +14,6 @@
   "noBriefAddedYet": "لم يُضف بريف بعد.",
   "noDesignsAddedYet": "لم تُضف تصاميم بعد.",
   "approvals": "الموافقات",
-  "accountMenu": "قائمة الحساب",
   "openSidebar": "فتح الشريط الجانبي",
   "mobileNavigation": "التنقل على الهاتف",
   "openMenu": "افتح القايمة",
@@ -24,5 +23,8 @@
   "shellMoreSections": "أقسام تانية",
   "noEngine": "محرك الوكلاء بتاع الشركة مش شغال. اسأل صاحب التثبيت يشغّله.",
   "openMenuUnread": "افتح القايمة، {0} متقريتش",
-  "wholeCompany": "الشركة كلها"
+  "wholeCompany": "الشركة كلها",
+  "shellProfileLabel": "{0}، ملفك",
+  "shellMore": "المزيد",
+  "shellMoreButton": "المزيد من الأقسام"
 }

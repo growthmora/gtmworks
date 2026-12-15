@@ -138,23 +138,30 @@
 .gw .sb-empty { margin: 0; padding: 8px 12px; font-size: var(--gw-fs-sm); color: var(--gw-text-3); }
 .gw .sb-foot { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; row-gap: 4px; padding: 8px 16px 16px; }
 .gw .sb-apps { flex: 1 0 100%; }
+/* More (#3418, app/sidebar-foot.tsx): a row of the foot, its pages listed under it while it is open. */
+.gw .sb-more { flex: 1 0 100%; }
+.gw .sb-more > svg:last-child { margin-inline-start: auto; color: var(--gw-text-3); }
+/* The foot does not scroll with the navigation, so on a short screen the open list keeps to part of its height and scrolls
+   inside it, leaving the person row and the gear in view. */
+.gw .sb-more__list { flex: 1 0 100%; display: grid; gap: 2px; margin: 0; padding: 0; padding-inline-start: 12px; list-style: none; max-height: 40dvh; overflow-y: auto; overscroll-behavior: contain; }
 /* The label keeps its one line; the count, which tells the apps waiting for a sign-in after the connected ones (#1362),
    gives way first. */
 .gw .sb-apps > .od-fill { white-space: nowrap; flex: none; }
 .gw .sb-apps__n { font-size: var(--gw-fs-xs); color: var(--gw-text-3); flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-inline-start: auto; }
 .gw .sb-foot::before { content: ""; position: absolute; inset-inline: 0; top: -40px; height: 40px; pointer-events: none; background: linear-gradient(180deg, transparent, var(--gw-bg-sidebar)); }
 .gw .me {
+  text-decoration: none;
   display: flex; align-items: center; gap: 8px; flex: 1 1 0; min-width: 0; min-height: 44px;
   padding: 4px; margin-inline-start: -4px; border-radius: var(--gw-r-sm); color: var(--gw-text-1); text-align: start;
   transition: background-color var(--gw-dur-fast) var(--gw-ease-out);
 }
-.gw .me[aria-expanded="true"] { background: var(--gw-bg-hover); }
 .gw .me__text { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; text-align: start; }
-.gw .me__chev { flex: none; color: var(--gw-text-3); display: inline-flex; }
 .gw .me__av {
   width: 36px; height: 36px; border-radius: 50%; flex: none; background: var(--gw-bg-active);
   color: var(--gw-text-2); display: inline-flex; align-items: center; justify-content: center; font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold);
 }
+/* A person's photo where they set one (#3418, app/person-face.tsx), in the circle their initial was drawn in. */
+.gw .me__av--photo { object-fit: cover; padding: 0; }
 .gw .me__name { text-align: start; font-size: var(--gw-fs-base); line-height: 1.35; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .gw .me__role { font-size: var(--gw-fs-xs); color: var(--gw-text-3); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* Only how a menu looks: where it sits belongs to the menu that opens it, so no menu opens between both edges of its
@@ -164,14 +171,6 @@
   padding: 4px; border-radius: var(--gw-r-md); background: var(--gw-bg-pane); border: 0.5px solid var(--gw-border-2); box-shadow: var(--gw-shadow-popover);
   animation: gw-rise 120ms var(--gw-ease-out);
 }
-/* A menu drawn again for the page it was kept open for has already risen (app/account-menu-view.tsx, #129). */
-.gw .menu.is-kept { animation: none; }
-/* The account menu's place: above its button, in the sidebar's foot (app/account-menu-view.tsx). */
-.gw .me-menu { inset-inline: 12px; bottom: calc(100% - 4px); }
-.gw .me-menu__head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; }
-.gw .me-menu__head .me__av { width: 32px; height: 32px; font-size: var(--gw-fs-sm); }
-.gw .me-menu__head .me__text { gap: 2px; }
-.gw .me-menu__hint { margin: 2px 10px 6px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
 .gw .menu__label { padding: 6px 10px 4px; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
 .gw .menu__sep { height: 0.5px; margin: 4px 6px; background: var(--gw-border-2); }
 .gw .menu__item {

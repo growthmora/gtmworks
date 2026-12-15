@@ -19,6 +19,7 @@ import { NoApp, NumbersFigures, NumbersHead, WaitingRow } from './parts';
 import { DashPlace, NumbersPlaceholder } from './numbers-client';
 import { AgentsFigures, AgentsWeek, WaitingPanel } from './numbers-board';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
+import { PersonFace } from '@/app/person-face';
 import { pageReadAt, visibleSections } from '@/lib/settings-overlay.mjs';
 
 // The Numbers page (#35, design-reference: renderDashboard). The four figures, the leads chart and the channel table
@@ -70,7 +71,7 @@ async function Figures({db,company,slug,period,writer,role,queue,t,language}:{db
  const waitFace=(item:typeof items[number])=>{
   // A permission request (#165) is its Agent's, so it shows the Agent's face (design-reference: renderDashboard's face(w.agent)).
   if(item.agent) return <span className="lg-face" aria-hidden="true"><AgentFace agent={item.agent.id} size={28}/></span>;
-  if(item.asked_by) return <span className="lg-av" aria-hidden="true">{Array.from(item.asked_by.trim())[0]}</span>;
+  if(item.asked_by) return <PersonFace name={item.asked_by} className="lg-av"/>;
   return <SystemMark/>;
  };
  return <div className="dash__inner">

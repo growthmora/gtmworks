@@ -11,6 +11,7 @@ import type { CompanySkillPage } from '@/lib/company-skill-page.mjs';
 import type { AgentRoutines } from '@/lib/agent-routines.mjs';
 import { Head, Label } from './settings-overlay-parts';
 import { SettingsIcon } from './settings-icons';
+import { PersonFace } from './person-face';
 import { LearningSection } from './settings-learning';
 import { SkillPage } from './settings-skill-page';
 import { RoutinesSection } from './settings-routines';
@@ -65,6 +66,9 @@ export function UsageSection({t,locale,company,rows}:{t:ReturnType<typeof useI18
  return <>
   <div className="kpis use-kpis">{kpi(t('settingsTokens'),count(totals.tokens))}{kpi(t('usageCost'),totals.cost===null?t('unavailable'):usageMoney(totals.cost,locale),actual)}{kpi(t('usageSessions'),count(totals.sessions))}{kpi(t('usageHeaviest'),<bdi>{heaviestName}</bdi>)}</div>
   <p className="set-hint use-estimate">{t('usageEngineEstimate')}</p>
+  {/* The count is every Engine session of the profile (#3404): a Task's and a Routine's runs, the team chat and the private
+      Conversations, so it is named for all of them and says so. */}
+  <p className="set-hint use-sessions">{t('usageSessionsNote')}</p>
   <section className="dp-sec" aria-labelledby="use-h"><Label id="use-h">{t('settingsPerAgent')}</Label>
    <div className="sov-ta"><UsageTable t={t} locale={locale} rows={rows}/></div></section>
   {/* The Engine's cost day by day, as its own daily rows answer it (#3369). */}
@@ -81,11 +85,11 @@ export function UsageSection({t,locale,company,rows}:{t:ReturnType<typeof useI18
 // What each Agent learned (#28): the Agents the database holds (`stored`, drawn with the page), then the Skills the
 // Engine's learning graph marks, from each Agent's own Engine profile. Every Agent learns by itself (#1483), so no mode
 // is read. A read that fails leaves the service's own refusal on the page, never an empty list.
-export function LearningPart({slug,company,canManage,stored,asked}:{slug:string,company:string,canManage:boolean,stored:CompanyLearning|null,asked:number}) {
+export function LearningPart({slug,company,canManage,stored,asked,readOnly}:{slug:string,company:string,canManage:boolean,stored:CompanyLearning|null,asked:number,readOnly?:string}) {
  const {t}=useI18n();
  const read=useSettingsPart<CompanyLearning>(partUrl(company,'learning'),asked,found);
  const data=read.data?.state==='found'?read.data:stored;
- return <LearningSection t={t} slug={slug} canManage={canManage} data={data??null} reading={reading(read)}/>;
+ return <LearningSection t={t} slug={slug} canManage={canManage} data={data??null} reading={reading(read)} readOnly={readOnly}/>;
 }
 
 // One learned Skill's page (#181); a Skill this person has no page for opens Learning instead.
@@ -109,7 +113,7 @@ export function RoutinesPart({company,canManage,asked,agent,routine}:{company:st
 // read here; who last edited it and the Agents that read it are the database's, drawn with the section. An unread part
 // is never shown as empty: saving over it would replace text the editor never saw. When the Engine does not answer, the
 // part says it cannot be read, with no editor, and the rest of Settings stays as it is (#630).
-export function KnowledgeText({company,part,title,canManage,person,edit,agents,asked}:{company:string,part:string,title:string,canManage:boolean,person:string,edit:{actor_name:string|null,created_at:string}|null|false,agents:{id:string}[],asked:number}) {
+export function KnowledgeText({company,part,title,canManage,person,edit,agents,asked}:{company:string,part:string,title:string,canManage:boolean,person:string,edit:{actor_id?:string|null,actor_name:string|null,created_at:string}|null|false,agents:{id:string}[],asked:number}) {
  const {t}=useI18n();
  const read=useSettingsPart<{state:string,parts:Record<string,string>|null}>(partUrl(company,'knowledge'),asked,data=>data?.parts!=null);
  const article=(content:ReactNode)=><article className="know-page" aria-labelledby="know-h"><div className="know-page__top"><h4 className="know-page__h" id="know-h">{title}</h4></div>{content}</article>;
@@ -119,7 +123,7 @@ export function KnowledgeText({company,part,title,canManage,person,edit,agents,a
  // A last edit that cannot be read (`false`) leaves out only who made it.
  const editor=edit&&edit.actor_name||t('member');
  const content=!parts?<div className="panel-card"><p className="panel-empty know-unread">{t('knowUnread')}</p></div>:body?<>
-  <p className="know-meta">{edit!==false&&<><span className="me__av" aria-hidden="true">{editor.trim().slice(0,1).toUpperCase()}</span>
+  <p className="know-meta">{edit!==false&&<><PersonFace person={edit?edit.actor_id:null} name={editor}/>
    <span>{t('knowLastEdited')} <bdi>{editor}</bdi>{edit&&<> · <KnowledgeEditedAt at={edit.created_at}/></>}</span></>}
    {agents.length>0&&<>{edit!==false&&<span aria-hidden="true">·</span>}<span className="fstack" aria-hidden="true">{agents.map(agent=><AgentFace key={agent.id} agent={agent.id} size={18}/>)}</span>
     <span>{t('knowReadBy')} (<span className="num">{agents.length}</span>)</span></>}</p>

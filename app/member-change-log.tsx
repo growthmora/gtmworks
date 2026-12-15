@@ -29,7 +29,7 @@ function changed(entry:MemberAudit,t:T) {
 export function MemberChangeLog({t,audit,names}:{t:T,audit:MemberAudit[]|null,names:Record<string,string>}) {
  return <section className="dp-sec" aria-labelledby="co-h-log"><Label id="co-h-log">{t('changeLog')}</Label>
   {audit===null?<p className="set-hint" role="status">{t('changeLogNotRead')}</p>:audit.length?<ul className="panel-card">{audit.map(entry=>{ const detail=changed(entry,t); return <li className="panel-row" key={entry.id}>
-   <span className="panel-row__text"><span className="panel-row__t"><bdi>{entry.actor_name||names[entry.actor_id||'']||t('system')}</bdi>: {t(actions[entry.action]||'changedMemberPermissions')} · <bdi>{entry.person_name||names[entry.person_id]||t('member')}</bdi></span>
+   <span className="panel-row__text"><span className="panel-row__t"><bdi>{names[entry.actor_id||'']||entry.actor_name||t('system')}</bdi>: {t(actions[entry.action]||'changedMemberPermissions')} · <bdi>{names[entry.person_id]||entry.person_name||t('member')}</bdi></span>
     <span className="panel-row__d">{detail&&<>{detail} · </>}<ReaderDateTime at={entry.created_at}/></span></span>
   </li>; })}</ul>:<p className="set-hint">{t('noChangesRecordedYet')}</p>}
  </section>;

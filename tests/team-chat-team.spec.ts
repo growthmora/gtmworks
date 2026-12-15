@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
@@ -12,8 +11,8 @@ import { framesDrawn } from './page-quiet';
 // Member last opened it; a Member who left keeps their name over what they wrote; and nobody archives, renames or deletes
 // it. The fake Engine plays the Bot Chat as the probe measured it (tests/fake-hermes.mjs), its Runs on one session queued
 // one behind the other.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const rows=(sql:string)=>JSON.parse(query(sql)) as Record<string,unknown>[];
+const query=(sql:string)=>laneRunAsync(sql);
+const rows=(sql:string)=>laneRowsAsync(sql);
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const manager='20000000-0000-0000-0000-000000000002';
@@ -29,13 +28,13 @@ test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
- query(`update public.people set name=case id when '${omar}' then 'Omar' when '${manager}' then 'Nour' else name end,language='en' where id in ('${omar}','${manager}')`);
- query(`update public.hermes_agents set is_default=false where company_id='${company}' and is_default`);
- query(`insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','co-${company.replaceAll('-','')}',true)
+ await query(`update public.people set name=case id when '${omar}' then 'Omar' when '${manager}' then 'Nour' else name end,language='en' where id in ('${omar}','${manager}')`);
+ await query(`update public.hermes_agents set is_default=false where company_id='${company}' and is_default`);
+ await query(`insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','co-${company.replaceAll('-','')}',true)
   on conflict (company_id) do update set tools_confirmed=true,tools_pending=false`);
  // Mona is the Company's default Agent, shown to every Member; Sami is shown to the Owner only.
  lead=randomUUID(); hidden=randomUUID();
- query(`do $$ begin
+ await query(`do $$ begin
   insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${hidden}','${company}',true);
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
    ('${lead}','${company}','${randomUUID()}','Mona',true,'${profileOf(lead)}'),
@@ -67,7 +66,7 @@ test('a Member who is not shown the Agent finds no team chat for it, on the page
  // No chat was made for them, no Run started, and no open was kept for them.
  expect(fake.settings.botChats.has(profileOf(hidden))).toBe(false);
  expect(fake.settings.runs.some(run=>String(run.input).includes('Hello Sami'))).toBe(false);
- expect(rows(`select 1 from public.team_chat_opens where agent_id='${hidden}'`)).toHaveLength(0);
+ expect(await rows(`select 1 from public.team_chat_opens where agent_id='${hidden}'`)).toHaveLength(0);
  // The Owner, who is shown Sami, has its team chat.
  const owner=await page.context().browser()!.newPage();
  await signIn(owner,'omar@example.com',`/c/rs-learning/team/${hidden}`);
@@ -138,7 +137,7 @@ test('the entry is marked when another Member wrote since the reader last opened
  await page.locator('.sb-icons a[href="/c/rs-learning/chat"]').click();
  await expect(page).toHaveURL(/\/c\/rs-learning\/chat$/);
  // gtmworks keeps when Omar opened it, and no text or session of the chat.
- expect(rows(`select person_id from public.team_chat_opens where agent_id='${lead}' and person_id='${omar}'`)).toHaveLength(1);
+ expect(await rows(`select person_id from public.team_chat_opens where agent_id='${lead}' and person_id='${omar}'`)).toHaveLength(1);
  const second=await browser.newPage();
  await signIn(second,'manager@example.com',`/c/rs-learning/team/${lead}`);
  await send(second,'News for the team');
@@ -148,8 +147,8 @@ test('the entry is marked when another Member wrote since the reader last opened
  await expect(entry(page,'Mona')).toHaveAccessibleName(/ · New messages · /);
  await expect(entry(second,'Mona').locator('[data-new]')).toHaveCount(0);
  // Pointing at the entry prefetches the chat; that is no open, and the mark stays.
- const openedOf=()=>String(rows(`select opened_at from public.team_chat_opens where agent_id='${lead}' and person_id='${omar}'`)[0]?.opened_at);
- const before=openedOf();
+ const openedOf=async()=>String((await rows(`select opened_at from public.team_chat_opens where agent_id='${lead}' and person_id='${omar}'`))[0]?.opened_at);
+ const before=await openedOf();
  // The router may hold the chat from the open above and fetch nothing: whatever the pointing asks for has ended once two
  // frames have drawn and every request for the chat that began has finished.
  const chatRequests={started:0,ended:0};
@@ -161,7 +160,7 @@ test('the entry is marked when another Member wrote since the reader last opened
  await entry(page,'Mona').focus();
  await framesDrawn(page);
  await expect.poll(()=>chatRequests.started-chatRequests.ended,{message:'the pointing\'s requests ended'}).toBe(0);
- expect(openedOf()).toBe(before);
+ expect(await openedOf()).toBe(before);
  await expect(entry(page,'Mona').locator('[data-new]')).toHaveCount(1);
  // Opening it takes the mark away, and it stays away after Omar leaves.
  await entry(page,'Mona').click();
@@ -198,10 +197,34 @@ test('the team chat offers no archive, rename or delete',async({page})=>{
 
 test('a Member removed from the Company still has their name over their earlier messages',async({page})=>{
  test.setTimeout(120000);
- query(`update public.members set removed_at=now() where company_id='${company}' and person_id='${manager}'`);
+ await query(`update public.members set removed_at=now() where company_id='${company}' and person_id='${manager}'`);
  await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
  const theirs=page.locator('.msg[data-author=person]').filter({hasText:'News for the team'});
  await expect(theirs).toBeVisible();
  await expect(theirs.locator('.sender--user')).toHaveText('Nour');
  await expect(page.locator('.msg[data-author=person]').filter({hasText:'Write the ad'}).locator('.sender--user')).toHaveText('Nour');
+});
+
+// #3418: a name changed on Your profile is the name over the person's messages at once, as it is in the sidebar, and the
+// old one is over none of them: the chat names its writers as the database names them now.
+test('a name changed on Your profile shows in the sidebar and over the person\'s earlier messages at once',async({page})=>{
+ test.setTimeout(120000);
+ try {
+  await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+  const mine=page.locator('.msg[data-author=person]').filter({hasText:'Plan the launch'});
+  await expect(mine.locator('.sender--user')).toHaveText('Omar');
+  await page.locator('.sidebar #btn-settings').click();
+  const settings=page.getByRole('dialog',{name:'Settings'});
+  await settings.locator('#sov-nav-profile').click();
+  await settings.getByLabel('Name',{exact:true}).fill('  Omar Said  ');
+  await settings.getByRole('button',{name:'Save profile'}).click();
+  await expect(page.getByText('Your profile is saved.')).toBeVisible();
+  await expect(settings.getByLabel('Name',{exact:true})).toHaveValue('Omar Said');
+  await settings.locator('#sov-close').click();
+  await expect(settings).toHaveCount(0);
+  await expect(page.locator('.sidebar #btn-me')).toContainText('Omar Said');
+  await expect(page.locator('.sidebar #btn-me')).toHaveAttribute('aria-label','Omar Said, your profile');
+  await expect(mine.locator('.sender--user')).toHaveText('Omar Said');
+  await expect(page.locator('.sender--user').filter({hasText:/^Omar$/})).toHaveCount(0);
+ } finally { await query(`update public.people set name='Omar' where id='${omar}'`); }
 });

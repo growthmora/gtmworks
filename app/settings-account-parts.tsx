@@ -1,0 +1,128 @@
+'use client';
+import { useEffect, useId, useState, useTransition } from 'react';
+import { useI18n } from '@/lib/i18n-client';
+
+// Settings › Your account's own parts (#3418): the person's Plan board choices, and leaving their account (every device
+// signed out, or the account deleted). Each acts on the signed-in person alone.
+
+type BoardChoices={colourBlind:boolean,shortcuts:boolean,aiActs:boolean,aiAgent:string|null};
+type EmailChoices={sending:boolean,frequency:string,events:string[]};
+type PickedAgent={id:string,name:string};
+const frequencies=['never','periodically','instantly'] as const;
+const emailEvents=['mentions','comments','dueDates','removedFromCard','attachments','cardsCreated','cardsMoved','cardsArchived'] as const;
+const eventWords:Record<string,string>={mentions:'accountEmailMentions',comments:'accountEmailComments',dueDates:'accountEmailDueDates',removedFromCard:'accountEmailRemovedFromCard',
+ attachments:'accountEmailAttachments',cardsCreated:'accountEmailCardsCreated',cardsMoved:'accountEmailCardsMoved',cardsArchived:'accountEmailCardsArchived'};
+
+/** One call of the Plan board Add-on's own API, through the gate of this Company's address: the Add-on decides as for its own page. */
+async function addon<T>(slug:string,method:'GET'|'PUT',path:string,body?:object):Promise<T> {
+ const answer=await fetch(`/c/${slug}/plan/addon/api/${path}`,{method,credentials:'same-origin',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});
+ if(!answer.ok) throw new Error(String(answer.status));
+ return await answer.json() as T;
+}
+
+// The person's own Plan board choices, read and written through the Add-on's routes behind the gate (#3418): email
+// notifications (app's addons/plan-board/routes/email.mjs), colour-blind mode, keyboard shortcuts and AI
+// (routes/boards.mjs, routes/agent.mjs). Drawn only where this Company has the Plan board on. Each change is saved as it
+// is made and drawn from the Add-on's answer; a change refused puts the choice back and says so.
+export function PlanBoardChoices({slug}:{slug:string}) {
+ const {t}=useI18n(); const id=useId();
+ const [board,setBoard]=useState<BoardChoices|null>(null);
+ const [email,setEmail]=useState<EmailChoices|null>(null);
+ const [agents,setAgents]=useState<PickedAgent[]>([]);
+ const [state,setState]=useState<'reading'|'read'|'unread'>('reading');
+ const [error,setError]=useState('');
+ const [pending,startTransition]=useTransition();
+ useEffect(()=>{
+  let live=true;
+  Promise.all([addon<BoardChoices>(slug,'GET','me/settings'),addon<EmailChoices>(slug,'GET','email'),addon<PickedAgent[]>(slug,'GET','me/agents').catch(()=>[])])
+   .then(([read,mail,picked])=>{ if(!live) return; setBoard(read); setEmail(mail); setAgents(picked); setState('read'); },()=>{ if(live) setState('unread'); });
+  return ()=>{ live=false; };
+ },[slug]);
+ const changeBoard=(change:Partial<BoardChoices>)=>startTransition(async()=>{
+  const before=board; setBoard(now=>now&&{...now,...change}); setError('');
+  try { const saved=await addon<BoardChoices>(slug,'PUT','me/settings',change); setBoard({colourBlind:saved.colourBlind,shortcuts:saved.shortcuts,aiActs:saved.aiActs,aiAgent:saved.aiAgent}); }
+  catch { setBoard(before); setError('accountPlanBoardNotSaved'); }
+ });
+ const changeEmail=(change:Partial<EmailChoices>)=>startTransition(async()=>{
+  const before=email; setEmail(now=>now&&{...now,...change}); setError('');
+  try { setEmail(await addon<EmailChoices>(slug,'PUT','email',change)); }
+  catch { setEmail(before); setError('accountPlanBoardNotSaved'); }
+ });
+ const toggle=(name:'colourBlind'|'shortcuts'|'aiActs',label:string,hint:string)=><div className="panel-row">
+  <span className="panel-row__text"><span className="panel-row__t" id={`${id}-${name}`}>{t(label)}</span><span className="panel-row__d" id={`${id}-${name}-d`}>{t(hint)}</span></span>
+  <button type="button" role="switch" className="switch" aria-checked={!!board?.[name]} aria-labelledby={`${id}-${name}`} aria-describedby={`${id}-${name}-d`} disabled={pending} onClick={()=>changeBoard({[name]:!board?.[name]})}/>
+ </div>;
+ return <section className="dp-sec pb-choices" aria-labelledby={`${id}-h`}>
+  <h4 className="dp-label" id={`${id}-h`}>{t('accountPlanBoard')}</h4>
+  <p className="set-hint">{t('accountPlanBoardSub')}</p>
+  {state==='reading'?<div className="panel-card"><p className="panel-empty" aria-busy="true">{t('accountPlanBoardReading')}</p></div>
+   :state==='unread'||!board||!email?<div className="panel-card"><p className="panel-empty" role="alert">{t('accountPlanBoardUnread')}</p></div>
+   :<>
+    <div className="panel-card">
+     {email.sending?<>
+      <div className="panel-row"><span className="panel-row__text"><label className="panel-row__t" htmlFor={`${id}-frequency`}>{t('accountEmailFrequency')}</label><span className="panel-row__d" id={`${id}-frequency-d`}>{t('accountEmailFrequencyHint')}</span></span>
+       <select className="set-input pb-select" id={`${id}-frequency`} aria-describedby={`${id}-frequency-d`} value={email.frequency} disabled={pending} onChange={event=>changeEmail({frequency:event.target.value})}>
+        {frequencies.map(frequency=><option key={frequency} value={frequency}>{t(`accountEmail.${frequency}`)}</option>)}
+       </select></div>
+      <fieldset className="panel-row pb-events" disabled={pending||email.frequency==='never'}>
+       <legend className="panel-row__t">{t('accountEmailEvents')}</legend>
+       {emailEvents.map(event=><label key={event} className="pb-event"><input type="checkbox" checked={email.events.includes(event)} onChange={changed=>changeEmail({events:changed.target.checked?[...email.events,event]:email.events.filter(kept=>kept!==event)})}/>{t(eventWords[event])}</label>)}
+      </fieldset></>
+      :<div className="panel-row"><span className="panel-row__text"><span className="panel-row__t">{t('accountEmailFrequency')}</span><span className="panel-row__d">{t('accountEmailNotSending')}</span></span></div>}
+    </div>
+    <div className="panel-card">
+     {toggle('colourBlind','accountColourBlind','accountColourBlindHint')}
+     {toggle('shortcuts','accountShortcuts','accountShortcutsHint')}
+     {toggle('aiActs','accountAiActs','accountAiActsHint')}
+     <div className="panel-row"><span className="panel-row__text"><label className="panel-row__t" htmlFor={`${id}-agent`}>{t('accountAiAgent')}</label><span className="panel-row__d" id={`${id}-agent-d`}>{t(agents.length?'accountAiAgentHint':'accountAiAgentNone')}</span></span>
+      {agents.length>0&&<select className="set-input pb-select" id={`${id}-agent`} aria-describedby={`${id}-agent-d`} value={agents.some(agent=>agent.id===board.aiAgent)?board.aiAgent!:''} disabled={pending} onChange={event=>changeBoard({aiAgent:event.target.value||null})}>
+       <option value="">{t('accountAiAgentAny')}</option>{agents.map(agent=><option key={agent.id} value={agent.id}>{agent.name}</option>)}
+      </select>}</div>
+    </div>
+   </>}
+  {error&&<p className="set-err" role="alert">{t(error)}</p>}
+ </section>;
+}
+
+// Leaving the account (#3418): every session of the person ends on every device (app/api/account/sign-out), or the account
+// is deleted after a confirmation (app/api/account, public.delete_my_account, GLOSSARY: Account removal). Either way this
+// browser is signed out and goes to the sign-in page. A deletion the database refuses says why, naming the Companies the
+// person alone administers.
+export function LeaveAccount() {
+ const {t,language}=useI18n(); const id=useId();
+ const [asking,setAsking]=useState(false);
+ const [error,setError]=useState('');
+ const [pending,startTransition]=useTransition();
+ const signOutAll=()=>startTransition(async()=>{
+  setError('');
+  try {
+   const answer=await fetch('/api/account/sign-out',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({all:true})});
+   if(!answer.ok) { setError(t('accountSignOutFailed')); return; }
+   window.location.assign('/sign-in');
+  } catch { setError(t('accountSignOutFailed')); }
+ });
+ const remove=()=>startTransition(async()=>{
+  setError('');
+  try {
+   const answer=await fetch('/api/account',{method:'DELETE'});
+   const body=await answer.json().catch(()=>({})) as {error?:string,companies?:string[]};
+   if(answer.ok) { window.location.assign('/sign-in'); return; }
+   setError(body.error==='lastOwner'?t('accountDeleteLastOwner',new Intl.ListFormat(language,{type:'conjunction'}).format(body.companies??[])):body.error==='installOwner'?t('accountDeleteInstallOwner'):t('accountDeleteFailed'));
+  } catch { setError(t('accountDeleteFailed')); }
+ });
+ return <section className="dp-sec" aria-labelledby={`${id}-h`}>
+  <h4 className="dp-label" id={`${id}-h`}>{t('accountLeave')}</h4>
+  <ul className="panel-card">
+   <li className="panel-row"><span className="panel-row__text"><span className="panel-row__t">{t('accountSignOutAll')}</span><span className="panel-row__d">{t('accountSignOutAllHint')}</span></span>
+    <button type="button" className="btn btn--secondary btn--sm" disabled={pending} onClick={signOutAll}>{t('accountSignOutAllButton')}</button></li>
+   <li className="panel-row"><span className="panel-row__text"><span className="panel-row__t">{t('accountDelete')}</span><span className="panel-row__d">{t('accountDeleteHint')}</span></span>
+    <button type="button" className="btn btn--secondary btn--sm" aria-expanded={asking} disabled={pending} onClick={()=>{ setAsking(open=>!open); setError(''); }}>{t('accountDelete')}</button></li>
+   {asking&&<li className="danger-confirm" role="group" aria-labelledby={`${id}-ask`}>
+    <p id={`${id}-ask`}><strong>{t('accountDeleteAsk')}</strong> {t('accountDeleteSure')}</p>
+    <div className="panel-form__row panel-form__row--end"><button type="button" className="btn btn--secondary btn--sm" disabled={pending} onClick={()=>setAsking(false)}>{t('cancel')}</button>
+     <button type="button" className="btn btn--primary btn--sm" disabled={pending} onClick={remove}>{t('accountDeleteConfirm')}</button></div>
+   </li>}
+  </ul>
+  {error&&<p className="set-err" role="alert">{error}</p>}
+ </section>;
+}
