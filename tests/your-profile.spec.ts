@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { signIn } from './sign-in';
 
 // #3418 (spec #3415): one door into Settings and a person's own profile. The person row at the sidebar's foot opens
@@ -9,8 +8,6 @@ import { signIn } from './sign-in';
 // for, and Your account holds the theme, the language, the Plan board part and leaving. A changed name over a chat's
 // messages is tests/team-chat-team.spec.ts's, and the Plan board's people view reading the name and photo is
 // supabase/tests/person_name_photo.sql's.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const rows=(sql:string)=>JSON.parse(query(sql)) as Record<string,unknown>[];
 const omar='20000000-0000-0000-0000-000000000001';
 const manager='20000000-0000-0000-0000-000000000002';
 const slug='rs-learning';
@@ -18,15 +15,15 @@ const settingsOf=(page:Page)=>page.getByRole('dialog',{name:'Settings'});
 const person=(page:Page)=>page.locator('.sidebar #btn-me');
 // A square PNG of one pixel: a photo the browser can draw and crop.
 const pixel=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==','base64');
-const nameOf=(id:string)=>rows(`select name from public.people where id='${id}'`)[0]?.name;
-const photoOf=(id:string)=>rows(`select photo from public.people where id='${id}'`)[0]?.photo;
+const nameOf=async(id:string)=>(await laneRowsAsync<{name:string}>(`select name from public.people where id='${id}'`))[0]?.name;
+const photoOf=async(id:string)=>(await laneRowsAsync<{photo:string|null}>(`select photo from public.people where id='${id}'`))[0]?.photo;
 
 test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
- query(`update public.people set name=case id when '${omar}' then 'Omar' when '${manager}' then 'Nour' else name end,language='en',theme='device' where id in ('${omar}','${manager}')`);
+ await laneRunAsync(`update public.people set name=case id when '${omar}' then 'Omar' when '${manager}' then 'Nour' else name end,language='en',theme='device' where id in ('${omar}','${manager}')`);
 });
-test.afterEach(()=>{ query(`update public.people set name=case id when '${omar}' then 'Omar' else 'Nour' end,language='en',theme='device',photo=null where id in ('${omar}','${manager}')`); });
+test.afterEach(async()=>{ await laneRunAsync(`update public.people set name=case id when '${omar}' then 'Omar' else 'Nour' end,language='en',theme='device',photo=null where id in ('${omar}','${manager}')`); });
 
 test('the person row opens Your profile and the gear opens Settings, both named, with no menu above them',async({page})=>{
  test.setTimeout(120000);
@@ -91,7 +88,7 @@ test('Your profile changes the person\'s own name, trimmed and never empty, and 
  await save.click();
  await expect(page.getByText('Your profile is saved.')).toBeVisible();
  await expect(name).toHaveValue('Omar Said');
- expect(nameOf(omar)).toBe('Omar Said');
+ expect(await nameOf(omar)).toBe('Omar Said');
  await settings.locator('#sov-close').click();
  await expect(person(page)).toContainText('Omar Said');
  await expect(person(page)).toHaveAccessibleName('Omar Said, your profile');
@@ -105,7 +102,7 @@ test('Your profile changes the person\'s own name, trimmed and never empty, and 
   expect(answer.status()).toBe(400);
   expect((await answer.json()).error).toBe(error);
  }
- expect(nameOf(omar)).toBe('Omar Said');
+ expect(await nameOf(omar)).toBe('Omar Said');
 });
 
 test('nobody changes another person\'s name or photo, an Administrator included',async({page})=>{
@@ -121,9 +118,9 @@ test('nobody changes another person\'s name or photo, an Administrator included'
   expect(photo.status()).toBe(409);
   expect((await photo.json()).error).toBe('profileOtherPerson');
  }
- expect(nameOf(manager)).toBe('Nour');
- expect(photoOf(manager)).toBeNull();
- expect(nameOf(omar)).toBe('Omar');
+ expect(await nameOf(manager)).toBe('Nour');
+ expect(await photoOf(manager)).toBeNull();
+ expect(await nameOf(omar)).toBe('Omar');
 });
 
 test('a photo is uploaded, cropped square and shown for the initial; one too large or not an image is refused with why; removing it brings the initial back',async({page})=>{
@@ -143,7 +140,7 @@ test('a photo is uploaded, cropped square and shown for the initial; one too lar
  const text=await page.request.put(`/api/profile/photo?person=${omar}`,{headers:{'Content-Type':'image/png'},data:Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>')});
  expect(text.status()).toBe(400);
  expect((await text.json()).error).toBe('photoNotImage');
- expect(photoOf(omar)).toBeNull();
+ expect(await photoOf(omar)).toBeNull();
  // A photo: cropped in the square, moved by the keyboard, and saved.
  await file.setInputFiles({name:'me.png',mimeType:'image/png',buffer:pixel});
  await expect(alert).toHaveCount(0);
@@ -155,7 +152,7 @@ test('a photo is uploaded, cropped square and shown for the initial; one too lar
  await page.keyboard.press('ArrowLeft');
  await settings.getByRole('button',{name:'Save photo'}).click();
  await expect(page.getByText('Your photo is saved.')).toBeVisible();
- expect(String(photoOf(omar))).toMatch(new RegExp(`^${omar}/[0-9a-f]{32}\\.jpg$`));
+ expect(String(await photoOf(omar))).toMatch(new RegExp(`^${omar}/[0-9a-f]{32}\\.jpg$`));
  await expect(settings.locator('.pf-av.me__av--photo')).toBeVisible();
  await settings.locator('#sov-close').click();
  // The sidebar shows the photo where the initial was, and the photo is served to the person who may read it.
@@ -168,7 +165,7 @@ test('a photo is uploaded, cropped square and shown for the initial; one too lar
  await person(page).click();
  await settingsOf(page).getByRole('button',{name:'Remove photo'}).click();
  await expect(page.getByText('Your photo is removed.')).toBeVisible();
- expect(photoOf(omar)).toBeNull();
+ expect(await photoOf(omar)).toBeNull();
  await settingsOf(page).locator('#sov-close').click();
  await expect(person(page).locator('.me__av')).toHaveText('O');
  await expect(person(page).locator('img')).toHaveCount(0);
@@ -187,5 +184,5 @@ test('Your account holds the theme, the language, the Plan board part and leavin
  await settings.locator('#ac-lang-ar').click();
  await expect(page.locator('html')).toHaveAttribute('lang','ar');
  await expect(page.locator('html')).toHaveAttribute('dir','rtl');
- expect(rows(`select theme,language from public.people where id='${omar}'`)[0]).toEqual({theme:'dark',language:'ar'});
+ expect((await laneRowsAsync(`select theme,language from public.people where id='${omar}'`))[0]).toEqual({theme:'dark',language:'ar'});
 });
