@@ -13,7 +13,8 @@
 // never in a CI assertion. It measures from outside the page alone, so it measures a checkout of `main` the same way
 // for the before figures; the page's own timing lines (`plan_opened`, `card_opened`, `plan_wrote`,
 // docs/production-logs.md) are in the Add-on's log beside it.
-//   node scripts/plan-board-open-measure.mjs [--runs N] [--out FILE]
+//   node scripts/plan-board-open-measure.mjs [--runs N] [--out FILE] [--shot FILE]
+// With --shot, the fixture board as it was first drawn is saved to FILE (a PNG), to set beside another checkout's.
 // It prints each act's median and 95th percentile (N runs each, default 20; cold runs at most 10) and writes every run
 // to FILE (default $TMPDIR/gtmworks-cloud/plan-board-open.json).
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -28,7 +29,8 @@ const args=process.argv.slice(2);
 const option=(name,fallback)=>{ const at=args.indexOf(name); return at>=0&&args[at+1]?args[at+1]:fallback; };
 const runs=Number(option('--runs','20'));
 const out=option('--out',join(tmpdir(),'gtmworks-cloud','plan-board-open.json'));
-if(!Number.isInteger(runs)||runs<1) { console.error('usage: node scripts/plan-board-open-measure.mjs [--runs N] [--out FILE]'); process.exit(2); }
+const shot=option('--shot',null);
+if(!Number.isInteger(runs)||runs<1) { console.error('usage: node scripts/plan-board-open-measure.mjs [--runs N] [--out FILE] [--shot FILE]'); process.exit(2); }
 assertLocalTarget(origin);
 
 // Set in every frame before its own scripts run: when a card's name was first drawn with a width (looked for at each
@@ -155,8 +157,20 @@ const tick=async(frame,item)=>{
  const checked=await frame.evaluate(item=>document.querySelector(`li.item[data-item="${item}"] input[type=checkbox]`).checked,item);
  return settle(frame,{start,drawnSelector:`li.item[data-item="${item}"]${checked?'.checked':':not(.checked)'}`,savedPath:`/api/items/${item}`});
 };
+// The board drawn again under a press drags nothing (drag.js): a drag starts once the board has been still a moment, as a
+// person sees it before pressing.
+const still=frame=>frame.evaluate(()=>new Promise(done=>{
+ let timer=setTimeout(finish,400);
+ const watcher=new MutationObserver(()=>{ clearTimeout(timer); timer=setTimeout(finish,400); });
+ const end=setTimeout(finish,5000);
+ function finish() { watcher.disconnect(); clearTimeout(timer); clearTimeout(end); done(); }
+ watcher.observe(document.body,{subtree:true,childList:true});
+}));
 const move=async(frame,page,card,toList)=>{
+ await still(frame);
  await frame.evaluate(()=>{ window.__dropped=null; window.addEventListener('pointerup',()=>{ window.__dropped=performance.now(); },{capture:true,once:true}); });
+ await frame.locator(`.card[data-card="${card}"]`).scrollIntoViewIfNeeded();
+ await still(frame);
  const from=await frame.locator(`.card[data-card="${card}"] .card-name`).boundingBox();
  const target=await frame.locator(`.list[data-list="${toList}"] [data-cards]`).boundingBox();
  await page.mouse.move(from.x+from.width/2,from.y+from.height/2);
@@ -164,9 +178,11 @@ const move=async(frame,page,card,toList)=>{
  await page.mouse.move(from.x+from.width/2+10,from.y+from.height/2+10,{steps:2});
  await page.mouse.move(target.x+target.width/2,target.y+12,{steps:12});
  await page.mouse.move(target.x+target.width/2,target.y+16,{steps:2});
+ // Where the card would go is drawn at the next frame: let go once it is, as a hand does.
+ await frame.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
  await page.mouse.up();
  // The press reaches the board's frame after the call returns: its time is the frame's own, once it came.
- const start=await (await frame.waitForFunction(()=>window.__dropped,null,{timeout:5000})).jsonValue();
+ const start=await (await frame.waitForFunction(()=>window.__dropped,null,{timeout:5000,polling:20})).jsonValue();
  return settle(frame,{start,drawnSelector:`.list[data-list="${toList}"] .card[data-card="${card}"]:not(.ghost)`,savedPath:`/api/cards/${card}`});
 };
 
@@ -180,6 +196,7 @@ try {
  // One open first, not counted: a dev server compiles each page the first time it is asked for.
  await page.goto(`${origin}${shell}/b/${board}`);
  await shown(page,180000);
+ if(shot) { await page.waitForTimeout(1000); await page.screenshot({path:shot}); }
  // Cold: a context with nothing cached opens the board's address.
  const cold=[];
  for(let i=0;i<Math.min(10,runs);i++) {
@@ -207,9 +224,11 @@ try {
   ticks.push(await tick(frame,item));
   await closeCard(frame,page);
  }
- // A card dragged from the first list to the second and back.
+ // A card of the first list dragged to the second: one with no cover, as a cover card of a full list was squashed before
+ // #3419 and had no place to press.
+ const plain=cards.slice(0,25).filter((_,n)=>n%10!==0);
  for(let i=0;i<runs;i++) {
-  const one=cards[i%25];
+  const one=plain[i%plain.length];
   moves.push(await move(frame,page,one,lists[1]));
   await page.waitForTimeout(300);
  }

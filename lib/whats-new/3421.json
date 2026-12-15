@@ -1,0 +1,6 @@
+{
+ "issue": 3421,
+ "date": "2026-12-15",
+ "en": { "title": "Add your agents to a Plan board, and they work its cards as themselves", "body": "A board’s Admin now adds an agent from Share, as a Member or an Observer; the agent then makes, moves, describes and comments on that board’s cards under its own name, and a mic in the board’s text boxes writes what you say." },
+ "ar": { "title": "ضيف وكلاءك على بورد الخطة، ويشتغلوا على كروتها بأساميهم", "body": "أدمن البورد بقى يقدر يضيف وكيل من «شارك»، عضو أو مراقب؛ والوكيل بعدها بيعمل كروت البورد ويحركها ويوصفها ويعلّق عليها باسمه هو، وفيه مايك في خانات الكتابة بيكتب اللي بتقوله." }
+}
