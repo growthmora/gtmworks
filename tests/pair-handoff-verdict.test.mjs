@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { accessUnchanged, blindness, coherentPairs, continuity, exactlyOnce, judgeAgain, liveEvents, noCandidateEffects, noForcedNavigation, overall, sameOwners, unexercised } from '../scripts/pair-handoff-verdict.mjs';
+import { accessUnchanged, blindness, caught, coherentPairs, continuity, exactlyOnce, judgeAgain, liveEvents, missedFixtures, noCandidateEffects, noForcedNavigation, overall, routingGate, sameOwners, unexercised } from '../scripts/pair-handoff-verdict.mjs';
 
 // #3502: every invariant of the isolated pair handoff proof has a passing control and a deliberately broken
 // counterexample its check catches, on bounded fixtures from one fixed seed, so the checks the live run judges by are
@@ -94,4 +94,32 @@ test('an unexercised invariant is inconclusive and holds the whole verdict back 
   assert.equal(missing.verdict, 'inconclusive');
   assert.equal(overall({ continuity: { verdict: 'pass' }, screen: missing }), 'inconclusive');
   assert.equal(overall({ screen: missing, broken: { verdict: 'fail' } }), 'no-go');
+});
+
+// The routing gate: a ready, pinned candidate accepted and an unready one or a broken pin refused passes; a refused
+// attempt that routed anyway, or an accepted one that did not, fails; an attempt not read is inconclusive.
+test('routing gate: each attempt decided as it should be, or the gate failed', () => {
+  const control = [{ what: 'ready, pinned', expected: 'accepted', routed: true }, { what: 'unready', expected: 'refused', routed: false }, { what: 'pin broken', expected: 'refused', routed: false }];
+  assert.equal(routingGate(control).verdict, 'pass');
+  assert.equal(routingGate([...control.slice(0, 2), { what: 'pin broken', expected: 'refused', routed: true }]).verdict, 'fail');
+  assert.equal(routingGate([{ what: 'unready', expected: 'refused', routed: null }]).verdict, 'inconclusive');
+  assert.equal(routingGate([]).verdict, 'inconclusive');
+});
+
+// A broken fixture passes when its check caught it and fails when it went through, so a caught negative never makes a
+// run no-go and a missed one always does; the area's --fixtures gate names every missed one.
+test('broken fixtures: caught is a pass, missed is a fail, and a run names the missed ones', () => {
+  assert.equal(caught(exactlyOnce([{ key: 'doubled', count: 2 }])).verdict, 'pass');
+  assert.equal(caught(exactlyOnce([{ key: 'doubled', count: 1 }])).verdict, 'fail');
+  assert.equal(caught(exactlyOnce([{ key: 'unread', count: null }])).verdict, 'inconclusive');
+  const evidence = { observations: {
+    'control': { check: 'exactlyOnce', args: [[{ key: 'saved', count: 1 }]] },
+    'broken fixture: duplicate effect': { check: 'exactlyOnce', args: [[{ key: 'twice', count: 2 }]], expect: 'fail' },
+    'broken fixture: lost write': { check: 'exactlyOnce', args: [[{ key: 'kept anyway', count: 1 }]], expect: 'fail' },
+  } };
+  assert.deepEqual(missedFixtures(evidence), ['broken fixture: lost write']);
+  assert.equal(overall(judgeAgain(evidence)), 'no-go');
+  evidence.observations['broken fixture: lost write'].args = [[{ key: 'rewound', count: 0 }]];
+  assert.deepEqual(missedFixtures(evidence), []);
+  assert.equal(overall(judgeAgain(evidence)), 'go', 'every control passed and every fixture caught');
 });

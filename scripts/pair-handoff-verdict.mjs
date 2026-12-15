@@ -110,7 +110,7 @@ export function sameOwners(before,after) {
 
 /** A candidate that warms with no traffic makes no stateful connection: none to an Engine, the Add-on, the database or
  * any other owner, and accepts none but the gateway's. @param {{remote:string,purpose:string}[]} connections */
-export function noCandidateEffects(connections,samples=1) {
+export function noCandidateEffects(connections,samples) {
  if(!samples) return unknown('the candidate\'s connections were not sampled');
  return connections.length?fail(`the candidate made ${connections.length} stateful connections while warming with no traffic`,{connections:connections.slice(0,10)}):pass('the candidate made no stateful connection while warming');
 }
@@ -120,6 +120,26 @@ export function accessUnchanged(reads) {
  if(!reads.length) return unknown('no denied read recorded');
  const widened=reads.filter(read=>read.after===200||read.before===200||read.after!==read.before);
  return widened.length?fail(`${widened.length} denied reads changed`,{widened}):pass(`${reads.length} denied reads stayed refused`);
+}
+
+/** The routing gate before any traffic moves: each attempt to route to a candidate was accepted or refused as it
+ * should be (a ready candidate with the pinned pair accepted; an unready one, or one whose pair breaks the pin,
+ * refused, and no request routed to it). @param {{what:string,expected:'accepted'|'refused',routed:boolean|null}[]} attempts */
+export function routingGate(attempts) {
+ if(!attempts.length) return unknown('no routing attempt recorded');
+ const unread=attempts.filter(attempt=>typeof attempt.routed!=='boolean');
+ if(unread.length) return unknown(`${unread.length} attempts were not read`);
+ const wrong=attempts.filter(attempt=>attempt.routed!==(attempt.expected==='accepted'));
+ return wrong.length?fail(`${wrong.length} of ${attempts.length} attempts were not decided as they should be`,{wrong:wrong.map(attempt=>attempt.what)}):pass(`${attempts.length} attempts each accepted or refused as they should be`);
+}
+
+/** A deliberately broken fixture judged by an ordinary check: it passes when the check caught it (judged it fail) and
+ * fails when the check let it through, so a run is no-go when a negative is missed, never because one was caught.
+ * @param {Judged} judged */
+export function caught(judged) {
+ if(judged.verdict==='fail') return pass(`caught: ${judged.reason}`);
+ if(judged.verdict==='pass') return fail(`not caught: ${judged.reason}`);
+ return unknown(`could not tell: ${judged.reason}`);
 }
 
 /** An invariant the run could not exercise: always inconclusive, with the reason recorded. @param {string} reason */
@@ -135,26 +155,44 @@ export function overall(verdicts) {
  return 'go';
 }
 
-const checks={continuity,coherentPairs,exactlyOnce,liveEvents,noForcedNavigation,sameOwners,noCandidateEffects,accessUnchanged,unexercised};
+const checks={continuity,coherentPairs,exactlyOnce,liveEvents,noForcedNavigation,sameOwners,noCandidateEffects,accessUnchanged,routingGate,unexercised};
 /** Every verdict of a run judged again from the observations its evidence file holds (`observations.<name>` is
- * `{check, args}`), never from a verdict written beside them. `coherentPairs`'s allowed set is recorded as
- * `[{from, identities}]`, the identities allowed from each time on. @param {{observations?:Record<string,{check:string,args:any[]}>}} evidence */
+ * `{check, args}`, with `expect: 'fail'` for a deliberately broken fixture, judged by `caught`), never from a verdict
+ * written beside them. `coherentPairs`'s allowed set is recorded as `[{from, identities}]`, the identities allowed from
+ * each time on. @param {{observations?:Record<string,{check:string,args:any[],expect?:'fail'}>}} evidence */
 export function judgeAgain(evidence) {
  /** @type {Record<string,Judged>} */
  const verdicts={};
- for(const [name,{check,args}] of Object.entries(evidence.observations??{})) {
+ for(const [name,{check,args,expect}] of Object.entries(evidence.observations??{})) {
   const judge=/** @type {Record<string,(...args:any[])=>Judged>} */ (checks)[check];
   if(!judge) { verdicts[name]=unknown(`no check named ${check}`); continue; }
   const given=check==='coherentPairs'?[args[0],allowedFrom(args[1])]:args;
-  verdicts[name]=judge(...given);
+  verdicts[name]=expect==='fail'?caught(judge(...given)):judge(...given);
  }
  return verdicts;
+}
+
+/** The broken fixtures a run did not catch: every observation expected to fail whose verdict is not a pass of `caught`.
+ * @param {{observations?:Record<string,{check:string,args:any[],expect?:'fail'}>}} evidence */
+export function missedFixtures(evidence) {
+ const verdicts=judgeAgain(evidence);
+ return Object.entries(evidence.observations??{}).filter(([name,{expect}])=>expect==='fail'&&verdicts[name].verdict!=='pass').map(([name])=>name);
 }
 /** @param {{from:number,identities:string[]}[]} steps */
 export const allowedFrom=steps=>(/** @type {number} */ at)=>[...steps].filter(step=>step.from<=at).pop()?.identities??[];
 
+// `node scripts/pair-handoff-verdict.mjs <evidence.json>` prints every verdict again; with `--fixtures` it exits 1 when a
+// deliberately broken fixture went uncaught, which is what the install area requires of a run.
 if(import.meta.url===`file://${process.argv[1]}`) {
  const { readFileSync }=await import('node:fs');
- const verdicts=judgeAgain(JSON.parse(readFileSync(process.argv[2],'utf8')));
+ const evidence=JSON.parse(readFileSync(process.argv[2],'utf8'));
+ if(process.argv[3]==='--fixtures') {
+  const missed=missedFixtures(evidence);
+  const fixtures=Object.values(evidence.observations??{}).filter(observed=>observed.expect==='fail').length;
+  if(!fixtures||missed.length) { console.error(`pair handoff: broken fixtures not caught: ${missed.join(', ')||'none recorded'}`); process.exit(1); }
+  console.log(`pair handoff: all ${fixtures} broken fixtures caught`);
+  process.exit(0);
+ }
+ const verdicts=judgeAgain(evidence);
  console.log(JSON.stringify({overall:overall(verdicts),verdicts:Object.fromEntries(Object.entries(verdicts).map(([name,judged])=>[name,`${judged.verdict}: ${judged.reason}`]))},null,1));
 }

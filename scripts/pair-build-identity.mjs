@@ -23,14 +23,20 @@ function filesUnder(root) {
  return out.sort();
 }
 
-/** @param {string} next the build's `.next` folder */
-export function buildIdentity(next) {
- const buildId=readFileSync(join(next,'BUILD_ID'),'utf8').trim();
- const manifest=JSON.parse(readFileSync(join(next,'server/server-reference-manifest.json'),'utf8'));
+/** A build's identity from what its `.next` folder holds, wherever it is read: the local CLI reads a folder, the proof
+ * reads a running container's. @param {string} buildId the folder's BUILD_ID @param {string} manifestText its
+ * server/server-reference-manifest.json @param {string[]} staticFiles its files under static/, relative to it */
+export function identityFrom(buildId,manifestText,staticFiles) {
+ const manifest=JSON.parse(manifestText);
  const actions=Object.keys(manifest.node??{}).concat(Object.keys(manifest.edge??{})).sort();
  const key=typeof manifest.encryptionKey==='string'?createHash('sha256').update(manifest.encryptionKey).digest('hex').slice(0,16):null;
- const statics=filesUnder(join(next,'static')).filter(file=>/\.(js|css)$/.test(file)).map(file=>`/_next/static/${file}`);
- return {buildId,actions,actionKeyHash:key,statics};
+ const statics=staticFiles.filter(file=>/\.(js|css)$/.test(file)).map(file=>`/_next/static/${file}`).sort();
+ return {buildId:buildId.trim(),actions,actionKeyHash:key,statics};
+}
+
+/** @param {string} next the build's `.next` folder */
+export function buildIdentity(next) {
+ return identityFrom(readFileSync(join(next,'BUILD_ID'),'utf8'),readFileSync(join(next,'server/server-reference-manifest.json'),'utf8'),filesUnder(join(next,'static')));
 }
 
 /** What two builds share and what differs. @param {ReturnType<typeof buildIdentity>} a @param {ReturnType<typeof buildIdentity>} b */

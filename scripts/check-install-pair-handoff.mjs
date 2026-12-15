@@ -15,7 +15,8 @@
 // `node scripts/pair-handoff-verdict.mjs <evidence>` judges a run again from them. A step that cannot be observed is
 // recorded as such and judged inconclusive; nothing is assumed.
 //   APP_ORIGIN, NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, ENGINE_KEY, PAIR_CANDIDATE_IMAGE,
-//   PAIR_EVIDENCE (pair-handoff-evidence.json), PAIR_PROBE_MS (100), PAIR_SEED (3502)
+//   PAIR_EVIDENCE (pair-handoff-evidence.json), PAIR_PROBE_MS (100), PAIR_SEED (3502), PAIR_HOLD_SECONDS (75),
+//   PAIR_BLIND_LIMIT_MS (1000)
 import assert from 'node:assert/strict';
 import { request as httpRequest } from 'node:http';
 import { connect } from 'node:net';
@@ -23,6 +24,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { chromium } from 'playwright';
+import { compareBuilds, identityFrom } from './pair-build-identity.mjs';
 import { judgeAgain, overall } from './pair-handoff-verdict.mjs';
 
 const origin=process.env.APP_ORIGIN||'http://127.0.0.1:3000';
@@ -51,6 +53,8 @@ const phase=(/** @type {string} */ name)=>{ evidence.phases.push({name,at:now()}
 const note=(/** @type {string} */ text)=>{ evidence.notes.push({at:now(),text}); console.log(`[${(now()/1000).toFixed(1)}s]   ${text}`); };
 /** One invariant's observations and the check that judges them. */
 const observe=(/** @type {string} */ name,/** @type {string} */ check,/** @type {any[]} */ args)=>{ evidence.observations[name]={check,args}; };
+/** A deliberately broken fixture: the same check, which must judge it a failure (scripts/pair-handoff-verdict.mjs caught). */
+const brokenFixture=(/** @type {string} */ name,/** @type {string} */ check,/** @type {any[]} */ args)=>{ evidence.observations[`broken fixture: ${name}`]={check,args,expect:'fail'}; };
 const save=()=>{ evidence.verdicts=judgeAgain(evidence); evidence.overall=overall(evidence.verdicts); writeFileSync(evidencePath,`${JSON.stringify(evidence,null,1)}\n`); };
 
 // ---- Docker, through the Engine API on the machine's socket --------------------------------------------------------
@@ -187,11 +191,11 @@ const generationOf=(/** @type {string} */ text)=>{
 };
 /** The generation a static file belongs to: the one build that has it, or null when both have it. */
 const staticOf=(/** @type {string} */ path)=>{ const a=statics.A.has(path), b=statics.B.has(path); return a&&!b?'A':b&&!a?'B':null; };
+/** A running container's build identity (scripts/pair-build-identity.mjs), read from its own `.next` folder. */
 async function buildOf(container) {
- const id=(await inside(container,['cat','/app/.next/BUILD_ID'])).out.trim();
- const files=(await inside(container,['find','/app/.next/static','-type','f','(','-name','*.js','-o','-name','*.css',')'],{timeout:30000})).out.split(/\r?\n/).map(line=>line.trim()).filter(Boolean).map(line=>line.replace('/app/.next/static','/_next/static'));
- const manifest=JSON.parse((await inside(container,['cat','/app/.next/server/server-reference-manifest.json'])).out);
- return {id,files,actions:Object.keys(manifest.node??{}).sort(),actionNames:Object.fromEntries(Object.entries(manifest.node??{}).map(([action,about])=>[/** @type {any} */ (about).exportedName,action]))};
+ const read=async(/** @type {string[]} */ cmd)=>(await inside(container,cmd,{timeout:30000})).out;
+ const files=(await read(['find','/app/.next/static','-type','f'])).split(/\r?\n/).map(line=>line.trim()).filter(Boolean).map(line=>line.replace('/app/.next/static/',''));
+ return identityFrom(await read(['cat','/app/.next/BUILD_ID']),await read(['cat','/app/.next/server/server-reference-manifest.json']),files);
 }
 
 // ---- Probes ---------------------------------------------------------------------------------------------------------
@@ -253,10 +257,10 @@ function routedConf(to,{staticTo=null,deadAddon=false,failover=false}={}) {
  return conf;
 }
 let gateway='';
-/** Write the gateway's file in place (the container holds it by a bind mount of this file) and reload nginx, which keeps
- * every open connection on its old workers. Returns when the reload is done, on the monotonic clock. */
 /** Each routing's own window: from its write to its reload's end, a request may meet either side. */
 const routings=[];
+/** Write the gateway's file in place (the container holds it by a bind mount of this file) and reload nginx, which keeps
+ * every open connection on its old workers. Returns when the reload is done, on the monotonic clock. */
 async function route(conf,why,identities=null) {
  const from=now();
  writeFileSync(nginxConf,conf);
@@ -282,7 +286,7 @@ try {
  const owners=async()=>({gateway:await ownerOf(gateway),web:await ownerOf(webA),worker:await ownerOf(worker),addon:await ownerOf(addon),engine:await ownerOf(engine),db:await ownerOf(db)});
  const ownersBefore=await owners();
  const workerCount=async()=>(await docker('GET','/containers/json')).filter(found=>String(found.Command).includes('worker/index.mjs')).length;
- const admin=async(/** @type {string} */ query)=>{ const done=await inside(db,['psql','-X','-h','/var/run/postgresql','-U','supabase_admin','-d','postgres','-At','-c',query]); assert.equal(done.code,0,`database write: ${done.out.slice(0,200)}`); return done.out.trim(); };
+ const asSuperuser=async(/** @type {string} */ query)=>{ const done=await inside(db,['psql','-X','-h','/var/run/postgresql','-U','supabase_admin','-d','postgres','-At','-c',query]); assert.equal(done.code,0,`database write: ${done.out.slice(0,200)}`); return done.out.trim(); };
  const sql=async(/** @type {string} */ query)=>{ const done=await inside(db,['psql','-X','-U','postgres','-d','postgres','-At','-c',query]); assert.equal(done.code,0,`database read: ${done.out.slice(0,200)}`); return done.out.trim(); };
  const dbAudit=async()=>({roles:await sql("select md5(string_agg(rolname||':'||rolsuper||rolcanlogin||rolcreaterole||coalesce(rolpassword,''),',' order by rolname)) from pg_authid"),
   migrations:await sql('select count(*)||\':\'||max(name) from gtmworks_install.schema_migrations'),
@@ -292,11 +296,12 @@ try {
  evidence.identities.A={image:await imageOf(webA)};
  evidence.identities.addon={image:await imageOf(addon)};
  const a=await buildOf(webA);
- builds.A=a.id; statics.A=new Set(a.files);
- evidence.identities.A.build=a.id; evidence.identities.A.actions=a.actions.length; evidence.identities.A.statics=a.files.length;
+ builds.A=a.buildId; statics.A=new Set(a.statics);
+ evidence.identities.A={...evidence.identities.A,build:a.buildId,actions:a.actions.length,actionKeyHash:a.actionKeyHash,statics:a.statics.length};
+ const runningAddon=evidence.identities.addon.image;
 
- const owner=await sessionOf('proxy-owner@example.com','proxy-owner-password');
- const [{company,companies:{slug}}]=await json(`/rest/v1/members?select=company:company_id,companies(slug)&person_id=eq.${owner.person}&role=eq.owner&removed_at=is.null&limit=1`,{headers:asService});
+ const admin=await sessionOf('proxy-owner@example.com','proxy-owner-password');
+ const [{company,companies:{slug}}]=await json(`/rest/v1/members?select=company:company_id,companies(slug)&person_id=eq.${admin.person}&role=eq.owner&removed_at=is.null&limit=1`,{headers:asService});
  const memberEmail=`pair-member-${randomBytes(4).toString('hex')}@example.com`, memberSecret=`pair-member-${randomBytes(6).toString('hex')}`;
  const madeMember=await json('/auth/v1/admin/users',{method:'POST',headers:asService,body:JSON.stringify({email:memberEmail,password:memberSecret,email_confirm:true})});
  await json('/rest/v1/people',{method:'POST',headers:{...asService,Prefer:'resolution=ignore-duplicates'},body:JSON.stringify({id:madeMember.id,name:'Pair member'})});
@@ -304,15 +309,15 @@ try {
  const member=await sessionOf(memberEmail,memberSecret);
  const addonPath=`/c/${slug}/plan/addon`;
  const made=async(what,answer,status=201)=>{ assert.equal(answer.status,status,`${what}: HTTP ${answer.status} ${answer.text.slice(0,200)}`); return answer.body; };
- const board=(await made('the pair board',await call('POST',`${addonPath}/api/boards`,owner.cookie,{name:'Pair proof board'}))).id;
+ const board=(await made('the pair board',await call('POST',`${addonPath}/api/boards`,admin.cookie,{name:'Pair proof board'}))).id;
  const lists={};
- for(const name of ['Ideas','Doing','Done']) lists[name]=(await made(`list ${name}`,await call('POST',`${addonPath}/api/boards/${board}/lists`,owner.cookie,{name}))).id;
- const card=(await made('the handoff card',await call('POST',`${addonPath}/api/lists/${lists.Ideas}/cards`,owner.cookie,{name:'Handoff card',at:'end'}))).id;
+ for(const name of ['Ideas','Doing','Done']) lists[name]=(await made(`list ${name}`,await call('POST',`${addonPath}/api/boards/${board}/lists`,admin.cookie,{name}))).id;
+ const card=(await made('the handoff card',await call('POST',`${addonPath}/api/lists/${lists.Ideas}/cards`,admin.cookie,{name:'Handoff card',at:'end'}))).id;
  // The Member is known to the Add-on once they open it through the gate, and is then added to the board, as a person's
  // own Administrator adds them.
  assert.equal((await call('GET',`${addonPath}/api/me`,member.cookie)).status,200,'the Member opens the Plan board');
- await made('the Member on the board',await call('POST',`${addonPath}/api/boards/${board}/members`,owner.cookie,{person:member.person,role:'member'}));
- const denied=(await made('the private board',await call('POST',`${addonPath}/api/boards`,owner.cookie,{name:'Pair private board',visibility:'private'}))).id;
+ await made('the Member on the board',await call('POST',`${addonPath}/api/boards/${board}/members`,admin.cookie,{person:member.person,role:'member'}));
+ const denied=(await made('the private board',await call('POST',`${addonPath}/api/boards`,admin.cookie,{name:'Pair private board',visibility:'private'}))).id;
  const deniedRead=async()=>(await call('GET',`${addonPath}/api/boards/${denied}`,member.cookie)).status;
  const deniedBefore=await deniedRead();
  note(`fixtures: Company ${slug}, Member contributor, board ${board.slice(0,8)} with three lists and one card, private board ${denied.slice(0,8)} the Member is refused (HTTP ${deniedBefore})`);
@@ -324,7 +329,7 @@ try {
  model=(await docker('POST',`/containers/create?name=${modelName}`,{Image:nodeImage,User:'node',Entrypoint:['node','-e',modelServer],Cmd:[],Env:[`HOLD=${holdSeconds}`],HostConfig:{NetworkMode:engineNetworks[0]}})).Id;
  for(const network of engineNetworks.slice(1)) await docker('POST',`/networks/${network}/connect`,{Container:model});
  await docker('POST',`/containers/${model}/start`);
- const profile=(await json(`/rest/v1/hermes_agents?select=id,profile,is_default&company_id=eq.${company}`,{headers:{apikey:anon,Authorization:`Bearer ${owner.session.access_token}`}})).find(found=>found.is_default);
+ const profile=(await json(`/rest/v1/hermes_agents?select=id,profile,is_default&company_id=eq.${company}`,{headers:{apikey:anon,Authorization:`Bearer ${admin.session.access_token}`}})).find(found=>found.is_default);
  assert.ok(profile,'the Company has its main Agent');
  const pointed=await inside(webA,['node','-e',`fetch('http://${engineName}:9119/api/config?profile=${profile.profile}',{method:'PUT',headers:{Authorization:'Bearer '+process.env.ENGINE_KEY,'Content-Type':'application/json'},body:JSON.stringify({config:{model:{provider:'custom',default:'fake-model',base_url:'http://${modelName}:8080/v1',api_key:'fake-model-key',context_length:128000}}})}).then(r=>{console.log(r.status);process.exit(r.ok?0:1)},()=>process.exit(1))`],{env:[`ENGINE_KEY=${engineKey}`]});
  assert.equal(pointed.code,0,`the Company's profile points at the run's model: ${pointed.out.slice(0,120)}`);
@@ -370,29 +375,28 @@ print(c.execute("select count(*) from messages where session_id=? and role='assi
  assert.equal(boardLive.status,101,`the Member's board stream opens: ${boardLive.status}`);
  /** The activity ids of the changes a board stream carried, in the order it carried them. */
  const framesOf=live=>[...String(live.text??'').matchAll(/"kind":"change","id":"?([^,"}]+)/g)].map(found=>found[1]);
- const movedEvents=[];
- /** A card move, its activity id read back, and the event the board stream must carry for it. */
+ /** A card move to another list; the board stream must carry its activity entry once. */
  const move=async(cookie,to,position)=>{
   const answer=await call('PATCH',`${addonPath}/api/cards/${card}`,cookie,{list:lists[to],position});
   return {status:answer.status,to};
  };
- const activityOf=async()=>{ const read=await call('GET',`${addonPath}/api/boards/${board}/activity`,owner.cookie); return Array.isArray(read.body)?read.body:null; };
+ const activityOf=async()=>{ const read=await call('GET',`${addonPath}/api/boards/${board}/activity`,admin.cookie); return Array.isArray(read.body)?read.body:null; };
 
- // The old tabs: the Owner on Settings' account choices (a Server Action and a lazily loaded stylesheet), and on the
+ // The old tabs: the Administrator on Settings' account choices (a Server Action and a lazily loaded stylesheet), and on the
  // Company home (an in-app move). Each sets a marker a reload would lose.
  const contextOf=async(who)=>{ const context=await browser.newContext({baseURL:origin}); await context.addCookies([{name:cookieName,value:who.cookie.slice(cookieName.length+1),url:origin}]); return context; };
- const ownerContext=await contextOf(owner);
+ const adminContext=await contextOf(admin);
  const responses=new Map();
  const watch=(page,label)=>{ const seen=[]; responses.set(label,seen); page.on('response',response=>{ const path=new URL(response.url()).pathname; if(path.startsWith('/_next/static/')) seen.push({at:now(),path,status:response.status(),identity:staticOf(path)}); }); page.on('framenavigated',frame=>{ if(frame===page.mainFrame()) seen.push({at:now(),navigated:frame.url()}); }); return seen; };
- const themeOf=async()=>(await json(`/rest/v1/people?select=theme&id=eq.${owner.person}`,{headers:asService}))[0]?.theme??null;
- const oldTab=await ownerContext.newPage(); watch(oldTab,'old tab');
+ const themeOf=async()=>(await json(`/rest/v1/people?select=theme&id=eq.${admin.person}`,{headers:asService}))[0]?.theme??null;
+ const oldTab=await adminContext.newPage(); watch(oldTab,'old tab');
  await oldTab.goto(`/c/${slug}/settings?section=account`,{waitUntil:'networkidle'});
  const oldMarker=token('tab');
  await oldTab.evaluate(marker=>{ /** @type {any} */ (window).pairMarker=marker; },oldMarker);
  const oldIdentity=generationOf(await oldTab.content());
  const oldTheme=await themeOf();
  note(`old tab opened on Settings at generation ${oldIdentity}`);
- const homeTab=await ownerContext.newPage(); watch(homeTab,'home tab');
+ const homeTab=await adminContext.newPage(); watch(homeTab,'home tab');
  await homeTab.goto(`/c/${slug}/home`,{waitUntil:'networkidle'});
  const homeMarker=token('tab');
  await homeTab.evaluate(marker=>{ /** @type {any} */ (window).pairMarker=marker; },homeMarker);
@@ -413,7 +417,7 @@ print(c.execute("select count(*) from messages where session_id=? and role='assi
  const firstTheme=themes.find(theme=>theme!==oldTheme), secondTheme=themes.find(theme=>theme!==firstTheme&&theme!==oldTheme);
  const baselineTheme=await pressTheme(oldTab,firstTheme);
  note(`baseline Server Action from the old tab: ${JSON.stringify(baselineTheme.actions)}; theme read back ${baselineTheme.saved}`);
- const baselineMove=await move(member.cookie,'Doing',1000); movedEvents.push(baselineMove);
+ const baselineMove=await move(member.cookie,'Doing',1000);
  const baselineComment=token('comment');
  const baselineCommented=await call('POST',`${addonPath}/api/cards/${card}/comments`,member.cookie,{body:baselineComment});
  note(`baseline move ${baselineMove.status}, comment ${baselineCommented.status}`);
@@ -426,14 +430,14 @@ print(c.execute("select count(*) from messages where session_id=? and role='assi
  note(`a comment whose answer was lost (${lostAnswer}), sent again: ${retried.status}`);
  // The baseline Agent event: one Turn answered on A with no switch, its answer counted in the Engine's own session.
  const baselineWord=token('pair-event');
- const baselineTurn=await conversationTurn(owner.cookie,baselineWord);
+ const baselineTurn=await conversationTurn(admin.cookie,baselineWord);
  note(`baseline Turn ${baselineTurn.status} ${baselineTurn.state}`);
  await sleep(4000);
 
  // ---- Warm-up: the candidate B beside A, private, with no traffic ----
  phase('warm-up: candidate B started privately (the recurring switch begins)');
  const heldWord=token('pair-event');
- const heldTurn=await conversationTurn(owner.cookie,heldWord);
+ const heldTurn=await conversationTurn(admin.cookie,heldWord);
  note(`held Turn started on A before B exists: ${heldTurn.status} ${heldTurn.state}`);
  const connectionsBefore={web:await connectionsOf(webA)};
  const book=await addressBook();
@@ -475,31 +479,64 @@ print(c.execute("select count(*) from messages where session_id=? and role='assi
  }
  assert.ok(ready,'the candidate became healthy within two minutes');
  const b=await buildOf(candidate);
- builds.B=b.id; statics.B=new Set(b.files);
- evidence.identities.B={image:await imageOf(candidate),build:b.id,actions:b.actions.length,statics:b.files.length,sharedActions:b.actions.filter(id=>a.actions.includes(id)).length,aStaticsMissingInB:a.files.filter(file=>!statics.B.has(file)).length};
+ builds.B=b.buildId; statics.B=new Set(b.statics);
+ const compared=compareBuilds(a,b);
+ evidence.identities.B={image:await imageOf(candidate),build:b.buildId,actions:b.actions.length,actionKeyHash:b.actionKeyHash,statics:b.statics.length,compared,sharedActions:compared.actions.shared,aStaticsMissingInB:compared.statics.onlyA};
  // What runs in the candidate: its processes' command lines, so no worker, job or timer loop of its own goes unseen.
  const candidateProcesses=(await inside(candidate,['sh','-c','for f in /proc/[0-9]*/cmdline; do tr "\\0" " " < "$f"; echo; done 2>/dev/null'])).out.split('\n').map(line=>line.trim()).filter(Boolean);
  evidence.identities.candidateProcesses=candidateProcesses;
  note(`candidate's processes: ${candidateProcesses.join(' | ').slice(0,200)}`);
  const candidateLog=(await docker('GET',`/containers/${candidate}/logs?stdout=true&stderr=true&tail=40`,undefined,{raw:true})).replace(/[^\x20-\x7e\n]/g,'').split('\n').map(line=>line.trim()).filter(line=>line&&!/key|token|secret|password/i.test(line)).map(line=>line.slice(0,160));
  evidence.identities.B.log=candidateLog;
- note(`candidate B: build ${b.id}, ${evidence.identities.B.sharedActions} of ${a.actions.length} Server Action ids shared with A, ${evidence.identities.B.aStaticsMissingInB} of A's static files missing in B`);
+ note(`candidate B: build ${b.buildId}, ${evidence.identities.B.sharedActions} of ${a.actions.length} Server Action ids shared with A, ${evidence.identities.B.aStaticsMissingInB} of A's static files missing in B`);
  note(`candidate's own connections while warming with no traffic: ${candidateSeen.map(seen=>`${seen.remote} (${seen.purpose})`).join(', ')||'none'}`);
- observe('candidate warms with no side effects','noCandidateEffects',[candidateSeen.filter(seen=>seen.purpose!=='database API through the gateway'),samplesTaken]);
+ observe('candidate warms with no side effects','noCandidateEffects',[candidateSeen,samplesTaken]);
  // The private, authenticated proof of B's own usability, inside its container: a signed-in page names B's build.
- const privateVisit=await inside(candidate,['node','-e',`fetch('http://127.0.0.1:3000/c/${slug}/home',{headers:{cookie:process.env.PAIR_COOKIE}}).then(async r=>{const t=await r.text(); console.log(r.status+' '+(t.includes(${JSON.stringify(b.id)})?'B':'?'));})`],{env:[`PAIR_COOKIE=${owner.cookie}`]});
+ const privateVisit=await inside(candidate,['node','-e',`fetch('http://127.0.0.1:3000/c/${slug}/home',{headers:{cookie:process.env.PAIR_COOKIE}}).then(async r=>{const t=await r.text(); console.log(r.status+' '+(t.includes(${JSON.stringify(b.buildId)})?'B':'?'));})`],{env:[`PAIR_COOKIE=${admin.cookie}`]});
  note(`candidate's private signed-in visit: ${privateVisit.out.trim()}`);
  // Turn ownership: which web processes hold Engine connections now, with the held Turn still working.
  const ownersOfTurn={A:toEngine(await connectionsOf(webA))?.length??null,B:toEngine(await connectionsOf(candidate))?.length??null};
  note(`Engine connections with the held Turn working: A ${ownersOfTurn.A}, B ${ownersOfTurn.B}`);
  evidence.turnSockets={beforeB:toEngine(connectionsBefore.web)?.length??null,warm:ownersOfTurn};
 
+ // The routing gate every switch to a candidate passes before any traffic moves (the proof's own, since no updater path
+ // exists): the candidate's own health check says healthy, a page it serves privately names the build expected of it,
+ // and the pair it would make names the Add-on image the install runs (the pin). A refused attempt routes nothing.
+ const gateAttempts=[];
+ const gate=async(container,pair)=>{
+  const health=(await inspect(container))?.State?.Health?.Status??'gone';
+  const served=health!=='healthy'?'not asked':(await inside(container,['node','-e',"fetch('http://127.0.0.1:3000/sign-in').then(async r=>console.log(r.status+((await r.text()).includes(process.argv[1])?' build':' other')),()=>console.log('unreachable'))",pair.build]).catch(()=>({out:'unreachable'}))).out.trim();
+  return [...(health==='healthy'?[]:[`health ${health}`]),...(health==='healthy'&&served!=='200 build'?[`served ${served}`]:[]),...(pair.addon===runningAddon?[]:['the pair breaks the Add-on pin'])];
+ };
+ /** One attempt to route page parts to a candidate through the gate; `beforeCommit` runs once the gate is passed and
+  * before the gateway's commit (a failure around the commit). Returns whether it routed. */
+ const attemptSwitch=async(what,expected,container,pair,conf,{identities=null,beforeCommit=null}={})=>{
+  const refused=await gate(container,pair);
+  if(!refused.length&&beforeCommit) await beforeCommit();
+  const routed=!refused.length;
+  if(routed) await route(conf,what,identities); else note(`gateway refused: ${what} (${refused.join(', ')})`);
+  gateAttempts.push({what,expected,routed,refused});
+  return routed;
+ };
+ /** A description saved as a person's page saves it: the text it opened named with the new one. */
+ const saveDescription=async(cookie,description)=>{
+  const opened=(await call('GET',`${addonPath}/api/cards/${card}`,cookie)).body?.description??'';
+  return call('PATCH',`${addonPath}/api/cards/${card}`,cookie,{description,opened});
+ };
+ const descriptionNow=async()=>(await call('GET',`${addonPath}/api/cards/${card}`,member.cookie)).body?.description??null;
+ /** A page still being answered when the candidate is killed: its result, or how it failed. */
+ const pageInFlight=()=>call('GET',`/c/${slug}/home`,member.cookie,undefined,{timeout:20000}).then(answer=>({status:answer.status}),error=>({status:'failed',error:String(error?.cause?.code??error?.message).slice(0,80)}));
+ const startHealthy=async(container)=>{ await docker('POST',`/containers/${container}/start`); for(let left=240;left>0;left--) { if((await inspect(container))?.State?.Health?.Status==='healthy') return true; await sleep(500); } return false; };
+ const pairB={build:b.buildId,addon:runningAddon};
+ /** How many times a text is in a read answer (a card's history). */
+ const countIn=(text,haystack)=>JSON.stringify(haystack??'').split(text).length-1;
+
  // ---- The switch: page parts to B, owner parts stay on A ----
  phase('switch: page parts routed to B; owner parts (streams, Turns, Screen, dashboard) stay on A');
  // A late answer: a comment whose request is half sent on A's routing and finished after the switch's commit.
  const lateComment=token('comment');
  let committed=0;
- const lateStatus=await handWritten('POST',`${addonPath}/api/cards/${card}/comments`,member.cookie,{body:lateComment},{between:async()=>{ committed=await route(routedConf(candidateName),'page parts to B',['B']); }});
+ const lateStatus=await handWritten('POST',`${addonPath}/api/cards/${card}/comments`,member.cookie,{body:lateComment},{between:async()=>{ await attemptSwitch('page parts to B','accepted',candidate,pairB,routedConf(candidateName),{identities:['B']}); committed=now(); }});
  note(`a comment half sent before the switch and finished after it (the switch committed at ${committed} ms): ${lateStatus}`);
  // New visits after the commit: a new tab, then the old tab's own requests.
  const memberContext=await contextOf(member);
@@ -507,7 +544,7 @@ print(c.execute("select count(*) from messages where session_id=? and role='assi
  await newTab.goto(`/c/${slug}/home`,{waitUntil:'networkidle'});
  const newVisit={at:now(),identity:generationOf(await newTab.content()),assets:newSeen.filter(seen=>seen.path).map(seen=>({identity:seen.identity,status:seen.status}))};
  // The old tab's lazily loaded files: every static file of A's build it has not loaded yet, fetched from inside it.
- const oldLazy=await oldTab.evaluate(async files=>{ const out=[]; for(const file of files) { try { const answer=await fetch(file,{cache:'no-store'}); out.push({file,status:answer.status}); } catch(error) { out.push({file,status:String(error)}); } } return out; },a.files);
+ const oldLazy=await oldTab.evaluate(async files=>{ const out=[]; for(const file of files) { try { const answer=await fetch(file,{cache:'no-store'}); out.push({file,status:answer.status}); } catch(error) { out.push({file,status:String(error)}); } } return out; },a.statics);
  const oldLazyMissing=oldLazy.filter(found=>found.status!==200);
  note(`old tab's static files of A after the switch: ${oldLazy.length-oldLazyMissing.length} answered, ${oldLazyMissing.length} missing (${oldLazyMissing.slice(0,5).map(found=>found.file.split('/').pop()).join(', ')})`);
  // The old tab's API through the gateway: a route and the Add-on.
@@ -519,12 +556,20 @@ print(c.execute("select count(*) from messages where session_id=? and role='assi
  const oldMarkerAfterAction=await markerOf(oldTab);
  // The Member's writes through B: a description saved (a draft), a comment, a move, each read back.
  const draft=token('draft');
- const opened=(await call('GET',`${addonPath}/api/cards/${card}`,member.cookie)).body?.description??'';
- const drafted=await call('PATCH',`${addonPath}/api/cards/${card}`,member.cookie,{description:draft,opened});
+ const drafted=await saveDescription(member.cookie,draft);
  const overlapComment=token('comment');
  const overlapCommented=await call('POST',`${addonPath}/api/cards/${card}/comments`,member.cookie,{body:overlapComment});
- const overlapMove=await move(member.cookie,'Done',2000); movedEvents.push(overlapMove);
- // A late answer: a request sent just before the switch back, read after it.
+ const overlapMove=await move(member.cookie,'Done',2000);
+ // Competing writes to one key from both generations at once: the same card's description, opened from the same text,
+ // saved through A (inside its own process) and through B (the gateway). The one owner, the Add-on, must serialize them.
+ const competing={A:token('same-key-a'),B:token('same-key-b')};
+ const competedFrom=(await call('GET',`${addonPath}/api/cards/${card}`,member.cookie)).body?.description??'';
+ const [competedA,competedB]=await Promise.all([
+  inside(webA,['node','-e',`fetch('http://127.0.0.1:3000${addonPath}/api/cards/${card}',{method:'PATCH',headers:{cookie:process.env.PAIR_COOKIE,'content-type':'application/json'},body:process.env.PAIR_BODY}).then(r=>console.log(r.status))`],{env:[`PAIR_COOKIE=${member.cookie}`,`PAIR_BODY=${JSON.stringify({description:competing.A,opened:competedFrom})}`]}).then(ran=>Number(ran.out.trim())||ran.out.trim()),
+  call('PATCH',`${addonPath}/api/cards/${card}`,member.cookie,{description:competing.B,opened:competedFrom}).then(answer=>answer.status),
+ ]);
+ const competedTo=await descriptionNow();
+ note(`competing writes to one description: through A ${competedA}, through B ${competedB}; kept ${competedTo===competing.A?'A\'s':competedTo===competing.B?'B\'s':'neither'}`);
  note(`Member's writes through B: description ${drafted.status}, comment ${overlapCommented.status}, move ${overlapMove.status}`);
  // The old home tab, drawn by A before the switch, moves inside the app (a link, not a reload): its RSC answer is now B's.
  const softIdentity=generationOf(await homeTab.content());
@@ -539,7 +584,10 @@ print(c.execute("select count(*) from messages where session_id=? and role='assi
  await oldTab.reload({waitUntil:'networkidle'});
  const refreshVisit={at:now(),identity:generationOf(await oldTab.content()),assets:refreshSeen.slice(refreshFrom).filter(seen=>seen.path).map(seen=>({identity:seen.identity,status:seen.status}))};
  note(`voluntary refresh of the old tab: ${refreshVisit.identity}, ${refreshVisit.assets.filter(asset=>asset.status!==200).length} of ${refreshVisit.assets.length} files failed`);
- // The held Turn, still working, finishes on its own: its answer must be in the session exactly once.
+ // While both generations serve: what each process holds in memory, and the clients the gateway still keeps on A.
+ const statsOf=async(container)=>{ const stats=await docker('GET',`/containers/${container}/stats?stream=false`).catch(()=>null); return {memoryBytes:stats?.memory_stats?.usage??null,limitBytes:stats?.memory_stats?.limit??null}; };
+ evidence.capacity={A:await statsOf(webA),B:await statsOf(candidate),retainedOnA:(await connectionsOf(gateway).catch(()=>null))?.filter(found=>book.get(found.remote.ip)==='web').length??null};
+ note(`overlap headroom: A ${evidence.capacity.A.memoryBytes} bytes, B ${evidence.capacity.B.memoryBytes} bytes of ${evidence.capacity.A.limitBytes}; ${evidence.capacity.retainedOnA} gateway connections still on A`);
  const memberSocketDuring={status:boardLive.status,closed:boardLive.closedAt};
  const deniedDuring=await deniedRead();
 
@@ -547,10 +595,9 @@ print(c.execute("select count(*) from messages where session_id=? and role='assi
  phase('recovery: routed back to verified A');
  await route(servedConf,'all to A (rollback by routing)',['A']);
  const backVisit={at:now(),identity:generationOf((await call('GET',`/c/${slug}/home`,member.cookie)).text)};
- const card1=(await call('GET',`${addonPath}/api/cards/${card}`,member.cookie)).body;
+ const descriptionAfterRollback=await descriptionNow();
  const history1=(await call('GET',`${addonPath}/api/cards/${card}/history`,member.cookie)).body;
- const commentCount=text=>JSON.stringify(history1??'').split(text).length-1;
- note(`after rollback: description ${card1?.description===draft?'kept':'not kept'}, card ${JSON.stringify(card1??null).slice(0,160)}`);
+ note(`after rollback: the competing writes' result ${descriptionAfterRollback===competedTo?'kept':'not kept'}`);
  // Wait for the held Turn's answer (holdSeconds after it started), then count every Agent event once.
  await sleep(Math.max(0,holdSeconds*1000+15000-(now()-warmStart)));
  const heldDelivered=await deliveredCount(heldTurn.conversation,heldWord);
@@ -560,66 +607,55 @@ print(c.execute("select count(*) from messages where session_id=? and role='assi
  const moveIds=(activity1??[]).filter(entry=>entry.kind==='card.moved').map(entry=>String(entry.id));
 
  // ---- Adverse cases ----
- phase('adverse: candidate never ready, before any traffic');
+ phase('adverse: candidate never ready, or the pin broken, before any traffic');
  const unreadyFrom=now();
- const broken=(await docker('POST',`/containers/create?name=${candidateName}-unready`,{Image:candidateImage,Env:aInspect.Config.Env,Cmd:['sh','-c','sleep 600'],Healthcheck:aInspect.Config.Healthcheck,HostConfig:{NetworkMode:webNetworks[0]}})).Id;
- await docker('POST',`/containers/${broken}/start`);
- let unreadyHealth=null;
- for(let left=40;left>0;left--) { unreadyHealth=(await inspect(broken))?.State?.Health?.Status; if(unreadyHealth==='healthy') break; await sleep(250); }
- const unreadyDeclined=unreadyHealth!=='healthy';
- await docker('DELETE',`/containers/${broken}?force=true`);
- note(`an unready candidate: health ${unreadyHealth} after 10 s, switch ${unreadyDeclined?'declined; A kept serving':'NOT declined'}`);
- // The pin broken before traffic: the pair names an Add-on image the install does not run.
- const runningAddon=await imageOf(addon);
- const pairs=[{name:'pinned',addon:runningAddon},{name:'pin broken',addon:`sha256:${'0'.repeat(64)}`}];
- const pinDecisions=pairs.map(pair=>({pair:pair.name,declined:pair.addon!==runningAddon}));
- note(`pin check before traffic: ${JSON.stringify(pinDecisions)}`);
+ // A candidate whose server never starts: its health check stays starting (readiness delayed), then fails.
+ const unready=(await docker('POST',`/containers/create?name=${candidateName}-unready`,{Image:candidateImage,Env:aInspect.Config.Env,Cmd:['sh','-c','sleep 600'],Healthcheck:aInspect.Config.Healthcheck,HostConfig:{NetworkMode:webNetworks[0]}})).Id;
+ await docker('POST',`/containers/${unready}/start`);
+ await sleep(10000);
+ await attemptSwitch('an unready candidate','refused',unready,pairB,routedConf(`${candidateName}-unready`));
+ await docker('DELETE',`/containers/${unready}?force=true`);
+ await attemptSwitch('a ready candidate whose pair breaks the pin','refused',candidate,{...pairB,addon:`sha256:${'0'.repeat(64)}`},routedConf(candidateName));
  const unreadyTo=now();
 
  phase('adverse: failure right after B acknowledged a write, work in flight');
- await route(routedConf(candidateName),'page parts to B (second switch)');
+ await attemptSwitch('page parts to B (second switch)','accepted',candidate,pairB,routedConf(candidateName));
  const failDescription=token('draft');
- const openedAgain=(await call('GET',`${addonPath}/api/cards/${card}`,member.cookie)).body?.description??'';
- const acknowledged=await call('PATCH',`${addonPath}/api/cards/${card}`,member.cookie,{description:failDescription,opened:openedAgain});
- // Work in flight on B: a page whose answer is still streaming when B fails.
- const inFlight=call('GET',`/c/${slug}/home`,member.cookie,undefined,{timeout:20000}).then(answer=>({status:answer.status}),error=>({status:'failed',error:String(error?.cause?.code??error?.message).slice(0,80)}));
+ const acknowledged=await saveDescription(member.cookie,failDescription);
+ const inFlight=pageInFlight();
  const killedAt=now();
  await docker('POST',`/containers/${candidate}/kill`);
  const rolledAt=await route(servedConf,'all to A after B failed');
  const inFlightResult=await inFlight;
- const afterFail=(await call('GET',`${addonPath}/api/cards/${card}`,member.cookie)).body;
- note(`B acknowledged ${acknowledged.status}, killed at ${killedAt} ms, routed back ${Math.round(rolledAt-killedAt)} ms later; in-flight page ${JSON.stringify(inFlightResult)}; acknowledged description ${afterFail?.description===failDescription?'kept once':'LOST'}`);
+ const afterFail=await descriptionNow();
+ note(`B acknowledged ${acknowledged.status}, killed at ${killedAt} ms, routed back ${Math.round(rolledAt-killedAt)} ms later; in-flight page ${JSON.stringify(inFlightResult)}; acknowledged description ${afterFail===failDescription?'kept once':'LOST'}`);
 
  phase('adverse: failure right after B acknowledged a write, with per-request failover to A');
- await docker('POST',`/containers/${candidate}/start`);
- for(let left=240;left>0;left--) { if((await inspect(candidate))?.State?.Health?.Status==='healthy') break; await sleep(500); }
- await route(routedConf(candidateName,{failover:true}),'page parts to B with A as backup (third switch)');
+ await startHealthy(candidate);
+ await attemptSwitch('page parts to B with A as backup (third switch)','accepted',candidate,pairB,routedConf(candidateName,{failover:true}));
  const failoverDescription=token('draft');
- const openedFailover=(await call('GET',`${addonPath}/api/cards/${card}`,member.cookie)).body?.description??'';
- const failoverAck=await call('PATCH',`${addonPath}/api/cards/${card}`,member.cookie,{description:failoverDescription,opened:openedFailover});
- const failoverInFlight=call('GET',`/c/${slug}/home`,member.cookie,undefined,{timeout:20000}).then(answer=>({status:answer.status}),error=>({status:'failed',error:String(error?.cause?.code??error?.message).slice(0,80)}));
+ const failoverAck=await saveDescription(member.cookie,failoverDescription);
+ const failoverInFlight=pageInFlight();
  const failoverKilledAt=now();
  await docker('POST',`/containers/${candidate}/kill`);
  await sleep(3000);
  const failoverRolledAt=await route(servedConf,'all to A after B failed (failover)');
  const failoverInFlightResult=await failoverInFlight;
- const afterFailover=(await call('GET',`${addonPath}/api/cards/${card}`,member.cookie)).body;
- note(`with failover: B acknowledged ${failoverAck.status}, killed at ${failoverKilledAt} ms, routed back ${Math.round(failoverRolledAt-failoverKilledAt)} ms later; in-flight page ${JSON.stringify(failoverInFlightResult)}; acknowledged description ${afterFailover?.description===failoverDescription?'kept once':'LOST'}`);
+ const afterFailover=await descriptionNow();
+ note(`with failover: B acknowledged ${failoverAck.status}, killed at ${failoverKilledAt} ms, routed back ${Math.round(failoverRolledAt-failoverKilledAt)} ms later; in-flight page ${JSON.stringify(failoverInFlightResult)}; acknowledged description ${afterFailover===failoverDescription?'kept once':'LOST'}`);
 
  phase('adverse: B fails around the commit');
- await docker('POST',`/containers/${candidate}/start`);
- for(let left=240;left>0;left--) { if((await inspect(candidate))?.State?.Health?.Status==='healthy') break; await sleep(500); }
+ await startHealthy(candidate);
  const aroundFrom=now();
- await docker('POST',`/containers/${candidate}/kill`);
- await route(routedConf(candidateName),'page parts to a B that died just before the commit');
+ // The gate passes, then B dies before the gateway's commit: the commit routes to a dead B until it is routed back.
+ await attemptSwitch('page parts to a B that died between the gate and the commit','accepted',candidate,pairB,routedConf(candidateName),{beforeCommit:()=>docker('POST',`/containers/${candidate}/kill`)});
  await sleep(2000);
  await route(servedConf,'all to A after the commit met a dead B');
  const aroundTo=now();
 
- // ---- Broken fixtures: the checks must catch each ----
+ // ---- Broken fixtures: the checks must catch each (these routings skip the gate on purpose) ----
  phase('broken fixtures: a mixed pair, a service gap, a missing live event, a duplicate and a lost write');
- await docker('POST',`/containers/${candidate}/start`);
- for(let left=240;left>0;left--) { if((await inspect(candidate))?.State?.Health?.Status==='healthy') break; await sleep(500); }
+ await startHealthy(candidate);
  await route(routedConf(candidateName,{staticTo:'web'}),'broken: pages to B, static files to A (a mixed pair)');
  const mixedTab=await memberContext.newPage(); const mixedSeen=watch(mixedTab,'mixed tab');
  await mixedTab.goto(`/c/${slug}/settings?section=account`,{waitUntil:'networkidle'}).catch(()=>null);
@@ -635,11 +671,15 @@ print(c.execute("select count(*) from messages where session_id=? and role='assi
  await docker('POST',`/containers/${gateway}/unpause`);
  await sleep(1500);
  const gapTo=now();
+ // A duplicate: the same comment sent twice with nothing to tell the second from the first.
+ const doubled=token('comment');
+ for(let twice=0;twice<2;twice++) await call('POST',`${addonPath}/api/cards/${card}/comments`,member.cookie,{body:doubled});
+ // A lost write: a saved description rewound under the Add-on, in its database.
  const rewound=token('draft');
- const openedLast=(await call('GET',`${addonPath}/api/cards/${card}`,member.cookie)).body?.description??'';
- await call('PATCH',`${addonPath}/api/cards/${card}`,member.cookie,{description:rewound,opened:openedLast});
- await admin(`update plan_board.cards set description=${"'"+openedLast.replace(/'/g,"''")+"'"} where id='${card}'`).catch(error=>note(`the rewind could not be written: ${String(error.message).slice(0,80)}`));
- const rewoundRead=(await call('GET',`${addonPath}/api/cards/${card}`,member.cookie)).body?.description;
+ const openedLast=await descriptionNow()??'';
+ await saveDescription(member.cookie,rewound);
+ await asSuperuser(`update plan_board.cards set description=${"'"+openedLast.replace(/'/g,"''")+"'"} where id='${card}'`).catch(error=>note(`the rewind could not be written: ${String(error.message).slice(0,80)}`));
+ const rewoundRead=await descriptionNow();
 
  // ---- Stop probing, read everything once more ----
  for(const one of probes) await one.stop();
@@ -649,12 +689,9 @@ print(c.execute("select count(*) from messages where session_id=? and role='assi
  const workersAfter=await workerCount();
  const deniedAfter=await deniedRead();
  const history2=(await call('GET',`${addonPath}/api/cards/${card}/history`,member.cookie)).body;
- const countIn=(text,haystack)=>JSON.stringify(haystack??'').split(text).length-1;
  const activity2=await activityOf();
  evidence.routings=routings;
  evidence.boardStream={openedAt:'before warm-up',closedAt:boardLive.closedAt,during:memberSocketDuring};
- evidence.capacity=await (async()=>{ const stats=await docker('GET',`/containers/${candidate}/stats?stream=false`).catch(()=>null); return {candidateMemoryBytes:stats?.memory_stats?.usage??null,machineMemoryBytes:stats?.memory_stats?.limit??null}; })();
- evidence.capacity.retainedOnA=(await connectionsOf(gateway).catch(()=>null))?.filter(found=>book.get(found.remote.ip)==='web').length??null;
 
  // ---- The observations each invariant is judged on ----
  const window={from:evidence.phases.find(found=>found.name.startsWith('warm-up')).at,to:end};
@@ -664,40 +701,46 @@ print(c.execute("select count(*) from messages where session_id=? and role='assi
   observe(`continuity: ${name}, failure after an acknowledged write`,'continuity',[samples,{from:killedAt-2000,to:killedAt+8000},{cadence,blindLimit}]);
   observe(`continuity: ${name}, failure around the commit`,'continuity',[samples,{from:aroundFrom,to:aroundTo},{cadence,blindLimit}]);
   observe(`continuity: ${name}, failure after an acknowledged write, with failover`,'continuity',[samples,{from:failoverKilledAt-2000,to:failoverKilledAt+8000},{cadence,blindLimit}]);
-  observe(`broken fixture caught: service gap (${name})`,'continuity',[samples,{from:gapFrom,to:gapTo},{cadence,blindLimit}]);
+  brokenFixture(`service gap (${name})`,'continuity',[samples,{from:gapFrom,to:gapTo},{cadence,blindLimit}]);
  }
  const visitSamples=['signed-out page','member page'].flatMap(name=>evidence.journeys[name].filter(sample=>sample.identity&&sample.at>=window.from&&sample.at<unreadyFrom).map(sample=>({at:sample.at,identity:sample.identity})));
  const steps=[{from:0,identities:['A']}];
  for(const routing of routings.filter(one=>one.identities)) { const before=steps.at(-1).identities; steps.push({from:routing.from,identities:[...new Set([...before,...routing.identities])]},{from:routing.to,identities:routing.identities}); }
  observe('coherent pairs: probes, new tab and voluntary refresh','coherentPairs',[[...visitSamples,newVisit,refreshVisit,backVisit],steps]);
- observe('broken fixture caught: mixed pair','coherentPairs',[[mixedVisit],[{from:0,identities:['B']}]]);
+ brokenFixture('mixed pair','coherentPairs',[[mixedVisit],[{from:0,identities:['B']}]]);
  observe('old tab: lazily loaded files of its own build','exactlyOnce',[oldLazy.map(found=>({key:found.file,count:found.status===200?1:0}))]);
  observe('old tab: API after the switch','exactlyOnce',[oldApi.map(found=>({key:found.path,count:found.status===200?1:0}))]);
  observe('old tab: Server Action saved exactly once after the switch','exactlyOnce',[[{key:`baseline theme ${firstTheme}`,count:baselineTheme.saved===firstTheme?1:0},{key:`theme ${secondTheme} pressed after the switch`,count:switchedTheme.saved===secondTheme?1:0}]]);
  observe('old tab: no forced navigation after its Server Action','noForcedNavigation',[{opened:oldMarker,now:oldMarkerAfterAction}]);
  observe('old tab: no forced navigation on an in-app move after the switch','noForcedNavigation',[{opened:homeMarker,now:softMarkerAfter}]);
- observe('writes during the overlap, read back after rollback','exactlyOnce',[[{key:'description saved through B',count:drafted.status===200?(card1?.description===draft?1:0):null},{key:'comment through B',count:overlapCommented.status===201?commentCount(overlapComment):null},{key:'baseline comment on A',count:countIn(baselineComment,history2)},{key:'comment sent across the switch (late answer)',count:/ 201 /.test(lateStatus)?countIn(lateComment,history2):null},{key:'move through B',count:overlapMove.status===200?moveIds.length>=2?1:0:null}]]);
+ observe('writes during the overlap, read back after rollback','exactlyOnce',[[{key:'description saved through B',count:drafted.status===200?countIn(draft,history1)?1:0:null},{key:'comment through B',count:overlapCommented.status===201?countIn(overlapComment,history1):null},{key:'baseline comment on A',count:countIn(baselineComment,history2)},{key:'comment sent across the switch (late answer)',count:/ 201 /.test(lateStatus)?countIn(lateComment,history2):null},{key:'move through B',count:overlapMove.status===200?moveIds.length>=2?1:0:null}]]);
  observe('lost acknowledgement and retry: comment exactly once','exactlyOnce',[[{key:'comment sent again after its answer was lost',count:countIn(lostAck,history2)}]]);
  observe('Agent events exactly once','exactlyOnce',[[{key:'baseline Turn on A',count:baselineDelivered},{key:'Turn held across warm-up and switch',count:heldDelivered}]]);
- observe('acknowledged write before B failed, after rollback','exactlyOnce',[[{key:'description B acknowledged before it failed',count:acknowledged.status===200?(afterFail?.description===failDescription?1:0):null}]]);
+ observe('acknowledged write before B failed, after rollback','exactlyOnce',[[{key:'description B acknowledged before it failed',count:acknowledged.status===200?(afterFail===failDescription?1:0):null}]]);
  observe('in-flight work when B failed','exactlyOnce',[[{key:'page in flight on B',count:inFlightResult.status===200?1:0}]]);
- observe('acknowledged write before B failed, with failover','exactlyOnce',[[{key:'description B acknowledged before it failed',count:failoverAck.status===200?(afterFailover?.description===failoverDescription?1:0):null}]]);
+ observe('acknowledged write before B failed, with failover','exactlyOnce',[[{key:'description B acknowledged before it failed',count:failoverAck.status===200?(afterFailover===failoverDescription?1:0):null}]]);
  observe('in-flight work when B failed, with failover','exactlyOnce',[[{key:'page in flight on B',count:failoverInFlightResult.status===200?1:0}]]);
- observe('Screen control stays exclusive across generations against a second claim','unexercised',['the isolated install\'s Engine runs no Screen (no display) a Member can take; its control is held in one web process\'s memory (ADR 0060), so a claim routed to another process is unproven']);
- observe('a queued job keeps its one owner','unexercised',['no queued job was made; the sole worker, the Add-on and their identities are judged by the owners\' check, and the candidate\'s processes are recorded']);
- observe('broken fixture caught: lost write (a rewind)','exactlyOnce',[[{key:'description rewound after it was saved',count:rewoundRead===rewound?1:0}]]);
+ // Each side of the competing writes, acknowledged, is the text kept; refused (409, the text changed since it was opened)
+ // it is not an effect; both acknowledged means one was overwritten unseen, a lost write.
+ const competedCount=(status,text)=>status===409?null:status===200?(competedTo===text&&descriptionAfterRollback===text?1:0):0;
+ observe('competing same-key writes from A and B, serialized by the one owner','exactlyOnce',[[{key:'one of the two kept',count:[competing.A,competing.B].filter(text=>competedTo===text).length},...[['A',competedA,competing.A],['B',competedB,competing.B]].filter(([,status])=>status!==409).map(([side,status,text])=>({key:`write through ${side}, acknowledged ${status}`,count:competedCount(status,text)}))]]);
+ observe('Screen control stays exclusive across generations against a second claim','unexercised',['the isolated install runs no Screen (no display in its Work sandbox) a Member can take; its control is held in one web process\'s memory (ADR 0060), so a claim routed to another process is unproven']);
+ observe('one callback destination','unexercised',['no outside callback (an app sign-in\'s return) was made, since the proof makes no external delivery; the routed gateway sends /api/apps/callback with the page parts to B, which relays it to the one Engine: not observed']);
+ observe('one job, timer and mail owner','unexercised',['no queued job, timer or mail was made, since the proof makes no external delivery; the sole worker and the Add-on are judged by the owners\' check, and the candidate\'s processes are recorded']);
+ brokenFixture('duplicate effect','exactlyOnce',[[{key:'the same comment sent twice',count:countIn(doubled,history2)}]]);
+ brokenFixture('lost write (a rewind)','exactlyOnce',[[{key:'description rewound after it was saved',count:rewoundRead===rewound?1:0}]]);
  const streamIds=(activity2??[]).filter(entry=>entry.kind==='card.moved').map(entry=>String(entry.id)).reverse();
  observe('board stream on A: every move once, in order, across generations','liveEvents',[streamIds,framesOf(boardLive).filter(id=>streamIds.includes(id))]);
- observe('broken fixture caught: missing live event','liveEvents',[[streamIds.at(-1)??'none'],brokenLive.status===101?framesOf(brokenLive):[]]);
+ brokenFixture('missing live event','liveEvents',[[streamIds.at(-1)??'none'],brokenLive.status===101?framesOf(brokenLive):[]]);
  observe('single owners: gateway, web A, worker, Add-on, Engine, database','sameOwners',[ownersBefore,ownersAfter]);
  observe('database: roles, grants and migrations unchanged','sameOwners',[auditBefore,auditAfter]);
  observe('one worker, never a second','sameOwners',[{workers:'1'},{workers:String(workersAfter)}]);
  observe('one Turn socket owner while B warms','sameOwners',[{turnSocketsOnB:'0'},{turnSocketsOnB:ownersOfTurn.B===null?null:String(ownersOfTurn.B)}]);
  observe('access: the private board stays refused','accessUnchanged',[[{what:'private board, before and during the overlap',before:deniedBefore,after:deniedDuring},{what:'private board, after',before:deniedBefore,after:deniedAfter}]]);
- observe('readiness: an unready candidate is declined, a broken pin is declined','exactlyOnce',[[{key:'unready declined',count:unreadyDeclined?1:0},{key:'pinned pair accepted',count:pinDecisions[0].declined?0:1},{key:'broken pin declined',count:pinDecisions[1].declined?1:0}]]);
- evidence.screenControl='not exercised: the isolated install\'s Engine runs no Screen (no display) for a Member to take; exclusive control across generations is unproven';
+ observe('routing gate: a ready, pinned candidate accepted; an unready one and a broken pin refused','routingGate',[gateAttempts.map(({what,expected,routed})=>({what,expected,routed}))]);
+ evidence.gateAttempts=gateAttempts;
  evidence.journeyCounts=Object.fromEntries(Object.entries(evidence.journeys).map(([name,samples])=>[name,{samples:samples.length,errors:samples.filter(sample=>!sample.ok).length,closed:samples.filter(sample=>sample.closed).length}]));
- evidence.misc={oldIdentity,softIdentity,lostAckRetryStatus:retried.status,baselineTheme,switchedTheme,inFlightResult,oldLazyMissing:oldLazyMissing.slice(0,10),linkTo:linkTo?.replace(slug,'<slug>'),privateVisit:privateVisit.out.trim(),brokenLiveStatus:brokenLive.status,brokenMove:brokenMove.status,candidateLog};
+ evidence.misc={oldIdentity,softIdentity,lostAckRetryStatus:retried.status,baselineTheme,switchedTheme,inFlightResult,competing:{A:competedA,B:competedB},oldLazyMissing:oldLazyMissing.slice(0,10),linkTo:linkTo?.replace(slug,'<slug>'),privateVisit:privateVisit.out.trim(),brokenLiveStatus:brokenLive.status,brokenMove:brokenMove.status,candidateLog};
 } catch(error) {
  evidence.errors.push({at:now(),error:String(/** @type {Error} */ (error)?.stack??error).slice(0,2000)});
  console.error(error);

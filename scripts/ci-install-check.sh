@@ -9,8 +9,9 @@
 # (an install the release before the work sandbox made, updated to this one, #397), `sandbox-update-failed` (that install's
 # updates that fail, split from it by #1446), `staged-update` (the staged removal of Agent levels: its cutover, ADR 0023),
 # `staged-update-failed` (updates that fail after its first step, split from it by #1446), `sizes` (the measured
-# sizes and the default sandbox limits a render finishes within, #400), `engines-update` (a release that pins another Engine image), `one-line` (the one-line install) and `measure` (the
-# profile-size measurement, on a push to main and a manual run only, never on a pull request, #408). Every area makes
+# sizes and the default sandbox limits a render finishes within, #400), `engines-update` (a release that pins another Engine image), `one-line` (the one-line install), `measure` (the
+# profile-size measurement, on a push to main and a manual run only, never on a pull request, #408) and `pair-handoff`
+# (the isolated pair handoff proof, by hand only, #3502). Every area makes
 # the install, its first run, the Companies, the archives, the local registry and the release files it needs itself
 # (#406–#409), so no area needs another to have run. The helpers the areas share are in scripts/ci-install-lib.sh,
 # sourced below, so each is written once.
@@ -1684,12 +1685,8 @@ outside_assistant_check "$public" --add-host app.gtmworks.test:127.0.0.1 -v "$PW
 proxied_plan_board_check() { plan_board_check "$1" "$public" --add-host app.gtmworks.test:127.0.0.1 -v "$PWD/ca.crt:/ca.crt:ro" -e NODE_EXTRA_CA_CERTS=/ca.crt; }
 proxied_plan_board_check request || fail 'the Administrator asks for the Plan board Add-on'
 [[ -z $(compose ps -q plan-board) ]] || fail 'the web app records the request and starts nothing'
-# The updater runs on an install the one line made, whose installer sits at its top (scripts/get.sh in_install and
-# run_installer). This source checkout keeps it in scripts/, which finds the checkout from its own path, so a stand-in
-# there hands the updater's steps to it unchanged for this one run.
-printf '%s\n' '#!/bin/sh' 'exec sh scripts/install.sh "$@"' > install.sh
-HOME="$RUNNER_TEMP/updater-home" sh scripts/get.sh --command --dir "$PWD" updater || { rm -f install.sh; fail 'one run of the updater'; }
-rm -f install.sh
+# One run of the updater on this source checkout, through its stand-in (run_updater_once in scripts/ci-install-lib.sh).
+run_updater_once || fail 'one run of the updater'
 cat .gtmworks-addon.log
 [[ $(db -c "select state||' '||version from public.install_addons where addon='plan-board'") =~ ^done\ [0-9]+\.[0-9]+\.[0-9]+$ ]] \
   || fail 'the updater installed the Plan board Add-on and wrote the outcome'
@@ -4162,21 +4159,16 @@ reset_install
 install_source pair-install.log || fail 'first install'
 complete_setup || fail 'first run and its Invite link on the local install'
 plan_board_check request http://localhost:3000 || fail 'the Administrator asks for the Plan board Add-on'
-printf '%s\n' '#!/bin/sh' 'exec sh scripts/install.sh "$@"' > install.sh
-HOME="$RUNNER_TEMP/updater-home" sh scripts/get.sh --command --dir "$PWD" updater || { rm -f install.sh; fail 'one run of the updater'; }
-rm -f install.sh
+run_updater_once || fail 'one run of the updater'
 [[ -n $(compose ps -q --status running plan-board) ]] || fail 'the updater started the Plan board Add-on'
 rm -f pair-handoff-evidence.json
 ENGINE_KEY=$(first_engine_key) PAIR_CANDIDATE_IMAGE=$candidate docker run --rm --network host --ipc=host -v "$PWD:$PWD" -w "$PWD" -v /var/run/docker.sock:/var/run/docker.sock \
   --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY)=' .env.install) -e ENGINE_KEY -e PAIR_CANDIDATE_IMAGE \
   -e APP_ORIGIN=http://localhost:3000 -e PAIR_EVIDENCE="$PWD/pair-handoff-evidence.json" -e PAIR_SEED="${PAIR_SEED:-3502}" -e PAIR_PROBE_MS="${PAIR_PROBE_MS:-100}" \
+  ${PAIR_HOLD_SECONDS:+-e PAIR_HOLD_SECONDS} ${PAIR_BLIND_LIMIT_MS:+-e PAIR_BLIND_LIMIT_MS} \
   mcr.microsoft.com/playwright:v1.64.1-noble node scripts/check-install-pair-handoff.mjs | tee pair-handoff.log || fail 'the pair handoff proof ran to its end'
 cp pair-handoff-evidence.json "$RUNNER_TEMP/" 2> /dev/null || true
-node -e '
- const evidence=JSON.parse(require("node:fs").readFileSync("pair-handoff-evidence.json","utf8"));
- const missed=Object.entries(evidence.verdicts).filter(([name,judged])=>name.startsWith("broken fixture caught")&&judged.verdict!=="fail");
- console.log("pair handoff: "+evidence.overall);
- if(missed.length) { console.error(missed.map(([name])=>name).join("\n")); process.exit(1); }' || fail 'every deliberately broken fixture is caught'
+node scripts/pair-handoff-verdict.mjs pair-handoff-evidence.json --fixtures || fail 'every deliberately broken fixture is caught'
 }
 
 # The area named by the one argument, or all of them in the order the proof has always run them, then the measurement
