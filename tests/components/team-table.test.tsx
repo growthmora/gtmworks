@@ -7,14 +7,15 @@ import { i18n } from '@/lib/i18n.mjs';
 import { roleDescription } from '@/lib/member-roles.mjs';
 import { ToastHost } from '@/app/toast';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/work/kanban' }));
+const refresh = vi.hoisted(() => ({ calls: 0 }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: () => { refresh.calls += 1; }, replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/work/kanban' }));
 
 // #187: the Team table's switches. The main Agent is shown to all, so one switch stands beside it for the other Agent.
 const agents = [{ id: 'a-1', connection_id: 'c-1', name: 'Lead', is_default: true }, { id: 'a-2', connection_id: 'c-2', name: 'Meta Ads', is_default: false }];
 const save = vi.fn<SaveSwitch>(async () => '');
 const table = (allowed: string[]) => <LanguageProvider language="en">
  <TeamTable company="co-1" members={[{ person_id: 'p-1', role: 'contributor', people: { name: 'Nour' } }]} ended={[]} agents={agents}
-  allowed={new Set(allowed)} userId="p-1" owner={false} save={save}/>
+  allowed={new Set(allowed)} userId="p-0" owner={false} save={save}/>
 </LanguageProvider>;
 const switchOf = () => document.querySelector<HTMLButtonElement>('.switch')!;
 
@@ -177,7 +178,7 @@ test('an Administrator changes any Member\'s Role, Administrator among them, and
  await expect.element(save).toBeDisabled();
  await screen.getByRole('combobox', { name: 'Member role · Nour' }).selectOptions('owner');
  await save.click();
- expect(change).toHaveBeenCalledWith('p-1', { op: 'update', role: 'owner' });
+ expect(change).toHaveBeenCalledWith('p-1', { op: 'update', role: 'owner', from: 'contributor' });
  await expect.element(screen.getByText('Nour is now Administrator')).toBeVisible();
 });
 
@@ -221,4 +222,81 @@ test('in Arabic the Role, Remove and the line that asks first are in the catalog
  await screen.getByRole('button', { name: 'إزالة · Nour' }).click();
  await expect.element(screen.getByText('تشيل Nour من التيم؟ هيبطل يشوف الشركة دي ووكلاءها على طول، وسجل النشاط هيفضل فيه اسمه.')).toBeVisible();
  await expect.element(screen.getByRole('button', { name: 'شيل Nour', exact: true })).toBeVisible();
+});
+
+// #3465: a Manager's own row draws which Agents they see as words, no switch, as an Administrator's row does: one tap no
+// longer hides an Agent from themselves.
+test('a Manager\'s own row shows its Agents as words, with no switch; another Member\'s row keeps its switch', async () => {
+ const screen = await render(<LanguageProvider language="en">
+  <TeamTable company="co-1" members={people} ended={[]} agents={[...agents, { id: 'a-3', connection_id: 'c-3', name: 'Writer', is_default: false }]}
+   allowed={new Set(['p-2:a-2'])} userId="p-2" owner={false} save={save}/>
+ </LanguageProvider>);
+ const mona = screen.getByRole('row').filter({ hasText: 'Mona' });
+ await expect.element(mona.getByText('Shown', { exact: true })).toBeVisible();
+ await expect.element(mona.getByText('Hidden', { exact: true })).toBeVisible();
+ expect(mona.element().querySelector('.switch')).toBeNull();
+ await expect.element(screen.getByRole('switch', { name: 'Nour · Meta Ads' })).toBeVisible();
+});
+
+// #3465: a refusal on a stale row says what happened, names the Member and draws the table again; a lost connection says
+// there is no connection, not "check permissions".
+for (const [answer, line] of [
+ ['memberGone', 'Nour is no longer in the team. The list now shows the team as it is.'],
+ ['memberNotAllowedNow', 'Your Role no longer lets you change Nour. Ask an Administrator.'],
+ ['memberRowChanged', 'Nour was changed meanwhile. The list now shows it as it is.'],
+] as const) test(`a Save, a switch and a password link answered ${answer} each say so and draw the table again`, async () => {
+ const make = vi.fn<MakePasswordLink>(async () => ({ error: answer }));
+ const screen = await render(<LanguageProvider language="en"><ToastHost/>
+  <TeamTable company="co-1" members={people} ended={[]} agents={agents} allowed={new Set()} userId="p-0" owner={true}
+   save={async () => answer} change={async () => answer} makePasswordLink={make}/>
+ </LanguageProvider>);
+ for (const press of [
+  async () => { await screen.getByRole('combobox', { name: 'Member role · Nour' }).selectOptions('viewer'); await screen.getByRole('button', { name: 'Save · Nour' }).click(); },
+  () => screen.getByRole('switch', { name: 'Nour · Meta Ads' }).click(),
+  () => screen.getByRole('button', { name: 'Make a password link for Nour' }).click(),
+ ]) {
+  const before = refresh.calls;
+  await press();
+  await expect.element(screen.getByText(line).last()).toBeVisible();
+  await expect.poll(() => refresh.calls).toBeGreaterThan(before);
+ }
+ expect(screen.getByRole('row').filter({ hasText: 'Nour' }).getByRole('alert').query()).toBeNull();
+});
+
+test('a Save that cannot be sent says there is no connection', async () => {
+ const offline = await render(tableWithChanges('p-0', true, async () => { throw new TypeError('Failed to fetch'); }));
+ await offline.getByRole('combobox', { name: 'Member role · Nour' }).selectOptions('viewer');
+ await offline.getByRole('button', { name: 'Save · Nour' }).click();
+ await expect.element(offline.getByRole('row').filter({ hasText: 'Nour' }).getByRole('alert')).toHaveTextContent('Not saved: no connection. Try again.');
+});
+
+test('a Save refused for another reason says to try again, naming the Member', async () => {
+ const refused = await render(tableWithChanges('p-0', true, async () => 'memberChangeFailed'));
+ await refused.getByRole('combobox', { name: 'Member role · Nour' }).selectOptions('viewer');
+ await refused.getByRole('button', { name: 'Save · Nour' }).click();
+ await expect.element(refused.getByRole('row').filter({ hasText: 'Nour' }).getByRole('alert')).toHaveTextContent('Couldn’t save the change for Nour. Try again.');
+});
+
+// #3427: the Members table's search, sort and filter: by name or Role, with Role as a filter.
+test('Members are searched by name or Role, sorted by name or Role, and filtered by Role', async () => {
+ const screen = await render(tableWithChanges('p-0', true, async () => ''));
+ const names = () => [...screen.container.querySelectorAll('tr.ta-member .ta-name bdi')].map(name => name.textContent);
+ await expect.poll(names).toEqual(['Mona', 'Nour', 'Omar']);
+ await screen.getByRole('searchbox', { name: 'Search members' }).fill('man');
+ await expect.poll(names).toEqual(['Mona']);
+ await expect.element(screen.getByRole('status').filter({ hasText: 'shown' })).toHaveTextContent('1 of 3 shown');
+ await screen.getByRole('searchbox', { name: 'Search members' }).fill('');
+ await screen.getByRole('button', { name: 'Sort: Name' }).click();
+ await screen.getByRole('menuitemradio', { name: 'Role' }).click();
+ await expect.poll(names).toEqual(['Omar', 'Mona', 'Nour']);
+ await expect.element(screen.getByRole('button', { name: 'Sort: Role' })).toHaveFocus();
+ await screen.getByRole('button', { name: 'Filter: All' }).click();
+ await expect.element(screen.getByRole('menu', { name: 'Filter' })).toBeVisible();
+ await screen.getByRole('menuitemradio', { name: 'Contributor' }).click();
+ await expect.poll(names).toEqual(['Nour']);
+ await screen.getByRole('searchbox', { name: 'Search members' }).fill('Omar');
+ await expect.element(screen.getByText('Nothing matches.')).toBeVisible();
+ await screen.getByRole('button', { name: 'Clear', exact: true }).click();
+ await expect.poll(names).toEqual(['Omar', 'Mona', 'Nour']);
+ await expect.element(screen.getByRole('searchbox', { name: 'Search members' })).toHaveFocus();
 });

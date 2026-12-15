@@ -34,5 +34,15 @@
   "memberRemoveConfirm": "Remove {0} from the team? They stop seeing this Company and its Agents at once. The Activity log keeps their name.",
   "memberRemoveGo": "Remove {0}",
   "memberRemoved": "{0} was removed from the team",
-  "memberRoleChanged": "{0} is now {1}"
+  "memberRoleChanged": "{0} is now {1}",
+  "memberGone": "{0} is no longer in the team. The list now shows the team as it is.",
+  "memberNotAllowedNow": "Your Role no longer lets you change {0}. Ask an Administrator.",
+  "memberRowChanged": "{0} was changed meanwhile. The list now shows it as it is.",
+  "memberChangeFailed": "Couldn’t save the change for {0}. Try again.",
+  "memberNotSent": "Not saved: no connection. Try again.",
+  "settingsAgentShownHere": "Shown",
+  "settingsAgentHiddenHere": "Hidden",
+  "membersSearch": "Search members",
+  "membersSortName": "Name",
+  "membersSortRole": "Role"
 }
