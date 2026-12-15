@@ -246,3 +246,23 @@ test('each Agent keeps the newest known answer of the sign-in read and the quota
   await expect.poll(() => document.querySelector('#md-status-a2')?.getAttribute('data-state')).toBe('stopped');
   expect(document.querySelector('#md-status-a1')?.getAttribute('data-state')).toBe('answering');
 });
+
+// #3442 review: an Agent's latest known answer is kept across the quota's reads asked again, not only the last two: a
+// re-read that leaves Lead unread while it answers Ads keeps Lead's cooled model from the read before, never the older
+// sign-ins' answer.
+test('each Agent keeps its latest known answer across the quota\'s reads asked again', async () => {
+  const reset = new Date(Date.now() + 2 * 3600e3).toISOString();
+  const lead = { id: 'a1', name: 'Lead', own: true, choosable: true, model: 'anthropic/claude-opus-4-6', effort: null, settings: [], fallback: { model: null } };
+  const models = { models: { default: { model: 'anthropic/claude-opus-4-6', options }, agents: [lead, { ...lead, id: 'a2', name: 'Ads', own: false }], limits: {} } };
+  const cooled = { 'anthropic/claude-opus-4-6': reset };
+  stub(part => part === 'models' ? models
+    : part === 'keysOut' ? (asks.keysOut ?? 0) <= 1 ? { keysOut: [], agentsOut: { a1: cooled, a2: null }, agentsUnread: true } : { keysOut: [], agentsOut: { a1: null, a2: {} }, agentsUnread: true }
+    : part === 'signIns' ? { ...read.signIns as object, keysOut: [], agentsOut: { a1: {}, a2: null }, agentsUnread: true } : read[part] as object);
+  const screen = await draw('co-latest-3442');
+  await settled('keysOut', 1);
+  await expect.poll(() => document.querySelector('#md-status-a1')?.getAttribute('data-state')).toBe('stopped');
+  await settled('keysOut', 2);
+  await expect.poll(() => document.querySelector('#md-status-a2')?.getAttribute('data-state')).toBe('answering');
+  expect(document.querySelector('#md-status-a1')?.getAttribute('data-state')).toBe('stopped');
+  await screen.unmount();
+});
