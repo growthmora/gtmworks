@@ -126,11 +126,33 @@ test('a Routine that ran twice this week and once last week is one week line nam
    [[routine.id, 'Meta ads daily numbers', 'Meta ads manager', 'routine', 2, now - 3600, false]]);
   // A Routine that has not run this week is no line.
   assert.deepEqual(agentsWeek([], (now + 7 * day) * 1000, [{ agent: ads, routines: read.routines }]), []);
-  // Its last run failed: the line says so.
-  fake.settings.cron.get(profile)[0].last_status = 'error';
-  const failed = agentsWeek([], now * 1000, [{ agent: ads, routines: (await readRoutineWeek(connection, { since: now - 7 * day })).routines }]);
-  assert.deepEqual(failed.map(line => [line.runs, line.failed]), [[2, true]]);
+  // Its last run failed: the line says so, once the job's last run is the run the line shows.
+  const job = fake.settings.cron.get(profile)[0];
+  const week = async () => agentsWeek([], now * 1000, [{ agent: ads, routines: (await readRoutineWeek(connection, { since: now - 7 * day })).routines }]);
+  Object.assign(job, { last_status: 'error', last_run_at: new Date((now - 3600) * 1000).toISOString() });
+  assert.deepEqual((await week()).map(line => [line.runs, line.failed, line.capped]), [[2, true, false]]);
+  // The job's status names an earlier run than the history's newest (a run ended between the two reads, #3449 review):
+  // nothing is said of the newest.
+  job.last_run_at = new Date((now - 2 * day) * 1000).toISOString();
+  assert.deepEqual((await week()).map(line => line.failed), [false]);
+  // A history that held as many runs as were asked, all this week, is a lower bound (#3449 review).
+  for (let n = 1; n <= 100; n++) fake.settings.sessions.set(`cron_${routine.id}_${(now - 60 * n) * 1000}`, { profile, started_at: now - 60 * n, ended_at: now - 60 * n + 1, active: false, messages: [] });
+  const capped = await readRoutineWeek(connection, { since: now - 7 * day });
+  assert.deepEqual(capped.routines.map(routine => [routine.runs.length, routine.capped]), [[100, true]]);
+  assert.deepEqual(agentsWeek([], now * 1000, [{ agent: ads, routines: capped.routines }]).map(line => [line.runs, line.capped]), [[100, true]]);
+  // A history that cannot be read is counted unread, never as a Routine that did not run.
+  fake.settings.cronRunsMalformed = true;
+  assert.deepEqual(await readRoutineWeek(connection, { since: now - 7 * day }), { state: 'found', routines: [], unread: 1 });
  } finally { await fake.close(); }
+});
+
+// #3449 review: a Routine whose history held more runs this week than were read says it ran at least that many times.
+test('a Routine read to the Engine\'s limit is a lower bound, and a run that left the week since makes it exact again', () => {
+ const now = 1_800_000_000, ads = { id: 'a1', name: 'Ads' };
+ const runs = Array.from({ length: 100 }, (_, n) => ({ at: now - 60 * (n + 1) }));
+ const line = routines => agentsWeek([], now * 1000, [{ agent: ads, routines }])[0];
+ assert.deepEqual([line([{ id: 'abc123', name: 'Hourly', runs, failed: false, capped: true }]).runs, line([{ id: 'abc123', name: 'Hourly', runs, failed: false, capped: true }]).capped], [100, true]);
+ assert.equal(line([{ id: 'abc123', name: 'Hourly', runs, failed: false, capped: false }]).capped, false);
 });
 
 // The week's Routine lines sit among its Tasks, newest first.

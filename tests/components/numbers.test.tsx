@@ -37,13 +37,13 @@ test('with an App reporting figures the empty state never says no App is connect
 class Socket extends EventTarget { readyState = 0; close() { this.readyState = 3; } }
 let weekCompany = 0;
 // `routines` is the Routines route's week (#3402): what each Agent's Routines did in the last seven days.
-const week = (answer: { cards?: unknown[], archivedDone?: unknown[] }, { routines = [], role = 'owner', language = 'en' }: { routines?: unknown[], role?: string, language?: Language } = {}) => {
+const week = (answer: { cards?: unknown[], archivedDone?: unknown[] }, { routines = [], role = 'owner', language = 'en', partial = false, routinesFail = false }: { routines?: unknown[], role?: string, language?: Language, partial?: boolean, routinesFail?: boolean } = {}) => {
  const company = `20000000-0000-0000-0000-${String(++weekCompany).padStart(12, '0')}`;
  vi.stubGlobal('WebSocket', Socket);
  const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
  vi.stubGlobal('fetch', async (url: string) => url.startsWith('/api/board/every?')
   ? json({ cards: [], archivedDone: [], boards: [{ slug: 'default', name: 'Default' }], ...answer })
-  : url === `/api/agent-routines?company=${company}&week=7` ? json({ agents: routines })
+  : url === `/api/agent-routines?company=${company}&week=7` && !routinesFail ? json({ agents: routines, partial })
   : new Response('{}', { status: 404, headers: { 'Content-Type': 'application/json' } }));
  return render(<LanguageProvider language={language}><div className="gw"><main className="numbers-page"><div className="dash"><div className="dash__inner">
   <AgentsWeek company={company} slug="rs-learning" role={role} logged={[]}/>
@@ -65,6 +65,47 @@ test('a Routine that ran this week is a line naming its Agent, the Routine and i
  expect(screen.getByText('Its last run failed').elements()).toHaveLength(1);
  expect(document.querySelector('.feed li .feed__m--failed')!.closest('li')!.textContent).toContain('Weekly recap');
  expect(screen.getByText(/No agent finished/).elements()).toHaveLength(0);
+});
+
+// #3449 review: a Routine read that failed or answered in part says the week may show less, and never says that no
+// Agent ran a Routine; a Routine read to the Engine's limit says "at least".
+for (const [name, options] of [['failed', { routinesFail: true }], ['answered in part', { partial: true }]] as const) test(`a Routine read that ${name} says the week may show less, never that nothing ran`, async () => {
+ const screen = await week({}, options);
+ await expect.element(screen.getByText('Some routines couldn’t be read, so this week may show less than the agents did.')).toBeVisible();
+ expect(screen.getByText(/No agent finished/).elements()).toHaveLength(0);
+});
+
+test('a Routine read to the Engine\'s limit says it ran at least that many times', async () => {
+ const now = Math.floor(Date.now() / 1000), meta = { id: '3a000000-0000-0000-0000-000000000011', name: 'Meta ads manager' };
+ const runs = Array.from({ length: 100 }, (_, n) => ({ at: now - 60 * (n + 1) }));
+ await week({}, { routines: [{ agent: meta, routines: [{ id: 'abc123def', name: 'Hourly', runs, failed: false, capped: true }] }] });
+ await expect.poll(() => document.querySelector('.feed li .feed__t')?.textContent).toBe('Meta ads manager ran “Hourly” at least 100 times');
+ expect(document.querySelector('[data-routines-unread]')).toBeNull();
+});
+
+// #3449 review: a Routine run from Settings over Numbers refreshes the page, which draws the week with a new `asked`:
+// the week is read again, and the earlier answer stays on screen until the new one comes.
+test('a refresh of the page reads the Routines\' week again', async () => {
+ const company = `20000000-0000-0000-0000-${String(++weekCompany).padStart(12, '0')}`;
+ const now = Math.floor(Date.now() / 1000), meta = { id: '3a000000-0000-0000-0000-000000000011', name: 'Meta ads manager' };
+ let runs = [{ at: now - 120 }];
+ const asked: string[] = [];
+ vi.stubGlobal('WebSocket', Socket);
+ vi.stubGlobal('fetch', async (url: string) => {
+  const body = url.startsWith('/api/board/every?') ? { cards: [], archivedDone: [], boards: [{ slug: 'default', name: 'Default' }] }
+   : url.startsWith('/api/agent-routines?') ? (asked.push(url), { agents: [{ agent: meta, routines: [{ id: 'abc123def', name: 'Daily', runs, failed: false }] }], partial: false }) : null;
+  return body ? new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } }) : new Response('{}', { status: 404 });
+ });
+ const drawn = (at: number) => <LanguageProvider language="en"><div className="gw"><main className="numbers-page"><div className="dash"><div className="dash__inner">
+  <AgentsWeek company={company} slug="rs-learning" role="owner" asked={at} logged={[]}/>
+ </div></div></main></div></LanguageProvider>;
+ const screen = await render(drawn(1));
+ await expect.poll(() => document.querySelector('.feed li .feed__t')?.textContent).toBe('Meta ads manager ran “Daily” once');
+ runs = [{ at: now - 10 }, { at: now - 120 }];
+ await screen.rerender(drawn(2));
+ expect(document.querySelector('.feed li .feed__t')?.textContent).toBe('Meta ads manager ran “Daily” once');
+ await expect.poll(() => document.querySelector('.feed li .feed__t')?.textContent).toBe('Meta ads manager ran “Daily” twice');
+ expect(asked).toHaveLength(2);
 });
 
 test('a Viewer reads the Routine line with no link', async () => {

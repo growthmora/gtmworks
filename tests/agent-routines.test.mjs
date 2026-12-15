@@ -233,7 +233,12 @@ test('the week\'s Routine runs are read for the Agents the reader sees alone, ea
   const shown=await readCompanyRoutineWeek(session({agents:rows.slice(0,1)}).db,{company,since});
   assert.deepEqual(shown.agents.map(({agent})=>agent.name),['Meta Ads']);
   assert.ok(cronCalls(fake).slice(before).every(request=>profileOfCall(request)!==seoProfile),'the hidden Agent\'s profile is never read');
+  assert.equal(all.partial,false,'every history read');
   assert.equal((await readCompanyRoutineWeek(session({agents:rows}).db,{company:'nope',since})).state,'invalid');
+  // A history the Engine could not answer makes the week partial, never an Agent that did nothing (#3449 review).
+  fake.settings.cronRunsMalformed=true;
+  const unread=await readCompanyRoutineWeek(session({agents:rows}).db,{company,since});
+  assert.deepEqual([unread.state,unread.agents,unread.partial],['found',[],true]);
  } finally { await fake.close(); }
 });
 
