@@ -4165,12 +4165,14 @@ run_updater_once || fail 'one run of the updater'
 [[ -n $(compose ps -q --status running plan-board) ]] || fail 'the updater started the Plan board Add-on'
 # The Add-on's mail and the install's mail handover (#3523), local only: the Add-on sends through a sink on its own
 # loopback address, which the proof starts in its network namespace, and the handover's secret and the sink's login are
-# throwaways of this run; no mail leaves the machine.
+# throwaways of this run; no mail leaves the machine. The app and the Add-on start again with them, the installer's
+# Engines file read too, so the app stays on its Engine's network.
 throwaway() { node -e "console.log(require('node:crypto').randomBytes($1).toString('hex'))"; }
 { printf 'PLAN_BOARD_EMAIL_SMTP=smtp://pair:%s@127.0.0.1:2525\n' "$(throwaway 12)"
   printf 'PLAN_BOARD_EMAIL_FROM=plan-board@pair.test\nPLAN_BOARD_RECEIVING_DOMAIN=pair.test\n'
   printf 'PLAN_BOARD_RECEIVING_SECRET=%s\n' "$(throwaway 32)"; } >> .env.install
-compose --profile addons up -d --no-deps --force-recreate --wait --wait-timeout 300 web plan-board > /dev/null 2>&1 \
+docker compose --env-file .env.install -f docker-compose.install.yml -f docker-compose.engines.yml --profile addons \
+  up -d --no-deps --force-recreate --wait --wait-timeout 300 web plan-board > /dev/null 2>&1 \
   || fail 'the app and the Plan board Add-on started again with the local mail settings'
 rm -f pair-handoff-evidence.json
 ENGINE_KEY=$(first_engine_key) PAIR_CANDIDATE_IMAGE=$candidate PAIR_REPEAT_IMAGE=${PAIR_REPEAT_IMAGE:-gtmworks-pair-candidate:repeat} \
