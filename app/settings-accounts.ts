@@ -39,8 +39,9 @@ export function entriesOf(t:(key:string)=>string,signIns:CompanySignIns['signIns
 export const tileOf=(entry:{kind:Entry['kind'],provider:string,name:string}):{key:string,mark:string}=>({key:entry.kind==='subscription'?subscriptionById[entry.provider as SubscriptionProvider].logo:entry.provider,mark:entry.kind==='subscription'?'':letterOf(entry.name)});
 export const partial=(state:Entry['state'])=>state==='mainAgentOnly'||state==='someAgentsOnly';
 // What the status part reads of each account: its provider, its switch and whether it is out. A sign-in only some Agents hold
-// (the main Agent's alone, or a few) is not known to serve any one Agent, so it is never read as a working account.
-export const answeringAccounts=(entries:Entry[]):AnsweringAccount[]=>entries.map(entry=>({provider:entry.provider,on:entry.on,out:partial(entry.state)?null:entry.out}));
+// (the main Agent's alone, or a few) is not known to serve any one Agent, so it is never read as a working account. A key is
+// each Agent's own copy (`key`), judged for an Agent from its own profile's pool when that was read (#3406).
+export const answeringAccounts=(entries:Entry[]):AnsweringAccount[]=>entries.map(entry=>({provider:entry.provider,on:entry.on,out:partial(entry.state)?null:entry.out,...entry.kind==='key'?{key:true}:{}}));
 // Every provider the Company connects through gtmworks: an Agent on one of them with no account left is said to be removed.
 export const knownProviders=(keys:KeyRow[]|null)=>[...subscriptions,...(keys??[]).map(row=>row.provider)];
 // A provider's name in the person's words: its account's, else its subscription's or its key's own, else the Engine's.
