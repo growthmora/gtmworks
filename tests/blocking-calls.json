@@ -18,7 +18,6 @@
  "tests/app-history.spec.ts",
  "tests/board-live.spec.ts",
  "tests/board.spec.ts",
- "tests/business-lines.spec.ts",
  "tests/card-archive-list.spec.ts",
  "tests/channels-off.spec.ts",
  "tests/chat-steps.spec.ts",
