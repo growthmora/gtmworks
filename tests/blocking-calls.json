@@ -45,7 +45,6 @@
  "tests/conversation-references.spec.ts",
  "tests/conversation-rerun.spec.ts",
  "tests/conversation-send.spec.ts",
- "tests/conversation-session-commands.spec.ts",
  "tests/conversation-seven-tasks.spec.ts",
  "tests/conversation-shelf.spec.ts",
  "tests/conversation-steer.spec.ts",

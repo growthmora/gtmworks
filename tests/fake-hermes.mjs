@@ -65,6 +65,9 @@ if(!(pluginRouteLimit>0)) throw new Error('profile_reads.py: LIMIT is no longer 
 // then wait on each other as they do on an Engine: the routes run in the order they were asked, at most LIMIT at once.
 /** @type {WeakMap<object,{open:number,waiting:(()=>void)[]}>} */
 const pluginGates=new WeakMap();
+// The id the fake Engine gives a stored row that has none of its own (#3301), the same on every read of it.
+const rowUids=new WeakMap(); let rowUidCount=0;
+const uidOf=(/** @type {object} */ message)=>{ if(!rowUids.has(message)) rowUids.set(message,`fake-row-${++rowUidCount}`); return rowUids.get(message); };
 /** @template T @param {object} settings @param {()=>Promise<T>} work @returns {Promise<T>} */
 const pluginTurn=async(settings,work)=>{
  let gate=pluginGates.get(settings); if(!gate) { gate={open:0,waiting:[]}; pluginGates.set(settings,gate); }
@@ -2746,6 +2749,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     const latest=url.searchParams.get('order')==='latest';
     const end=latest?Math.max(0,messages.length-offset):0;
     let page=latest?messages.slice(Math.max(0,end-limit),end):messages.slice(offset,offset+limit);
+    // Every stored row has its own id, as the Engine's rows do (`message_uid`, docs/engine-probes/conversation-read.md): a
+    // row a test stored without one is given one the first time it is read, the same on every read after (#3301).
+    page=page.map(message=>message&&typeof message==='object'&&message.message_uid==null&&message.id==null?{...message,message_uid:uidOf(message)}:message);
     // `inline_images=false` writes a message's parts as one text, each image an `[image]` line (#880,
     // tui_gateway/session_history.py _coerce_message_text with image_urls=False); the default inlines them.
     if(url.searchParams.get('inline_images')==='false') page=page.map(message=>Array.isArray(message.content)?{...message,content:message.content.map(part=>part?.type==='text'?part.text:['image_url','input_image','image'].includes(part?.type)?'\n[image]':`\n[${part?.type}]`).join('')}:message);

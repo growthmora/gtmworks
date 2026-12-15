@@ -141,6 +141,13 @@ export function extensionFiles(root = '.') {
 }
 
 const caseTitle = line => /^\| `[^`]+` "(.+)" \| /.exec(line)?.[1];
+/** A case row's reason, the text of its last cell. */
+const caseReason = line => /^\| `[^`]+` ".+" \| (?:stays|moved|removed) \| (.*?) *\|\s*$/.exec(line)?.[1] ?? '';
+/** What a line says, its cell and its trimmed text, so a mark or spacing never lets the same evidence in twice. */
+const evidence = line => {
+  const cell = CELL_LINE.exec(line.trim());
+  return cell ? `${cell[1]}\n${(cell[3] ?? '').trim()}` : line.trim();
+};
 
 /**
  * A row file's lines with its extensions read in (#3278): each extension's cell lines after the last line of their cell
@@ -151,7 +158,7 @@ export function extendLines(lines, extensions, path) {
   const problems = [];
   const cellLines = lines.filter(line => !isCaseRow(line, path));
   const cases = lines.filter(line => isCaseRow(line, path));
-  const seen = new Set(lines);
+  const seen = new Set(lines.map(evidence));
   const hasRow = cellLines.some(line => CELL_LINE.exec(line)?.[1] === 'file');
   const legacy = cellLines.some(line => isTableRow(line, path));
   const changes = [];
@@ -164,11 +171,11 @@ export function extendLines(lines, extensions, path) {
     if (own.length === 0) problems.push(`${file}: an extension with no line`);
     else if (!new RegExp(`#${ticket}(?!\\d)`).test(text)) problems.push(`${file}: names no #${ticket}, the ticket it is named after`);
     for (const line of own) {
-      if (seen.has(line)) {
+      if (seen.has(evidence(line))) {
         problems.push(`${file}: evidence already written in the row or another extension: ${title(line)}`);
         continue;
       }
-      seen.add(line);
+      seen.add(evidence(line));
       const cell = CELL_LINE.exec(line);
       if (isCaseRow(line, path)) {
         const name = caseTitle(line);
@@ -190,14 +197,16 @@ export function extendLines(lines, extensions, path) {
       }
     }
   }
-  // A case's title may hold `": ` itself, so the line is matched against the titles the cases have, the longest first.
-  const titles = () => cases.map(caseTitle).filter(name => name !== undefined).sort((a, b) => b.length - a.length);
+  // A case's title may hold `": ` itself, so the line is matched against the titles the cases have; a line two titles
+  // fit is refused, never read into either.
   for (const { file, line } of changes) {
-    const name = titles().find(name => line.startsWith(`case "${name}": `));
+    const fits = cases.map(caseTitle).filter(name => name !== undefined && line.startsWith(`case "${name}": `));
+    const name = fits[0];
     const at = cases.findIndex(other => caseTitle(other) === name);
     const more = name === undefined ? '' : line.slice(`case "${name}": `.length);
-    if (at < 0) problems.push(`${file}: adds to a case ${path} has no row for: ${title(line)}`);
-    else if (cases[at].includes(more)) problems.push(`${file}: evidence already written in the case's reason: ${title(line)}`);
+    if (fits.length > 1) problems.push(`${file}: adds to one of ${fits.length} cases whose titles it fits; write that case's reason in the row file: ${title(line)}`);
+    else if (at < 0) problems.push(`${file}: adds to a case ${path} has no row for: ${title(line)}`);
+    else if (caseReason(cases[at]).includes(more)) problems.push(`${file}: evidence already written in the case's reason: ${title(line)}`);
     else cases[at] = `${cases[at].replace(/ \|\s*$/, '')} ${more} |`;
   }
   return { lines: [...cellLines, ...cases], problems };

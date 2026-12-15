@@ -142,9 +142,9 @@ export default function AgentChat({project:projectId=null,slug,company,agent,det
     {current&&(writer?<MessageBox key={boxKey} ref={box} focus={opening&&!gallery} drawn mention={{called:takeCalled,ready:roles,open:id=>router.push(`/c/${slug}/chat?new=ready&role=${encodeURIComponent(id)}${opening?'':'&back=chat'}`)}} placeholder={named?t('writeTo',named.name):opening?t('newAgentExample'):t('writeTo',current.name)} voice={{company,agent:current.id}} to={current.id} send={async(message,sendKey,files,after)=>{
     sentIn.current=true; setSending(true);
     const answered=draw(sendKey,message,files);
-    let failure:string|null; let run:string|undefined;
-    if(files.length) { const answer=await postMessageWithFilesAnswer({company,conversation,agent:current.id,message,sendKey,...inProject},files); failure=answer.failure; run=answer.answer?.run; }
-    else { const answer=await postMessageAnswer({company,conversation,agent:current.id,message,sendKey,...inProject}); failure=answer.failure; run=answer.answer?.run; }
+    let failure:string|null; let run:string|undefined; let row:number|undefined;
+    if(files.length) { const answer=await postMessageWithFilesAnswer({company,conversation,agent:current.id,message,sendKey,...inProject},files); failure=answer.failure; run=answer.answer?.run; row=answer.answer?.row; }
+    else { const answer=await postMessageAnswer({company,conversation,agent:current.id,message,sendKey,...inProject}); failure=answer.failure; run=answer.answer?.run; row=answer.answer?.row; }
     // A send whose answer was lost may have been taken: its Conversation holds the Agent it named, so the line keeps that
     // Agent for good. A refusal read from the server may leave that row dropped, so the box may follow the words again,
     // unless an earlier lost answer may have bound it.
@@ -154,9 +154,9 @@ export default function AgentChat({project:projectId=null,slug,company,agent,det
     // Conversation, which keeps it, never this page.
     // There the message rises in, as one sent in an open Conversation does (#132), and the page goes on without fading
     // in again (#135). Its Run and its files' names come with it, so a Run that never stores the row still leaves the
-    // words and the names to draw (#1101).
+    // words and the names to draw (#1101), and the Engine's row of it, which the session's copy carries (#3301).
     sentIntoNewChat(conversation);
-    handSent(conversation,{key:sendKey,body:message,...(run?{run}:{}),...(files.length?{files:files.map(file=>file.name)}:{}),...(after?{draft:after}:{})});
+    handSent(conversation,{key:sendKey,body:message,...(run?{run}:{}),...(row!==undefined?{row}:{}),...(files.length?{files:files.map(file=>file.name)}:{}),...(after?{draft:after}:{})});
     continuePage(`/c/${slug}/conversations/${conversation}`);
     router.push(`/c/${slug}/conversations/${conversation}`);
     return new Promise<never>(()=>{});
