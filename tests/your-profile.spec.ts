@@ -158,9 +158,17 @@ test('a photo is uploaded, cropped square and shown for the initial; one too lar
  // The sidebar shows the photo where the initial was, and the photo is served to the person who may read it.
  const face=person(page).locator('img.me__av--photo');
  await expect(face).toBeVisible();
- const served=await page.request.get((await face.getAttribute('src'))!);
+ const src=(await face.getAttribute('src'))!;
+ const served=await page.request.get(src);
  expect(served.status()).toBe(200);
  expect(served.headers()['content-type']).toBe('image/jpeg');
+ // The browser asks again each time, so the route's checks run for whoever is signed in then: an unchanged photo is a
+ // 304, and a browser with no session is given nothing, whatever an earlier account kept.
+ expect(served.headers()['cache-control']).toBe('private, no-cache');
+ const again=await page.request.get(src,{headers:{'If-None-Match':served.headers().etag}});
+ expect(again.status()).toBe(304);
+ const stranger=await page.context().browser()!.newContext();
+ try { expect((await stranger.request.get(new URL(src,page.url()).href)).status()).toBe(401); } finally { await stranger.close(); }
  // Removed, the initial is drawn again.
  await person(page).click();
  await settingsOf(page).getByRole('button',{name:'Remove photo'}).click();
