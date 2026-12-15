@@ -1,5 +1,5 @@
 'use client';
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { byText } from '@/lib/settings-list.mjs';
 import { useAgentAbouts } from './agent-abouts';
@@ -18,6 +18,5 @@ export function AgentsList({agents,empty}:{agents:ListedAgent[],empty:ReactNode}
   text:agent=>`${agent.name} ${abouts[agent.id]??''} ${agent.stateWords} ${agent.main?t('mainAgent'):''}`,
   sorts:[{key:'given',label:t('agentsSortMain'),compare:null},{key:'name',label:t('agentsSortName'),compare:byText(agent=>agent.name)}],
   filters:states.length>1?states.map(([state,words])=>({key:state,label:words,keep:(agent:ListedAgent)=>agent.state===state})):[]});
- return <>{agents.length>0&&bar}<div className="panel-card sov-ags">{!agents.length?empty:none??shown.map(agent=><AgentRow key={agent.id} row={agent.row}/>)}</div></>;
+ return <>{agents.length>0&&bar}<div className="panel-card sov-ags">{!agents.length?empty:none??shown.map(agent=><Fragment key={agent.id}>{agent.row}</Fragment>)}</div></>;
 }
-const AgentRow=({row}:{row:ReactNode})=><>{row}</>;

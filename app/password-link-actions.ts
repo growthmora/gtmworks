@@ -5,6 +5,7 @@ import { actionAllowed } from '@/lib/route-permissions.mjs';
 import { appUrl } from '@/lib/app-origin.mjs';
 import { generateLinkSecret, linkSecretHash, passwordLink } from '@/lib/company-link.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
+import { memberRefusal } from '@/lib/member-refusal.mjs';
 
 
 // An Administrator or a Manager makes a password link for a Member from the Team page (#954, ADR 0019). The secret is
@@ -20,7 +21,7 @@ export const makePasswordLink=withActionLog('makePasswordLink',async function ma
  const {error}=await db.rpc('make_password_link',{c:company,person,link_hash:linkSecretHash(secret)});
  if(error) {
   logActionFailure('makePasswordLink',{code:error.code,message:'make_password_link refused'});
-  return {error:error.message==='passwordLinkInstallOwner'?'passwordLinkInstallOwner':error.message==='memberNotFound'?'memberGone':error.code==='42501'?'passwordLinkNotAllowed':'passwordLinkFailed'};
+  return {error:error.message==='passwordLinkInstallOwner'?'passwordLinkInstallOwner':memberRefusal(error)==='memberGone'?'memberGone':error.code==='42501'?'passwordLinkNotAllowed':'passwordLinkFailed'};
  }
  return {link:passwordLink(appUrl('/').origin,secret)};
 });

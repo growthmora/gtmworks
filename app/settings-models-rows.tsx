@@ -57,14 +57,14 @@ export function ModelPicker({id,label,choices,extra,value,disabled,pick,none,gro
  const all=[...choices,...(extra?[extra]:[])];
  const accounts=[...new Map(all.map(choice=>[choice.provider,groupOf(choice.provider,choice.providerName).name])).entries()];
  // A model is found by its name, its provider's and the account name its group shows (a key the Owner renamed included).
- const {shown,narrowed:wanted,bar,none:nothing}=useSettingsList(all,{id:`${id}-find`,label:t('settingsModelsSearchLabel',label),placeholder:t('settingsModelsSearch',String(choices.length)),
+ const {shown,narrowed,bar,none:nothing}=useSettingsList(all,{id:`${id}-find`,label:t('settingsModelsSearchLabel',label),placeholder:t('settingsModelsSearch',String(choices.length)),
   text:choice=>`${choice.model} ${choice.providerName} ${groupOf(choice.provider,choice.providerName).name}`,
   sorts:[{key:'served',label:t('settingsModelsSortServed'),compare:null},{key:'name',label:t('settingsModelsSortName'),compare:byText(choice=>choice.model)}],
   filters:accounts.length>1?accounts.map(([provider,name])=>({key:provider,label:name,keep:(choice:Choice)=>choice.provider===provider})):[]});
  const providers=[...new Set(shown.map(choice=>choice.provider))];
  const groups=(order?order(providers):providers).map(provider=>({provider,rows:shown.filter(choice=>choice.provider===provider)}));
  // The rows in the order drawn, for the arrow keys: None first, then each group's.
- const rows:(Choice|null)[]=[...(none&&!wanted?[null]:[]),...groups.flatMap(group=>group.rows)];
+ const rows:(Choice|null)[]=[...(none&&!narrowed?[null]:[]),...groups.flatMap(group=>group.rows)];
  const rowId=(choice:Choice|null)=>choice?`${id}-${choice.provider}-${choice.model}`:`${id}-none`;
  const chosen=rows.findIndex(choice=>(choice?valueOf(choice):null)===value);
  const move=(event:KeyboardEvent<HTMLButtonElement>,index:number)=>{
@@ -87,7 +87,7 @@ export function ModelPicker({id,label,choices,extra,value,disabled,pick,none,gro
  return <div className="md-pick">
   {bar}
   <div className="panel-card md-pick__list" id={`${id}-list`} role="radiogroup" aria-label={label} aria-busy={disabled||undefined}>
-   {none&&!wanted&&row(null)}
+   {none&&!narrowed&&row(null)}
    {groups.map(group=>{ const first=group.rows[0]; const named=groupOf(group.provider,first.providerName); const head=`${id}-g-${group.provider}`;
     return <div className="md-group" key={group.provider}>
      <p className="md-group__head" id={head}><AppTile app={{key:group.provider,mark:markOf(named.name)}}/><span className="md-group__t"><bdi>{named.name}</bdi></span>
