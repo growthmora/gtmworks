@@ -51,5 +51,8 @@
   "businessLineInUseFew": "Not removed: {0} open tasks carry this line. Move them under another line or archive them first.",
   "businessLineInUseMany": "Not removed: {0} open tasks carry this line. Move them under another line or archive them first.",
   "businessLineRemoved": "“{0}” is removed. No agent reads it from its next job.",
-  "businessLineRemovedOpenKept": "“{0}” is removed. New conversations read the list without it, but conversations already open keep it until you start a new one."
+  "businessLineRemovedOpenKept": "“{0}” is removed. New conversations read the list without it, but conversations already open keep it until you start a new one.",
+  "linesSearch": "Search business lines",
+  "linesSortGiven": "As listed",
+  "linesSortName": "Name"
 }

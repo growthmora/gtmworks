@@ -11,6 +11,8 @@ import { SettingsIcon } from './settings-icons';
 import { GuardedSectionLink } from './settings-guard-link';
 import { SetCount } from './settings-count';
 import { changedValues, commitDraft, draftStamp, isCurrentDraft, registerFirstField, registerSave, restoreDraft, seedDraft, setDraftFailure, setDraftValue, useBarFlash, useDraftDirty, useDraftFailure, useDraftState, useDraftValue } from './settings-draft';
+import { useSettingsList } from './settings-list-bar';
+import { byText } from '@/lib/settings-list.mjs';
 
 // An Agent's page in Settings (#161, #176, #180; design-reference: settingsHTML's About, How it works and Skills, and
 // sovAgentHTML's save bar). The fields hold a draft until Save, and the bar appears at the bottom of the page as soon as
@@ -83,11 +85,19 @@ export function AgentSkills({agent,name,slug,learning,skills,editable}:{agent:st
  },[agent,skills]);
  const on=(skill:AgentSkillRow)=>draftState?draftState.draft[`skill:${skill.name}`]??(skill.enabled?'on':'off'):skill.enabled?'on':'off';
  const count=skills?skills.filter(skill=>on(skill)==='on').length:0;
+ // The search, sort and filter of Settings' long lists (#3427, app/settings-list-bar.tsx): a Skill is found by its name and
+ // its description; the list is in the Engine's order or by name; and filtered to the Skills on, off or learned. A Skill's
+ // switch keeps its index in the whole list, so its label stays its own while the list is narrowed.
+ const rows=(skills??[]).map((skill,index)=>({skill,index}));
+ const {shown,bar,none}=useSettingsList(rows,{id:'set-skills',label:t('settingsSkillsSearch'),text:({skill})=>`${skill.name} ${skill.description??''}`,
+  sorts:[{key:'given',label:t('settingsSkillsSortGiven'),compare:null},{key:'name',label:t('settingsSkillsSortName'),compare:byText(({skill})=>skill.name)}],
+  filters:[{key:'on',label:t('settingsSkillOn'),keep:({skill})=>on(skill)==='on'},{key:'off',label:t('settingsSkillOff'),keep:({skill})=>on(skill)==='off'},
+   ...skills?.some(skill=>skill.learned)?[{key:'learned',label:t('settingsSkillLearned'),keep:({skill}:{skill:AgentSkillRow})=>!!skill.learned}]:[]]});
  return <section className="dp-sec" aria-labelledby="set-h-skills">
   <h5 className="dp-label" id="set-h-skills"><span>{t('settingsSkills')}{skills&&<> <span className="muted num">{count}/{skills.length}</span></>}</span></h5>
   {!skills?<div className="panel-card"><p className="panel-empty">{t('settingsSkillsUnread')}</p></div>
    :skills.length===0?<div className="panel-card"><p className="panel-empty">{t('settingsSkillsEmpty',name)}</p></div>
-   :<ul className="panel-card">{skills.map((skill,index)=><SkillRow key={skill.name} agent={agent} slug={slug} learning={learning} skill={skill} editable={editable} index={index}/>)}</ul>}
+   :<>{bar}{none?<div className="panel-card">{none}</div>:<ul className="panel-card">{shown.map(({skill,index})=><SkillRow key={skill.name} agent={agent} slug={slug} learning={learning} skill={skill} editable={editable} index={index}/>)}</ul>}</>}
  </section>;
 }
 

@@ -5,6 +5,8 @@ import { overlayHref } from '@/lib/settings-overlay.mjs';
 import { Head, Label, ReadOnlyNote } from './settings-overlay-parts';
 import { FocusReturn } from './settings-overlay-frame';
 import { SettingsIcon } from './settings-icons';
+import { useSettingsList } from './settings-list-bar';
+import { byText } from '@/lib/settings-list.mjs';
 
 // Settings › Learning (#28; design-reference: sovLearnHTML, lnRowHTML): the Skills the Engine says each Agent learned on
 // its own, and the two lists of what an Agent changes by itself and only with the Owner's OK. Every Agent learns by itself
@@ -31,17 +33,7 @@ export function LearningSection({t,slug,canManage,data,reading=false,readOnly='s
   <section className="dp-sec" aria-labelledby="ln-h-rec"><Label id="ln-h-rec">{t('settingsLearnRecent')}{total>0&&<> <span className="muted num">{total}</span></>}</Label>
    {!found||unknown?<div className="panel-card"><p className="panel-empty">{t(reading?'settingsPartReading':'settingsLearnUnread')}</p></div>
     :total===0?<div className="panel-card"><p className="panel-empty">{t('settingsLearnNone')}</p></div>
-    :<ol className="panel-card ln-list">
-     {learned.map(({agent,skill})=><li key={`${agent.id}:${skill.name}`} className="ln-row">
-      <span className="ln-ic" aria-hidden="true"><SettingsIcon name="spark"/></span>
-      <div className="ln-body"><p className="ln-t" dir="ltr">{skill.name}</p>
-       <p className="ln-meta"><span>{t('settingsLearnKindSkill')}</span><span aria-hidden="true">·</span>
-        <span className="ln-who"><bdi>{agent.name}</bdi></span><span aria-hidden="true">·</span>
-        <span className="sk-learned"><SettingsIcon name="spark"/><span>{t('settingsSkillLearned')}</span></span></p>
-       {skill.description&&<p className="panel-row__d" dir="auto">{skill.description}</p>}
-       <div className="ln-acts"><Link className="link-btn" id={`ln-see-${agent.id}:${skill.name}`} href={overlayHref(slug,'learning',{agent:agent.id,skill:skill.name})}>{t('settingsSkillSeeSteps')}</Link></div>
-      </div></li>)}
-    </ol>}</section>
+    :<LearnedSkills t={t} slug={slug} learned={learned}/>}</section>
   <section className="dp-sec" aria-labelledby="ln-h-rules"><Label id="ln-h-rules" info={t('settingsLearnOwnerHint')}>{t('settingsLearnRules')}</Label>
    <div className="ln-rules">
     <div className="panel-card ln-rule"><b><SettingsIcon name="bulb"/>{t('settingsLearnChangesAuto')}</b>
@@ -51,4 +43,27 @@ export function LearningSection({t,slug,canManage,data,reading=false,readOnly='s
    </div></section>
   <FocusReturn prefix="ln-see-"/>
  </>;
+}
+
+type Learned={agent:{id:string,name:string},skill:{name:string,description?:string|null}};
+// The Skills the Agents learned, with the search, sort and filter of Settings' long lists (#3427,
+// app/settings-list-bar.tsx): a Skill is found by its name, its Agent's and its description; the list is in the order the
+// Engine gave it or by the Skill's name; and, with more than one Agent, filtered to one Agent's Skills.
+function LearnedSkills({t,slug,learned}:{t:T,slug:string,learned:Learned[]}) {
+ const agents=[...new Map(learned.map(({agent})=>[agent.id,agent.name])).entries()];
+ const {shown,bar,none}=useSettingsList(learned,{id:'ln-skills',label:t('settingsLearnSearch'),
+  text:({agent,skill})=>`${skill.name} ${agent.name} ${skill.description??''}`,
+  sorts:[{key:'given',label:t('settingsLearnSortAgent'),compare:null},{key:'name',label:t('settingsLearnSortName'),compare:byText(({skill})=>skill.name)}],
+  filters:agents.length>1?agents.map(([id,name])=>({key:id,label:name,keep:({agent}:Learned)=>agent.id===id})):[]});
+ return <>{bar}{none?<div className="panel-card">{none}</div>:<ol className="panel-card ln-list">
+     {shown.map(({agent,skill})=><li key={`${agent.id}:${skill.name}`} className="ln-row">
+      <span className="ln-ic" aria-hidden="true"><SettingsIcon name="spark"/></span>
+      <div className="ln-body"><p className="ln-t" dir="ltr">{skill.name}</p>
+       <p className="ln-meta"><span>{t('settingsLearnKindSkill')}</span><span aria-hidden="true">·</span>
+        <span className="ln-who"><bdi>{agent.name}</bdi></span><span aria-hidden="true">·</span>
+        <span className="sk-learned"><SettingsIcon name="spark"/><span>{t('settingsSkillLearned')}</span></span></p>
+       {skill.description&&<p className="panel-row__d" dir="auto">{skill.description}</p>}
+       <div className="ln-acts"><Link className="link-btn" id={`ln-see-${agent.id}:${skill.name}`} href={overlayHref(slug,'learning',{agent:agent.id,skill:skill.name})}>{t('settingsSkillSeeSteps')}</Link></div>
+      </div></li>)}
+    </ol>}</>;
 }

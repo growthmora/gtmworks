@@ -1,10 +1,12 @@
 'use client';
-import { useState, type KeyboardEvent, type ReactNode } from 'react';
+import { type KeyboardEvent, type ReactNode } from 'react';
 import { useVisitState } from './visit-state';
 import { useI18n } from '@/lib/i18n-client';
 import { AppTile } from '@/components/app-tile';
 import { markOf } from '@/lib/app-mark.mjs';
 import { SettingsIcon } from './settings-icons';
+import { useSettingsList } from './settings-list-bar';
+import { byText } from '@/lib/settings-list.mjs';
 
 // Settings › Providers' third part, "Models and settings" (#2705): each setting is a closed row showing its current value,
 // which opens in place. A change saves at once: the row shows a short "Saved" tick beside its value and a toast offers
@@ -46,14 +48,19 @@ const valueOf=(choice:Choice)=>`${choice.provider}/${choice.model}`;
 // the Engine's provider/model id. `none` is a first row for no model (the Fallback's "None"); `extra` a value no account
 // offers any more, drawn so the picker still shows what the Agents hold. `groupOf` names each provider's group, and
 // `order` puts the groups in order (the Fallback's working accounts first). Each row's id is `<id>-<provider>-<model>`.
+// The search is the shared bar of Settings' long lists (#3427, app/settings-list-bar.tsx): a model is found by its name,
+// its provider's and its account's; the models of each account are in the order it serves them or by name; and, with
+// more than one account, filtered to one account's.
 export function ModelPicker({id,label,choices,extra,value,disabled,pick,none,groupOf,order}:{id:string,label:string,choices:Choice[],extra?:Choice|null,value:string|null,disabled:boolean,
  pick:(value:string|null)=>void,none?:{title:string,hint:string},groupOf:(provider:string,name:string)=>ChoiceGroup,order?:(providers:string[])=>string[]}) {
  const {t,language}=useI18n(); const rtl=language==='ar';
- const [query,setQuery]=useState('');
- const wanted=query.trim().toLocaleLowerCase();
  const all=[...choices,...(extra?[extra]:[])];
+ const accounts=[...new Map(all.map(choice=>[choice.provider,groupOf(choice.provider,choice.providerName).name])).entries()];
  // A model is found by its name, its provider's and the account name its group shows (a key the Owner renamed included).
- const shown=wanted?all.filter(choice=>`${choice.model} ${choice.providerName} ${groupOf(choice.provider,choice.providerName).name}`.toLocaleLowerCase().includes(wanted)):all;
+ const {shown,narrowed:wanted,bar,none:nothing}=useSettingsList(all,{id:`${id}-find`,label:t('settingsModelsSearchLabel',label),placeholder:t('settingsModelsSearch',String(choices.length)),
+  text:choice=>`${choice.model} ${choice.providerName} ${groupOf(choice.provider,choice.providerName).name}`,
+  sorts:[{key:'served',label:t('settingsModelsSortServed'),compare:null},{key:'name',label:t('settingsModelsSortName'),compare:byText(choice=>choice.model)}],
+  filters:accounts.length>1?accounts.map(([provider,name])=>({key:provider,label:name,keep:(choice:Choice)=>choice.provider===provider})):[]});
  const providers=[...new Set(shown.map(choice=>choice.provider))];
  const groups=(order?order(providers):providers).map(provider=>({provider,rows:shown.filter(choice=>choice.provider===provider)}));
  // The rows in the order drawn, for the arrow keys: None first, then each group's.
@@ -78,9 +85,7 @@ export function ModelPicker({id,label,choices,extra,value,disabled,pick,none,gro
   </button>;
  };
  return <div className="md-pick">
-  <span className="md-search"><SettingsIcon name="search"/>
-   <input className="set-input md-search__input" id={`${id}-search`} type="search" autoComplete="off" spellCheck={false} value={query} placeholder={t('settingsModelsSearch',String(choices.length))}
-    aria-label={t('settingsModelsSearchLabel',label)} aria-controls={`${id}-list`} onChange={event=>setQuery(event.target.value)}/></span>
+  {bar}
   <div className="panel-card md-pick__list" id={`${id}-list`} role="radiogroup" aria-label={label} aria-busy={disabled||undefined}>
    {none&&!wanted&&row(null)}
    {groups.map(group=>{ const first=group.rows[0]; const named=groupOf(group.provider,first.providerName); const head=`${id}-g-${group.provider}`;
@@ -89,7 +94,7 @@ export function ModelPicker({id,label,choices,extra,value,disabled,pick,none,gro
       <span className="md-group__s"><span className={`pv-dot${named.dot?` pv-dot--${named.dot}`:''}`} aria-hidden="true"/>{named.state}</span></p>
      {group.rows.map(choice=>row(choice,head))}
     </div>; })}
-   {!rows.length&&<p className="panel-empty" role="status">{t('settingsModelsSearchNone')}</p>}
+   {nothing}
   </div>
  </div>;
 }

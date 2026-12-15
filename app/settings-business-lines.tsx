@@ -9,6 +9,8 @@ import { partUrl, useSettingsPart, firstReading, PartReading } from './settings-
 import { toast } from './toast';
 import { rereadBoard } from './board-read';
 import { counted } from '@/lib/i18n.mjs';
+import { useSettingsList } from './settings-list-bar';
+import { byText } from '@/lib/settings-list.mjs';
 
 // Settings → Business lines (#1157, spec #1050): the Company's lines, read from the business-lines Skill of its shared
 // space in the Engine (lib/business-lines.mjs), each with its name, its short description and the slug its Cards carry.
@@ -25,11 +27,17 @@ export function BusinessLines({company,owner,asked}:{company:string,owner:boolea
  const [again,setAgain]=useState(0);
  const read=useSettingsPart<LinesRead>(partUrl(company,'lines'),asked+again,good);
  const lines=read.data?.lines;
+ // The search and sort of Settings' long lists (#3427, app/settings-list-bar.tsx): a line is found by what its row shows,
+ // its name, its short description and its slug; the list is in the Company's own order or by name. A line has no state
+ // to filter by, so no filter is offered.
+ const {shown,bar,none}=useSettingsList(lines??[],{id:'bl',label:t('linesSearch'),text:line=>`${line.name} ${line.description} ${line.slug}`,
+  sorts:[{key:'given',label:t('linesSortGiven'),compare:null},{key:'name',label:t('linesSortName'),compare:byText(line=>line.name)}]});
  let list;
  if(firstReading(read)) list=<PartReading/>;
  else if(!lines) list=<div className="panel-card"><p className="panel-empty" id="bl-unread">{t('linesUnread')}</p></div>;
  else if(!lines.length) list=<div className="panel-card"><p className="panel-empty" id="bl-none">{t('linesNone')}</p></div>;
- else list=<ul className="panel-card" id="bl-list">{lines.map(line=><LineRow key={line.slug} company={company} line={line} owner={owner} onChanged={()=>{ setAgain(value=>value+1); rereadBoard(company); }}/>)}</ul>;
+ else if(none) list=<>{bar}<div className="panel-card">{none}</div></>;
+ else list=<>{bar}<ul className="panel-card" id="bl-list">{shown.map(line=><LineRow key={line.slug} company={company} line={line} owner={owner} onChanged={()=>{ setAgain(value=>value+1); rereadBoard(company); }}/>)}</ul></>;
  return <>
   {!owner&&<p className="ro-note"><SettingsIcon name="shield"/><span>{t('linesOwnerOnly')}</span></p>}
   <section className="dp-sec" aria-label={t('settingsLines')}>
