@@ -1,17 +1,21 @@
-// How long a Plan board takes to show Plan cards a person can use (#3081), measured in a real browser against the app
-// `npm run cloud:up` started. Each open is timed in the board's own frame, from the frame's navigation to the first frame
-// in which a card's name has a width; the board's socket's hello, its read (`api/boards/<id>`, start and end) and every
-// other read of the Add-on are taken from the same frame's timings, so a slow open says which of them it waited for.
-// Reads are counted once they have gone quiet after the card is shown; any still unanswered then is reported as such.
-// Wall-clock budgets live here, in a measurement a person runs on one machine, never in a CI assertion.
+// How fast a Plan board is where a person waits on it (#3081, #3419), measured in a real browser against the app
+// `npm run cloud:up` started. It makes the fixture board as the seeded Manager (eight lists, 200 Plan cards, labels on a
+// third of them, a colour cover on 20 and a comment on 50) and measures four acts, each in the board's own frame:
+//   warm      the board's frame sent to the board again, the browser's cache kept: navigation to the first card's name
+//             drawn with a width (the frame in which it showed);
+//   cold      a new browser context, nothing cached, the board's address typed: the same, plus how many requests the
+//             frame made until then;
+//   card      a press on a Plan card to its description drawn;
+//   writes    a card dragged to another list, a comment sent and a checklist item ticked: from the act (the drop, the
+//             send, the tick) to the board showing it (`drawn`) and to the Add-on's answer (`saved`).
+// The targets (#3419), on the production install at p95: warm under 1 s, cold under 3 s, card under 0.5 s, a write
+// drawn under 0.1 s and saved under 1 s. Wall-clock budgets live here, in a measurement a person runs on one machine,
+// never in a CI assertion. It measures from outside the page alone, so it measures a checkout of `main` the same way
+// for the before figures; the page's own timing lines (`plan_opened`, `card_opened`, `plan_wrote`,
+// docs/production-logs.md) are in the Add-on's log beside it.
 //   node scripts/plan-board-open-measure.mjs [--runs N] [--out FILE]
-// It makes two boards as the seeded Manager, a small one (three lists, two Plan cards) and a larger one (eight lists of
-// fifteen), then measures, for each:
-//   cold      a new browser context, nothing cached: the Plan board's address in the shell, typed;
-//   tile      the boards page, then a press on the board's tile (warm);
-//   embedded  the board's frame sent to the same board again without the shell reloading (warm), N times (default 30).
-// It prints each set's median and 95th percentile, and writes every run to FILE (default
-// $TMPDIR/gtmworks-cloud/plan-board-open.json). The same script measures a checkout of `main` for the before figures.
+// It prints each act's median and 95th percentile (N runs each, default 20; cold runs at most 10) and writes every run
+// to FILE (default $TMPDIR/gtmworks-cloud/plan-board-open.json).
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -22,26 +26,17 @@ const origin='http://127.0.0.1:3000';
 const shell='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const args=process.argv.slice(2);
 const option=(name,fallback)=>{ const at=args.indexOf(name); return at>=0&&args[at+1]?args[at+1]:fallback; };
-const runs=Number(option('--runs','30'));
+const runs=Number(option('--runs','20'));
 const out=option('--out',join(tmpdir(),'gtmworks-cloud','plan-board-open.json'));
 if(!Number.isInteger(runs)||runs<1) { console.error('usage: node scripts/plan-board-open-measure.mjs [--runs N] [--out FILE]'); process.exit(2); }
 assertLocalTarget(origin);
 
-// Set in every frame before its own scripts run: when the board socket's hello came, and when a card's name was first
-// drawn with a width (looked for at each animation frame, so the time is the frame's that showed it).
+// Set in every frame before its own scripts run: when a card's name was first drawn with a width (looked for at each
+// animation frame, so the time is the frame's that showed it).
 const probe=()=>{
  if(!/\/addon(\/|$)/.test(location.pathname)) return;
- const seen={hello:null,visible:null};
+ const seen={visible:null};
  Object.defineProperty(window,'__opened',{value:seen});
- const Socket=window.WebSocket;
- window.WebSocket=class extends Socket {
-  constructor(...given) {
-   super(...given);
-   if(String(given[0]).includes('board=')) this.addEventListener('message',event=>{
-    try { if(seen.hello===null&&JSON.parse(event.data).kind==='hello') seen.hello=performance.now(); } catch {}
-   });
-  }
- };
  const look=()=>{
   const name=document.querySelector('.card[data-card] .card-name');
   if(name&&name.getBoundingClientRect().width>0) { seen.visible=performance.now(); return; }
@@ -51,17 +46,9 @@ const probe=()=>{
 };
 
 const browser=await chromium.launch();
-/** @type {Map<import('playwright').BrowserContext,Set<import('playwright').Request>>} */
-const unanswered=new Map();
 const signedIn=async()=>{
- const context=await browser.newContext({viewport:{width:1280,height:800}});
+ const context=await browser.newContext({viewport:{width:1440,height:900}});
  await context.addInitScript(probe);
- // The Add-on's reads on their way, for what a run reports still unanswered.
- const open=new Set();
- const isRead=request=>request.resourceType()!=='websocket'&&new URL(request.url()).pathname.includes('/addon/api/');
- context.on('request',request=>{ if(isRead(request)) open.add(request); });
- for(const end of ['requestfinished','requestfailed']) context.on(end,request=>open.delete(request));
- unanswered.set(context,open);
  const page=await context.newPage();
  await page.goto(`${origin}/sign-in`);
  await page.getByLabel('Email',{exact:true}).fill('manager@example.com');
@@ -73,101 +60,168 @@ const signedIn=async()=>{
 const call=async(page,method,path,body)=>{
  const answer=await page.request.fetch(`${origin}${addon}/api/${path}`,{method,headers:body===undefined?{}:{'content-type':'application/json'},data:body===undefined?undefined:JSON.stringify(body)});
  if(!answer.ok()) throw new Error(`${method} ${path}: ${answer.status()} ${await answer.text()}`);
- return answer.json();
+ return answer.status()===204?null:answer.json();
 };
-const boardOf=async(page,name,lists,cards)=>{
- const board=(await call(page,'POST','boards',{name})).id;
- for(let l=0;l<lists;l++) {
+const coverColours=['green','amber','red','violet','blue','sky','teal','rose','indigo','slate'];
+/** The fixture (#3419): eight lists of 25 Plan cards, a label on every third, a colour cover on 20, a comment on 50. */
+const fixture=async page=>{
+ const board=(await call(page,'POST','boards',{name:`Measured board ${Date.now()}`})).id;
+ const labels=(await call(page,'GET',`boards/${board}`)).labels.map(label=>label.id);
+ const lists=[], cards=[];
+ for(let l=0;l<8;l++) {
   const list=(await call(page,'POST',`boards/${board}/lists`,{name:`List ${l+1}`})).id;
-  for(let c=0;c<cards[l];c++) await call(page,'POST',`lists/${list}/cards`,{name:`Card ${l+1}.${c+1}`});
+  lists.push(list);
+  for(let c=0;c<25;c++) cards.push((await call(page,'POST',`lists/${list}/cards`,{name:`Card ${l+1}.${c+1}`})).id);
  }
- return board;
+ for(const [n,card] of cards.entries()) {
+  if(n%3===0) await call(page,'POST',`cards/${card}/labels`,{label:labels[n%labels.length]});
+  if(n%10===0) await call(page,'PUT',`cards/${card}/cover`,{colour:coverColours[n/10%coverColours.length]});
+  if(n%4===1) await call(page,'POST',`cards/${card}/comments`,{body:`A comment on card ${n+1}`});
+ }
+ return {board,lists,cards};
 };
 
 const frameOf=page=>page.frames().find(frame=>/\/addon(\/|$)/.test(new URL(frame.url()).pathname));
-// One open, read from the board's frame once it showed a card: its times are from the frame's own navigation.
-const reading=async(page,board,within=60000)=>{
- let frame;
+const shown=async(page,within=60000)=>{
  const until=Date.now()+within;
  for(;;) {
-  frame=frameOf(page);
+  const frame=frameOf(page);
   const seen=frame&&await frame.evaluate(()=>window.__opened?.visible??null).catch(()=>null);
-  if(seen!==null&&seen!==undefined) break;
+  if(typeof seen==='number') return frame;
   if(Date.now()>until) throw new Error(`no Plan card was shown within ${within} ms`);
   await page.waitForTimeout(30);
  }
- // Reads started beside the board's own (the bell's, the panels') may end after the first card is shown: the run is
- // counted once the frame's reads have been quiet for half a second, or after five seconds, and what is still on its
- // way then is reported as unanswered, not left out.
- const quietBy=Date.now()+5000;
- let seenReads=-1, quietSince=Date.now();
- while(Date.now()<quietBy) {
-  const now=await frame.evaluate(()=>performance.getEntriesByType('resource').length).catch(()=>seenReads);
-  if(now!==seenReads) { seenReads=now; quietSince=Date.now(); }
-  else if(Date.now()-quietSince>=500&&(unanswered.get(page.context())?.size??0)===0) break;
-  await page.waitForTimeout(50);
- }
- const stillOpen=unanswered.get(page.context())?.size??0;
- return {unanswered:stillOpen,...await frame.evaluate(({board})=>{
-  const reads=performance.getEntriesByType('resource').filter(entry=>new URL(entry.name).pathname.includes('/addon/api/'));
-  const snapshot=reads.find(entry=>new URL(entry.name).pathname.endsWith(`/api/boards/${board}`));
-  return {
-   visible:Math.round(window.__opened.visible),
-   hello:window.__opened.hello===null?null:Math.round(window.__opened.hello),
-   snapshotStart:snapshot?Math.round(snapshot.startTime):null,
-   snapshotEnd:snapshot?Math.round(snapshot.responseEnd):null,
-   snapshotReads:reads.filter(entry=>new URL(entry.name).pathname.endsWith(`/api/boards/${board}`)).length,
-   reads:reads.length,
-   failed:reads.filter(entry=>entry.responseStatus>=400).length,
-  };
- },{board})};
+};
+/** An open: navigation to the first card shown, and the requests the frame made until then. */
+const opened=async page=>{
+ const frame=await shown(page);
+ return frame.evaluate(()=>({
+  ms:Math.round(window.__opened.visible),
+  // The frame's own document and each resource started before the first card showed, and how many of them came over
+  // the network rather than from the browser's cache.
+  requests:performance.getEntriesByType('resource').filter(entry=>entry.startTime<=window.__opened.visible).length+1,
+  fetched:[...performance.getEntriesByType('navigation'),...performance.getEntriesByType('resource').filter(entry=>entry.startTime<=window.__opened.visible)].filter(entry=>entry.transferSize>0).length,
+ }));
 };
 
-const percentile=(values,p)=>{ const sorted=[...values].sort((a,b)=>a-b); return sorted[Math.min(sorted.length-1,Math.ceil(p*sorted.length)-1)]; };
-const summary=(label,set)=>{
- const visible=set.map(run=>run.visible);
- const hello=set.map(run=>run.hello).filter(value=>value!==null);
- const ends=set.map(run=>run.snapshotEnd).filter(value=>value!==null);
- console.log(`${label.padEnd(22)} n=${String(set.length).padStart(2)}  cards shown median ${percentile(visible,0.5)} ms, p95 ${percentile(visible,0.95)} ms;`
-  +` hello median ${hello.length?percentile(hello,0.5):'-'} ms; board read ends median ${ends.length?percentile(ends,0.5):'-'} ms;`
-  +` board reads per open ${Math.max(...set.map(run=>run.snapshotReads))} at most; Add-on reads median ${percentile(set.map(run=>run.reads),0.5)}; failed ${set.reduce((sum,run)=>sum+run.failed,0)}; unanswered ${set.reduce((sum,run)=>sum+run.unanswered,0)}`);
+// In the frame: waits, from `start`, for an animation frame showing `drawnSelector` (holding `drawnText`, when given)
+// and for the answer to a request whose address ends with `savedPath`.
+const settle=async(frame,{start,drawnSelector,drawnText=null,savedPath})=>frame.evaluate(async({start,drawnSelector,drawnText,savedPath})=>{
+ const until=performance.now()+15000;
+ const showing=()=>[...document.querySelectorAll(drawnSelector)].some(one=>drawnText===null||one.textContent.includes(drawnText));
+ let drawn=null;
+ while(drawn===null&&performance.now()<until) {
+  await new Promise(done=>requestAnimationFrame(done));
+  if(showing()) drawn=performance.now()-start;
+ }
+ let saved=null;
+ while(saved===null&&performance.now()<until) {
+  const entry=performance.getEntriesByType('resource').find(one=>one.startTime>=start&&new URL(one.name).pathname.endsWith(savedPath));
+  if(entry&&entry.responseEnd>0) saved=entry.responseEnd-start;
+  else await new Promise(done=>setTimeout(done,10));
+ }
+ return {drawn:drawn===null?null:Math.round(drawn),saved:saved===null?null:Math.round(saved)};
+},{start,drawnSelector,drawnText,savedPath});
+
+const cardOpen=async(frame,card)=>frame.evaluate(async card=>{
+ const start=performance.now();
+ document.querySelector(`.card[data-card="${card}"] .card-name`).click();
+ for(;;) {
+  await new Promise(done=>requestAnimationFrame(done));
+  const description=document.querySelector('.card-window #card-description');
+  if(description&&description.getBoundingClientRect().width>0) return Math.round(performance.now()-start);
+  if(performance.now()-start>15000) return null;
+ }
+},card);
+// Escape folds what the card holds open (the composer) before it closes the card.
+const closeCard=async(frame,page)=>{
+ for(let i=0;i<4&&await frame.locator('.card-window').count();i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(100); }
+ if(await frame.locator('.card-window').count()) throw new Error('the card did not close');
 };
+
+const comment=async(frame,card,n)=>{
+ await frame.locator('[data-focus="compose"]').first().click();
+ const text=`Measured comment ${n} ${Date.now()}`;
+ await frame.locator('.comment-editor textarea').first().fill(text);
+ const start=await frame.evaluate(()=>{
+  const area=document.querySelector('.comment-editor textarea'), at=performance.now();
+  area.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',ctrlKey:true,bubbles:true,cancelable:true}));
+  return at;
+ });
+ return settle(frame,{start,drawnSelector:'[data-comment] .comment-text',drawnText:text,savedPath:`/api/cards/${card}/comments`});
+};
+const tick=async(frame,item)=>{
+ const start=await frame.evaluate(item=>{ const at=performance.now(); document.querySelector(`li.item[data-item="${item}"] input[type=checkbox]`).click(); return at; },item);
+ const checked=await frame.evaluate(item=>document.querySelector(`li.item[data-item="${item}"] input[type=checkbox]`).checked,item);
+ return settle(frame,{start,drawnSelector:`li.item[data-item="${item}"]${checked?'.checked':':not(.checked)'}`,savedPath:`/api/items/${item}`});
+};
+const move=async(frame,page,card,toList)=>{
+ await frame.evaluate(()=>{ window.__dropped=null; window.addEventListener('pointerup',()=>{ window.__dropped=performance.now(); },{capture:true,once:true}); });
+ const from=await frame.locator(`.card[data-card="${card}"] .card-name`).boundingBox();
+ const target=await frame.locator(`.list[data-list="${toList}"] [data-cards]`).boundingBox();
+ await page.mouse.move(from.x+from.width/2,from.y+from.height/2);
+ await page.mouse.down();
+ await page.mouse.move(from.x+from.width/2+10,from.y+from.height/2+10,{steps:2});
+ await page.mouse.move(target.x+target.width/2,target.y+12,{steps:12});
+ await page.mouse.move(target.x+target.width/2,target.y+16,{steps:2});
+ await page.mouse.up();
+ // The press reaches the board's frame after the call returns: its time is the frame's own, once it came.
+ const start=await (await frame.waitForFunction(()=>window.__dropped,null,{timeout:5000})).jsonValue();
+ return settle(frame,{start,drawnSelector:`.list[data-list="${toList}"] .card[data-card="${card}"]:not(.ghost)`,savedPath:`/api/cards/${card}`});
+};
+
+const percentile=(values,p)=>{ const sorted=values.filter(value=>typeof value==='number').sort((a,b)=>a-b); return sorted.length?sorted[Math.min(sorted.length-1,Math.ceil(p*sorted.length)-1)]:null; };
+const line=(label,values,target,extra='')=>console.log(`${label.padEnd(16)} n=${String(values.length).padStart(2)}  median ${percentile(values,0.5)} ms, p95 ${percentile(values,0.95)} ms (target p95 < ${target} ms)${extra}`);
 
 const results={};
 try {
  const {context,page}=await signedIn();
- const boards={small:await boardOf(page,'Measured small board',3,[1,1,0]),large:await boardOf(page,'Measured larger board',8,Array(8).fill(15))};
+ const {board,lists,cards}=await fixture(page);
  // One open first, not counted: a dev server compiles each page the first time it is asked for.
- await page.goto(`${origin}${shell}/b/${boards.small}`);
- await reading(page,boards.small,180000);
- for(const [size,board] of Object.entries(boards)) {
-  // Cold: a context with nothing cached opens the board's address.
-  const cold=[];
-  for(let i=0;i<Math.min(5,runs);i++) {
-   const fresh=await signedIn();
-   await fresh.page.goto(`${origin}${shell}/b/${board}`);
-   cold.push(await reading(fresh.page,board));
-   await fresh.context.close();
-  }
-  // Tile: the boards page, then the board's tile, in the warm context.
-  const tile=[];
-  for(let i=0;i<Math.min(10,runs);i++) {
-   await page.goto(`${origin}${shell}`);
-   const frame=await (async()=>{ for(;;) { const found=frameOf(page); if(found) return found; await page.waitForTimeout(30); } })();
-   await frame.locator(`a[href$="b/${board}"]`).first().click();
-   await frame.waitForURL(url=>url.pathname.includes(`/b/${board}`));
-   tile.push(await reading(page,board));
-  }
-  // Embedded: the frame sent to the same board again, the shell kept.
-  await page.goto(`${origin}${shell}/b/${board}`);
-  await reading(page,board);
-  const embedded=[];
-  for(let i=0;i<runs;i++) {
-   await frameOf(page).goto(`${origin}${addon}/b/${board}`);
-   embedded.push(await reading(page,board));
-  }
-  results[size]={cold,tile,embedded};
-  summary(`${size} cold`,cold); summary(`${size} tile (warm)`,tile); summary(`${size} embedded (warm)`,embedded);
+ await page.goto(`${origin}${shell}/b/${board}`);
+ await shown(page,180000);
+ // Cold: a context with nothing cached opens the board's address.
+ const cold=[];
+ for(let i=0;i<Math.min(10,runs);i++) {
+  const fresh=await signedIn();
+  await fresh.page.goto(`${origin}${shell}/b/${board}`);
+  cold.push(await opened(fresh.page));
+  await fresh.context.close();
+ }
+ // Warm: the board's frame sent to the board again, the shell and the browser's cache kept.
+ const warm=[];
+ for(let i=0;i<runs;i++) {
+  await frameOf(page).goto(`${origin}${addon}/b/${board}`);
+  warm.push(await opened(page));
+ }
+ const frame=frameOf(page);
+ // A card opened, a comment sent on it and an item of its checklist ticked, a card each run.
+ const card=[], comments=[], ticks=[], moves=[];
+ for(let i=0;i<runs;i++) {
+  const one=cards[i*7%cards.length];
+  const list=await call(page,'POST',`cards/${one}/checklists`,{name:'Measured'});
+  const item=(await call(page,'POST',`checklists/${list.made.id}/items`,{name:'Measured item'})).made.id;
+  card.push(await cardOpen(frame,one));
+  await frame.locator(`li.item[data-item="${item}"]`).waitFor({timeout:15000});
+  comments.push(await comment(frame,one,i));
+  ticks.push(await tick(frame,item));
+  await closeCard(frame,page);
+ }
+ // A card dragged from the first list to the second and back.
+ for(let i=0;i<runs;i++) {
+  const one=cards[i%25];
+  moves.push(await move(frame,page,one,lists[1]));
+  await page.waitForTimeout(300);
+ }
+ results.fixture={lists:8,cards:cards.length};
+ Object.assign(results,{warm,cold,card,comments,ticks,moves});
+ const asked=set=>`; requests median ${percentile(set.map(run=>run.requests),0.5)}, over the network ${percentile(set.map(run=>run.fetched),0.5)}`;
+ line('warm open',warm.map(run=>run.ms),1000,asked(warm));
+ line('cold open',cold.map(run=>run.ms),3000,asked(cold));
+ line('card open',card,500);
+ for(const [name,set] of [['move',moves],['comment',comments],['tick',ticks]]) {
+  line(`${name} drawn`,set.map(run=>run.drawn),100);
+  line(`${name} saved`,set.map(run=>run.saved),1000);
  }
  await context.close();
 } finally { await browser.close(); }

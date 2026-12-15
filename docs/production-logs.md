@@ -25,6 +25,20 @@ never sets `SENTRY_DSN` imports nothing for it and sends nothing.
   session is no step of an open since #766: a Conversation's messages and their steps are their own request after the page is drawn (#875), and nothing of the old record is read since #883. A step that did not run is left out. Never a body or a key. `render` (#762) says
   what the render was: `open` (a person opened the page), `prefetch` (a link drew it ahead of a press) or `refresh` (the
   page the browser already showed, drawn again); only `open` lines measure what a person waited for.
+- `"event":"plan_opened"`, `"event":"card_opened"` and `"event":"plan_wrote"` (#3419): the Plan board's speed, measured in
+  the person's browser and written by the Add-on, so they are read with `docker compose --env-file .env.install -f
+  docker-compose.install.yml logs plan-board`, not `logs web`. The page sends what it measured to the Add-on's `POST
+  /api/timings` (at most 50 acts a send, after 5 seconds or when the page is hidden) and the Add-on writes one line a
+  measured act, in the shape of `chat_opened`. Each carries `at` (when the Add-on wrote it), `company` and `board`, and
+  `ms`, whole milliseconds. `plan_opened`: one line a board opened, `open` (`cold`, the first open with nothing of the
+  page kept by the browser, or `warm`, every later open from its cache), `requests` (how many requests the browser made
+  until the first card was drawn) and `ms.read` (the board's read answered) and `ms.firstCard` (its first card drawn),
+  both from the page's start. `card_opened`: one line a card opened, `ms.description` (from the press to its
+  description drawn). `plan_wrote`: one line a card moved (`act":"move"`), a comment sent (`comment`) or a checklist
+  item ticked (`tick`), `outcome` (`saved` or `failed`, a failed one drawn back as it was), `ms.drawn` (from the act to
+  the board showing it) and `ms.saved` (to the Add-on's answer). The targets, on the production install at p95: a warm
+  open under 1 s and a cold one under 3 s, a card under 0.5 s, a write drawn under 0.1 s and saved under 1 s;
+  `node scripts/plan-board-open-measure.mjs` measures the four on a fixture board. Never a card's name, text or a key.
 - `"event":"settings_opened"`: one line per Settings page opened (`/c/<slug>/settings`, any section), written once its
   response has gone (#898), in the shape of `chat_opened`. Fields: `company`, `section` (the page's key: `agents`,
   `models` and so on), `render` (`open`, `prefetch` or `refresh`, as for `chat_opened`; moving to another section or
