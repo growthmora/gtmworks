@@ -126,7 +126,11 @@ test('a second right-click moves the menu, a press outside closes it, and an act
  // The row's own ⋯ button moves a menu opened at the pointer under itself. The pointer is past the ⋯ button, at the
  // row's far end, so the menu opens beside the button whichever way it fits, up or down, and leaves it to be pressed: a
  // menu at the row's start spans the row and covers it wherever there is room below the row (#3512). Row 3's menu,
- // opened at its middle, would be over that end of row 1 too, so it is closed first.
+ // opened at its middle, would be over that end of row 1 too, so it is closed first. Row 1's right-click at its start,
+ // left of row 3's menu, replaces that menu too; its own menu then spans row 1, so it is closed before the far end's.
+ await chatRow(page,1).click({button:'right',position:{x:20,y:6}});
+ await expect(menu).toHaveCount(1);
+ await expect(menu).toHaveAttribute('aria-label','More: Right-click plan 1');
  await page.keyboard.press('Escape');
  await expect(menu).toHaveCount(0);
  const row1=chatRow(page,1); const more=row1.locator('.thread-more');
