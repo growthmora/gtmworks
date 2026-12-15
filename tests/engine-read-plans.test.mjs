@@ -61,6 +61,8 @@ const service={rpc:async()=>({data:null,error:null})};
 const parts={
  // As the route reads it, with the shared space's key quota (#2702).
  signIns:db=>readCompanySignIns(db,{company,keysOut:true}),
+ // The quota read again on its own (#2997), with every Agent's model list for a model cooled without a pool mark (#3433).
+ keysOut:db=>readCompanyKeysOut(db,{company}),
  keys:db=>readCompanyKeys(db,service,{company}),
  providers:db=>readProviderModels(db,{company}),
  models:db=>readCompanyModels(db,{company,owner:true}),
@@ -91,6 +93,9 @@ for(const [name,read] of Object.entries(parts)) {
    assert.deepEqual(engineCalls(fake),[],'no call to the Engine but the batch');
    assert.equal(fake.settings.batches.length,1,`${fake.settings.batches.length} batch calls`);
    if(fansOut) assert.ok(fake.settings.batchedReads.length>=AGENTS-1,'the Engine answered each profile\'s routes inside the one call');
+   // #3433: the quota asks every Agent's model list, marked or not, inside that same one call.
+   if(['signIns','keysOut'].includes(name)) assert.deepEqual(fake.settings.batches[0].filter(path=>path.startsWith('/api/model/options')).sort(),
+    [main,...people.map(row=>row.profile)].map(profile=>`/api/model/options?profile=${profile}`).sort(),'every Agent\'s list, the space\'s none');
   } finally { await fake.close(); }
  });
 }
@@ -312,5 +317,23 @@ test(`one stalled route of a batch of ${AGENTS} Agents' Routines is a 504 beside
   assert.equal(fake.settings.batches.length,1,'one batch call: the healthy answers were not dropped and asked again');
   assert.deepEqual(engineCalls(fake).map(call=>call.path),[`/api/cron/jobs?profile=${stalled}`],'only the stalled route is read again, as an ordinary call; the other 19 answers are used');
   assert.equal(listenerHealth({address:fake.address,managementAddress:fake.managementAddress},'management').state,'answering','the listener is not marked slow');
+ } finally { await fake.close(); }
+});
+
+// #3433: the quota asks every Agent's model list in its one call; a list that stalls there is asked once more on its own,
+// never in a second batch that would wait out the stall again.
+test(`one stalled model list of the quota of ${AGENTS} Agents is read once more alone, with no second batch`,async()=>{
+ const fake=await engineServing(company);
+ try {
+  seed(fake);
+  const db=database();
+  const alone=await parts.keysOut(db);
+  const stalled=people[3].profile;
+  fake.settings.managed.length=0; fake.settings.batches.length=0; fake.settings.batchedReads.length=0;
+  fake.settings.batchedStall=path=>path===`/api/model/options?profile=${stalled}`;
+  const together=await inReadScope(()=>parts.keysOut(db));
+  assert.deepEqual(together,alone,'the quota reads what it read apart');
+  assert.equal(fake.settings.batches.length,1,'one batch call: the stalled list is not batched again');
+  assert.deepEqual(engineCalls(fake).map(call=>call.path),[`/api/model/options?profile=${stalled}`],'only the stalled list is read again, as an ordinary call');
  } finally { await fake.close(); }
 });

@@ -49,11 +49,15 @@ const dueIn=(cards:BoardCard[])=>{ const soonest=Math.min(...cards.map(card=>car
 type Reader={read:BoardRead,listeners:Set<()=>void>,set:(read:BoardRead)=>void,stop?:()=>void,again?:()=>void,generation:number};
 type Selection={value:string,listeners:Set<()=>void>};
 const kept=new Map<string,Board>();
+// The boards a read last found this person no Member of (#3403), kept past the reader of the parts that showed it (#3423):
+// a write's answer landing after the last of them has gone is refused all the same, and only a good read clears the mark.
+const removed=new Set<string>();
 const readers=new Map<string,Reader>();
 const selections=new Map<string,Selection>();
 const readerKey=(company:string,board:string)=>`${company}\n${board}`;
 const storageKey=(company:string)=>`gtmworks.kanban.${company}`;
-const reading=(company:string,board:string):BoardRead=>({board:kept.get(readerKey(company,board))??null,state:'reading'});
+// A part drawn after a read found no Member says so again at once, until a read says otherwise.
+const reading=(company:string,board:string):BoardRead=>removed.has(readerKey(company,board))?{board:null,state:'gone'}:{board:kept.get(readerKey(company,board))??null,state:'reading'};
 
 // The board this browser last chose for the Company, `default` when it never did. A choice is a slug the Engine reads.
 function storedBoard(company:string):string {
@@ -104,6 +108,7 @@ function readerOf(company:string,board:string):Reader {
 type Answer={cards?:unknown,main?:Agent|null,lines?:unknown,columns?:unknown,manual?:unknown,error?:unknown};
 const gone:Answer={};
 function start(company:string,board:string,reader:Reader) {
+ const key=readerKey(company,board);
  let stopped=false; let timer:ReturnType<typeof setTimeout>|undefined; let tries=0; let asking=false; let stale=false; let live=false;
  const controller=new AbortController();
  const next=(after:number)=>{ clearTimeout(timer); timer=setTimeout(ask,after); };
@@ -121,7 +126,7 @@ function start(company:string,board:string,reader:Reader) {
     // An answer read for another person signed in on this tab is not drawn: read again (#3338).
     if(reader.generation!==at) { ask(); return; }
     if(body&&Array.isArray(body.cards)) {
-     tries=0; reader.set({board:{cards:body.cards as BoardCard[],main:body.main??null,...Array.isArray(body.lines)?{lines:body.lines as BoardLine[]}:{},
+     tries=0; removed.delete(key); reader.set({board:{cards:body.cards as BoardCard[],main:body.main??null,...Array.isArray(body.lines)?{lines:body.lines as BoardLine[]}:{},
       ...Array.isArray(body.columns)?{columns:body.columns as BoardColumn[]}:{},...body.manual&&typeof body.manual==='object'?{manual:body.manual as Record<string,string[]>}:{}},state:'read'});
      const due=dueIn(body.cards as BoardCard[]);
      if(stale) ask(); else if(live) { clearTimeout(timer); if(due!==null) next(due); } else next(due===null?slowRead:Math.min(slowRead,due));
@@ -129,10 +134,10 @@ function start(company:string,board:string,reader:Reader) {
     }
     // No longer a Member: nothing kept is drawn. A read asked meanwhile is still made, and a slow timer reads again, so a
     // person added back sees the board without a reload.
-    if(body===gone) { tries=0; kept.delete(readerKey(company,board)); reader.set({board:null,state:'gone'}); if(stale) ask(); else next(slowRead); return; }
-    // A read that fails after one found no Member keeps saying so: nothing is known to have changed.
-    if(reader.read.state==='gone') { next(slowRead); return; }
-    reader.set({board:kept.get(readerKey(company,board))??null,state:'failed'});
+    if(body===gone) { tries=0; kept.delete(key); removed.add(key); reader.set({board:null,state:'gone'}); if(stale) ask(); else next(slowRead); return; }
+    // A read that fails after one found no Member keeps saying so, in a part drawn since too: nothing is known to have changed.
+    if(removed.has(key)) { if(reader.read.state!=='gone') reader.set({board:null,state:'gone'}); next(slowRead); return; }
+    reader.set({board:kept.get(key)??null,state:'failed'});
     next(againAfter[Math.min(tries++,againAfter.length-1)]);
    });
  }
@@ -175,7 +180,8 @@ export function useBoard(company:string):BoardRead&{accept:(board:Board)=>void} 
  const board=useBoardChoice(company);
  const read=useSyncExternalStore(useCallback((listener:()=>void)=>subscribe(company,board,listener),[company,board]),()=>readerOf(company,board).read,()=>serverRead);
  // A write's answer landing after a read found the person no Member draws nothing: only a read of the board draws it again.
- const accept=useCallback((made:Board)=>{ const reader=readerOf(company,board); if(reader.read.state!=='gone') reader.set({board:made,state:'read'}); },[company,board]);
+ // The mark outlives the reader (#3423): an answer after the last part showing the board has gone is not kept for the next.
+ const accept=useCallback((made:Board)=>{ if(!removed.has(readerKey(company,board))) readerOf(company,board).set({board:made,state:'read'}); },[company,board]);
  return {...read,accept};
 }
 
@@ -297,7 +303,7 @@ function rereadEveryBoard(company:string,week=false) { everyReaders.get(everyKey
  * Shell sees a different person signed in; a read still on its way for the person before is not drawn either.
  */
 export function forgetBoardReads() {
- kept.clear();
+ kept.clear(); removed.clear();
  for(const reader of readers.values()) { reader.generation+=1; reader.read={board:null,state:'reading'}; reader.listeners.forEach(listener=>listener()); reader.again?.(); }
  everyKept.clear();
  for(const reader of everyReaders.values()) { reader.generation+=1; reader.read={cards:undefined,state:'reading'}; reader.listeners.forEach(listener=>listener()); reader.again?.(); }

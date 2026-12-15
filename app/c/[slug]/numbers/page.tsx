@@ -16,18 +16,21 @@ import { logColumns, logPeople, whoOf } from '@/lib/activity-log-read';
 import { SystemMark } from '../log/icons';
 import { AgentFace } from '@/components/agent-face';
 import { NoApp, NumbersFigures, NumbersHead, WaitingRow } from './parts';
-import { NumbersPlaceholder } from './numbers-client';
+import { DashPlace, NumbersPlaceholder } from './numbers-client';
 import { AgentsFigures, AgentsWeek, WaitingPanel } from './numbers-board';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
+import { visibleSections } from '@/lib/settings-overlay.mjs';
 
 // The Numbers page (#35, design-reference: renderDashboard). The four figures, the leads chart and the channel table
 // are read only from the Company's connected apps. "The Agents' work" (#3369) is the Agents' own: the Tasks they finished
 // and stopped on from the board's read, and Conversations, tokens and the Engine's estimated cost from Settings' Usage
 // read, with the link there. "Waiting on you" lists the reader's rows and the Cards of the Engine's
 // board that wait on them; "What the agents did this week" lists the Tasks an Agent finished or stopped on that week on
-// the board and an Agent's own acts in the log (#3284): the board's are read in the browser (numbers-board.tsx), as the
-// sidebar's count and Waiting on you read them. The app figures are read through readNumbers (lib/numbers.mjs); connecting apps arrives with
-// Settings: apps (#30), and until then no app is connected, so they show the empty state and no number.
+// the board, the Routines that ran that week in the Engine (#3402) and an Agent's own acts in the log (#3284): the board's
+// and the Routines' are read in the browser (numbers-board.tsx), as the
+// sidebar's count and Waiting on you read them. The app figures are read through readNumbers (lib/numbers.mjs), which
+// reads no connected app yet (#3384), so the empty state says no app reports figures here and never that none is
+// connected.
 // The page, its title and its period switch are drawn first; the figures follow, with the reference's placeholder in
 // their place until they arrive (#172).
 
@@ -42,6 +45,7 @@ export default async function NumbersPage({params,searchParams}:{params:Promise<
  return <Page title={t('numbers')}>
   <main className="numbers-page">
    <div className="dash">
+    <DashPlace/>
     <NumbersHead t={t} slug={slug} period={period}/>
     <Suspense key={period} fallback={<NumbersPlaceholder/>}>
      <Figures db={db} company={company.id} slug={slug} period={period} writer={roleAtLeast(role,'contributor')} role={role} queue={queue} t={t} language={language}/>
@@ -62,7 +66,7 @@ async function Figures({db,company,slug,period,writer,role,queue,t,language}:{db
  const feed=(agentRows||[]) as LogRow[];
  const people=await logPeople(db,company);
  const locale=localeFor(language);
- const noApp=<NoApp t={t} slug={slug}/>;
+ const noApp=<NoApp t={t} slug={slug} apps={visibleSections(role).some(([key])=>key==='apps')}/>;
  const waitFace=(item:typeof items[number])=>{
   // A permission request (#165) is its Agent's, so it shows the Agent's face (design-reference: renderDashboard's face(w.agent)).
   if(item.agent) return <span className="lg-face" aria-hidden="true"><AgentFace agent={item.agent.id} size={28}/></span>;
@@ -84,7 +88,7 @@ async function Figures({db,company,slug,period,writer,role,queue,t,language}:{db
     {/* No app reports a channel yet (#30), so no table is drawn: its seven columns would be wider than a phone and cut the
         empty state across them (#3284). The table arrives with the first app. */}
     {noApp}</section>
-   <AgentsWeek company={company} slug={slug} logged={feed.map(row=>({id:row.id,at:row.created_at,node:<><WhoFace who={whoOf(row,people,t)}/><div className="feed__body"><span className="feed__t"><FeedText row={row} people={people} t={t} language={language} slug={slug} role={role}/></span><FeedWhen value={row.created_at}/></div></>}))}/>
+   <AgentsWeek company={company} slug={slug} role={role} logged={feed.map(row=>({id:row.id,at:row.created_at,node:<><WhoFace who={whoOf(row,people,t)}/><div className="feed__body"><span className="feed__t"><FeedText row={row} people={people} t={t} language={language} slug={slug} role={role}/></span><FeedWhen value={row.created_at}/></div></>}))}/>
   </div>
  </div>;
 }

@@ -831,6 +831,21 @@ under `/work` as in production. It drives three sessions on the socket as sectio
   `display_kind: async_delegation_complete`, with its counts and duration in `display_metadata`), and the Engine begins a
   Turn of its own that answers it. The stored session keeps no line of the relayed stream and no summary but the
   Engine's prose: a card read back after the Engine let its events go can say only what that row says.
+  The sub-agent writes a session of its own (`source: subagent`, `parent_session_id` the dispatching session), which the
+  session list leaves out. Its row's `model_config` holds `_delegate_from` right after (read in the profile's `state.db`
+  when the probe ends), and that mark alone keeps the Engine's forward walk out of it: the messages read
+  (`GET /api/sessions/{id}/messages`) and `session.resume` both run `resolve_resume_session_id`
+  (`hermes_state_messages.py`), which goes to the deepest child holding messages that is no branch, no `_delegate_from`
+  child and no `tool` one; `source: subagent` is not looked at. **On the live install the mark was gone** (#3400, read
+  2026-12-15): the sub-agent's `model_config` held only `prompt_refresh_epoch` and `_usage_anchor`, and the read of the
+  Conversation's session answered the sub-agent's (`session_id` in the answer was the sub-agent's, its two rows the
+  page). Which write took the mark off was not found: several of the release's writes replace the whole `model_config`
+  rather than merge into it (`update_session_meta`, called from `tui_gateway/agent_factory.py`
+  `_persist_live_session_runtime` and `gateway/run_turn_prepare.py`). A probe that holds the sub-agent's session long
+  enough for a prompt refresh and a runtime persist should check the mark again. Neither route has a way to read one
+  session exactly; `/export` does, without the display projection. gtmworks therefore never takes a session the Engine
+  answers in place of the one asked when that session's own `source` is `subagent` (`lib/engine/sessions.mjs`
+  `strayedTo`), for a read or a resume.
 - **Files a Turn changed.** `write_file` and `patch` send an `inline_diff` on `tool.complete` (a coloured unified diff,
   its first line naming the file); the stored tool row keeps the same text in `display_metadata.tool_result_metadata`,
   and its content (the tool's answer) names the file in `resolved_path`. A new file's hunk reads `@@ -0,0 …`.

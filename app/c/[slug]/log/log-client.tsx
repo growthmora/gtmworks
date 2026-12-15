@@ -54,6 +54,9 @@ const browserZone=()=>{ try { return Intl.DateTimeFormat().resolvedOptions().tim
 // The last `days` calendar days in a zone, today included: the chosen range a person starts from.
 const pastDays=(days:number,zone:string)=>{ const today=dayOf(new Date().toISOString(),zone);
  const first=dayOf(new Date(Date.parse(`${today}T12:00:00Z`)-(days-1)*86400000).toISOString(),zone); return {from:first,to:today}; };
+// The Who filter a person just picked (#3384), kept outside the component so the field drawn again for it takes the
+// focus back: a keyboard step to a person or an Agent is not dropped.
+let pickedWho: string|null = null;
 // Who did it, which kind of act, and when (design-reference: lgp-tools; the period and kind added by #3370). A choice
 // reloads the page with every filter in its address, so a filtered log can be shared and the server reads only the
 // matching rows. The reference's Card filter named the old board's Cards, which are switched off (#846); a Card of the
@@ -79,9 +82,25 @@ export function LogFilters({slug,filters,people,agents,about=[],count}:{slug:str
  useEffect(()=>{
   const field=whoField.current; if(!field) return;
   const drawn=[...field.options].find(option=>option.defaultSelected)??field.options[0];
-  if(field.value!==drawn?.value&&field.value!==who) go({who:field.value});
+  if(field.value!==drawn?.value&&field.value!==who){ pickedWho=field.value; go({who:field.value}); }
  // eslint-disable-next-line react-hooks/exhaustive-deps
  },[]);
+ // Every arrow key of a closed select is a change of its own (#3384): the field is not mounted anew for the filter it
+ // picks, so the keyboard keeps its place; once the page is drawn again with the chosen filter, the field takes the focus
+ // back, unless the person has moved it elsewhere meanwhile.
+ // On its first run the field is left as the person set it: a choice made before the page finished loading is the one
+ // the effect above has just sent, and drawing the old filter over it would show what is no longer asked for.
+ const whoDrawn=useRef(false);
+ useEffect(()=>{
+  const field=whoField.current; if(!field) return;
+  if(whoDrawn.current&&field.value!==who) field.value=who;
+  whoDrawn.current=true;
+  if(pickedWho===null||pickedWho!==who) return;
+  pickedWho=null;
+  const focused=document.activeElement;
+  if(focused&&focused!==document.body&&focused!==field&&!field.contains(focused)) return;
+  field.focus();
+ },[who]);
  const pickPeriod=(value:string)=>{
   if(value==='range'){ const zone=browserZone(); const {from,to}=pastDays(7,zone); go({period:'range',from,to,zone}); }
   else go({period:value,from:undefined,to:undefined,zone:value==='all'?undefined:browserZone()});
@@ -93,7 +112,8 @@ export function LogFilters({slug,filters,people,agents,about=[],count}:{slug:str
  };
  return <div className="lgp-tools" role="group" aria-label={t('logFilters')}>
   <div className="lgp-field"><label htmlFor="lg-who">{t('logWho')}</label>
-   <select ref={whoField} key={who} className="set-input" id="lg-who" defaultValue={who} onChange={event=>go({who:event.target.value})}>
+   <select ref={whoField} className="set-input" id="lg-who" defaultValue={who}
+    onChange={event=>{ pickedWho=event.target.value; go({who:event.target.value}); }}>
     <option value="all">{t('logEveryone')}</option>
     {people.length>0&&<optgroup label={t('logPeople')}>{people.map(person=><option key={person.value} value={person.value}>{person.label}</option>)}</optgroup>}
     {agents.length>0&&<optgroup label={t('logAgents')}>{agents.map(agent=><option key={agent.value} value={agent.value}>{agent.label}</option>)}</optgroup>}

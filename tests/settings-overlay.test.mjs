@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { overlaySections, overlayGroups, sectionGroup, visibleSections, pickSection, overlayHref, closeTarget, agentsMainFirst, usageTotals, usageModels, usageDays, usageMoney, usageHeaviest, usageEmpty, usageRead, companyKnowledgeHref, learningSkillHref, activityLogHref, agentTab, agentTabs, agentTabFocus, memoryAgent, findSections, findGroups } from '../lib/settings-overlay.mjs';
+import { overlaySections, overlayGroups, sectionGroup, visibleSections, pickSection, refusedSection, overlayHref, closeTarget, agentsMainFirst, usageTotals, usageModels, usageDays, usageMoney, usageHeaviest, usageEmpty, usageRead, companyKnowledgeHref, learningSkillHref, activityLogHref, agentTab, agentTabs, agentTabFocus, memoryAgent, findSections, findGroups } from '../lib/settings-overlay.mjs';
 import { messages } from '../lib/i18n.mjs';
 
 // #612 (spec #610): the sidebar is grouped by what a person changes. Company holds Company, Members, Company
@@ -35,6 +35,21 @@ test('a Viewer sees only the Members, the Business lines, the Agents, their acco
   // A group none of whose pages the person may open is not drawn at all.
   assert.deepEqual(overlayGroups('viewer').map(({ group, sections }) => [group, sections.map(([key]) => key)]), [['company', ['members', 'lines']], ['agents', ['agents']], [null, ['account', 'about']]]);
   assert.deepEqual(overlayGroups('contributor').find(({ group }) => group === 'engine').sections.map(([key]) => key), ['models']);
+});
+
+// #3402: a section the reader may not open is named, so Settings says so above the one it opens instead of opening
+// another silently; a section they have, no section asked, or an unknown key names none.
+test('a section the reader may not open is named, and nothing else is (#3402)', () => {
+  assert.equal(pickSection('apps', 'viewer'), 'agents');
+  assert.equal(refusedSection('apps', 'viewer'), 'settingsApps');
+  assert.equal(refusedSection('usage', 'contributor'), 'usage');
+  assert.equal(refusedSection('backup', 'owner', false), 'settingsBackup');
+  assert.equal(refusedSection('apps', 'contributor'), null);
+  assert.equal(refusedSection('members', 'viewer'), null);
+  assert.equal(refusedSection(undefined, 'viewer'), null);
+  assert.equal(refusedSection('nothing-here', 'viewer'), null);
+  // The Engine dashboard is a row that leaves Settings, never a section opened here.
+  assert.equal(refusedSection('hermes', 'owner', true), null);
 });
 
 test('a learned Skill opens its page for the Roles that read Learning, and only for a name the page accepts (#2066)', () => {
@@ -384,8 +399,8 @@ test('the Engine dashboard row is shown only to an Administrator who is the inst
 test('an Activity log line opens its App, Routine, Agent setting or Member for a Role that may open it (#3370)', () => {
  assert.equal(activityLogHref('rs', 'owner', { kind: 'app', key: 'airtable' }), '/c/rs/settings?section=apps&app=airtable');
  assert.equal(activityLogHref('rs', 'viewer', { kind: 'app', key: 'airtable' }), undefined);
- assert.equal(activityLogHref('rs', 'manager', { kind: 'routine', agent: 'a-1', name: 'Weekly report' }), '/c/rs/settings?section=routines&agent=a-1&routine=Weekly+report');
- assert.equal(activityLogHref('rs', 'viewer', { kind: 'routine', agent: 'a-1', name: 'Weekly report' }), undefined);
+ assert.equal(activityLogHref('rs', 'manager', { kind: 'routine', agent: 'a-1', id: 'aa00000000b1' }), '/c/rs/settings?section=routines&agent=a-1&routine=aa00000000b1');
+ assert.equal(activityLogHref('rs', 'viewer', { kind: 'routine', agent: 'a-1', id: 'aa00000000b1' }), undefined);
  assert.equal(activityLogHref('rs', 'owner', { kind: 'agent', id: 'a-1', tab: 'advanced' }), '/c/rs/settings?agent=a-1&tab=advanced');
  assert.equal(activityLogHref('rs', 'manager', { kind: 'agent', id: 'a-1', tab: 'advanced' }), '/c/rs/settings?agent=a-1');
  assert.equal(activityLogHref('rs', 'owner', { kind: 'member', id: 'p-1' }), '/c/rs/settings?section=members#member-p-1');

@@ -125,5 +125,6 @@
   "settingsSideJob_background_review": "Learning after a conversation",
   "settingsSideJob_moa_reference": "Asking other models for their answer",
   "settingsSideJob_moa_aggregator": "Putting the models' answers together",
-  "settingsSideJobsMixed": "Different on some agents: choose one for all"
+  "settingsSideJobsMixed": "Different on some agents: choose one for all",
+  "settingsSectionNotYours": "{0} isn’t open to your Role, so Settings opened this page instead."
 }

@@ -52,3 +52,33 @@ test('a Turn that was steered is answered by the reply under its steer, not the 
  const stopped=replyOfTurn([asked('1',{run:'a'}),replied('1',{body:'',steered:true}),asked('2',{steer:true}),replied('2',{stopped:true})],{run:'a'});
  assert.equal(stopped.stopped,true);
 });
+
+test('a Turn that handed work to a background sub-agent awaits the Agent\'s answer to its result (#3400)', () => {
+ // The interim line carries the sub-agent's card; the Engine's own Turn that answers its result is drawn as the Agent's, with no
+ // message of the person's before it (the Engine's row of the result is not drawn).
+ const dispatched=[asked('1',{run:'a',row:3}),replied('1',{body:'the critic is reading it',subagents:[{id:'sa-1',state:'working'}]})];
+ const waiting=replyOfTurn(dispatched,{run:'a',row:3});
+ assert.equal(waiting.awaiting,true);
+ // The sub-agent ended, its result not answered yet: still awaiting.
+ assert.equal(replyOfTurn([asked('1',{run:'a'}),replied('1',{created_at:new Date().toISOString(),subagents:[{id:'sa-1',state:'done'}]})],{run:'a'}).awaiting,true);
+ // One whose answer never came, ten minutes on, is not waited for any more (the Team chat's rule, lib/team-chat.ts delegationOpen);
+ // a sub-agent still working is, as the page draws it working.
+ const old=new Date(Date.now()-11*60*1000).toISOString();
+ assert.equal(replyOfTurn([asked('1',{run:'a'}),replied('1',{created_at:old,subagents:[{id:'sa-1',state:'done'}]})],{run:'a'}).awaiting,undefined);
+ assert.equal(replyOfTurn([asked('1',{run:'a'}),replied('1',{created_at:old,subagents:[{id:'sa-1',state:'working'}]})],{run:'a'}).awaiting,true);
+ // The Agent's answer to the result ends the wait, and it is the Turn's reply.
+ const answered=replyOfTurn([...dispatched,replied('r',{body:'the final report'})],{run:'a',row:3});
+ assert.equal(answered.awaiting,undefined);
+ assert.deepEqual(answered.turn.map(message=>message.body),['the final report']);
+ // So with no Turn named.
+ assert.equal(replyOfTurn(dispatched).awaiting,true);
+ assert.equal(replyOfTurn([...dispatched,replied('r')]).awaiting,undefined);
+});
+
+test('a sub-agent that ran past ten minutes is still awaited once it ends: the ten minutes count from its end (#3400)', () => {
+ const twelveAgo=new Date(Date.now()-12*60*1000).toISOString();
+ // Dispatched twelve minutes ago, ended after eleven: one minute since it ended.
+ assert.equal(replyOfTurn([asked('1',{run:'a'}),replied('1',{created_at:twelveAgo,subagents:[{id:'sa-1',state:'done',seconds:660}]})],{run:'a'}).awaiting,true);
+ // Ended after one: eleven minutes since, no longer awaited.
+ assert.equal(replyOfTurn([asked('1',{run:'a'}),replied('1',{created_at:twelveAgo,subagents:[{id:'sa-1',state:'done',seconds:60}]})],{run:'a'}).awaiting,undefined);
+});

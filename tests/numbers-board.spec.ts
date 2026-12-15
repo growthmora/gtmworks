@@ -49,7 +49,7 @@ test('with no Task an Agent finished or stopped on, the agents\' week says so',a
  await page.setViewportSize({width:1440,height:900});
  const main=await open(page);
  const week=main.locator('section[aria-labelledby="h-feed"]');
- await expect(week.locator('.wait-empty')).toHaveText('No agent finished or stopped a task this week. Their tasks show here as soon as one does.');
+ await expect(week.locator('.wait-empty')).toHaveText('No agent finished or stopped on a task, or ran a routine, this week. Their work shows here as soon as one does.');
 });
 
 test('a Task an Agent finished two days ago and one it stopped on are its week, and the stopped one waits on the reader, counted as the sidebar counts it',async({page})=>{
@@ -90,6 +90,25 @@ test('a Task an Agent finished two days ago and one it stopped on are its week, 
  await expect(page.getByRole('dialog')).toContainText('Write the reel script');
 });
 
+// #3384: Numbers keeps its place in its own scroller: a Task opened from the agents' week returns to the week at 390,
+// never to the page head.
+test('back from a Task opened in the agents\' week returns to the week, not the page head',async({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ const main=await open(page);
+ const week=main.locator('section[aria-labelledby="h-feed"]');
+ const link=week.locator(`a[data-card="${cards.done}"]`);
+ await link.scrollIntoViewIfNeeded();
+ const dash=page.locator('.numbers-page .dash');
+ const at=await dash.evaluate(box=>box.scrollTop);
+ expect(at).toBeGreaterThan(500);
+ await link.click();
+ await expect(page).toHaveURL(new RegExp(`/c/rs-learning/work/kanban\\?card=${cards.done}`));
+ await page.goBack();
+ await expect(page).toHaveURL(/\/c\/rs-learning\/numbers$/);
+ await expect.poll(()=>dash.evaluate(box=>box.scrollTop)).toBeGreaterThan(at-120);
+ await expect(link).toBeInViewport();
+});
+
 // #3339: the end-of-week cleanup must not erase the week. A Task the Engine finished two days ago and a person has since
 // archived is still the agents' week, its line opening the archived Card.
 test('a Task finished this week and archived since is still the agents\' week',async({page})=>{
@@ -107,7 +126,7 @@ test('at 390 the By channel empty state and its button lie inside their panel',a
  const main=await open(page);
  const panel=main.locator('section[aria-labelledby="h-chan"]');
  const box=(await panel.boundingBox())!;
- for(const part of [panel.locator('.wait-empty b'),panel.locator('.wait-empty span'),panel.getByRole('link',{name:'Connect an app'})]) {
+ for(const part of [panel.locator('.wait-empty b'),panel.locator('.wait-empty span'),panel.getByRole('link',{name:'See your apps'})]) {
   await expect(part).toBeVisible();
   const inner=(await part.boundingBox())!;
   expect(inner.x).toBeGreaterThanOrEqual(box.x);
@@ -128,6 +147,6 @@ test('a board never read says so in both panels, and neither claims nothing is t
   await expect(main.locator('section[aria-labelledby="h-feed"]').getByRole('status')).toHaveText(unread);
   await expect(main.locator('.panel--wait .panel__h .muted')).toHaveText('');
   await expect(main.getByText('Nothing waiting on you')).toHaveCount(0);
-  await expect(main.getByText('No agent finished or stopped a task this week.',{exact:false})).toHaveCount(0);
+  await expect(main.getByText('No agent finished or stopped on a task',{exact:false})).toHaveCount(0);
  } finally { fake.settings.managedFail=null; }
 });
