@@ -29,15 +29,15 @@ export function BusinessLines({company,owner,asked}:{company:string,owner:boolea
  const lines=read.data?.lines;
  // The search and sort of Settings' long lists (#3427, app/settings-list-bar.tsx): a line is found by what its row shows,
  // its name, its short description and its slug; the list is in the Company's own order or by name. A line has no state
- // to filter by, so no filter is offered.
- const {shown,bar,none}=useSettingsList(lines??[],{id:'bl',label:t('linesSearch'),text:line=>`${line.name} ${line.description} ${line.slug}`,
+ // to filter by, so no filter is offered. A line the search leaves out stays drawn, hidden, so an edit open in it (its words,
+ // a refusal, the line as another Administrator left it) is there when the search is cleared.
+ const {ordered,hides,bar,none}=useSettingsList(lines??[],{id:'bl',label:t('linesSearch'),text:line=>`${line.name} ${line.description} ${line.slug}`,
   sorts:[{key:'given',label:t('linesSortGiven'),compare:null},{key:'name',label:t('linesSortName'),compare:byText(line=>line.name)}]});
  let list;
  if(firstReading(read)) list=<PartReading/>;
  else if(!lines) list=<div className="panel-card"><p className="panel-empty" id="bl-unread">{t('linesUnread')}</p></div>;
  else if(!lines.length) list=<div className="panel-card"><p className="panel-empty" id="bl-none">{t('linesNone')}</p></div>;
- else if(none) list=<>{bar}<div className="panel-card">{none}</div></>;
- else list=<>{bar}<ul className="panel-card" id="bl-list">{shown.map(line=><LineRow key={line.slug} company={company} line={line} owner={owner} onChanged={()=>{ setAgain(value=>value+1); rereadBoard(company); }}/>)}</ul></>;
+ else list=<>{bar}{none&&<div className="panel-card">{none}</div>}<ul className="panel-card" id="bl-list" hidden={!!none||undefined}>{ordered.map(line=><LineRow key={line.slug} hidden={hides(line)} company={company} line={line} owner={owner} onChanged={()=>{ setAgain(value=>value+1); rereadBoard(company); }}/>)}</ul></>;
  return <>
   {!owner&&<p className="ro-note"><SettingsIcon name="shield"/><span>{t('linesOwnerOnly')}</span></p>}
   <section className="dp-sec" aria-label={t('settingsLines')}>
@@ -53,7 +53,7 @@ export function BusinessLines({company,owner,asked}:{company:string,owner:boolea
 // save says what name and description the form opened: when another Administrator changed the line meanwhile the server
 // refuses it with the line as it is now (#1437), which is shown under the form and taken as what the form opened, so the
 // next save is made over it.
-function LineRow({company,line,owner,onChanged}:{company:string,line:BusinessLine,owner:boolean,onChanged:()=>void}) {
+function LineRow({company,line,owner,hidden,onChanged}:{company:string,line:BusinessLine,owner:boolean,hidden:boolean,onChanged:()=>void}) {
  const {t}=useI18n();
  const [open,setOpen]=useState(false); const [removing,setRemoving]=useState(false);
  const [name,setName]=useState(line.name); const [description,setDescription]=useState(line.description);
@@ -74,7 +74,7 @@ function LineRow({company,line,owner,onChanged}:{company:string,line:BusinessLin
   toast(t(answer.outcome,name.trim(),line.slug));
   onChanged();
  }); };
- return <li className="bl-line" id={id}><div className="panel-row">
+ return <li className="bl-line" id={id} hidden={hidden||undefined}><div className="panel-row">
   <span className="panel-row__icon"><SettingsIcon name="layers"/></span>
   <span className="panel-row__text">
    <span className="panel-row__t"><bdi>{line.name}</bdi></span>

@@ -102,19 +102,23 @@ export function RoutinesSection({company,state,agents,canManage,now,agent:wanted
  const listed:Listed[]=withAny.flatMap(agent=>agent.routines!.map(routine=>({agent:agent.agent,routine})));
  const names=Object.fromEntries(agents.map(agent=>[agent.agent,agent.name]));
  const next=(item:Listed)=>item.routine.nextRunAt?Date.parse(item.routine.nextRunAt):Infinity;
- const {shown,narrowed,bar,none}=useSettingsList(listed,{id:'rt',label:t('routinesSearch'),text:({agent,routine})=>`${routine.name||routine.prompt} ${names[agent]??''}`,
+ const {ordered,hides,narrowed,bar,none,reset}=useSettingsList(listed,{id:'rt',label:t('routinesSearch'),text:({agent,routine})=>`${routine.name||routine.prompt} ${names[agent]??''}`,
   sorts:[{key:'given',label:t('routinesSortGiven'),compare:null},{key:'name',label:t('routinesSortName'),compare:byText(({routine})=>routine.name||routine.prompt)},
    {key:'next',label:t('routinesSortNext'),compare:(a,b)=>next(a)-next(b)||0}],
   filters:[{key:'on',label:t('routineOn'),keep:({routine})=>routine.on},{key:'off',label:t('routineOff'),keep:({routine})=>!routine.on}]});
- const routinesOf=(agent:string)=>shown.filter(item=>item.agent===agent).map(item=>item.routine);
+ // A Routine the search or filter leaves out stays drawn, hidden, and so does an Agent with none left: a run being followed,
+ // an edit open and its words outlive the search. A Routine just added clears the search and filter (onAdded), so it is
+ // in sight when it is brought into view.
+ const itemsOf=(agent:string)=>ordered.filter(item=>item.agent===agent);
+ const anyShown=(agent:string)=>itemsOf(agent).some(item=>!hides(item));
  return <><Head title={t('settingsRoutines')} info={t('settingsRoutinesSub')} meta={count} extra={extra}/>
   {state!=='found'?<div className="panel-card"><p className="panel-empty" role="status">{t('routineNoEngine')}</p></div>:<>
-   {adding!==null&&<NewRoutine t={t} company={company} agents={addable} agent={adding} onClose={()=>setAdding(null)} onAdded={routine=>{ justMade=routine?{company,id:routine.id,at:Date.now()}:null; }}/>}
+   {adding!==null&&<NewRoutine t={t} company={company} agents={addable} agent={adding} onClose={()=>setAdding(null)} onAdded={routine=>{ justMade=routine?{company,id:routine.id,at:Date.now()}:null; if(routine) reset(); }}/>}
    {listed.length>0&&bar}{none&&<div className="panel-card">{none}</div>}
-   {withAny.filter(agent=>routinesOf(agent.agent).length>0).map(agent=><section key={agent.agent} className="dp-sec" aria-labelledby={`rt-h-${agent.agent}`}>
+   {withAny.map(agent=><section key={agent.agent} className="dp-sec" aria-labelledby={`rt-h-${agent.agent}`} hidden={!anyShown(agent.agent)||undefined}>
     <h4 className="dp-label" id={`rt-h-${agent.agent}`}><span className="sov-ag-l"><AgentFace agent={agent.agent} size={20}/><bdi>{agent.name}</bdi> <span className="muted num">{agent.routines!.length}</span></span>
      {canManage&&adding===null&&<button type="button" className="link-btn" id={`rt-add-${agent.agent}`} onClick={()=>open(agent.agent)}>{t('routineAdd')}</button>}</h4>
-    <ul className="panel-card">{routinesOf(agent.agent).map(routine=><RoutineRow key={routine.id} t={t} company={company} agent={agent.agent} agentName={agent.name} routine={routine} canManage={canManage} now={now} flash={flash===routine.id}/>)}</ul>
+    <ul className="panel-card">{itemsOf(agent.agent).map(item=>({routine:item.routine,hidden:hides(item)})).map(({routine,hidden})=><RoutineRow key={routine.id} hidden={hidden} t={t} company={company} agent={agent.agent} agentName={agent.name} routine={routine} canManage={canManage} now={now} flash={flash===routine.id}/>)}</ul>
    </section>)}
    {!narrowed&&unread.map(agent=><section key={agent.agent} className="dp-sec" aria-labelledby={`rt-h-${agent.agent}`}>
     <h4 className="dp-label" id={`rt-h-${agent.agent}`}><span className="sov-ag-l"><AgentFace agent={agent.agent} size={20}/><bdi>{agent.name}</bdi></span></h4>
@@ -162,7 +166,7 @@ function LastResult({t,id,agent,routine,read,timezone,now}:{t:T,id:string,agent:
 // Under it (#1029): the switch that sends the Routine's result to the Agent's team chat, with the line that says what it
 // costs, for those who change Routines (a reader sees only that it does); and, for anyone who reads the Routines, its last
 // result.
-export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onChanged,idPrefix='rt',flash=false}:{t:T,company:string,agent:string,agentName:string,routine:Routine,canManage:boolean,now:string,onChanged?:()=>void,idPrefix?:string,flash?:boolean}) {
+export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onChanged,idPrefix='rt',flash=false,hidden=false}:{t:T,company:string,agent:string,agentName:string,routine:Routine,canManage:boolean,now:string,onChanged?:()=>void,idPrefix?:string,flash?:boolean,hidden?:boolean}) {
  const {locale}=useI18n(); const redraw=useSettingsRedraw();
  const [pending,startTransition]=useTransition();
  const [running,setRunning]=useState(false);
@@ -228,7 +232,7 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
  };
  const next=!routine.on?t('routinePausedNext'):routine.nextRunAt?t('routineNext',whenOf(t,locale,routine.nextRunAt,routine.timezone,at)):'';
  const last=routine.lastRunAt?t(routine.lastStatus==='failed'?'routineLastFailed':'routineLast',whenOf(t,locale,routine.lastRunAt,routine.timezone,at)):'';
- return <li className={`panel-row rt-row${flash?' is-flash':''}`} data-rt={routine.id}><span className="panel-row__icon"><SettingsIcon name="repeat"/></span>
+ return <li className={`panel-row rt-row${flash?' is-flash':''}`} data-rt={routine.id} hidden={hidden||undefined}><span className="panel-row__icon"><SettingsIcon name="repeat"/></span>
   <span className="panel-row__text"><span className="panel-row__t" id={id}><bdi>{title}</bdi></span>
    <span className="panel-row__d"><bdi>{scheduleLabel(t,routine.schedule)}</bdi>{last&&` ${last}`}</span>
    {/* Its own model and Skills (#1258), as the Engine's job holds them; none is the Agent's own, and says nothing. */}
