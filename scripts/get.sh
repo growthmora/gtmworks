@@ -657,6 +657,14 @@ op_install() {
   publish_generation_pending
 }
 
+# Whether the install's files are not those of the release it runs (#3411): an install or update did not finish, as when
+# an update's migrations may have run before an Engine failed to start (it stays on that release's files). gtmworks update
+# refuses it; the updater finishes it with gtmworks install, as a person would.
+unfinished() {
+  files_release=$(sed -n 's/^release_image=//p' "$dir/install.sh" 2> /dev/null || true)
+  finished_release=$(cat "$dir/.install-release" 2> /dev/null || true)
+  [ -z "$finished_release" ] || [ "$files_release" != "$finished_release" ]
+}
 op_update() {
   check_prerequisites
   need_curl
@@ -665,8 +673,7 @@ op_update() {
   check_project_owner
   previous=$(recorded)
   running=$(cat .install-release 2> /dev/null || true)
-  [ -n "$running" ] && [ "$(sed -n 's/^release_image=//p' install.sh)" = "$running" ] \
-    || fail "The files in $dir are not those of the release it runs: an install or update did not finish. Repair it first with: gtmworks install. Nothing was changed."
+  ! unfinished || fail "The files in $dir are not those of the release it runs: an install or update did not finish. Repair it first with: gtmworks install. Nothing was changed."
   if [ -n "$version" ]; then target=$version
   elif [ "$channel" = main ] || { [ -z "$channel" ] && [ "$previous" = main ]; }; then target=main
   else target=$(latest_release); fi
@@ -1146,7 +1153,14 @@ ROW
       case "$used" in ''|*[!0-9]*) last='no use recorded';; *) last="last use $(minutes "$used") ago";; esac
       automatic="on, waiting for a quiet hour ($last)"
     fi
+    # An update that did not finish (#3411): the updater finishes it in the next quiet hour, so the line says it waits to.
+    if [ "$auto" = t ] && unfinished; then
+      stopped=$(number_in .gtmworks-auto-failed)
+      if [ -n "$stopped" ]; then automatic="on, waiting to finish the update that stopped $(minutes $(( $(date +%s) - stopped ))) ago"
+      else automatic='on, waiting to finish an update that did not finish'; fi
+    fi
     say "Update now button: $( [ "$button" = t ] && echo on || echo off). Automatic updates: $automatic."
+    [ "$auto" = t ] || ! unfinished || say 'An update did not finish: Update now finishes it, or run gtmworks install.'
     # Why it waits, as the updater last wrote it (#3096): a person's use, an Engine's live work, an Engine that could not
     # be checked, or the rest of the quiet hour, with any signals that disagree.
     if [ "$auto" = t ] && [ -f .gtmworks-auto-due ]; then
@@ -1463,7 +1477,8 @@ auto_due() {
   failed_at=$(number_in "$failed_file")
   if [ -n "$failed_at" ] && [ $((now - failed_at)) -lt 3600 ]; then return 1; fi
   out=0
-  newer_out || out=$?
+  # An update that did not finish is due whatever the channel holds (#3411): it finishes the release it began.
+  [ -n "$repair" ] || newer_out || out=$?
   # Nothing newer ends a wait; a registry that does not answer this minute does not restart the 24 hours.
   [ "$out" -ne 1 ] || rm -f "$due_file"
   [ "$out" -eq 0 ] || return 1
@@ -1552,6 +1567,12 @@ ROW
   if [ "$state" = requested ]; then why=request
   elif [ "$auto" = t ]; then why=auto
   else rm -f "$due_file" "$busy_file"; return 0; fi
+  # An update that did not finish (#3411): gtmworks update refuses it until gtmworks install finishes it, so the updater
+  # runs that instead, under the same rules: an automatic one in a quiet hour, Update now at once. One passing Docker
+  # fault then never turns automatic updates off until a person runs a command on the server.
+  repair=
+  updater_step=update
+  if unfinished; then repair=yes updater_step=install; fi
   # A person's own update or install holds the update lock: the request waits for the next run.
   flock -n "$update_lock" true || return 0
   log=$dir/.gtmworks-updater.log
@@ -1565,7 +1586,8 @@ ROW
   # The update's output can hold the one-time setup link while first run is open: the log is the install user's alone.
   ( umask 077; : > "$log" )
   [ -z "$fallback" ] || printf 'The automatic update runs at %s:00: it waited %s without a quiet hour, and no Agent is working.\n' "$fallback_hour" "$(minutes $((now - since)))" >> "$log"
-  say "The updater runs gtmworks update ($why), from gtmworks ${back:-(unrecorded)}; its output is in $log."
+  if [ -n "$repair" ]; then say "The updater runs gtmworks install ($why) to finish the update that did not finish, from gtmworks ${back:-(unrecorded)}; its output is in $log."
+  else say "The updater runs gtmworks update ($why), from gtmworks ${back:-(unrecorded)}; its output is in $log."; fi
   status=0
   # An automatic update names the moment it was decided, so it holds when someone comes back before it switches (#3079).
   # It was decided when auto_due began to read the install (its `now`), before the registry and the row were read again.
@@ -1576,7 +1598,7 @@ ROW
   rm -f "$dir/$progress_file"
   progress=file
   [ "$why" != request ] || progress=row
-  GTMWORKS_UPDATE_PROGRESS=$progress GTMWORKS_AUTOMATIC_UPDATE=$decided GTMWORKS_AUTOMATIC_FALLBACK=$fallback sh "$dir/gtmworks.sh" --command --dir "$dir" update >> "$log" 2>&1 || status=$?
+  GTMWORKS_UPDATE_PROGRESS=$progress GTMWORKS_AUTOMATIC_UPDATE=$decided GTMWORKS_AUTOMATIC_FALLBACK=$fallback sh "$dir/gtmworks.sh" --command --dir "$dir" "$updater_step" >> "$log" 2>&1 || status=$?
   # Someone came back, or an Agent began working, after it was decided (#3079): nothing was switched, and it stays due,
   # with the time it has waited, for the next quiet hour or its fallback. It is not a failure, so no hour's pause.
   if [ "$status" -eq "$waits_status" ] && [ "$why" = auto ]; then
@@ -1630,6 +1652,15 @@ ROW
   recovery=unconfirmed
   reason=
   ! grep -q '^Not enough free space in ' "$log" || reason=space
+  # The release from before serves again on its own record while the install's files stay the release it moved to (#3411):
+  # the next quiet hour, or Update now, finishes that release. Finishing it is the only way on, so nothing is put back
+  # from a backup: its migrations may have run. A run that left no record at all is put back from its backup below.
+  if [ -n "$after" ] && unfinished; then
+    reason=unfinished
+    updates failed "$(running_version)" "$failed_stage" "$recovery" "$reason" "$attempt" > /dev/null || true
+    say "The update did not finish; gtmworks $(running_version | grep . || echo '(unrecorded)') stays on its files. The updater finishes it in the next quiet hour with automatic updates on, or when Update now is pressed. See $log." >&2
+    return 1
+  fi
   if [ -n "$after" ] && [ "$after" = "$before" ]; then
     case "$failed_stage" in
       ''|download) recovery=kept;;

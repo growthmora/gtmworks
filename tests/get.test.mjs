@@ -87,11 +87,20 @@ case "$op" in
  addon) [ -z "\${ADDON_FAILS:-}" ] || exit "$ADDON_FAILS"; echo 'Building...'; echo "\${ADDON_VERSION:-0.2.0}"; exit 0;;
  # The clean-up of the downloads a newer one replaced (#3064): the real one is install.sh's, proved in install.test.mjs.
  images) rm -f .gtmworks-pulled-new; exit 0;;
+ # Mounting the work disks after a restart (#507) changes no release: the real one is install.sh's.
+ disks) exit 0;;
+ # gtmworks status's look at the Engines changes nothing either.
+ engines) exit 0;;
 esac
 [ -f .env.install ] || echo "SECRET=$$" > .env.install
 # A release whose image cannot be pulled fails before the record goes, as the real installer's docker pull does (#3098).
 case " \${PULL_FAIL_REFS:-} " in *" $release_image "*) echo "Error response from daemon: manifest for $release_image not found" >&2; exit 1;; esac
+# The record from before, which the real installer writes again when this release's Engines do not start (#583).
+kept=$(cat .install-release 2> /dev/null || true)
 rm -f .install-release
+# An Engine that does not start after the migrations ran (#3411): the release from before is recorded again, and this
+# release's files stay, as the real installer and get.sh leave them.
+if [ "$release_image" = "\${ENGINE_FAIL_REF:-}" ]; then cp "$FIXTURE/migrations/\${release_image##*:}" "$DB_FILE"; [ -z "$kept" ] || printf '%s\\n' "$kept" > .install-release; echo 'The Engine gtmworks-engine-rs-learning-d2b7a0a8 did not start.' >&2; exit 1; fi
 if [ "$release_image" = "\${DIE_REF:-}" ]; then cp "$FIXTURE/migrations/\${release_image##*:}" "$DB_FILE"; kill -9 "$PPID"; kill -9 $$; fi
 if [ "$release_image" = "\${LATE_FAIL_REF:-}" ]; then cp "$FIXTURE/migrations/\${release_image##*:}" "$DB_FILE"; printf '%s\\n' "$release_image" > .install-release; echo 'setup_is_open returned 502' >&2; exit 5; fi
 if [ "$op" = update ] && [ "$release_image" = "\${PUT_BACK_FAIL_REF:-}" ]; then echo 'Error: http://gateway:8080/api/health returned 503' >&2; exit 4; fi
@@ -1962,9 +1971,11 @@ test('an update whose installer meets an install lock held past its own wait lea
 });
 
 test('a request that names a version or anything else changes nothing beyond the normal update', t => {
- // The updater reads six values and passes none of them to the update: it runs `gtmworks update` with no option.
+ // The updater reads six values and passes none of them to the update: it runs `gtmworks update` with no option, or
+ // `gtmworks install` when the install's own files show an update did not finish (#3411), never a word of the row.
+ assert.match(getText,/^  updater_step=update\n  if unfinished; then repair=yes updater_step=install; fi$/m);
  assert.match(getText,/read\) sql="select button, auto, state, coalesce\(floor\(extract\(epoch from now\(\) - \(to_jsonb\(u\)->>'used_at'\)::timestamptz\)\)::bigint::text, ''\), coalesce\(to_jsonb\(u\)->>'attempt',''\), coalesce\(to_jsonb\(u\)->>'generation',''\) from public\.install_updates u;";;/);
- assert.match(getText,/sh "\$dir\/gtmworks\.sh" --command --dir "\$dir" update >> "\$log" 2>&1/);
+ assert.match(getText,/sh "\$dir\/gtmworks\.sh" --command --dir "\$dir" "\$updater_step" >> "\$log" 2>&1/);
  const m=machine(t);
  ok(m.line(['--version','v1.2.3']));
  for(const row of ['t|f|requested|t|v1.2.3|--channel main','t|f|requested|--version v1.3.0','t|f|requested; --version v1.3.0|t','t|f|requested`touch hacked`|t']) {
@@ -2662,6 +2673,64 @@ test('a failed update shows the version still running: put back by the update, o
  m.clear(); m.clearUpdates();
  ok(m.gtmworks(['updater']));
  assert.deepEqual(m.updates(),['read ','read ','checked ','read ','read ','updated v1.10.0']);
+});
+
+// #3411: an automatic update whose Engine did not start after its migrations ran stayed on the new release's files, and
+// every later run refused until a person ran gtmworks install. The updater finishes it itself in the next quiet hour.
+test('an automatic update that failed after its migrations finishes itself in the next quiet hour, and status says it waits to', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ m.setRow('button=t auto=t state=idle used=7200');
+ m.idle();
+ m.clear(); m.clearUpdates();
+ const failed=m.gtmworks(['updater'],{extra:{ENGINE_FAIL_REF:ref('v1.10.0')}});
+ assert.equal(failed.status,1,failed.stdout+failed.stderr);
+ // The release's files stay, the release from before is what runs, and nothing is put back from the backup.
+ assert.match(m.file('install.sh'),new RegExp(`^release_image=${ref('v1.10.0').replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}$`,'m'));
+ assert.equal(m.file('.install-release'),`${ref('v1.2.3')}\n`);
+ assert.ok(!m.installer().some(line=>/ restore /.test(line)),m.installer().join('\n'));
+ assert.deepEqual(m.outcomes(),['install unconfirmed unfinished'],'the window is told it waits to finish');
+ assert.match(failed.stderr,/The updater finishes it in the next quiet hour/);
+ // A person's own gtmworks update keeps today's refusal.
+ const refused=m.gtmworks(['update']);
+ assert.equal(refused.status,1);
+ assert.match(refused.stderr,/an install or update did not finish\. Repair it first with: gtmworks install\. Nothing was changed\./);
+ // gtmworks status says the automatic update waits to finish it.
+ const status=m.gtmworks(['status']);
+ assert.match(status.stdout,/Automatic updates: on, waiting to finish the update that stopped [0-9]+ minutes? ago\./);
+ // An hour on, someone used gtmworks a minute ago: it waits for the quiet hour, and says why.
+ writeFileSync(join(m.dir,'.gtmworks-auto-failed'),`${Math.floor(Date.now()/1000)-3600}\n`);
+ m.setRow('button=t auto=t state=failed used=60');
+ m.clear(); m.clearUpdates();
+ const waiting=m.gtmworks(['updater']);
+ ok(waiting);
+ assert.deepEqual(m.installer(),[]);
+ assert.match(waiting.stdout,/The automatic update waits for a quiet hour: someone used gtmworks 1 minute ago\./);
+ // Quiet again: the next run finishes the same release with gtmworks install, and the install then records it.
+ m.setRow('button=t auto=t state=failed used=7200');
+ m.idle();
+ m.clear(); m.clearUpdates();
+ const finished=m.gtmworks(['updater']);
+ ok(finished);
+ assert.match(finished.stdout,/The updater runs gtmworks install \(auto\) to finish the update that did not finish/);
+ assert.deepEqual(m.installer().map(line=>line.split(' ')[0]),[hex('c')]);
+ assert.equal(m.file('.install-release'),`${ref('v1.10.0')}\n`);
+ assert.deepEqual(m.updates().at(-1),'updated v1.10.0');
+ assert.doesNotMatch(m.gtmworks(['status']).stdout,/waiting to finish/);
+});
+
+test('Update now finishes an update that did not finish, at once', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ m.setRow('button=t auto=f state=requested used=');
+ assert.equal(m.gtmworks(['updater'],{extra:{ENGINE_FAIL_REF:ref('v1.10.0')}}).status,1);
+ const status=m.gtmworks(['status']);
+ assert.match(status.stdout,/Automatic updates: off\.\nAn update did not finish: Update now finishes it, or run gtmworks install\./);
+ m.setRow('button=t auto=f state=requested used=0');
+ m.clear(); m.clearUpdates();
+ ok(m.gtmworks(['updater']));
+ assert.deepEqual(m.updates(),['read ','updating ','updated v1.10.0']);
+ assert.equal(m.file('.install-release'),`${ref('v1.10.0')}\n`);
 });
 
 // #3098: Update now's progress window reads the stage the update is in from the row, written only for the update the

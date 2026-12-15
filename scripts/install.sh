@@ -1006,9 +1006,28 @@ engine_start() {
   # it is kept for a rollback to that release.
   stash_old_profile_plugin "$1" || return 1
   raise_sandbox_memory "$1" || return 1
-  engine "$1" up -d --wait --wait-timeout "$wait" || return 1
+  engine_up_again_once "$1" || return 1
   container=$(engine_project "$1")
   healthy_within "$container" "$wait" || { echo "The Engine $container did not become healthy." >&2; return 1; }
+}
+# An Engine's containers started (#3411): Docker can answer a stop it asked of an old container with "tried to kill
+# container, but did not receive an exit event", a passing fault that once turned an automatic update into one a person
+# had to finish by hand. Such a stop is tried again once: after a few seconds the container is looked at, and the start
+# goes on when it has stopped. Any other failure, the same answer twice, or a container still running fails as before.
+engine_up_again_once() {
+  up_log=$(mktemp) || return 1
+  if engine "$1" up -d --wait --wait-timeout "$wait" 2> "$up_log"; then cat "$up_log" >&2; rm -f "$up_log"; return 0; fi
+  cat "$up_log" >&2
+  if ! grep -q 'did not receive an exit event' "$up_log"; then rm -f "$up_log"; return 1; fi
+  stuck=$(sed -n 's/.*cannot stop container:\{0,1\} \([0-9a-f]\{12,64\}\).*/\1/p' "$up_log" | head -n 1)
+  rm -f "$up_log"
+  sleep "${GTMWORKS_STOP_AGAIN_WAIT:-5}"
+  if [ -n "$stuck" ] && [ "$(docker inspect -f '{{.State.Running}}' "$stuck" 2> /dev/null)" = true ]; then
+    echo "Docker did not stop the container $stuck of $(engine_project "$1"), and it still runs." >&2
+    return 1
+  fi
+  echo "Docker did not confirm a container of $(engine_project "$1") stopped; it has stopped now, so its start is tried again." >&2
+  engine "$1" up -d --wait --wait-timeout "$wait"
 }
 # Zero once the container reports healthy, within the seconds given.
 healthy_within() {
