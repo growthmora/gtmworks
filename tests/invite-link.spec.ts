@@ -402,3 +402,27 @@ test('an ended email invitee joins with the same email through an Invite link, t
  await signIn(again,shell.email,'/c/rs-learning/home',shell.password);
  await expect(again).toHaveURL(/\/c\/rs-learning\/home$/);
 });
+
+// #3466: a refused send keeps the name and email the person typed, and never the password.
+test('the join form keeps the typed name and email after the email is taken or the password is short',async({browser})=>{
+ const secret=randomBytes(32).toString('hex');
+ await query(`insert into public.company_links(company_id,kind,secret_hash,made_by,label,role,ends_at) values ('${company}','invite','${hash(secret)}','${omar}','Hana 3466','contributor',now()+interval '7 days')`);
+ const fresh=await browser.newContext();
+ const person=await fresh.newPage();
+ try {
+  await person.goto(`/join#code=${secret}`);
+  await expect(person.getByText('You’re joining RS Learning as Contributor.')).toBeVisible();
+  for(const [typed,refusal] of [
+   [{name:'Hana Adel',email:existing.email,password:'hana-adel-password'},'This email already has an account. Use another email, or sign in with that account.'],
+   [{name:'Hana Adel',email:'hana-3466@example.test',password:'nine-char'},'Use at least 10 characters for your password.'],
+  ] as const) {
+   await join(person,typed);
+   await expect(person.getByRole('main').getByRole('alert')).toHaveText(refusal);
+   await expect(person.getByLabel('Your name')).toHaveValue(typed.name);
+   await expect(person.getByLabel('Email')).toHaveValue(typed.email);
+   await expect(person.getByLabel('Password',{exact:true})).toHaveValue('');
+   expect(person.url()).not.toContain(typed.password);
+  }
+  expect((await laneRowsAsync(`select used_at is null unused from public.company_links where secret_hash='${hash(secret)}'`))).toEqual([{unused:true}]);
+ } finally { await fresh.close(); }
+});

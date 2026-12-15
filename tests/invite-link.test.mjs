@@ -80,3 +80,11 @@ test('an email taken by an account an ended invitation left unused is taken over
  assert.match(route,/takenOver\s*\?\s*await admin\.rpc\('invite_link_release_account',\{person\}\)[^\n]*data!==true[^\n]*\n\s*:\s*await admin\.auth\.admin\.deleteUser\(person\)/);
  assert.equal(route.match(/deleteUser\(/g).length,1);
 });
+
+test('a refused join sends the typed name and email back after #, never the password (#3466)', () => {
+ assert.match(route,/const typed=new URLSearchParams\(\{code:secret,name:[^}]*email:[^}]*\}\)/);
+ assert.doesNotMatch(route.match(/const typed=[^\n]*/)[0],/password/);
+ assert.match(route,/const again=\(problem:string\)=>appUrl\(`\/join\?invalid=\$\{problem\}&language=\$\{language\}#\$\{typed\}`\)/);
+ assert.match(form,/defaultValue=\{typed\.name\}/);
+ assert.match(form,/defaultValue=\{typed\.email\}/);
+});
