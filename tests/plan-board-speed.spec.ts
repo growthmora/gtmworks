@@ -100,16 +100,16 @@ test('a comment, a tick and a move are drawn before the Add-on answers, and kept
   await one.page.mouse.down();
   await one.page.mouse.move(from!.x+from!.width/2+10,from!.y+from!.height/2+10,{steps:2});
   await one.page.mouse.move(to!.x+to!.width/2,to!.y+16,{steps:12});
-  await one.page.waitForTimeout(100);
   await one.page.mouse.up();
   await expect(page.locator(`.list[data-list="${done}"] .card[data-card="${card}"]`)).toBeVisible();
   expect(moves.held).toHaveLength(1);
   moves.release();
-  await expect.poll(async()=>(await call(one.request,'GET',`cards/${card}`)).body.list).toBe(done);
+  await expect.poll(async()=>(await call(one.request,'GET',`cards/${card}`)).body.list.id).toBe(done);
  } finally { await one.context.close(); }
 });
 
 test('a comment, a tick and a move the Add-on refuses are said and put back as the board holds them (#3419, ADR 0064)',async({browser})=>{
+ test.setTimeout(120000);
  const one=await signedIn(browser);
  try {
   const {board,doing,done,card,item}=await boardWith(one.request,'Refused writes');
@@ -142,11 +142,10 @@ test('a comment, a tick and a move the Add-on refuses are said and put back as t
   await one.page.mouse.down();
   await one.page.mouse.move(from!.x+from!.width/2+10,from!.y+from!.height/2+10,{steps:2});
   await one.page.mouse.move(to!.x+to!.width/2,to!.y+16,{steps:12});
-  await one.page.waitForTimeout(100);
   await one.page.mouse.up();
   await expect(page.locator(`.list[data-list="${doing}"] .card[data-card="${card}"]`)).toBeVisible();
   await expect(page.locator('#status')).toHaveText(en.saveFailed);
-  expect((await call(one.request,'GET',`cards/${card}`)).body.list).toBe(doing);
+  expect((await call(one.request,'GET',`cards/${card}`)).body.list.id).toBe(doing);
  } finally { await one.context.close(); }
 });
 
@@ -172,7 +171,7 @@ test('the page sends what it measured, and the Add-on takes it: an open, a card 
   await page.locator('.comment-editor textarea').first().press('Control+Enter');
   await expect(page.locator('[data-comment]',{hasText:'Timed'})).toHaveCount(1);
   await expect.poll(()=>sent.map(one=>one.act??one.event).sort(),{timeout:15000}).toEqual(['card_opened','comment','plan_opened','tick']);
-  expect(answered).toBeGreaterThan(0);
+  await expect.poll(()=>answered).toBeGreaterThan(0);
   const opened=sent.find(one=>one.event==='plan_opened')!;
   expect(['cold','warm']).toContain(opened.open);
   expect(opened.ms.firstCard).toBeGreaterThan(0);

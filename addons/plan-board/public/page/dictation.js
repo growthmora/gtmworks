@@ -55,7 +55,7 @@ export async function startDictation(area) {
   if (recording) return;
   const box = boxOf(area);
   sayUnder(area, '');
-  recording = { area, box, chunks: [], seconds: 0, cancelled: false, recorder: null, stream: null, timer: 0 };
+  const held = recording = { area, box, chunks: [], seconds: 0, cancelled: false, recorder: null, stream: null, timer: 0 };
   drawMic(area);
   api('GET', `boards/${boardId}/dictation?box=${box}`).then(read => { if (Number.isFinite(read?.limit)) limit = read.limit; if (read?.state === 'unavailable') unavailable(area, read); }, () => {});
   try {
@@ -64,7 +64,8 @@ export async function startDictation(area) {
     if (!recording || recording.area !== area) { stream.getTracks().forEach(track => track.stop()); return; }
     const recorder = new MediaRecorder(stream);
     Object.assign(recording, { stream, recorder });
-    recorder.addEventListener('dataavailable', event => { if (event.data.size) recording?.chunks.push(event.data); });
+    // Its own recording's: the last piece comes once it is stopped, when the page holds no recording any more.
+    recorder.addEventListener('dataavailable', event => { if (event.data.size) held.chunks.push(event.data); });
     recorder.start();
     recording.timer = setInterval(() => {
       if (!recording) return;

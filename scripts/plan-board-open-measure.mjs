@@ -187,11 +187,17 @@ const move=async(frame,page,card,toList)=>{
 };
 
 const percentile=(values,p)=>{ const sorted=values.filter(value=>typeof value==='number').sort((a,b)=>a-b); return sorted.length?sorted[Math.min(sorted.length-1,Math.ceil(p*sorted.length)-1)]:null; };
-const line=(label,values,target,extra='')=>console.log(`${label.padEnd(16)} n=${String(values.length).padStart(2)}  median ${percentile(values,0.5)} ms, p95 ${percentile(values,0.95)} ms (target p95 < ${target} ms)${extra}`);
+const line=(label,values,target,extra='')=>console.log(`${label.padEnd(20)} n=${String(values.length).padStart(2)}  median ${percentile(values,0.5)} ms, p95 ${percentile(values,0.95)} ms (target p95 < ${target} ms)${extra}`);
 
 const results={};
 try {
  const {context,page}=await signedIn();
+ // The page's own timing lines (#3419), as it sends them to the Add-on's log: kept here beside what this script measures.
+ const sent=[];
+ await context.route(url=>url.pathname.endsWith('/api/timings'),async route=>{
+  try { sent.push(...route.request().postDataJSON().acts); } catch { /* not a report */ }
+  await route.continue();
+ });
  const {board,lists,cards}=await fixture(page);
  // One open first, not counted: a dev server compiles each page the first time it is asked for.
  await page.goto(`${origin}${shell}/b/${board}`);
@@ -232,8 +238,11 @@ try {
   moves.push(await move(frame,page,one,lists[1]));
   await page.waitForTimeout(300);
  }
+ // The frame sent away, so the page sends what it still holds.
+ await frame.goto('about:blank');
+ await page.waitForTimeout(1000);
  results.fixture={lists:8,cards:cards.length};
- Object.assign(results,{warm,cold,card,comments,ticks,moves});
+ Object.assign(results,{warm,cold,card,comments,ticks,moves,sent});
  const asked=set=>`; requests median ${percentile(set.map(run=>run.requests),0.5)}, over the network ${percentile(set.map(run=>run.fetched),0.5)}`;
  line('warm open',warm.map(run=>run.ms),1000,asked(warm));
  line('cold open',cold.map(run=>run.ms),3000,asked(cold));
@@ -242,6 +251,13 @@ try {
   line(`${name} drawn`,set.map(run=>run.drawn),100);
   line(`${name} saved`,set.map(run=>run.saved),1000);
  }
+ // What the page itself measured: from its own event to the frame after it drew, and to the answer.
+ if(sent.length) for(const act of ['move','comment','tick']) {
+  const own=sent.filter(one=>one.event==='plan_wrote'&&one.act===act);
+  line(`${act} drawn (page)`,own.map(one=>one.ms.drawn),100);
+  line(`${act} saved (page)`,own.map(one=>one.ms.saved),1000);
+ }
+ else console.log('the page sends no timing lines');
  await context.close();
 } finally { await browser.close(); }
 mkdirSync(dirname(out),{recursive:true});

@@ -1,7 +1,7 @@
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { agentRole, gateHeaders } from '../addons/plan-board/contract.mjs';
 import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
-import type { APIRequestContext, Browser, Page } from '@playwright/test';
+import type { APIRequestContext, Browser } from '@playwright/test';
 import { laneHermes } from './lane-hermes';
 import { planBoardHostOf, planBoardKey } from './lane.mjs';
 import { signIn } from './sign-in';
@@ -22,15 +22,20 @@ type Agent=typeof nour;
 type Entry={kind:string,card:string|null,person:{id:string,name?:string},rule:{id:string}|null,before:Record<string,unknown>|null,after:Record<string,unknown>|null};
 
 let fake:Awaited<ReturnType<typeof laneHermes>>;
-test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  for(const one of [nour,sami,tala]) fake.settings.profiles.set(one.profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- await query([nour,sami,tala].map(one=>`insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${one.id}','${company}','${one.name}',false,'${one.profile}');`).join('\n')
-  +`\nupdate public.agent_looks set picked_colour='teal' where agent_id='${nour.id}';`);
+ await agentsBack();
 });
 test.afterAll(async()=>{ await fake?.close(); });
+/** The three Agents in the Company and the Manager's picks of them, put back after a case deletes one. */
+async function agentsBack() {
+ await query([nour,sami,tala].map(one=>`insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${one.id}','${company}','${one.name}',false,'${one.profile}') on conflict (id) do nothing;`).join('\n')
+  // The Manager, who adds them below, is shown them, as an Administrator picks Agents for a Member (ADR 0033 item 5).
+  +[nour,sami,tala].map(one=>`\ninsert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${people.manager}','${one.id}') on conflict do nothing;`).join('')
+  +`\nupdate public.agent_looks set picked_colour='teal' where agent_id='${nour.id}';`);
+}
 
 async function signedIn(browser:Browser,email:string,path=frame) {
  const context=await browser.newContext({viewport:{width:1280,height:900}});
@@ -61,7 +66,7 @@ async function pastGate(agent:Agent,method:string,path:string,body:unknown,onSin
   'content-type':'application/json'},body:JSON.stringify(body)});
  return {status:answer.status,body:read(await answer.text())};
 }
-const listOf=async(request:APIRequestContext,card:string)=>(await call(request,'GET',`cards/${card}`)).body.list as string;
+const listOf=async(request:APIRequestContext,card:string)=>(await call(request,'GET',`cards/${card}`)).body.list.id as string;
 const activityOf=async(request:APIRequestContext,board:string)=>(await call(request,'GET',`boards/${board}/activity`)).body as Entry[];
 const runsOf=async(card:string)=>(await laneRowsAsync<{n:number}>(`select count(*)::int as n from public.plan_board_mentions where card_id='${card}'`))[0].n;
 const sessionOf=async(card:string,agent:Agent)=>{
@@ -105,7 +110,7 @@ test('Invariant 1, reach ends with membership: a removed or deleted Agent, or a 
   // gate it is no Agent any more, and a write already past the gate is refused by the Add-on's own view of the Agents.
   expect((await move(tala,lists.Done)).status).toBe(200);
   await query(`delete from public.hermes_agents where id='${tala.id}'`);
-  expect((await move(tala,lists.Doing)).status).toBe(404);
+  expect(await move(tala,lists.Doing)).toEqual({status:403,body:{error:'notAnAgent'}});
   expect((await pastGate(tala,'POST',`agent/cards/${card}/move`,{list:lists.Doing},since)).status).toBe(404);
   expect(await listOf(admin.request,card)).toBe(lists.Done);
 
@@ -113,13 +118,13 @@ test('Invariant 1, reach ends with membership: a removed or deleted Agent, or a 
   // with, is refused by the Add-on even once the Plan board is on again (store/frame.mjs, plan_board_on).
   expect((await call(admin.request,'POST',`boards/${board}/members`,{agent:nour.id,role:'member'})).status).toBe(201);
   await query(`update public.company_addons set turned_on=false where company_id='${company}' and addon='plan-board'`);
-  try { expect((await move(nour,lists.Doing)).status).toBe(404); }
+  try { expect(await move(nour,lists.Doing)).toEqual({status:403,body:{error:'notAnAgent'}}); }
   finally { await query(`update public.company_addons set turned_on=true, changed_at=now() where company_id='${company}' and addon='plan-board'`); }
   expect((await pastGate(nour,'POST',`agent/cards/${card}/move`,{list:lists.Doing},since)).status).toBe(404);
   expect(await listOf(admin.request,card)).toBe(lists.Done);
   // Control again: on, and a member, the move goes through.
   expect((await move(nour,lists.Doing)).status).toBe(200);
- } finally { await admin.context.close(); }
+ } finally { await agentsBack(); await admin.context.close(); }
 });
 
 test('Invariant 1, a mention\'s grant: an Agent mentioned on a board it is not on works for the Member only while it is the Company\'s',async({browser,request})=>{
@@ -142,7 +147,7 @@ test('Invariant 1, a mention\'s grant: an Agent mentioned on a board it is not o
   expect(((await call(owner.request,'GET',`cards/${card}/history`)).body.comments as Array<{body:string}>).map(one=>one.body)).not.toContain('After deletion');
  } finally {
   fake.settings.planHold=false; fake.settings.planRelease?.();
-  await query(`insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${sami.id}','${company}','Sami',false,'${sami.profile}') on conflict do nothing`);
+  await agentsBack();
   await owner.context.close();
  }
 });
@@ -167,7 +172,10 @@ test('Invariant 2, reach is membership only: an Agent on one board reads and cha
    try { expect((await call(reviewer.request,'PATCH',`cards/${card}`,{name:'Opened by a person'})).status).toBe(200); }
    finally { await reviewer.context.close(); }
   }
-  expect(((await tool(request,nour,'GET','boards')).body as Array<{name:string}>).map(one=>one.name)).toEqual(['Agent on A']);
+  // Its own boards are listed to it, the open ones it is not on are not.
+  const listed=((await tool(request,nour,'GET','boards')).body as Array<{name:string}>).map(one=>one.name);
+  expect(listed).toContain('Agent on A');
+  expect(listed.filter(name=>name.startsWith('Open '))).toEqual([]);
  } finally { await admin.context.close(); }
 });
 
@@ -193,6 +201,31 @@ test('Invariant 3, no unseen overwrite: a person\'s and an Agent\'s description 
  } finally { await admin.context.close(); }
 });
 
+test('a person\'s description save over an Agent\'s newer text is refused, and the editor shows that text with the person\'s kept to save again',async({browser,request})=>{
+ test.setTimeout(120000);
+ const admin=await signedIn(browser,'manager@example.com');
+ try {
+  const {lists}=await boardWith(admin.request,'Editor',['Doing'],[[nour,'member']]);
+  const card=(await call(admin.request,'POST',`lists/${lists.Doing}/cards`,{name:'Brief'})).body.id as string;
+  expect((await call(admin.request,'PATCH',`cards/${card}`,{description:'First'})).status).toBe(200);
+  await admin.page.goto(`${frame}/c/${card}`);
+  const inside=admin.page.frameLocator('iframe');
+  await inside.locator('.edit-description').click();
+  const area=inside.locator('.description-input');
+  await area.fill('Mine');
+  // The Agent saves while the person writes.
+  expect((await tool(request,nour,'PATCH',`cards/${card}`,{description:'The Agent\'s',opened:'First'})).status).toBe(200);
+  await inside.locator('[data-focus="description-save"]').click();
+  await expect(inside.locator('.newer-description')).toContainText(en.descriptionNewer);
+  await expect(inside.locator('.newer-description .markdown')).toHaveText('The Agent\'s');
+  await expect(area).toHaveValue('Mine');
+  expect((await call(admin.request,'GET',`cards/${card}`)).body.description).toBe('The Agent\'s');
+  // Saved again, over the text now shown: the person's is kept.
+  await inside.locator('[data-focus="description-save"]').click();
+  await expect.poll(async()=>(await call(admin.request,'GET',`cards/${card}`)).body.description).toBe('Mine');
+ } finally { await admin.context.close(); }
+});
+
 test('Invariant 4, role holds: an Observer Agent changes nothing, and a Member Agent never reaches the board\'s settings, members or rules',async({browser,request})=>{
  test.setTimeout(120000);
  const admin=await signedIn(browser,'manager@example.com');
@@ -214,7 +247,7 @@ test('Invariant 4, role holds: an Observer Agent changes nothing, and a Member A
   ];
   for(const [method,path,body] of writes) expect((await tool(request,nour,method,path,body)).status,`${method} ${path}`).toBe(403);
   const after=(await call(admin.request,'GET',`cards/${card}`)).body;
-  expect([after.name,after.list,after.labels,after.archived??false]).toEqual(['Card',lists.Doing,[],false]);
+  expect([after.name,after.list.id,after.labels,after.archived??false]).toEqual(['Card',lists.Doing,[],false]);
   // The Member Agent: the board's settings, its members and its rules are no tool's, and the Add-on's own routes refuse it.
   for(const [method,path,body] of [['PATCH',`boards/${board}`,{name:'Taken'}],['POST',`boards/${board}/members`,{person:people.reviewer,role:'member'}],
    ['DELETE',`boards/${board}/members/${people.manager}`,undefined],['POST',`boards/${board}/rules`,{name:'Mine',trigger:{kind:'card',event:'added',list:lists.Done},actions:[{do:'join'}]}],
@@ -238,7 +271,7 @@ test('Invariant 5, the move-back rule holds and keeps its owner: an Agent\'s mov
   // "By me" is stored as its maker's id, so another Admin's edit below keeps it Omar's.
   const mine=(await call(owner.request,'POST',`boards/${board}/rules`,{name:'Mine',trigger:{kind:'card',event:'added',list:lists.Parked,by:'me'},actions:[{do:'complete',on:true}]})).body;
   expect(mine.trigger.by).toBe(people.omar);
-  const logOf=async()=>(await call(owner.request,'GET',`boards/${board}/rules/log`)).body.entries as Array<{card:string}>;
+  const logOf=async()=>(await call(owner.request,'GET',`boards/${board}/rules/log`)).body as Array<{card:string}>;
   const card=(await call(owner.request,'POST',`lists/${lists.Review}/cards`,{name:'Post'})).body.id as string;
   expect((await tool(request,nour,'POST',`cards/${card}/move`,{list:lists['Review done']})).status).toBe(200);
   await expect.poll(async()=>(await logOf()).filter(one=>one.card===card).length,{timeout:20000}).toBe(1);
@@ -268,7 +301,7 @@ test('Invariant 6, no rule loop: an act in a Run a rule\'s mention started sets 
   const {board,lists}=await boardWith(owner.request,'No loop',['Doing','X','Y'],[[nour,'member'],[sami,'member']]);
   const make=(name:string,list:string,agent:Agent)=>call(owner.request,'POST',`boards/${board}/rules`,{name,trigger:{kind:'card',event:'added',list},actions:[{do:'mention',agent:agent.id,text:'take this'},{do:'comment',text:`Into ${name}`}]});
   expect((await make('X',lists.X,nour)).status).toBe(201);
-  const logOf=async()=>(await call(owner.request,'GET',`boards/${board}/rules/log`)).body.entries as Array<{card:string,did:string[]}>;
+  const logOf=async()=>(await call(owner.request,'GET',`boards/${board}/rules/log`)).body as Array<{card:string,did:string[]}>;
   const card=(await call(owner.request,'POST',`lists/${lists.Doing}/cards`,{name:'Loop'})).body.id as string;
   // The person's move into X: one Run of Nour; Nour, in that Run, moves the card out and into X again.
   expect((await call(owner.request,'PATCH',`cards/${card}`,{list:lists.X,position:1})).status).toBe(200);
@@ -416,7 +449,7 @@ test('benchmark: a member Agent\'s make-card to the card drawn on a person\'s op
    const made=(await tool(request,nour,'POST',`lists/${ids['List 1']}/cards`,{name:`Bench ${n}`,key:`bench-key-${String(n).padStart(4,'0')}`})).body.id as string;
    await expect(inside.locator(`.card[data-card="${made}"]`)).toBeAttached({timeout:30000});
    drawn.push(Date.now()-started);
-   await expect(inside.locator(`.card[data-card="${made}"] .card-label, .card[data-card="${made}"] [data-label]`).first()).toBeAttached({timeout:30000});
+   await expect(inside.locator(`.card[data-card="${made}"] .front-labels`).first()).toBeAttached({timeout:30000});
    ruled.push(Date.now()-started);
   }
   const p=(values:number[],at:number)=>[...values].sort((a,b)=>a-b)[Math.ceil(at*values.length)-1];
