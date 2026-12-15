@@ -152,7 +152,7 @@ function drawWeb(body) {
       // A name of the person's own keeps the address with the card, in its description. The card is made by now: when the
       // description fails the person is told, and the form is not left to add the card a second time.
       let described = true;
-      if (called) await api('PATCH', `cards/${made.id}`, { description: url.href }).catch(error => { described = false; said = failedWith(error); });
+      if (called) await api('PATCH', `cards/${made.id}`, { description: url.href, opened: made.description ?? '' }).catch(error => { described = false; said = failedWith(error); });
       if (described) said = t('inboxWebAdded', called || url.href);
       say(said);
       await drawer.read();

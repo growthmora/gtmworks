@@ -78,12 +78,12 @@ const longestPage=100;
  * there). With the Company and person it is for, which the bell leaves out. A change an Agent made for a Member (its
  * activity entry's `agent_id`, #1846) was done by the Agent: its name and colour, and the Member's name as `for`.
  */
-/** The name of the person who did it (for an Agent's act, the Member it acted for), as it is now. */
+/** The name of the person who did it (for an Agent's act, the Member it acted for), as it is now. A member Agent acting as itself (#3421) is `itself`, for nobody. */
 const actorName='(select p.name from plan_board.people p where p.company_id=n.company_id and p.person_id=n.actor_id)';
 export const noteColumns=`n.id,n.kind,n.made_at as at,n.read_at is not null as read,n.company_id as company,n.person_id as person,
  json_build_object('id',b.id,'name',b.name) as board,
  case when c.id is null then null else json_build_object('id',c.id,'name',c.name,'number',c.number) end as card,
- case when n.actor_id is null then null when g.agent_id is not null then json_build_object('id',g.agent_id,'agent',true,'name',g.name,'colour',g.colour,'for',${actorName})
+ case when n.actor_id is null then null when g.agent_id is not null then json_build_object('id',g.agent_id,'agent',true,'name',g.name,'colour',g.colour,'for',${actorName},'itself',n.actor_id=g.agent_id)
   else json_build_object('id',n.actor_id,'name',${actorName}) end as actor,
  n.about||case when n.about ? 'comment' then jsonb_build_object('text',(select left(m.body,600) from plan_board.comments m where m.id=(n.about->>'comment')::uuid)) else '{}'::jsonb end as about`;
 export const noteFrom=`plan_board.notifications n join plan_board.boards b on b.id=n.board_id left join plan_board.cards c on c.id=n.card_id
@@ -158,7 +158,8 @@ export async function notifyOf(db,by,entry) {
  switch(entry.kind) {
   case 'comment.added': {
    // An Agent's comment answers the Member who mentioned it, whom its activity names as the person (agent.mjs).
-   if(entry.agent) told.set(by.person,{kind:'agentAnswered',about:{comment:after.comment}});
+   // A member Agent mentioned on its own board answers as itself (#3421): the Member who mentioned it is told all the same.
+   if(entry.agent&&(by.mentionedBy||!by.agent||by.person!==by.agent)) told.set(by.mentionedBy??by.person,{kind:'agentAnswered',about:{comment:after.comment}});
    const [comment]=await db.query('select mentions from plan_board.comments where id=$1',[after.comment]);
    tell(comment?.mentions??[],'mentioned',{comment:after.comment});
    tell(await followers(),'commented',{comment:after.comment});

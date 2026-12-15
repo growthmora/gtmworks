@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { areaRoutes } from './areas.mjs';
 import { fileAt, keptHeaders, underAssets } from './assets.mjs';
 import { refuseForeignFrames } from './frame-ancestors.mjs';
-import { cameThroughGate, cameWithKey, cameWithMail, contractPath, emailInPath, guest, largestMessage, uploadAskHeader, uploadPath, visitor, visitorPath } from './contract.mjs';
+import { agentRole, cameThroughGate, cameWithKey, cameWithMail, contractPath, emailInPath, guest, largestMessage, uploadAskHeader, uploadPath, visitor, visitorPath } from './contract.mjs';
 import { contractHash } from './contract-hash.mjs';
 import { liveSocket } from './live.mjs';
 import { disorderFromEnvironment } from './disorder.mjs';
@@ -11,7 +11,7 @@ import { mePage } from './account-pages.mjs';
 import { templateCategories } from './workspace-pages.mjs';
 import { boardPage, cardEmbedPage, companyViewsPage, guestsPage, homePage, importPage, invitationPage, makesBoards, privatePage, version, wordsOf, writes } from './pages.mjs';
 import { Refused } from './refused.mjs';
-import { agentTools } from './routes/agent.mjs';
+import { agentTools, memberAgentReaches, memberAgentTools } from './routes/agent.mjs';
 import { actTools } from './routes/acts.mjs';
 import { fileAnswer } from './routes/attachments.mjs';
 import { boardName } from './routes/boards.mjs';
@@ -64,6 +64,8 @@ const json=(response,status,body)=>{ response.writeHead(status,{'Content-Type':'
 // own file of routes/ (areas.mjs, #1821): a new area's are answered with no line here.
 /** @type {Array<[string,RegExp,(store:BoardStore,by:Asker,ids:string[],request:import('node:http').IncomingMessage)=>Promise<[number,unknown,Record<string,string>?]>,boolean?]>} */
 const routes=(await areaRoutes()).flatMap(area=>area.value);
+/** What a member Agent reaches (#3421): its own routes, and the board Member's routes routes/agent.mjs names. */
+const memberAgentRoutes=[...memberAgentTools,...routes.filter(([method,pattern])=>memberAgentReaches.some(([asked,path])=>asked===method&&pattern.test(path)))];
 
 /** A person's address for a card's local part: the card's id, the person's and the mark the install's key makes of them (cardEmail). */
 const cardAddress=/^([a-z2-7]{26})\.([a-z2-7]{26})\.[a-z2-7]{10}$/;
@@ -189,7 +191,7 @@ export function planBoardServer({key,store}) {
      request.resume();
      // A visitor is told nothing of why: what they may not read is the missing page, as the gate's own.
      if(by.role===visitor) missing(response);
-     else json(response,error.status,{error:error.reason});
+     else json(response,error.status,{...error.detail,error:error.reason});
      return true;
     }
     throw error;
@@ -217,7 +219,11 @@ export function planBoardServer({key,store}) {
   // A visitor reaches a public board's page, its cards' addresses and its read alone (contract.mjs); the gate passes them for nothing else.
   if(at.role===visitor&&(!reading||!visitorPath.test(path))) return missing(response);
   /** @type {Asker} */
-  const by={person:at.person,company:at.company,role:at.role,onSince:at.onSince,importHosts:at.importHosts,...(at.agent?{agent:at.agent,...(at.act?{act:at.act}:{mention:at.mention})}:{})};
+  const by={person:at.person,company:at.company,role:at.role,onSince:at.onSince,importHosts:at.importHosts,
+   ...(at.role===agentRole?{agent:at.agent,session:at.session}:at.agent?{agent:at.agent,...(at.act?{act:at.act}:{mention:at.mention})}:{})};
+  // A member Agent (#3421, ADR 0068) reaches its own routes and a board Member's acts alone, as itself; who may do what
+  // there is the store's to say, from its member row and Board role.
+  if(at.role===agentRole) return routed(memberAgentRoutes,by,path,request,response,{agent:true});
   // An Agent acting for the person in a mention's Run (#1384), or the main Agent in an AI act's Run (#1385), reaches its
   // own routes alone; who may do what there is the store's to say, from the person it acts for and their right to
   // comment.

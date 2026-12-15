@@ -1,6 +1,6 @@
 import { api, boardPage, drawerBoard, el, say, t } from './shared.js';
 import { boardId, refresh } from './board.js';
-import { initials } from './card.js';
+import { agentFace, initials } from './faces.js';
 import { isAdmin, me, visiting } from './who.js';
 import { drawBoardMenu } from './board-menu.js';
 import { held } from './state.js';
@@ -11,7 +11,7 @@ export const starts = { when: 'board' };
 
 // Who is on the board, and who sees it (#1370, #1371, #1701): its visibility, Share, and asking to join it.
 export const tools = document.getElementById('board-tools');
-export const refusal = error => t(['lastAdmin', 'alreadyMember', 'noSuchPerson', 'viewerObserverOnly', 'adminOnly', 'boardClosed', 'notClosed', 'guestNotAdmin', 'personInCompany', 'emailInvalid'].includes(error?.reason) ? error.reason : 'saveFailed');
+export const refusal = error => t(['lastAdmin', 'alreadyMember', 'noSuchPerson', 'viewerObserverOnly', 'adminOnly', 'boardClosed', 'notClosed', 'guestNotAdmin', 'personInCompany', 'emailInvalid', 'agentNotAdmin', 'noSuchAgent'].includes(error?.reason) ? error.reason : 'saveFailed');
 // What the board's visibility is as the server last said it; one change is sent at a time, the menu offering no other
 // choice until it is answered, and a refused one goes back to what the server said.
 // A members read that set out before a change was answered does not draw the visibility it read: a change starts a
@@ -117,7 +117,8 @@ function closeShare() {
 }
 /** A role picker: Admin, Member and Observer, only Observer for a Viewer of the Company, never Admin for a Guest. */
 const rolePicker = (attributes, chosen, companyRole, roles = ['admin', 'member', 'observer']) => {
-  const offered = companyRole === 'viewer' ? ['observer'] : companyRole === 'guest' ? roles.filter(one => one !== 'admin') : roles;
+  // A Guest (#1371) and an Agent (#3421) are a Member or an Observer, never an Admin.
+  const offered = companyRole === 'viewer' ? ['observer'] : companyRole === 'guest' || companyRole === 'agent' ? roles.filter(one => one !== 'admin') : roles;
   return el('select', attributes, offered.map(one => el('option', { value: one, selected: one === chosen, text: roleWord(one) })));
 };
 /** A change from the dialog: the API asked, the people read again, and a refusal said in the dialog. */
@@ -157,13 +158,16 @@ function drawShare() {
     const drawFound = (shown = share.querySelector('#invite-found') ?? list) => {
       shown.replaceChildren(...found.filter(one => !one.picked).map(one => el('li', {}, el('button', { type: 'button', role: 'option', 'data-person': one.id,
         onclick: () => { found = [{ ...one, picked: true }]; typed = one.name; drawShare(); document.getElementById('invite-role')?.focus(); } },
-      el('bdi', { text: one.name }), one.companyRole === 'viewer' ? el('span', { class: 'note', text: t('viewerObserverOnly') }) : one.companyRole === 'guest' ? el('span', { class: 'note', text: ` · ${t('guest')}` }) : null))));
+      one.agent ? agentFace(one) : null, el('bdi', { text: one.name }), one.companyRole === 'viewer' ? el('span', { class: 'note', text: t('viewerObserverOnly') }) : one.companyRole === 'guest' ? el('span', { class: 'note', text: ` · ${t('guest')}` })
+        : one.agent ? el('span', { class: 'note', text: ` · ${t('memberAgent')}` }) : null))));
       if (typed.trim() && foundFor === typed && !found.length) shown.replaceChildren(el('li', { class: 'empty', text: t('noOneFound') }));
     };
     drawFound(list);
     const invite = el('form', { class: 'invite', onsubmit: async event => {
       event.preventDefault();
-      const target = chosen ? { person: chosen.id } : typed.includes('@') ? { email: typed.trim() } : foundFor === typed && found.length === 1 ? { person: found[0].id } : null;
+      // An Agent picked is added as itself (#3421).
+      const one = chosen ?? (foundFor === typed && found.length === 1 ? found[0] : null);
+      const target = one && !(typed.includes('@') && !chosen) ? one.agent ? { agent: one.id } : { person: one.id } : typed.includes('@') ? { email: typed.trim() } : null;
       if (!target) { shareSaid = t('noSuchPerson'); drawShare(); return; }
       guestOffer = null; guestLink = null;
       shareSaid = '';
@@ -239,8 +243,10 @@ function drawShare() {
     panel.append(el('ul', { class: 'people' }, people.members.map(one => {
       const mine = one.id === people.you.id;
       const name = el('bdi', { class: 'who', text: one.name });
-      const row = el('li', { 'data-member': one.id }, el('span', { class: 'face', 'aria-hidden': 'true', text: initials(one.name) }), el('span', {}, mine ? el('bdi', { class: 'who', text: t('you', one.name) }) : name,
-        one.companyRole === 'owner' ? el('span', { class: 'note', text: ` · ${t('companyAdmin')}` }) : one.companyRole === 'guest' ? el('span', { class: 'note', text: ` · ${t('guest')}` }) : null));
+      // An Agent on the board (#3421) has its own face and is marked as one.
+      const row = el('li', { 'data-member': one.id, ...one.agent ? { 'data-agent': '' } : {} }, one.agent ? agentFace(one) : el('span', { class: 'face', 'aria-hidden': 'true', text: initials(one.name) }), el('span', {}, mine ? el('bdi', { class: 'who', text: t('you', one.name) }) : name,
+        one.companyRole === 'owner' ? el('span', { class: 'note', text: ` · ${t('companyAdmin')}` }) : one.companyRole === 'guest' ? el('span', { class: 'note', text: ` · ${t('guest')}` })
+          : one.agent ? el('span', { class: 'note', text: ` · ${t('memberAgent')}` }) : null));
       if (isAdmin) {
         const picker = rolePicker({ 'aria-label': t('roleOf', one.name) }, one.role, one.companyRole);
         // One's own role changed, the board is drawn again for what it now lets them do.

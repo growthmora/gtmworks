@@ -192,5 +192,8 @@
   "inCollection": "In {0}",
   "markCompleteShort": "Mark complete",
   "markIncomplete": "Mark incomplete",
-  "boardVisibilityNeeded": "Choose who sees the board: private, the Company or public."
+  "boardVisibilityNeeded": "Choose who sees the board: private, the Company or public.",
+  "agentNotAdmin": "An Agent can be a Member or an Observer, not an Admin.",
+  "noSuchAgent": "That Agent isn't one you can add.",
+  "memberAgent": "Agent"
 }

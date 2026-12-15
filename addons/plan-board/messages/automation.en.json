@@ -329,5 +329,11 @@
   "rulesViewApps": "View apps",
   "rulesSuggestions": "Suggestions",
   "rulesFeedback": "Send feedback",
-  "ruleActivityLoading": "Loading…"
+  "ruleActivityLoading": "Loading…",
+  "ruleByMember": "By {0}",
+  "ruleByAnyoneExcept": "By anyone except {0}",
+  "ruleByItsMaker": "By the rule’s maker",
+  "ruleMe": "me",
+  "ruleSaidByMember": "{0}, by {1}",
+  "ruleSaidByAnyoneExcept": "{0}, by anyone except {1}"
 }

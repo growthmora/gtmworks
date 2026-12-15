@@ -110,7 +110,7 @@ test('through the gate and the tools\' route: the Agents picked for a Member are
   expect(history.runs).toContainEqual(expect.objectContaining({id:mention.id,state:'completed',answered:true,agent:{id:nour,name:'Nour',colour:'slate'}}));
   // Its notifications name Nour, for the Contributor (#1846): who follows the card is told she commented; the Contributor,
   // who mentioned her, once that she answered, and nothing of their own comment.
-  const nourActor={id:nour,agent:true,name:'Nour',colour:'slate',for:'مراجع'};
+  const nourActor={id:nour,agent:true,name:'Nour',colour:'slate',for:'مراجع',itself:false};
   const notesOf=async(request:APIRequestContext)=>(await call(request,'GET','notifications')).body.notifications as Array<{kind:string,actor:unknown,about:{comment?:string}}>;
   const about=(notes:Array<{kind:string,actor:unknown,about:{comment?:string}}>,comment:string)=>notes.filter(note=>note.about.comment===comment).map(({kind,actor})=>({kind,actor}));
   expect(about(await notesOf(member.request),answered.id)).toEqual([{kind:'commented',actor:nourActor}]);

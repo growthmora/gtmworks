@@ -193,11 +193,11 @@ The one Agent whose Task it is. A Task has at most one, never a person: given to
 _Avoid_: next actor, owner, Member Assignee, assigned to several
 
 **Plan board / بورد الخطة**:
-A board where people organise the content plan and their own work, in lists of Plan cards, built from the Plan board Add-on. It is the people's board: an Agent never works on it, it is only mentioned in a Plan card and answers there with comments. A Company may have many, each with its own members and visibility. It is not the Kanban board, which is the Agents' (vault decision 0121).
+A board where people organise the content plan and their own work, in lists of Plan cards, built from the Plan board Add-on. A board Admin may add a Company Agent to it as a Member or an Observer, as they add a person; that Agent then works the board as itself, with a board Member's acts as its tools, and its reach ends with its member row (ADR 0068). An Agent that is not a member is only mentioned in a Plan card and answers there with comments. A Company may have many, each with its own members and visibility. It is not the Kanban board, which is the Agents' (vault decision 0121).
 _Avoid_: Trello, people board, content board, second board
 
 **Plan card / كارت**:
-One item on a Plan board, made, moved and worked by people. An Agent mentioned in its comments reads it and answers with comments; it never moves it, edits it or becomes its member. It is not a Task.
+One item on a Plan board, made, moved and worked by its board's members: people, and the Agents added to the board as Members, who make, change, move and comment on it as themselves (ADR 0068). An Agent mentioned in its comments that is not a member of the board reads it and answers with comments alone. It is not a Task.
 _Avoid_: Task, مهمة, Card, بطاقة, ticket
 
 **List / قايمة**:
@@ -213,7 +213,7 @@ A person outside the Company invited to one or more Plan boards: a gtmworks acco
 _Avoid_: external member, client account, Viewer
 
 **Board role / دور في البورد**:
-What a person may do on one Plan board: an Admin (أدمن) changes the board's settings and its people, a Member (عضو) changes its lists and Plan cards, an Observer (مراقب) only reads it. It is not a Role in the Company, which it never raises: a Company Administrator acts as Admin on every board of the Company, and a Company Viewer is at most an Observer. A board Member is not a Company Member; say "board member" where the two could be confused.
+What a person, or an Agent added to the board, may do on one Plan board: an Admin (أدمن) changes the board's settings and its people, a Member (عضو) changes its lists and Plan cards, an Observer (مراقب) only reads it. An added Agent works the board as a Member or an Observer, never an Admin (ADR 0068). It is not a Role in the Company, which it never raises: a Company Administrator acts as Admin on every board of the Company, and a Company Viewer is at most an Observer. A board Member is not a Company Member; say "board member" where the two could be confused.
 _Avoid_: board permission, Power-Up role
 
 **Board visibility / مين يشوف البورد**:

@@ -147,11 +147,11 @@ export function triggerOf(value,{listless=false}={}) {
   if(asked.close!==undefined&&(typeof asked.close!=='boolean'||(asked.close&&on==='board'))) throw new Refused(400,'closeInvalid');
   return {kind:'button',on,icon:asked.icon,zone:/** @type {string} */(asked.zone),...on==='board'?{list:listAsked()}:{},...on==='card'&&asked.close===true?{close:true}:{}};
  }
- if(asked.kind==='list') return {kind:'list',event:oneOf(asked.event,listEvents,'triggerInvalid'),by:oneOf(asked.by??'anyone',['anyone','me'],'triggerInvalid')};
+ if(asked.kind==='list') return {kind:'list',event:oneOf(asked.event,listEvents,'triggerInvalid'),by:byOf(asked.by)};
  if(asked.kind==='card') {
   const event=oneOf(asked.event,cardEvents,'triggerInvalid'), only=cardListens[event].only;
   const named=only&&asked[only]!==undefined&&asked[only]!==null?idIn(asked[only],{label:'labelInvalid',person:'personInvalid',field:'fieldInvalid'}[only]):null;
-  return {kind:'card',event,list:asked.list===null||asked.list===undefined?null:idIn(asked.list,'listInvalid'),by:oneOf(asked.by??'anyone',['anyone','me'],'triggerInvalid'),
+  return {kind:'card',event,list:asked.list===null||asked.list===undefined?null:idIn(asked.list,'listInvalid'),by:byOf(asked.by),
    ...only?{[only]:named}:{}};
  }
  if(asked.kind==='due') {
@@ -313,6 +313,26 @@ export const otherBoards=(actions,own)=>[...new Set(actions.flatMap(action=>acti
 export const heardKinds=trigger=>trigger.kind==='card'?cardListens[trigger.event].kinds:trigger.kind==='list'?[`list.${trigger.event}`]:[];
 
 /**
+ * Who a card or list trigger listens to (#1392, #3421): `anyone`; one member of the board, a person or an Agent, by their
+ * id (`<member>`); anyone but one (`except:<member>`); or `me`, the rule's maker, as a rule made before #3421 says it (one
+ * made or changed now stores the maker's id instead, so another Admin's edit keeps it). @param {unknown} asked
+ */
+function byOf(asked) {
+ if(asked===undefined||asked===null||asked==='anyone'||asked==='me') return /** @type {string} */(asked??'anyone');
+ const found=typeof asked==='string'?/^(except:)?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(asked):null;
+ if(!found) throw new Refused(400,'triggerInvalid');
+ return `${found[1]??''}${found[2].toLowerCase()}`;
+}
+/** The member a trigger's `by` names, if it names one. @param {unknown} by */
+export const byMember=by=>typeof by==='string'&&/^(except:)?[0-9a-f-]{36}$/.test(by)?by.replace(/^except:/,''):null;
+/** Whether one who acted is one a trigger's `by` listens to. @param {unknown} by @param {string|null} person @param {string} maker */
+function byHeard(by,person,maker) {
+ if(by===undefined||by==='anyone') return true;
+ if(by==='me') return person===maker;
+ if(typeof by!=='string') return false;
+ return by.startsWith('except:')?person!==by.slice(7):person===by;
+}
+/**
  * Whether an activity entry of the rule's board is one its trigger listens for (#1392, #2594): a card made in the list
  * (`created`, a copy among them), moved into it from another list or board (`moved`), or either (`added`); a card marked
  * complete or not, given or taken off a label or a member, given an attachment, a comment, a checklist or an item, an item
@@ -323,9 +343,9 @@ export const heardKinds=trigger=>trigger.kind==='card'?cardListens[trigger.event
  */
 export function heard(trigger,entry,maker) {
  if(entry.rule) return false;
- if(trigger.kind==='list') return !entry.card&&Boolean(entry.list)&&entry.kind===`list.${trigger.event}`&&(trigger.by!=='me'||entry.person===maker);
+ if(trigger.kind==='list') return !entry.card&&Boolean(entry.list)&&entry.kind===`list.${trigger.event}`&&byHeard(trigger.by,entry.person,maker);
  if(trigger.kind!=='card'||!entry.card) return false;
- if(trigger.by==='me'&&entry.person!==maker) return false;
+ if(!byHeard(trigger.by,entry.person,maker)) return false;
  if(trigger.list&&entry.list!==trigger.list) return false;
  const listens=cardListens[trigger.event];
  if(!listens.kinds.includes(entry.kind)||!listens.says(entry)) return false;
