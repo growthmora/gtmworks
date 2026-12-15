@@ -281,9 +281,9 @@ const servedConf=readFileSync(nginxConf,'utf8');
 // request a candidate makes through the gateway (#3523). Nothing secret is in it.
 const pairLogFile='/var/log/nginx/pair-proof.log';
 const logFormat=`log_format pair_proof '$msec|$remote_addr|$request_method|$uri|$arg_pair|$upstream_addr|$status|$http_x_deployment_id|$arg_dpl|$http_next_action|$http_upgrade';\n`;
-// A request the run marks `slow-` is answered at 4 KB a second (an RSC read, `slow-rsc`, at 512 bytes), so its reply is still
-// arriving when the routing changes (a delayed reply, #3525); every other request at the gateway's own pace.
-const slowReplies='map $arg_pair $pair_rate { ~^slow-rsc 512; ~^slow- 4k; default 0; }\n';
+// A request the run marks `slow-<bytes>-` is answered at that many bytes a second, so its reply is still arriving when the
+// routing changes (a delayed reply, #3525); every other request at the gateway's own pace.
+const slowReplies='map $arg_pair $pair_rate { ~^slow-(?<pair_slow>[0-9]+)- $pair_slow; default 0; }\n';
 const logged=(/** @type {string} */ conf)=>`${logFormat}${slowReplies}${conf.replace('    listen 8080;\n',`    listen 8080;\n    access_log ${pairLogFile} pair_proof;\n    limit_rate $pair_rate;\n`)}`;
 /** The gateway's file for a pair (#3523, #3525). The owner, A's web container, keeps every API route, stream and socket
  * (`/api/`, `/mcp`, the Screen's and boards' sockets, the Conversation's live read, the Hermes dashboard and the Plan
@@ -536,9 +536,12 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
   // The first link of the app to another of its pages, pressed as a person's click reaches it (the document's own
   // click, which Next's link takes), not by Playwright's pointer, which waits on the page's moving parts.
   const to=await page.evaluate(({prefix,here})=>{ const link=[...document.querySelectorAll(`a[href^="${prefix}"]`)].find(found=>new URL(found.href).pathname!==here); if(!link) return null; link.click(); return link.getAttribute('href'); },{prefix:`/c/${slug}/`,here:new URL(page.url()).pathname}).catch(error=>{ note(`an in-app link could not be pressed: ${String(error.message).slice(0,80)}`); return null; });
-  await sleep(4000);
+  // Until the tab is on the page it was moved to and settled, or ten seconds have passed.
+  const reached=()=>Boolean(to)&&new URL(page.url()).pathname===new URL(to,origin).pathname;
+  for(const end=now()+10000;now()<end&&!reached();) await sleep(250);
+  await sleep(1500);
   const reads=seen.slice(from).filter(entry=>entry.rsc);
-  return {to:to?.replace(slug,'<slug>')??null,moved:Boolean(to)&&new URL(page.url()).pathname===new URL(to,origin).pathname,reads,kept:await markerOf(page),marker};
+  return {to:to?.replace(slug,'<slug>')??null,moved:reached(),reads,kept:await markerOf(page),marker};
  };
  /** Every file of a build fetched from inside a tab as its own lazy loader asks for it (`?dpl=<its build>`), each
   * marked so the gateway's log names who answered. */
@@ -621,7 +624,9 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
   // Through the gateway: every request from the candidate's address, its method and path (never its query).
   const requests=(await gatewayLog()).filter(line=>ips.some(ip=>names.get(ip)===line.from||line.from===ip)&&line.at>=0).map(line=>({at:now(),kind:'request',what:`${line.method} ${line.uri}`,method:line.method==='POST'&&line.uri.startsWith('/rpc/')?'CALL':line.method,stamp:line.at}));
   const processes=(await inside(container,['sh','-c','for f in /proc/[0-9]*/cmdline; do tr "\\0" " " < "$f"; echo; done 2>/dev/null']).catch(()=>({out:''}))).out.split('\n').map(line=>line.trim()).filter(Boolean);
-  const extra=processes.filter(line=>!/scripts\/web-server\.mjs|fetch\('http:\/\/127\.0\.0\.1:3000\/api\/health'\)|^sh -c |\/proc\/\[0-9\]|^tr |^node lib\/install-env\.mjs/.test(line));
+  // Beside the server: its own health check, this read, and `runc init`, the container runtime starting an exec (a
+  // health check or one of the run's reads) before it becomes that command, none of them the app's.
+  const extra=processes.filter(line=>!/scripts\/web-server\.mjs|fetch\('http:\/\/127\.0\.0\.1:3000\/api\/health'\)|^sh -c |\/proc\/\[0-9\]|^tr |^node lib\/install-env\.mjs|^runc init$/.test(line));
   const log=(await docker('GET',`/containers/${container}/logs?stdout=true&stderr=true&tail=200`,undefined,{raw:true}).catch(()=>'')).replace(/[^\x20-\x7e\n]/g,'');
   const resumed=log.split('\n').filter(line=>/resum|Turns not resumed/i.test(line)).map(line=>line.trim().slice(0,160));
   for(const [port,{from,to}] of held) if(to-from>20000) seen.push({at:from,kind:'connection',what:`out gateway, held ${Math.round((to-from)/1000)} s from port ${port}`});
@@ -728,23 +733,31 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
 
  // ---- The switch: page parts routed to B; every API route, stream and socket stays on the owner, A ----
  phase('switch: page parts routed to B; the owner (A) keeps every API route, stream, socket and Turn');
- // Delayed replies to the old tab (#3525): A's smallest file of at least 150 KB (ten seconds or more at the slow pace, compressed)
- // and an RSC read of its page, asked before the switch and answered slowly by the gateway, so each reply is still
- // arriving when the switch commits. The file must be A's own (its digest the one A's container holds).
+ // Delayed replies to the old tab (#3525): A's smallest file of at least 150 KB (its largest under it when none is)
+ // and an RSC read of its page, asked before the switch and answered by the gateway at a twelfth of each reply's size
+ // a second, as it was sent the first time, so each is still arriving when the switch commits. The file must be A's own
+ // (its digest the one A's container holds).
  const [slowSize,slowFile]=(await inside(webA,['sh','-c',"cd /app/.next && find static -type f -name '*.js' -exec wc -c {} + | grep -v ' total$' | sort -n | awk '{last=$0} !found&&$1>=150000{print;found=1} END{if(!found)print last}'"])).out.trim().split(/\s+/);
  const slowDigest=(await inside(webA,['sh','-c',`sha256sum /app/.next/${slowFile}`])).out.trim().split(/\s+/)[0];
+ const oldPage=new URL(oldTab.url()).pathname;
+ const sent=await oldTab.evaluate(async({file,identity,page,pairs})=>{
+  // The bytes on the wire (compressed), or the body's own when the browser does not say.
+  const sizeOf=async(url,init)=>{ const body=await (await fetch(url,{...init,cache:'no-store'})).arrayBuffer(); return performance.getEntriesByName(new URL(url,location.href).href).at(-1)?.encodedBodySize||body.byteLength; };
+  return {file:await sizeOf(`/_next/${file}?dpl=${identity}&pair=${pairs.file}`),read:await sizeOf(`${page}?pair=${pairs.read}`,{headers:{RSC:'1','x-deployment-id':identity}})};
+ },{file:slowFile,identity:builds.A,page:oldPage,pairs:{file:token('size-file'),read:token('size-rsc')}});
+ const paceOf=(/** @type {number} */ bytes)=>Math.max(16,Math.floor(bytes/12));
  const delayedFrom=now();
  const delayedReplies=oldTab.evaluate(async({file,identity,pairs})=>{
   const fileAnswer=await fetch(`/_next/${file}?dpl=${identity}&pair=${pairs.file}`,{cache:'no-store'});
   const bytes=new Uint8Array(await fileAnswer.arrayBuffer());
   const digest=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(byte=>byte.toString(16).padStart(2,'0')).join('');
   return {file:{status:fileAnswer.status,size:bytes.length,digest}};
- },{file:slowFile,identity:builds.A,pairs:{file:token('slow-file')}}).then(found=>({...found,at:now()}),error=>({error:String(error?.message).slice(0,120),at:now()}));
+ },{file:slowFile,identity:builds.A,pairs:{file:token(`slow-${paceOf(sent.file)}`)}}).then(found=>({...found,at:now()}),error=>({error:String(error?.message).slice(0,120),at:now()}));
  const delayedRead=oldTab.evaluate(async({path,identity,pair})=>{
   const answer=await fetch(`${path}?pair=${pair}`,{headers:{RSC:'1','x-deployment-id':identity},cache:'no-store'});
   const text=await answer.text();
   return {status:answer.status,type:answer.headers.get('content-type'),size:text.length};
- },{path:new URL(oldTab.url()).pathname,identity:builds.A,pair:token('slow-rsc')}).then(found=>({...found,at:now()}),error=>({error:String(error?.message).slice(0,120),at:now()}));
+ },{path:oldPage,identity:builds.A,pair:token(`slow-${paceOf(sent.read)}`)}).then(found=>({...found,at:now()}),error=>({error:String(error?.message).slice(0,120),at:now()}));
  await sleep(1000);
  // A late answer: a comment whose request is half sent on A's routing and finished after the switch's commit.
  const lateComment=token('comment');
@@ -756,7 +769,7 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
   {key:`A's file of ${slowSize} bytes, asked at ${Math.round(delayedFrom)} ms, answered at ${Math.round(delayedFile.at)} ms`,count:delayedFile.file?.status===200&&delayedFile.file.digest===slowDigest&&delayedFile.at>committed?1:0},
   {key:`an RSC read of the old tab's page, answered at ${Math.round(delayedRsc.at)} ms`,count:delayedRsc.status===200&&/text\/x-component/.test(delayedRsc.type??'')&&delayedRsc.at>committed?1:0},
  ];
- note(`delayed replies to the old tab across the switch: file ${delayedFile.file?.status??delayedFile.error} ${delayedFile.file?.digest===slowDigest?'A\'s own':'other'}, RSC ${delayedRsc.status??delayedRsc.error}, both after the commit: ${delayedFile.at>committed&&delayedRsc.at>committed}`);
+ note(`delayed replies to the old tab across the switch (${sent.file} and ${sent.read} bytes sent): file ${delayedFile.file?.status??delayedFile.error} ${delayedFile.file?.digest===slowDigest?'A\'s own':'other'}, RSC ${delayedRsc.status??delayedRsc.error}, both after the commit: ${delayedFile.at>committed&&delayedRsc.at>committed}`);
  // New visits after the commit: a new tab, then a candidate-era Settings tab of the Member, with a marker and a draft.
  const memberContext=await contextOf(member);
  const newTab=await memberContext.newPage(); const newSeen=watch(newTab,'new tab');
@@ -1099,10 +1112,14 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
 
  // ---- Broken fixtures of open tabs (#3525): page parts routed whatever build drew them, and no fail-closed ----
  phase('broken fixtures: an old tab on the other build, a lost draft and an unknown identity served');
- const fixtureTab=await adminContext.newPage(); const fixtureSeen=watch(fixtureTab,'fixture tab');
+ const fixtureTab=await adminContext.newPage(); watch(fixtureTab,'fixture tab');
  await fixtureTab.goto(`/c/${slug}/settings?section=account`,{waitUntil:'networkidle'});
- const fixtureMarker=token('tab');
- await fixtureTab.evaluate(marker=>{ /** @type {any} */ (window).pairMarker=marker; },fixtureMarker);
+ // The in-app move gets a tab of A's of its own: a Server Action refused as not found holds its tab's router, so a move
+ // pressed after it in the same tab is never made.
+ const strayTab=await adminContext.newPage(); const straySeen=watch(strayTab,'stray tab');
+ await strayTab.goto(`/c/${slug}/settings?section=account`,{waitUntil:'networkidle'});
+ const strayMarker=token('tab');
+ await strayTab.evaluate(marker=>{ /** @type {any} */ (window).pairMarker=marker; },strayMarker);
  const fixtureDraft=token('draft');
  await oldTab.locator(draftField).first().fill(fixtureDraft,{timeout:10000}).catch(()=>null);
  const fixtureDraftBefore=await draftOf(oldTab);
@@ -1112,11 +1129,11 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  const fixtureThemeBefore=await themeOf(admin.person);
  const misdirected=await pressTheme(fixtureTab,themes.find(theme=>theme!==fixtureThemeBefore),admin.person);
  const misdirectedSaved=misdirected.saved!==fixtureThemeBefore;
- const strayMove=await moveInside(fixtureTab,fixtureSeen,fixtureMarker);
+ const strayMove=await moveInside(strayTab,straySeen,strayMarker);
  await oldTab.reload({waitUntil:'networkidle'}).catch(()=>null);
  const fixtureDraftAfter=await draftOf(oldTab);
- note(`old tab routed to the other build: ${misrouted.filter(found=>found.status===200).length} of ${misrouted.length} of A's own files; Server Action ${JSON.stringify(misdirected.actions)} ${misdirectedSaved?'saved':'not saved'}; in-app move marker ${strayMove.kept===fixtureMarker?'kept':'lost'}; draft after a reload ${fixtureDraftAfter===fixtureDraft?'kept':'lost'}`);
- await fixtureTab.close();
+ note(`old tab routed to the other build: ${misrouted.filter(found=>found.status===200).length} of ${misrouted.length} of A's own files; Server Action ${JSON.stringify(misdirected.actions)} ${misdirectedSaved?'saved':'not saved'}; in-app move marker ${strayMove.moved?strayMove.kept===strayMarker?'kept':'lost':'never moved'}; draft after a reload ${fixtureDraftAfter===fixtureDraft?'kept':'lost'}`);
+ await fixtureTab.close(); await strayTab.close();
  await route(routedConf({page:'web',builds:{[builds.A]:'web'},failClosed:false}),'broken: an unknown identity served by the current build');
  const unknownServed=[];
  for(const [what,headers,path] of [['a page naming an unknown build',{'x-deployment-id':unknownIdentity},'/sign-in'],['a file naming an unknown build',{},`${a.statics[0]}?dpl=${unknownIdentity}`]]) {
@@ -1243,7 +1260,7 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  observe('no Server Action key exposed: client files, pages, image metadata, logs and evidence','noExposure',[exposure]);
  brokenFixture('old tab routed to the other build, its files','exactlyOnce',[misrouted.map(found=>({key:found.file,count:found.status===200?1:0}))]);
  brokenFixture('misdirected Server Action','exactlyOnce',[[{key:'the old tab\'s Server Action on the other build',count:misdirected.actions.length?(misdirectedSaved?1:0):null}]]);
- brokenFixture('unintended navigation, an old tab\'s RSC read on the other build','noForcedNavigation',[{opened:fixtureMarker,now:strayMove.kept,moved:strayMove.moved}]);
+ brokenFixture('unintended navigation, an old tab\'s RSC read on the other build','noForcedNavigation',[{opened:strayMarker,now:strayMove.kept,moved:strayMove.moved}]);
  brokenFixture('lost draft, an old tab reloaded','noForcedNavigation',[{opened:fixtureDraftBefore===fixtureDraft?fixtureDraft:'',now:fixtureDraftAfter}]);
  brokenFixture('API skew, an old tab\'s API answered off the owner','oneOwner',[[skewDelivery]]);
  brokenFixture('unknown identity served by the current build','refusedRequests',[unknownServed]);
