@@ -1,0 +1,6 @@
+{
+ "issue": 3478,
+ "date": "2026-12-15",
+ "en": { "title": "A Manager's own row on a new agent's card reads as words", "body": "In a new agent's Choose list, a Manager sees whether the agent is shown to them in words, since only an Administrator changes their row." },
+ "ar": { "title": "صف المدير نفسه في كارت الوكيل الجديد بقى مكتوب", "body": "في قايمة «اختار» بتاعة الوكيل الجديد، المدير بيشوف مكتوب إذا كان الوكيل ظاهر ليه ولا لأ، لأن الأدمن بس هو اللي بيغيّر صفه." }
+}

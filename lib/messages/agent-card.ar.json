@@ -24,6 +24,8 @@
   "madeAgentSeenChosen": "الأدمنز والأعضاء اللي اتختاروا",
   "madeAgentChoose": "اختار",
   "madeAgentChooseLabel": "اختار مين يشوف {0}",
+  "madeAgentShownYou": "ظاهر ليك",
+  "madeAgentHiddenYou": "مخفي عنك",
   "changeOn": "شغّال",
   "changeEditNone": "التغيير ده مينفعش يتعدّل هنا دلوقتي: إعدادات الوكيل ماتقرتش. وافق عليه زي ما هو، أو ارفضه."
 }
