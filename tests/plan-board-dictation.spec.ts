@@ -52,7 +52,10 @@ test('a Member dictates a comment with Ctrl+Shift+Space and a description with t
  test.setTimeout(120000);
  const one=await signedIn(browser,'omar@example.com');
  try {
-  const {card}=await boardWith(one.request,'Spoken');
+  const {board,card}=await boardWith(one.request,'Spoken');
+  // The box listens in the main Agent's language, the longest recording its profile's.
+  fake.settings.profiles.get(`co-${company.replaceAll('-','')}`)!.config={voice:{max_recording_seconds:45}};
+  expect((await call(one.request,'GET',`boards/${board}/dictation?box=comment`)).body).toEqual({language:'en',limit:45});
   await one.page.goto(`${frame}/c/${card}`);
   const inside=one.page.frameLocator('iframe');
   const heard=fake.settings.transcriptions.length;

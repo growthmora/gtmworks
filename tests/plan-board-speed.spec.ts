@@ -152,7 +152,7 @@ test('a comment, a tick and a move the Add-on refuses are said and put back as t
 test('the page sends what it measured, and the Add-on takes it: an open, a card opened and each write (#3419)',async({browser})=>{
  const one=await signedIn(browser);
  try {
-  const {board,card,item}=await boardWith(one.request,'Measured');
+  const {board,done,card,item}=await boardWith(one.request,'Measured');
   const sent:Array<{event:string,open?:string,act?:string,outcome?:string,ms:Record<string,number>}>=[];
   let answered=0;
   await one.context.route(url=>url.pathname===`${addon}/api/timings`,async route=>{
@@ -170,11 +170,23 @@ test('the page sends what it measured, and the Add-on takes it: an open, a card 
   await page.locator('.comment-editor textarea').first().fill('Timed');
   await page.locator('.comment-editor textarea').first().press('Control+Enter');
   await expect(page.locator('[data-comment]',{hasText:'Timed'})).toHaveCount(1);
-  await expect.poll(()=>sent.map(one=>one.act??one.event).sort(),{timeout:15000}).toEqual(['card_opened','comment','plan_opened','tick']);
+  // And a card dragged to the next list.
+  await page.locator('.card-window .card-close').click();
+  await expect(page.locator('.card-window')).toHaveCount(0);
+  const from=await page.locator(`.card[data-card="${card}"] .card-name`).boundingBox();
+  const to=await page.locator(`.list[data-list="${done}"] [data-cards]`).boundingBox();
+  await one.page.mouse.move(from!.x+from!.width/2,from!.y+from!.height/2);
+  await one.page.mouse.down();
+  await one.page.mouse.move(from!.x+from!.width/2+10,from!.y+from!.height/2+10,{steps:2});
+  await one.page.mouse.move(to!.x+to!.width/2,to!.y+16,{steps:12});
+  await one.page.mouse.up();
+  await expect(page.locator(`.list[data-list="${done}"] .card[data-card="${card}"]`)).toBeVisible();
+  await expect.poll(()=>sent.map(one=>one.act??one.event).sort(),{timeout:15000}).toEqual(['card_opened','comment','move','plan_opened','tick']);
   await expect.poll(()=>answered).toBeGreaterThan(0);
   const opened=sent.find(one=>one.event==='plan_opened')!;
   expect(['cold','warm']).toContain(opened.open);
   expect(opened.ms.firstCard).toBeGreaterThan(0);
+  expect((opened as {requests?:number}).requests).toBeGreaterThan(0);
   for(const act of sent.filter(one=>one.event==='plan_wrote')) expect([act.outcome,act.ms.drawn<=act.ms.saved]).toEqual(['saved',true]);
   // A report changes nothing and is answered alike whatever it holds: what reaches a line is only its known words, ids
   // and whole numbers (timingLine, tests/plan-board-member-agents.test.mjs).

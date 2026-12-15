@@ -85,6 +85,12 @@ test('a profile is its Agent only with its own Company\'s Engine key: another ke
  // The database's function answers no row while the Company's Plan board is off, or once the Agent is deleted.
  assert.equal(await memberAgentOf(dbWith([]),headers(),engine),null);
  assert.equal(await memberAgentOf({rpc:async()=>({data:null,error:{message:'down'}})},headers(),engine),'unavailable');
+ // A profile two Agents share is the one of the key's Company, wherever it comes in the rows, and two of one Company are none.
+ const other='10000000-0000-0000-0000-000000000002', twin={...lead,agent_id:'30000000-0000-4000-8000-000000000002',company_id:other};
+ const both=async company=>({[company]:{key:'the-company-key'},[other]:{key:'the-other-key'}})[company]??null;
+ assert.equal((await memberAgentOf(dbWith([twin,lead]),headers(),both))?.agent_id,agent);
+ assert.equal((await memberAgentOf(dbWith([lead,twin]),headers({authorization:'Bearer the-other-key'}),both))?.agent_id,twin.agent_id);
+ assert.equal(await memberAgentOf(dbWith([lead,{...lead,agent_id:twin.agent_id}]),headers(),both),null);
 });
 
 test('the route passes the Agent on as itself, its session and key with it, and refuses a request with no key or the wrong one',async()=>{

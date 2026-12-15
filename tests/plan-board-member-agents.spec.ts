@@ -141,10 +141,16 @@ test('Invariant 1, a mention\'s grant: an Agent mentioned on a board it is not o
   const comment=(text:string)=>request.fetch('/api/plan-board/agent/comments',{method:'POST',headers:{authorization:`Bearer ${grant}`,'content-type':'application/json'},data:JSON.stringify({body:text,board,card})});
   // Control: while Sami is the Company's, the grant comments on the card.
   expect((await comment('Before deletion')).status()).toBe(201);
+  // The Plan board turned off mid-Run: the grant reaches nothing while it is off.
+  await query(`update public.company_addons set turned_on=false where company_id='${company}' and addon='plan-board'`);
+  try { expect((await comment('While off')).status()).toBe(403); }
+  finally { await query(`update public.company_addons set turned_on=true, changed_at=now() where company_id='${company}' and addon='plan-board'`); }
   // Deleted mid-Run: the grant reaches nothing at once.
   await query(`delete from public.hermes_agents where id='${sami.id}'`);
   expect((await comment('After deletion')).status()).toBe(403);
-  expect(((await call(owner.request,'GET',`cards/${card}/history`)).body.comments as Array<{body:string}>).map(one=>one.body)).not.toContain('After deletion');
+  const kept=((await call(owner.request,'GET',`cards/${card}/history`)).body.comments as Array<{body:string}>).map(one=>one.body);
+  expect(kept).not.toContain('After deletion');
+  expect(kept).not.toContain('While off');
  } finally {
   fake.settings.planHold=false; fake.settings.planRelease?.();
   await agentsBack();
@@ -243,9 +249,14 @@ test('Invariant 4, role holds: an Observer Agent changes nothing, and a Member A
    ['POST',`cards/${card}/move`,{list:lists.Done}],['PATCH',`cards/${card}`,{archived:true}],['POST',`cards/${card}/labels`,{label}],
    ['POST',`cards/${card}/members`,{person:people.manager}],['PUT',`cards/${card}/cover`,{colour:'green'}],['POST',`cards/${card}/checklists`,{name:'More'}],
    ['POST',`checklists/${checklist}/items`,{name:'Two'}],['PATCH',`items/${item}`,{checked:true}],['DELETE',`items/${item}`,undefined],
-   ['POST',`cards/${card}/comments`,{body:'Observed'}],
+   ['POST',`cards/${card}/comments`,{body:'Observed'}],['PATCH',`cards/${card}`,{description:'Observed',opened:''}],['PATCH',`cards/${card}`,{dates:{due:'2027-01-01T09:00:00Z'}}],
+   ['DELETE',`cards/${card}/members/${people.manager}`,undefined],['DELETE',`cards/${card}/labels/${label}`,undefined],['DELETE',`cards/${card}/cover`,undefined],
   ];
   for(const [method,path,body] of writes) expect((await tool(request,nour,method,path,body)).status,`${method} ${path}`).toBe(403);
+  // An attachment too: its file is refused with it.
+  const attached=await request.fetch(`/api/plan-board/member/cards/${card}/attachments`,{method:'POST',data:Buffer.from('notes'),
+   headers:{authorization:`Bearer ${fake.settings.key}`,'x-gtmworks-profile':nour.profile,'content-type':'text/plain','x-plan-board-upload':'notes.txt','x-plan-board-key':'observer-attach-1'}});
+  expect(attached.status()).toBe(403);
   const after=(await call(admin.request,'GET',`cards/${card}`)).body;
   expect([after.name,after.list.id,after.labels,after.archived??false]).toEqual(['Card',lists.Doing,[],false]);
   // The Member Agent: the board's settings, its members and its rules are no tool's, and the Add-on's own routes refuse it.
@@ -253,6 +264,11 @@ test('Invariant 4, role holds: an Observer Agent changes nothing, and a Member A
    ['DELETE',`boards/${board}/members/${people.manager}`,undefined],['POST',`boards/${board}/rules`,{name:'Mine',trigger:{kind:'card',event:'added',list:lists.Done},actions:[{do:'join'}]}],
    ['GET',`boards/${board}/rules`,undefined]] as [string,string,unknown][])
    expect((await tool(request,sami,method,path,body)).status,`${method} ${path}`).toBe(404);
+  // And the Add-on itself refuses them to a member Agent let through its gate.
+  const since=await turnedOn();
+  for(const [method,path,body] of [['PATCH',`boards/${board}`,{name:'Taken'}],['POST',`boards/${board}/members`,{person:people.reviewer,role:'member'}],
+   ['POST',`boards/${board}/rules`,{name:'Mine',trigger:{kind:'card',event:'added',list:lists.Done},actions:[{do:'join'}]}]] as [string,string,unknown][])
+   expect((await pastGate(sami,method,path,body,since)).status,`${method} ${path}`).toBe(404);
   // An Agent is never made a board's Admin.
   expect(await call(admin.request,'PATCH',`boards/${board}/members/${sami.id}`,{role:'admin'})).toEqual({status:400,body:{error:'agentNotAdmin'}});
  } finally { await admin.context.close(); }
@@ -345,7 +361,7 @@ test('Invariant 7, one card per retry: the same make-card sent again before its 
   expect([late.status,late.body.repeated]).toEqual([200,true]);
   const cards=(await call(admin.request,'GET',`boards/${board}`)).body.lists.find((one:{id:string})=>one.id===lists.Doing).cards as Array<{name:string}>;
   expect(cards.map(one=>one.name)).toEqual(['Once']);
-  // Another key makes another card; the same key for another act is refused.
+  // Another key makes another card; the same key sent with other words answers the first card, made once.
   expect((await tool(request,nour,'POST',`lists/${lists.Doing}/cards`,{name:'Twice',key:'retry-key-0002'})).status).toBe(201);
   expect((await tool(request,nour,'POST',`lists/${lists.Doing}/cards`,{name:'Not once',key:'retry-key-0001'})).body).toMatchObject({id:first.body.id,repeated:true});
  } finally { await admin.context.close(); }
@@ -371,13 +387,22 @@ test('Invariant 8, the actor is right: a member Agent\'s comment is its own and 
   await expect(inside.locator(`[data-comment="${comment}"]`)).toContainText('Nour');
   await expect(inside.locator(`[data-comment="${comment}"]`)).toContainText('My notes, no mention.');
 
-  // Mentioned by the Manager on its own board: in that Run the Agent acts as itself, its move and comment its own.
+  // Mentioned by the Manager on its own board: in that Run the Agent acts as itself, its move and comment its own. The Run
+  // is kept working, so its grant lasts.
+  fake.settings.planHold=true;
   expect((await call(admin.request,'POST',`cards/${card}/comments`,{body:`[@Nour](agent:${nour.id}) move it when done`})).status).toBe(201);
   const session=await sessionOf(card,nour);
   expect((await tool(request,nour,'POST',`cards/${card}/move`,{list:lists.Done},{'x-gtmworks-session':session})).status).toBe(200);
   const moved=(await activityOf(admin.request,board)).find(entry=>entry.card===card&&entry.kind==='card.moved');
   expect(moved?.person.id).toBe(nour.id);
- } finally { await admin.context.close(); }
+  // Through its mention's grant too: on a board it is a member of, its comment is its own, not the Manager's.
+  const grant=await expect.poll(()=>[...(fake.settings.planGrants.get(nour.profile)?.values()??[])].find(one=>one.card===card)?.grant??null,{timeout:45000}).not.toBeNull()
+   .then(()=>[...fake.settings.planGrants.get(nour.profile)!.values()].find(one=>one.card===card)!.grant as string);
+  const answered=await request.fetch('/api/plan-board/agent/comments',{method:'POST',headers:{authorization:`Bearer ${grant}`,'content-type':'application/json'},data:JSON.stringify({body:'Done, as asked.',board,card})});
+  expect(answered.status()).toBe(201);
+  const own=((await call(admin.request,'GET',`cards/${card}/history`)).body.comments as Array<{body:string,agent:{id:string}|null,person:{id:string}|null}>).find(one=>one.body==='Done, as asked.');
+  expect([own?.person?.id,own?.agent?.id]).toEqual([nour.id,nour.id]);
+ } finally { fake.settings.planHold=false; fake.settings.planRelease?.(); await admin.context.close(); }
 });
 
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
