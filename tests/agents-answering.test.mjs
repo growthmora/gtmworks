@@ -212,3 +212,27 @@ test('the model to continue on never replaces a Fallback an Agent can use with o
  const unknown=agentsAnswering({agents:[stoppedCoder,{...ads,model:'deepseek/v4',fallback:onCodex,keysOut:null}],accounts:[key,deepseek,codex],known:[...known,'deepseek'],limits:{},options:[glm]});
  assert.deepEqual(unknown.suggestion,glm);
 });
+
+// #3443: Continue writes the model it offers as every Agent's Fallback (app/settings-providers-status.tsx, the Company's
+// fallback write). An Agent answering on its own Fallback needs it now, so a model cooled in its own pool is not offered:
+// Continue would move it from a Fallback that works onto one that does not. An Agent whose own pool could not be read and
+// that needs nothing now does not hide Continue (#3442's rule).
+test('the model to continue on is not one cooled for an Agent answering on its own Fallback', () => {
+ const until='2026-12-18T08:00:00.000Z';
+ const key={...go,out:false,key:true};
+ const goOption={provider:'opencode-go',providerName:'OpenCode Go',model:'qwen3-coder'};
+ const codexOption={provider:'openai-codex',providerName:'ChatGPT',model:'gpt-5'};
+ // Lead is stopped on Anthropic. Ads answers on its own Fallback (ChatGPT), and its own pool cooled the Go model.
+ const agents=[{...lead,keysOut:{}},{...ads,fallback:{model:'openai-codex/gpt-5'},keysOut:{'opencode-go/qwen3-coder':until}}];
+ const read=agentsAnswering({agents,accounts:[{...claude,out:true},key,codex],known,limits:{anthropic:back},options:[goOption,codexOption]});
+ assert.deepEqual(read.agents.map(row=>[row.id,row.state]),[['a1','stopped'],['a2','fallback']]);
+ assert.deepEqual(read.suggestion,codexOption,'the cooled model would stop Ads: the one that works for both is offered');
+ // No model works for both: nothing to continue on.
+ const none=agentsAnswering({agents,accounts:[{...claude,out:true},key,codex],known,limits:{anthropic:back},options:[goOption]});
+ assert.equal(none.suggestion,null);
+ // An Agent answering on its own model whose pool could not be read does not hide the Go model from the stopped Lead.
+ const watch={id:'a5',name:'Watch',model:'openai-codex/gpt-5',fallback:{model:null},keysOut:null};
+ const unread=agentsAnswering({agents:[{...lead,keysOut:{}},watch],accounts:[{...claude,out:true},key,codex],known,limits:{anthropic:back},options:[goOption]});
+ assert.deepEqual(unread.agents.map(row=>[row.id,row.state]),[['a1','stopped'],['a5','answering']]);
+ assert.deepEqual(unread.suggestion,goOption);
+});

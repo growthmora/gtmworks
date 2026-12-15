@@ -32,7 +32,6 @@ import { Frame } from './frame';
 import { markOpen } from '@/lib/chat-open-timing';
 import { AppsSheetProvider, AppsButton } from './apps-sheet';
 import UpdateReady from './update-ready';
-import UpdateProgress from './update-progress';
 import type { ReactNode } from 'react';
 import { cache } from 'react';
 import { ShellPlace } from './shell-place';
@@ -70,9 +69,10 @@ type Company = {id:string,slug:string,name:string};
 // The frame every screen sits in (design-reference: #sidebar), drawn once by the Company's layout (#789): moving between
 // its pages draws only the page, and the sidebar stays as it is, read once; its poll (app/sidebar-live) keeps the counts,
 // the chats and the Agents' faces fresh. From the top: the Company, search and a new chat with Lead; the entries; the
-// Agents with Lead first; this person's recent chats and cards; More (#3418); Connect apps, which opens the apps as a sheet over the page (#201);
-// the person row, which opens Your profile, and the gear, which opens Settings (#3418). The install owner also sees Update ready above Connect apps when a newer gtmworks exists (#442,
-// #917).
+// Agents with Lead first; this person's recent chats and cards; More (#3418); Connect apps, which opens the apps as a sheet
+// over the page (#201); the person row, which opens Your profile, and the gear, which opens Settings (#3418). The install
+// owner also sees the updates item above Connect apps when there is something to say of gtmworks's updates (#442, #917,
+// #3409).
 // Which entry, Agent and Conversation are open follows the page shown under it (app/shell-place). `personId` is
 // the signed-in person, for whom an Agent Lead made at their request is marked new until they open it (#13).
 // `role` is the Role's name as shown, `memberRole` the Role itself (lib/member-roles.mjs), for the search box.
@@ -135,9 +135,8 @@ export default async function Shell({company,companies,personId,personName,role,
  // The one search box (#1476): Ctrl K or the sidebar's search button, over any page of the Company; what it offers is
  // the reader's Role's (lib/command-search.mjs).
  const search=company?.id?<CommandSearch slug={company.slug} company={company.id} person={personId} role={memberRole} writer={writer} installOwner={installOwner} agents={agents.map(agent=>({id:agent.id,name:agent.name,main:!!agent.is_default}))} roles={owner?readyRoleNames(language):undefined} conversations={searchBoxConversations} messages={searchBoxMessages}/>:null;
- // Update now's progress window (#443, #917, #3098): the update the install owner asked for, and how it ended, read by
- // the browser so the page waits for nothing, under the page so it covers none of it.
- const framedPage=<><Frame sidebar={sidebar} foot={installOwner?<UpdateProgress/>:undefined}>{children}</Frame>{search}</>;
+ // An update's progress is in the updates window the sidebar item opens (#3409): nothing of it sits on the page.
+ const framedPage=<><Frame sidebar={sidebar}>{children}</Frame>{search}</>;
  // A writer's projects are read once for the sidebar, the open Conversation's head and the idea (app/projects.tsx).
  const frame=company?.id&&writer?<ProjectsProvider company={company.id} slug={company.slug}>{framedPage}</ProjectsProvider>:framedPage;
  // The apps sheet sits around the whole frame, so the sidebar and every composer's "+" open it (#202).

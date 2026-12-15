@@ -1,23 +1,31 @@
 'use client';
 import './update-ready.css';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/paperclip/ui/dialog';
 import { ShellIcon } from '@/components/shell-icon';
 import { unseenEntries, updateKey, type WhatsNewEntry } from '@/lib/updates.mjs';
+import { outcomeOf, running, turnOf, type InstallUpdateState } from '@/lib/update-progress.mjs';
 import { CopyCommand } from './settings-backup-copy';
-import InstallUpdate from './install-update';
+import InstallUpdate, { seenEvent, seenKey as resultSeenKey } from './install-update';
+import UpdateProgress, { useInstallUpdate } from './update-progress';
+import { toast } from './toast';
 import { counted } from '@/lib/i18n.mjs';
 
 type Entry=WhatsNewEntry;
 type Update={version:string,date:string,entries:Entry[],addon?:string};
-// Lines shown by title; the rest are counted (#442: "Plus N more").
+// Lines of a newer version shown by title; the rest are counted (#442: "Plus N more").
 const shownLines=5;
 const updateCommand='gtmworks update';
+// An update's turn shows as a toast this long, then leaves by itself (#3409).
+const turnToastTime=8000;
 // Kept in this browser for each person (#442, Decisions): the update they hid until a newer one, and the entries they saw.
 export const hiddenKey=(person:string)=>`gtmworks.update.hidden:${person}`, seenKey=(person:string)=>`gtmworks.whatsNew.seen:${person}`;
 const read=(key:string)=>{ try { return localStorage.getItem(key); } catch { return null; } };
-const write=(key:string,value:string)=>{ try { localStorage.setItem(key,value); return true; } catch { return false; } };
+const write=(key:string,value:string)=>{ try { localStorage.setItem(key,value); } catch { /* shown again next time */ } };
+// Whether this browser keeps a record at all: one that keeps nothing is shown no What's new dot, rather than the same
+// entries at every visit (#442).
+const keeps=()=>{ try { localStorage.setItem('gtmworks.keeps','1'); localStorage.removeItem('gtmworks.keeps'); return true; } catch { return false; } };
 const seenList=(person:string)=>{ try { const list=JSON.parse(read(seenKey(person))||'null'); return Array.isArray(list)?list as number[]:null; } catch { return null; } };
 
 function Lines({entries,limit=shownLines}:{entries:Entry[],limit?:number}) {
@@ -35,63 +43,128 @@ function ago(date:string,locale:string) {
  return new Intl.RelativeTimeFormat(locale,{numeric:'auto'}).format(Math.min(0,days),'day');
 }
 
-// Update ready (#442; T3 Code's update notice): for the install owner (#917), a small item at the foot of the sidebar when a
-// newer gtmworks exists on the install's channel. It opens the version, how long ago it came out, the lines it brings
-// and the one command that installs it; the web app never updates the server itself (#442, Decided). After an update,
-// What's new shows once what arrived. Anyone but the install owner sees neither; a failed check shows nothing.
+// What the window shows, fixed when it opens: the entries not seen until then, and the update's result not closed until
+// then, so opening it (which records both as seen) does not take them away while it is open.
+type Opened={fresh:Entry[],older:Entry[],ended:boolean,at:string|null};
+
+// The one place for updates (#442, #443, #3098, #3409; T3 Code's update notice), the install owner's alone (#917): an item
+// at the foot of the sidebar, with its dot, whenever there is something to say: a newer version waits, an update runs,
+// the last one failed, or What's new holds entries not seen yet; with nothing to say there is no item. Pressing it opens
+// the updates window: What's new, then the update that runs or how the last one ended, then the newer version with Update
+// now and the one command. Nothing opens by itself and nothing sits on the page: an update's start and its end are each a
+// toast that leaves after 8 seconds, and pressing it opens the window. Anyone but the install owner sees none of it; a
+// failed check shows nothing.
 export default function UpdateReady({person,installOwner}:{person:string,installOwner:boolean}) {
- const {t,locale}=useI18n();
+ const {t,locale,language}=useI18n();
  const [update,setUpdate]=useState<Update|null>(null);
- const [open,setOpen]=useState(false);
- const [arrived,setArrived]=useState<Entry[]>([]);
+ const [shipped,setShipped]=useState<Entry[]>([]);
+ const [fresh,setFresh]=useState<Entry[]>([]);
+ const [opened,setOpened]=useState<Opened|null>(null);
+ const [resultSeen,setResultSeen]=useState<string|null>(()=>read(resultSeenKey));
+ const {update:state,lost}=useInstallUpdate(installOwner);
  useEffect(()=>{
   if(!installOwner) return;
   let live=true;
   fetch('/api/update',{cache:'no-store'}).then(response=>response.ok?response.json():null).then((body:{joined?:string,update?:Update|null,shipped?:Entry[]}|null)=>{
    if(!live||!body) return;
    if(body.update&&read(hiddenKey(person))!==updateKey(body.update)) setUpdate(body.update);
-   // What's new as this build ships it, read by the server from its files (#1231).
-   const shipped=Array.isArray(body.shipped)?body.shipped:[];
-   if(!shipped.length) return;
-   const fresh=unseenEntries(shipped,seenList(person),body.joined);
-   // Shown once: only when the record of having seen it is kept, so a browser that keeps nothing is not shown it each time.
-   if(write(seenKey(person),JSON.stringify(shipped.map(item=>item.issue)))&&fresh.length) setArrived(fresh);
+   // What's new as this build ships it, read by the server from its files (#1231): what this person has not seen yet.
+   const list=Array.isArray(body.shipped)?body.shipped:[];
+   setShipped(list);
+   const unseen=keeps()?unseenEntries(list,seenList(person),body.joined):[];
+   // A browser with no record yet records what it is not shown, so entries shipped later are the ones it shows.
+   if(keeps()&&seenList(person)===null) write(seenKey(person),JSON.stringify(list.filter(item=>!unseen.includes(item)).map(item=>item.issue)));
+   setFresh(unseen);
   }).catch(()=>{});
   return ()=>{live=false;};
  },[person,installOwner]);
+ useEffect(()=>{
+  const closed=()=>setResultSeen(read(resultSeenKey));
+  window.addEventListener(seenEvent,closed);
+  return ()=>window.removeEventListener(seenEvent,closed);
+ },[]);
+ // A result shown is seen: its dot goes, and Update now may be asked again (app/install-update.tsx).
+ const seeResult=(shown:InstallUpdateState|null|undefined)=>{
+  if(!shown||!outcomeOf(shown)) return;
+  write(resultSeenKey,shown.changedAt); setResultSeen(shown.changedAt); window.dispatchEvent(new Event(seenEvent));
+ };
+ const openWindow=()=>{
+  // A failure stays shown until a later attempt; any other result, until it was seen once.
+  const unseen=!!state&&!!outcomeOf(state)&&(resultSeen!==state.changedAt||state.state==='failed');
+  setOpened({fresh,older:shipped.filter(item=>!fresh.includes(item)),ended:unseen,at:state?.changedAt??null});
+  // Opening it is seeing it: the entries, and how the last update ended, so their dot goes.
+  if(shipped.length) write(seenKey(person),JSON.stringify(shipped.map(item=>item.issue)));
+  setFresh([]);
+  seeResult(state);
+ };
+ const outcome=state?outcomeOf(state):null;
+ // The window shows how an update ended when it had not been seen as the window opened, or ended while it was open.
+ const ended=!!opened&&!!state&&!!outcome&&(opened.ended||state.changedAt!==opened.at);
+ // An update that ended while the window was open was seen there.
+ const closeWindow=()=>{ if(ended) seeResult(state); setOpened(null); };
+ // The toast of an update's turn (#3409): when one starts and when it ends, never stacked (a later one replaces it).
+ const followed=useRef<InstallUpdateState|null|undefined>(undefined);
+ // The toast's action opens the window as it is drawn when pressed.
+ const opener=useRef(openWindow);
+ useEffect(()=>{ opener.current=openWindow; });
+ useEffect(()=>{
+  const before=followed.current; followed.current=state;
+  if(!state||!installOwner) return;
+  const turn=turnOf(before,state);
+  if(!turn) return;
+  const text=turn==='started'?t('updateToastStarted'):turn==='updated'?t('updateToastUpdated'):turn==='current'?t('updateIsNewest'):t('updateToastFailed');
+  toast(text,{icon:turn==='failed'?'alert':turn==='started'?'download':'check',time:turnToastTime,action:{label:t('updateToastOpen'),run:()=>opener.current()}});
+ },[state,installOwner,t]);
  if(!installOwner) return null;
- const hide=()=>{ if(update) write(hiddenKey(person),updateKey(update)); setOpen(false); setUpdate(null); };
+ const failed=!!state&&state.state==='failed'&&resultSeen!==state.changedAt;
+ // An update that did not finish (#3411) waits for the updater or for Update now, newer version or not: the item stays,
+ // its outcome stays in the window with Update now, and its dot goes once the window was opened.
+ const unfinished=!!state&&state.state==='failed'&&state.reason==='unfinished';
+ const runs=!!state&&running(state.state);
+ const something=!!update||runs||failed||fresh.length>0;
+ const label=runs?(state.state==='requested'?t('updateWaitingTitle'):t('updatingTitle')):failed?t('updateFailedTitle'):update?t('updateReady'):t('whatsNew');
+ const hide=()=>{ if(update) write(hiddenKey(person),updateKey(update)); closeWindow(); setUpdate(null); };
+ const shownEnded=ended||unfinished;
+ const progress=!!state&&!!opened&&(running(state.state)||shownEnded);
  return <>
-  {update&&<button type="button" className="sb-item sb-update" aria-haspopup="dialog" onClick={()=>setOpen(true)}>
-   <ShellIcon name="download"/><span className="od-fill">{t('updateReady')}</span><span className="sb-update__dot" aria-hidden="true"/></button>}
-  {update&&open&&<Dialog open onOpenChange={setOpen}>
+  {(something||unfinished)&&<button type="button" className="sb-item sb-update" aria-haspopup="dialog" onClick={openWindow}>
+   <ShellIcon name="download"/><span className="od-fill">{unfinished&&!runs?t('updateFailedTitle'):label}</span>
+   {something&&<span className="sb-update__dot"><span className="sr-only"> {t('updateDotNew')}</span></span>}</button>}
+  {opened&&<Dialog open onOpenChange={next=>{ if(!next) closeWindow(); }}>
    <DialogContent showCloseButton={false} className="gw modal modal--upd">
     <header className="modal__head">
-     <div className="modal__titles"><DialogTitle className="modal__title">{t('updateReady')}</DialogTitle>
-      <DialogDescription className="modal__sub">{t('updateReadyOut',update.version,ago(update.date,locale))}</DialogDescription></div>
-     <button type="button" className="circle-btn" aria-label={t('close')} onClick={()=>setOpen(false)}><ShellIcon name="x"/></button>
+     <div className="modal__titles"><DialogTitle className="modal__title">{t('updatesTitle')}</DialogTitle>
+      <DialogDescription className="modal__sub">{t('updatesSub')}</DialogDescription></div>
+     <button type="button" className="circle-btn" aria-label={t('close')} onClick={closeWindow}><ShellIcon name="x"/></button>
     </header>
     <div className="upd-body">
-     <Lines entries={update.entries}/>
-     <p className="upd-run">{t('updateReadyRun')}</p>
-     {/* The action row: the command and its copy button, and Update now while the install owner leaves it on (#443): it
-         asks the updater on the server, which closes this and opens the progress window under the page (#3098). */}
-     <div className="upd-actions"><code className="upd-cmd" dir="ltr" translate="no">{updateCommand}</code><CopyCommand command={updateCommand}/></div>
-     <InstallUpdate onAsked={()=>setOpen(false)}/>
-     <p className="upd-hint">{t('signInTerminalWho')}</p>
+     {/* What's new first: every entry not seen until now, then the earlier ones counted, as Settings › About words it. */}
+     {opened.fresh.length>0&&<section className="upd-sec" aria-labelledby="upd-new">
+      <h3 id="upd-new" className="upd-sec__title">{t('whatsNew')}</h3>
+      <Lines entries={opened.fresh} limit={opened.fresh.length}/>
+      {opened.older.length>0&&<details className="upd-older"><summary>{t(...counted('aboutWhatsNewOlder',opened.older.length))}</summary>
+       <ul className="upd-lines">{opened.older.map(item=><li key={item.issue}><b>{item[language].title}</b> {item[language].body}</li>)}</ul></details>}
+     </section>}
+     {/* The update that runs, or how the last one ended (#3098). */}
+     {progress&&<UpdateProgress update={state} lost={lost} ended={shownEnded}/>}
+     {/* Update now finishes an update that did not finish, with no newer version offered too (#3411). */}
+     {!update&&unfinished&&<InstallUpdate initial={state}/>}
+     {/* A newer version: what it brings, the one command, and Update now while the install owner leaves it on (#443). */}
+     {update&&<section className="upd-sec" aria-labelledby="upd-ready">
+      <h3 id="upd-ready" className="upd-sec__title">{t('updateReady')}</h3>
+      <p className="upd-out">{t('updateReadyOut',update.version,ago(update.date,locale))}</p>
+      <Lines entries={update.entries}/>
+      <p className="upd-run">{t('updateReadyRun')}</p>
+      <div className="upd-actions"><code className="upd-cmd" dir="ltr" translate="no">{updateCommand}</code><CopyCommand command={updateCommand}/></div>
+      <InstallUpdate initial={state}/>
+      <p className="upd-hint">{t('signInTerminalWho')}</p>
+     </section>}
+     {!update&&!progress&&!opened.fresh.length&&<p className="upd-run">{t('updateNothingNew')}</p>}
     </div>
-    <footer className="modal__foot upd-foot"><button type="button" className="btn btn--secondary" onClick={hide}>{t('updateReadyHide')}</button></footer>
-   </DialogContent>
-  </Dialog>}
-  {arrived.length>0&&<Dialog open onOpenChange={next=>{ if(!next) setArrived([]); }}>
-   <DialogContent showCloseButton={false} className="gw modal modal--upd">
-    <header className="modal__head">
-     <div className="modal__titles"><DialogTitle className="modal__title">{t('whatsNew')}</DialogTitle>
-      <DialogDescription className="modal__sub">{t('whatsNewSub')}</DialogDescription></div>
-    </header>
-    {/* Every entry that arrived: it is recorded as seen, so none is left to a later visit. */}
-    <div className="upd-body"><Lines entries={arrived} limit={arrived.length}/></div>
-    <footer className="modal__foot upd-foot"><button type="button" className="btn btn--primary" onClick={()=>setArrived([])}>{t('whatsNewDone')}</button></footer>
+    {(update||ended&&outcome?.kind==='updated')&&<footer className="modal__foot upd-foot">
+     {update&&<button type="button" className="btn btn--secondary" onClick={hide}>{t('updateReadyHide')}</button>}
+     {ended&&outcome?.kind==='updated'&&<button type="button" className="btn btn--primary" onClick={()=>{ closeWindow(); location.reload(); }}>{t('updateReload')}</button>}
+    </footer>}
    </DialogContent>
   </Dialog>}
  </>;

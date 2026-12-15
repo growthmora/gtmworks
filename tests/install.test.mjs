@@ -2585,6 +2585,65 @@ esac
  assert.match(joined,/network connect --alias web gtmworks-engine-second-company web-id/);
 });
 
+// #3411: Docker answered a stop it asked during an Engine's start with "did not receive an exit event", a passing fault
+// that failed a whole automatic update. The start is tried once more when the container has stopped; twice still fails.
+test('an Engine start whose stop got no exit event is tried again once, and the same answer twice still fails', t => {
+ const directory=mkdtempSync(join(tmpdir(),'gtmworks-engine-stop-'));
+ t.after(()=>rmSync(directory,{recursive:true,force:true}));
+ mkdirSync(join(directory,'.engines/first'),{recursive:true});
+ writeFileSync(join(directory,'.engines/first/.env'),`ENGINE_NAME=gtmworks-engine-first\nENGINE_KEY=${'a1'.repeat(32)}\nENGINE_VOLUME=gtmworks-engine-first\nENGINE_NETWORK=gtmworks-engine-first\n`,{mode:0o600});
+ for(const folder of ['scripts','bin']) mkdirSync(join(directory,folder),{recursive:true});
+ copyFileSync('scripts/install.sh',join(directory,'scripts/install.sh')); copyRepository(directory);
+ copyFileSync('scripts/install-gateway-real-ip.sh',join(directory,'scripts/install-gateway-real-ip.sh'));
+ copyFileSync('scripts/install-nginx.conf',join(directory,'scripts/install-nginx.conf'));
+ writeFileSync(join(directory,'.env.install'),`KEYS=kept\n`);
+ writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
+printf '%s\\n' "$*" >> "$COMMANDS"
+case "$*" in
+ *' ps -q --status running worker') echo worker-id;;
+ *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
+ *'.State.Health.Status'*) echo healthy;;
+ 'inspect -f {{.State.Running}} 3f2a9c81d0e4') echo "\${STILL_RUNNING:-false}";;
+ *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
+ *'engine-template.yml up -d --wait'*)
+  # Docker's own answer, as it came on 2026-12-14, for as many starts as STOP_FAILS says.
+  tried=$(cat "$TRIED" 2> /dev/null || echo 0); echo $((tried+1)) > "$TRIED"
+  [ "$tried" -ge "\${STOP_FAILS:-0}" ] || { echo 'Error response from daemon: cannot stop container: 3f2a9c81d0e4: tried to kill container, but did not receive an exit event' >&2; exit 1; };;
+ *' ps -q web'*) echo web-id;;
+ *' ps -q worker'*) echo worker-id;;
+ *'network inspect '*) grep -qx "$*" "$JOINED" 2> /dev/null;;
+ *'network connect '*) echo "$*" >> "$JOINED";;
+ *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
+ *'moved main agents'*) echo 0;; *'moved main companies'*) echo;;
+ *'exec -T db psql'*) echo t;;
+esac
+`,{mode:0o755});
+ const env={...process.env,PATH:`${directory}/bin:${process.env.PATH}`,COMMANDS:join(directory,'commands'),JOINED:join(directory,'joined'),TRIED:join(directory,'tried'),GH_TOKEN:'',GTMWORKS_STOP_AGAIN_WAIT:'0'};
+ const run=extra=>{ for(const name of ['commands','joined','tried']) rmSync(join(directory,name),{force:true}); return spawnSync('sh',['scripts/install.sh'],{cwd:directory,env:{...env,...extra},encoding:'utf8'}); };
+ const starts=()=>readFileSync(join(directory,'commands'),'utf8').split('\n').filter(line=>/gtmworks-engine-first .*engine-template\.yml up -d --wait/.test(line)).length;
+ // Once: the container has stopped, so the start is tried again and goes on.
+ const once=run({STOP_FAILS:'1'});
+ assert.equal(starts(),2,once.stderr);
+ assert.match(once.stderr,/Docker did not confirm a container of gtmworks-engine-first stopped; it has stopped now, so its start is tried again\./);
+ assert.doesNotMatch(once.stderr,/The Engine gtmworks-engine-first did not start\./);
+ assert.match(readFileSync(join(directory,'commands'),'utf8'),/^inspect -f \{\{\.State\.Running\}\} 3f2a9c81d0e4$/m);
+ // Twice: today's failure, after one more try only.
+ const twice=run({STOP_FAILS:'2'});
+ assert.equal(twice.status,1);
+ assert.equal(starts(),2);
+ assert.match(twice.stderr,/The Engine gtmworks-engine-first did not start\./);
+ // A container Docker still runs is not started over: it fails at once.
+ const running=run({STOP_FAILS:'1',STILL_RUNNING:'true'});
+ assert.equal(running.status,1);
+ assert.equal(starts(),1);
+ assert.match(running.stderr,/Docker did not stop the container 3f2a9c81d0e4 of gtmworks-engine-first, and it was not seen stopped since\./);
+ // One Docker cannot say has stopped is not started over either: only a stop Docker confirms is (CodeRabbit, #3434).
+ const unknown=run({STOP_FAILS:'1',STILL_RUNNING:'no such container'});
+ assert.equal(unknown.status,1);
+ assert.equal(starts(),1);
+ assert.match(unknown.stderr,/and it was not seen stopped since\./);
+});
+
 // Where Docker cannot pause a container (#3079), a backup stops what it holds instead, and reads each Engine's volume a
 // second time only once its container is stopped (#378, C9): one Docker still reports running after the wait (#1804) is
 // named, no archive is written, and what was stopped starts again.

@@ -769,7 +769,7 @@ engine() {
   EXIT_NAME=$(exit_container "$slug") \
   SCREEN_DRIVER_NAME=$(screen_driver_container "$slug") \
   EXIT_NETWORK=$(exit_network "$slug") \
-  docker compose --project-name "$(engine_project "$slug")" --env-file "$(engine_folder "$slug")/.env" -f "$engine_template" "$@"
+  docker compose --project-name "$(engine_project "$slug")" --env-file "$(engine_folder "$slug")/.env" -f "$engine_template" "$@" 2>&"${engine_errors_fd:-2}"
 }
 # An Engine's key lives in its own file, never in .env.install, the file the app and the worker read their environment
 # from (#385, ADR 0018). A fresh install makes the first Engine's; an install the previous release made keeps the key it
@@ -1006,9 +1006,38 @@ engine_start() {
   # it is kept for a rollback to that release.
   stash_old_profile_plugin "$1" || return 1
   raise_sandbox_memory "$1" || return 1
-  engine "$1" up -d --wait --wait-timeout "$wait" || return 1
+  engine_up_again_once "$1" || return 1
   container=$(engine_project "$1")
   healthy_within "$container" "$wait" || { echo "The Engine $container did not become healthy." >&2; return 1; }
+}
+# An Engine's containers started (#3411): Docker can answer a stop it asked of an old container with "tried to kill
+# container, but did not receive an exit event", a passing fault that once turned an automatic update into one a person
+# had to finish by hand. Such a stop is tried again once: after a few seconds the container is looked at, and the start
+# goes on when it has stopped. Any other failure, the same answer twice, or a container still running fails as before.
+engine_up_again_once() {
+  # Docker's answer goes to a file through descriptor 7 on Docker's own command, never by redirecting this shell's: an
+  # interrupt's rollback runs while the start waits, and what it says must reach the person.
+  up_log=$(mktemp) || return 1
+  exec 7> "$up_log"
+  engine_errors_fd=7 up_status=0
+  engine "$1" up -d --wait --wait-timeout "$wait" || up_status=$?
+  engine_errors_fd=2
+  exec 7>&-
+  cat "$up_log" >&2
+  if [ "$up_status" = 0 ]; then rm -f "$up_log"; return 0; fi
+  if ! grep -q 'did not receive an exit event' "$up_log"; then rm -f "$up_log"; return 1; fi
+  stuck=$(sed -n 's/.*cannot stop container:\{0,1\} \([0-9a-f]\{12,64\}\).*/\1/p' "$up_log" | head -n 1)
+  rm -f "$up_log"
+  sleep "${GTMWORKS_STOP_AGAIN_WAIT:-5}"
+  # Only a container Docker names and says has stopped is started again: one it does not name, or cannot look at, may run.
+  if [ -z "$stuck" ] || [ "$(docker inspect -f '{{.State.Running}}' "$stuck" 2> /dev/null)" != false ]; then
+    named='a container'
+    [ -z "$stuck" ] || named="the container $stuck"
+    echo "Docker did not stop $named of $(engine_project "$1"), and it was not seen stopped since." >&2
+    return 1
+  fi
+  echo "Docker did not confirm a container of $(engine_project "$1") stopped; it has stopped now, so its start is tried again." >&2
+  engine "$1" up -d --wait --wait-timeout "$wait"
 }
 # Zero once the container reports healthy, within the seconds given.
 healthy_within() {
