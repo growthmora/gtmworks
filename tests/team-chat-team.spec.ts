@@ -66,7 +66,7 @@ test('a Member who is not shown the Agent finds no team chat for it, on the page
  // No chat was made for them, no Run started, and no open was kept for them.
  expect(fake.settings.botChats.has(profileOf(hidden))).toBe(false);
  expect(fake.settings.runs.some(run=>String(run.input).includes('Hello Sami'))).toBe(false);
- expect(rows(`select 1 from public.team_chat_opens where agent_id='${hidden}'`)).toHaveLength(0);
+ expect(await rows(`select 1 from public.team_chat_opens where agent_id='${hidden}'`)).toHaveLength(0);
  // The Owner, who is shown Sami, has its team chat.
  const owner=await page.context().browser()!.newPage();
  await signIn(owner,'omar@example.com',`/c/rs-learning/team/${hidden}`);
@@ -137,7 +137,7 @@ test('the entry is marked when another Member wrote since the reader last opened
  await page.locator('.sb-icons a[href="/c/rs-learning/chat"]').click();
  await expect(page).toHaveURL(/\/c\/rs-learning\/chat$/);
  // gtmworks keeps when Omar opened it, and no text or session of the chat.
- expect(rows(`select person_id from public.team_chat_opens where agent_id='${lead}' and person_id='${omar}'`)).toHaveLength(1);
+ expect(await rows(`select person_id from public.team_chat_opens where agent_id='${lead}' and person_id='${omar}'`)).toHaveLength(1);
  const second=await browser.newPage();
  await signIn(second,'manager@example.com',`/c/rs-learning/team/${lead}`);
  await send(second,'News for the team');
