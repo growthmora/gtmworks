@@ -186,6 +186,14 @@ test('a photo is uploaded, cropped square and shown for the initial; one too lar
   expect((await strangerPage.request.get(address)).status()).toBe(404);
   expect((await strangerPage.request.get(address,{headers:{'If-None-Match':served.headers().etag}})).status()).toBe(404);
  } finally { await stranger.close(); }
+ // The same browser, whose cache kept the photo it drew: signed out and signed in as the outsider, the page asks for the
+ // same address as a browser does (its cache sends the kept tag by itself) and is given nothing of the photo.
+ const signOut=()=>page.evaluate(async()=>(await fetch('/api/account/sign-out',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({all:false})})).status);
+ expect(await signOut()).toBe(200);
+ await signIn(page,outsider.email,`/c/${slug}/home`);
+ expect(await page.evaluate(async at=>{ const answer=await fetch(at); return {status:answer.status,bytes:(await answer.arrayBuffer()).byteLength}; },address)).toEqual({status:404,bytes:0});
+ expect(await signOut()).toBe(200);
+ await signIn(page,'omar@example.com',`/c/${slug}/home`);
  // Removed, the initial is drawn again.
  await person(page).click();
  await settingsOf(page).getByRole('button',{name:'Remove photo'}).click();
