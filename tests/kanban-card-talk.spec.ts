@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
@@ -11,7 +10,6 @@ import { chooseLanguageInSettings } from './choose-language';
 // makes the Agent go on, its next Run given the answer; Stop ends the Card's open Run and the Card shows the stopped
 // symbol until Start; a Card stopped after two failures shows its symbol and Continue; a Viewer reads every comment and
 // writes none, on the page and on the server.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const rs='10000000-0000-0000-0000-000000000001';
 const rsProfile=`co-${rs.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
@@ -23,7 +21,7 @@ test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
    insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}');
    insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${rs}','Ads',false,'${adsProfile}');
    insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${rs}','${rsProfile}',true)
@@ -258,7 +256,7 @@ test('a Contributor lowered to Viewer while a Card is open is told the Role chan
  const contributor='20000000-0000-0000-0000-000000000003';
  const kanban=fake.settings.kanban;
  const card=kanban.task({title:'Excel course ad',status:'todo',assignee:adsProfile}).id;
- query(`insert into public.member_agent_access(company_id,person_id,agent_id) values ('${rs}','${contributor}','${ads}') on conflict do nothing;`);
+ await laneRunAsync(`insert into public.member_agent_access(company_id,person_id,agent_id) values ('${rs}','${contributor}','${ads}') on conflict do nothing;`);
  try {
   await signIn(page,'reviewer@example.com',`${board}?card=${card}`);
   const sheet=windowOf(page);
@@ -281,6 +279,6 @@ test('a Contributor lowered to Viewer while a Card is open is told the Role chan
   await expect(sheet).not.toContainText('Try again');
   expect(kanban.comments.filter(comment=>comment.task_id===card).map(comment=>comment.body)).toEqual(['First comment.']);
  } finally {
-  query(`update public.members set role='contributor' where company_id='${rs}' and person_id='${contributor}';`);
+  await laneRunAsync(`update public.members set role='contributor' where company_id='${rs}' and person_id='${contributor}';`);
  }
 });
