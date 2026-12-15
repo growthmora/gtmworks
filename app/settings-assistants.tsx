@@ -3,6 +3,7 @@ import { useState, useTransition } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { revokeCompanyOutsideAssistant, revokeOutsideAssistant } from './outside-assistant-actions';
 import { useSettingsRedraw } from './settings-redraw';
+import { whileSaving } from './while-saving';
 
 // The account page's Outside assistants (#2134, ADR 0051): each grant's name, when it was granted and when it last acted,
 // with Revoke. The server read the grants from Supabase Auth and the last use from gtmworks's own row; a successful revoke
@@ -28,8 +29,8 @@ export function AssistantsWithAccess({ assistants, usesUnread = false }: { assis
       <span className="panel-row__t"><bdi>{assistant.name}</bdi></span>
       <span className="panel-row__d">{t('settingsAssistantGranted', day(assistant.granted_at))} · {used(assistant)}</span>
      </span>
-     <button type="button" className="btn btn--secondary btn--sm" disabled={pending} aria-label={t('settingsAssistantRevokeNamed', assistant.name)}
-      onClick={() => startTransition(async () => { setError(''); const failure = await revokeOutsideAssistant(assistant.id); if (failure) setError(failure); else redraw.inPlace(); })}>
+     <button type="button" className="btn btn--secondary btn--sm" {...whileSaving(pending)} aria-label={t('settingsAssistantRevokeNamed', assistant.name)}
+      onClick={() => { if (!pending) startTransition(async () => { setError(''); const failure = await revokeOutsideAssistant(assistant.id); if (failure) setError(failure); else redraw.inPlace(); }); }}>
       {t('settingsAssistantRevoke')}
      </button>
     </div>)}
@@ -65,8 +66,8 @@ export function CompanyAssistants({ company, assistants }: { company: string; as
       <span className="panel-row__t"><bdi>{assistant.assistant_name}</bdi></span>
       <span className="panel-row__d">{t('settingsCompanyAssistantFor', assistant.person_name)} · {t('settingsAssistantGranted', day(assistant.granted_at))} · {used(assistant)}</span>
      </span>
-     <button type="button" className="btn btn--secondary btn--sm" disabled={pending} aria-label={t('settingsCompanyAssistantRevokeNamed', assistant.assistant_name, assistant.person_name)}
-      onClick={() => startTransition(async () => { setError(''); const failure = await revokeCompanyOutsideAssistant(company, assistant.person_id, assistant.client_id, assistant.granted_at); if (failure) setError(failure); else redraw.inPlace(); })}>
+     <button type="button" className="btn btn--secondary btn--sm" {...whileSaving(pending)} aria-label={t('settingsCompanyAssistantRevokeNamed', assistant.assistant_name, assistant.person_name)}
+      onClick={() => { if (!pending) startTransition(async () => { setError(''); const failure = await revokeCompanyOutsideAssistant(company, assistant.person_id, assistant.client_id, assistant.granted_at); if (failure) setError(failure); else redraw.inPlace(); }); }}>
       {t('settingsAssistantRevoke')}
      </button>
     </div>)}

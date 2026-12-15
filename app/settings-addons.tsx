@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { addonCatalogue, addonStanding } from '@/lib/addons.mjs';
 import { SettingsIcon } from './settings-icons';
@@ -7,6 +7,7 @@ import { useSettingsRedraw } from './settings-redraw';
 import { addonsShown } from './sidebar-addons';
 import { deleteAddonData, installAddon, readAddons, removeAddon, updateAddon } from './addons-actions';
 import type { AddonRow } from '@/lib/addons.mjs';
+import { focusBack, whileSaving } from './while-saving';
 
 // Settings → Add-ons (#1367, spec #1365, ADR 0045 item 3), an Administrator's alone: gtmworks's official catalogue
 // (lib/addons.mjs), each Add-on with what it does and its version, and whether it is on for this Company. Install turns
@@ -69,12 +70,23 @@ function AddonItem({company,companyName,addon,row,available,bySource,readAt,onRo
  type Answer={rows?:AddonRow[],outcome?:string,done?:boolean};
  // The database's reason for a refusal is said (a name typed wrong, the Add-on still on); anything else is a failure. A
  // change made whose rows were not read again after it still draws the page again, so the navigation follows it.
- const act=(run:()=>Promise<Answer>,after?:()=>void)=>startTransition(async()=>{
+ // The button pressed keeps the keyboard focus while its change is sent (whileSaving, #3518), and a press meanwhile does
+ // nothing. The rows drawn from the answer can take it away (Install becomes Remove): the focus then goes to the row's
+ // first button, so the next Tab goes on from the row and not from the top of the page.
+ const acts=useRef<HTMLSpanElement>(null); const pressed=useRef<string|null>(null);
+ useEffect(()=>{
+  if(pending||!pressed.current) return;
+  const kept=document.getElementById(pressed.current);
+  const back=kept instanceof HTMLButtonElement&&!kept.disabled?kept:acts.current?.querySelector<HTMLButtonElement>('button:not(:disabled)');
+  pressed.current=null;
+  focusBack(back);
+ });
+ const act=(button:string,run:()=>Promise<Answer>,after?:()=>void)=>{ if(!pending) { pressed.current=button; startTransition(async()=>{
   setError(''); setDeleted(false);
   const answer:Answer=await run().catch(()=>({outcome:'addonActionFailed'}));
   if(answer.rows) { onRows(answer.rows); after?.(); }
   else { setError(answer.outcome??'addonActionFailed'); if(answer.done) onDone(); }
- });
+ }); } };
  // What the updater is doing or last did: an install when the install has no version yet. How an update ended is said
  // for a few minutes after it, a failure until the next request.
  const installing=!standing.installed;
@@ -98,11 +110,11 @@ function AddonItem({company,companyName,addon,row,available,bySource,readAt,onRo
    {deleted&&!row?.erasing&&<span className="panel-row__d" role="status" id={`${id}-deleted`}>{t('addonDataDeleted')}</span>}
    {row?.removed&&<span className="panel-row__d" id={`${id}-kept`}>{t('addonRemovedKept')}</span>}
   </span>
-  <span className="addon__acts">
-   {available&&(!standing.on&&!standing.waiting||standing.waiting&&standing.state==='failed')&&<button type="button" className="btn btn--primary btn--sm" id={`${id}-install`} disabled={pending} onClick={()=>act(()=>installAddon(company,addon.key))}>{t('addonInstall')}</button>}
-   {standing.on&&available&&<button type="button" className="btn btn--secondary btn--sm" id={`${id}-update`} disabled={pending||standing.working} onClick={()=>act(()=>updateAddon(company,addon.key))}>{t('addonUpdate')}</button>}
-   {(standing.on||standing.waiting)&&<button type="button" className="btn btn--secondary btn--sm" id={`${id}-remove`} disabled={pending} onClick={()=>act(()=>removeAddon(company,addon.key))}>{t('addonRemove')}</button>}
-   {row?.removed&&!row.erasing&&<button type="button" className="btn btn--secondary btn--sm" id={`${id}-delete`} aria-expanded={deleting} disabled={pending} onClick={()=>{ setDeleting(value=>!value); setTyped(''); setError(''); }}>{t('addonDeleteData')}</button>}
+  <span className="addon__acts" ref={acts}>
+   {available&&(!standing.on&&!standing.waiting||standing.waiting&&standing.state==='failed')&&<button type="button" className="btn btn--primary btn--sm" id={`${id}-install`} {...whileSaving(pending)} onClick={()=>act(`${id}-install`,()=>installAddon(company,addon.key))}>{t('addonInstall')}</button>}
+   {standing.on&&available&&<button type="button" className="btn btn--secondary btn--sm" id={`${id}-update`} disabled={!pending&&standing.working} {...whileSaving(pending)} onClick={()=>act(`${id}-update`,()=>updateAddon(company,addon.key))}>{t('addonUpdate')}</button>}
+   {(standing.on||standing.waiting)&&<button type="button" className="btn btn--secondary btn--sm" id={`${id}-remove`} {...whileSaving(pending)} onClick={()=>act(`${id}-remove`,()=>removeAddon(company,addon.key))}>{t('addonRemove')}</button>}
+   {row?.removed&&!row.erasing&&<button type="button" className="btn btn--secondary btn--sm" id={`${id}-delete`} aria-expanded={deleting} {...whileSaving(pending)} onClick={()=>{ if(pending) return; setDeleting(value=>!value); setTyped(''); setError(''); }}>{t('addonDeleteData')}</button>}
   </span></li>
   {deleting&&row?.removed&&!row.erasing&&<li className="danger-confirm addon__delete" role="group" aria-label={`${t('addonDeleteData')}: ${name}`}>
    <p>{t('addonDeleteDataHint')}</p>
@@ -110,8 +122,8 @@ function AddonItem({company,companyName,addon,row,available,bySource,readAt,onRo
    <input className="set-input" id={`${id}-confirm`} type="text" dir="auto" autoComplete="off" value={typed} onChange={event=>setTyped(event.target.value)}/>
    <div className="panel-form__row panel-form__row--end">
     <button type="button" className="btn btn--secondary btn--sm" onClick={()=>setDeleting(false)}>{t('cancel')}</button>
-    <button type="button" className="btn btn--primary btn--sm" id={`${id}-delete-go`} disabled={pending||typed.trim()!==companyName.trim()}
-     onClick={()=>act(()=>deleteAddonData(company,addon.key,typed),()=>{ setDeleting(false); setTyped(''); setDeleted(true); })}>{t('addonDeleteGo')}</button>
+    <button type="button" className="btn btn--primary btn--sm" id={`${id}-delete-go`} disabled={!pending&&typed.trim()!==companyName.trim()} {...whileSaving(pending)}
+     onClick={()=>act(`${id}-delete-go`,()=>deleteAddonData(company,addon.key,typed),()=>{ setDeleting(false); setTyped(''); setDeleted(true); })}>{t('addonDeleteGo')}</button>
    </div>
   </li>}
  </>;

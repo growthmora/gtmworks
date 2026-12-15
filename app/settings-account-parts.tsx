@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useId, useState, useTransition } from 'react';
 import { useI18n } from '@/lib/i18n-client';
+import { whileSaving } from './while-saving';
 
 // Settings › Your account's own parts (#3418): the person's Plan board choices, and leaving their account (every device
 // signed out, or the account deleted). Each acts on the signed-in person alone.
@@ -41,7 +42,8 @@ export function PlanBoardChoices({slug,person}:{slug:string,person:string}) {
    .then(([read,mail,picked])=>{ if(!live) return; setBoard(read); setEmail(mail); setAgents(picked); setState('read'); },()=>{ if(live) setState('unread'); });
   return ()=>{ live=false; };
  },[slug]);
- const changeBoard=(change:Partial<BoardChoices>)=>startTransition(async()=>{
+ // The choice pressed keeps the keyboard focus while it is saved (whileSaving, #3518): a change made meanwhile is not sent.
+ const changeBoard=(change:Partial<BoardChoices>)=>{ if(!pending) startTransition(async()=>{
   const before=board; setBoard(now=>now&&{...now,...change}); setError('');
   try {
    const saved=await addon<BoardChoices>(slug,'PUT','me/settings',{...change,person});
@@ -49,15 +51,15 @@ export function PlanBoardChoices({slug,person}:{slug:string,person:string}) {
    window.dispatchEvent(new CustomEvent('planboard:settings',{detail:{colourBlind:saved.colourBlind,shortcuts:saved.shortcuts}}));
   }
   catch(error) { setBoard(before); setError(error instanceof Error&&error.message==='otherPerson'?'accountPlanBoardOtherPerson':'accountPlanBoardNotSaved'); }
- });
- const changeEmail=(change:Partial<EmailChoices>)=>startTransition(async()=>{
+ }); };
+ const changeEmail=(change:Partial<EmailChoices>)=>{ if(!pending) startTransition(async()=>{
   const before=email; setEmail(now=>now&&{...now,...change}); setError('');
   try { setEmail(await addon<EmailChoices>(slug,'PUT','email',change)); }
   catch { setEmail(before); setError('accountPlanBoardNotSaved'); }
- });
+ }); };
  const toggle=(name:'colourBlind'|'shortcuts'|'aiActs',label:string,hint:string)=><div className="panel-row">
   <span className="panel-row__text"><span className="panel-row__t" id={`${id}-${name}`}>{t(label)}</span><span className="panel-row__d" id={`${id}-${name}-d`}>{t(hint)}</span></span>
-  <button type="button" role="switch" className="switch" aria-checked={!!board?.[name]} aria-labelledby={`${id}-${name}`} aria-describedby={`${id}-${name}-d`} disabled={pending} onClick={()=>changeBoard({[name]:!board?.[name]})}/>
+  <button type="button" role="switch" className="switch" aria-checked={!!board?.[name]} aria-labelledby={`${id}-${name}`} aria-describedby={`${id}-${name}-d`} {...whileSaving(pending)} onClick={()=>changeBoard({[name]:!board?.[name]})}/>
  </div>;
  return <section className="dp-sec pb-choices" aria-labelledby={`${id}-h`}>
   <h4 className="dp-label" id={`${id}-h`}>{t('accountPlanBoard')}</h4>
@@ -68,12 +70,12 @@ export function PlanBoardChoices({slug,person}:{slug:string,person:string}) {
     <div className="panel-card">
      {email.sending?<>
       <div className="panel-row"><span className="panel-row__text"><label className="panel-row__t" htmlFor={`${id}-frequency`}>{t('accountEmailFrequency')}</label><span className="panel-row__d" id={`${id}-frequency-d`}>{t('accountEmailFrequencyHint')}</span></span>
-       <select className="set-input pb-select" id={`${id}-frequency`} aria-describedby={`${id}-frequency-d`} value={email.frequency} disabled={pending} onChange={event=>changeEmail({frequency:event.target.value})}>
+       <select className="set-input pb-select" id={`${id}-frequency`} aria-describedby={`${id}-frequency-d`} value={email.frequency} {...whileSaving(pending)} onChange={event=>changeEmail({frequency:event.target.value})}>
         {frequencies.map(frequency=><option key={frequency} value={frequency}>{t(`accountEmail.${frequency}`)}</option>)}
        </select></div>
-      <fieldset className="panel-row pb-events" disabled={pending||email.frequency==='never'}>
+      <fieldset className="panel-row pb-events" disabled={email.frequency==='never'}>
        <legend className="panel-row__t">{t('accountEmailEvents')}</legend>
-       {emailEvents.map(event=><label key={event} className="pb-event"><input type="checkbox" checked={email.events.includes(event)} onChange={changed=>changeEmail({events:changed.target.checked?[...email.events,event]:email.events.filter(kept=>kept!==event)})}/>{t(eventWords[event])}</label>)}
+       {emailEvents.map(event=><label key={event} className="pb-event"><input type="checkbox" checked={email.events.includes(event)} {...whileSaving(pending)} onChange={changed=>changeEmail({events:changed.target.checked?[...email.events,event]:email.events.filter(kept=>kept!==event)})}/>{t(eventWords[event])}</label>)}
       </fieldset></>
       :<div className="panel-row"><span className="panel-row__text"><span className="panel-row__t">{t('accountEmailFrequency')}</span><span className="panel-row__d">{t('accountEmailNotSending')}</span></span></div>}
     </div>
@@ -82,7 +84,7 @@ export function PlanBoardChoices({slug,person}:{slug:string,person:string}) {
      {toggle('shortcuts','accountShortcuts','accountShortcutsHint')}
      {toggle('aiActs','accountAiActs','accountAiActsHint')}
      <div className="panel-row"><span className="panel-row__text"><label className="panel-row__t" htmlFor={`${id}-agent`}>{t('accountAiAgent')}</label><span className="panel-row__d" id={`${id}-agent-d`}>{t(agents.length?'accountAiAgentHint':'accountAiAgentNone')}</span></span>
-      {agents.length>0&&<select className="set-input pb-select" id={`${id}-agent`} aria-describedby={`${id}-agent-d`} value={agents.some(agent=>agent.id===board.aiAgent)?board.aiAgent!:''} disabled={pending} onChange={event=>changeBoard({aiAgent:event.target.value||null})}>
+      {agents.length>0&&<select className="set-input pb-select" id={`${id}-agent`} aria-describedby={`${id}-agent-d`} value={agents.some(agent=>agent.id===board.aiAgent)?board.aiAgent!:''} {...whileSaving(pending)} onChange={event=>changeBoard({aiAgent:event.target.value||null})}>
        <option value="">{t('accountAiAgentAny')}</option>{agents.map(agent=><option key={agent.id} value={agent.id}>{agent.name}</option>)}
       </select>}</div>
     </div>
@@ -100,15 +102,15 @@ export function LeaveAccount() {
  const [asking,setAsking]=useState(false);
  const [error,setError]=useState('');
  const [pending,startTransition]=useTransition();
- const signOutAll=()=>startTransition(async()=>{
+ const signOutAll=()=>{ if(!pending) startTransition(async()=>{
   setError('');
   try {
    const answer=await fetch('/api/account/sign-out',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({all:true})});
    if(!answer.ok) { setError(t('accountSignOutFailed')); return; }
    window.location.assign('/sign-in');
   } catch { setError(t('accountSignOutFailed')); }
- });
- const remove=()=>startTransition(async()=>{
+ }); };
+ const remove=()=>{ if(!pending) startTransition(async()=>{
   setError('');
   try {
    const answer=await fetch('/api/account',{method:'DELETE'});
@@ -116,18 +118,18 @@ export function LeaveAccount() {
    if(answer.ok) { window.location.assign('/sign-in'); return; }
    setError(body.error==='lastOwner'?t('accountDeleteLastOwner',new Intl.ListFormat(language,{type:'conjunction'}).format(body.companies??[])):body.error==='installOwner'?t('accountDeleteInstallOwner'):t('accountDeleteFailed'));
   } catch { setError(t('accountDeleteFailed')); }
- });
+ }); };
  return <section className="dp-sec" aria-labelledby={`${id}-h`}>
   <h4 className="dp-label" id={`${id}-h`}>{t('accountLeave')}</h4>
   <ul className="panel-card">
    <li className="panel-row"><span className="panel-row__text"><span className="panel-row__t">{t('accountSignOutAll')}</span><span className="panel-row__d">{t('accountSignOutAllHint')}</span></span>
-    <button type="button" className="btn btn--secondary btn--sm" disabled={pending} onClick={signOutAll}>{t('accountSignOutAllButton')}</button></li>
+    <button type="button" className="btn btn--secondary btn--sm" {...whileSaving(pending)} onClick={signOutAll}>{t('accountSignOutAllButton')}</button></li>
    <li className="panel-row"><span className="panel-row__text"><span className="panel-row__t">{t('accountDelete')}</span><span className="panel-row__d">{t('accountDeleteHint')}</span></span>
-    <button type="button" className="btn btn--secondary btn--sm" aria-expanded={asking} disabled={pending} onClick={()=>{ setAsking(open=>!open); setError(''); }}>{t('accountDelete')}</button></li>
+    <button type="button" className="btn btn--secondary btn--sm" aria-expanded={asking} {...whileSaving(pending)} onClick={()=>{ if(pending) return; setAsking(open=>!open); setError(''); }}>{t('accountDelete')}</button></li>
    {asking&&<li className="danger-confirm" role="group" aria-labelledby={`${id}-ask`}>
     <p id={`${id}-ask`}><strong>{t('accountDeleteAsk')}</strong> {t('accountDeleteSure')}</p>
-    <div className="panel-form__row panel-form__row--end"><button type="button" className="btn btn--secondary btn--sm" disabled={pending} onClick={()=>setAsking(false)}>{t('cancel')}</button>
-     <button type="button" className="btn btn--primary btn--sm" disabled={pending} onClick={remove}>{t('accountDeleteConfirm')}</button></div>
+    <div className="panel-form__row panel-form__row--end"><button type="button" className="btn btn--secondary btn--sm" {...whileSaving(pending)} onClick={()=>{ if(!pending) setAsking(false); }}>{t('cancel')}</button>
+     <button type="button" className="btn btn--primary btn--sm" {...whileSaving(pending)} onClick={remove}>{t('accountDeleteConfirm')}</button></div>
    </li>}
   </ul>
   {error&&<p className="set-err" role="alert">{error}</p>}

@@ -79,7 +79,7 @@ export function restoreDraft() {
  generation += 1;
  failure = null;
  emit();
- firstField?.focus();
+ focusFirstField();
 }
 
 // The Agent and the draft generation a request starts from. A request's answer is applied only while this still names the
@@ -120,6 +120,8 @@ export function setDraftFailure(agent: string, key: string | null) {
 export function registerSave(element: HTMLElement | null) { saveButton = element; }
 /** @param {HTMLElement|null} element */
 export function registerFirstField(element: HTMLElement | null) { firstField = element; }
+/** The focus on the first field the page edits: the bar is hidden once nothing differs, after a Cancel or a save (#3518). */
+export function focusFirstField() { firstField?.focus(); }
 
 // Every way out of the page asks this first. A draft that differs keeps the page, flashes the bar (a counter, so the
 // same flash runs again) and puts the focus on Save, with the nudge.

@@ -5,6 +5,7 @@ import { longestPhoto } from '@/lib/person-profile.mjs';
 import { useSettingsRedraw } from './settings-redraw';
 import { PersonFace } from './person-face';
 import { toast } from './toast';
+import { focusBack, whileSaving } from './while-saving';
 
 // Settings › Your profile (#3418, GLOSSARY: Your profile): the person's own name, username, bio and photo, changed by them
 // alone. The name, username and bio are sent to app/api/profile/route.ts (the name alone when only it changed, so a person
@@ -40,12 +41,14 @@ export function YourProfile({profile}:{profile:OwnProfile}) {
  const [photo,setPhoto]=useState(profile.photo);
  const [crop,setCrop]=useState<Crop|null>(null);
  const [pending,startTransition]=useTransition(); const [photoPending,startPhoto]=useTransition();
- const file=useRef<HTMLInputElement>(null); const shown=useRef<HTMLCanvasElement>(null);
+ const file=useRef<HTMLInputElement>(null); const saveButton=useRef<HTMLButtonElement>(null); const shown=useRef<HTMLCanvasElement>(null);
  const drag=useRef<{x:number,y:number,at:{x:number,y:number}}|null>(null);
  useEffect(()=>{ if(crop&&shown.current) draw(shown.current,crop,shownSide); },[crop]);
  const nameChanged=name.trim()!==kept.name.trim(), aboutChanged=username.trim()!==(kept.username??'')||bio.trim()!==(kept.bio??'').trim();
 
- const save=()=>startTransition(async()=>{
+ // Save keeps the keyboard focus while it is sent (whileSaving, #3518); saved, it has nothing left to save, so the focus
+ // goes back to the name.
+ const save=()=>{ if(!pending) startTransition(async()=>{
   // Only what changed is sent: a name alone is a name alone, and a username or bio goes with both of them, as the About
   // form sends them. The fields are read-only while it is sent, so the answer that fills them never drops a later edit.
   const body={person:profile.person,...(nameChanged?{name}:{}),...(aboutChanged?{username,bio}:{})};
@@ -55,9 +58,9 @@ export function YourProfile({profile}:{profile:OwnProfile}) {
    if(!response.ok) { setError(answer.error||'profileSaveFailed'); return; }
    const now={...kept,...('name' in answer?{name:answer.name!}:{}),...('username' in answer?{username:answer.username!,bio:answer.bio??null}:{})};
    setKept(now); setName(now.name); setUsername(now.username??''); setBio(now.bio??''); setError('');
-   toast(t('profileSaved')); redraw.inPlace();
+   focusBack(document.getElementById('pf-name'),saveButton.current); toast(t('profileSaved')); redraw.inPlace();
   } catch { setError('profileSaveFailed'); }
- });
+ }); };
 
  // A photo is checked here before it is drawn, so the refusal is said at once; the route checks the bytes again.
  const chosen=async(picked:File|undefined)=>{
@@ -148,7 +151,7 @@ export function YourProfile({profile}:{profile:OwnProfile}) {
     <label className="set-field"><span className="set-label">{t('profileBio')}</span>
      <textarea className="set-input set-textarea" id="pf-bio" name="bio" dir="auto" rows={3} maxLength={500} readOnly={pending} value={bio} onChange={event=>{ setBio(event.target.value); setError(''); }}/></label>
     {error&&<p className="set-err" role="alert">{t(`profileError.${error}`)}</p>}
-    <div><button type="submit" className="btn btn--primary btn--sm" disabled={pending||!name.trim()||!(nameChanged||aboutChanged)}>{t('profileSave')}</button></div>
+    <div><button type="submit" className="btn btn--primary btn--sm" ref={saveButton} disabled={!pending&&(!name.trim()||!(nameChanged||aboutChanged))} {...whileSaving(pending)}>{t('profileSave')}</button></div>
    </div>
   </form>
  </>;

@@ -1,0 +1,256 @@
+import { afterEach, expect, test, vi } from 'vitest';
+import type { ComponentProps } from 'react';
+import { render } from 'vitest-browser-react';
+import { userEvent, type Locator } from 'vitest/browser';
+import { LanguageProvider } from '@/lib/i18n-client';
+import { i18n } from '@/lib/i18n.mjs';
+import { ToastHost } from '@/app/toast';
+import { PlanBoardChoices, LeaveAccount } from '@/app/settings-account-parts';
+import { AssistantsWithAccess } from '@/app/settings-assistants';
+import { PasswordLinkButton } from '@/app/password-link-section';
+import { RoutineRow } from '@/app/settings-routines';
+import { AddonsSection } from '@/app/settings-addons';
+import { BusinessLines } from '@/app/settings-business-lines';
+import { PartsReader } from '@/app/settings-part-read';
+import { CompanyName } from '@/app/settings-company-name';
+import { DeleteAgent } from '@/app/settings-delete-agent';
+import { YourProfile } from '@/app/settings-profile';
+import { AgentAbout, AgentSaveBar } from '@/app/settings-agent-form';
+import { ToolKeys } from '@/app/settings-tool-keys';
+import type { Routine } from '@/lib/engine.mjs';
+import '@/app/tokens.css';
+import '@/app/shell.css';
+import '@/app/switch.css';
+import '@/app/settings.css';
+
+// #3518: in every Settings section, the control a person presses to save keeps the keyboard focus while its save runs,
+// as the Members table's do since #3485: the disabled attribute would hand the focus to the page, and the next Tab would
+// start again at the top. Each test focuses the control, presses it with the keyboard while the save is held open, sees
+// it wait (aria-disabled) with the focus on it, presses it again for nothing, and sees where the focus is once it ends.
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/settings', useParams: () => ({ slug: 'rs-learning' }) }));
+vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
+const actions = vi.hoisted(() => ({ revokeOutsideAssistant: vi.fn(), revokeCompanyOutsideAssistant: vi.fn(), installAddon: vi.fn(), editBusinessLine: vi.fn(), makeBusinessLine: vi.fn() }));
+vi.mock('@/app/outside-assistant-actions', () => ({ revokeOutsideAssistant: actions.revokeOutsideAssistant, revokeCompanyOutsideAssistant: actions.revokeCompanyOutsideAssistant }));
+vi.mock('@/app/addons-actions', () => ({ installAddon: actions.installAddon, readAddons: () => new Promise(() => {}), updateAddon: vi.fn(), removeAddon: vi.fn(), deleteAddonData: vi.fn() }));
+vi.mock('@/app/business-lines-actions', () => ({ editBusinessLine: actions.editBusinessLine, makeBusinessLine: actions.makeBusinessLine, countBusinessLineCards: vi.fn(), removeBusinessLine: vi.fn() }));
+vi.mock('@/app/board-read', () => ({ rereadBoard: vi.fn() }));
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); Object.values(actions).forEach(action => action.mockReset()); });
+
+const company = '10000000-0000-0000-0000-000000000001';
+const held = <T,>() => { let finish!: (answer: T) => void; const saving = new Promise<T>(resolve => { finish = resolve; }); return { saving, finish }; };
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+const en = (node: React.ReactNode) => <LanguageProvider language="en"><ToastHost/><div className="gw"><div className="sov">{node}</div></div></LanguageProvider>;
+/** The fetch the page makes: `save` answers the one held open (a write), `read` every other request. */
+function server(save: (url: string, init: RequestInit) => boolean, read: (url: string) => unknown = () => ({})) {
+ const open = held<Response>();
+ const saves = vi.fn();
+ vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL, init: RequestInit = {}) => {
+  const url = String(input);
+  if (save(url, init)) { saves(url); return open.saving; }
+  return Promise.resolve(json(read(url)));
+ }));
+ return { saves, finish: open.finish };
+}
+/** Focuses the control, presses it with `key`, and checks that it waits with the focus on it and that a second press sends nothing. */
+async function pressedWhileSaving(control: Locator, key: string, sent: () => number) {
+ (control.element() as HTMLElement).focus();
+ await userEvent.keyboard(key);
+ await expect.element(control).toHaveAttribute('aria-disabled', 'true');
+ expect(control.element().hasAttribute('disabled')).toBe(false);
+ expect(document.activeElement).toBe(control.element());
+ await userEvent.keyboard(key);
+ expect(sent()).toBe(1);
+}
+
+test('Your account: a Plan board switch keeps the focus while its choice is saved and after', async () => {
+ const board = { colourBlind: false, shortcuts: true, aiActs: false, aiAgent: null };
+ const page = server((url, init) => init.method === 'PUT', url => url.endsWith('me/settings') ? board : url.endsWith('email') ? { sending: true, frequency: 'instantly', events: [] } : []);
+ const screen = await render(en(<PlanBoardChoices slug="rs-learning" person="p-1"/>));
+ const toggle = screen.getByRole('switch', { name: 'Colour-blind friendly mode' });
+ await expect.element(toggle).toBeVisible();
+ await pressedWhileSaving(toggle, ' ', () => page.saves.mock.calls.length);
+ page.finish(json({ ...board, colourBlind: true }));
+ await expect.element(toggle).not.toHaveAttribute('aria-disabled');
+ await expect.element(toggle).toHaveAttribute('aria-checked', 'true');
+ expect(document.activeElement).toBe(toggle.element());
+});
+
+test('Your account: Log out of all keeps the focus while it is sent, and after a failure', async () => {
+ const page = server(url => url.includes('/api/account/sign-out'));
+ const screen = await render(en(<LeaveAccount/>));
+ const button = screen.getByRole('button', { name: 'Log out of all' });
+ await pressedWhileSaving(button, '{Enter}', () => page.saves.mock.calls.length);
+ page.finish(json({}, 500));
+ await expect.element(screen.getByRole('alert')).toBeVisible();
+ await expect.element(button).not.toHaveAttribute('aria-disabled');
+ expect(document.activeElement).toBe(button.element());
+});
+
+test('Outside assistants: Revoke keeps the focus while it is sent, and after a refusal', async () => {
+ const open = held<string>();
+ actions.revokeOutsideAssistant.mockImplementation(() => open.saving);
+ const screen = await render(en(<AssistantsWithAccess assistants={[{ id: 'cl-1', name: 'Claude', granted_at: '2026-12-01T10:00:00Z', last_used_at: null }]}/>));
+ const revoke = screen.getByRole('button', { name: 'Revoke Claude' });
+ await pressedWhileSaving(revoke, '{Enter}', () => actions.revokeOutsideAssistant.mock.calls.length);
+ open.finish('settingsAssistantFailed');
+ await expect.element(screen.getByRole('alert')).toBeVisible();
+ await expect.element(revoke).not.toHaveAttribute('aria-disabled');
+ expect(document.activeElement).toBe(revoke.element());
+});
+
+test('Members: Password link keeps the focus while the link is made, and after a refusal', async () => {
+ const open = held<{ link?: string, error?: string }>();
+ const make = vi.fn(() => open.saving);
+ const screen = await render(en(<PasswordLinkButton person="p-1" name="Nour" make={make} made={vi.fn()}/>));
+ const button = screen.getByRole('button', { name: 'Make a password link for Nour' });
+ await pressedWhileSaving(button, '{Enter}', () => make.mock.calls.length);
+ open.finish({ error: 'passwordLinkFailed' });
+ await expect.element(screen.getByRole('alert')).toBeVisible();
+ expect(document.activeElement).toBe(button.element());
+});
+
+const routine: Routine = { id: 'aa000000a1', name: 'Weekly report', prompt: 'Write the weekly report.', schedule: { kind: 'cron', expr: '0 9 * * 1', minutes: null, display: '0 9 * * 1' }, timezone: null, on: true,
+ state: 'scheduled', nextRunAt: null, lastRunAt: null, lastStatus: null, lastError: null, toTeamChat: false, model: null, skills: [] };
+const routineRow = (onChanged = vi.fn()) => en(<ul><RoutineRow t={i18n('en').t} company={company} agent="ag-1" agentName="Meta Ads" routine={routine} canManage now={new Date().toISOString()} onChanged={onChanged}/></ul>);
+
+test('Routines: the team chat switch keeps the focus while it is saved and after', async () => {
+ const page = server(url => url.includes('/api/agent-routines'));
+ const changed = vi.fn();
+ const screen = await render(routineRow(changed));
+ const toggle = screen.getByRole('switch', { name: 'Send the result of “Weekly report” to the team chat' });
+ await pressedWhileSaving(toggle, ' ', () => page.saves.mock.calls.length);
+ page.finish(json({ logged: true }));
+ await expect.poll(() => changed.mock.calls.length).toBe(1);
+ await expect.element(toggle).not.toHaveAttribute('aria-disabled');
+ expect(document.activeElement).toBe(toggle.element());
+});
+
+test('Routines: a schedule\'s Save keeps the focus while it is saved, then gives it to the row\'s Change', async () => {
+ const page = server(url => url.includes('/api/agent-routines'));
+ const screen = await render(routineRow());
+ await screen.getByRole('button', { name: 'Change when “Weekly report” runs' }).click();
+ const save = screen.getByRole('button', { name: 'Save', exact: true });
+ await pressedWhileSaving(save, '{Enter}', () => page.saves.mock.calls.length);
+ page.finish(json({ logged: true }));
+ await expect.element(save).not.toBeInTheDocument();
+ await expect.element(screen.getByRole('button', { name: 'Change when “Weekly report” runs' })).toHaveFocus();
+});
+
+test('Routines: Run now, which Running takes the place of, gives the focus to the row\'s Last result', async () => {
+ const page = server(url => url.includes('/api/agent-routines'));
+ const screen = await render(routineRow());
+ const run = screen.getByRole('button', { name: 'Run “Weekly report” now' });
+ (run.element() as HTMLElement).focus();
+ await userEvent.keyboard('{Enter}');
+ await expect.element(run).not.toBeInTheDocument();
+ await expect.element(screen.getByRole('button', { name: 'Show the last result of “Weekly report”' })).toHaveFocus();
+ expect(page.saves).toHaveBeenCalledOnce();
+ // An action left open would keep every later transition pending with it.
+ page.finish(json({ error: 'routineFailed' }, 500));
+ await expect.element(screen.getByRole('alert')).toBeVisible();
+});
+
+test('Add-ons: Install keeps the focus while it is sent, then gives it to the row\'s Remove', async () => {
+ const open = held<unknown>();
+ actions.installAddon.mockImplementation(() => open.saving);
+ const screen = await render(en(<AddonsSection company={company} companyName="RS Learning" initial={[]} available/>));
+ const install = screen.getByRole('button', { name: 'Install' });
+ await pressedWhileSaving(install, '{Enter}', () => actions.installAddon.mock.calls.length);
+ open.finish({ rows: [{ addon: 'plan-board', on: true, removed: false, erasing: false, version: null, state: 'requested', changedAt: null }] });
+ await expect.element(install).not.toBeInTheDocument();
+ await expect.element(screen.getByRole('button', { name: 'Remove' })).toHaveFocus();
+});
+
+const line = { slug: 'rs-learning', name: 'RS Learning', description: 'The online platform.', instance: '5f0c2b1e-0000-4000-8000-000000000001' };
+const lines = () => {
+ vi.stubGlobal('fetch', () => Promise.resolve(json({ data: { state: 'found', lines: [line] }, readAt: Date.now() })));
+ return render(en(<><PartsReader person={`p-${Math.random()}`}/><BusinessLines company={company} owner asked={Date.now()}/></>));
+};
+
+test('Business lines: an edit\'s Save keeps the focus while it is saved, then gives it to the line\'s Edit', async () => {
+ const open = held<unknown>();
+ actions.editBusinessLine.mockImplementation(() => open.saving);
+ const screen = await lines();
+ await screen.getByRole('button', { name: 'Edit RS Learning' }).click();
+ await screen.getByRole('listitem').getByLabelText('Name').fill('RS Courses');
+ const save = screen.getByRole('listitem').getByRole('button', { name: 'Save' });
+ await pressedWhileSaving(save, '{Enter}', () => actions.editBusinessLine.mock.calls.length);
+ open.finish({ outcome: 'businessLineEdited' });
+ await expect.element(save).not.toBeInTheDocument();
+ await expect.element(screen.getByRole('button', { name: 'Edit RS Learning' })).toHaveFocus();
+});
+
+test('Business lines: Add a line keeps the focus while it is saved and after', async () => {
+ const open = held<unknown>();
+ actions.makeBusinessLine.mockImplementation(() => open.saving);
+ const screen = await lines();
+ await screen.getByLabelText('Name').fill('RS Kids');
+ const add = screen.getByRole('button', { name: 'Add a line' });
+ await pressedWhileSaving(add, '{Enter}', () => actions.makeBusinessLine.mock.calls.length);
+ open.finish({ outcome: 'businessLineMade', slug: 'rs-kids' });
+ await expect.element(screen.getByLabelText('Name')).toHaveValue('');
+ await expect.element(add).not.toHaveAttribute('aria-disabled');
+ expect(document.activeElement).toBe(add.element());
+});
+
+test('Company: the name\'s Save keeps the focus while it is saved, then gives it to the name', async () => {
+ const page = server(url => url.includes('/api/company-name'));
+ const screen = await render(en(<CompanyName company={company} name="RS Learning"/>));
+ const field = screen.getByRole('textbox');
+ await field.fill('RS Academy');
+ const save = screen.getByRole('button', { name: 'Save' });
+ await pressedWhileSaving(save, '{Enter}', () => page.saves.mock.calls.length);
+ page.finish(json({ name: 'RS Academy' }));
+ await expect.element(field).toHaveFocus();
+});
+
+test('Agents: Delete for good keeps the focus while it is sent, and after a refusal', async () => {
+ const page = server(url => url.includes('/api/hermes-agents'));
+ const screen = await render(en(<ul><DeleteAgent company={company} slug="rs-learning" agent={{ id: 'ag-1', name: 'Writer', is_default: false }}/></ul>));
+ await screen.getByRole('button', { name: 'Delete' }).first().click();
+ await screen.getByLabelText('Type Writer to confirm').fill('Writer');
+ const go = screen.getByRole('button', { name: 'Delete for good' });
+ await pressedWhileSaving(go, '{Enter}', () => page.saves.mock.calls.length);
+ page.finish(json({ error: 'hermesAgentFailed' }, 502));
+ await expect.element(screen.getByRole('alert')).toBeVisible();
+ await expect.element(go).not.toHaveAttribute('aria-disabled');
+ expect(document.activeElement).toBe(go.element());
+});
+
+test('Your profile: Save profile keeps the focus while it is saved, then gives it to the name', async () => {
+ const page = server(url => url.includes('/api/profile'));
+ const screen = await render(en(<YourProfile profile={{ person: 'p-1', name: 'Nour', username: null, bio: null, photo: null }}/>));
+ const name = screen.getByLabelText('Name', { exact: true });
+ await name.fill('Nour Adel');
+ const save = screen.getByRole('button', { name: 'Save profile' });
+ await pressedWhileSaving(save, '{Enter}', () => page.saves.mock.calls.length);
+ page.finish(json({ name: 'Nour Adel' }));
+ await expect.element(name).toHaveFocus();
+ await expect.element(save).toBeDisabled();
+});
+
+test('An Agent\'s settings: the bar\'s Save keeps the focus while it is saved, then gives it to the first field', async () => {
+ const page = server(url => url.includes('/api/agent-page'));
+ const agent = `ag-focus-${Math.random()}`;
+ const screen = await render(en(<><AgentAbout agent={agent} name="Lead" description="Runs the Meta ads."/><AgentSaveBar company={company} agent={agent} name="Lead"/></>));
+ const about = screen.getByRole('textbox', { name: 'What Lead does' });
+ await about.fill('Writes the Friday recap.');
+ const save = screen.getByRole('button', { name: 'Save', exact: true });
+ await pressedWhileSaving(save, '{Enter}', () => page.saves.mock.calls.length);
+ page.finish(json({ saved: { about: 'Writes the Friday recap.' } }));
+ await expect.poll(() => document.getElementById('dp-savebar')?.hidden).toBe(true);
+ await expect.element(about).toHaveFocus();
+});
+
+test('Tools\' keys: Save key keeps the focus while it is sent, then gives it to the row\'s Give a key', async () => {
+ const fal = { name: 'FAL_KEY', description: 'FAL API key', url: null, tools: ['image_generate'], set: false, waiting: [], leftover: [] };
+ const page = server((url, init) => init.method === 'POST', () => ({ data: { keys: [fal], unknown: [] }, readAt: Date.now() }));
+ const screen = await render(en(<><PartsReader person={`p-${Math.random()}`}/><ToolKeys company={company} asked={Date.now()}/></>));
+ await screen.getByRole('button', { name: 'Give a key' }).click();
+ await screen.getByLabelText('Paste the key').fill('fal-1234567890');
+ const save = screen.getByRole('button', { name: 'Save key' });
+ await pressedWhileSaving(save, '{Enter}', () => page.saves.mock.calls.length);
+ page.finish(json({ name: 'FAL_KEY', agents: [] }));
+ await expect.element(save).not.toBeInTheDocument();
+ await expect.element(screen.getByRole('button', { name: 'Give a key' })).toHaveFocus();
+});

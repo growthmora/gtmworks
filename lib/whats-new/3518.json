@@ -1,0 +1,6 @@
+{
+ "issue": 3518,
+ "date": "2026-12-15",
+ "en": { "title": "Every Settings save keeps your place", "body": "In every Settings section, a Save, switch or button pressed with the keyboard keeps your place while it saves, and once it is saved the next Tab goes on from there instead of the top of the page." },
+ "ar": { "title": "كل حفظ في الإعدادات بقى مش بيضيّع مكانك", "body": "في كل أقسام الإعدادات، لما تدوس من الكيبورد على حفظ أو مفتاح أو زرار بتفضل في مكانك وهو بيحفظ، وبعد ما يتحفظ الـ Tab اللي بعده بيكمّل من نفس المكان مش من أول الصفحة." }
+}
