@@ -1882,7 +1882,8 @@ addon_version() { addon_sql "/* installed addons */ select coalesce(version,'') 
 addon_image_tag() { sed -n "/^  $1:\$/,/^  [a-z]/s/^    image: //p" docker-compose.install.yml | head -n 1; }
 # An Add-on's image made ready and its container started: a source checkout builds it from its own folder, a release
 # pulls the image it pins by digest (#1546). Its database role first gets the install's password for
-# it, so the role of a database put back by a restore logs in too. Prints the version now running.
+# it, so the role of a database put back by a restore logs in too. Prints the version now running: X.Y.Z, followed for
+# a main build by the build its image names, as 0.4.0 (main a1b2c3d) (PLAN_BOARD_BUILD, #3410).
 addon_up() {
   addon_known "$1" || { echo "gtmworks's catalogue has no Add-on $1." >&2; return 1; }
   # The release files of a gtmworks from before #1546 carry no Add-on.
@@ -1900,8 +1901,10 @@ addon_up() {
   printf "alter role plan_board login password '%s';\n" "$password" \
     | compose exec -T db psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -q || return 1
   compose up -d --no-deps --wait --wait-timeout 300 "$1" || return 1
-  compose exec -T "$1" node -p "require('./package.json').version" < /dev/null
+  compose exec -T "$1" node -p "const v=require('./package.json').version, b=process.env.PLAN_BOARD_BUILD; b ? v + ' (' + b + ')' : v" < /dev/null
 }
+# The version line addon_up prints, the one public.install_addons.version holds (#3410).
+addon_version_line() { printf '%s\n' "$1" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+( \(main [0-9a-f]{7}\))?$'; }
 # Whether an Administrator's install or update of an Add-on waits or failed, for a Company that has it on: what the
 # updater carries out (scripts/get.sh), and what a run of this script carries out or tries again too, as a source install
 # has no updater and a failure says to run it again (#1367).
@@ -1951,7 +1954,7 @@ addons_again() {
     [ -n "$waiting" ] || [ -n "$(addon_version "$addon" 2> /dev/null)" ] || continue
     # Its output whole, so a failure of addon_up is not lost in a pipe; its last line is the version that runs.
     if output=$(addon_up "$addon") && running=$(printf '%s\n' "$output" | tail -n 1) \
-      && printf '%s\n' "$running" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+      && addon_version_line "$running"; then
       printf '%s\n' "$output" | sed '$d'
       if [ -n "$waiting" ]; then
         # Done only while the row still waits or failed: an updater's run under way keeps its own outcome.

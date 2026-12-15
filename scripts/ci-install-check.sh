@@ -2992,6 +2992,25 @@ cp "$RUNNER_TEMP/install.sh" "$RUNNER_TEMP/docker-compose.install.yml" . || fail
 grep -Fx "The plan-board Add-on runs, version $addon_version." "$RUNNER_TEMP/addon-again.log" || fail 'moving forward again starts the Plan board Add-on'
 plan_board_runs || fail 'moving forward again runs the Plan board Add-on from the image it pins'
 [[ $(addon_kept) == "$kept" ]] || fail 'moving forward again starts the Plan board Add-on on the same boards'
+# #3410: a main build ships the Plan board Add-on of its own commit. An update to a build whose files differ only in the
+# Add-on image they pin runs that image, with no request from the Add-ons page, and its row names the build after the
+# version; going back to the first build's files runs the first image again.
+plan_board_main=$(publish_plan_board_main 0123abc) && [[ $plan_board_main == localhost:5000/gtmworks-plan-board:main@sha256:* ]] \
+  || fail 'push a main build of the Plan board Add-on'
+(cd "$workspace" && node scripts/release-assets.mjs "$first" "$RUNNER_TEMP/addon-only" "$sandbox" "$plan_board_main") || fail 'the files of a build that differs only in its Add-on'
+cmp -s "$RUNNER_TEMP/addon-only/install.sh" "$RUNNER_TEMP/install.sh" || fail 'the build that differs only in its Add-on has the same installer'
+[[ $(diff "$RUNNER_TEMP/docker-compose.install.yml" "$RUNNER_TEMP/addon-only/docker-compose.install.yml" | grep -c '^[<>]') == 2 ]] \
+  || fail 'the build that differs only in its Add-on differs in one compose line'
+cp "$RUNNER_TEMP/addon-only/docker-compose.install.yml" . || fail 'the files of the build that differs only in its Add-on'
+{ sh install.sh update || fail 'the update to a build that differs only in its Add-on'; } 2>&1 | tee "$RUNNER_TEMP/addon-only.log"
+grep -Fx "The plan-board Add-on runs, version $addon_version (main 0123abc)." "$RUNNER_TEMP/addon-only.log" || fail 'the update runs the main build of the Add-on, and says which'
+addon_id=$(compose ps -q --status running plan-board) && [[ -n $addon_id && $(docker inspect -f '{{.Config.Image}}' "$addon_id") == "$plan_board_main" ]] \
+  || fail 'the Add-on container runs the image the new build pins'
+[[ $(addon_kept) == "done $addon_version (main 0123abc) | "*' | '*' Kept board' ]] || fail "the Add-on's row names the main build, its boards kept, with no request: $(addon_kept)"
+cp "$RUNNER_TEMP/docker-compose.install.yml" . || fail 'the files of the first build back'
+{ sh install.sh update || fail 'going back to the first build of the Add-on'; } 2>&1 | tee "$RUNNER_TEMP/addon-first.log"
+plan_board_runs || fail 'going back runs the Add-on image the first build pins'
+[[ $(addon_kept) == "$kept" ]] || fail 'going back names the first build again, on the same boards'
 resume_updater_timer || fail 'the updater timer starts again after the files were swapped by hand'
 # One machine runs one install: the line refuses a second folder while this one runs, before changing anything.
 fresh="$workspace/one-line-fresh"

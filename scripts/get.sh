@@ -1307,10 +1307,11 @@ addon_requests() {
   # A request no Company wants any more (each removed it while it waited) is dropped, not carried out.
   addon_sql "update public.install_addons i set state='idle', changed_at=now() where state in ('requested','working')
     and not exists(select 1 from public.company_addons c where c.addon=i.addon and c.turned_on);" > /dev/null 2>&1 || return 0
-  waiting=$(addon_sql "select addon||'|'||coalesce(version,'') from public.install_addons where state in ('requested','working') order by addon;" 2> /dev/null) || return 0
-  for request in $waiting; do
-    addon=${request%%|*} was=${request#*|}
+  # The keys alone, one word each: a main build's version holds spaces (0.4.0 (main a1b2c3d), #3410), so it is read apart.
+  waiting=$(addon_sql "select addon from public.install_addons where state in ('requested','working') order by addon;" 2> /dev/null) || return 0
+  for addon in $waiting; do
     case "$addon" in plan-board) ;; *) continue;; esac
+    was=$(addon_sql "select coalesce(version,'') from public.install_addons where addon=:'addon';" "$addon" 2> /dev/null) || return 0
     addon_sql "update public.install_addons set state='working', changed_at=now() where addon=:'addon';" "$addon" > /dev/null || return 0
     log=$dir/.gtmworks-addon.log
     ( umask 077; : > "$log" )
@@ -1322,7 +1323,8 @@ addon_requests() {
       say "Another install step holds the install lock: the $addon Add-on waits for the next run of the updater."
       return 0
     fi
-    if [ "$status" -eq 0 ] && now=$(tail -n 1 "$log") && printf '%s\n' "$now" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+    # The version that runs: X.Y.Z, and for a main build the build after it (scripts/install.sh addon_up, #3410).
+    if [ "$status" -eq 0 ] && now=$(tail -n 1 "$log") && printf '%s\n' "$now" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+( \(main [0-9a-f]{7}\))?$'; then
       if [ "$now" = "$was" ]; then outcome=current; else outcome=done; fi
       addon_sql "update public.install_addons set state='$outcome', version=:'version', changed_at=now() where addon=:'addon';" "$addon" "$now" > /dev/null || true
       say "The $addon Add-on runs, version $now."

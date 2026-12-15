@@ -4,7 +4,7 @@ import { readFileSync, readdirSync, mkdtempSync, mkdirSync, writeFileSync, rmSyn
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { checkUpdate, latestStableRelease, unseenEntries, updateSource, installedVersion, ordered } from '../lib/updates.mjs';
+import { checkUpdate, latestStableRelease, unseenEntries, updateSource, installedVersion, ordered, updateKey } from '../lib/updates.mjs';
 import { readWhatsNew } from '../lib/whats-new.mjs';
 import { repository } from '../lib/repository.mjs';
 
@@ -206,6 +206,38 @@ test('a merge the published main image does not carry yet offers nothing, whatev
  // The same image once the merge is published: the entry is offered.
  const after = answering({ ...published(sha), [`https://raw.test/${sha}/lib/whats-new.json`]: [entry(4, '2026-11-21'), ...local] });
  assert.deepEqual((await checkUpdate({ installed: 'main', local, source, fetch: after }))?.entries, [entry(4, '2026-11-21')]);
+});
+
+// #3410: a main build ships the Plan board Add-on of its own commit, and its index names the Add-on image it pins. A build
+// whose only difference is that Add-on is still a newer version: it is offered with no lines, dated by its commit, and
+// names the Add-on, so hiding one offer does not hide the next.
+test('a main build that changes only the Plan board Add-on it pins is an update, with no lines', async () => {
+ const addon = digit => `ghcr.io/${repository}-plan-board:main@sha256:${digit.repeat(64)}`;
+ const pinning = image => ({ ...published(sha), [`https://raw.test/v2/${repository}/manifests/main`]: { annotations: { 'org.opencontainers.image.revision': sha, 'io.gtmworks.plan-board.image': image } },
+  [`https://raw.test/${sha}/lib/whats-new.json`]: local, [`https://api.test/commits/${sha}`]: { commit: { committer: { date: '2026-12-15T09:00:00Z' } } } });
+ assert.deepEqual(await checkUpdate({ installed: 'main', local, source, fetch: answering(pinning(addon('b'))), addon: addon('a') }),
+  { version: 'main', date: '2026-12-15T09:00:00Z', entries: [], addon: addon('b') });
+ // The same Add-on, or an install that cannot name its own: nothing new.
+ assert.equal(await checkUpdate({ installed: 'main', local, source, fetch: answering(pinning(addon('a'))), addon: addon('a') }), null);
+ assert.equal(await checkUpdate({ installed: 'main', local, source, fetch: answering(pinning(addon('b'))), addon: '' }), null);
+ // A build that brings entries names its Add-on too when it differs.
+ const both = answering({ ...pinning(addon('b')), [`https://raw.test/${sha}/lib/whats-new.json`]: [entry(4, '2026-11-21'), ...local] });
+ assert.deepEqual(await checkUpdate({ installed: 'main', local, source, fetch: both, addon: addon('a') }),
+  { version: 'main', date: '2026-11-21', entries: [entry(4, '2026-11-21')], addon: addon('b') });
+ // An index from before #3410 names no Add-on: as before, nothing without an entry.
+ assert.equal(await checkUpdate({ installed: 'main', local, source, fetch: answering({ ...published(sha), [`https://raw.test/${sha}/lib/whats-new.json`]: local }), addon: addon('a') }), null);
+ // A release is not touched by it.
+ const releases = answering({ 'https://api.test/releases?per_page=100&page=1': [{ tag_name: 'v1.2.0', published_at: '2026-11-18T10:00:00Z' }] });
+ assert.equal(await checkUpdate({ installed: '1.2.0', local, source, fetch: releases, addon: addon('a') }), null);
+});
+
+test('a hidden update stays hidden until a newer one: a release by its tag, a main build by its entries and its Add-on (#3410)', () => {
+ const addon = `ghcr.io/${repository}-plan-board:main@sha256:${'b'.repeat(64)}`;
+ assert.equal(updateKey({ version: 'v1.2.3', entries: [entry(4)] }), 'v1.2.3');
+ assert.equal(updateKey({ version: 'main', entries: [entry(4), entry(3)] }), 'main:4,3');
+ assert.equal(updateKey({ version: 'main', entries: [], addon }), `main::${addon}`);
+ // The same entries with another Add-on is another update, so hiding the first does not hide it.
+ assert.notEqual(updateKey({ version: 'main', entries: [entry(4)], addon }), updateKey({ version: 'main', entries: [entry(4)], addon: addon.replace(/b{64}$/, 'c'.repeat(64)) }));
 });
 
 test('a published main image that records no commit, or cannot be read, fails the check', async () => {

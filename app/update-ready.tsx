@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/paperclip/ui/dialog';
 import { ShellIcon } from '@/components/shell-icon';
-import { unseenEntries, type WhatsNewEntry } from '@/lib/updates.mjs';
+import { unseenEntries, updateKey, type WhatsNewEntry } from '@/lib/updates.mjs';
 import { outcomeOf, running, turnOf, type InstallUpdateState } from '@/lib/update-progress.mjs';
 import { CopyCommand } from './settings-backup-copy';
 import InstallUpdate, { seenEvent, seenKey as resultSeenKey } from './install-update';
@@ -13,7 +13,7 @@ import { toast } from './toast';
 import { counted } from '@/lib/i18n.mjs';
 
 type Entry=WhatsNewEntry;
-type Update={version:string,date:string,entries:Entry[]};
+type Update={version:string,date:string,entries:Entry[],addon?:string};
 // Lines of a newer version shown by title; the rest are counted (#442: "Plus N more").
 const shownLines=5;
 const updateCommand='gtmworks update';
@@ -27,8 +27,6 @@ const write=(key:string,value:string)=>{ try { localStorage.setItem(key,value); 
 // entries at every visit (#442).
 const keeps=()=>{ try { localStorage.setItem('gtmworks.keeps','1'); localStorage.removeItem('gtmworks.keeps'); return true; } catch { return false; } };
 const seenList=(person:string)=>{ try { const list=JSON.parse(read(seenKey(person))||'null'); return Array.isArray(list)?list as number[]:null; } catch { return null; } };
-// A release is named by its tag; a main build by what it brings, so each newer merge with an entry is a newer version.
-const keyOf=(update:Update)=>update.version==='main'?`main:${update.entries.map(item=>item.issue).join(',')}`:update.version;
 
 function Lines({entries,limit=shownLines}:{entries:Entry[],limit?:number}) {
  const {t,language}=useI18n();
@@ -69,7 +67,7 @@ export default function UpdateReady({person,installOwner}:{person:string,install
   let live=true;
   fetch('/api/update',{cache:'no-store'}).then(response=>response.ok?response.json():null).then((body:{joined?:string,update?:Update|null,shipped?:Entry[]}|null)=>{
    if(!live||!body) return;
-   if(body.update&&read(hiddenKey(person))!==keyOf(body.update)) setUpdate(body.update);
+   if(body.update&&read(hiddenKey(person))!==updateKey(body.update)) setUpdate(body.update);
    // What's new as this build ships it, read by the server from its files (#1231): what this person has not seen yet.
    const list=Array.isArray(body.shipped)?body.shipped:[];
    setShipped(list);
@@ -125,7 +123,7 @@ export default function UpdateReady({person,installOwner}:{person:string,install
  const runs=!!state&&running(state.state);
  const something=!!update||runs||failed||fresh.length>0;
  const label=runs?(state.state==='requested'?t('updateWaitingTitle'):t('updatingTitle')):failed?t('updateFailedTitle'):update?t('updateReady'):t('whatsNew');
- const hide=()=>{ if(update) write(hiddenKey(person),keyOf(update)); closeWindow(); setUpdate(null); };
+ const hide=()=>{ if(update) write(hiddenKey(person),updateKey(update)); closeWindow(); setUpdate(null); };
  const shownEnded=ended||unfinished;
  const progress=!!state&&!!opened&&(running(state.state)||shownEnded);
  return <>
