@@ -87,14 +87,17 @@ const omar='20000000-0000-0000-0000-000000000001';
 const row=(set:string)=>laneRunAsync(`insert into public.install_updates(singleton) values(true) on conflict (singleton) do nothing; update public.install_updates set ${set}, changed_at=now()`);
 const toastOf=(page:import('@playwright/test').Page)=>page.locator('.toast');
 // A toast is shown for 8 seconds from the first frame drawn after it, then leaves (app/toast.tsx).
-// The page reads the update every few seconds while one runs: its clock is moved a quarter second at a time until the toast
-// shows, so at most a quarter of a second of the toast's 8 has passed when it is seen.
+// The page reads the update every minute while idle and every few seconds while one runs, and its clock also flows as real
+// time does: the clock is moved a quarter second at a time until the toast shows, never a minute at once, so at most a
+// quarter of a second of the toast's 8 has passed when it is seen, however the page's read and the test's steps interleave.
 const toastShows=(page:import('@playwright/test').Page,text:string)=>
  expect.poll(async()=>{
   const shown=await toastOf(page).textContent().catch(()=>null)??'';
   if(!shown.includes(text)) await page.clock.runFor(250);
   return shown;
- },{timeout:30000}).toContain(text);
+ },{timeout:90000,intervals:[20]}).toContain(text);
+// The install owner comes back to the tab: the page reads the update at once, as it does then, instead of the minute's beat.
+const cameBack=(page:import('@playwright/test').Page)=>page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
 const leavesAfterEight=async(page:import('@playwright/test').Page,text:string)=>{
  await expect(toastOf(page)).toContainText(text);
  await page.clock.runFor(7000);
@@ -142,10 +145,11 @@ test('with a Conversation open, an update that starts, runs and ends never moves
  const composer=page.getByRole('textbox',{name:'Message'});
  await expect(composer).toBeVisible({timeout:30000});
  const before=await composer.boundingBox();
- // An automatic update starts on the host: the page reads it within the minute and says so in a toast.
+ // An automatic update starts on the host: the page reads it within the minute, or at once when the owner comes back to
+ // the tab, and says so in a toast.
  await row(`state='updating', attempt=attempt+1, stage='start', stage_done=1, stage_total=3, stage_unit='engines', stage_at=now(), recovery=null, reason=null`);
- await page.clock.runFor(61000);
- await expect(toastOf(page)).toContainText('gtmworks is updating');
+ await cameBack(page);
+ await toastShows(page,'gtmworks is updating');
  expect(await composer.boundingBox()).toEqual(before);
  await expect(page.getByRole('button',{name:'Updating gtmworks (new)',exact:true})).toBeAttached();
  await leavesAfterEight(page,'gtmworks is updating');
@@ -167,8 +171,8 @@ test('a failed update: its toast leaves, its dot stays until the window was open
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  await expect(page.locator('#btn-apps')).toBeVisible();
  await row(`state='updating', attempt=attempt+1, stage='install', stage_done=null, stage_total=null, stage_unit=null, stage_at=now(), recovery=null, reason=null`);
- await page.clock.runFor(61000);
- await expect(toastOf(page)).toContainText('gtmworks is updating');
+ await cameBack(page);
+ await toastShows(page,'gtmworks is updating');
  // It fails, and stays on its new release's files for the updater to finish (#3411).
  await row(`state='failed', recovery='unconfirmed', reason='unfinished'`);
  await toastShows(page,'The update did not finish');
