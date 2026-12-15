@@ -8899,6 +8899,24 @@ $$;
 ALTER FUNCTION public.plan_board_act_work(after uuid) OWNER TO postgres;
 
 --
+-- Name: plan_board_agent_member(text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.plan_board_agent_member(asked text) RETURNS TABLE(agent_id uuid, company_id uuid, slug text, turned_on timestamp with time zone)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+ select a.id, a.company_id, c.slug, o.changed_at
+ from public.hermes_agents a
+ join public.companies c on c.id=a.company_id
+ join public.company_addons o on o.company_id=a.company_id and o.addon='plan-board' and o.turned_on
+ join public.install_addons i on i.addon=o.addon and i.version is not null
+ where asked ~ '^[a-zA-Z0-9_-]{1,100}$' and a.profile=asked;
+$_$;
+
+ALTER FUNCTION public.plan_board_agent_member(asked text) OWNER TO postgres;
+
+--
 -- Name: plan_board_end_guest(uuid, uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -11856,6 +11874,9 @@ begin
  select * into target from public.members where company_id=c and person_id=person and removed_at is null;
  if not found then raise exception 'memberNotFound' using errcode='P0002'; end if;
  if target.role='owner' then raise exception 'ownerSeesEveryAgent' using errcode='42501'; end if;
+ -- A Manager never changes their own row (guard_member's ownGrantsUnchangeable, #774): not which Agents they see either.
+ -- An Administrator's own row is refused above, so a caller whose own row is this one is never one who may change it.
+ if person=auth.uid() then raise exception 'ownAgentsUnchangeable' using errcode='42501'; end if;
  if visible then insert into public.member_agent_access(company_id,person_id,agent_id) values(c,person,agent) on conflict do nothing;
  else delete from public.member_agent_access where company_id=c and person_id=person and agent_id=agent;
  end if;
@@ -22794,6 +22815,13 @@ GRANT ALL ON FUNCTION public.plan_board_act_granted(asked text) TO service_role;
 
 REVOKE ALL ON FUNCTION public.plan_board_act_work(after uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.plan_board_act_work(after uuid) TO service_role;
+
+--
+-- Name: FUNCTION plan_board_agent_member(asked text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.plan_board_agent_member(asked text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.plan_board_agent_member(asked text) TO service_role;
 
 --
 -- Name: FUNCTION plan_board_end_guest(c uuid, guest uuid, administrator uuid); Type: ACL; Schema: public; Owner: postgres

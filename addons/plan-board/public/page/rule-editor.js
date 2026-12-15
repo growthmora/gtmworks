@@ -1,4 +1,4 @@
-import { api, el, locale, t } from './shared.js';
+import { api, boardPage, el, locale, t } from './shared.js';
 import { boardId } from './board.js';
 import { drawBoardMenu } from './board-menu.js';
 import { held } from './state.js';
@@ -82,7 +82,7 @@ const cardSentence = (trigger, id) => {
     word(t(arrives ? 'automationTheList' : 'automationInTheList')),
     inside(id('list'), t('ruleList'), trigger.list ?? '', listOptions(true), list => { trigger.list = list || null; }),
     word(t('automationBy')),
-    inside(id('by'), t('ruleByWhom'), trigger.by ?? 'anyone', [['anyone', t('ruleByAnyone')], ['me', t('ruleByMe')]], by => { trigger.by = by; }))];
+    inside(id('by'), t('ruleByWhom'), trigger.by ?? 'anyone', byChoices(trigger.by), by => { trigger.by = by; }))];
   if (only) rows.push(sentence(word(t(onlyWords[only])), inside(id(only), t(onlyWords[only]), trigger[only] ?? '', onlyOptions[only](), named => { trigger[only] = named || null; })));
   const box = document.createDocumentFragment();
   box.append(...rows);
@@ -434,4 +434,27 @@ export function drawEditor(main) {
   if (review) form.append(el('h2', { class: 'au-step-h', text: t('automationReview') }), el('div', { class: 'au-rule' },
     el('p', { class: 'txt', dir: 'auto' }, button ? el('span', { class: 'btn-face', text: draft.name }) : null, el('span', { text: review }))));
   main.append(form);
+}
+
+/**
+ * Who a card or list trigger listens to, as the editor offers it (#3421): anyone; one member of the board, a person or an
+ * Agent ("by Nour"); or anyone but one ("by anyone except Nour"). The page's own person is "me", kept as their id, so
+ * another Admin's edit keeps it theirs. A rule made before keeps its "by its maker" while it is not changed.
+ * @param {string|undefined} by
+ */
+export function byChoices(by) {
+  const me = boardPage.dataset.person;
+  const people = held.board.people ?? [];
+  const named = person => person.id === me ? t('ruleByMe') : t('ruleByMember', person.name ?? '…');
+  return [['anyone', t('ruleByAnyone')], ...by === 'me' ? [['me', t('ruleByItsMaker')]] : [],
+    ...people.map(person => [person.id, named(person)]),
+    ...people.map(person => [`except:${person.id}`, t('ruleByAnyoneExcept', person.id === me ? t('ruleMe') : person.name ?? '…')])];
+}
+/** A trigger's sentence with who it listens to (#3421). @param {string|undefined} by @param {string} said */
+export function bySaid(by, said) {
+  if (!by || by === 'anyone') return said;
+  if (by === 'me') return t('ruleByMaker', said);
+  const except = by.startsWith('except:'), id = except ? by.slice(7) : by;
+  const name = held.board.people?.find(person => person.id === id)?.name ?? '…';
+  return t(except ? 'ruleSaidByAnyoneExcept' : 'ruleSaidByMember', said, name);
 }

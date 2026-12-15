@@ -13,6 +13,8 @@ import { SettingsIcon } from './settings-icons';
 import { toast } from './toast';
 import { counted } from '@/lib/i18n.mjs';
 import { useSettingsRedraw } from './settings-redraw';
+import { useSettingsList } from './settings-list-bar';
+import { byText } from '@/lib/settings-list.mjs';
 
 type T=ReturnType<typeof useI18n>['t'];
 // The zone the person's clock is in: a Routine made or rescheduled here runs at that wall time (the Engine reads a job's
@@ -93,15 +95,28 @@ export function RoutinesSection({company,state,agents,canManage,now,agent:wanted
  // The head's Add a task is for an Agent that has no Routine yet, so no section of its own to add from.
  const extra=canManage&&addable.some(agent=>!agent.routines?.length)&&adding===null?<button type="button" className="link-btn" id="rt-add" onClick={()=>open(addable.find(agent=>!agent.routines?.length)!.agent)}>{t('routineAdd')}</button>:undefined;
  const unread=agents.filter(agent=>agent.state!=='found');
+ // The search, sort and filter of Settings' long lists (#3427, app/settings-list-bar.tsx): a Routine is found by its name,
+ // what it asks and its Agent's name; each Agent's Routines are in their own order, by name or by their next run (none
+ // last); and filtered to the Routines on or off. The Agents stay the groups, each with the Routines left of it.
+ type Listed={agent:string,routine:Routine};
+ const listed:Listed[]=withAny.flatMap(agent=>agent.routines!.map(routine=>({agent:agent.agent,routine})));
+ const names=Object.fromEntries(agents.map(agent=>[agent.agent,agent.name]));
+ const next=(item:Listed)=>item.routine.nextRunAt?Date.parse(item.routine.nextRunAt):Infinity;
+ const {shown,narrowed,bar,none}=useSettingsList(listed,{id:'rt',label:t('routinesSearch'),text:({agent,routine})=>`${routine.name||routine.prompt} ${names[agent]??''}`,
+  sorts:[{key:'given',label:t('routinesSortGiven'),compare:null},{key:'name',label:t('routinesSortName'),compare:byText(({routine})=>routine.name||routine.prompt)},
+   {key:'next',label:t('routinesSortNext'),compare:(a,b)=>next(a)-next(b)||0}],
+  filters:[{key:'on',label:t('routineOn'),keep:({routine})=>routine.on},{key:'off',label:t('routineOff'),keep:({routine})=>!routine.on}]});
+ const routinesOf=(agent:string)=>shown.filter(item=>item.agent===agent).map(item=>item.routine);
  return <><Head title={t('settingsRoutines')} info={t('settingsRoutinesSub')} meta={count} extra={extra}/>
   {state!=='found'?<div className="panel-card"><p className="panel-empty" role="status">{t('routineNoEngine')}</p></div>:<>
    {adding!==null&&<NewRoutine t={t} company={company} agents={addable} agent={adding} onClose={()=>setAdding(null)} onAdded={routine=>{ justMade=routine?{company,id:routine.id,at:Date.now()}:null; }}/>}
-   {withAny.map(agent=><section key={agent.agent} className="dp-sec" aria-labelledby={`rt-h-${agent.agent}`}>
+   {listed.length>0&&bar}{none&&<div className="panel-card">{none}</div>}
+   {withAny.filter(agent=>routinesOf(agent.agent).length>0).map(agent=><section key={agent.agent} className="dp-sec" aria-labelledby={`rt-h-${agent.agent}`}>
     <h4 className="dp-label" id={`rt-h-${agent.agent}`}><span className="sov-ag-l"><AgentFace agent={agent.agent} size={20}/><bdi>{agent.name}</bdi> <span className="muted num">{agent.routines!.length}</span></span>
      {canManage&&adding===null&&<button type="button" className="link-btn" id={`rt-add-${agent.agent}`} onClick={()=>open(agent.agent)}>{t('routineAdd')}</button>}</h4>
-    <ul className="panel-card">{agent.routines!.map(routine=><RoutineRow key={routine.id} t={t} company={company} agent={agent.agent} agentName={agent.name} routine={routine} canManage={canManage} now={now} flash={flash===routine.id}/>)}</ul>
+    <ul className="panel-card">{routinesOf(agent.agent).map(routine=><RoutineRow key={routine.id} t={t} company={company} agent={agent.agent} agentName={agent.name} routine={routine} canManage={canManage} now={now} flash={flash===routine.id}/>)}</ul>
    </section>)}
-   {unread.map(agent=><section key={agent.agent} className="dp-sec" aria-labelledby={`rt-h-${agent.agent}`}>
+   {!narrowed&&unread.map(agent=><section key={agent.agent} className="dp-sec" aria-labelledby={`rt-h-${agent.agent}`}>
     <h4 className="dp-label" id={`rt-h-${agent.agent}`}><span className="sov-ag-l"><AgentFace agent={agent.agent} size={20}/><bdi>{agent.name}</bdi></span></h4>
     <div className="panel-card"><p className="panel-empty">{t('routineUnread')}</p></div></section>)}
    {!withAny.length&&!unread.length&&adding===null&&<div className="panel-card"><p className="panel-empty">{t('settingsRoutinesEmpty')}</p></div>}

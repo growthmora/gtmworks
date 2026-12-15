@@ -120,5 +120,9 @@
   "routineExample": "ابعتلي ملخص اللي عملته كل خميس 4 العصر",
   "agentRoutineAskTime": "يشتغل إمتى؟ كل مرة بيشتغل فيها بتتحسب من اشتراك الشركة.",
   "agentRoutineUnread": "مش قادرين نقرا روتينات الوكيل ده دلوقتي.",
-  "agentRoutineNewName": "روتين جديد"
+  "agentRoutineNewName": "روتين جديد",
+  "routinesSearch": "دوّر على روتين",
+  "routinesSortGiven": "زي ما هي",
+  "routinesSortName": "الاسم",
+  "routinesSortNext": "التشغيل الجاي"
 }

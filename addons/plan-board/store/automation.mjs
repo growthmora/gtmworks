@@ -1,7 +1,7 @@
 import { guest } from '../contract.mjs';
 import { nextRun } from '../dates.mjs';
 import { Refused } from '../refused.mjs';
-import { actionsOf, fieldActions, fieldEvents, triggerWithActions, listOfTrigger, onlyReports, otherBoards, ruleName, triggerOf } from '../rules.mjs';
+import { actionsOf, byMember, fieldActions, fieldEvents, triggerWithActions, listOfTrigger, onlyReports, otherBoards, ruleName, triggerOf } from '../rules.mjs';
 import { boardFor, idOf, notFound, personReads, readBoard } from './access.mjs';
 import { recordActivity } from './activity.mjs';
 import { valueOf } from './custom-fields.mjs';
@@ -31,13 +31,20 @@ const ruleRead=async(db,id)=>ruleOf((await db.query(`select ${ruleColumns} from 
 /**
  * A rule's trigger and actions, checked against its board as its maker sees it: each list an open list of the board
  * (or of the other board a move or copy names, one whose cards the maker changes), each label and Custom Field the board's, each person one who reads it, and each Agent one picked for the maker (ADR 0033 item 5); a
- * Guest is offered no Agent. @param {Connection} db @param {Asker} by the maker @param {string} board
+ * Guest is offered no Agent. A trigger "by me" is kept as `me`'s id (#3421), the maker's who set it.
+ * @param {Connection} db @param {Asker} by the maker @param {string} board
  * @param {unknown} trigger @param {unknown} actions @returns {Promise<{trigger:Trigger,actions:Action[]}>}
  */
-async function checked(db,by,board,trigger,actions) {
+async function checked(db,by,board,trigger,actions,me=by.person) {
  const did=actionsOf(actions);
  // A report is made on a schedule or a board button's press; one that only reports names no list (#1393).
- const {trigger:kept}=triggerWithActions(triggerOf(trigger,{listless:onlyReports(did)}),did);
+ const {trigger:read}=triggerWithActions(triggerOf(trigger,{listless:onlyReports(did)}),did);
+ // "By me" is kept as the maker's own id (#3421): another Admin's later edit, which makes them the maker, keeps it Omar's.
+ const kept=/** @type {any} */(read).by==='me'?{...read,by:me}:read;
+ // A sender a trigger names is one who reads the board, as a person or as an Agent on it (an Owner is Admin of every
+ // board with no member row); "me" is the maker, who may make the rule.
+ const named=/** @type {any} */(read).by==='me'?null:byMember(/** @type {any} */(kept).by);
+ if(named&&!await personReads(db,by.company,board,named)) throw new Refused(400,'personInvalid');
  for(const other of otherBoards(did,board)) {
   try { await boardFor(db,by,other,'member'); }
   catch(error) { throw error instanceof Refused?new Refused(400,'boardInvalid'):error; }
@@ -155,8 +162,9 @@ export const automationStore=({inCompany})=>({
    const enabled=body.enabled===undefined?rule.enabled&&!rule.stopped:body.enabled;
    const turnedOn=enabled&&(!rule.enabled||Boolean(rule.stopped));
    // Turned on, it runs as whoever turned it on: what it does is checked again as theirs (an Agent picked for them alone).
-   const what=body.trigger!==undefined?await checked(db,by,rule.board,body.trigger,body.actions)
-    :turnedOn?await checked(db,by,rule.board,rule.trigger,rule.actions):{trigger:rule.trigger,actions:rule.actions};
+   // A rule's "by its maker" (`me`, from before #3421) stays the maker's who set it.
+   const what=body.trigger!==undefined?await checked(db,by,rule.board,body.trigger,body.actions,rule.maker)
+    :turnedOn?await checked(db,by,rule.board,rule.trigger,rule.actions,rule.maker):{trigger:rule.trigger,actions:rule.actions};
    const redone=body.trigger!==undefined&&same(what)!==same({trigger:rule.trigger,actions:rule.actions});
    if(name===rule.name&&!redone&&enabled===(rule.enabled&&!rule.stopped)) return ruleRead(db,rule.id);
    // A rule turned on again acts on what happens from then on, not on what happened while it was off.

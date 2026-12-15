@@ -109,7 +109,6 @@
   "settingsUndone": "رجعنا التغيير.",
   "settingsModelsSearch": "دوّر في {0} موديل",
   "settingsModelsSearchLabel": "دوّر في موديلات {0}",
-  "settingsModelsSearchNone": "مفيش موديل بالاسم ده.",
   "settingsThinkingRow": "التفكير قبل الرد",
   "settingsEffortEachAgent": "الوكيل الجديد بيبدأ على المستوى ده. مستوى كل وكيل في صفحته في الإعدادات › الوكلاء.",
   "settingsVoiceRow": "الصوت",
@@ -124,5 +123,7 @@
   "settingsModelsEachValueTwo": "وكيلين",
   "settingsModelsEachValueFew": "{0} وكلاء",
   "settingsModelsEachValueMany": "{0} وكيل",
-  "settingsUndoneKept": "رجعنا التغيير. اللي اتغيّر لوحده بعدها فضل زي ما هو: {0}."
+  "settingsUndoneKept": "رجعنا التغيير. اللي اتغيّر لوحده بعدها فضل زي ما هو: {0}.",
+  "settingsModelsSortServed": "زي ما الحساب بيقدّمها",
+  "settingsModelsSortName": "الاسم"
 }

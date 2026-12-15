@@ -141,7 +141,9 @@ body:has(#board) > .status, body:has(#board) > .hint { position: absolute; width
 
 /* ───────── card fronts: 246 px, 8 px radius, Trello's padding and shadow ───────── */
 .board .card { position: relative; display: block; width: var(--pb-card-w); padding: 8px 12px 4px; border-radius: var(--pb-r-8); background: var(--pb-card-bg); color: var(--pb-card-fg);
-  box-shadow: var(--pb-shadow-raised); font: var(--pb-fw-400) var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); overflow-wrap: anywhere; cursor: grab; user-select: none; }
+  box-shadow: var(--pb-shadow-raised); font: var(--pb-fw-400) var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); overflow-wrap: anywhere; cursor: grab; user-select: none;
+  /* A full list scrolls; its cards never shrink to fit it, a covered card (which clips its cover) among them (#3419). */
+  flex-shrink: 0; }
 .board .card:hover { box-shadow: var(--pb-shadow-raised), inset 0 0 0 2px var(--pb-card-hover-ring); }
 .board .card:focus-visible { outline: 2px solid var(--pb-focus); outline-offset: 0; }
 .board .card .card-name { display: flex; align-items: flex-start; gap: 4px; margin: 0 0 4px; color: inherit; font: inherit; text-decoration: none; }

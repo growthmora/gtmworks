@@ -21,7 +21,11 @@ export const companyLock="hashtextextended('plan_board company '||$1::uuid::text
  * mention its Run answers. A rule (#1392) runs as the person who made it: `rule` names it, and the changes it makes.
  * `pushMarked` says whether a mark is the install's for a push to a person of the Company at one registration of a push
  * address (push.mjs, #1799).
- * @typedef {{person:string,company:string,role:string,page?:string,onSince?:string|null,agent?:string|null,mention?:string|null,rule?:string|null,act?:string|null,importHosts?:string[],pushMarked?:(person:string,endpoint:string,made:string,mark:unknown)=>boolean}} Asker
+ * A member Agent (#3421, role `agent`) is its own person: `person` and `agent` are its id; `session` the Engine session its
+ * tool runs in, and `inRuleRun` whether that is the Run a rule's "mention an Agent" started (store/activity.mjs inRuleRun);
+ * `mentionedBy`, in a mention's Run on its own board, the Member who mentioned it. `asksNoAgent`, a rule's run in a Run its
+ * "mention an Agent" started (store/rule-runs.mjs): a comment it writes asks no Agent.
+ * @typedef {{person:string,company:string,role:string,page?:string,onSince?:string|null,agent?:string|null,mention?:string|null,rule?:string|null,act?:string|null,session?:string|null,inRuleRun?:boolean,mentionedBy?:string|null,asksNoAgent?:boolean,importHosts?:string[],pushMarked?:(person:string,endpoint:string,made:string,mark:unknown)=>boolean}} Asker
  */
 /**
  * One change as it is sent to everyone on its board: its activity entry, the page it came from, and, when the store

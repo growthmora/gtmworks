@@ -18,5 +18,8 @@
   "settingsLearnInstructions": "تعليماته الأساسية",
   "settingsLearnOwnerHint": "الوكيل بيقترح التغيير في المحادثة بطاقة، وبيوصل للأدمنز في «مستنيك». مفيش حاجة بتتغيّر قبلها.",
   "settingsLearnMixedName": "واحدة من كل نوع",
-  "settingsROManagers": "ده بيغيّره الأدمنز والمديرين بس. انت شايفه قراءة بس."
+  "settingsROManagers": "ده بيغيّره الأدمنز والمديرين بس. انت شايفه قراءة بس.",
+  "settingsLearnSearch": "دوّر على مهارة",
+  "settingsLearnSortAgent": "حسب الوكيل",
+  "settingsLearnSortName": "الاسم"
 }

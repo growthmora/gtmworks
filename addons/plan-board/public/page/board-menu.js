@@ -140,7 +140,7 @@ function drawFacepile() {
   const shown = members.length > 5 ? members.slice(0, 4) : members;
   const more = members.length - shown.length;
   facepile.replaceChildren(...shown.map(person => el('button', { type: 'button', class: 'face', title: person.name, 'aria-label': person.name, text: initials(person.name),
-    onclick: () => openBoardMenu('about') })), more > 0 ? el('button', { type: 'button', class: 'face-more', 'aria-label': t('moreMembers', more), text: `+${more}`, onclick: () => openBoardMenu('about') }) : null);
+    onclick: () => openBoardMenu('about') })), ...more > 0 ? [el('button', { type: 'button', class: 'face-more', 'aria-label': t('moreMembers', more), text: `+${more}`, onclick: () => openBoardMenu('about') })] : []);
   facepile.hidden = !members.length;
 }
 const drawer = el('aside', { class: 'board-menu', id: 'board-menu', role: 'dialog', 'aria-modal': 'false', 'aria-labelledby': 'board-menu-title', hidden: true });

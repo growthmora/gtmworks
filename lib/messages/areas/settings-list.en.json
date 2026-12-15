@@ -1,0 +1,8 @@
+{
+  "listSort": "Sort",
+  "listFilter": "Filter",
+  "listFilterAll": "All",
+  "listShownOf": "{0} of {1} shown",
+  "listNoMatch": "Nothing matches.",
+  "listClear": "Clear"
+}

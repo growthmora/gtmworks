@@ -8,6 +8,7 @@ import { held } from './state.js';
 import { hold, region } from './settled.js';
 import { readOrder } from './read-order.js';
 import { holdsReload } from './upgraded.js';
+import { boardDrawn } from './timings.js';
 
 // The board as the page holds it (#1368, #1369, #1701): read from the Add-on's API, read again when it may be missing
 // something, and every write of it, one after another in the order they were made.
@@ -147,6 +148,8 @@ export const load = () => {
     if (behind) { behind = false; say(canChange ? '' : t('readOnly')); }
     if (held.composer && !listOf(held.composer.list)) held.composer = null;
     draw();
+    // The board's open, timed to its first Plan card drawn (#3419).
+    boardDrawn();
     if (held.menuPanel === 'archived') readArchived();
     if (startCard) { openCard(startCard, { push: false }); startCard = undefined; }
     else if (held.opened && !foundOf(held.opened)) closeCard(false);
@@ -216,7 +219,7 @@ export const moving = new Map();
  * @param changes how many changes of the board it makes, each coming back on the socket as the page's own: one unless the
  * answer says how many (`entries`); 0 for a write that changes none, such as the Dashboard's tiles
  */
-export const write = (method, path, body, { gone, headers, changes } = {}) => {
+export const write = (method, path, body, { gone, headers, changes, answered } = {}) => {
   held.waiting++;
   held.writesMade++;
   const drawnAll = holdRedrawn();
@@ -228,7 +231,8 @@ export const write = (method, path, body, { gone, headers, changes } = {}) => {
       if (made?.spreadOut) placed(made.spreadOut);
       return made;
     }
-    catch (error) { if (error?.lost) held.lost++; say(gone && error?.status === 404 ? t(gone) : failedWith(error)); held.stale = true; return null; }
+    // A refusal its caller answers itself (`answered`, #3421: a description saved over a newer one) is not said here.
+    catch (error) { if (error?.lost) held.lost++; if (!answered?.(error)) say(gone && error?.status === 404 ? t(gone) : failedWith(error)); held.stale = true; return null; }
     finally { if (--held.waiting === 0 && held.stale) { held.stale = false; await load(); } }
   });
   held.writes = run.then(() => {}, () => {});

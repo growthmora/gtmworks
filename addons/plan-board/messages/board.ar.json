@@ -192,5 +192,8 @@
   "inCollection": "في {0}",
   "markCompleteShort": "علّم إنه خلص",
   "markIncomplete": "علّم إنه لسه مخلصش",
-  "boardVisibilityNeeded": "اختار مين يشوف البورد: إنت بس، الشركة، ولا الكل."
+  "boardVisibilityNeeded": "اختار مين يشوف البورد: إنت بس، الشركة، ولا الكل.",
+  "agentNotAdmin": "الوكيل يقدر يكون عضو أو مراقب، مش أدمن.",
+  "noSuchAgent": "الوكيل ده مش من اللي تقدر تضيفهم.",
+  "memberAgent": "وكيل"
 }
