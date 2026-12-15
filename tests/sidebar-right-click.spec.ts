@@ -123,9 +123,17 @@ test('a second right-click moves the menu, a press outside closes it, and an act
  await expect(menu).toHaveCount(1);
  await expect(menu).toHaveAttribute('aria-label','More: Right-click plan 3');
  expect((await menu.boundingBox())!.y).not.toBe(first.y);
- // The row's own ⋯ button moves a menu opened at the pointer under itself.
- await chatRow(page,1).click({button:'right',position:{x:20,y:6}});
+ // The row's own ⋯ button moves a menu opened at the pointer under itself. The pointer is past the ⋯ button, at the
+ // row's far end, so the menu opens beside the button whichever way it fits, up or down, and leaves it to be pressed: a
+ // menu at the row's start spans the row and covers it wherever there is room below the row (#3512). Row 3's menu,
+ // opened at its middle, would be over that end of row 1 too, so it is closed first.
+ await page.keyboard.press('Escape');
+ await expect(menu).toHaveCount(0);
+ const {box:rowBox}=await centre(chatRow(page,1));
+ await chatRow(page,1).click({button:'right',position:{x:rowBox.width-2,y:rowBox.height/2}});
  const atPointer=(await menu.boundingBox())!;
+ const dots=(await chatRow(page,1).locator('.thread-more').boundingBox())!;
+ expect(atPointer.x).toBeGreaterThanOrEqual(dots.x+dots.width);
  await chatRow(page,1).locator('.thread-more').click();
  await expect(menu).toHaveCount(1);
  expect(Math.abs((await menu.boundingBox())!.x-atPointer.x)).toBeGreaterThan(20);
