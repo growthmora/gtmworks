@@ -401,6 +401,14 @@ test('an edit refused by the Engine leaves what Lead wrote into the line\'s own 
   const written=lead;
   assert.deepEqual(await editBusinessLine(db,{company:rs,slug:'rs-learning',opened:{name:'RS Learning',description:'The online platform.'},name:'RS Platform',description:'Courses on demand.'}),{outcome:'businessLineFailed'});
   assert.ok(skillOf(fake,'line-rs-learning').endsWith(written),'Lead\'s part stays');
+  // The edit's own part goes back: the line's name and description as the list holds them, and none of the refused one.
+  assert.equal(skillOf(fake,'line-rs-learning'),`${lineSkill({slug:'rs-learning',name:'RS Learning',description:'The online platform.'})}${written}`);
+  // A retry with a third description then leaves one description, with Lead's part.
+  fail.delete('business-lines');
+  assert.equal((await editBusinessLine(db,{company:rs,slug:'rs-learning',opened:{name:'RS Learning',description:'The online platform.'},name:'RS Platform',description:'Live rounds.'})).outcome,'businessLineEdited');
+  assert.equal(skillOf(fake,'line-rs-learning'),`${lineSkill({slug:'rs-learning',name:'RS Platform',description:'Live rounds.'})}${written}`);
+  fail.add('business-lines');
+  fake.settings.skills.get(space).set('business-lines',businessLinesSkill([{slug:'rs-learning',name:'RS Learning',description:'The online platform.',instance:await instanceNow(db,rs,'rs-learning')}]));
   // A line whose own Skill was gone: the Skill the edit made, with Lead's part in it, is not removed.
   fake.settings.skills.get(space).delete('line-rs-learning');
   lead='\n## Audience\n\nWorking parents.\n';
