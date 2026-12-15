@@ -183,3 +183,21 @@ test('a failed quota re-read for one Agent\'s unread pool leaves the other Agent
   await expect.poll(() => document.querySelector('#md-status-a2')?.getAttribute('data-state')).toBe('answering');
   expect(document.querySelector('#md-status-a1')?.getAttribute('data-state')).toBe('unsure');
 });
+
+// #3430 (CodeRabbit on #3435): while the quota alone is asked again for one Agent's unread pool, an older quota read kept
+// from before is no answer over the sign-ins' fresher one: Lead stays stopped on its cooled model and Ads not sure.
+test('a kept quota read older than the sign-ins is not shown while the quota is asked again', async () => {
+  const company = 'co-quota-kept-3435';
+  const lead = { id: 'a1', name: 'Lead', own: true, choosable: true, model: 'anthropic/claude-opus-4-6', effort: null, settings: [], fallback: { model: null } };
+  const models = { models: { default: { model: 'anthropic/claude-opus-4-6', options }, agents: [lead, { ...lead, id: 'a2', name: 'Ads', own: false }], limits: {} } };
+  stub(part => part === 'models' ? models : part === 'keysOut' ? { keysOut: [], agentsOut: { a1: {}, a2: {} } } : part === 'signIns' ? { ...read.signIns as object, keysOut: null } : read[part] as object);
+  const first = await draw(company);
+  await expect.poll(() => document.querySelector('#md-status-a1')?.getAttribute('data-state')).toBe('answering');
+  await first.unmount();
+  const reset = new Date(Date.now() + 2 * 3600e3).toISOString();
+  stub(part => part === 'models' ? models : part === 'keysOut' ? 'never' : part === 'signIns'
+    ? { ...read.signIns as object, keysOut: [], agentsOut: { a1: { 'anthropic/claude-opus-4-6': reset }, a2: null }, agentsUnread: true } : read[part] as object);
+  await draw(company, 'en', 2);
+  await expect.poll(() => document.querySelector('#md-status-a1')?.getAttribute('data-state')).toBe('stopped');
+  expect(document.querySelector('#md-status-a2')?.getAttribute('data-state')).toBe('unsure');
+});

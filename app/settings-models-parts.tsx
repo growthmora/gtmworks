@@ -53,9 +53,10 @@ export function ModelsParts({company,companyName,owner,names,order,asked}:{compa
  const subs=signIns.data;
  const poolUnread=!!subs&&!subs.noEngine&&subs.signIns!=null&&(subs.keysOut==null||subs.agentsUnread===true);
  const quota=useSettingsPart<CompanyKeysOut>(poolUnread?partUrl(company,'keysOut'):null,asked,good('keysOut'),waiting('keysOut'));
- // The quota's own read once it has one, else the sign-ins'. Asked again for one Agent's pool only, a re-read that fails
- // leaves the sign-ins' fresh answer, in which only that Agent is not sure.
- const keepSignIns=subs?.keysOut!=null&&quota.state==='failed';
+ // The quota's own read once it has one, else the sign-ins'. Asked again for one Agent's pool only, the sign-ins' answer,
+ // in which only that Agent is not sure, stands until a newer quota read answers: one that fails, or an older one kept
+ // from before while the re-read is pending, is no answer over it (#3435).
+ const keepSignIns=subs?.keysOut!=null&&(quota.state==='failed'||quota.readAt<=signIns.readAt);
  const quotaRead=poolUnread&&quota.data?.keysOut!=null&&!keepSignIns?quota.data:subs?.keysOut!=null?subs:null;
  const keysOut=quotaRead?.keysOut??null;
  // What each Agent's own pool found out (#3406), read with the same quota.
