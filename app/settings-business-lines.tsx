@@ -11,7 +11,7 @@ import { rereadBoard } from './board-read';
 import { counted } from '@/lib/i18n.mjs';
 import { useSettingsList } from './settings-list-bar';
 import { byText } from '@/lib/settings-list.mjs';
-import { whileSaving } from './while-saving';
+import { focusBack, whileSaving } from './while-saving';
 
 // Settings → Business lines (#1157, spec #1050): the Company's lines, read from the business-lines Skill of its shared
 // space in the Engine (lib/business-lines.mjs), each with its name, its short description and the slug its Cards carry.
@@ -68,7 +68,7 @@ function LineRow({company,line,owner,hidden,onChanged}:{company:string,line:Busi
  const toggleRemove=()=>{ setRemoving(!removing); setOpen(false); };
  // The form's buttons keep the keyboard focus while it is saved (whileSaving, #3518); the form closed, by a save or by
  // Cancel, gives it to the line's Edit, so the next Tab goes on from the row.
- const close=()=>{ toggle(); document.getElementById(`${id}-edit`)?.focus(); };
+ const close=()=>{ toggle(); focusBack(document.getElementById(`${id}-edit`),document.getElementById(id)); };
  const save=(event:FormEvent)=>{ event.preventDefault(); if(pending) return; startTransition(async()=>{
   const answer:{outcome:string,slug?:string,line?:BusinessLine}=await editBusinessLine(company,line.slug,opened,name,description).catch(()=>({outcome:'businessLineFailed'}));
   // A line gone meanwhile leaves the list once it is read again, so its answer is a toast, not the row's error.
@@ -76,7 +76,7 @@ function LineRow({company,line,owner,hidden,onChanged}:{company:string,line:Busi
   // Changed by someone else: the person's words stay in the fields, and the line as it is now is shown under them.
   if(answer.outcome==='businessLineChanged'&&answer.line) { const held=answer.line; setOpened({instance:held.instance,name:held.name,description:held.description}); setNow(held); setError(answer.outcome); onChanged(); return; }
   if(answer.outcome!=='businessLineEdited'&&answer.outcome!=='businessLineEditedOpenKept'&&answer.outcome!=='businessLineUnchanged') { setError(answer.outcome); return; }
-  setError(''); setNow(null); setOpen(false); document.getElementById(`${id}-edit`)?.focus();
+  setError(''); setNow(null); setOpen(false); focusBack(document.getElementById(`${id}-edit`),document.getElementById(id));
   toast(t(answer.outcome,name.trim(),line.slug));
   onChanged();
  }); };

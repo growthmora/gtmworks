@@ -15,7 +15,7 @@ import { counted } from '@/lib/i18n.mjs';
 import { useSettingsRedraw } from './settings-redraw';
 import { useSettingsList } from './settings-list-bar';
 import { byText } from '@/lib/settings-list.mjs';
-import { whileSaving } from './while-saving';
+import { focusBack, whileSaving } from './while-saving';
 
 type T=ReturnType<typeof useI18n>['t'];
 // The zone the person's clock is in: a Routine made or rescheduled here runs at that wall time (the Engine reads a job's
@@ -218,12 +218,13 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
  },[following,readLast,redraw]);
  const id=`${idPrefix}-${routine.id}`;
  const at=new Date(now);
- // A form closed (saved or cancelled) gives the focus back to the link that opened it, drawn again in its place (#3518).
- const editButton=useRef<HTMLButtonElement>(null); const changeButton=useRef<HTMLButtonElement>(null);
- const refocus=useRef<'edit'|'change'|null>(null);
+ // A form closed (saved or cancelled) gives the focus back to the link that opened it, drawn again in its place, and Run
+ // now, which "Running" takes the place of, gives it to the row's Last result (#3518).
+ const editButton=useRef<HTMLButtonElement>(null); const changeButton=useRef<HTMLButtonElement>(null); const lastButton=useRef<HTMLButtonElement>(null);
+ const refocus=useRef<'edit'|'change'|'last'|null>(null);
  useEffect(()=>{
-  const back=refocus.current==='edit'?editButton.current:refocus.current==='change'?changeButton.current:null;
-  if(back) { refocus.current=null; back.focus(); }
+  const back=refocus.current==='edit'?editButton.current:refocus.current==='change'?changeButton.current:refocus.current==='last'?lastButton.current:null;
+  if(back) { refocus.current=null; focusBack(back); }
  });
  const closeEditor=()=>{ refocus.current='edit'; setEditingText(false); };
  const closeChange=()=>{ refocus.current='change'; setEditing(false); };
@@ -231,7 +232,7 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
  const act=(action:RoutineAction,fields:Record<string,unknown>={},done?:()=>void)=>{
   if(pending) return;
   setFailed(null);
-  if(action==='run') setRunning(true);
+  if(action==='run') { refocus.current='last'; setRunning(true); }
   startTransition(async()=>{
    const {error,unlogged}=await send(company,agent,action,fields);
    // Another change that fails while a run is followed leaves "Running" as it is.
@@ -254,7 +255,7 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
    <span className="rt-meta"><span className={`rt-next${routine.on?'':' is-off'}`}>{next}</span>
     {running?<span className="rt-running shimmer" role="status">{t('routineRunning')}</span>
      :canManage&&routine.on&&<button type="button" className="link-btn rt-run" {...whileSaving(pending)} aria-label={t('routineRunLabel',title)} onClick={()=>act('run',{routine:routine.id},()=>toast(t('routineStarted',title)))}>{t('routineRunNow')}</button>}
-    <button type="button" className="link-btn rt-last" aria-expanded={!!lastResult} aria-controls={lastResult?`${id}-last`:undefined} aria-label={lastResult?undefined:t('routineLastResultLabel',title)} onClick={()=>void showLast()}>{lastResult?t('routineLastResultHide'):t('routineLastResult')}</button>
+    <button type="button" className="link-btn rt-last" ref={lastButton} aria-expanded={!!lastResult} aria-controls={lastResult?`${id}-last`:undefined} aria-label={lastResult?undefined:t('routineLastResultLabel',title)} onClick={()=>void showLast()}>{lastResult?t('routineLastResultHide'):t('routineLastResult')}</button>
     {canManage&&!editingText&&<button type="button" className="link-btn rt-edit" ref={editButton} {...whileSaving(pending)} aria-label={t('routineEditLabel',title)} onClick={()=>{ if(pending) return; setEditing(false); setEditingText(true); }}>{t('routineEdit')}</button>}
     {canManage&&!editing&&<button type="button" className="link-btn rt-change" ref={changeButton} {...whileSaving(pending)} aria-label={t('routineChangeLabel',title)} onClick={()=>{ if(pending) return; setEditingText(false); setEditing(true); }}>{t('routineChange')}</button>}</span>
    {canManage?<span className="rt-chat">

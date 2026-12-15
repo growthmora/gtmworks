@@ -136,6 +136,20 @@ test('Routines: a schedule\'s Save keeps the focus while it is saved, then gives
  await expect.element(screen.getByRole('button', { name: 'Change when “Weekly report” runs' })).toHaveFocus();
 });
 
+test('Routines: Run now, which Running takes the place of, gives the focus to the row\'s Last result', async () => {
+ const page = server(url => url.includes('/api/agent-routines'));
+ const screen = await render(routineRow());
+ const run = screen.getByRole('button', { name: 'Run “Weekly report” now' });
+ (run.element() as HTMLElement).focus();
+ await userEvent.keyboard('{Enter}');
+ await expect.element(run).not.toBeInTheDocument();
+ await expect.element(screen.getByRole('button', { name: 'Show the last result of “Weekly report”' })).toHaveFocus();
+ expect(page.saves).toHaveBeenCalledOnce();
+ // An action left open would keep every later transition pending with it.
+ page.finish(json({ error: 'routineFailed' }, 500));
+ await expect.element(screen.getByRole('alert')).toBeVisible();
+});
+
 test('Add-ons: Install keeps the focus while it is sent, then gives it to the row\'s Remove', async () => {
  const open = held<unknown>();
  actions.installAddon.mockImplementation(() => open.saving);

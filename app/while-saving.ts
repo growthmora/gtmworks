@@ -4,3 +4,11 @@
 // data-saving gives it a disabled control's dimmed look in every Settings section (app/settings.css, #3518), apart from a
 // control that is aria-disabled for good (a "Soon" button keeps its own look).
 export const whileSaving=(pending:boolean)=>({'aria-disabled':pending||undefined,'data-saving':pending||undefined});
+
+// Where a save's success takes its control away or leaves it with nothing to do, the focus goes to `to` (the field or the
+// control drawn in its place, #3518), but only from where the save left it: the page, or inside `from` (the control or the
+// row that saved). A focus the person moved on meanwhile stays where they put it.
+export function focusBack(to:HTMLElement|null|undefined,from?:Element|null) {
+ const now=document.activeElement;
+ if(to&&(!now||now===document.body||!!from?.contains(now))) to.focus();
+}

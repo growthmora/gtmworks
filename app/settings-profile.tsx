@@ -5,7 +5,7 @@ import { longestPhoto } from '@/lib/person-profile.mjs';
 import { useSettingsRedraw } from './settings-redraw';
 import { PersonFace } from './person-face';
 import { toast } from './toast';
-import { whileSaving } from './while-saving';
+import { focusBack, whileSaving } from './while-saving';
 
 // Settings › Your profile (#3418, GLOSSARY: Your profile): the person's own name, username, bio and photo, changed by them
 // alone. The name, username and bio are sent to app/api/profile/route.ts (the name alone when only it changed, so a person
@@ -41,7 +41,7 @@ export function YourProfile({profile}:{profile:OwnProfile}) {
  const [photo,setPhoto]=useState(profile.photo);
  const [crop,setCrop]=useState<Crop|null>(null);
  const [pending,startTransition]=useTransition(); const [photoPending,startPhoto]=useTransition();
- const file=useRef<HTMLInputElement>(null); const shown=useRef<HTMLCanvasElement>(null);
+ const file=useRef<HTMLInputElement>(null); const saveButton=useRef<HTMLButtonElement>(null); const shown=useRef<HTMLCanvasElement>(null);
  const drag=useRef<{x:number,y:number,at:{x:number,y:number}}|null>(null);
  useEffect(()=>{ if(crop&&shown.current) draw(shown.current,crop,shownSide); },[crop]);
  const nameChanged=name.trim()!==kept.name.trim(), aboutChanged=username.trim()!==(kept.username??'')||bio.trim()!==(kept.bio??'').trim();
@@ -58,7 +58,7 @@ export function YourProfile({profile}:{profile:OwnProfile}) {
    if(!response.ok) { setError(answer.error||'profileSaveFailed'); return; }
    const now={...kept,...('name' in answer?{name:answer.name!}:{}),...('username' in answer?{username:answer.username!,bio:answer.bio??null}:{})};
    setKept(now); setName(now.name); setUsername(now.username??''); setBio(now.bio??''); setError('');
-   document.getElementById('pf-name')?.focus(); toast(t('profileSaved')); redraw.inPlace();
+   focusBack(document.getElementById('pf-name'),saveButton.current); toast(t('profileSaved')); redraw.inPlace();
   } catch { setError('profileSaveFailed'); }
  }); };
 
@@ -151,7 +151,7 @@ export function YourProfile({profile}:{profile:OwnProfile}) {
     <label className="set-field"><span className="set-label">{t('profileBio')}</span>
      <textarea className="set-input set-textarea" id="pf-bio" name="bio" dir="auto" rows={3} maxLength={500} readOnly={pending} value={bio} onChange={event=>{ setBio(event.target.value); setError(''); }}/></label>
     {error&&<p className="set-err" role="alert">{t(`profileError.${error}`)}</p>}
-    <div><button type="submit" className="btn btn--primary btn--sm" disabled={!pending&&(!name.trim()||!(nameChanged||aboutChanged))} {...whileSaving(pending)}>{t('profileSave')}</button></div>
+    <div><button type="submit" className="btn btn--primary btn--sm" ref={saveButton} disabled={!pending&&(!name.trim()||!(nameChanged||aboutChanged))} {...whileSaving(pending)}>{t('profileSave')}</button></div>
    </div>
   </form>
  </>;

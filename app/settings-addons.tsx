@@ -7,7 +7,7 @@ import { useSettingsRedraw } from './settings-redraw';
 import { addonsShown } from './sidebar-addons';
 import { deleteAddonData, installAddon, readAddons, removeAddon, updateAddon } from './addons-actions';
 import type { AddonRow } from '@/lib/addons.mjs';
-import { whileSaving } from './while-saving';
+import { focusBack, whileSaving } from './while-saving';
 
 // Settings → Add-ons (#1367, spec #1365, ADR 0045 item 3), an Administrator's alone: gtmworks's official catalogue
 // (lib/addons.mjs), each Add-on with what it does and its version, and whether it is on for this Company. Install turns
@@ -79,8 +79,7 @@ function AddonItem({company,companyName,addon,row,available,bySource,readAt,onRo
   const kept=document.getElementById(pressed.current);
   const back=kept instanceof HTMLButtonElement&&!kept.disabled?kept:acts.current?.querySelector<HTMLButtonElement>('button:not(:disabled)');
   pressed.current=null;
-  // Only a focus the redraw took away is put back: one the person moved on meanwhile stays where they put it.
-  if(back&&(!document.activeElement||document.activeElement===document.body)) back.focus();
+  focusBack(back);
  });
  const act=(button:string,run:()=>Promise<Answer>,after?:()=>void)=>{ if(!pending) { pressed.current=button; startTransition(async()=>{
   setError(''); setDeleted(false);

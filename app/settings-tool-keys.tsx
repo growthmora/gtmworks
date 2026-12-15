@@ -5,7 +5,7 @@ import { send } from './settings-saved';
 import { useSettingsPart } from './settings-part-read';
 import { toast } from './toast';
 import { groupToolKeys, type ToolKeyGroup } from '@/lib/tool-key-groups.mjs';
-import { whileSaving } from './while-saving';
+import { focusBack, whileSaving } from './while-saving';
 
 // Settings → Tools' keys (#1132, spec #1126): the keys the Engine's tools can use, as the Engine lists them for the
 // Company (lib/tool-keys.mjs): each key's name, what it is for, the tools that use it and where to get it, in the
@@ -71,7 +71,7 @@ function ToolKeyRow({company,row,names,changed}:{company:string,row:ToolKey,name
   setMissed(left);
   if(!left.length) toast(t(intent==='set'?'settingsModelsKeySaved':'settingsModelsKeyRemoved'));
   // The form closed (or the key removed takes Remove away): the focus goes to the row's Give or Replace (#3518).
-  document.getElementById(`${id}-open`)?.focus();
+  focusBack(document.getElementById(`${id}-open`),document.getElementById(id));
   changed();
  };
  return <li className="panel-row" id={id}>
