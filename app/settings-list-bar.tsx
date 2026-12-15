@@ -12,8 +12,8 @@ import { listView, type ListFilter, type ListSort } from '@/lib/settings-list.mj
 // its button, Tab or a press outside closes it); and how many rows show, which a screen reader hears as it changes.
 // Nothing is written under it (decision 0061): a longer word goes in the button's tooltip. Nothing chosen is kept: each
 // visit opens the list in its own order. A list with nothing that matches says so in one line with Clear (`none`).
-export type BarSort<T>=ListSort<T>&{label:string};
-export type BarFilter<T>=ListFilter<T>&{label:string};
+type BarSort<T>=ListSort<T>&{label:string};
+type BarFilter<T>=ListFilter<T>&{label:string};
 // `id` prefixes the bar's own ids; `label` names the search ("Search members"), and the bar itself; `placeholder` is the
 // search's hint where it is not the label.
 export type BarSpec<T>={id:string,label:string,placeholder?:string,text:(item:T)=>string,sorts:BarSort<T>[],filters?:BarFilter<T>[]};
