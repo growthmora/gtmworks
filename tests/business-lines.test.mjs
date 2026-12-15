@@ -294,6 +294,20 @@ test('a line\'s own Skill edited again after a half-done edit, or written with a
  assert.equal(renamedLineSkill(detailed,before,line),'---\nname: line-rs-learning\ndescription: "Business line: RS Platform"\n---\n```sh\n# RS Learning\n```\n# RS Platform\n\nCourses on demand.\n\nIntro.\n\n## Pitch\n\nThe online platform.\n','code and the detail under a later heading stay as written');
 });
 
+// #3485 follow-up: a description that reads as a Markdown heading (the database takes `## Courses on demand.`) sits right
+// under the title as any description does, and an edit, or a refused edit's rollback, replaces it there; Lead's own
+// headings below it stay.
+test('a description written as a heading is replaced under the title, and the headings Lead wrote below it stay', () => {
+ const line={slug:'rs-learning',name:'RS Learning',description:'## Courses on demand.'};
+ const detail='\n## Prices\n\nEvery course is 1,500 EGP.\n';
+ const back={slug:'rs-learning',name:'RS Learning',description:'The online platform.'};
+ assert.equal(renamedLineSkill(`${lineSkill(line)}${detail}`,line,back),`${lineSkill(back)}${detail}`);
+ assert.equal(renamedLineSkill(`${lineSkill(back)}${detail}`,back,line),`${lineSkill(line)}${detail}`);
+ // A heading of Lead's further down that says the same words is Lead's, not the description: it stays as written.
+ const lead='\n## Courses on demand.\n\nRecorded rounds.\n';
+ assert.equal(renamedLineSkill(`${lineSkill(back)}${lead}`,back,line),`${lineSkill(line)}${lead}`);
+});
+
 test('a fenced example holding the old description stays as written; the description under the heading changes', () => {
  const before={slug:'rs-learning',name:'RS Learning',description:'The online platform.'};
  const line={slug:'rs-learning',name:'RS Platform',description:'Courses on demand.'};
@@ -401,6 +415,14 @@ test('an edit refused by the Engine leaves what Lead wrote into the line\'s own 
   const written=lead;
   assert.deepEqual(await editBusinessLine(db,{company:rs,slug:'rs-learning',opened:{name:'RS Learning',description:'The online platform.'},name:'RS Platform',description:'Courses on demand.'}),{outcome:'businessLineFailed'});
   assert.ok(skillOf(fake,'line-rs-learning').endsWith(written),'Lead\'s part stays');
+  // The edit's own part goes back: the line's name and description as the list holds them, and none of the refused one.
+  assert.equal(skillOf(fake,'line-rs-learning'),`${lineSkill({slug:'rs-learning',name:'RS Learning',description:'The online platform.'})}${written}`);
+  // A retry with a third description then leaves one description, with Lead's part.
+  fail.delete('business-lines');
+  assert.equal((await editBusinessLine(db,{company:rs,slug:'rs-learning',opened:{name:'RS Learning',description:'The online platform.'},name:'RS Platform',description:'Live rounds.'})).outcome,'businessLineEdited');
+  assert.equal(skillOf(fake,'line-rs-learning'),`${lineSkill({slug:'rs-learning',name:'RS Platform',description:'Live rounds.'})}${written}`);
+  fail.add('business-lines');
+  fake.settings.skills.get(space).set('business-lines',businessLinesSkill([{slug:'rs-learning',name:'RS Learning',description:'The online platform.',instance:await instanceNow(db,rs,'rs-learning')}]));
   // A line whose own Skill was gone: the Skill the edit made, with Lead's part in it, is not removed.
   fake.settings.skills.get(space).delete('line-rs-learning');
   lead='\n## Audience\n\nWorking parents.\n';
