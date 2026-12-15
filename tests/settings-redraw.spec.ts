@@ -12,6 +12,8 @@ import { pageRequests } from './page-quiet';
 // change: one only the page shows, one the sidebar shows too (the Company's new name), and one that moves to another
 // address (an Agent removed). Settings opened over a page read the sidebar at once.
 const company='10000000-0000-0000-0000-000000000003';
+// The Company's one Member other than Omar (supabase/seed.sql), a Contributor.
+const member='20000000-0000-0000-0000-000000000005';
 const overlayOf=(page:Page)=>page.getByRole('dialog',{name:'Settings'});
 const switcher=(page:Page)=>page.locator('.sidebar').getByRole('button',{name:'Choose company'});
 const nameOf=async()=>(await laneRowsAsync<{name:string}>(`select name from public.companies where id='${company}'`))[0].name;
@@ -85,8 +87,10 @@ test('a save at Settings\' address moves nothing of the person\'s: the dialog, t
   await kept(page,'.sov','moved-dialog');
   await kept(page,'section[aria-labelledby="lnk-h"]','invite');
   await kept(page,'#lnk-label','label');
-  // The Member's Role, by its own value, saved from the row's controls whatever language the page speaks.
-  const change=overlay.locator('.ta-change').last();
+  // The Member's Role, by its own value, saved from the row's controls whatever language the page speaks. The row is the
+  // Member's own (#3484): the table is sorted by name (#3427), so a row's place says nothing of whose it is, and Omar's
+  // row, the last Administrator, refuses the change on the row with no redraw.
+  const change=overlay.locator(`#member-${member} .ta-change`);
   await change.locator('select').selectOption('viewer');
   await drawnWithoutReload(page,async()=>{ await change.locator('button').first().click(); },{dialog:true});
   expect(await markOf(page,'.sov'),'the dialog is the one drawn before the role save').toBe('moved-dialog');
@@ -103,7 +107,7 @@ test('a save at Settings\' address moves nothing of the person\'s: the dialog, t
   await expect(overlay.getByLabel(`Invite link for ${label}`)).toHaveCount(0);
   await expect(page).toHaveURL(/\/c\/aleem\/settings\?section=members$/);
  } finally {
-  await laneRunAsync(`do $$ begin update public.companies set name='${original.replaceAll("'","''")}' where id='${company}'; update public.members set role='contributor' where company_id='${company}' and person_id='20000000-0000-0000-0000-000000000005'; end $$;`);
+  await laneRunAsync(`do $$ begin update public.companies set name='${original.replaceAll("'","''")}' where id='${company}'; update public.members set role='contributor' where company_id='${company}' and person_id='${member}'; end $$;`);
  }
 });
 
