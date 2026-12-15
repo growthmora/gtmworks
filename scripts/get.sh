@@ -1660,9 +1660,12 @@ ROW
   ! grep -q '^Not enough free space in ' "$log" || reason=space
   # The release from before serves again on its own record while the install's files stay the release it moved to (#3411):
   # the next quiet hour, or Update now, finishes that release. Finishing it is the only way on, so nothing is put back
-  # from a backup: its migrations may have run. A run that left no record at all is put back from its backup below.
-  if [ -n "$after" ] && unfinished; then
+  # from a backup: its migrations may have run. A run that left no record at all is put back from its backup below, save
+  # the finish itself: gtmworks install records no release while it runs and took no backup, and the update it finishes
+  # already ran this release's migrations, so a finish that fails again still waits to finish.
+  if { [ -n "$after" ] || [ -n "$repair" ]; } && unfinished; then
     reason=unfinished
+    [ -n "$failed_stage" ] || failed_stage=install
     updates failed "$(running_version)" "$failed_stage" "$recovery" "$reason" "$attempt" > /dev/null || true
     say "The update did not finish; gtmworks $(running_version | grep . || echo '(unrecorded)') stays on its files. The updater finishes it in the next quiet hour with automatic updates on, or when Update now is pressed. See $log." >&2
     return 1

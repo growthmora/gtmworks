@@ -98,9 +98,9 @@ case " \${PULL_FAIL_REFS:-} " in *" $release_image "*) echo "Error response from
 # The record from before, which the real installer writes again when this release's Engines do not start (#583).
 kept=$(cat .install-release 2> /dev/null || true)
 rm -f .install-release
-# An Engine that does not start after the migrations ran (#3411): the release from before is recorded again, and this
-# release's files stay, as the real installer and get.sh leave them.
-if [ "$release_image" = "\${ENGINE_FAIL_REF:-}" ]; then cp "$FIXTURE/migrations/\${release_image##*:}" "$DB_FILE"; [ -z "$kept" ] || printf '%s\\n' "$kept" > .install-release; echo 'The Engine gtmworks-engine-rs-learning-d2b7a0a8 did not start.' >&2; exit 1; fi
+# An Engine that does not start after the migrations ran (#3411): an update records the release from before again, an
+# install records none, and this release's files stay, as the real installer and get.sh leave them.
+if [ "$release_image" = "\${ENGINE_FAIL_REF:-}" ]; then cp "$FIXTURE/migrations/\${release_image##*:}" "$DB_FILE"; [ "$op" != update ] || [ -z "$kept" ] || printf '%s\\n' "$kept" > .install-release; echo 'The Engine gtmworks-engine-rs-learning-d2b7a0a8 did not start.' >&2; exit 1; fi
 if [ "$release_image" = "\${DIE_REF:-}" ]; then cp "$FIXTURE/migrations/\${release_image##*:}" "$DB_FILE"; kill -9 "$PPID"; kill -9 $$; fi
 if [ "$release_image" = "\${LATE_FAIL_REF:-}" ]; then cp "$FIXTURE/migrations/\${release_image##*:}" "$DB_FILE"; printf '%s\\n' "$release_image" > .install-release; echo 'setup_is_open returned 502' >&2; exit 5; fi
 if [ "$op" = update ] && [ "$release_image" = "\${PUT_BACK_FAIL_REF:-}" ]; then echo 'Error: http://gateway:8080/api/health returned 503' >&2; exit 4; fi
@@ -2722,6 +2722,19 @@ test('an automatic update that failed after its migrations finishes itself in th
  assert.deepEqual(m.installer(),[],'nothing started');
  assert.match(m.file('.gtmworks-updater.log'),/^The automatic update waits: someone used gtmworks 0 minutes ago, after it was decided\./m);
  assert.equal(m.file('.install-release'),`${ref('v1.2.3')}\n`);
+ // Quiet, and the finish fails again: the install records no release while it runs, and none is put back from a backup,
+ // since this release's migrations ran; the window is told it still waits to finish (CodeRabbit, #3434).
+ m.setRow('button=t auto=t state=failed used=7200');
+ m.idle();
+ writeFileSync(join(m.dir,'.gtmworks-auto-failed'),`${Math.floor(Date.now()/1000)-3600}\n`);
+ m.clear(); m.clearUpdates();
+ const again=m.gtmworks(['updater'],{extra:{ENGINE_FAIL_REF:ref('v1.10.0')}});
+ assert.equal(again.status,1,again.stdout+again.stderr);
+ assert.equal(existsSync(join(m.dir,'.install-release')),false);
+ assert.ok(!m.installer().some(line=>/ restore /.test(line)),m.installer().join('\n'));
+ assert.deepEqual(m.outcomes(),['install unconfirmed unfinished']);
+ assert.match(m.gtmworks(['status']).stdout,/Automatic updates: on, waiting to finish the update that stopped [0-9]+ minutes? ago\./);
+ writeFileSync(join(m.dir,'.gtmworks-auto-failed'),`${Math.floor(Date.now()/1000)-3600}\n`);
  // Quiet again: the next run finishes the same release with gtmworks install, and the install then records it.
  m.setRow('button=t auto=t state=failed used=7200');
  m.idle();
