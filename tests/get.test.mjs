@@ -84,7 +84,11 @@ case "$op" in
   name=\${BACKUP_NAME:-gtmworks-test.tgz}; mkdir -p "$2"; : > "$2/$name"; echo 'Copying...'; echo "Backup: $2/$name"; exit 0;;
  restore) [ -z "\${RESTORE_FAILS:-}" ] || exit 1; exit 0;;
  # An Add-on an Administrator asked for (#1367): its last line is the version that runs, or it fails with ADDON_FAILS's status.
- addon) [ -z "\${ADDON_FAILS:-}" ] || exit "$ADDON_FAILS"; echo 'Building...'; echo "\${ADDON_VERSION:-0.2.0}"; exit 0;;
+ # ADDON_RACE is the image a person's update started meanwhile, after this one and failing (#3474): it pinned the row
+ # to its own image and marked it failed before this run's outcome is written.
+ addon) [ -z "\${ADDON_FAILS:-}" ] || exit "$ADDON_FAILS"; echo 'Building...'
+  [ -z "\${ADDON_RACE:-}" ] || printf 'failed %s\\n' "$ADDON_RACE" > "$ADDON_ROW"
+  echo "\${ADDON_VERSION:-0.2.0}"; exit 0;;
  # The clean-up of the downloads a newer one replaced (#3064): the real one is install.sh's, proved in install.test.mjs.
  images) rm -f .gtmworks-pulled-new; exit 0;;
  # Mounting the work disks after a restart (#507) changes no release: the real one is install.sh's.
@@ -240,7 +244,21 @@ case "$*" in
   case "$sql" in
    *"select addon from"*) [ -z "\${ADDON_ROWS:-}" ] || printf '%s\n' "\${ADDON_ROWS%%|*}";;
    *"select coalesce(version,'')"*) printf '%s\n' "\${ADDON_ROWS#*|}";;
-   *) for arg; do case "$arg" in addon=*|version=*) sql="$sql $arg";; esac; done; printf '%s' "$sql" | tr '\\n' ' ' >> "$ADDONS_LOG"; echo >> "$ADDONS_LOG";;
+   *) pinned=
+    for arg; do case "$arg" in pinned=*) pinned=\${arg#pinned=};; esac; done
+    # ADDON_ROW holds the row as "state pinned" (#3474): a write whose where clause names the pin, or a failed state,
+    # changes it only when the row matches, as the database would, and only those are logged; ten minutes have never
+    # passed since a failure, and a Company always wants the Add-on, so the run's first drop changes nothing.
+    if [ -n "\${ADDON_ROW:-}" ] && [ -f "$ADDON_ROW" ]; then
+     read -r row_state row_pin < "$ADDON_ROW" || true
+     case "$sql" in *"pinned is not distinct from"*) [ "$row_pin" = "$pinned" ] || exit 0;; esac
+     case "$sql" in *"pinned is distinct from"*) [ "$row_pin" != "$pinned" ] || exit 0;; esac
+     case "$sql" in *"and state='failed'"*) [ "$row_state" = failed ] || exit 0;; esac
+     case "$sql" in *"not exists(select 1 from public.company_addons"*) ;; *"set state='"*) row_state=$(printf '%s' "$sql" | sed -n "s/.*set state='\\([a-z]*\\)'.*/\\1/p" | head -n 1);; esac
+     case "$sql" in *"pinned=nullif"*) row_pin=$pinned;; esac
+     printf '%s %s\\n' "$row_state" "$row_pin" > "$ADDON_ROW"
+    fi
+    for arg; do case "$arg" in addon=*|version=*|pinned=*) sql="$sql $arg";; esac; done; printf '%s' "$sql" | tr '\\n' ' ' >> "$ADDONS_LOG"; echo >> "$ADDONS_LOG";;
   esac;;
  *'exec -T db psql'*)
   sql=$(cat)
@@ -1837,17 +1855,19 @@ test('the updater carries out an Add-on an Administrator asked for, and writes h
   return rest;
  };
  // A first install: working while the installer builds or pulls it, then done with the version that runs.
- assert.deepEqual(after({ADDON_ROWS:'plan-board|'}),["update public.install_addons set state='working', changed_at=now() where addon=:'addon'; addon=plan-board version=",
-  "update public.install_addons set state='done', version=:'version', changed_at=now() where addon=:'addon'; addon=plan-board version=0.2.0"]);
+ // Each write names the image the install's files pin, which working records and the outcome is written for (#3474).
+ const pin=addonRef('v1.2.3');
+ assert.deepEqual(after({ADDON_ROWS:'plan-board|'}),[`update public.install_addons set state='working', pinned=nullif(:'pinned',''), changed_at=now() where addon=:'addon'; addon=plan-board version= pinned=${pin}`,
+  `update public.install_addons set state='done', version=:'version', changed_at=now()         where addon=:'addon' and pinned is not distinct from nullif(:'pinned',''); addon=plan-board version=0.2.0 pinned=${pin}`]);
  assert.deepEqual(m.installer(),[`${hex('a')} addon plan-board`]);
  assert.match(m.file('.gtmworks-addon.log'),/Building/);
  // An update that finds the version already running is current; one the installer ran and could not finish (exit 1,
  // or any status but a lock it could not take, #1596) is failed.
- assert.match(after({ADDON_ROWS:'plan-board|0.2.0'}).at(-1),/state='current', version=:'version'.* version=0\.2\.0$/);
+ assert.match(after({ADDON_ROWS:'plan-board|0.2.0'}).at(-1),/state='current', version=:'version'.* version=0\.2\.0 pinned=/);
  for(const status of ['1','4']) assert.match(after({ADDON_ROWS:'plan-board|0.1.0',ADDON_FAILS:status}).at(-1),/state='failed'/,status);
  // A main build's Add-on names its build after the version (#3410): read whole, spaces and all, and written as it ran.
- assert.match(after({ADDON_ROWS:'plan-board|0.2.0',ADDON_VERSION:'0.2.0 (main a1b2c3d)'}).at(-1),/state='done', version=:'version'.* version=0\.2\.0 \(main a1b2c3d\)$/);
- assert.match(after({ADDON_ROWS:'plan-board|0.2.0 (main a1b2c3d)',ADDON_VERSION:'0.2.0 (main a1b2c3d)'}).at(-1),/state='current', version=:'version'.* version=0\.2\.0 \(main a1b2c3d\)$/);
+ assert.match(after({ADDON_ROWS:'plan-board|0.2.0',ADDON_VERSION:'0.2.0 (main a1b2c3d)'}).at(-1),/state='done', version=:'version'.* version=0\.2\.0 \(main a1b2c3d\) pinned=/);
+ assert.match(after({ADDON_ROWS:'plan-board|0.2.0 (main a1b2c3d)',ADDON_VERSION:'0.2.0 (main a1b2c3d)'}).at(-1),/state='current', version=:'version'.* version=0\.2\.0 \(main a1b2c3d\) pinned=/);
  assert.match(after({ADDON_ROWS:'plan-board|0.2.0',ADDON_VERSION:'0.2.0 (main a1b2c3d); rm'}).at(-1),/state='failed'/);
  // Nothing asked: nothing done; an Add-on outside the catalogue is never passed to the installer.
  assert.deepEqual(after({}),[]);
@@ -1861,7 +1881,7 @@ test('the updater carries out an Add-on an Administrator asked for, and writes h
 test('the updater asks again a failed Add-on whose pinned image is not the one running (#3429)', t => {
  const m=machine(t);
  ok(m.line(['--version','v1.2.3']));
- const retry=/^update public\.install_addons set state='requested', changed_at=now\(\) where addon=:'addon' and state='failed'\s+and changed_at < now\(\) - interval '10 minutes' and exists\(select 1 from public\.company_addons c where c\.addon=:'addon' and c\.turned_on\); addon=plan-board version=$/;
+ const retry=/^update public\.install_addons set state='requested', changed_at=now\(\) where addon=:'addon' and state='failed'\s+and \(pinned is distinct from :'pinned' or changed_at < now\(\) - interval '10 minutes'\)\s+and exists\(select 1 from public\.company_addons c where c\.addon=:'addon' and c\.turned_on\); addon=plan-board version= pinned=\S+$/;
  const after=extra=>{
   m.clear(); rmSync(m.env.ADDONS_LOG,{force:true}); ok(m.gtmworks(['updater'],{extra}));
   return m.addons().slice(1);
@@ -1881,6 +1901,40 @@ test('the updater asks again a failed Add-on whose pinned image is not the one r
  assert.match(lines[0],retry);
  assert.deepEqual(lines.slice(1).map(line=>line.match(/set state='(\w+)'/)[1]),['working','done']);
  assert.deepEqual(m.installer(),[`${hex('a')} addon plan-board`]);
+});
+
+// #3474: an Add-on's outcome is written for the image its run started. An updater run starts the pinned Add-on; before it
+// writes done, a person's update started another release's Add-on, which failed: that failure stays, and the next run
+// asks the row again at once, as its failure was not the files' image.
+test('an older updater run\'s outcome never covers a newer release\'s Add-on failure (#3474)', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ const row=join(m.root,'addon-row');
+ const pin=addonRef('v1.2.3'), other=addonRef('v1.3.0');
+ const run=extra=>{ m.clear(); rmSync(m.env.ADDONS_LOG,{force:true}); ok(m.gtmworks(['updater'],{extra:{ADDON_ROW:row,...extra}})); return m.addons().slice(1); };
+ // Without a race the run's own outcome lands, for its own pin.
+ writeFileSync(row,'requested \n');
+ run({ADDON_ROWS:'plan-board|0.1.0'});
+ assert.equal(readFileSync(row,'utf8'),`done ${pin}\n`);
+ // The race: the row names the other release's image and failed before this run's done is written, which then matches
+ // nothing; the failure stays.
+ writeFileSync(row,'requested \n');
+ const raced=run({ADDON_ROWS:'plan-board|0.1.0',ADDON_RACE:other});
+ assert.deepEqual(raced.map(line=>line.match(/set state='(\w+)'/)[1]),['working'],'done is not written over the failure');
+ assert.equal(readFileSync(row,'utf8'),`failed ${other}\n`);
+ // A lock refused or a failure of this run's own are scoped the same way.
+ const updater=readFileSync('scripts/get.sh','utf8');
+ assert.match(updater,/state='failed', changed_at=now\(\) where addon=:'addon' and pinned is not distinct from nullif\(:'pinned',''\);/);
+ assert.match(updater,/state='requested', changed_at=now\(\) where addon=:'addon' and pinned is not distinct from nullif\(:'pinned',''\);/);
+ // The next run, the other image still not running healthy: the failed row was another image's, so it is asked again
+ // without waiting ten minutes.
+ const next=run({ADDON_IMAGE:pin.replace(/sha256:.*/,'sha256:'+'0'.repeat(64))});
+ assert.equal(next.length,1);
+ assert.equal(readFileSync(row,'utf8'),`requested ${other}\n`);
+ // A failure of the files' own image waits its ten minutes.
+ writeFileSync(row,`failed ${pin}\n`);
+ assert.deepEqual(run({ADDON_STOPPED:'1'}),[]);
+ assert.equal(readFileSync(row,'utf8'),`failed ${pin}\n`);
 });
 
 // A process that holds a lock file, as a running install (.install.lock) or a person's update (update.lock) does.

@@ -1875,7 +1875,8 @@ addon_known() { [ "$1" = plan-board ]; }
 # The version of an Add-on the install runs, as its database row records it; empty before its first install.
 # Each value goes to psql as a variable, never into the statement's text.
 addon_sql() {
-  printf '%s\n' "$1" | compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -v "addon=$2" -v "version=${3:-}"
+  printf '%s\n' "$1" | compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -v "addon=$2" -v "version=${3:-}" \
+    -v "pinned=${4:-}"
 }
 addon_version() { addon_sql "/* installed addons */ select coalesce(version,'') from public.install_addons where addon=:'addon';" "$1"; }
 # The tag the compose file names for an Add-on's service, which a prebuilt image is loaded under (#1817).
@@ -1946,27 +1947,33 @@ addons_resume() {
 }
 # Each Add-on the install has or an Administrator waits for, started from this run's files and its version recorded,
 # after the app is up. An Add-on that does not start is said and marked failed on its row, and gtmworks itself keeps
-# serving.
+# serving. Its row first names the image this run's files pin (pinned, #3474), and the outcome is written only while it
+# still does: a later run that started another release's image keeps its own outcome.
 addons_again() {
   for addon in plan-board; do
     addon_gone "$addon" && continue
     waiting=$(addon_waiting "$addon" 2> /dev/null || true)
     [ -n "$waiting" ] || [ -n "$(addon_version "$addon" 2> /dev/null)" ] || continue
+    addon_pinned=$(addon_image_tag "$addon")
+    addon_sql "/* installed addons */ update public.install_addons set pinned=nullif(:'pinned','') where addon=:'addon';" "$addon" '' "$addon_pinned" > /dev/null || true
     # Its output whole, so a failure of addon_up is not lost in a pipe; its last line is the version that runs.
     if output=$(addon_up "$addon") && running=$(printf '%s\n' "$output" | tail -n 1) \
       && addon_version_line "$running"; then
       printf '%s\n' "$output" | sed '$d'
       if [ -n "$waiting" ]; then
         # Done only while the row still waits or failed: an updater's run under way keeps its own outcome.
-        addon_sql "/* installed addons */ update public.install_addons set version=:'version' where addon=:'addon';
-          update public.install_addons set state='done', changed_at=now() where addon=:'addon' and state in ('requested','failed');" "$addon" "$running" > /dev/null || true
+        addon_sql "/* installed addons */ update public.install_addons set version=:'version' where addon=:'addon' and pinned is not distinct from nullif(:'pinned','');
+          update public.install_addons set state='done', changed_at=now() where addon=:'addon' and state in ('requested','failed')
+            and pinned is not distinct from nullif(:'pinned','');" "$addon" "$running" "$addon_pinned" > /dev/null || true
       else
-        addon_sql "/* installed addons */ update public.install_addons set version=:'version' where addon=:'addon';" "$addon" "$running" > /dev/null || true
+        addon_sql "/* installed addons */ update public.install_addons set version=:'version' where addon=:'addon' and pinned is not distinct from nullif(:'pinned','');" \
+          "$addon" "$running" "$addon_pinned" > /dev/null || true
       fi
       echo "The $addon Add-on runs, version $running."
     else
       printf '%s\n' "${output:-}" >&2
-      addon_sql "/* installed addons */ update public.install_addons set state='failed', changed_at=now() where addon=:'addon';" "$addon" > /dev/null || true
+      addon_sql "/* installed addons */ update public.install_addons set state='failed', changed_at=now() where addon=:'addon' and pinned is not distinct from nullif(:'pinned','');" \
+        "$addon" '' "$addon_pinned" > /dev/null || true
       echo "The $addon Add-on did not start: gtmworks serves without it. Run the install command again." >&2
     fi
   done

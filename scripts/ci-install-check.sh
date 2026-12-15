@@ -3011,6 +3011,57 @@ cp "$RUNNER_TEMP/docker-compose.install.yml" . || fail 'the files of the first b
 { sh install.sh update || fail 'going back to the first build of the Add-on'; } 2>&1 | tee "$RUNNER_TEMP/addon-first.log"
 plan_board_runs || fail 'going back runs the Add-on image the first build pins'
 [[ $(addon_kept) == "$kept" ]] || fail 'going back names the first build again, on the same boards'
+# #3429, #3468: an update whose pinned Plan board Add-on does not start leaves the one before it running beside the new
+# gate. Here the one before it was built with another contract (the first build's image with another contract hash),
+# and the files then pin a tag nobody has pushed yet: the update marks the row failed for that pin (#3474), and a
+# visitor's page of a public board answers 503 with the updating page instead of reaching the old Add-on. Once the
+# image is pushed under that tag and the row's failure is ten minutes old, one run of the updater starts the pinned
+# Add-on, the row is done and the page is the Add-on's again.
+db -c "insert into public.company_addons(company_id,addon,turned_on) values('00000000-0000-4000-8000-000000000238','plan-board',true)
+  on conflict (company_id,addon) do update set turned_on=true;" > /dev/null || fail 'the Plan board on for the Company before an update it does not start on'
+public_board=$(admin_db -c "insert into plan_board.boards(company_id,name,made_by,visibility) values('00000000-0000-4000-8000-000000000238','Public board',gen_random_uuid(),'public') returning id;" | head -n 1) \
+  && [[ -n $public_board ]] || fail 'a public board of the Plan board Add-on'
+board_page() { docker run --rm --network host "$curl_image" -sS -o "$RUNNER_TEMP/board-page.html" -w '%{http_code}' -H 'Accept: text/html' -H 'Sec-Fetch-Dest: document' \
+  "http://127.0.0.1:3000/c/one-line-probe/plan/addon/b/$public_board"; }
+pin_plan_board() { sed "/^  plan-board:\$/,/^  [a-z]/s#^    image: .*#    image: $1#" "$RUNNER_TEMP/docker-compose.install.yml" > docker-compose.install.yml; }
+[[ $(board_page) == 200 ]] || fail 'the public board page answers before the update'
+other_hash=$(printf '%064d' 0)
+docker build -q -t localhost:5000/gtmworks-plan-board:other-contract - > /dev/null <<DOCKERFILE || fail 'build a Plan board Add-on of another contract'
+FROM $plan_board
+USER root
+RUN sed -i "s/^export const contractHash='[0-9a-f]*'/export const contractHash='$other_hash'/" /addon/contract-hash.mjs && grep -Fq "'$other_hash'" /addon/contract-hash.mjs
+USER node
+DOCKERFILE
+docker push -q localhost:5000/gtmworks-plan-board:other-contract > /dev/null || fail 'push the Plan board Add-on of another contract'
+pin_plan_board localhost:5000/gtmworks-plan-board:other-contract || fail 'the files of a build whose Add-on has another contract'
+{ sh install.sh update || fail 'the update to the Add-on of another contract'; } 2>&1 | tee "$RUNNER_TEMP/addon-other-contract.log"
+grep -Fx "The plan-board Add-on runs, version $addon_version." "$RUNNER_TEMP/addon-other-contract.log" || fail 'the Add-on of another contract runs'
+[[ $(board_page) == 503 ]] && grep -Fq 'The Plan board is being updated' "$RUNNER_TEMP/board-page.html" \
+  || fail 'the gate answers an Add-on of another contract with the updating page'
+later=localhost:5000/gtmworks-plan-board:later
+pin_plan_board "$later" || fail 'the files of an update whose Add-on image is not pushed yet'
+{ sh install.sh update || fail 'the update whose Add-on does not start'; } 2>&1 | tee "$RUNNER_TEMP/addon-later.log"
+grep -Fx 'The plan-board Add-on did not start: gtmworks serves without it. Run the install command again.' "$RUNNER_TEMP/addon-later.log" \
+  || fail 'the update says the pinned Add-on did not start'
+[[ $(db -c "select state||' '||pinned from public.install_addons where addon='plan-board'") == "failed $later" ]] \
+  || fail "the row is failed for the pinned image: $(db -c "select state||' '||coalesce(pinned,'-') from public.install_addons where addon='plan-board'")"
+[[ $(board_page) == 503 ]] && grep -Fq 'The Plan board is being updated' "$RUNNER_TEMP/board-page.html" \
+  || fail 'the board page says the Plan board is being updated while the Add-on before it runs'
+# The updater asks a fresh failure of the pinned image again only after ten minutes.
+gtmworks updater > "$RUNNER_TEMP/later-updater-early.log" 2>&1 || { cat "$RUNNER_TEMP/later-updater-early.log"; fail 'a run of the updater right after the failure'; }
+[[ $(db -c "select state from public.install_addons where addon='plan-board'") == failed ]] || fail 'the updater waits ten minutes before it asks a failure again'
+docker tag "$plan_board" "$later" && docker push -q "$later" > /dev/null || fail 'push the pinned Add-on image'
+docker image rm "$later" > /dev/null || fail 'the pinned Add-on image is pulled, not kept'
+db -c "update public.install_addons set changed_at=changed_at - interval '10 minutes' where addon='plan-board';" > /dev/null || fail 'the failure ten minutes old'
+gtmworks updater > "$RUNNER_TEMP/later-updater.log" 2>&1 || { cat "$RUNNER_TEMP/later-updater.log"; fail 'the run of the updater that starts the pinned Add-on'; }
+cat "$RUNNER_TEMP/later-updater.log"
+[[ $(db -c "select state||' '||version||' '||pinned from public.install_addons where addon='plan-board'") == "done $addon_version $later" ]] \
+  || fail "the updater starts the pinned Add-on and its row is done: $(db -c "select state||' '||coalesce(version,'-')||' '||coalesce(pinned,'-') from public.install_addons where addon='plan-board'")"
+addon_id=$(compose ps -q --status running plan-board) && [[ -n $addon_id && $(docker inspect -f '{{.Config.Image}}' "$addon_id") == "$later" ]] \
+  || fail 'the Add-on container runs the image the files pin'
+# The gate's answer about the contract is kept five seconds (lib/plan-board-contract.mjs).
+for attempt in $(seq 1 20); do [[ $(board_page) == 200 ]] && break; sleep 1; done
+[[ $(board_page) == 200 ]] || fail 'the board page is the Add-on'"'"'s again once the pinned one runs'
 resume_updater_timer || fail 'the updater timer starts again after the files were swapped by hand'
 # One machine runs one install: the line refuses a second folder while this one runs, before changing anything.
 fresh="$workspace/one-line-fresh"
