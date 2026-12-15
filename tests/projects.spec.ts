@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
@@ -10,8 +9,6 @@ import { signIn } from './sign-in';
 // fake Engine (tests/fake-hermes-socket.mjs) holds the projects as the pinned Engine's projects.db does
 // (docs/engine-probes/conversation-socket.md, section 7), and its plugin route writes IDEA.md as the Work sandbox would.
 // Every wait is on what the page or the Engine shows, never a fixed time.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const list=(sql:string)=>{ const read=JSON.parse(query(sql)) as Record<string,unknown>[]|{rows:Record<string,unknown>[]}; return Array.isArray(read)?read:read.rows; };
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const manager='20000000-0000-0000-0000-000000000002';
@@ -26,8 +23,8 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  for(const one of [main,profile]) fake.settings.profiles.set(one,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- query(`update public.people set language='en' where id='${omar}'`);
- query(`do $$ begin
+ await laneRunAsync(`update public.people set language='en' where id='${omar}'`);
+ await laneRunAsync(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${agent}','${company}','${randomUUID()}','Mira',false,'${profile}');
   -- The Manager writes to Mira too (#1692): a project is the Agent's, shared by every Member who writes to it.
   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${manager}','${agent}');
@@ -47,6 +44,8 @@ test.beforeEach(()=>{
 const projectsOf=()=>fake.settings.chat.projects.get(profile)?.list??[];
 const sidebar=(page:Page)=>page.locator('.prj-sec');
 const row=(page:Page,name:string)=>sidebar(page).locator('.prj-item',{hasText:name});
+// One of the Engine's projects in the Agent's work folder, as the fake Engine lists it.
+const made=(name:string)=>({id:`p_${name}`,slug:name,name,description:null,icon:null,color:null,board_slug:null,primary_path:`/work/${profile}/tidewater/${name}`,created_at:'2026-11-01T00:00:00Z',archived:false,folders:[{path:`/work/${profile}/tidewater/${name}`,label:null,is_primary:true}]});
 const menu=async(page:Page,name:string)=>{ await page.getByRole('button',{name:`More: ${name}`,exact:true}).click(); return page.getByRole('menu',{name:`More: ${name}`}); };
 // The Agent's folder `tidewater/launch` opened as a project from the sidebar's +.
 async function openLaunch(page:Page) {
@@ -82,7 +81,7 @@ test('a folder of the Agent\'s work folder becomes a project, and a Conversation
  await expect(page).toHaveURL(/\/conversations\//,{timeout:20000});
  const conversation=page.url().split('/conversations/')[1];
  await expect(page.locator('.msg[data-author=agent]')).toHaveText(/In the folder\./,{timeout:20000});
- const stored=String(list(`select hermes_session_id from public.conversations where id='${conversation}'`)[0].hermes_session_id);
+ const stored=String((await laneRowsAsync(`select hermes_session_id from public.conversations where id='${conversation}'`))[0].hermes_session_id);
  expect((fake.settings.sessions.get(stored) as {cwd?:string}|undefined)?.cwd).toBe(`/work/${profile}/tidewater/launch`);
  // The sidebar lists it under its project, not in the flat list, and the head names the project and its folder.
  await expect(sidebar(page).getByRole('list',{name:'Conversations in launch'}).getByRole('link')).toHaveCount(1,{timeout:20000});
@@ -215,7 +214,7 @@ test('a project another Member makes, renames, colours, hides or deletes shows i
 test('the Projects section holds its place while its read is on its way, so the Conversations under it do not move',async({page})=>{
  const conversation=randomUUID(); const session=`gtmworks-${conversation}`;
  fake.settings.sessions.set(session,{profile,messages:[{role:'user',content:'Hold the place',timestamp:Math.floor(Date.now()/1000)-60}]});
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Mira','${session}')`);
+ await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Mira','${session}')`);
  let release=()=>{};
  const held=new Promise<void>(resolve=>{ release=resolve; });
  await page.route(/\/api\/projects\?company=/,async route=>{ await held; await route.continue(); });
@@ -232,7 +231,7 @@ test('the Projects section holds its place while its read is on its way, so the 
   expect((await chat.boundingBox())!.y,'the row is where it was').toBe(before);
  } finally {
   release();
-  query(`delete from public.conversations where id='${conversation}'`);
+  await laneRunAsync(`delete from public.conversations where id='${conversation}'`);
  }
 });
 
@@ -241,8 +240,7 @@ test('the Projects section holds its place while its read is on its way, so the 
 test('a person with projects keeps the Conversations under the section in place while it is read again',async({page})=>{
  const conversation=randomUUID(); const session=`gtmworks-${conversation}`;
  fake.settings.sessions.set(session,{profile,messages:[{role:'user',content:'Keep the place',timestamp:Math.floor(Date.now()/1000)-60}]});
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Mira','${session}')`);
- const made=(name:string)=>({id:`p_${name}`,slug:name,name,description:null,icon:null,color:null,board_slug:null,primary_path:`/work/${profile}/tidewater/${name}`,created_at:'2026-11-01T00:00:00Z',archived:false,folders:[{path:`/work/${profile}/tidewater/${name}`,label:null,is_primary:true}]});
+ await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Mira','${session}')`);
  fake.settings.chat.projects.set(profile,{list:[made('launch'),made('spring-plan')],active:null});
  let release=()=>{};
  try {
@@ -260,6 +258,32 @@ test('a person with projects keeps the Conversations under the section in place 
   expect((await chat.boundingBox())!.y,'the row is where it was').toBe(before);
  } finally {
   release();
-  query(`delete from public.conversations where id='${conversation}'`);
+  await laneRunAsync(`delete from public.conversations where id='${conversation}'`);
+ }
+});
+
+// #3500 (the review of #3488): the section folded while it is read again holds only its head, not the height it last had
+// open in this browser, so no blank space stays under it until the read lands.
+test('the Projects section folded while it is read again holds only its head',async({page})=>{
+ fake.settings.chat.projects.set(profile,{list:[made('launch'),made('spring-plan'),made('summer-plan')],active:null});
+ let release=()=>{};
+ const fold=()=>sidebar(page).getByRole('button',{name:'Projects section',exact:true});
+ try {
+  await signIn(page,'omar@example.com','/c/rs-learning/chat');
+  await expect(row(page,'summer-plan')).toBeVisible({timeout:20000});
+  const held=new Promise<void>(resolve=>{ release=resolve; });
+  await page.route(/\/api\/projects\?company=/,async route=>{ await held; await route.continue(); });
+  await page.reload();
+  await expect(sidebar(page)).toHaveAttribute('aria-busy','true');
+  const open=(await sidebar(page).boundingBox())!.height;
+  await fold().click();
+  await expect(fold()).toHaveAttribute('aria-expanded','false');
+  const head=(await sidebar(page).locator('.prj-head').boundingBox())!.height;
+  expect(open,'the section held its open height before').toBeGreaterThan(head*2);
+  await expect.poll(async()=>(await sidebar(page).boundingBox())!.height,'the folded section holds only its head').toBeLessThan(head*2);
+ } finally {
+  release();
+  if(await fold().getAttribute('aria-expanded').catch(()=>null)==='false') await fold().click();
+  await expect(fold()).toHaveAttribute('aria-expanded','true');
  }
 });

@@ -105,7 +105,6 @@
  "tests/plan-board-views.spec.ts",
  "tests/plan-board.spec.ts",
  "tests/plus-menu.spec.ts",
- "tests/projects.spec.ts",
  "tests/provider-accounts.spec.ts",
  "tests/provider-failover.spec.ts",
  "tests/provider-order.spec.ts",
