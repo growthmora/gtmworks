@@ -30,7 +30,7 @@ export default function JoinForm({invalid,signIn=false}:{invalid?:JoinInvalid,si
  const signedInForm=useRef<HTMLFormElement>(null);
  const code=useSyncExternalStore(onHashChange,()=>setupCodeFromHash(window.location.hash),()=>null);
  const [checked,setChecked]=useState<Checked>();
- // Read once: the form is drawn only in the browser, after the link's check.
+ // Read once, in the browser: the server renders this component too, but draws the form only after the link's check.
  const [typed]=useState(()=>typeof window==='undefined'?{name:'',email:''}:typedFromHash(window.location.hash));
  useEffect(()=>{
   if(!code) return;

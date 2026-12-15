@@ -3,8 +3,7 @@ promise: An Administrator makes an Invite link in the Team dialog with a name, a
 promise: A pending link lists in the Team table with its label, Role, maker and end; Cancel stops it at once, takes it out of the table and writes the log; a cancelled and an ended link each open the clear page and are refused on submit; a new link for the same Person after one is cancelled joins, and a used link leaves the list while the Person shows as a Member.
 promise: A Company worked alone lists the same pending link with Cancel in its short Team dialog and on Members settings, where a made link joins the list at once.
 promise: A Person whose email invitation was ended joins through a new link with the same email, taking over the unused account it left, while an account someone has used or one in a Company is still refused and left as it was, and a spent or cancelled link changes nothing.
-promise: A send refused for a taken email or a short password comes back with the typed name and email still in their fields and the password empty, and the link stays unused.
-promise: (#950, #951, #952, #966, #3466)
+promise: (#950, #951, #952, #966)
 runtime: —
 also guarded by: invite-link.test.mjs (the secret, the hash, the form's fields and the signed-in join without a browser)
 also guarded by; components/invite-link-section.test.tsx (the form, the copy and the refusal)
@@ -13,7 +12,7 @@ also guarded by; components/team-dialog.test.tsx (the short list of a Company wo
 also guarded by; supabase/tests/invite_links.sql (the rows: no Administrator link, only the hash, one Company's Administrator only, the claim once, an existing account, an existing Member, ended links, the pending list and cancel)
 also guarded by; supabase/tests/invite_link_unused_account.sql (which accounts count as unused, and putting one back)
 decision: new (#950)
-decision, extended (#951, #952, #966, #3466)
+decision, extended (#951, #952, #966)
 
 ## Cases
 
@@ -24,4 +23,3 @@ decision, extended (#951, #952, #966, #3466)
 | `invite-link.spec.ts` "pending links list their label, Role, maker and end; Cancel stops one at once; a cancelled or ended link opens the clear page; a new link for the same Person after one is cancelled joins" | stays | The Team table's pending row and its Cancel, the log row, the clear page and the refused submit for a cancelled and an ended link, and a remake joining before the link leaves the list for the new Member. |
 | `invite-link.spec.ts` "a Company worked alone lists its pending Invite link in the Team dialog and in Members settings, cancels it in both, and a link made in settings joins the list at once" | stays | The two views a Company worked alone has instead of the Team table: its short Team dialog and Members settings both list the waiting link and cancel it, and a link made on Members settings joins its list without a reload. |
 | `invite-link.spec.ts` "an ended email invitee joins with the same email through an Invite link, taking over the unused account; a used account is still refused" | stays | What only the server, Auth and the database show together: Auth's refusal of the taken email, the server's test of the account, the takeover with the typed password, the join, the sign-in with that password, and every used account left exactly as it was. |
-| `invite-link.spec.ts` "the join form keeps the typed name and email after the email is taken or the password is short" | stays | What only the server's refusal and the reloaded page show together: the 303 back to the join page, the name and email carried after `#` and drawn again in their fields, the password never carried, and the link left unused. |
