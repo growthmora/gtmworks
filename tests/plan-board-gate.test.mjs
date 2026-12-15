@@ -19,8 +19,18 @@ const supabase=createServer((request,answer)=>{
   answer.end(JSON.stringify(company));
  });
 });
+// The contract the fake Add-on says it was built with (#3429): the gate's own, unless a test says another; and every
+// request passed on to it besides that question.
+const { contractHash }=await import('../addons/plan-board/contract-hash.mjs');
+const said={contract:contractHash,passed:0};
 const addon=createServer((request,answer)=>{
  request.resume();
+ if(request.url==='/contract') {
+  answer.writeHead(said.contract===null?404:200,{'content-type':'text/plain; charset=utf-8'});
+  answer.end(said.contract??'Not found');
+  return;
+ }
+ said.passed+=1;
  // Who the gate said is asking, for the Member's test (#2801).
  answer.writeHead(200,{'content-type':'text/javascript; charset=utf-8','x-seen-role':String(request.headers['x-gtmworks-role']??'')});
  answer.end(request.method==='HEAD'?undefined:'// page file');
@@ -32,7 +42,7 @@ process.env.SUPABASE_SERVICE_ROLE_KEY='service-role-test';
 process.env.PLAN_BOARD_ADDRESS=`http://127.0.0.1:${addon.address().port}`;
 process.env.PLAN_BOARD_KEY=randomBytes(32).toString('hex');
 // The gate is loaded after its server's own address is known, since it reads that address on first use.
-const { forgetKeptFiles, planBoardAnswer, planBoardKeptFile }=await import('../lib/plan-board-gate.mjs');
+const { forgetContract, forgetKeptFiles, planBoardAnswer, planBoardKeptFile }=await import('../lib/plan-board-gate.mjs');
 after(()=>{ supabase.closeAllConnections(); supabase.close(); addon.closeAllConnections(); addon.close(); });
 
 const slug='acme';
@@ -81,16 +91,16 @@ const person='20000000-0000-4000-8000-000000000001';
 /** A session cookie as the app's sign-in writes it (@supabase/ssr), for the fake API's address. @param {string} token */
 const cookieOf=token=>`sb-127-auth-token=base64-${Buffer.from(JSON.stringify({access_token:token,expires_at:Math.floor(Date.now()/1000)+3600})).toString('base64url')}`;
 /** The person's own client, as far as the gate's admission asks it, counting each question. */
-const member={removed:false,asked:0};
+const member={removed:false,asked:0,language:'en'};
 const query=answer=>{ const chain={select:()=>chain,eq:()=>chain,is:()=>chain,maybeSingle:async()=>answer()}; return chain; };
 const db={
- from:table=>{ member.asked+=1; return query(()=>({data:table==='companies'?{id:company,slug:'gamma',name:'Gamma'}:table==='members'?(member.removed?null:{role:'member'}):{language:'en',theme:'light'},error:null})); },
+ from:table=>{ member.asked+=1; return query(()=>({data:table==='companies'?{id:company,slug:'gamma',name:'Gamma'}:table==='members'?(member.removed?null:{role:'member'}):{language:member.language,theme:'light'},error:null})); },
  rpc:async name=>{ member.asked+=1; return {data:name==='plan_board_turned_on'?'2026-12-01T00:00:00.000Z':false,error:null}; },
 };
 /** A Member's request as the route makes it: a kept admission first, then the gate in full. */
-const memberAsk=async(path,{token='session-one',at='gamma',method='GET',now=Date.now}={})=>{
+const memberAsk=async(path,{token='session-one',at='gamma',method='GET',now=Date.now,headers={}}={})=>{
  const prefix=`/c/${at}/plan/addon`;
- const request=new Request(`http://app.test${prefix}${path}`,{method,headers:{cookie:cookieOf(token)}});
+ const request=new Request(`http://app.test${prefix}${path}`,{method,headers:{cookie:cookieOf(token),...headers}});
  const asked={slug:at,pathname:`${prefix}${path}`,search:'',now};
  return (await planBoardKeptFile(request,asked))??planBoardAnswer(request,{...asked,db,person,allowed:async()=>member.removed?'refused':'allowed'});
 };
@@ -159,4 +169,47 @@ test('a Member\'s page admitted in full warms the minute for the files it asks f
  // The page itself is never answered from it: it asks every time.
  await memberAsk(`/b/${board}`,{now});
  assert.ok(member.asked>before);
+});
+
+// #3429: an update whose pinned Add-on did not start leaves the one before it running beside the new gate. The gate asks
+// the Add-on which contract it was built with and passes nothing on to one built with another, or one from before the
+// question (the missing page): the board's page says it is being updated and loads again, anything else is 503. Once the
+// pinned one runs, the next ask after five seconds passes requests on again.
+test('an Add-on built with another contract is passed nothing, and the board\'s page says it is being updated (#3429)',async()=>{
+ forgetKeptFiles(); forgetContract();
+ let clock=5_000_000;
+ const now=()=>clock;
+ const page={headers:{'sec-fetch-dest':'iframe',accept:'text/html'}};
+ const asked=(path,{token='session-contract',...options}={})=>memberAsk(path,{now,token,...options});
+ try {
+  for(const other of ['0'.repeat(64),null]) {
+   forgetContract(); said.contract=other;
+   const before=said.passed;
+   const shown=await memberAsk(`/b/${board}`,{now,token:'session-contract',...page});
+   assert.equal(shown.status,503);
+   assert.equal(shown.headers.get('retry-after'),'10');
+   const html=await shown.text();
+   assert.match(html,/<html lang="en" dir="ltr">/);
+   assert.match(html,/<meta http-equiv="refresh" content="10">/);
+   assert.match(html,/The Plan board is being updated/);
+   const read=await asked(`/api/boards/${board}`);
+   assert.equal(read.status,503);
+   assert.deepEqual(await read.json(),{error:'planBoardUpdating'});
+   assert.equal((await asked(`/api/boards/${board}`,{method:'POST'})).status,503);
+   assert.equal(said.passed,before,'nothing is passed on to it');
+  }
+  // In Arabic, for a person who reads in it.
+  member.language='ar';
+  const arabic=await (await memberAsk(`/b/${board}`,{now,token:'session-contract-ar',...page})).text();
+  assert.match(arabic,/<html lang="ar" dir="rtl">/);
+  assert.match(arabic,/بورد الخطة بيتحدّث/);
+  member.language='en';
+  // The pinned Add-on starts: within five seconds the gate asks again, and passes the board on.
+  said.contract=contractHash;
+  assert.equal((await asked(`/api/boards/${board}`)).status,503,'kept for five seconds');
+  clock+=5_000;
+  const before=said.passed;
+  assert.equal((await asked(`/api/boards/${board}`)).status,200);
+  assert.equal(said.passed,before+1);
+ } finally { said.contract=contractHash; member.language='en'; forgetContract(); }
 });

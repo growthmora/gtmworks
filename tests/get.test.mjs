@@ -122,6 +122,10 @@ case "$*" in
  'ps -a --filter label=com.docker.compose.project=gtmworks-install '*) [ -z "\${PROJECT_DIRS:-}" ] || printf '%s\\n' "$PROJECT_DIRS"; exit 0;;
  # The Plan board Add-on's container (#1672), running when the test says so.
  'ps -aq --filter label=com.docker.compose.project=gtmworks-install --filter label=com.docker.compose.service=plan-board') [ -z "\${ADDON_CONTAINER:-}" ] || echo "$ADDON_CONTAINER"; exit 0;;
+ # The Plan board Add-on's running container and its image (#3429): by default the one the install's files pin; ADDON_IMAGE
+ # names another, ADDON_STOPPED none running.
+ 'ps -q --filter label=com.docker.compose.project=gtmworks-install --filter label=com.docker.compose.service=plan-board') [ -n "\${ADDON_STOPPED:-}" ] || echo id-plan-board-running; exit 0;;
+ 'inspect --format {{.Config.Image}} id-plan-board-running') if [ -n "\${ADDON_IMAGE:-}" ]; then echo "$ADDON_IMAGE"; else sed -n '/^  plan-board:$/,/^  [^ ]/s/^    image: //p' docker-compose.install.yml | head -n 1; fi; exit 0;;
  'volume inspect gtmworks-install_database') [ -f "$DB_FILE" ]; exit $?;;
  'volume inspect -f {{.CreatedAt}} gtmworks-install_database')
   # A volume made anew (its data removed, then made again) has a new creation time.
@@ -1847,6 +1851,32 @@ test('the updater carries out an Add-on an Administrator asked for, and writes h
  assert.deepEqual(after({}),[]);
  assert.deepEqual(after({ADDON_ROWS:'evil;rm|'}),[]);
  assert.deepEqual(m.installer(),[]);
+});
+
+// #3429: an update whose pinned Add-on did not start leaves its row failed and the one before it running (or none). The
+// next run of the updater asks the row again, as a request, while the image the files pin is not the one that runs, and
+// the database lets it at most every ten minutes; an Add-on that runs the pinned image is left as it is.
+test('the updater asks again a failed Add-on whose pinned image is not the one running (#3429)', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ const retry=/^update public\.install_addons set state='requested', changed_at=now\(\) where addon=:'addon' and state='failed'\s+and changed_at < now\(\) - interval '10 minutes' and exists\(select 1 from public\.company_addons c where c\.addon=:'addon' and c\.turned_on\); addon=plan-board version=$/;
+ const after=extra=>{
+  m.clear(); rmSync(m.env.ADDONS_LOG,{force:true}); ok(m.gtmworks(['updater'],{extra}));
+  return m.addons().slice(1);
+ };
+ // The pinned image runs: nothing is asked again.
+ assert.deepEqual(after({}),[]);
+ // The one before it runs, or none does: the failed row is asked again, then carried out as a request is.
+ for(const extra of [{ADDON_IMAGE:addonRef('v1.3.0')},{ADDON_STOPPED:'1'}]) {
+  const lines=after(extra);
+  assert.equal(lines.length,1,JSON.stringify(extra));
+  assert.match(lines[0],retry,JSON.stringify(extra));
+ }
+ // The row it made a request is carried out in the same run: the installer starts the pinned Add-on.
+ const lines=after({ADDON_STOPPED:'1',ADDON_ROWS:'plan-board|0.1.0'});
+ assert.match(lines[0],retry);
+ assert.deepEqual(lines.slice(1).map(line=>line.match(/set state='(\w+)'/)[1]),['working','done']);
+ assert.deepEqual(m.installer(),[`${hex('a')} addon plan-board`]);
 });
 
 // A process that holds a lock file, as a running install (.install.lock) or a person's update (update.lock) does.

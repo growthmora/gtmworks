@@ -29,6 +29,7 @@ promise: Create new board offers library photos only while the install's photo k
 promise: A board's socket says in its hello the board's newest change once it watched it (#3081).
 promise: Both of a person's socket hellos, the board's and /live's, say the Add-on's version (#3074).
 promise: A new board asked with a visibility other than the form's three, from a template, a built-in one or none, is refused 400 and said, never answered 503 (#3213).
+promise: The Add-on says the contract it was built with, the sha256 of `contract.mjs`, at `/contract` to the gate's key alone, and the missing page to no key or another (#3429).
 runtime: 0.5 s
 also guarded by: plan-board.spec.ts (through gtmworks's gate)
 decision: new (#1366)
@@ -39,3 +40,4 @@ decision, extended (#2692)
 decision, extended (#3081)
 decision, extended (#3074)
 decision, extended (#3213)
+decision, extended (#3429)
