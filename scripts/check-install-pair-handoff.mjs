@@ -282,7 +282,10 @@ const servedConf=readFileSync(nginxConf,'utf8');
 const pairLogFile='/var/log/nginx/pair-proof.log';
 const logFormat=`log_format pair_proof '$msec|$remote_addr|$request_method|$uri|$arg_pair|$upstream_addr|$status|$http_x_deployment_id|$arg_dpl|$http_next_action|$http_upgrade';\n`;
 // A request the run marks `slow-<bytes>-` is answered at that many bytes a second, so its reply is still arriving when the
-// routing changes (a delayed reply, #3525); every other request at the gateway's own pace.
+// routing changes (a delayed reply, #3525); every other request at the gateway's own pace. A page part so marked goes
+// through its own internal location that buffers it (routedConf), since a page's answer asks for none
+// (`X-Accel-Buffering: no`, next.config.mjs) and nginx paces only what it buffers; the served routing gets the same
+// location for the run (slowServed).
 const slowReplies='map $arg_pair $pair_rate { ~^slow-(?<pair_slow>[0-9]+)- $pair_slow; default 0; }\n';
 const logged=(/** @type {string} */ conf)=>`${logFormat}${slowReplies}${conf.replace('    listen 8080;\n',`    listen 8080;\n    access_log ${pairLogFile} pair_proof;\n    limit_rate $pair_rate;\n`)}`;
 /** The gateway's file for a pair (#3523, #3525). The owner, A's web container, keeps every API route, stream and socket
@@ -302,12 +305,15 @@ function routedConf({page,builds={},failover=false,byIdentity=true,failClosed=tr
   +`map $pair_identity $pair_page {\n    "" ${current};\n${known}    default ${byIdentity&&failClosed?'refused':current};\n}\n`;
  let conf=`${failover?`upstream pair_page { server ${page}:3000 max_fails=1 fail_timeout=30s; server web:3000 backup; }\n`:''}${maps}${servedConf}`;
  conf=conf.replace('location / { set $web web:3000; proxy_pass http://$web; }',
-  `location /api/ { set $web ${apiTo??'web'}:3000; proxy_pass http://$web; }\n    location /mcp { set $web web:3000; proxy_pass http://$web; }\n    location / { if ($pair_page = refused) { return 421; } proxy_pass http://$pair_page; }`);
+  `location /api/ { set $web ${apiTo??'web'}:3000; proxy_pass http://$web; }\n    location /mcp { set $web web:3000; proxy_pass http://$web; }\n    location ^~ /pair-slow/ { internal; rewrite ^/pair-slow(.*)$ $1 break; proxy_ignore_headers X-Accel-Buffering; proxy_pass http://$pair_page; }\n    location / { if ($pair_page = refused) { return 421; } if ($arg_pair ~ ^slow-) { rewrite ^(.*)$ /pair-slow$1 last; } proxy_pass http://$pair_page; }`);
  if(deadAddon) conf=conf.replace(/location ~ \^\/c\/\[a-z0-9-\]\+\/\(hermes\|plan\/addon\)\(\/\|\$\) \{\n        set \$web web:3000;/,
   'location ~ ^/c/[a-z0-9-]+/(hermes|plan/addon)(/|$) {\n        set $web 127.0.0.1:9;');
  if(staticTo) conf=conf.replace('    location / {',`    location /_next/static/ { set $web ${staticTo}:3000; proxy_pass http://$web; }\n    location / {`);
  return logged(conf);
 }
+/** The served routing with the run's slow location: what it serves is unchanged but for a `slow-` marked request. */
+const slowServed=(/** @type {string} */ conf)=>conf.replace('location / { set $web web:3000; proxy_pass http://$web; }',
+ 'location ^~ /pair-slow/ { internal; set $web web:3000; rewrite ^/pair-slow(.*)$ $1 break; proxy_ignore_headers X-Accel-Buffering; proxy_pass http://$web; }\n    location / { if ($arg_pair ~ ^slow-) { rewrite ^(.*)$ /pair-slow$1 last; } set $web web:3000; proxy_pass http://$web; }');
 let gateway='';
 /** Each routing's own window: from its write to its reload's end, a request may meet either side. */
 const routings=[];
@@ -376,7 +382,7 @@ try {
  const destinationsOf=async(/** @type {string} */ id)=>[...new Set((await gatewayLog()).filter(line=>line.pair===id).flatMap(line=>line.to??[]))];
  // The served routing, with the run's own log, from here on: nothing else of it changes.
  await inside(gateway,['sh','-c',`: > ${pairLogFile}`]);
- await route(logged(servedConf),'the served routing, with the run\'s log');
+ await route(logged(slowServed(servedConf)),'the served routing, with the run\'s log');
 
  const ownersBefore=await owners();
  const auditBefore=await dbAudit();
