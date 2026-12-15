@@ -42,7 +42,7 @@ process.env.SUPABASE_SERVICE_ROLE_KEY='service-role-test';
 process.env.PLAN_BOARD_ADDRESS=`http://127.0.0.1:${addon.address().port}`;
 process.env.PLAN_BOARD_KEY=randomBytes(32).toString('hex');
 // The gate is loaded after its server's own address is known, since it reads that address on first use.
-const { forgetKeptFiles, planBoardAnswer, planBoardKeptFile }=await import('../lib/plan-board-gate.mjs');
+const { forgetKeptFiles, planBoardAnswer, planBoardKeptFile, planBoardPublic }=await import('../lib/plan-board-gate.mjs');
 const { forgetContractAnswer }=await import('../lib/plan-board-contract.mjs');
 after(()=>{ supabase.closeAllConnections(); supabase.close(); addon.closeAllConnections(); addon.close(); });
 
@@ -199,6 +199,13 @@ test('an Add-on built with another contract is passed nothing, and the board\'s 
    assert.equal((await asked(`/api/boards/${board}`,{method:'POST'})).status,503);
    assert.equal(said.passed,before,'nothing is passed on to it');
   }
+  // The frame's own question whether a board's address is a public board's is not asked of it either: the frame is drawn,
+  // and the page inside it says the Plan board is being updated.
+  const asking=said.passed;
+  assert.equal(await planBoardPublic({},slug,`b/${board}`),true);
+  assert.equal(said.passed,asking,'the frame asks it nothing');
+  // Asked on the real clock: forgotten, so the rest runs on the test's own.
+  forgetContractAnswer();
   // In Arabic, for a person who reads in it.
   member.language='ar';
   const arabic=await (await memberAsk(`/b/${board}`,{now,token:'session-contract-ar',...page})).text();

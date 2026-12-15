@@ -122,10 +122,12 @@ case "$*" in
  'ps -a --filter label=com.docker.compose.project=gtmworks-install '*) [ -z "\${PROJECT_DIRS:-}" ] || printf '%s\\n' "$PROJECT_DIRS"; exit 0;;
  # The Plan board Add-on's container (#1672), running when the test says so.
  'ps -aq --filter label=com.docker.compose.project=gtmworks-install --filter label=com.docker.compose.service=plan-board') [ -z "\${ADDON_CONTAINER:-}" ] || echo "$ADDON_CONTAINER"; exit 0;;
- # The Plan board Add-on's running container and its image (#3429): by default the one the install's files pin; ADDON_IMAGE
- # names another, ADDON_STOPPED none running.
+ # The Plan board Add-on's running container, its image and its health (#3429): by default the one the install's files pin,
+ # healthy; ADDON_IMAGE names another, ADDON_HEALTH another health (empty for an image with none), ADDON_STOPPED none running.
  'ps -q --filter label=com.docker.compose.project=gtmworks-install --filter label=com.docker.compose.service=plan-board') [ -n "\${ADDON_STOPPED:-}" ] || echo id-plan-board-running; exit 0;;
- 'inspect --format {{.Config.Image}} id-plan-board-running') if [ -n "\${ADDON_IMAGE:-}" ]; then echo "$ADDON_IMAGE"; else sed -n '/^  plan-board:$/,/^  [^ ]/s/^    image: //p' docker-compose.install.yml | head -n 1; fi; exit 0;;
+ 'inspect --format {{.Config.Image}} {{if .State.Health}}{{.State.Health.Status}}{{end}} id-plan-board-running')
+  if [ -n "\${ADDON_IMAGE:-}" ]; then image=$ADDON_IMAGE; else image=$(sed -n '/^  plan-board:$/,/^  [^ ]/s/^    image: //p' docker-compose.install.yml | head -n 1); fi
+  echo "$image \${ADDON_HEALTH-healthy}"; exit 0;;
  'volume inspect gtmworks-install_database') [ -f "$DB_FILE" ]; exit $?;;
  'volume inspect -f {{.CreatedAt}} gtmworks-install_database')
   # A volume made anew (its data removed, then made again) has a new creation time.
@@ -1864,10 +1866,12 @@ test('the updater asks again a failed Add-on whose pinned image is not the one r
   m.clear(); rmSync(m.env.ADDONS_LOG,{force:true}); ok(m.gtmworks(['updater'],{extra}));
   return m.addons().slice(1);
  };
- // The pinned image runs: nothing is asked again.
+ // The pinned image runs, healthy or with no health check: nothing is asked again.
  assert.deepEqual(after({}),[]);
- // The one before it runs, or none does: the failed row is asked again, then carried out as a request is.
- for(const extra of [{ADDON_IMAGE:addonRef('v1.3.0')},{ADDON_STOPPED:'1'}]) {
+ assert.deepEqual(after({ADDON_HEALTH:''}),[]);
+ // The one before it runs, none does, or the pinned one runs but is not healthy, as a start that failed may leave it:
+ // the failed row is asked again, then carried out as a request is.
+ for(const extra of [{ADDON_IMAGE:addonRef('v1.3.0')},{ADDON_STOPPED:'1'},{ADDON_HEALTH:'unhealthy'},{ADDON_HEALTH:'starting'}]) {
   const lines=after(extra);
   assert.equal(lines.length,1,JSON.stringify(extra));
   assert.match(lines[0],retry,JSON.stringify(extra));

@@ -17,7 +17,6 @@ promise: Automatic updates that wait after their backup keep one archive for the
 promise: Update now writes the stage it is in on the update row while it runs (download, backup, install), an automatic update and a person's own update write none there, and a failure records where it stopped, why (too little space, interrupted) and whether the previous version was kept, put back or cannot be confirmed, put back only when the update said the previous release serves again (#3098).
 promise: The quiet hour's minutes are counted on one clock the test and its updater runs share, so they read exactly: 60 to go at the instant work was last seen, 59 a second on, 0 a second before the hour, and the update runs at the hour (#3138).
 promise: An automatic update downloads only the images Docker does not already hold by their pinned digest, so a warm host's update neither waits on the registry nor fails while it does not answer (#3195).
-promise: An Add-on an update left behind (#3429): the updater asks a failed row again, as a request it then carries out, while the image the install's files pin is not the one that runs (another, or none running), at most every ten minutes and only for a Company that has it on; one running the pinned image is left as it is.
 runtime: 15.1 s
 also guarded by: install job
 decision: keep (decision 0015)
@@ -31,4 +30,3 @@ decision, extended (#3098)
 decision, extended (#3138)
 decision, extended (#3116)
 decision, extended (#3195)
-decision, extended (#3429)
