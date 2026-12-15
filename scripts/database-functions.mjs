@@ -31,6 +31,18 @@ const calledIn = (/** @type {string} */ text) => [...new Set([...text.matchAll(/
 /** The SQL of a body without its strings and comments: a field's name in a log line is not the column. */
 const sqlOnly = (/** @type {string} */ text) => text.replace(/--[^\n]*/g, ' ').replace(/'(?:[^']|'')*'/g, ' ');
 
+/** A CHECK's text from its match up to its own closing parenthesis, strings skipped: a `CASE` writes it over several lines. */
+function checkAt(/** @type {string} */ text, /** @type {RegExpMatchArray} */ match) {
+ let depth = 0;
+ for (let at = (match.index ?? 0) + match[0].length - 1; at < text.length; at++) {
+  const char = text[at];
+  if (char === "'") { at = text.indexOf("'", at + 1); if (at < 0) break; continue; }
+  if (char === '(') depth++;
+  else if (char === ')' && --depth === 0) return text.slice(match.index, at + 1);
+ }
+ throw new Error(`the CHECK ${match[0].trim()} has no end`);
+}
+
 /**
  * The schema snapshot as tables and their columns, the bodies of every function (all of a name's overloads), and the
  * triggers, policies and CHECK constraints of the public schema. A CHECK is read where the snapshot writes it: inside
@@ -59,9 +71,9 @@ export function readDatabase(text) {
   .map(match => ({ name: match[1] || match[2], table: match[3], sql: match[0] }));
  const checks = [
   ...[...text.matchAll(/^CREATE TABLE public\.(\w+) \(([\s\S]*?)^\);/gm)].flatMap(table =>
-   [...table[2].matchAll(/^    CONSTRAINT (\w+) CHECK (.*)$/gm)].map(check => ({ name: check[1], table: table[1], sql: check[0] }))),
-  ...[...text.matchAll(/^ALTER TABLE (?:ONLY )?public\.(\w+)\n    ADD CONSTRAINT (\w+) CHECK (.*);$/gm)]
-   .map(match => ({ name: match[2], table: match[1], sql: match[0] })),
+   [...table[2].matchAll(/^    CONSTRAINT (\w+) CHECK \(/gm)].map(check => ({ name: check[1], table: table[1], sql: checkAt(table[2], check) }))),
+  ...[...text.matchAll(/^ALTER TABLE (?:ONLY )?public\.(\w+)\n    ADD CONSTRAINT (\w+) CHECK \(/gm)]
+   .map(match => ({ name: match[2], table: match[1], sql: checkAt(text, match) })),
  ];
  return { tables, functions, triggers, policies, checks };
 }
@@ -243,7 +255,9 @@ export function databaseState({ database, register, calls, groups = switchOffGro
  for (const name of calls.keys()) if (database.functions.has(name) && !declared.has(name)) staying.add(name);
  for (const trigger of database.triggers) if (stayingTables.has(trigger.table) && !declared.has(trigger.fn)) staying.add(trigger.fn);
  for (const policy of database.policies) if (stayingTables.has(policy.table)) for (const name of calledIn(policy.sql)) if (database.functions.has(name) && !declared.has(name)) staying.add(name);
- for (const check of database.checks) if (stayingTables.has(check.table)) for (const name of calledIn(check.sql)) if (database.functions.has(name) && !declared.has(name)) staying.add(name);
+ const stayingChecks = database.checks.filter(check => stayingTables.has(check.table));
+ const leavingChecks = database.checks.filter(check => offTables.has(check.table));
+ for (const check of stayingChecks) for (const name of calledIn(check.sql)) if (database.functions.has(name) && !declared.has(name)) staying.add(name);
  for (let changed = true; changed;) {
   changed = false;
   for (const name of [...staying]) for (const called of calledIn((database.functions.get(name) || []).join('\n'))) {
@@ -295,7 +309,7 @@ export function databaseState({ database, register, calls, groups = switchOffGro
   for (const called of calledIn(trigger.sql)) if (leavingSet.has(called) && called !== trigger.fn) callsLeaving.push({ from: `trigger ${trigger.name}`, to: called });
  }
  for (const policy of stayingPolicies) for (const called of calledIn(policy.sql)) if (leavingSet.has(called)) callsLeaving.push({ from: `policy ${policy.table}.${policy.name}`, to: called });
- for (const check of database.checks) if (stayingTables.has(check.table)) for (const called of calledIn(check.sql)) if (leavingSet.has(called)) callsLeaving.push({ from: `check ${check.table}.${check.name}`, to: called });
+ for (const check of stayingChecks) for (const called of calledIn(check.sql)) if (leavingSet.has(called)) callsLeaving.push({ from: `check ${check.table}.${check.name}`, to: called });
 
  const offenders = [
   ...[...staying].flatMap(name => { const names = mix(reach.get(name)); return names.tables.length || names.columns.length ? [{ kind: 'function', name, ...names }] : []; }),
@@ -322,7 +336,7 @@ export function databaseState({ database, register, calls, groups = switchOffGro
   for (const table of direct((database.functions.get(name) || []).join('\n')).tables) groupsOf.get(name).add(groupOfTable.get(table));
   for (const trigger of leavingTriggers) if (trigger.fn === name) groupsOf.get(name).add(groupOfTable.get(trigger.table));
   for (const policy of leavingPolicies) if (calledIn(policy.sql).includes(name)) groupsOf.get(name).add(groupOfTable.get(policy.table));
-  for (const check of database.checks) if (offTables.has(check.table) && calledIn(check.sql).includes(name)) groupsOf.get(name).add(groupOfTable.get(check.table));
+  for (const check of leavingChecks) if (calledIn(check.sql).includes(name)) groupsOf.get(name).add(groupOfTable.get(check.table));
  }
  for (const group of groups) for (const name of group.functions || []) if (leavingSet.has(name)) groupsOf.get(name).add(group.key);
  for (const name of leaving) if (groupsOf.get(name).size === 0) groupsOf.get(name).add('none');
@@ -393,7 +407,7 @@ export function databasePages(state, known) {
   '',
   `${generatedNote} \`tests/database-functions.test.mjs\` fails when a function is neither staying nor leaving, when something that stays names a switched-off table or column, when product code calls a function that leaves, or when the list of known offenders holds an entry (#1090, #1094, #1100, spec #1089).`,
   '',
-  'A database function **stays** when product code calls it, or a trigger, policy or CHECK of a table that stays runs it, and so does every function those call in turn. Every other function **leaves** with the group, or groups, of the switched-off tables it names, or whose trigger, policy or CHECK on a switched-off table runs it. A trigger or policy of a table that stays stays; one of a switched-off table leaves. The list of known offenders is empty: no function, trigger or policy that stays names a switched-off table or column, and the check refuses an entry added to it (#1094, #1100). A function and its overloads are one name, a table is switched off when the register puts it in the group `off`, and a function that names tables of more than one group appears under each.',
+  'A database function **stays** when product code calls it, or a trigger, policy or CHECK of a table that stays runs it, and so does every function those call in turn. Every other function **leaves** with the group, or groups, of the switched-off tables it names, or whose trigger, policy or CHECK on a switched-off table runs it. A trigger or policy of a table that stays stays; one of a switched-off table leaves, and a CHECK is read only for the functions it calls. The list of known offenders is empty: no function, trigger or policy that stays names a switched-off table or column, and the check refuses an entry added to it (#1094, #1100). A function and its overloads are one name, a table is switched off when the register puts it in the group `off`, and a function that names tables of more than one group appears under each.',
   '',
   'Each group has a page of its own, and this index holds no count, so a ticket that adds a function product code calls changes no page, and tickets that touch different groups meet in no generated file (#1271). The totals of what stays and what leaves are the diagnostic of `node --test tests/database-functions.test.mjs`.',
   '',

@@ -181,13 +181,22 @@ test("a function a staying table's CHECK calls stays, and one a switched-off tab
   '    LANGUAGE sql',
   '    AS $$ select true $$;',
   '',
+  'CREATE FUNCTION public.m(x text) RETURNS boolean',
+  '    LANGUAGE sql',
+  '    AS $$ select true $$;',
+  '',
   'CREATE FUNCTION public.k(x text) RETURNS boolean',
   '    LANGUAGE sql',
   '    AS $$ select true $$;',
   '',
   'CREATE TABLE public.kept (',
   '    x text,',
-  '    CONSTRAINT kept_x CHECK (public.f(x))',
+  '    CONSTRAINT kept_x CHECK (public.f(x)),',
+  '    CONSTRAINT kept_case CHECK (',
+  'CASE',
+  "    WHEN (x = 'a'::text) THEN public.m(x)",
+  '    ELSE true',
+  'END)',
   ');',
   '',
   'CREATE TABLE public.gone (',
@@ -202,14 +211,14 @@ test("a function a staying table's CHECK calls stays, and one a switched-off tab
   '',
  ].join('\n');
  const database = readDatabase(schema);
- assert.deepEqual(database.checks.map(check => `${check.table}.${check.name}`).sort(), ['gone.gone_x', 'kept.kept_x', 'kept.kept_x_later']);
+ assert.deepEqual(database.checks.map(check => `${check.table}.${check.name}`).sort(), ['gone.gone_x', 'kept.kept_case', 'kept.kept_x', 'kept.kept_x_later']);
  const state = databaseState({
   database,
   register: { tables: { kept: { group: 'core' }, gone: { group: 'off' } } },
   calls: new Map(),
   groups: [{ key: 'gone-group', label: 'Gone', check: 'gone check', tables: ['gone'] }],
  });
- assert.deepEqual(state.staying.functions, ['f', 'g']);
+ assert.deepEqual(state.staying.functions, ['f', 'g', 'm'], 'a CHECK written over several lines is read whole');
  assert.deepEqual([...state.groupsOf.get('h')], ['gone-group']);
  assert.deepEqual([...state.groupsOf.get('k')], ['none']);
 });
