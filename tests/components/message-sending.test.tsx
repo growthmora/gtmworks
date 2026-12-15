@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { act, use, type ComponentProps } from 'react';
+import { act, Suspense, use, type ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import { cdp } from 'vitest/browser';
 import type {} from '@vitest/browser-playwright';
@@ -364,6 +364,31 @@ test('a first message whose Turn failed keeps the line that says why when a foll
  await new Promise(resolve => setTimeout(resolve, 500));
  await expect.poll(() => document.querySelector('[data-outcome="no-model"]')?.textContent).toContain('This company has no AI subscription or model key connected yet');
  expect(document.querySelector('[data-outcome="no-reply"]'), 'not a message left with no reply').toBeNull();
+});
+
+// #3301: a new chat's first message, handed to its Conversation, may first be drawn over a read that already holds the
+// Engine's row of it: the transcript drawn again opens with the server's page, which the send's answer preceded. The
+// handed message carries that row, as a send made in the Conversation does (#1511), so the session's copy stands for it
+// and the words are drawn once, never once as stored and again as still sending.
+test('a new chat\'s first message drawn over a read that already holds its row is drawn once', async () => {
+ const first = { id: 1, author: 'person' as const, author_name: 'Omar', body: 'The first words of a new chat', created_at: at, row: 1 };
+ const reply = { id: 2, author: 'agent' as const, author_name: 'Mona', body: 'Reply to: The first words of a new chat', created_at: at, row: 2 };
+ vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+  if (String(url).startsWith('/api/conversation-live?')) return never();
+  if (init?.method === 'POST') return never();
+  if (String(url).includes('&intent=usage')) return Promise.resolve(Response.json({}));
+  return Promise.resolve(found([first, reply]));
+ });
+ const initial = talk([]);
+ handSent(initial.conversation.id, { key: 'k-first', body: first.body, run: 't-first', row: 1 });
+ const served = Promise.resolve({ state: 'found' as const, messages: [first, reply], nextOffset: 2, hasMore: false });
+ render(<div className="gw"><LanguageProvider language="en"><Suspense fallback={null}>
+  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><EngineLoaded initial={{ ...initial, messages: [] }} team={false} first={served}/></ConversationView></Suspense></LanguageProvider></div>);
+ await expect.poll(() => document.querySelectorAll('.turns > li.turn--agent').length).toBe(1);
+ await expect.poll(() => turnOf(first.body).length).toBe(1);
+ await new Promise(resolve => setTimeout(resolve, 300));
+ expect(turnOf(first.body), 'the session\'s copy stands for the handed message').toHaveLength(1);
+ expect(turnOf(first.body)[0].getAttribute('data-kind')).toBeNull();
 });
 
 // #1896: the box takes a message while the transcript is still on its way (#172), and the transcript's first read of the
