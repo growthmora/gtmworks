@@ -1,5 +1,5 @@
 'use client';
-import { type ComponentProps, type ReactNode } from 'react';
+import { type ComponentProps, type ReactNode, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { CompanyProviders, accountState } from './settings-providers';
 import { AgentsStatus } from './settings-providers-status';
@@ -53,15 +53,30 @@ export function ModelsParts({company,companyName,owner,names,order,asked}:{compa
  const subs=signIns.data;
  const poolUnread=!!subs&&!subs.noEngine&&subs.signIns!=null&&(subs.keysOut==null||subs.agentsUnread===true);
  const quota=useSettingsPart<CompanyKeysOut>(poolUnread?partUrl(company,'keysOut'):null,asked,good('keysOut'),waiting('keysOut'));
- // The quota's own read once it has one, else the sign-ins'. Asked again for one Agent's pool only, a re-read that fails
- // leaves the sign-ins' fresh answer, in which only that Agent is not sure.
- const keepSignIns=subs?.keysOut!=null&&quota.state==='failed';
- const quotaRead=poolUnread&&quota.data?.keysOut!=null&&!keepSignIns?quota.data:subs?.keysOut!=null?subs:null;
- const keysOut=quotaRead?.keysOut??null;
- // What each Agent's own pool found out (#3406), read with the same quota.
- const agentsOut=quotaRead?.agentsOut??null;
- // The quota is not known now while it is unread, or while its last read failed and an older one is still drawn (#3109).
- const quotaUnread=poolUnread&&(keysOut===null||quota.state==='failed'&&!keepSignIns);
+ // The quota's reads of this drawing, the sign-ins' and each of the quota's own, the newer first (#3435, #3442). The
+ // quota's own counts once it was read for this drawing: one kept from before, shown while it is asked again, is no answer
+ // over the sign-ins'. Its keys are the newest read's. Each Agent keeps its latest known answer of any of them: every
+ // quota read of this drawing is kept by Agent as it lands, so a read that could not read one Agent's pool takes nothing
+ // from it, and an older read's answer never comes back over a newer one.
+ type Answer={entry:Record<string,string|null>,at:number};
+ const fresh=poolUnread&&quota.asked===asked&&quota.data?.keysOut!=null?{read:quota.data,at:quota.readAt}:null;
+ const [answers,setAnswers]=useState<{drawn:number,at:number,by:Record<string,Answer>}>({drawn:asked,at:0,by:{}});
+ const fold=(by:Record<string,Answer>,read:CompanyKeysOut|null|undefined,at:number)=>{
+  const next={...by};
+  for(const [id,entry] of Object.entries(read?.agentsOut??{})) if(entry!=null&&!(next[id]?.at>at)) next[id]={entry,at};
+  return next;
+ };
+ // A new drawing starts again; a quota read of this drawing not yet kept is kept now (React's state from a render).
+ if(answers.drawn!==asked) setAnswers({drawn:asked,at:0,by:{}});
+ else if(fresh&&fresh.at>answers.at) setAnswers({drawn:asked,at:fresh.at,by:fold(answers.by,fresh.read,fresh.at)});
+ const quotaReads=[...subs?.keysOut!=null?[{read:subs as CompanyKeysOut,at:signIns.readAt}]:[],...fresh?[fresh]:[]].sort((one,other)=>other.at-one.at);
+ const keysOut=quotaReads[0]?.read.keysOut??null;
+ // What each Agent's own pool found out (#3406): its latest known answer, else null for an Agent a read named unread.
+ const known=quotaReads.reduce((by,{read,at})=>fold(by,read,at),answers.drawn===asked?answers.by:{});
+ const named=new Set([...Object.keys(known),...quotaReads.flatMap(({read})=>Object.keys(read.agentsOut??{}))]);
+ const agentsOut=quotaReads.some(({read})=>read.agentsOut)||Object.keys(known).length?Object.fromEntries([...named].map(id=>[id,known[id]?.entry??null])):null;
+ // The quota is not known now while it is unread, or while its last read failed and the sign-ins say nothing of it (#3109).
+ const quotaUnread=poolUnread&&(keysOut===null||quota.state==='failed'&&subs?.keysOut==null);
  const again=(read:Read<unknown>)=>read.state==='failed'&&read.kept?<p className="set-hint" role="status">{t('settingsPartReadAgain')}</p>:null;
  // The list needs the sign-ins and the keys; each Provider's models fill in its details when they arrive.
  const listed=signIns.data!==undefined&&keys.data!==undefined||signIns.state==='failed'||keys.state==='failed';

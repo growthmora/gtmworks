@@ -166,3 +166,49 @@ test('an Agent whose own model the Engine cooled on every key is stopped until t
  const both=agentsAnswering({agents:[{...coder,fallback:{model:'opencode-go/glm-5'},keysOut:{...cooled,'opencode-go/glm-5':until}}],accounts:[key],known,limits:{},options});
  assert.deepEqual([both.state,both.agents[0].state],['stopped','stopped']);
 });
+
+// #3435 review: the model to continue on may be another model of the same key when only the stopped Agent's model is
+// cooled, and it is judged for every Agent the Company's Fallback reaches now (stopped, or answering on its Fallback),
+// as Continue writes it to each of them.
+test('the model to continue on may be on the cooled model\'s own key, and works for every Agent on its Fallback too', () => {
+ const until='2026-12-15T06:00:00.000Z';
+ const glm={provider:'opencode-go',providerName:'OpenCode Go',model:'glm-5'};
+ const router={provider:'openrouter',providerName:'OpenRouter',model:'moonshotai/kimi-k2'};
+ const key={...go,out:true,key:true}; const routerKey={provider:'openrouter',on:true,out:true,key:true};
+ const read=agentsAnswering({agents:[{...coder,keysOut:{'opencode-go/qwen3-coder':until}}],accounts:[key],known,limits:{},options:[glm]});
+ assert.equal(read.state,'stopped');
+ assert.deepEqual(read.suggestion,glm);
+ // Ads answers on its Fallback (Anthropic is at its limit for it) and its own pool found the OpenRouter key out: Continue
+ // would move Ads to OpenRouter too, so OpenRouter is not offered, though it works for Coder.
+ const fallbackRead=agentsAnswering({agents:[{...coder,keysOut:{'opencode-go':until}},{...ads,fallback:{model:'openai-codex/gpt-5'},keysOut:{openrouter:until}}],
+  accounts:[{...claude,out:true},key,routerKey,codex],known,limits:{anthropic:back},options:[router]});
+ assert.deepEqual(fallbackRead.agents.map(row=>[row.id,row.state]),[['a3','stopped'],['a2','fallback']]);
+ assert.equal(fallbackRead.suggestion,null,'OpenRouter is out for Ads, which answers on its Fallback now');
+});
+
+// #3442 review: Continue writes the model to every Agent, so it never replaces a Fallback an Agent can use with one known
+// out for that Agent (its own pool cooled it, or its key is at its limit there), whether that Agent is not sure or
+// answering on its own model. An Agent with no Fallback it can use loses nothing, so it holds the line back no more than
+// a state only unknown does.
+test('the model to continue on never replaces a Fallback an Agent can use with one known out for it', () => {
+ const until='2026-12-15T06:00:00.000Z';
+ const glm={provider:'opencode-go',providerName:'OpenCode Go',model:'glm-5'};
+ const key={...go,out:true,key:true};
+ const stoppedCoder={...coder,keysOut:{'opencode-go/qwen3-coder':until}};
+ const onCodex={model:'openai-codex/gpt-5'};
+ // Ads answers on its own model, its Fallback on ChatGPT works, and its own pool cooled glm-5.
+ const answering=agentsAnswering({agents:[stoppedCoder,{...ads,fallback:onCodex,keysOut:{'opencode-go/glm-5':until}}],accounts:[key,claude,codex],known,limits:{},options:[glm]});
+ assert.deepEqual(answering.agents.map(row=>[row.id,row.state]),[['a3','stopped'],['a2','answering']]);
+ assert.equal(answering.suggestion,null);
+ // Ads is not sure (its own key's state unread), with the same Fallback and the same cooled model.
+ const deepseek={provider:'deepseek',on:true,out:null};
+ const unsure=agentsAnswering({agents:[stoppedCoder,{...ads,model:'deepseek/v4',fallback:onCodex,keysOut:{'opencode-go/glm-5':until}}],
+  accounts:[key,deepseek,codex],known:[...known,'deepseek'],limits:{},options:[glm]});
+ assert.deepEqual(unsure.agents.map(row=>[row.id,row.state]),[['a3','stopped'],['a2','unsure']]);
+ assert.equal(unsure.suggestion,null);
+ // With no Fallback to lose, or with glm-5 only unknown for it, Ads holds nothing back.
+ const none=agentsAnswering({agents:[stoppedCoder,{...ads,keysOut:{'opencode-go/glm-5':until}}],accounts:[key,claude],known,limits:{},options:[glm]});
+ assert.deepEqual(none.suggestion,glm);
+ const unknown=agentsAnswering({agents:[stoppedCoder,{...ads,model:'deepseek/v4',fallback:onCodex,keysOut:null}],accounts:[key,deepseek,codex],known:[...known,'deepseek'],limits:{},options:[glm]});
+ assert.deepEqual(unknown.suggestion,glm);
+});
