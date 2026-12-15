@@ -92,10 +92,16 @@ async function wait(caller:Caller,conversation:string,seconds:number) {
  // Work that may outlast the deadline: its answer, or `late` once the deadline passes first.
  const within=<T,>(work:Promise<T>):Promise<T|typeof late>=>stop.signal.aborted?Promise.resolve(late):Promise.race([work,new Promise<typeof late>(resolve=>stop.signal.addEventListener('abort',()=>resolve(late),{once:true}))]);
  let steps=0; let now:string|null=null; let said='';
+ // A Turn that handed work to a background sub-agent (#3400): the Turn whose reply is awaited (undefined: the newest reply),
+ // null while nothing is awaited. Set in the follow below.
+ let awaited:{run:string,row?:number}|undefined|null=null;
  // The Agent is working: what the call knows of the Turn when its time is up.
  const working=()=>{
+  // While a sub-agent's answer is awaited, only a Turn the Engine began itself is named: a Turn of another message of the
+  // person's is other work, never offered to steer_turn or stop_turn as this one's.
   const open=known?openTurn(found.id):undefined;
-  return {state:'working' as const,...(open?{run:open}:{}),stepsDone:steps,...(now?{now}:{}),...(said?{said:said.length>partialLimit?`…${said.slice(-partialLimit)}`:said}:{}),
+  const named=open&&(awaited===null||begunBySelf(found.id,open))?open:undefined;
+  return {state:'working' as const,...(named?{run:named}:{}),stepsDone:steps,...(now?{now}:{}),...(said?{said:said.length>partialLimit?`…${said.slice(-partialLimit)}`:said}:{}),
    next:'The Agent is still working. Call wait_for_reply again to go on waiting, steer_turn to correct it, or stop_turn to stop it.'};
  };
  try {
@@ -110,7 +116,6 @@ async function wait(caller:Caller,conversation:string,seconds:number) {
   // A Turn that handed work to a background sub-agent (#3400) ends at its interim line: the Engine answers the sub-agent's
   // result in a Turn it begins itself, and that answer is the reply. Until it is written the wait goes on, following that Turn;
   // `awaited` is then the Turn whose reply it is (undefined: the newest reply), null while nothing is awaited.
-  let awaited:{run:string,row?:number}|undefined|null=null;
   for(;;) {
    let next:number|null=null;
    // The Turn named is the one followed: another Turn queued behind it (a steer carried on, then refused) is not its reply.
@@ -128,7 +133,7 @@ async function wait(caller:Caller,conversation:string,seconds:number) {
      // Engine began itself, which took no message of the person's (its answer to a sub-agent's result, a Card's notice).
      const row='row' in line?line.row:undefined;
      const ran=line.end==='ended'&&'run' in line&&line.run?line.run:null;
-     const self=!!ran&&turnEvents(found.id,0).some(event=>event.kind==='turn'&&event.turn===ran&&event.self);
+     const self=!!ran&&begunBySelf(found.id,ran);
      const of:{run:string,row?:number}|undefined=awaited!==null?awaited:ran&&!self?{run:ran,...(row!==undefined?{row}:{})}:undefined;
      // Where the holder's events stand at this end (the followed Turn's own end): a Turn begun after it answers what is awaited.
      const events=turnEvents(found.id,0);
@@ -142,7 +147,8 @@ async function wait(caller:Caller,conversation:string,seconds:number) {
       // A Turn that did not finish and left no stopped or cut reply of its own has none.
       const own=outcome==='done'||read.stopped||read.cut;
       const retry='retry' in line&&line.retry?line.retry:null;
-      return {state:'ended' as const,run:awaited?.run??line.run,outcome,...(read.reply&&own?{reply:read.reply}:{}),...(read.unbound?{note:'The reply could not be matched to this Turn: call read_messages for it.'}:{}),
+      // The run and the outcome tell one Turn: the awaited one when its answer came, the Engine's own Turn when that did not finish.
+      return {state:'ended' as const,run:outcome==='done'?awaited?.run??line.run:line.run,outcome,...(read.reply&&own?{reply:read.reply}:{}),...(read.unbound?{note:'The reply could not be matched to this Turn: call read_messages for it.'}:{}),
        ...('cause' in line&&line.cause?{cause:line.cause}:{}),...(retry?{retry}:{}),
        ...(retry?{next:'The Agent has its own retry scheduled: call wait_for_reply to follow it. Do not send the message again.'}:outcome==='done'?{}:{next:'The Turn did not finish. Call send_message to ask again.'})};
      }
@@ -155,9 +161,11 @@ async function wait(caller:Caller,conversation:string,seconds:number) {
     break;
    }
    if(next===null) break;
-   // The Turn that answers what is awaited: one begun since, or the one open now; still working when none begins in time.
+   // The Turn that answers what is awaited: one the Engine begins itself, since or open now; still working when none begins in
+   // time. A Turn of a message of the person's is other work: its reply, question or Permission request is never told as the
+   // awaited answer, so the call ends working and the next one follows that Turn as its own.
    const begun=await within(turnAfter(found.id,next,stop.signal));
-   if(begun===late||!begun) return working();
+   if(begun===late||!begun||!begunBySelf(found.id,begun)) return working();
    run=begun;
   }
   // Past the limit with the Turn still open: the Agent is working. A Turn that began and ended while the stream was read
@@ -172,6 +180,11 @@ async function wait(caller:Caller,conversation:string,seconds:number) {
   }
   return working();
  } finally { clearTimeout(timer); }
+}
+
+/** Whether the Engine began `run` itself, taking no message of the person's (#3400). */
+function begunBySelf(conversation:string,run:string) {
+ return turnEvents(conversation,0).some(event=>event.kind==='turn'&&event.turn===run&&event.self);
 }
 
 /** The first Turn the holder began after its `since`-th event, or the one open now; null when `signal` ends first. */
