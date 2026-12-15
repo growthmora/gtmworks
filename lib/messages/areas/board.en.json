@@ -171,5 +171,7 @@
   "boardDocs": "Kanban board documentation",
   "boardDocsHint": "Open the Kanban board's documentation in a new tab",
   "boardAboutPlan": "Work for a Member goes on the {0}.",
-  "boardNudgeMissing": "That board is no longer there, so nothing was started."
+  "boardNudgeMissing": "That board is no longer there, so nothing was started.",
+  "boardNotMember": "You’re no longer a member of {0}.",
+  "boardNotMemberHome": "Go to your Companies"
 }

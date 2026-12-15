@@ -250,3 +250,37 @@ test('at 390 wide a comment and a description being typed come back after a relo
  expect(taskOf(card)?.body).toContain('Two hooks: the accountant, the commute.');
  expect(kanban.comments.filter(comment=>comment.task_id===card).map(comment=>comment.body)).toContain('Keep the price in every ad.');
 });
+
+// #3403: a Contributor's Role is lowered to Viewer while they have a Card open. Their next comment is refused by the
+// server, rightly, and the window says their Role changed and drops the comment box, never "Try again" with the words
+// left to send again.
+test('a Contributor lowered to Viewer while a Card is open is told the Role changed when they comment, not to try again',async({page,browser})=>{
+ const contributor='20000000-0000-0000-0000-000000000003';
+ const kanban=fake.settings.kanban;
+ const card=kanban.task({title:'Excel course ad',status:'todo',assignee:adsProfile}).id;
+ query(`insert into public.member_agent_access(company_id,person_id,agent_id) values ('${rs}','${contributor}','${ads}') on conflict do nothing;`);
+ try {
+  await signIn(page,'reviewer@example.com',`${board}?card=${card}`);
+  const sheet=windowOf(page);
+  const field=sheet.getByRole('textbox',{name:'Write a comment'});
+  await field.fill('First comment.');
+  await field.press('Enter');
+  await expect(sheet.getByRole('tabpanel').locator('.lg-note')).toHaveText(['First comment.']);
+  // The Owner saves the Contributor's Role as Viewer, in a browser of their own.
+  const owner=await browser.newPage();
+  try {
+   await signIn(owner,'omar@example.com','/c/rs-learning/settings?section=members');
+   await owner.getByRole('combobox',{name:'Member role · مراجع',exact:true}).selectOption('viewer');
+   await owner.getByRole('button',{name:'Save · مراجع',exact:true}).click();
+   await expect(owner.getByRole('row').filter({hasText:'مراجع'}).locator('.ta-role')).toHaveText('Viewer');
+  } finally { await owner.close(); }
+  await field.fill('Second comment.');
+  await field.press('Enter');
+  await expect(sheet.getByRole('alert')).toHaveText('Your role changed: you can read this task but not comment.');
+  await expect(sheet.getByRole('textbox',{name:'Write a comment'})).toHaveCount(0);
+  await expect(sheet).not.toContainText('Try again');
+  expect(kanban.comments.filter(comment=>comment.task_id===card).map(comment=>comment.body)).toEqual(['First comment.']);
+ } finally {
+  query(`update public.members set role='contributor' where company_id='${rs}' and person_id='${contributor}';`);
+ }
+});

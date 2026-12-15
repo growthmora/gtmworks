@@ -235,5 +235,7 @@
   "cwNotify": "Notify home channels",
   "cwNotifyOn": "Sending updates to {0}. Press to stop.",
   "cwNotifyOff": "Send completed, blocked and gave-up updates to {0}.",
-  "cwNotifyFailed": "That notification wasn’t changed. Try again."
+  "cwNotifyFailed": "That notification wasn’t changed. Try again.",
+  "cwRoleChanged": "Your role changed: you can read this task but not comment.",
+  "cwNotMember": "You’re no longer a member of this Company."
 }

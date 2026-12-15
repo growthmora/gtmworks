@@ -29,6 +29,10 @@ async function post(company:string,board:string,path:string,body:object):Promise
   return {ok:response.ok,body:await response.json().catch(()=>null)};
  } catch { return {ok:false,body:null}; }
 }
+// A refusal that is about the person, not the send (#3403): a Member whose Role was lowered below the route's is refused
+// 403 `boardNotAllowed`, and a person removed from the Company 404 `boardNotFound` (app/api/board/guard.ts notAllowed).
+// Either says so in place of "Try again", and the box that would write goes, since pressing again cannot succeed.
+const accessRefusal=(error:unknown)=>error==='boardNotAllowed'?'cwRoleChanged':error==='boardNotFound'?'cwNotMember':null;
 const sends=(event:KeyboardEvent<HTMLTextAreaElement>,go:()=>void)=>{
  if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing) { event.preventDefault(); event.stopPropagation(); go(); }
 };
@@ -36,7 +40,7 @@ const sends=(event:KeyboardEvent<HTMLTextAreaElement>,go:()=>void)=>{
 /** The comment field (cwComposerHTML). On a Card stopped on a question a comment is the answer, and the Agent goes on. */
 export function CommentField({company,board=boardChoice(company),card,person,c,onDone}:{company:string,board?:string,card:CompanyCard,person:string,c:Say,onDone:Done}) {
  const kept=useKeptText(person,`card:${card.id}:comment`); const text=kept.text;
- const [busy,setBusy]=useState(false); const [said,setSaid]=useState('');
+ const [busy,setBusy]=useState(false); const [said,setSaid]=useState(''); const [shut,setShut]=useState(false);
  async function send() {
   if(!text.trim()||busy) return;
   setBusy(true); setSaid('');
@@ -44,18 +48,20 @@ export function CommentField({company,board=boardChoice(company),card,person,c,o
   const sent=await post(company,board,'/api/board/card/comments',{company,card:card.id,body:text,answer});
   setBusy(false);
   if(sent.ok) { kept.clear(); if(sent.body) onDone(sent.body); return; }
+  const access=accessRefusal(sent.body?.error);
+  if(access) { setShut(true); setSaid(c(access)); return; }
   setSaid(c(sent.body?.error==='cardNotAsking'?'cwNotAsking':sent.body?.error==='cardTooLong'?'cwTooLong':'cwCommentFailed'));
   if(sent.body?.error==='cardNotAsking') onDone({});
  }
  return <>
-  <div className="composer note-composer" data-composer="note">
+  {!shut&&<div className="composer note-composer" data-composer="note">
    <div className="composer__row">
     <label className="sr-only" htmlFor="ta-note">{c('cwWriteComment')}</label>
     <textarea className="composer__input" id="ta-note" rows={1} dir="auto" placeholder={c('cwCommentHint')} value={text} disabled={busy} maxLength={commentLimit}
      onChange={event=>kept.write(event.target.value)} onKeyDown={event=>sends(event,()=>void send())}/>
     <button type="button" className="composer__send" aria-label={c('cwPost')} title={c('cwPostTip')} disabled={!text.trim()||busy} onClick={()=>void send()}><ShellIcon name="send"/></button>
    </div>
-  </div>
+  </div>}
   {said&&<p className="cw-said is-bad" role="alert">{said}</p>}
  </>;
 }
@@ -66,7 +72,7 @@ export function CommentField({company,board=boardChoice(company),card,person,c,o
  * Continue before then stops the same way. `at` writes a moment in the reader's language. */
 export function CardCallout({company,board=boardChoice(company),card,writer,person,ui,c,sym,at,onDone}:{company:string,board?:string,card:CompanyCard,writer:boolean,person:string,ui:'rtl'|'ltr',c:Say,sym:ReactNode,at:(epoch:number)=>string,onDone:Done}) {
  const kept=useKeptText(person,`card:${card.id}:answer`); const answer=kept.text;
- const [empty,setEmpty]=useState(false); const [busy,setBusy]=useState(false); const [said,setSaid]=useState('');
+ const [empty,setEmpty]=useState(false); const [busy,setBusy]=useState(false); const [said,setSaid]=useState(''); const [shut,setShut]=useState(false);
  const kind=card.archived?null:card.symbol?.kind;
  if(kind!=='question'&&kind!=='failed') return null;
  const face=card.agent?<span className="cw-call__face" title={card.agent.name}><AgentFace agent={card.agent.id} size={28}/></span>:null;
@@ -77,6 +83,8 @@ export function CardCallout({company,board=boardChoice(company),card,writer,pers
   setBusy(false);
   if(sent.ok) { kept.clear(); if(sent.body) onDone(sent.body); return; }
   const error=sent.body?.error??'';
+  const access=accessRefusal(error);
+  if(access) { setShut(true); setSaid(c(access)); return; }
   // A text past the limit is not a stale Card: it says why and keeps the words without asking the window to read again.
   setSaid(c(error==='cardTooLong'?'cwTooLong':refused[error]??failed));
   if(refused[error]) onDone({});
@@ -91,7 +99,7 @@ export function CardCallout({company,board=boardChoice(company),card,writer,pers
   // the answer box, under "Waiting on you".
   return <section className="cw-call cw-call--wait" aria-label={c(card.question?'cwQuestion':'cwWaitingOnYou')}>
    {head(card.question?<div className="cw-call__q" dir={ownDirection(card.question)}><CardDescription body={card.question} ui={ui} c={c}/></div>:null)}
-   {writer&&<>
+   {writer&&!shut&&<>
     <div className="cw-ans"><label className="sr-only" htmlFor="cw-ans">{c('cwYourAnswer')}</label>
      <textarea className="set-input set-textarea" id="cw-ans" rows={2} dir="auto" placeholder={c('cwYourAnswer')} value={answer} disabled={busy} maxLength={commentLimit}
       aria-describedby="cw-ans-err" aria-invalid={empty||undefined} onChange={event=>{ kept.write(event.target.value); if(event.target.value.trim()) setEmpty(false); }}
@@ -104,7 +112,7 @@ export function CardCallout({company,board=boardChoice(company),card,writer,pers
  }
  return <section className="cw-call cw-call--wait" aria-label={c('cwFailedCall')}>
   {head(card.limit?<p className="cw-call__q" dir="auto">{c('cwLimitWhy')} {limitWhen(card.limit.resetsAt,c,at)}</p>:<p className="cw-call__q" dir="auto">{c('cwFailedWhy')}</p>)}
-  {writer&&<div className="cw-call__acts"><button type="button" className="btn btn--primary btn--sm" disabled={busy}
+  {writer&&!shut&&<div className="cw-call__acts"><button type="button" className="btn btn--primary btn--sm" disabled={busy}
    onClick={()=>void act(()=>post(company,board,'/api/board/card/run',{company,card:card.id,action:'continue'}),{cardNotStopped:'cwNotStopped'},'cwContinueFailed')}>
    <ShellIcon name="play"/><span>{c('cwContinue')}</span></button></div>}
   {said&&<p className="cw-said is-bad" role="alert">{said}</p>}
