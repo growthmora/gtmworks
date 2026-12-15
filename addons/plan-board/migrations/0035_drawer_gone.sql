@@ -1,10 +1,12 @@
 -- #3420 (spec #3413, vault decision 0201 item 5): the Drawer, the Planner and the split screen leave the Plan board. A
 -- person's Drawer was a board of one list that named its owner (0016_drawer_planner.sql); every Drawer that holds a Plan
 -- card, open or archived, becomes a private board of its owner's named "From my Drawer", its owner its Admin, so each of
--- its cards stays on a board its owner reads, with its lists, labels, comments, files and activity as they were. A Drawer
--- with no card goes. The address that mailed cards into a Drawer ends with it: a board's own address is the only one left
--- (store/email.mjs). Then the Drawer's column, Focus time, the split screen's saved layout and the Planner's weekend
--- choice are dropped; Omar approved the deletion (0201 item 5).
+-- its cards stays on a board its owner reads, with its lists, labels, comments, files and activity as they were. So does a
+-- Drawer with no card that waits on an AI act other than a board's (a card the main Agent makes from an image, #1385):
+-- its proposal and its image stay the person's to decide, and the gtmworks worker's record of it keeps its act. A Drawer
+-- with neither goes, and nothing of it is a file in storage. The address that mailed cards into a Drawer ends with it: a
+-- board's own address is the only one left (store/email.mjs). Then the Drawer's column, Focus time, the split screen's
+-- saved layout and the Planner's weekend choice are dropped; Omar approved the deletion (0201 item 5).
 --
 -- The Add-on runs this as its own role, whose tables' policies show no Company's rows to a transaction that names none,
 -- as this one: the policies are lifted for these statements alone, as 0005_board_members.sql lifted the boards'.
@@ -20,9 +22,11 @@ alter table plan_board.members no force row level security;
 alter table plan_board.board_emails no force row level security;
 
 update plan_board.agent_acts x set board_id=null from plan_board.boards b where x.board_id=b.id and b.drawer_of is not null and x.act='board'
- and not exists(select 1 from plan_board.cards c where c.board_id=b.id);
+ and not exists(select 1 from plan_board.cards c where c.board_id=b.id)
+ and not exists(select 1 from plan_board.agent_acts y where y.board_id=b.id and y.act<>'board');
 delete from plan_board.boards b where b.drawer_of is not null
- and not exists(select 1 from plan_board.cards c where c.board_id=b.id);
+ and not exists(select 1 from plan_board.cards c where c.board_id=b.id)
+ and not exists(select 1 from plan_board.agent_acts x where x.board_id=b.id and x.act<>'board');
 delete from plan_board.board_emails e using plan_board.boards b where e.board_id=b.id and b.drawer_of is not null;
 insert into plan_board.members(company_id,board_id,person_id,role,added_by,added_at)
  select b.company_id,b.id,b.drawer_of,'admin',b.drawer_of,now() from plan_board.boards b where b.drawer_of is not null

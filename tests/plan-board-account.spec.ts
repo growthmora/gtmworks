@@ -162,7 +162,7 @@ const ownRows=(person:string,tag:string,{board,list,card,elsewhere}:{board:strin
 /** How many rows of each of a person's own tables there are. */
 const ownCounts=async(person:string)=>Object.fromEntries(await Promise.all(ownTables.map(async table=>[table,Number(await scalar(`select count(*) from plan_board.${table} where person_id='${person}'`))])));
 
-test('the old Account address opens gtmworks\'s own password setting, and the new password signs the person in (#2583, #3420)',async({browser})=>{
+test('the old Account address opens gtmworks\'s own password setting, and the new password signs the person in, and Log out of all signs every browser out (#2583, #3420)',async({browser})=>{
  test.setTimeout(120_000);
  const context=await browser.newContext({viewport:{width:1440,height:741}});
  const page=await context.newPage();
@@ -179,6 +179,11 @@ test('the old Account address opens gtmworks\'s own password setting, and the ne
   const second=await other.newPage();
   await signIn(second,'reviewer@example.com',`${frame}/account`,'plan-board-new-41');
   await expect(second).toHaveURL(/\/c\/rs-learning\/settings\?section=account$/);
+  // Log out of all, in Settings › Your account, ends every session of the person: the second browser is signed out on its next request.
+  await page.getByRole('dialog',{name:'Settings'}).getByRole('button',{name:'Log out of all',exact:true}).click();
+  await expect(page).toHaveURL(/\/sign-in/);
+  await second.goto(`${frame}/account`);
+  await expect(second).toHaveURL(/\/sign-in/);
   // The account routes answer a signed-out caller with 401 and read nothing.
   const out=await browser.newContext();
   expect((await out.request.get('/api/account')).status()).toBe(401);

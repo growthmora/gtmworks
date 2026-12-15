@@ -337,7 +337,11 @@ test('a Viewer\'s write to the board or a Plan card is refused before the board 
  // The script that reads a card's description, bundled first into the page's one script (#1373, #3452), and no split screen's (#3420).
  // Each under the name of this release's files, which a browser keeps (#1887); the page's modules are one bundled script (#3452).
  assert.ok(page.includes(`<script type="module" src="${assetsPath}/built/start.js"></script>`));
- assert.ok(modulesRun('start',false)[0]==='/markdown.js','the bundled script reads the Markdown reader first, as the page read it before its modules');
+ // The Markdown reader first, the board's own start before the page's shared script, then the bell, search, menus and
+ // the mark that the page is wired last, in the order the page read them as separate scripts; a visitor has no bell,
+ // search or menus.
+ assert.deepEqual(modulesRun('start',false),['/markdown.js','/page/start.js','/app.js','/page/bell.js','/page/search.js','/page/menus.js','/page/wired.js']);
+ assert.deepEqual(modulesRun('start',true),['/markdown.js','/page/start.js','/app.js','/page/wired.js']);
  assert.doesNotMatch(page,/id="layout"|split\.js/);
  const reader=await ask('/markdown.js',gate());
  assert.equal(reader.status,200);

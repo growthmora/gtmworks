@@ -15,6 +15,9 @@ const drawer='3a000000-0000-4000-8000-0000000000d1', drawerList='3a000000-0000-4
 const openCard='3a000000-0000-4000-8000-0000000000d3', archivedCard='3a000000-0000-4000-8000-0000000000d4';
 const emptyOne='3a000000-0000-4000-8000-0000000000e1', theirBoard='3a000000-0000-4000-8000-0000000000b1', theirList='3a000000-0000-4000-8000-0000000000b2';
 const theirCard='3a000000-0000-4000-8000-0000000000b3', boardAct='3a000000-0000-4000-8000-0000000000a1';
+// A Drawer with no card that waits on a card the main Agent is making from an image (#1385): its list, the act and the image.
+const imageDrawer='3a000000-0000-4000-8000-000000000004', imageOne='3a000000-0000-4000-8000-0000000000f1', imageList='3a000000-0000-4000-8000-0000000000f2';
+const imageAct='3a000000-0000-4000-8000-0000000000f3', image='3a000000-0000-4000-8000-0000000000f4';
 
 /** A script run through psql in the lane's database; what its queries print, one row a line. */
 function psql(script:string) {
@@ -43,14 +46,17 @@ create table plan_board.focus_blocks(id uuid primary key default gen_random_uuid
 alter table plan_board.person_settings add column layout jsonb, add column layout_at timestamptz,
  add column planner_weekends boolean not null default true, add column planner_weekends_at timestamptz;
 -- One person's Drawer holds an open card and an archived one, a mail-in address and their focus time; another's Drawer
--- holds nothing; a third has no Drawer, a board of their own and their choices.
+-- holds nothing; a third has no Drawer, a board of their own and their choices; a fourth's Drawer holds no card but
+-- waits on a card the main Agent makes from an image they gave it, its proposal not yet decided.
 insert into plan_board.boards(id,company_id,name,made_by,visibility,drawer_of) values
  ('${drawer}','${rsLearning}','Drawer','${withDrawer}','private','${withDrawer}'),
  ('${emptyOne}','${rsLearning}','Drawer','${emptyDrawer}','private','${emptyDrawer}'),
+ ('${imageOne}','${rsLearning}','Drawer','${imageDrawer}','private','${imageDrawer}'),
  ('${theirBoard}','${rsLearning}','Their board','${noDrawer}','private',null);
 insert into plan_board.members(company_id,board_id,person_id,role,added_by) values ('${rsLearning}','${theirBoard}','${noDrawer}','admin','${noDrawer}');
 insert into plan_board.lists(id,company_id,board_id,name,position,created_by) values
- ('${drawerList}','${rsLearning}','${drawer}','Drawer',1,'${withDrawer}'),('${theirList}','${rsLearning}','${theirBoard}','To do',1,'${noDrawer}');
+ ('${drawerList}','${rsLearning}','${drawer}','Drawer',1,'${withDrawer}'),('${theirList}','${rsLearning}','${theirBoard}','To do',1,'${noDrawer}'),
+ ('${imageList}','${rsLearning}','${imageOne}','Drawer',1,'${imageDrawer}');
 insert into plan_board.cards(id,company_id,board_id,list_id,name,position,created_by,archived_at) values
  ('${openCard}','${rsLearning}','${drawer}','${drawerList}','Call the printer',1,'${withDrawer}',null),
  ('${archivedCard}','${rsLearning}','${drawer}','${drawerList}','Old idea',2,'${withDrawer}',now()),
@@ -58,6 +64,8 @@ insert into plan_board.cards(id,company_id,board_id,list_id,name,position,create
 insert into plan_board.board_emails(company_id,board_id,person_id,token,position) values ('${rsLearning}','${drawer}','${withDrawer}','abcdefghijklmnopqrstuvwx','top');
 -- The person with the empty Drawer asked the main Agent for a board (#2451), which was asked on their Drawer.
 insert into plan_board.agent_acts(id,company_id,board_id,person_id,act) values ('${boardAct}','${rsLearning}','${emptyOne}','${emptyDrawer}','board');
+insert into plan_board.agent_acts(id,company_id,board_id,list_id,person_id,act,image,image_type,image_size,suggestion,suggested_at)
+ values ('${imageAct}','${rsLearning}','${imageOne}','${imageList}','${imageDrawer}','card','${image}','image/png',1,'{"name":"From the photo"}',now());
 insert into plan_board.focus_blocks(company_id,person_id,title,starts_at,ends_at) values ('${rsLearning}','${withDrawer}','Focus',now(),now()+interval '1 hour');
 insert into plan_board.person_settings(company_id,person_id,colour_blind,shortcuts,layout,planner_weekends) values
  ('${rsLearning}','${withDrawer}',true,false,'{"open":["drawer","board"]}',false),('${rsLearning}','${noDrawer}',true,true,null,true);
@@ -66,10 +74,11 @@ select set_config('plan_board.company','',true);
 ${migration}
 reset role;
 select json_build_object(
- 'boards',(select json_agg(json_build_object('id',b.id,'name',b.name,'visibility',b.visibility,'closed',b.closed_at is not null) order by b.id) from plan_board.boards b where b.id in ('${drawer}','${emptyOne}','${theirBoard}')),
- 'members',(select json_agg(json_build_object('board',m.board_id,'person',m.person_id,'role',m.role) order by m.board_id,m.person_id) from plan_board.members m where m.board_id in ('${drawer}','${emptyOne}','${theirBoard}')),
+ 'boards',(select json_agg(json_build_object('id',b.id,'name',b.name,'visibility',b.visibility,'closed',b.closed_at is not null) order by b.id) from plan_board.boards b where b.id in ('${drawer}','${emptyOne}','${theirBoard}','${imageOne}')),
+ 'members',(select json_agg(json_build_object('board',m.board_id,'person',m.person_id,'role',m.role) order by m.board_id,m.person_id) from plan_board.members m where m.board_id in ('${drawer}','${emptyOne}','${theirBoard}','${imageOne}')),
  'cards',(select json_agg(json_build_object('id',c.id,'board',c.board_id,'list',c.list_id,'archived',c.archived_at is not null) order by c.id) from plan_board.cards c where c.id in ('${openCard}','${archivedCard}','${theirCard}')),
- 'acts',(select json_agg(json_build_object('id',x.id,'board',x.board_id,'person',x.person_id)) from plan_board.agent_acts x where x.id='${boardAct}'),
+ 'acts',(select json_agg(json_build_object('id',x.id,'board',x.board_id,'list',x.list_id,'person',x.person_id,'image',x.image) order by x.id) from plan_board.agent_acts x where x.id in ('${boardAct}','${imageAct}')),
+ 'drops',(select count(*) from public.plan_board_file_drops where file='${image}'),
  'emails',(select count(*) from plan_board.board_emails where board_id in ('${drawer}','${emptyOne}')),
  'settings',(select json_agg(json_build_object('person',s.person_id,'colourBlind',s.colour_blind,'shortcuts',s.shortcuts) order by s.person_id) from plan_board.person_settings s where s.person_id in ('${withDrawer}','${noDrawer}')),
  'gone',(select json_build_object(
@@ -83,18 +92,25 @@ rollback;
  expect(after.boards).toEqual([
   {id:theirBoard,name:'Their board',visibility:'private',closed:false},
   {id:drawer,name:'From my Drawer',visibility:'private',closed:false},
+  {id:imageOne,name:'From my Drawer',visibility:'private',closed:false},
  ]);
  expect(after.members).toEqual([
   {board:theirBoard,person:noDrawer,role:'admin'},
   {board:drawer,person:withDrawer,role:'admin'},
+  {board:imageOne,person:imageDrawer,role:'admin'},
  ]);
  expect(after.cards).toEqual([
   {id:theirCard,board:theirBoard,list:theirList,archived:false},
   {id:openCard,board:drawer,list:drawerList,archived:false},
   {id:archivedCard,board:drawer,list:drawerList,archived:true},
  ].sort((one,other)=>one.id.localeCompare(other.id)));
- // A board the main Agent was asked for on the Drawer that went keeps its proposal, naming no board.
- expect(after.acts).toEqual([{id:boardAct,board:null,person:emptyDrawer}]);
+ // A board the main Agent was asked for on the Drawer that went keeps its proposal, naming no board. A Drawer that waits
+ // on a card made from an image stays, as "From my Drawer", so the proposal and its image are the person's to decide.
+ expect(after.acts).toEqual([
+  {id:boardAct,board:null,list:null,person:emptyDrawer,image:null},
+  {id:imageAct,board:imageOne,list:imageList,person:imageDrawer,image},
+ ]);
+ expect(after.drops).toBe(0);
  // The address that mailed into the Drawer ends; each person keeps every choice they made.
  expect(after.emails).toBe(0);
  expect(after.settings).toEqual([

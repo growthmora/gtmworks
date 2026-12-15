@@ -81,3 +81,13 @@ test('the avatar menu leads to gtmworks\'s Settings, and every old Drawer, Plann
   await expect(page,old).toHaveURL(new RegExp(to));
  }
 });
+
+test('Create board with AI asked from several tabs at once waits as one act, with no Drawer to hold them (#3420)',async({page})=>{
+ test.setTimeout(120000);
+ await signIn(page,'manager@example.com',`/c/${slug}/home`);
+ // The Drawer's row was the lock a board act was asked under; with it gone, the person's own lock keeps one act waiting.
+ const asked=await Promise.all(Array.from({length:6},(_,n)=>call(page.request,'POST','board-acts',{prompt:`A board for December, tab ${n}`})));
+ expect(asked.map(one=>one.status)).toEqual(Array(6).fill(201));
+ expect(new Set(asked.map(one=>one.body.id)).size,'every tab is answered with the one act waiting').toBe(1);
+ expect(await laneRunAsync(`select count(*) from plan_board.agent_acts where act='board' and decided_at is null and person_id='20000000-0000-0000-0000-000000000002'`)).toBe('1');
+});

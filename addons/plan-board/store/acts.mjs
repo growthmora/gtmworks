@@ -221,6 +221,9 @@ export const actsStore=({inCompany})=>({
    asksAgent(by);
    const prompt=promptOf('board',body.prompt);
    if(!prompt) throw new Refused(400,'promptMissing');
+   // The person's own lock, held to the end of the transaction, keeps one act waiting when two tabs ask at once: the row
+   // of their Drawer was that lock until the Drawer went (#3420).
+   await db.query("select pg_advisory_xact_lock(hashtextextended('plan_board board act '||$1::text||' '||$2::text,0))",[by.company,by.person]);
    const [waiting]=await db.query(`select ${actColumns} from plan_board.agent_acts x join public.plan_board_acts n on n.id=x.id
     where x.person_id=$1 and x.act='board' and x.company_id=$2 and x.decided_at is null and n.ended_at is null and n.withdrawn_at is null`,[by.person,by.company]);
    if(waiting) return actOf(waiting);

@@ -148,6 +148,8 @@ function drawMine() {
   body.replaceChildren(list, more ? el('button', { type: 'button', id: 'activity-more', text: t('loadMoreActivity'), onclick: () => readMine(true) }) : '');
 }
 
-if (which === 'search') await import('./saved-searches.js');
+// Saved searches are their own chunk: one that fails to load is reported as the page's error, and the rest of the page's
+// one bundled script (#3452), its menus, bell and search among them, is still wired after it.
+if (which === 'search') await import('./saved-searches.js').catch(error => reportError(error));
 else if (which === 'cards') readCards();
 else if (which === 'activity') readMine();
