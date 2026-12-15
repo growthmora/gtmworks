@@ -75,28 +75,45 @@ for (const [language, name, seesAll, description] of [
 // #951: an Administrator sees each Invite link still waiting for its Person with its label, Role, maker and end; Cancel
 // stops it and it leaves the table, and a refusal says why and keeps it.
 const link:TeamLink={id:'l-1',label:'Nour Salah',role:'viewer',made_by_name:'Omar',ends_at:'2026-12-04T10:00:00+00:00'};
-const tableWithLinks = (cancelLink:CancelLink, links:TeamLink[] = [link]) => <LanguageProvider language="en">
+const tableWithLinks = (cancelLink:CancelLink, links:TeamLink[] = [link]) => <LanguageProvider language="en"><ToastHost/>
  <TeamTable company="co-1" members={[]} ended={[]} links={links} agents={agents}
   allowed={new Set()} userId="p-0" owner={true} save={save} cancelLink={cancelLink}/>
 </LanguageProvider>;
 
 test('a pending Invite link shows its label, Role, maker and end, and Cancel stops it and takes it away', async () => {
- const cancelLink=vi.fn<CancelLink>(async () => '');
+ const cancelLink=vi.fn<CancelLink>(async () => ({outcome:'cancelled'}));
  const screen=await render(tableWithLinks(cancelLink));
  const row=screen.getByRole('row').filter({hasText:'Nour Salah'});
  await expect.element(row.getByText('Viewer · Made by Omar · Ends Dec 4')).toBeVisible();
  await expect.element(row.getByText('Invite link', {exact:true})).toBeVisible();
  await screen.getByRole('button', {name:'Cancel Nour Salah’s invite link'}).click();
  expect(cancelLink).toHaveBeenCalledWith('l-1');
+ await expect.element(screen.getByText('The invite link for Nour Salah was cancelled.')).toBeVisible();
  await screen.rerender(tableWithLinks(cancelLink, []));
  await expect.element(screen.getByText('Nour Salah')).not.toBeInTheDocument();
 });
 
 test('a cancel the database refuses says why and keeps the link in the table', async () => {
- const screen=await render(tableWithLinks(async () => 'inviteLinkCancelFailed'));
+ const screen=await render(tableWithLinks(async () => ({error:'inviteLinkCancelFailed'})));
  await screen.getByRole('button', {name:'Cancel Nour Salah’s invite link'}).click();
  await expect.element(screen.getByText('Couldn’t cancel the link. Try again.')).toBeVisible();
  await expect.element(screen.getByText('Nour Salah')).toBeVisible();
+});
+
+// #3401: a press on a row the table had not redrawn yet, for a link its Person already joined with or one already ended,
+// says so and never that it was cancelled.
+test('Cancel on a link already used says its Person already joined, and never that it was cancelled', async () => {
+ const screen=await render(tableWithLinks(async () => ({outcome:'used',name:'Salma (test)'})));
+ await screen.getByRole('button', {name:'Cancel Nour Salah’s invite link'}).click();
+ await expect.element(screen.getByText('Salma (test) already joined with this link.')).toBeVisible();
+ expect(document.body.textContent).not.toContain('was cancelled');
+});
+
+test('Cancel on a link already ended says it had already ended, and never that it was cancelled', async () => {
+ const screen=await render(tableWithLinks(async () => ({outcome:'ended'})));
+ await screen.getByRole('button', {name:'Cancel Nour Salah’s invite link'}).click();
+ await expect.element(screen.getByText('This link had already ended.')).toBeVisible();
+ expect(document.body.textContent).not.toContain('was cancelled');
 });
 
 // #954: a password link per Member. An Administrator sees it on every other Member's row, a Manager on every row but
