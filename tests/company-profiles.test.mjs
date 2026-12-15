@@ -688,13 +688,22 @@ test('the Providers list reads each Agent\'s own pool, so an Agent the provider 
     assert.notEqual(answering.state,'all','not "All agents are answering"');
     assert.deepEqual([answering.state,answering.count,answering.until],['stopped',1,reset]);
     assert.deepEqual(answering.agents.map(row=>[row.id,row.state,row.until]),[['lead','stopped',reset],['ads','answering',null],['watch','answering',null]]);
-    // An Agent whose own pool cannot be read is not sure, never answering.
+    // The shared space's pool failing alone leaves the quota read: each Agent's own pool answered it (#3437).
+    fake.settings.poolFailAt.add(space);
+    assert.deepEqual(await withDriver(SIGNINS,driver,()=>readCompanyKeysOut(owner.db,{company:two})),expected);
+    fake.settings.poolFailAt.delete(space);
+    // An Agent whose own pool cannot be read is not sure, never answering, and the quota is unread (`keysOut` null), so the
+    // browser reads it again on its own until that pool answers (#2997, #3437), and the sign-in read stays whole.
     fake.settings.poolFailAt.add(ads);
     const unsure=await withDriver(SIGNINS,driver,()=>readCompanyKeysOut(owner.db,{company:two}));
     assert.equal(unsure.agentsOut.ads,null);
+    assert.equal(unsure.keysOut,null,'a quota one Agent\'s pool is missing from is unread, read again');
+    const whole=await measuredRead(()=>withDriver(SIGNINS,driver,()=>readCompanySignIns(owner.db,{company:two,keysOut:true})));
+    assert.deepEqual([whole.value.keysOut,whole.good],[null,true],'the sign-ins stay a whole read, only the quota unread');
     // A model list that cannot be read leaves an Agent whose pool marks a key not sure: the mark may be past its reset.
     fake.settings.poolFailAt.delete(ads); fake.settings.modelOptionsFail=true;
-    assert.deepEqual((await withDriver(SIGNINS,driver,()=>readCompanyKeysOut(owner.db,{company:two}))).agentsOut,{lead:null,ads:{},watch:null});
+    const unlisted=await withDriver(SIGNINS,driver,()=>readCompanyKeysOut(owner.db,{company:two}));
+    assert.deepEqual([unlisted.keysOut,unlisted.agentsOut],[null,{lead:null,ads:{},watch:null}]);
   } finally { await fake.close(); }
 });
 
