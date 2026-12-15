@@ -1,16 +1,16 @@
-import { test, expect, type Page, type Request, type Route } from './fresh-seed';
+import { test, expect, laneRowsAsync, laneRunAsync, type Page, type Request, type Route } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
-import { execFileSync } from 'node:child_process';
 import { signIn } from './sign-in';
 import { framesDrawn } from './page-quiet';
 import { idle } from './navigation-measure';
 import { watchPlaceholders, wholePages } from './slow-reads';
 
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const query=(sql:string)=>laneRunAsync(sql);
+const rows=(sql:string)=>laneRowsAsync(sql);
 // Omar signs in as the Owner of RS Learning, who connects and attaches its agents.
 async function ownerSignIn(page:Page) {
- query(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000001'`);
+ await query(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000001'`);
  await signIn(page,'omar@example.com','/c/rs-learning/home');
 }
 
@@ -23,14 +23,14 @@ const manager='20000000-0000-0000-0000-000000000002';
 // Each test that reads an Agent writes it on its own lane, as the file's tests run in parallel on the lanes (#1870).
 const companyProfile=()=>query(`insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','co-${company.replaceAll('-','')}',true)
   on conflict (company_id) do update set tools_confirmed=true,tools_pending=false`);
-function attachAgents(fake:Awaited<ReturnType<typeof laneHermes>>) {
+async function attachAgents(fake:Awaited<ReturnType<typeof laneHermes>>) {
  const agents:Record<string,{id:string,profile:string,connection:string}>={};
- query(`update public.hermes_agents set is_default=false where company_id='${company}' and is_default`);
- companyProfile();
+ await query(`update public.hermes_agents set is_default=false where company_id='${company}' and is_default`);
+ await companyProfile();
  for(const [name,makeDefault] of [['Mona',true],['Nour',false]] as const) {
   const id=randomUUID(), connection=randomUUID(), profile=makeDefault?`co-${company.replaceAll('-','')}`:`ag-${id.replaceAll('-','')}`;
   // The main Agent on the Company's profile; every other on its own profile, confirmed, as the worker leaves one it made (#121).
-  query(`do $$ begin
+  await query(`do $$ begin
    ${makeDefault?'':`insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${id}','${company}',true);`}
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${id}','${company}','${connection}','${name}',${makeDefault},'${profile}');
   end $$;`);
@@ -40,10 +40,10 @@ function attachAgents(fake:Awaited<ReturnType<typeof laneHermes>>) {
  }
  return agents;
 }
-function detach(agents:Record<string,{id:string,connection:string}>) {
+async function detach(agents:Record<string,{id:string,connection:string}>) {
  const list=(key:'id'|'connection')=>Object.values(agents).map(agent=>`'${agent[key]}'`).join(',');
  if(!Object.keys(agents).length) return;
- query(`delete from public.hermes_agents where id in (${list('id')})`);
+ await query(`delete from public.hermes_agents where id in (${list('id')})`);
 }
 // A stuck click fails with its locator instead of running into the test timeout.
 test.use({actionTimeout:15000});
@@ -52,11 +52,11 @@ test.use({actionTimeout:15000});
 test.describe.configure({mode:'parallel'});
 const send=(page:Page,data:object)=>page.request.post('/api/conversations',{data:{company,...data}});
 // The Engine session a Conversation's row names (#883).
-const sessionOf=(conversation:string)=>JSON.parse(query(`select hermes_session_id from public.conversations where id='${conversation}'`))[0]?.hermes_session_id as string;
+const sessionOf=async(conversation:string)=>(await rows(`select hermes_session_id from public.conversations where id='${conversation}'`))[0]?.hermes_session_id as string;
 type Fake=Awaited<ReturnType<typeof laneHermes>>;
 // Every private Conversation's message is a Turn on the Engine's chat socket (#1511): the live session the fake Engine
 // holds for a Conversation's stored one names the profile its Turns run on.
-const liveOf=(fake:Fake,conversation:string)=>{ const stored=sessionOf(conversation); return [...fake.settings.chat.live.values()].find(chat=>chat.stored===stored) as {profile:string,stored:string}|undefined; };
+const liveOf=async(fake:Fake,conversation:string)=>{ const stored=await sessionOf(conversation); return [...fake.settings.chat.live.values()].find(chat=>chat.stored===stored) as {profile:string,stored:string}|undefined; };
 // A message with a `DELAY` line holds its Turn until the test lets it go (tests/fake-hermes-socket.mjs), so its Agent is
 // seen at work; once the Turn is held, it is let go.
 const held='\nDELAY 60';
@@ -75,7 +75,7 @@ test('The Owner starts a private conversation from the board and from Home, and 
  const placeholders=await watchPlaceholders(page);
  await wholePages(page,url=>url.pathname.startsWith('/c/rs-learning/conversations/'));
  try {
-  await ownerSignIn(page); agents=attachAgents(fake);
+  await ownerSignIn(page); agents=await attachAgents(fake);
   const {Nour,Mona}=agents as Record<string,{profile:string}>;
   // Only finished requests: a still-open stream (the dev server's or a prefetch) has no complete body to read.
   const record=(request:Request)=>{responses.push(request.response().then(response=>response?response.text():'').catch(()=>''));};
@@ -114,7 +114,7 @@ test('The Owner starts a private conversation from the board and from Home, and 
   expect(await page.evaluate(()=>(window as unknown as {stayed?:boolean}).stayed)).toBe(true);
   // The message is a Turn on Nour's own profile, on the Conversation's own session, and no Run (#1511).
   expect(fake.settings.chat.prompts).toEqual([`${text}${held}`]);
-  expect(liveOf(fake,conversation)?.profile,'the Turn is on the Conversation\'s own session, on Nour\'s profile').toBe(Nour.profile);
+  expect((await liveOf(fake,conversation))?.profile,'the Turn is on the Conversation\'s own session, on Nour\'s profile').toBe(Nour.profile);
   expect(fake.settings.runs).toHaveLength(0);
   // A chat that arrives whole shows no placeholder (#172): opened, or reached from the sidebar. Opened again, its
   // messages are this browser's last read, drawn once the page's code runs (#875): until then the server's placeholder
@@ -150,7 +150,7 @@ test('The Owner starts a private conversation from the board and from Home, and 
   await expect(page.locator('.msg[data-author=person]')).toContainText('From Home');
   await expect(page.locator('.msg[data-author=agent]')).toContainText('Reply to: From Home');
   expect(fake.settings.chat.prompts.at(-1)).toBe('From Home');
-  expect(liveOf(fake,page.url().split('/').pop()!)?.profile).toBe(Mona.profile);
+  expect((await liveOf(fake,page.url().split('/').pop()!))?.profile).toBe(Mona.profile);
   // The Hermes key never reaches the browser: no response while sending carries it.
   page.off('requestfinished',record);
   const bodies=await Promise.all(responses);
@@ -158,7 +158,7 @@ test('The Owner starts a private conversation from the board and from Home, and 
   expect(bodies.filter(body=>body.includes(fake.settings.key))).toEqual([]);
   await expect.poll(placeholders.waiting).toBe(0);
   expect(placeholders.seen()).toEqual([]);
- } finally { detach(agents); await fake.close(); }
+ } finally { await detach(agents); await fake.close(); }
 });
 
 // The sidebar's Connect apps opens the apps as a sheet over the page (#201); each way out gives the keyboard back to it.
@@ -187,7 +187,7 @@ test('isolation: another member and another company get not found, and a company
  test.setTimeout(120000);
  const fake=await laneHermes(); let agents={};
  try {
-  await ownerSignIn(page); agents=attachAgents(fake);
+  await ownerSignIn(page); agents=await attachAgents(fake);
   const conversation=randomUUID();
   expect((await send(page,{conversation,message:'Private plan',sendKey:randomUUID()})).status()).toBe(200);
   const messages=`intent=read&offset=0&limit=50`;
@@ -195,7 +195,7 @@ test('isolation: another member and another company get not found, and a company
   expect((await page.request.get(`/api/conversations?company=${other}&conversation=${conversation}&${messages}`)).status()).toBe(404);
   expect((await page.goto(`/c/rs-consultations/conversations/${conversation}`))!.status()).toBe(404);
   expect((await send(page,{company:other,conversation,message:'Elsewhere',sendKey:randomUUID()})).status()).toBe(404);
-  query(`update public.members set role='owner' where company_id='${company}' and person_id='${manager}'`);
+  await query(`update public.members set role='owner' where company_id='${company}' and person_id='${manager}'`);
   const context=await browser.newContext(); const owner=await context.newPage();
   try {
    await signIn(owner,'manager@example.com','/c/rs-learning/home');
@@ -203,11 +203,11 @@ test('isolation: another member and another company get not found, and a company
    expect((await owner.goto(`/c/rs-learning/conversations/${conversation}`))!.status()).toBe(404);
    const refused=await send(owner,{conversation,message:'Hello',sendKey:randomUUID()});
    expect(refused.status()).toBe(404); expect((await refused.json()).error).toBe('conversationNotFound');
-  } finally { await context.close(); query(`update public.members set role='manager' where company_id='${company}' and person_id='${manager}'`); }
+  } finally { await context.close(); await query(`update public.members set role='manager' where company_id='${company}' and person_id='${manager}'`); }
   // Only the Conversation's own person's message went to the Engine, as a Turn (#1511).
   expect(fake.settings.chat.prompts).toEqual(['Private plan']);
   expect(fake.settings.runs).toHaveLength(0);
- } finally { detach(agents); await fake.close(); }
+ } finally { await detach(agents); await fake.close(); }
 });
 
 // #287: a Contributor talks to the company's agent, whose Connection the company's Owner attached.
@@ -215,9 +215,9 @@ test('A Contributor starts a conversation and gets the reply; nobody else reads 
  test.setTimeout(120000);
  const fake=await laneHermes(); let agents={};
  const contributor='20000000-0000-0000-0000-000000000005';
- query(`update public.members set role='contributor' where company_id='${company}' and person_id='${contributor}'`);
+ await query(`update public.members set role='contributor' where company_id='${company}' and person_id='${contributor}'`);
  try {
-  await ownerSignIn(page); agents=attachAgents(fake);
+  await ownerSignIn(page); agents=await attachAgents(fake);
   const {Mona}=agents as Record<string,{profile:string}>;
   const context=await browser.newContext(); const member=await context.newPage();
   try {
@@ -234,18 +234,18 @@ test('A Contributor starts a conversation and gets the reply; nobody else reads 
    await expect(member.getByLabel('Message',{exact:true})).toBeVisible();
    // A Turn on Mona's profile, on the Conversation's own session (#1511).
    expect(fake.settings.chat.prompts).toEqual([text]);
-   expect(liveOf(fake,conversation)?.profile).toBe(Mona.profile);
+   expect((await liveOf(fake,conversation))?.profile).toBe(Mona.profile);
    // The company's Owner (Omar here) cannot read it.
    expect((await page.goto(`/c/rs-learning/conversations/${conversation}`))!.status()).toBe(404);
   } finally { await context.close(); }
- } finally { query(`update public.members set role='contributor' where company_id='${company}' and person_id='${contributor}'`); detach(agents); await fake.close(); }
+ } finally { await query(`update public.members set role='contributor' where company_id='${company}' and person_id='${contributor}'`); await detach(agents); await fake.close(); }
 });
 
 test('A Viewer has no composer and the server refuses their message',async({page,browser})=>{
  test.setTimeout(120000);
  const fake=await laneHermes(); let agents={};
  try {
-  await ownerSignIn(page); agents=attachAgents(fake);
+  await ownerSignIn(page); agents=await attachAgents(fake);
   const context=await browser.newContext(); const viewer=await context.newPage();
   try {
    await signIn(viewer,'viewer@example.com','/c/rs-learning/home');
@@ -259,7 +259,7 @@ test('A Viewer has no composer and the server refuses their message',async({page
   } finally { await context.close(); }
   expect(fake.settings.chat.prompts).toHaveLength(0);
   expect(fake.settings.runs).toHaveLength(0);
- } finally { detach(agents); await fake.close(); }
+ } finally { await detach(agents); await fake.close(); }
 });
 
 // Omar's Conversation with Ads, six turns long, on its Engine session (#883), whose read the fake Engine holds (#172).
@@ -272,12 +272,12 @@ test('a Conversation whose messages are slow shows the placeholder in its transc
  const [agent,conversation]=[randomUUID(),randomUUID()]; const profile=`ag-${agent.replaceAll('-','')}`; const session=`gtmworks-${conversation}`;
  const path=`/c/rs-learning/conversations/${conversation}`;
  const start=Math.floor(Date.now()/1000)-3600;
- companyProfile();
+ await companyProfile();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  fake.settings.sessions.set(session,{profile,messages:Array.from({length:6},(_,at)=>[
   {role:'user',content:`Turn ${at+1}\n${'About the launch week. '.repeat(30)}`,timestamp:start+at*120},
   {role:'assistant',content:`Turn ${at+1}\n${'About the launch week. '.repeat(30)}`,finish_reason:'stop',timestamp:start+at*120+60}]).flat()});
- query(`do $$ begin
+ await query(`do $$ begin
   insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${agent}','${company}',true);
   insert into public.hermes_agents(id,company_id,connection_id,name,profile) values ('${agent}','${company}','${randomUUID()}','Ads','${profile}');
   insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Ads','${session}');
@@ -311,7 +311,7 @@ test('a Conversation whose messages are slow shows the placeholder in its transc
   // Conversation that is gone (#2886).
   await page.goto('about:blank').catch(()=>{});
   fake.settings.sessionDelay=0; await fake.close();
-  query(`do $$ begin delete from public.conversations where id='${conversation}'; delete from public.hermes_agents where id='${agent}'; end $$;`);
+  await query(`do $$ begin delete from public.conversations where id='${conversation}'; delete from public.hermes_agents where id='${agent}'; end $$;`);
  }
 });
 
@@ -322,7 +322,7 @@ test('An Agent face hops when its tile is pressed, lifts on hover, and shows its
  const fake=await laneHermes();
  let agents={};
  try {
-  await ownerSignIn(page); agents=attachAgents(fake);
+  await ownerSignIn(page); agents=await attachAgents(fake);
   await page.goto('/c/rs-learning/work/kanban');
   const tile=page.locator('.sidebar .agent-tile').filter({hasText:'Nour'});
   const tileFace=tile.locator('.face');
@@ -381,7 +381,7 @@ test('An Agent face hops when its tile is pressed, lifts on hover, and shows its
   const [added,removed]=await page.evaluate(()=>(window as unknown as {done:number[]}).done);
   expect(removed-added).toBeGreaterThanOrEqual(1550); expect(removed-added).toBeLessThan(1800);
   await expect(page.locator('.msg[data-author=agent]')).toContainText(`Reply to: ${text}`);
- } finally { letAllGo(fake); detach(agents as Record<string,{id:string,connection:string}>); await fake.close(); }
+ } finally { letAllGo(fake); await detach(agents as Record<string,{id:string,connection:string}>); await fake.close(); }
 });
 
 test('With reduced motion an Agent at work still shows its state and its end, and no face moves',async({page})=>{
@@ -390,7 +390,7 @@ test('With reduced motion an Agent at work still shows its state and its end, an
  let agents={};
  try {
   await page.emulateMedia({reducedMotion:'reduce'});
-  await ownerSignIn(page); agents=attachAgents(fake);
+  await ownerSignIn(page); agents=await attachAgents(fake);
   await page.goto('/c/rs-learning/work/kanban');
   const tile=page.locator('.sidebar .agent-tile').filter({hasText:'Nour'});
   await page.locator('.sidebar').getByRole('link',{name:'New private conversation with Nour'}).click();
@@ -410,5 +410,5 @@ test('With reduced motion an Agent at work still shows its state and its end, an
   expect(still).toBe(true);
   await letGo(fake);
   await expect(face).toHaveAttribute('data-state','done',{timeout:20000});
- } finally { letAllGo(fake); detach(agents as Record<string,{id:string,connection:string}>); await fake.close(); }
+ } finally { letAllGo(fake); await detach(agents as Record<string,{id:string,connection:string}>); await fake.close(); }
 });
