@@ -42,10 +42,11 @@ export function blindness(samples,window) {
  * longer than the limit. @param {Sample[]} samples @param {{from:number,to:number}} window @param {{cadence:number,blindLimit:number}} limits */
 export function continuity(samples,window,limits) {
  const seen=blindness(samples,window);
- if(seen.samples<3||seen.cadence===null) return unknown('too few samples to judge the window',seen);
- if(seen.cadence>limits.cadence*3) return unknown(`the probe ran every ${seen.cadence} ms, not every ${limits.cadence} ms`,seen);
+ // A failure seen is a failure however few or slow the samples were; only a window that saw none is judged on them.
  if(seen.errors) return fail(`${seen.errors} probe answers failed`,seen);
  if(seen.closed) return fail(`${seen.closed} connections closed`,seen);
+ if(seen.samples<3||seen.cadence===null) return unknown('too few samples to judge the window',seen);
+ if(seen.cadence>limits.cadence*3) return unknown(`the probe ran every ${seen.cadence} ms, not every ${limits.cadence} ms`,seen);
  if(seen.longestBlind>limits.blindLimit) return fail(`a blind interval of ${seen.longestBlind} ms, over ${limits.blindLimit} ms`,seen);
  return pass(`no error, no closed connection, longest blind interval ${seen.longestBlind} ms`,seen);
 }
@@ -68,11 +69,12 @@ export function coherentPairs(visits,allowed) {
  * duplicated. @param {{key:string,count:number|null}[]} effects */
 export function exactlyOnce(effects) {
  if(!effects.length) return unknown('no effect recorded');
- const unread=effects.filter(effect=>effect.count===null);
- if(unread.length) return unknown(`${unread.length} effects were not read back`,{unread:unread.map(effect=>effect.key)});
+ const unread=effects.filter(effect=>effect.count===null).map(effect=>effect.key);
+ // A lost or duplicated effect read back is a failure, whatever else could not be read; the unread ones are kept.
  const lost=effects.filter(effect=>effect.count===0).map(effect=>effect.key);
- const doubled=effects.filter(effect=>/** @type {number} */ (effect.count)>1).map(effect=>effect.key);
- if(lost.length||doubled.length) return fail(`${lost.length} lost, ${doubled.length} duplicated`,{lost,doubled});
+ const doubled=effects.filter(effect=>effect.count!==null&&effect.count>1).map(effect=>effect.key);
+ if(lost.length||doubled.length) return fail(`${lost.length} lost, ${doubled.length} duplicated`,{lost,doubled,unread});
+ if(unread.length) return unknown(`${unread.length} effects were not read back`,{unread});
  return pass(`${effects.length} effects each read back exactly once`);
 }
 
@@ -93,11 +95,13 @@ export function liveEvents(expected,received,stream={}) {
  return pass(`${expected.length} live events each received once, in order`);
 }
 
-/** An open tab kept its own document: the marker it set when it opened is still there, so nothing reloaded it.
- * @param {{opened:string|null,now:string|null,navigations?:number}} tab */
+/** An open tab kept its own document: the marker it set when it opened is still there, so nothing reloaded it. A tab
+ * asked to move inside the app (`moved` given) must have reached its destination, or the move proves nothing.
+ * @param {{opened:string|null,now:string|null,navigations?:number,moved?:boolean}} tab */
 export function noForcedNavigation(tab) {
  if(!tab.opened) return unknown('the tab set no marker');
  if(tab.now===null) return unknown('the tab could not be read');
+ if(tab.moved===false) return unknown('the tab never reached the page it was moved to');
  return tab.now===tab.opened?pass('the tab kept its document'):fail('the tab was reloaded or navigated away',{navigations:tab.navigations??null});
 }
 
@@ -119,11 +123,17 @@ export function noCandidateEffects(connections,samples) {
  return connections.length?fail(`the candidate made ${connections.length} stateful connections while warming with no traffic`,{connections:connections.slice(0,10)}):pass('the candidate made no stateful connection while warming');
 }
 
-/** Access did not widen: each denied read stayed refused. @param {{what:string,before:number|string,after:number|string}[]} reads */
+/** Access did not widen: each denied read stayed refused. A refusal is an answer that denies (401, 403 or 404); an
+ * error or no answer decides nothing, so it is inconclusive, never a refusal kept.
+ * @param {{what:string,before:number|string,after:number|string}[]} reads */
 export function accessUnchanged(reads) {
  if(!reads.length) return unknown('no denied read recorded');
- const widened=reads.filter(read=>read.after===200||read.before===200||read.after!==read.before);
- return widened.length?fail(`${widened.length} denied reads changed`,{widened}):pass(`${reads.length} denied reads stayed refused`);
+ const denies=(/** @type {number|string} */ status)=>status===401||status===403||status===404;
+ const widened=reads.filter(read=>read.after===200||read.before===200||(denies(read.before)&&denies(read.after)&&read.after!==read.before));
+ if(widened.length) return fail(`${widened.length} denied reads changed`,{widened});
+ const undecided=reads.filter(read=>!denies(read.before)||!denies(read.after));
+ if(undecided.length) return unknown(`${undecided.length} reads were not a denial`,{undecided});
+ return pass(`${reads.length} denied reads stayed refused`);
 }
 
 /** The routing gate before any traffic moves: each attempt to route to a candidate was accepted or refused as it
@@ -194,7 +204,7 @@ export const allowedFrom=steps=>(/** @type {number} */ at)=>[...steps].filter(st
 
 // `node scripts/pair-handoff-verdict.mjs <evidence.json>` prints every verdict again; with `--fixtures` it exits 1 when a
 // deliberately broken fixture went uncaught, which is what the install area requires of a run.
-if(import.meta.url===`file://${process.argv[1]}`) {
+if(process.argv[1]&&import.meta.url===(await import('node:url')).pathToFileURL(process.argv[1]).href) {
  const { readFileSync }=await import('node:fs');
  const evidence=JSON.parse(readFileSync(process.argv[2],'utf8'));
  if(process.argv[3]==='--fixtures') {

@@ -268,9 +268,21 @@ async function route(conf,why,identities=null) {
  assert.equal(tested.code,0,`the gateway accepts the routing for ${why}: ${tested.out.slice(0,300)}`);
  const reloaded=await inside(gateway,['nginx','-s','reload']);
  assert.equal(reloaded.code,0,`the gateway reloads for ${why}`);
- // A reload is asynchronous: the new workers take new connections once the old ones are told to stop.
+ // A reload is asynchronous: the new workers take new connections once the old ones are told to stop. At least 300 ms,
+ // and for a routing to one generation, until three fresh visits in a row are served by it (at most 10 s), so the
+ // window in which either side may answer ends only once the gateway has switched.
  await sleep(300);
- const at=now(); routings.push({from,to:at,why,identities}); note(`gateway routed: ${why}`); return at;
+ let confirmed=null;
+ if(identities?.length===1) {
+  confirmed=false;
+  for(let streak=0,deadline=now()+10000;now()<deadline;) {
+   const served=generationOf((await call('GET','/sign-in','',undefined,{timeout:5000}).catch(()=>({text:''}))).text??'');
+   streak=served===identities[0]?streak+1:0;
+   if(streak>=3) { confirmed=true; break; }
+   await sleep(50);
+  }
+ }
+ const at=now(); routings.push({from,to:at,why,identities,confirmed}); note(`gateway routed: ${why}${confirmed===false?' (not confirmed within 10 s)':''}`); return at;
 }
 
 // ---- Run ------------------------------------------------------------------------------------------------------------
@@ -577,9 +589,11 @@ print(c.execute("select count(*) from messages where session_id=? and role='assi
  const softIdentity=generationOf(await homeTab.content());
  const link=homeTab.locator(`a[href^="/c/${slug}/"]:not([href="/c/${slug}/home"])`).first();
  const linkTo=await link.getAttribute('href').catch(()=>null);
- await link.click({timeout:10000}).catch(()=>null);
+ await link.click({timeout:10000}).catch(error=>note(`the in-app link could not be pressed: ${String(error.message).slice(0,80)}`));
  await sleep(4000);
  const softMarkerAfter=await markerOf(homeTab);
+ // The move counts only when the tab reached the link's page; a press that never landed proves nothing.
+ const softMoved=Boolean(linkTo)&&new URL(homeTab.url()).pathname===new URL(linkTo,origin).pathname;
  note(`a tab of A (${softIdentity}) moving inside the app to ${linkTo?.replace(slug,'<slug>')} after the switch: marker ${softMarkerAfter===homeMarker?'kept':'lost (the page was reloaded)'}`);
  // A voluntary refresh of the old tab: B's pair, coherent.
  const refreshSeen=responses.get('old tab'); const refreshFrom=refreshSeen.length;
@@ -717,7 +731,7 @@ print(c.execute("select count(*) from messages where session_id=? and role='assi
  observe('old tab: API after the switch','exactlyOnce',[oldApi.map(found=>({key:found.path,count:found.status===200?1:0}))]);
  observe('old tab: Server Action saved exactly once after the switch','exactlyOnce',[[{key:`baseline theme ${firstTheme}`,count:baselineTheme.saved===firstTheme?1:0},{key:`theme ${secondTheme} pressed after the switch`,count:switchedTheme.saved===secondTheme?1:0}]]);
  observe('old tab: no forced navigation after its Server Action','noForcedNavigation',[{opened:oldMarker,now:oldMarkerAfterAction}]);
- observe('old tab: no forced navigation on an in-app move after the switch','noForcedNavigation',[{opened:homeMarker,now:softMarkerAfter}]);
+ observe('old tab: no forced navigation on an in-app move after the switch','noForcedNavigation',[{opened:homeMarker,now:softMarkerAfter,moved:softMoved}]);
  observe('writes during the overlap, read back after rollback','exactlyOnce',[[{key:'description saved through B',count:drafted.status===200?countIn(draft,history1)?1:0:null},{key:'comment through B',count:overlapCommented.status===201?countIn(overlapComment,history1):null},{key:'baseline comment on A',count:countIn(baselineComment,history2)},{key:'comment sent across the switch (late answer)',count:/ 201 /.test(lateStatus)?countIn(lateComment,history2):null},{key:'move through B',count:overlapMove.status===200?moveIds.length>=2?1:0:null}]]);
  observe('lost acknowledgement and retry: comment exactly once','exactlyOnce',[[{key:'comment sent again after its answer was lost',count:countIn(lostAck,history2)}]]);
  observe('Agent events exactly once','exactlyOnce',[[{key:'baseline Turn on A',count:baselineDelivered},{key:'Turn held across warm-up and switch',count:heldDelivered}]]);

@@ -7,6 +7,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 /** Every file under a folder, relative to it. @param {string} root @returns {string[]} */
 function filesUnder(root) {
@@ -50,7 +51,7 @@ export function compareBuilds(a,b) {
  };
 }
 
-if(import.meta.url===`file://${process.argv[1]}`) {
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href) {
  const [first,second]=process.argv.slice(2);
  if(!first) { console.error('usage: node scripts/pair-build-identity.mjs <.next> [<.next>]'); process.exit(2); }
  const a=buildIdentity(first);

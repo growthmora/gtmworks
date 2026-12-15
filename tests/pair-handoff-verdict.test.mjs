@@ -140,3 +140,19 @@ test('a stream closed inside its window fails, and a run cut short is never go',
   partial.observations.owners = { check: 'sameOwners', args: [{ worker: 'w@1' }, { worker: 'w@2' }] };
   assert.equal(overall(judgeAgain(partial)), 'no-go', 'a failure partial evidence already proves stays no-go');
 });
+
+// A failure seen is never hidden: an outage in a sparse window, a duplicate beside an unread effect. A move that never
+// happened, and a read that errored instead of denying, prove nothing, so they are inconclusive, not passes.
+test('a seen failure is never hidden, and what was not exercised is never a pass', () => {
+  const sparse = [{ at: 0, end: 50, ok: true }, { at: 900, end: 950, ok: false, status: 502 }];
+  assert.equal(continuity(sparse, { from: 0, to: 1000 }, { cadence: 100, blindLimit: 1000 }).verdict, 'fail');
+  assert.equal(continuity(sparse.slice(0, 1), { from: 0, to: 1000 }, { cadence: 100, blindLimit: 1000 }).verdict, 'inconclusive');
+  const mixed = exactlyOnce([{ key: 'comment', count: 2 }, { key: 'move', count: null }]);
+  assert.equal(mixed.verdict, 'fail');
+  assert.deepEqual(mixed.unread, ['move']);
+  assert.equal(noForcedNavigation({ opened: 'm', now: 'm', moved: false }).verdict, 'inconclusive');
+  assert.equal(noForcedNavigation({ opened: 'm', now: 'm', moved: true }).verdict, 'pass');
+  assert.equal(accessUnchanged([{ what: 'private board', before: 404, after: 500 }]).verdict, 'inconclusive');
+  assert.equal(accessUnchanged([{ what: 'private board', before: 404, after: 404 }]).verdict, 'pass');
+  assert.equal(accessUnchanged([{ what: 'private board', before: 404, after: 200 }]).verdict, 'fail');
+});

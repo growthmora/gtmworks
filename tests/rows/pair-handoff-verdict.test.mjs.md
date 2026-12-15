@@ -1,4 +1,11 @@
 file: `pair-handoff-verdict.test.mjs`
-promise: Every invariant the isolated pair handoff proof judges (#3502, `scripts/pair-handoff-verdict.mjs`) has a passing control and a deliberately broken counterexample its check catches, on bounded fixtures from the fixed seed 3502: continuity fails a failed answer, a closed connection, a three-second gap and a probe that stopped before its window ended, and is inconclusive on too few or too slow samples; a coherent pair fails a mixed pair, a missing asset, the old generation after the commit and an unknown one; exactly once fails a lost and a duplicated effect and is inconclusive on one not read back; live events fail a missing, doubled or reordered event; a forced navigation, a moved owner, a candidate's stateful connection and a widened read each fail; a run is go only when every invariant passed, and a verdict written into an evidence file is judged again from its own observations, not trusted.
+promise: Every invariant the isolated pair handoff proof judges (`scripts/pair-handoff-verdict.mjs`) has a passing control and a deliberately broken counterexample its check catches, on bounded fixtures from the fixed seed 3502 (#3502).
+promise; continuity fails a failed answer, a closed connection, a three-second gap and a probe that stopped before its window ended, also in a sparse window, and is inconclusive on too few or too slow samples that saw no failure (#3502).
+promise; a coherent pair fails a mixed pair, a missing asset, the old generation after the commit and an unknown one (#3502).
+promise; exactly once fails a lost and a duplicated effect, even beside one not read back, and is inconclusive on one not read back alone (#3502).
+promise; live events fail a missing, doubled or reordered event and a stream closed inside its window (#3502).
+promise; a forced navigation, a move that never happened, a moved owner, a candidate's stateful connection, a widened read, a read that was no denial and a routing gate deciding wrongly each fail or stay inconclusive, never pass (#3502).
+promise; a broken fixture passes only when its check caught it, and a run is go only when it reached its end and every invariant passed (#3502).
+promise; a verdict written into an evidence file is judged again from its own observations, not trusted (#3502).
 runtime: 0.1 s
 decision: new
