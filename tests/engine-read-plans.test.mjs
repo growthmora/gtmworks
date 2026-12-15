@@ -61,6 +61,8 @@ const service={rpc:async()=>({data:null,error:null})};
 const parts={
  // As the route reads it, with the shared space's key quota (#2702).
  signIns:db=>readCompanySignIns(db,{company,keysOut:true}),
+ // The quota read again on its own (#2997), with every Agent's model list for a model cooled without a pool mark (#3433).
+ keysOut:db=>readCompanyKeysOut(db,{company}),
  keys:db=>readCompanyKeys(db,service,{company}),
  providers:db=>readProviderModels(db,{company}),
  models:db=>readCompanyModels(db,{company,owner:true}),
@@ -91,6 +93,9 @@ for(const [name,read] of Object.entries(parts)) {
    assert.deepEqual(engineCalls(fake),[],'no call to the Engine but the batch');
    assert.equal(fake.settings.batches.length,1,`${fake.settings.batches.length} batch calls`);
    if(fansOut) assert.ok(fake.settings.batchedReads.length>=AGENTS-1,'the Engine answered each profile\'s routes inside the one call');
+   // #3433: the quota asks every Agent's model list, marked or not, inside that same one call.
+   if(['signIns','keysOut'].includes(name)) assert.deepEqual(fake.settings.batches[0].filter(path=>path.startsWith('/api/model/options')).sort(),
+    [main,...people.map(row=>row.profile)].map(profile=>`/api/model/options?profile=${profile}`).sort(),'every Agent\'s list, the space\'s none');
   } finally { await fake.close(); }
  });
 }

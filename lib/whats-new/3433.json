@@ -1,0 +1,6 @@
+{
+ "issue": 3433,
+ "date": "2026-12-15",
+ "en": { "title": "Providers sees a paused model on every agent", "body": "Settings › Providers now says an agent is stopped until its model is back even when none of its keys ran out of usage, instead of saying it answers while its model is paused." },
+ "ar": { "title": "صفحة المزودين بتشوف الموديل الواقف عند كل وكيل", "body": "الإعدادات › المزودين بقت تقول إن الوكيل واقف لحد ما الموديل بتاعه يرجع، حتى لو مفيش ولا مفتاح من مفاتيحه خلص استخدامه، بدل ما تقول إنه بيرد والموديل بتاعه واقف مؤقتًا." }
+}
