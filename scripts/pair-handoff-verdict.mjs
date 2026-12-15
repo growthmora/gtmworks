@@ -137,9 +137,10 @@ export function routingGate(attempts) {
  * fails when the check let it through, so a run is no-go when a negative is missed, never because one was caught.
  * @param {Judged} judged */
 export function caught(judged) {
- if(judged.verdict==='fail') return pass(`caught: ${judged.reason}`);
- if(judged.verdict==='pass') return fail(`not caught: ${judged.reason}`);
- return unknown(`could not tell: ${judged.reason}`);
+ const {verdict,reason,...detail}=judged;
+ if(verdict==='fail') return pass(`caught: ${reason}`,detail);
+ if(verdict==='pass') return fail(`not caught: ${reason}`,detail);
+ return unknown(`could not tell: ${reason}`,detail);
 }
 
 /** An invariant the run could not exercise: always inconclusive, with the reason recorded. @param {string} reason */

@@ -112,6 +112,7 @@ test('broken fixtures: caught is a pass, missed is a fail, and a run names the m
   assert.equal(caught(exactlyOnce([{ key: 'doubled', count: 2 }])).verdict, 'pass');
   assert.equal(caught(exactlyOnce([{ key: 'doubled', count: 1 }])).verdict, 'fail');
   assert.equal(caught(exactlyOnce([{ key: 'unread', count: null }])).verdict, 'inconclusive');
+  assert.equal(caught(continuity([{ at: 0, ok: true }, { at: 100, ok: false }, { at: 200, ok: false }, { at: 300, ok: true }], { from: 0, to: 300 }, { cadence: 100, blindLimit: 1000 })).longestBlind, 300, 'what the check saw stays with the verdict');
   const evidence = { observations: {
     'control': { check: 'exactlyOnce', args: [[{ key: 'saved', count: 1 }]] },
     'broken fixture: duplicate effect': { check: 'exactlyOnce', args: [[{ key: 'twice', count: 2 }]], expect: 'fail' },
