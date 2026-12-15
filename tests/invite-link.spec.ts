@@ -253,6 +253,15 @@ test('pending links list their label, Role, maker and end; Cancel stops one at o
  await expect(person).toHaveURL(/\/c\/rs-learning\/home$/);
  await expect(names(person)).toHaveText(['Lead','SEO']);
  await fresh.close();
+ // #3401: the Administrator's table, still open, lists the link she has just used. Cancel on it says she already joined,
+ // never that it was cancelled; nothing is cancelled nor logged, and the redraw shows her as a Member.
+ const stale=dialog.getByRole('row').filter({hasText:'Mona Adel'});
+ await stale.getByRole('button',{name:'Cancel Mona Adel’s invite link'}).click();
+ await expect(page.getByText('Mona Adel already joined with this link.')).toBeVisible();
+ await expect(page.getByText('The invite link for Mona Adel was cancelled.')).toHaveCount(0);
+ await expect(stale.getByText('Invite link',{exact:true})).toHaveCount(0);
+ expect((await laneRowsAsync(`select count(*)::int n from public.company_log where action='invite_link_cancelled'`))).toEqual([{n:1}]);
+ expect((await laneRowsAsync(`select cancelled_at is null kept from public.company_links where secret_hash='${hash(second.split('#code=')[1])}'`))).toEqual([{kept:true}]);
  // The used link leaves the list and the Person shows as a Member.
  await dialog.getByRole('button',{name:'Done'}).click();
  const again=await openTeam(page);
