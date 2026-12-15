@@ -186,7 +186,7 @@ const move=async(frame,page,card,toList)=>{
  return settle(frame,{start,drawnSelector:`.list[data-list="${toList}"] .card[data-card="${card}"]:not(.ghost)`,savedPath:`/api/cards/${card}`});
 };
 
-const percentile=(values,p)=>{ const sorted=values.filter(value=>typeof value==='number').sort((a,b)=>a-b); return sorted.length?sorted[Math.min(sorted.length-1,Math.ceil(p*sorted.length)-1)]:null; };
+const percentile=(values,p)=>{ const sorted=values.filter(value=>typeof value==='number').sort((a,b)=>a-b); return sorted.length?Math.round(sorted[Math.min(sorted.length-1,Math.ceil(p*sorted.length)-1)]):null; };
 const line=(label,values,target,extra='')=>console.log(`${label.padEnd(20)} n=${String(values.length).padStart(2)}  median ${percentile(values,0.5)} ms, p95 ${percentile(values,0.95)} ms (target p95 < ${target} ms)${extra}`);
 
 const results={};
