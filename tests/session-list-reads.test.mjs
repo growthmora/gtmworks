@@ -62,4 +62,7 @@ test('a session first asked for while a read begun before it was out is read aga
  assert.deepEqual(listRead(kept({ tried: t0 + 5000, at: t0 + 6000, began: t0 + 5000, wanted: asked }), ['s1'], new Set(), t0 + 9000), { read: false, wait: false });
  // After a read that failed, it waits for the 15 seconds like every session.
  assert.deepEqual(listRead(kept({ tried: t0 + 5000, at: t0 + 1000, began: t0, wanted: asked }), ['s1'], new Set(), t0 + 9000), { read: false, wait: false });
+ // The read begun before it was asked failed: no read begun after it has been tried, so it is read at the next ask, not
+ // 15 seconds after that failed try (a lane's kept list whose last read met the Engine of the spec before, #3301).
+ assert.deepEqual(listRead(kept({ tried: t0, at: t0 - 1000, began: t0 - 1000, wanted: asked }), ['s1'], new Set(), t0 + 5000), { read: true, wait: true });
 });
