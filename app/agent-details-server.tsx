@@ -28,7 +28,7 @@ const logShown=50;
 // Opened from a Conversation (`conversation`), the Files tab lists that Conversation's files (#1331).
 // The Agent's name and the reader's role may still be on their way: a page can start the details' reads beside its own
 // (the chat does) and they are awaited with the first of them.
-export async function agentDetails(db:Db,{company,agent,name:named,slug,me,role:roled,tab,conversation}:{company:string,agent:string,name:string|PromiseLike<string>,slug:string,me:string,role:string|PromiseLike<string>,tab?:string,conversation?:string}):Promise<AgentDetailsView> {
+export async function agentDetails(db:Db,{company,companyName,agent,name:named,slug,me,role:roled,tab,conversation}:{company:string,companyName:string,agent:string,name:string|PromiseLike<string>,slug:string,me:string,role:string|PromiseLike<string>,tab?:string,conversation?:string}):Promise<AgentDetailsView> {
  // The Agent's state for the reader (#699), the sidebar's own read; the open Turn above says only what it is doing.
  const stateRead=agentFaceStates(db,company);
  // The Turns this server holds open for the Agent on the Engine's socket (#1473, #1511), in anyone's Conversation; the
@@ -58,7 +58,7 @@ export async function agentDetails(db:Db,{company,agent,name:named,slug,me,role:
   </span></li>):undefined}/>;
 
  // Its Cards on the Company's Engine board (spec #831, #846), read in the browser after the panel is drawn (ADR 0030).
- const tasksTab=<AgentBoardTasks key={`tasks-${agent}`} company={company} slug={slug} agent={agent}/>;
+ const tasksTab=<AgentBoardTasks key={`tasks-${agent}`} company={company} name={companyName} slug={slug} agent={agent}/>;
 
  const log=rows.length?<div className="lg-wrap"><LogDays items={rows.map(row=>({id:row.id,at:row.created_at,node:<LogEntry row={row} people={people} me={me} t={t} language={language} faceSize={24} slug={slug} role={role}/>}))}/></div>:undefined;
 

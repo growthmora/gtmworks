@@ -51,7 +51,7 @@ export default async function AgentChatPage({params,searchParams}:{params:Promis
  const main=!!agent?.is_default, fresh=main&&visible.length===1;
  const asks=!owner&&fresh&&!!writer;
  const factsRead=agent?emptyChatFacts(db,{company:company.id,agent:agent.id,me:user.id,main,fresh,alone,owner,asks}):Promise.resolve(null);
- const detailsRead=agent?agentDetails(db,{company:company.id,agent:agent.id,name:agent.name,slug,me:user.id,role,tab}):Promise.resolve(null);
+ const detailsRead=agent?agentDetails(db,{company:company.id,companyName:company.name,agent:agent.id,name:agent.name,slug,me:user.id,role,tab}):Promise.resolve(null);
  // A Company with no model at all says so above the composer before anyone writes (#422); only a writer has a composer,
  // and only a read that tells "none" for certain draws the line.
  const modelRead=agent&&writer?companyHasModel(db,{company:company.id}).catch(()=>null):Promise.resolve(null);
