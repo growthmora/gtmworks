@@ -126,7 +126,6 @@
  "tests/settings-tool-keys.spec.ts",
  "tests/settings-voice.spec.ts",
  "tests/sidebar-doors.spec.ts",
- "tests/sidebar-right-click.spec.ts",
  "tests/skill-hub.spec.ts",
  "tests/skill-page.spec.ts",
  "tests/skills.spec.ts",

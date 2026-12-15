@@ -1,5 +1,6 @@
 import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
+import { userEvent } from 'vitest/browser';
 import { TeamTable, type CancelLink, type ChangeMember, type SaveSwitch, type TeamLink } from '@/app/team-table';
 import type { MakePasswordLink } from '@/app/password-link-section';
 import { LanguageProvider } from '@/lib/i18n-client';
@@ -299,4 +300,52 @@ test('Members are searched by name or Role, sorted by name or Role, and filtered
  await screen.getByRole('button', { name: 'Clear', exact: true }).click();
  await expect.poll(names).toEqual(['Omar', 'Mona', 'Nour']);
  await expect.element(screen.getByRole('searchbox', { name: 'Search members' })).toHaveFocus();
+});
+
+// #3485: a switch or a Role's Save pressed with the keyboard keeps the focus while its save runs, instead of the page
+// taking it (the disabled attribute would): the save is held open, a second press does nothing, and the focus stays.
+const held = <T,>() => { let finish!: (answer: T) => void; const saving = new Promise<T>(resolve => { finish = resolve; }); return { saving, finish }; };
+test('an Agent switch pressed with Space keeps the focus while its save runs and after', async () => {
+ const open = held<string>();
+ const slow = vi.fn<SaveSwitch>(() => open.saving);
+ const screen = await render(<LanguageProvider language="en"><ToastHost/>
+  <TeamTable company="co-1" members={[{ person_id: 'p-1', role: 'contributor', people: { name: 'Nour' } }]} ended={[]} agents={agents}
+   allowed={new Set()} userId="p-0" owner={false} save={slow}/>
+ </LanguageProvider>);
+ const toggle = screen.getByRole('switch', { name: 'Nour · Meta Ads' });
+ (toggle.element() as HTMLElement).focus();
+ await userEvent.keyboard(' ');
+ await expect.element(toggle).toHaveAttribute('aria-disabled', 'true');
+ expect(document.activeElement).toBe(toggle.element());
+ await userEvent.keyboard(' ');
+ expect(slow).toHaveBeenCalledOnce();
+ open.finish('');
+ await expect.element(toggle).not.toHaveAttribute('aria-disabled');
+ expect(toggle.element().getAttribute('aria-checked')).toBe('true');
+ expect(document.activeElement).toBe(toggle.element());
+});
+
+test('a Role\'s Save pressed with Enter keeps the focus while it saves, then gives it to the row\'s Role select, also once the row is drawn anew', async () => {
+ const open = held<Awaited<ReturnType<ChangeMember>>>();
+ const change = vi.fn<ChangeMember>(() => open.saving);
+ const members = (role: string) => [{ person_id: 'p-1', role, people: { name: 'Nour' } }];
+ const draw = (role: string) => <LanguageProvider language="en"><ToastHost/>
+  <TeamTable company="co-1" members={members(role)} ended={[]} agents={agents} allowed={new Set()} userId="p-0" owner save={save} change={change}/>
+ </LanguageProvider>;
+ const screen = await render(draw('contributor'));
+ await screen.getByRole('combobox', { name: 'Member role · Nour' }).selectOptions('viewer');
+ const saveButton = screen.getByRole('button', { name: 'Save · Nour' });
+ (saveButton.element() as HTMLElement).focus();
+ await userEvent.keyboard('{Enter}');
+ await expect.element(saveButton).toHaveAttribute('aria-disabled', 'true');
+ expect(document.activeElement).toBe(saveButton.element());
+ await userEvent.keyboard('{Enter}');
+ expect(change).toHaveBeenCalledOnce();
+ open.finish('');
+ await expect.element(screen.getByText('Nour is now Viewer')).toBeVisible();
+ await expect.element(screen.getByRole('combobox', { name: 'Member role · Nour' })).toHaveFocus();
+ // The table read again holds the new Role: the row's controls are drawn anew, and the new select has the focus.
+ await screen.rerender(draw('viewer'));
+ await expect.element(screen.getByRole('combobox', { name: 'Member role · Nour' })).toHaveValue('viewer');
+ await expect.element(screen.getByRole('combobox', { name: 'Member role · Nour' })).toHaveFocus();
 });

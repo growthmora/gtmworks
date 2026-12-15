@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Locator, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync, type Locator, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { openNavigation, signIn } from './sign-in';
@@ -8,7 +7,6 @@ import { openNavigation, signIn } from './sign-in';
 // at the pointer, with exactly the ⋯ menu's items; the same menu opens with a long press on a touch screen and with
 // Shift+F10 or the menu key on the focused row; and the browser's own menu stays on selected text, in a text field, with
 // Shift held, and on an empty spot. Every wait is on what the page shows, but a long press is half a second of holding.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const viewer='20000000-0000-0000-0000-000000000004';
@@ -25,8 +23,8 @@ test.beforeAll(async({},testInfo)=>{
  fake=await laneHermes();
  for(const one of [main,miraProfile]) fake.settings.profiles.set(one,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  const made=randomUUID().slice(0,8);
- query(`update public.people set language='en' where id in ('${omar}','${viewer}')`);
- query(`do $$ begin
+ await laneRunAsync(`update public.people set language='en' where id in ('${omar}','${viewer}')`);
+ await laneRunAsync(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${main}');
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${mira}','${company}','${randomUUID()}','Mira',false,'${miraProfile}');
   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${viewer}','${lead}');
@@ -35,7 +33,7 @@ test.beforeAll(async({},testInfo)=>{
  end $$;`);
  // Three of the Owner's Conversations with Lead and one of the Viewer's, each its own Engine session.
  for(const [n,person] of [[1,omar],[2,omar],[3,omar],[4,viewer]] as const) {
-  query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id,created_at) values ('${chatId(n)}','${company}','${person}','${lead}','Lead','session-${made}-${n}',now()-interval '${5-n} hours')`);
+  await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id,created_at) values ('${chatId(n)}','${company}','${person}','${lead}','Lead','session-${made}-${n}',now()-interval '${5-n} hours')`);
   fake.settings.sessions.set(`session-${made}-${n}`,{profile:main,messages:[{role:'user',content:`Right-click plan ${n}`,timestamp:Math.floor(Date.now()/1000)-(5-n)*3600}]});
  }
  fake.settings.chat.projects.clear();
@@ -123,10 +121,24 @@ test('a second right-click moves the menu, a press outside closes it, and an act
  await expect(menu).toHaveCount(1);
  await expect(menu).toHaveAttribute('aria-label','More: Right-click plan 3');
  expect((await menu.boundingBox())!.y).not.toBe(first.y);
- // The row's own ⋯ button moves a menu opened at the pointer under itself.
+ // The row's own ⋯ button moves a menu opened at the pointer under itself. The pointer is past the ⋯ button, at the
+ // row's far end, so the menu opens beside the button whichever way it fits, up or down, and leaves it to be pressed: a
+ // menu at the row's start spans the row and covers it wherever there is room below the row (#3512). Row 3's menu,
+ // opened at its middle, would be over that end of row 1 too, so it is closed first. Row 1's right-click at its start,
+ // left of row 3's menu, replaces that menu too; its own menu then spans row 1, so it is closed before the far end's.
  await chatRow(page,1).click({button:'right',position:{x:20,y:6}});
+ await expect(menu).toHaveCount(1);
+ await expect(menu).toHaveAttribute('aria-label','More: Right-click plan 1');
+ await page.keyboard.press('Escape');
+ await expect(menu).toHaveCount(0);
+ const row1=chatRow(page,1); const more=row1.locator('.thread-more');
+ const rowBox=(await row1.boundingBox())!; const dots=(await more.boundingBox())!;
+ // The middle of the gutter between the ⋯ button and the row's end.
+ const past=(dots.x+dots.width+rowBox.x+rowBox.width)/2;
+ await row1.click({button:'right',position:{x:past-rowBox.x,y:rowBox.height/2}});
  const atPointer=(await menu.boundingBox())!;
- await chatRow(page,1).locator('.thread-more').click();
+ expect(atPointer.x).toBeGreaterThanOrEqual(dots.x+dots.width);
+ await more.click();
  await expect(menu).toHaveCount(1);
  expect(Math.abs((await menu.boundingBox())!.x-atPointer.x)).toBeGreaterThan(20);
  await page.keyboard.press('Escape');
@@ -262,7 +274,7 @@ test('"Copy link" copies the Conversation\'s address and "Open in a new tab" ope
 
 test('in Arabic the menu is laid out right to left and opens toward the inside of the window',async({page})=>{
  test.setTimeout(120000);
- query(`update public.people set language='ar' where id='${omar}'`);
+ await laneRunAsync(`update public.people set language='ar' where id='${omar}'`);
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/chat');
   await projectsDrawn(page);
@@ -281,7 +293,7 @@ test('in Arabic the menu is laid out right to left and opens toward the inside o
   expect(Math.abs(place.x+place.width-x)).toBeLessThan(3);
   expect(place.x).toBeGreaterThanOrEqual(0);
   await page.keyboard.press('Escape');
- } finally { query(`update public.people set language='en' where id='${omar}'`); }
+ } finally { await laneRunAsync(`update public.people set language='en' where id='${omar}'`); }
 });
 
 test.describe('on a phone',()=>{

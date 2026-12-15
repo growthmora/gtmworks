@@ -166,3 +166,65 @@ test('a new function product code calls changes no page, so independent tickets 
  assert.ok(state.staying.functions.includes('a_new_ticket_function'));
  assert.deepEqual(databasePages(state, copy.known), before);
 });
+
+test("a function a staying table's CHECK calls stays, and one a switched-off table's CHECK calls leaves with its group (#3513)", () => {
+ const schema = [
+  'CREATE FUNCTION public.f(x text) RETURNS boolean',
+  '    LANGUAGE sql',
+  '    AS $$ select true $$;',
+  '',
+  'CREATE FUNCTION public.g(x text) RETURNS boolean',
+  '    LANGUAGE sql',
+  '    AS $$ select true $$;',
+  '',
+  'CREATE FUNCTION public.h(x text) RETURNS boolean',
+  '    LANGUAGE sql',
+  '    AS $$ select true $$;',
+  '',
+  'CREATE FUNCTION public.m(x text) RETURNS boolean',
+  '    LANGUAGE sql',
+  '    AS $$ select true $$;',
+  '',
+  'CREATE FUNCTION public.k(x text) RETURNS boolean',
+  '    LANGUAGE sql',
+  '    AS $$ select true $$;',
+  '',
+  'CREATE TABLE public.kept (',
+  '    x text,',
+  '    CONSTRAINT kept_x CHECK (public.f(x)),',
+  '    CONSTRAINT kept_case CHECK (',
+  'CASE',
+  "    WHEN (x = 'a'::text) THEN public.m(x)",
+  '    ELSE true',
+  'END)',
+  ');',
+  '',
+  'CREATE TABLE public.gone (',
+  '    x text',
+  ');',
+  '',
+  'ALTER TABLE public.kept',
+  '    ADD CONSTRAINT kept_x_later CHECK (public.g(x)) NOT VALID;',
+  '',
+  'ALTER TABLE public.gone',
+  '    ADD CONSTRAINT gone_x CHECK (public.h(x)) NOT VALID;',
+  '',
+ ].join('\n');
+ const database = readDatabase(schema);
+ assert.deepEqual(database.checks.map(check => `${check.table}.${check.name}`).sort(), ['gone.gone_x', 'kept.kept_case', 'kept.kept_x', 'kept.kept_x_later']);
+ const state = databaseState({
+  database,
+  register: { tables: { kept: { group: 'core' }, gone: { group: 'off' } } },
+  calls: new Map(),
+  groups: [{ key: 'gone-group', label: 'Gone', check: 'gone check', tables: ['gone'] }],
+ });
+ assert.deepEqual(state.staying.functions, ['f', 'g', 'm'], 'a CHECK written over several lines is read whole');
+ assert.deepEqual([...state.groupsOf.get('h')], ['gone-group']);
+ assert.deepEqual([...state.groupsOf.get('k')], ['none']);
+});
+
+test('the unreached page lists no function a CHECK of a staying table calls (#3513)', () => {
+ const none = readFileSync(`${PAGES}/none.md`, 'utf8');
+ for (const name of ['reply_card_valid', 'model_choice_valid', 'permission_allows_valid', 'agent_look_choices', 'sidebar_view_fits'])
+  assert.ok(!none.includes(`\`${name}\``), name);
+});
