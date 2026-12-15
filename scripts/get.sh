@@ -785,7 +785,8 @@ ROW
 # recreates the Engines. So that no download is left between that last asking and the recreation, where a Turn begun
 # meanwhile would be cut (#3116), every image the installer runs before its Engines start is downloaded before the first
 # asking: the node helper that validates the settings, the alpine helper the backup before a drop runs, the gateway that
-# checks its configuration, the work sandbox image and the Engine image of the release's template. The installer's own pulls of them then find them here. A download that
+# checks its configuration, the database services an install starts first (#3411), the work sandbox image and the Engine
+# image of the release's template. The installer's own pulls of them then find them here. A download that
 # fails stops the update before anything is changed. A person's own update and Update now leave the downloads to the
 # installer, as before.
 automatic_images() {
@@ -798,12 +799,14 @@ automatic_images() {
   engine_image=$(printf '%s\n' "$template" | sed -n 's/^ *image: *\([^$ ][^ ]*\) *$/\1/p' | head -n 1)
   [ -n "$engine_image" ] || return 1
   helpers=$(sed -n 's/^node_image=//p; s/^alpine_image=//p; s/^sandbox_image=//p' "$files/install.sh")
-  gateway_image=$(sed -n '/^  gateway:$/,/^  [^ ]/s/^    image: //p' "$files/docker-compose.install.yml" | head -n 1)
+  # Every service image the release's compose file pins: the gateway, and the database, auth, rest and storage services an
+  # install starts before its Engines (#3411); the app's own images are the release, pulled already.
+  service_images=$(sed -n 's/^    image: \([^ ]*@sha256:[^ ]*\) *$/\1/p' "$files/docker-compose.install.yml")
   # Each is pinned by digest, so one Docker already holds for its own platform is exactly the image the release names: a
   # warm host's update does not wait on the registry for it, nor fail while the registry does not answer (#3195). One held
   # for another platform, or whose platform cannot be read, is pulled (#3212).
   host_platform=$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}' 2> /dev/null) || host_platform=
-  for one in $helpers $gateway_image $engine_image; do
+  for one in $helpers $service_images $engine_image; do
     case "$one" in *@sha256:*)
       held_platform=$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$one" 2> /dev/null) || held_platform=
       if [ -n "$host_platform" ] && [ "$held_platform" = "$host_platform" ]; then continue; fi;;

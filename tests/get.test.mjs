@@ -2731,6 +2731,8 @@ test('an automatic update that failed after its migrations finishes itself in th
  ok(pulling);
  assert.deepEqual(m.installer(),[],'nothing started');
  assert.match(m.docker(),/^pull /m,'it downloaded before it asked');
+ // The database's image too, which an install starts before its Engines (CodeRabbit, #3434).
+ assert.match(m.docker(),new RegExp(`^pull supabase/postgres:17@sha256:${'f'.repeat(64)}$`,'m'));
  assert.match(m.file('.gtmworks-updater.log'),/^The automatic update waits: someone used gtmworks 0 minutes ago, after it was decided\./m);
  // Quiet, and the finish fails again: the install records no release while it runs, and none is put back from a backup,
  // since this release's migrations ran; the window is told it still waits to finish (CodeRabbit, #3434).
