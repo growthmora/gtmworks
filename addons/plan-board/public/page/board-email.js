@@ -66,6 +66,6 @@ function drawEmail(body) {
 
 morePanels.push({
   name: 'email', title: 'boardEmailMenu', draw: drawEmail, open: readAddress,
-  item: () => receiving && !visiting && !held.board?.drawer && held.board?.you && !held.board?.closed
+  item: () => receiving && !visiting && held.board?.you && !held.board?.closed
     ? el('button', { type: 'button', id: 'menu-email', text: t('boardEmailMenu'), onclick: () => showPanel('email') }) : null,
 });

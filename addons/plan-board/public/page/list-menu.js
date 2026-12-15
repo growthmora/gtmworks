@@ -42,34 +42,32 @@ export function drawMenu(list) {
       item(t('ruleSortDaily'), () => { held.ruleSort = { every: 'day', by: 'due', order: 'asc' }; openPanel(list, 'ruleSort'); }),
       item(t('ruleSortMonday'), () => { held.ruleSort = { every: 'week', by: 'due', order: 'asc' }; openPanel(list, 'ruleSort'); }),
       item(t('ruleCreate'), () => { closeMenu(list); editRule(); })] : [];
-    // A Drawer keeps its one list as it is (#1394): only its cards are added, sorted and archived there (#1808).
-    const ofList = !held.board.drawer;
     return el('div', { class: 'list-menu pop', role: 'menu', 'aria-label': t('listActions', list.name), tabindex: '-1', onkeydown },
       el('div', { class: 'pop-head' }, el('span', { 'aria-hidden': 'true' }), el('h2', { text: t('listMenuTitle') }),
         el('button', { type: 'button', class: 'close', 'aria-label': t('close'), text: '×', onclick: () => closeMenu(list) })),
       el('div', { class: 'pop-body' },
         item(t('menuAddCard'), () => { held.menu = null; openComposer(list.id, null); }),
-        ofList && item(t('copyList'), () => openPanel(list, 'copy')),
-        ofList && item(t('moveList'), () => openPanel(list, 'move')),
-        ofList && item(t('moveAllCards'), () => openPanel(list, 'moveCards')),
+        item(t('copyList'), () => openPanel(list, 'copy')),
+        item(t('moveList'), () => openPanel(list, 'move')),
+        item(t('moveAllCards'), () => openPanel(list, 'moveCards')),
         item(t('sortBy'), () => openPanel(list, 'sort')),
-        ofList && item(list.pinned ? t('unpinList') : t('pinList'), () => { held.menu = null; setList(list, 'pinned', !list.pinned); }),
-        ofList && check(t('watchList'), list.watching, () => { held.menu = null; setList(list, 'watching', !list.watching); }),
-        ofList && item(t('collapseList'), () => { held.menu = null; setList(list, 'collapsed', true); }),
+        item(list.pinned ? t('unpinList') : t('pinList'), () => { held.menu = null; setList(list, 'pinned', !list.pinned); }),
+        check(t('watchList'), list.watching, () => { held.menu = null; setList(list, 'watching', !list.watching); }),
+        item(t('collapseList'), () => { held.menu = null; setList(list, 'collapsed', true); }),
         // A board with List Limits off offers no card limit (#2449).
-        ofList && held.board.features?.listLimits && item(t('setCardLimit'), () => openPanel(list, 'limit')),
-        ofList && el('hr', { role: 'separator', class: 'sep' }),
-        ofList && section(t('listColour'), held.colourOpen, 'colour-head', () => { held.colourOpen = !held.colourOpen; draw('.list-menu .colour-head'); }),
-        ofList && held.colourOpen && el('div', { role: 'group', class: 'swatches', 'aria-label': t('listColour') }, swatch(null), listColours.map(swatch)),
+        held.board.features?.listLimits && item(t('setCardLimit'), () => openPanel(list, 'limit')),
+        el('hr', { role: 'separator', class: 'sep' }),
+        section(t('listColour'), held.colourOpen, 'colour-head', () => { held.colourOpen = !held.colourOpen; draw('.list-menu .colour-head'); }),
+        held.colourOpen && el('div', { role: 'group', class: 'swatches', 'aria-label': t('listColour') }, swatch(null), listColours.map(swatch)),
         // The list's own automations (#1392, spec #1365 story 29), rules of the board its Admins make: "when a card is
         // added" opens the rule editor with this list's rule ready; the two sorts ask only how, and save; "make a rule"
         // opens the editor empty.
-        ofList && isAdmin && !closed && [
+        isAdmin && !closed && [
           el('hr', { role: 'separator', class: 'sep' }),
           section(t('listAutomation'), held.listAutoOpen, 'auto-head', () => { held.listAutoOpen = !held.listAutoOpen; draw('.list-menu .auto-head'); }),
           ...rule],
-        ofList && el('hr', { role: 'separator', class: 'sep' }),
-        ofList && item(t('archiveList'), () => archiveList(list, true)),
+        el('hr', { role: 'separator', class: 'sep' }),
+        item(t('archiveList'), () => archiveList(list, true)),
         item(t('archiveAllCards'), () => openPanel(list, 'archiveAll')),
         item(t('archiveCompleteCards'), () => openPanel(list, 'archiveComplete'))));
   }

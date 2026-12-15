@@ -27,16 +27,16 @@ const administrator=by=>{ if(by.role!=='owner'||!by.person) throw notFound(); re
 export const workspaceStore=({inCompany})=>({
   /**
    * Home's Up next (#2458): the open Plan cards with a due date, not marked complete, on open lists of open boards the
-   * person reads (their Drawer's included), at most `upNextCount`: the cards they are a member of or watch first, then
+   * person reads, at most `upNextCount`: the cards they are a member of or watch first, then
    * the others, each by its due date, the soonest first. Each with its board and list, for its line.
-   * @param {Asker} by @returns {Promise<Array<{id:string,name:string,due:string,mine:boolean,board:{id:string,name:string,drawer:boolean},list:{id:string,name:string}}>>}
+   * @param {Asker} by @returns {Promise<Array<{id:string,name:string,due:string,mine:boolean,board:{id:string,name:string},list:{id:string,name:string}}>>}
    */
   upNext:by=>inCompany(by,async db=>{
    const me=person(by);
    const rows=await db.query(`select c.id,c.name,c.due_at as due,
     (exists(select 1 from plan_board.card_members m where m.card_id=c.id and m.person_id=$2)
      or exists(select 1 from plan_board.card_watchers w where w.card_id=c.id and w.person_id=$2)) as mine,
-    json_build_object('id',b.id,'name',b.name,'drawer',b.drawer_of is not null) as board,json_build_object('id',l.id,'name',l.name) as list
+    json_build_object('id',b.id,'name',b.name) as board,json_build_object('id',l.id,'name',l.name) as list
     from plan_board.cards c join plan_board.lists l on l.id=c.list_id join plan_board.boards b on b.id=c.board_id
     where c.company_id=$1 and c.due_at is not null and not c.complete and c.archived_at is null and l.archived_at is null
     and b.closed_at is null and not b.template and c.mirror_of is null and ${askerReads('c.board_id')}
@@ -65,12 +65,12 @@ export const workspaceStore=({inCompany})=>({
 
   /**
    * The boards a workspace export holds (#2458): every board of the Company the Administrator reads, open or closed,
-   * templates too, but no one's Drawer, by name. @param {Asker} by @returns {Promise<Array<{id:string,name:string}>>}
+   * templates too, by name. @param {Asker} by @returns {Promise<Array<{id:string,name:string}>>}
    */
   workspaceBoards:by=>inCompany(by,async db=>{
    const me=administrator(by);
    // readsBoardOf names its own boards `b`, so the board asked about is `o`.
-   return db.query(`select o.id,o.name from plan_board.boards o where o.company_id=$1 and o.drawer_of is null and ${askerReads('o.id')}
+   return db.query(`select o.id,o.name from plan_board.boards o where o.company_id=$1 and ${askerReads('o.id')}
     order by o.closed_at is not null,o.name,o.id`,[by.company,me]);
   },{snapshot:true}),
   /**

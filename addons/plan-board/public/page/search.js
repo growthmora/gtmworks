@@ -16,7 +16,6 @@ const searchPage = document.getElementById('search-page');
 const offered = 5;
 /** A Plan card's address, or a board's, under the Add-on. */
 const cardHref = id => `c/${id}`, boardHref = id => `b/${id}`;
-const boardName = board => board.drawer ? t('drawer') : board.name;
 const searchHref = q => `search?q=${encodeURIComponent(q)}`;
 /** What a search failed with, in the person's words. */
 const failure = error => t(error?.reason === 'searchTooLong' ? 'searchTooLong' : 'searchFailed');
@@ -25,7 +24,7 @@ const failure = error => t(error?.reason === 'searchTooLong' ? 'searchTooLong' :
 const cardRow = card => el('li', { class: 'search-card', 'data-card': card.id },
   el('a', { href: cardHref(card.id), class: 'search-card-name' }, el('bdi', { text: card.name })),
   card.labels.length ? el('span', { class: 'front-labels' }, card.labels.map(label => chip(label))) : null,
-  el('span', { class: 'note search-where' }, t('searchWhere', '⁨' + card.list.name + '⁩', '⁨' + boardName(card.board) + '⁩')),
+  el('span', { class: 'note search-where' }, t('searchWhere', '⁨' + card.list.name + '⁩', '⁨' + card.board.name + '⁩')),
   datesBadge(card),
   card.archived ? el('span', { class: 'badge search-archived', text: t('searchArchivedBadge') }) : null,
   card.board.closed ? el('span', { class: 'badge search-closed', text: t('searchClosedBadge') }) : null);
@@ -61,7 +60,7 @@ const highlighted = (text, keyword) => {
 /** A card as the search drop offers it: its mark, its name with what was typed marked, and where it is. */
 const suggestCard = (card, keyword) => el('li', { class: 'search-card', 'data-card': card.id },
   el('a', { class: 'search-card-name', href: cardHref(card.id) }, searchIcon('card'), highlighted(card.name, keyword)),
-  el('span', { class: 'note search-where', text: t('searchWhere', '⁨' + card.list.name + '⁩', '⁨' + boardName(card.board) + '⁩') }));
+  el('span', { class: 'note search-where', text: t('searchWhere', '⁨' + card.list.name + '⁩', '⁨' + card.board.name + '⁩') }));
 /** A board as the search drop offers it. */
 const suggestBoard = board => el('li', { class: 'search-board', 'data-board': board.id },
   el('a', { class: 'search-board-name', href: boardHref(board.id) }, searchIcon('board'), el('bdi', { text: board.name })),

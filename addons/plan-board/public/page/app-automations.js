@@ -1,6 +1,8 @@
 import { el, t } from './shared.js';
 import { icon } from '../auto-icons.mjs';
-import { connectApps } from './inbox.js';
+
+/** gtmworks's Connect apps, outside the frame: the Company's apps in Settings. */
+const connectApps = () => new URL('../../settings?section=apps', document.baseURI).href;
 
 // App automations (#2595, spec #2350; decided on #2449): the Automation panel's "View apps". An outside service is a
 // Hermes App, connected in gtmworks's Connect apps, so this view is the empty state the reference draws and a link there:

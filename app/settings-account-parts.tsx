@@ -16,15 +16,18 @@ const eventWords:Record<string,string>={mentions:'accountEmailMentions',comments
 /** One call of the Plan board Add-on's own API, through the gate of this Company's address: the Add-on decides as for its own page. */
 async function addon<T>(slug:string,method:'GET'|'PUT',path:string,body?:object):Promise<T> {
  const answer=await fetch(`/c/${slug}/plan/addon/api/${path}`,{method,credentials:'same-origin',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});
- if(!answer.ok) throw new Error(String(answer.status));
+ if(!answer.ok) throw new Error(answer.status===409?'otherPerson':String(answer.status));
  return await answer.json() as T;
 }
 
 // The person's own Plan board choices, read and written through the Add-on's routes behind the gate (#3418): email
 // notifications (app's addons/plan-board/routes/email.mjs), colour-blind mode, keyboard shortcuts and AI
 // (routes/boards.mjs, routes/agent.mjs). Drawn only where this Company has the Plan board on. Each change is saved as it
-// is made and drawn from the Add-on's answer; a change refused puts the choice back and says so.
-export function PlanBoardChoices({slug}:{slug:string}) {
+// is made and drawn from the Add-on's answer; a change refused puts the choice back and says so. A board change names the
+// person this Settings was drawn for (#3462), so one sent after someone else signed in on the browser is refused (409)
+// and says so, as Your profile does; one saved is passed to the Plan board open beside Settings (`planboard:settings`,
+// forwarded into its frame by plan-frame.tsx), which takes it at once instead of at its next reload.
+export function PlanBoardChoices({slug,person}:{slug:string,person:string}) {
  const {t}=useI18n(); const id=useId();
  const [board,setBoard]=useState<BoardChoices|null>(null);
  const [email,setEmail]=useState<EmailChoices|null>(null);
@@ -40,8 +43,12 @@ export function PlanBoardChoices({slug}:{slug:string}) {
  },[slug]);
  const changeBoard=(change:Partial<BoardChoices>)=>startTransition(async()=>{
   const before=board; setBoard(now=>now&&{...now,...change}); setError('');
-  try { const saved=await addon<BoardChoices>(slug,'PUT','me/settings',change); setBoard({colourBlind:saved.colourBlind,shortcuts:saved.shortcuts,aiActs:saved.aiActs,aiAgent:saved.aiAgent}); }
-  catch { setBoard(before); setError('accountPlanBoardNotSaved'); }
+  try {
+   const saved=await addon<BoardChoices>(slug,'PUT','me/settings',{...change,person});
+   setBoard({colourBlind:saved.colourBlind,shortcuts:saved.shortcuts,aiActs:saved.aiActs,aiAgent:saved.aiAgent});
+   window.dispatchEvent(new CustomEvent('planboard:settings',{detail:{colourBlind:saved.colourBlind,shortcuts:saved.shortcuts}}));
+  }
+  catch(error) { setBoard(before); setError(error instanceof Error&&error.message==='otherPerson'?'accountPlanBoardOtherPerson':'accountPlanBoardNotSaved'); }
  });
  const changeEmail=(change:Partial<EmailChoices>)=>startTransition(async()=>{
   const before=email; setEmail(now=>now&&{...now,...change}); setError('');

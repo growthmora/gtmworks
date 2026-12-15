@@ -1,5 +1,6 @@
 import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { settled } from './settled';
 import { signIn } from './sign-in';
@@ -219,7 +220,10 @@ for(const language of ['en','ar'] as const) {
    await page.goto(frame);
    await expect(inner.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
    const pagesNav=inner.getByRole('navigation',{name:t.yourPages});
-   await expect(pagesNav.getByRole('link')).toHaveText([t.myCards,t.myActivity,t.settingsTab]);
+   await expect(pagesNav.getByRole('link')).toHaveText([t.myCards,t.myActivity,t.yourAccount]);
+   // The person's settings are gtmworks's (#3420): Your account opens its section of Settings in the whole window.
+   await expect(pagesNav.getByRole('link',{name:t.yourAccount})).toHaveAttribute('href','/c/rs-learning/settings?section=account');
+   await expect(pagesNav.getByRole('link',{name:t.yourAccount})).toHaveAttribute('target','_top');
    const boardsNav=inner.getByRole('navigation',{name:t.navBoards});
    await expect(boardsNav.getByRole('link',{name:t.navBoards,exact:true})).toHaveAttribute('aria-current','page');
    await expect(boardsNav.getByRole('link',{name:t.templates,exact:true})).toBeVisible();
@@ -261,10 +265,10 @@ for(const language of ['en','ar'] as const) {
    await expect(inner.getByRole('heading',{level:1,name:t.myCards})).toBeVisible();
    // Read and drawn before they are checked (#2890).
    await settled(inner.locator('#mine-body'),'their cards');
-   // A person's own pages are drawn in Trello's settings frame (#2362): the Personal Settings sidebar, with the page
+   // A person's own pages are drawn in Trello's settings frame (#2362): its sidebar of their own pages, with the page
    // they are on marked, beside the page.
-   const personal=inner.getByRole('navigation',{name:t.personalSettings});
-   await expect(personal.getByRole('link')).toHaveText([t.profileTab,t.myActivity,t.myCards,t.settingsTab,t.appsTab,t.aiTab,t.labsTab,t.searchTitle,t.helpTab,t.privacyTab,t.accountTab,t.switchTab]);
+   const personal=inner.getByRole('navigation',{name:t.yourPages});
+   await expect(personal.getByRole('link')).toHaveText([t.myActivity,t.myCards,t.searchTitle]);
    await expect(personal.getByRole('link',{name:t.myCards})).toHaveAttribute('aria-current','page');
    const table=inner.locator('#my-cards');
    await expect(table.locator('thead th')).toHaveText([t.columnCard,t.list,t.columnBoard,t.labels,t.dueDate]);
@@ -292,18 +296,15 @@ for(const language of ['en','ar'] as const) {
    await expect(chip).toHaveCSS('background-image','none');
    await page.screenshot({path:test.info().outputPath(`cards-${language}.png`)});
 
-   // Settings: the theme is gtmworks's; colour-blind friendly mode is turned on in Accessibility, for every board.
-   await personal.getByRole('link',{name:t.settingsTab,exact:true}).click();
-   await expect(inner.getByRole('heading',{name:t.theme})).toBeVisible();
-   await expect(inner.getByText(t.themeSaid)).toBeVisible();
-   await expect(inner.getByRole('heading',{name:t.accessibility})).toBeVisible();
-   const box=inner.getByRole('checkbox',{name:t.colourBlind});
-   await expect(box).not.toBeChecked();
-   await expect(box).toHaveAccessibleDescription(t.colourBlindSaid);
-   await box.check();
-   await expect(inner.locator('#status')).toHaveText(t.settingSaved);
+   // Colour-blind friendly mode is turned on in gtmworks's Settings › Your account (#3420), for every board.
+   const accountWords=JSON.parse(readFileSync(`lib/messages/areas/settings-account.${language}.json`,'utf8')) as Record<string,string>;
+   await page.goto('/c/rs-learning/settings?section=account');
+   const blind=page.getByRole('switch',{name:accountWords.accountColourBlind});
+   await expect(blind).toHaveAttribute('aria-checked','false');
+   await blind.click();
+   await expect(blind).toHaveAttribute('aria-checked','true');
    expect((await laneRowsAsync(`select colour_blind as on from plan_board.person_settings where person_id='${person}'`))).toEqual([{on:true}]);
-   await personal.getByRole('link',{name:t.myCards}).click();
+   await page.goto(`${frame}/cards`);
    await expect(table.locator('.chip.label').first()).toHaveClass(/pattern-green/);
    await expect(table.locator('.chip.label').first()).toHaveCSS('background-image',/gradient/);
    await page.goto(`${frame}/b/${board}`);

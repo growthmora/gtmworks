@@ -79,7 +79,7 @@ export function homeFeed(t,upNext,recent,{icon,language,now=new Date()}) {
  const day=24*60*60*1000;
  const dueText=(/** @type {string} */ due)=>new Intl.DateTimeFormat(language==='ar'?'ar-EG':'en-GB',{day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(due));
  const state=(/** @type {string} */ due)=>{ const left=new Date(due).getTime()-now.getTime(); return left<0?' over':left<day?' soon':''; };
- const where=(/** @type {(typeof upNext)[number]} */ card)=>card.board.drawer?t('onDrawer'):`${card.board.name}: ${card.list.name}`;
+ const where=(/** @type {(typeof upNext)[number]} */ card)=>`${card.board.name}: ${card.list.name}`;
  const cards=upNext.length?`<ul class="hm-upnext">${upNext.map(card=>`<li><a href="c/${escape(card.id)}"><span class="od-field"><bdi>${escape(card.name)}</bdi>`
    +`<span class="where"><bdi>${escape(where(card))}</bdi></span></span><span class="due-pill${state(card.due)}">${icon('clock')}<time datetime="${escape(card.due)}" data-local="date">${escape(dueText(card.due))}</time></span></a></li>`).join('')}</ul>`
   :`<div class="hm-feed-empty"><strong>${escape(t('homeEmptyTitle'))}</strong><p>${escape(t('homeEmptySaid'))}</p></div>`;

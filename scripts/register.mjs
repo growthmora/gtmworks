@@ -46,6 +46,8 @@ export const adrExceptionLoops = text => [...((text.split('## Exceptions to item
 // A later comment on one table takes the place of an earlier one, as in the database, and `is null` takes it away.
 export const addonMigrationReasons = sql => [...sql.matchAll(/^comment on table (\w+)\.(\w+) is (?:'((?:[^']|'')*)'|(null))\s*;/gim)].map(match => [match[2], match[4] ? '' : match[3].replace(/''/g, "'")]);
 export const addonMigrationTables = sql => [...sql.matchAll(/^create table (?:if not exists )?(\w+)\.(\w+)\s*\(/gim)].map(match => match[2]);
+// A table an Add-on's later migration drops leaves its register with its reason (#3420): `drop table [if exists] <schema>.<name>`.
+export const addonMigrationDrops = sql => [...sql.matchAll(/^drop table (?:if exists )?(\w+)\.(\w+)\s*;/gim)].map(match => match[2]);
 // The table an Add-on's own migration runner makes to record what it applied (addons/plan-board/store/migrations.mjs),
 // read from any of its code, in its folders too (#1701).
 const addonCodeTables = code => [...code.matchAll(/'create table if not exists (\w+)\.(\w+) \(/gi)].map(match => match[2]);
@@ -60,8 +62,14 @@ export function addonTables(root = 'addons') {
   try { files = readdirSync(`${root}/${addon}/migrations`).filter(name => name.endsWith('.sql')).sort(); } catch { continue; }
   const code = readdirSync(`${root}/${addon}`, { recursive: true, encoding: 'utf8' }).filter(name => name.endsWith('.mjs') && !name.split('/').includes('node_modules')).sort();
   const sql = files.map(name => readFileSync(`${root}/${addon}/migrations/${name}`, 'utf8'));
-  const tables = [...code.flatMap(name => addonCodeTables(readFileSync(`${root}/${addon}/${name}`, 'utf8'))), ...sql.flatMap(addonMigrationTables)];
-  found.set(addon, { tables, reasons: new Map(sql.flatMap(addonMigrationReasons)) });
+  const tables = code.flatMap(name => addonCodeTables(readFileSync(`${root}/${addon}/${name}`, 'utf8')));
+  const reasons = new Map();
+  for (const one of sql) {
+   tables.push(...addonMigrationTables(one));
+   for (const [table, reason] of addonMigrationReasons(one)) reasons.set(table, reason);
+   for (const dropped of addonMigrationDrops(one)) { tables.splice(0, tables.length, ...tables.filter(table => table !== dropped)); reasons.delete(dropped); }
+  }
+  found.set(addon, { tables, reasons });
  }
  return found;
 }

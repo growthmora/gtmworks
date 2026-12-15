@@ -377,7 +377,7 @@ function AccountSection({t,theme,slug,userId,planBoard,personName,role,roleName,
    :<AssistantsWithAccess assistants={assistants} usesUnread={assistantsUsesUnread}/>}
   <AccountChoices theme={theme}/>
   {/* The person's own Plan board choices (#3418), where this Company has the Plan board on. */}
-  {planBoard&&<PlanBoardChoices slug={slug}/>}
+  {planBoard&&<PlanBoardChoices slug={slug} person={userId}/>}
   <MemberNote company={company} note={memberNote}/>
   <PasswordSettings variant="overlay"/>
   <LeaveAccount/></>;

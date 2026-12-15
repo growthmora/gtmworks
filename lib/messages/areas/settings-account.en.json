@@ -4,6 +4,7 @@
   "accountPlanBoardReading": "Reading your Plan board choices…",
   "accountPlanBoardUnread": "Your Plan board choices could not be read. Reload the page to try again.",
   "accountPlanBoardNotSaved": "That choice was not saved. Try again.",
+  "accountPlanBoardOtherPerson": "Someone else signed in on this browser since. Open Settings again.",
   "accountEmailFrequency": "Email notifications",
   "accountEmailFrequencyHint": "Sent as they happen, about every hour, or never.",
   "accountEmail.never": "Never",
@@ -40,6 +41,6 @@
   "accountDeleteSure": "You will be signed out everywhere and will not be able to sign in again with this email. This cannot be undone.",
   "accountDeleteConfirm": "Delete my account",
   "accountDeleteLastOwner": "You are the only Administrator of {0}. Make another member an Administrator there first, then delete your account.",
-  "accountDeleteInstallOwner": "This installation is yours: Update now, Backup and the Engine dashboard are yours alone. Hand them to another Administrator on the server first, then delete your account.",
+  "accountDeleteInstallOwner": "This installation is yours: Update now, Backup and the Engine dashboard are yours alone. Hand them to another Administrator first by running gtmworks install-owner --email <their email> on the server, then delete your account.",
   "accountDeleteFailed": "Your account was not deleted. Try again."
 }

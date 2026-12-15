@@ -48,7 +48,7 @@ test('no two areas of the store name one method, so the order they are put toget
   assert.ok(!named.has(method),`${method} is in both ${named.get(method)} and ${store.file}`);
   named.set(method,store.file);
  }
- assert.ok(named.has('boards')&&named.has('drawer')&&named.has('migrate'),[...named.keys()].join(' '));
+ assert.ok(named.has('boards')&&named.has('settings')&&named.has('migrate'),[...named.keys()].join(' '));
 });
 
 test('a new area of the Plan board is added by its own files alone: its route answers, its store method is there, its words, page module and look reach the page (#1821)',async()=>{
@@ -92,7 +92,7 @@ test('a new area of the Plan board is added by its own files alone: its route an
     const sheet=/<link rel="stylesheet" href="([^"]+)">/.exec(home)?.[1]??'';
     assert.ok(sheet.startsWith(`${assetsPath}/sheets`),`${language}: the page links its one stylesheet`);
     assert.ok((await (await ask(`/${sheet}`,language)).text()).includes('/* demo-area.css */\n.demo-area { color: inherit; }'),`${language}: the area's look is in the page's stylesheet`);
-    assert.ok(home.includes(`<script type="module" src="${assetsPath}/app.js">`),`${language}: the page's script is linked under the files' name`);
+    assert.ok(home.includes(`<script type="module" src="${assetsPath}/built/home.js">`),`${language}: the page's one script is linked under the files' name`);
    }
    const script=await ask('/page/demo-area.js');
    assert.equal(script.status,200);
@@ -100,6 +100,8 @@ test('a new area of the Plan board is added by its own files alone: its route an
    assert.equal(script.headers.get('cache-control'),'no-store','a file at its own address is asked for each time');
    // Its page module is an area of a board's page, read and started with the board's own parts, before the board menu (#1829).
    const areas=await (await ask('/page/areas.js')).text();
+   // And the board's page runs it: its bundle's board chunk holds it (#3452).
+   assert.ok((await (await ask(`/${assetsPath}/built/board.js`)).text()).includes('// page/demo-area.js\n'),'the board\'s chunk holds the new area');
    assert.ok(areas.includes("from './demo-area.js'")&&areas.indexOf("'./demo-area.js'")<areas.indexOf("'./board-menu.js'"),areas);
    const look=await ask(`/${assetsPath}/demo-area.css`);
    assert.equal(look.status,200);
@@ -146,7 +148,7 @@ test('the board\'s page areas start in the order its parts need (#1829)',()=>{
  // page/areas.js reads every area before page/start.js starts any.
  const panelsWhileRead=order.filter(name=>/^morePanels\.push\(/m.test(source(name)));
  assert.deepEqual(panelsWhileRead,['templates','collections','calendar','board-email']);
- // (Static imports, so the page's later scripts, page/split.js and app.js, still run after every area has started.)
+ // (Static imports, so the page's later script, app.js, still runs after every area has started.)
  assert.doesNotMatch(source('start'),/\bawait\b|import\(/,'page/start.js reads its areas by static imports alone');
  // Under the board's head: the templates' banner, then the filter's, then the closed board's, each put right after the
  // head when its area starts; the filter's button first among the board's tools, put there after the menu's.

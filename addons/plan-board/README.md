@@ -28,7 +28,8 @@ an area is found by its name in every folder and this file gains no line for it.
   `page/areas.js`, which imports the areas in that order (`areas.mjs` `pageAreasModule`), and `page/start.js` starts
   each (`start`) in it (`tests/plan-board-areas.test.mjs`). Its look, when it has its own, is `public/<area>.css`, joined into the page's one
   stylesheet after `tokens.css` and the board's own look in `public/styles/` (`assets.mjs` `sheetsOf`, #2801). A visitor to a public board is passed every `[a-z-]+.css`, `.js` and `.mjs`
-  of `public/`, every `styles/<area>.css` and every `page/<area>.js`, and nothing deeper, so a file of the page's holds no data.
+  of `public/`, every `styles/<area>.css`, every `page/<area>.js` and the page's bundled scripts and chunks under `built/`, and
+  nothing deeper, so a file of the page's holds no data.
 - **Its tables:** a migration of its own, `migrations/<NNNN>_<area>.sql`, that gives each table it makes its reason
   with `comment on table` (`scripts/register.mjs`, `tests/register.test.mjs`).
 - **Its `ROADMAP.md` line** is not marked: its pull request names the line in its body (`docs/agents/pull-requests.md`).
@@ -81,13 +82,10 @@ new area named by the rule adds no row.
 | Reports: the action "make a report" (`../reports.mjs` what each says) | `report-cards.mjs` | | `reports.js` |
 | A board's Power-Ups: Custom Fields, Voting, Card aging, Calendar sync and the Map, each on or off from the board's plug or its menu (an area that is off asks `featureOn`), in the directory over the board (`../power-ups.css`) | `features.mjs` | `features.mjs` | `features.js` |
 | Custom Fields: a board's fields and a dropdown's options, a card's value of each, and its badge on the card's front (`../fields.css`) | `custom-fields.mjs` | `custom-fields.mjs` | `custom-fields.js` |
-| A person's Drawer: their own Plan cards with no board yet, moved to a board from it | `drawer.mjs` | `drawer.mjs` | `drawer.js` |
-| A person's Planner: their cards and items due each day, focus time, Plan my day | `planner.mjs` | `planner.mjs` | `planner.js` |
-| The split screen: the Drawer, the Planner and a board side by side, and the layout a person leaves | `split.mjs` | `split.mjs` | `split.js` (its look `../split.css`) |
 | Notifications: who is told of what, the bell, desktop notifications by the browser's push | `notifications.mjs` (made from `activity.mjs` and `reminders.mjs`) | `notifications.mjs`; the push sent by `../push-out.mjs`, `../push.mjs`; the bell's socket `../live.mjs` | `bell.js`, `note-words.js`; its look `../bell.css`; `../sw.js` shows them |
 | Email: a person's email notifications, sent by the install's sending service; Email-to-board and each person's card address, messages taken in | `email.mjs` (the notifications to send are marked by `notifications.mjs`) | `email.mjs`; a message received at `../app.mjs` (`emailInPath`, read by `../mail-in.mjs`); sent by `../mail-out.mjs` over `../smtp.mjs`; the gate's side `lib/plan-board-email.mjs` | `email-notifications.js` (in the bell), `board-email.js` |
 | Search across the boards a person reads: what was typed read into terms (`../search-query.mjs`), the box at the top of a person's pages and the search page with its operators' help, drawn in the account frame (#2582) | `search.mjs` | `search.mjs` | `search.js` (its look `../search.css`, in the frame `../account.css`); the page is `../../account-pages.mjs` |
-| A person's own pages: Home's recently viewed and starred boards (Home is `../../pages.mjs`), their cards, their activity, their Profile and Visibility (its About form's username and bio are gtmworks's, saved through `app/api/profile`, #2582) and their settings (colour-blind friendly mode), their Help and Privacy, their Account and Switch accounts (its email, Delete account and sign-outs are gtmworks's own routes, `app/api/account`, #2583; Change password opens gtmworks's password setting), their Applications (their Outside assistants and tokens, read and revoked through gtmworks's `app/api/account/assistants`, #2584), their AI Settings (whether a card offers them the AI acts and the Agent their @ list offers first, on their `person_settings` row, #2584) and Labs (empty while no feature is opt-in), and the keyboard shortcuts dialog they all open | `home.mjs` (the boards list itself is `boards.mjs`) | `home.mjs` | `me.js` (its look `../home.css`, the account pages' Trello frame `../account.css`); the pages are `../../account-pages.mjs`, the shortcuts list `../../shortcuts.mjs` and its look `../shortcuts.css` |
+| A person's own pages: Home's recently viewed and starred boards (Home is `../../pages.mjs`), their cards and their activity, and the keyboard shortcuts dialog they open; their profile and their settings are gtmworks's Settings, which the old addresses lead to (`../../contract.mjs` `goneAddresses`, #3420), and their choices are read and written there through `boards.mjs`'s `me/settings` and `email.mjs` | `home.mjs` (the boards list itself is `boards.mjs`) | `home.mjs` | `me.js` (its look `../home.css`, the frame `../account.css`); the pages are `../../account-pages.mjs`, the shortcuts list `../../shortcuts.mjs` and its look `../shortcuts.css` |
 | An activity entry told as a sentence, a label's chip and a card's dates, read by a board and by a person's own pages | | | `activity-words.js`, `front-parts.js` |
 | Erasing a Company's boards | `erase.mjs` | | |
 
@@ -102,10 +100,12 @@ new area named by the rule adds no row.
 - **The server** (`app.mjs`): the gate's headers (`contract.mjs`, its hash in `contract-hash.mjs`, written by
   `node scripts/plan-board-contract-hash.mjs write` and said to the gate at `/contract`, #3429), the page routes and the routing of the API;
   `pages.mjs` the HTML pages; `assets.mjs` the page's own files and the name a page links them under, kept by the
-  browser (#1887); `routes/requests.mjs` what a route reads a request by; `live.mjs` the board's socket; `disorder.mjs`
+  browser (#1887), and the page's modules bundled with `rolldown` as the Add-on starts (#3452, ADR 0056): one script a
+  kind of page, `built/<kind>.js`, running its modules in their order, their code in the `common` and `board` chunks; `routes/requests.mjs` what a route reads a request by; `live.mjs` the board's socket; `disorder.mjs`
   the test stack's seeded disorder (`PLAN_BOARD_DISORDER`, #3082): its API's answers held a moment, the page that wrote
   told to read its board again, its delays counted again with each spec file (`PLAN_BOARD_DISORDER_SPEC`, scripts/web.sh).
-- **The page** (`public/app.js`, a native ES module, no bundler): a board's page reads `page/start.js`, which reads
+- **The page** (`public/app.js`, native ES modules, written and kept one file a part and bundled only as the Add-on
+  starts, `assets.mjs`): a board's page reads `page/start.js`, which reads
   every area through `page/areas.js` and sets each one's listeners going in their order (`starts`). An area with a panel of the board menu adds it to
   `morePanels` (`page/board-menu.js`), and one that draws beside the board's head adds to `heads`. `page/shared.js` holds the words, the API and `el`;
   `page/state.js` what more than one area changes (`held.<name>`, each set where its area declares it); `page/settled.js`

@@ -37,7 +37,7 @@ export const areaStores=root=>areaExports('store','Store',/** @returns {value is
 // after }` on one line, is an area of a board's page. The Add-on serves page/areas.js, written here, which imports them
 // in the order they start, and page/start.js imports it and sets each one's `start` going in that order; so a new area is
 // its own module and no line in a shared file, and the page reads and starts its areas as it did when start.js imported
-// each by name, before the page's later scripts (page/split.js, app.js) run. An area that adds its board-menu panel while it is read (templates, collections,
+// each by name, before the page's later scripts (app.js) run. An area that adds its board-menu panel while it is read (templates, collections,
 // the calendar link) does so in that same order, before any area starts.
 /**
  * When an area starts, in order: the board's own parts (its cards, keys, comments, dragging, sharing); an area that adds

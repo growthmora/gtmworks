@@ -1,8 +1,9 @@
-import { api, boardPage, canChange, canvas, drawerBoard, el, failedWith, say, t } from './shared.js';
+import { api, boardPage, canChange, canvas, el, failedWith, say, t } from './shared.js';
 import { boardId, refresh, write } from './board.js';
 import { draw } from './lists.js';
 import { archiveList, closeOpenMenu } from './list-menu.js';
 import { colourBlindSwitch, faceColour, initials, openCard, personOf } from './card.js';
+import { withPhoto } from './faces.js';
 import { chip } from './front-parts.js';
 import { labelForm } from './labels.js';
 import { askButton, changeVisibility, people, readPeople, refusal, showShare, tools } from './sharing.js';
@@ -91,8 +92,6 @@ const title = document.getElementById('board-name');
 let renamingBoard = false;
 function drawBoardTitle() {
   if (renamingBoard) return;
-  // A person's Drawer (#1394) is named in their own words, and is not renamed.
-  if (held.board?.drawer) { title.replaceChildren(el('bdi', { text: t('drawer') })); return; }
   const name = held.board?.name ?? title.textContent;
   if (!canChange) { title.replaceChildren(el('bdi', { text: name })); return; }
   title.replaceChildren(el('button', { type: 'button', class: 'board-name-button', 'aria-label': t('renameBoard', name), onclick: () => {
@@ -139,8 +138,8 @@ function drawFacepile() {
   const members = (held.board?.members ?? []).map(personOf);
   const shown = members.length > 5 ? members.slice(0, 4) : members;
   const more = members.length - shown.length;
-  facepile.replaceChildren(...shown.map(person => el('button', { type: 'button', class: 'face', title: person.name, 'aria-label': person.name, text: initials(person.name),
-    onclick: () => openBoardMenu('about') })), ...more > 0 ? [el('button', { type: 'button', class: 'face-more', 'aria-label': t('moreMembers', more), text: `+${more}`, onclick: () => openBoardMenu('about') })] : []);
+  facepile.replaceChildren(...shown.map(person => withPhoto(el('button', { type: 'button', class: 'face', title: person.name, 'aria-label': person.name, text: initials(person.name),
+    onclick: () => openBoardMenu('about') }), person)), ...more > 0 ? [el('button', { type: 'button', class: 'face-more', 'aria-label': t('moreMembers', more), text: `+${more}`, onclick: () => openBoardMenu('about') })] : []);
   facepile.hidden = !members.length;
 }
 const drawer = el('aside', { class: 'board-menu', id: 'board-menu', role: 'dialog', 'aria-modal': 'false', 'aria-labelledby': 'board-menu-title', hidden: true });
@@ -155,9 +154,8 @@ export function drawHead() {
   starButton.setAttribute('aria-label', t(held.board.you?.starred ? 'unstarBoard' : 'starBoard'));
   starButton.title = t(held.board.you?.starred ? 'unstarBoard' : 'starBoard');
   starButton.textContent = held.board.you?.starred ? '★' : '☆';
-  // A Member of the Company acting as a Member by Company editing joins with one press; they need not ask. A Drawer
-  // (#1810) is its owner's alone: nobody joins it.
-  if (!visiting && !drawerBoard && !me.member && role === 'member' && !closed) { askButton.remove(); if (!joinButton.isConnected) tools.insertBefore(joinButton, menuButton); }
+  // A Member of the Company acting as a Member by Company editing joins with one press; they need not ask.
+  if (!visiting && !me.member && role === 'member' && !closed) { askButton.remove(); if (!joinButton.isConnected) tools.insertBefore(joinButton, menuButton); }
   canvas.dataset.covers = held.board.settings?.covers === false ? 'off' : 'on';
   canvas.dataset.aging = held.board.settings?.cardAging ?? 'off';
   closedBanner.hidden = !closed;
@@ -263,13 +261,13 @@ function drawMenuItems(body) {
     if (more > 0) strip.append(el('span', { class: 'menu-face-more', text: `+${more}` }));
     return strip;
   };
-  const share = !visiting && !drawerBoard ? menuRow('menu-share', svgIcon('share'), t('share'), { end: faces(), onclick: () => { closeBoardMenu(); showShare(); } }) : null;
+  const share = !visiting ? menuRow('menu-share', svgIcon('share'), t('share'), { end: faces(), onclick: () => { closeBoardMenu(); showShare(); } }) : null;
   const star = menuRow('menu-star', svgIcon('star'), t(starred ? 'menuUnstar' : 'menuStar'), { attrs: { role: 'switch', 'aria-checked': String(starred) }, onclick: () => toggleStar() });
   if (starred) star.classList.add('is-starred');
   const groups = [
     [share],
     [menuRow('menu-about', svgIcon('info'), t('aboutBoard'), { sub: description ? `${description.slice(0, 40)}${description.length > 40 ? '…' : ''}` : t('aboutSub'), onclick: () => showPanel('about') }),
-      !drawerBoard ? menuRow('menu-visibility', svgIcon(visibilityIcon()), t('visibilityIs', visibilityWord(held.visibility)), { onclick: () => showPanel('visibility') }) : null,
+      menuRow('menu-visibility', svgIcon(visibilityIcon()), t('visibilityIs', visibilityWord(held.visibility)), { onclick: () => showPanel('visibility') }),
       ...items('export'), star],
     [menuRow('menu-settings', svgIcon('gear'), t('boardSettings'), { onclick: () => showPanel('settings') }),
       ...items('background'), ...items('fields')],
@@ -540,7 +538,7 @@ export function start() {
 
   // A press outside the drawer or the switcher closes it; Escape too, the drawer's panel first going back to its menu.
   document.addEventListener('pointerdown', event => {
-    if (!switcher.hidden && !event.target.closest('.switcher, .switcher-button, .split-switch')) closeSwitcher();
+    if (!switcher.hidden && !event.target.closest('.switcher, .switcher-button')) closeSwitcher();
   });
   document.addEventListener('keydown', event => {
     if (event.key !== 'Escape' || event.defaultPrevented) return;

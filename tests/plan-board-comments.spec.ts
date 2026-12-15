@@ -117,7 +117,7 @@ test('through the gate, comments are written, mentioned, reacted to, edited and 
   await call(admin.request,'PUT',`comments/${first}/reactions`,{emoji:'🎉',on:true});
   await call(admin.request,'PUT',`comments/${first}/reactions`,{emoji:'🎉',on:false});
   const reacted=await call(member.request,'PUT',`comments/${first}/reactions`,{emoji:'❤️',on:false});
-  expect(reacted.body.reactions).toEqual([{emoji:'👍',people:[{id:people.manager,name:'مدير'},{id:people.reviewer,name:'مراجع'}]}]);
+  expect(reacted.body.reactions).toEqual([{emoji:'👍',people:[{id:people.manager,name:'مدير',photo:false},{id:people.reviewer,name:'مراجع',photo:false}]}]);
 
   // Watching: anyone signed in who reads the board, an Observer and the Company's Viewer among them, for themselves.
   expect((await call(observer.request,'PUT',`cards/${card}/watch`,{watching:true})).body).toEqual({id:card,watching:true});

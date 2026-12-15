@@ -24,7 +24,7 @@ const everything=Object.freeze(['checklists','labels','members','attachments','c
 
 /** The other board of a move or copy, locked; one the person cannot change or does not read is refused as invalid. */
 const lockedAway=async(/** @type {Connection} */ db,/** @type {Asker} */ by,/** @type {string} */ to)=>{
- try { await lockedBoard(db,by,to,{cards:true}); }
+ try { await lockedBoard(db,by,to); }
  catch(error) { throw error instanceof Refused&&error.status===404?new Refused(400,'boardInvalid'):error; }
 };
 

@@ -36,14 +36,10 @@
   "tip2": "Press ; to show or hide label names on every card.",
   "tip3": "Hold Shift and scroll to move the board sideways.",
   "newTip": "Get a new tip.",
-  "helpLink": "Help",
-  "privacyLink": "Privacy",
   "moreLink": "More…",
-  "switchAccounts": "Switch accounts",
-  "manageAccount": "Manage account",
-  "profileVis": "Profile and visibility",
-  "helpItem": "Help",
   "logOut": "Log out",
   "logOutFailed": "You couldn’t be logged out. Try again.",
-  "aiLoading": "Loading…"
+  "aiLoading": "Loading…",
+  "yourProfile": "Your profile",
+  "yourAccount": "Your account"
 }

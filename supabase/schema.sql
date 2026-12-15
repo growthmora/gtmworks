@@ -15281,7 +15281,7 @@ ALTER TABLE public.outside_assistant_uses OWNER TO postgres;
 CREATE TABLE public.plan_board_acts (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     company_id uuid NOT NULL,
-    board_id uuid NOT NULL,
+    board_id uuid,
     card_id uuid,
     list_id uuid,
     act text NOT NULL,
@@ -15299,6 +15299,7 @@ CREATE TABLE public.plan_board_acts (
     ended_at timestamp with time zone,
     outcome text,
     CONSTRAINT plan_board_acts_act_check CHECK ((act = ANY (ARRAY['summary'::text, 'checklist'::text, 'cover'::text, 'card'::text, 'board'::text]))),
+    CONSTRAINT plan_board_acts_board CHECK (((board_id IS NOT NULL) OR (act = 'board'::text))),
     CONSTRAINT plan_board_acts_ended CHECK (((ended_at IS NULL) = (outcome IS NULL))),
     CONSTRAINT plan_board_acts_grant_hash_check CHECK ((grant_hash ~ '^[0-9a-f]{64}$'::text)),
     CONSTRAINT plan_board_acts_input_check CHECK (((length(input) >= 1) AND (length(input) <= 6000))),

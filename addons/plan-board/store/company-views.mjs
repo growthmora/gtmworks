@@ -4,8 +4,7 @@ import { askerReads, memberReads, notFound, personAsking } from './access.mjs';
 import { iso } from './rows.mjs';
 
 // Company views (#1389, spec #1365 story 74): a table or a calendar of the open Plan cards across the boards a person
-// picks, among the open boards of the Company they read (a Guest's are the boards they are on, a Drawer is nobody's
-// but its owner's and is not among them). The boards picked and the view are the person's own
+// picks, among the open boards of the Company they read (a Guest's are the boards they are on). The boards picked and the view are the person's own
 // (plan_board.company_views), kept so the page opens on them again; until they pick, every board they read is picked.
 // What is shown is read from the boards each time: a board picked that they no longer read, closed or deleted shows
 // nothing and is no longer offered.
@@ -23,19 +22,19 @@ const mostBoards=100, mostCards=2000;
 const person=personAsking;
 
 /**
- * The person's Company views: the boards they may pick (open, not a Drawer, read by them), those they picked, the
+ * The person's Company views: the boards they may pick (open, read by them), those they picked, the
  * view, the Due and Show completed filters (#2458), and the open cards of the boards picked that the filters keep, each
  * with its board, list, labels, members and dates, by due date.
  * @param {import('./frame.mjs').Connection} db @param {Asker} by
  */
 async function viewsOf(db,by) {
  const me=person(by);
- const boards=await db.query(`select o.id,o.name from plan_board.boards o where o.company_id=$1 and o.closed_at is null and o.drawer_of is null and ${askerReads('o.id')}
+ const boards=await db.query(`select o.id,o.name from plan_board.boards o where o.company_id=$1 and o.closed_at is null and ${askerReads('o.id')}
   order by lower(o.name),o.id limit ${mostBoards*5}`,[by.company,me]);
  const [kept]=await db.query('select boards,view,due,completed from plan_board.company_views where company_id=$1 and person_id=$2',[by.company,me]);
  const due=kept?.due??'any', completed=kept?.completed??true;
  // A board kept as picked stays picked while the person reads it and it is open, whether or not it is among the boards offered.
- const picked=kept?(await db.query(`select o.id from plan_board.boards o where o.company_id=$1 and o.id=any($3::uuid[]) and o.closed_at is null and o.drawer_of is null and ${askerReads('o.id')}`,
+ const picked=kept?(await db.query(`select o.id from plan_board.boards o where o.company_id=$1 and o.id=any($3::uuid[]) and o.closed_at is null and ${askerReads('o.id')}`,
   [by.company,me,kept.boards])).map((/** @type {{id:string}} */ board)=>board.id).sort((/** @type {string} */ one,/** @type {string} */ other)=>kept.boards.indexOf(one)-kept.boards.indexOf(other))
   :boards.slice(0,mostBoards).map(board=>board.id);
  const cards=picked.length?await db.query(`select c.id,c.name,c.start_at as start,c.due_at as due,c.complete,
@@ -70,7 +69,7 @@ export const companyViewsStore=({inCompany})=>({
    if(body.due!==undefined&&!companyDues.includes(/** @type {any} */(body.due))) throw new Refused(400,'dueInvalid');
    if(body.completed!==undefined&&typeof body.completed!=='boolean') throw new Refused(400,'completedInvalid');
    const boards=[...new Set(body.boards.map(id=>id.toLowerCase()))];
-   const [{count}]=await db.query(`select count(*)::int as count from plan_board.boards o where o.company_id=$1 and o.id=any($3::uuid[]) and o.closed_at is null and o.drawer_of is null and ${askerReads('o.id')}`,
+   const [{count}]=await db.query(`select count(*)::int as count from plan_board.boards o where o.company_id=$1 and o.id=any($3::uuid[]) and o.closed_at is null and ${askerReads('o.id')}`,
     [by.company,me,boards]);
    if(count!==boards.length) throw notFound();
    await db.query(`insert into plan_board.company_views(company_id,person_id,boards,view,due,completed) values ($1,$2,$3,$4,coalesce($5,'any'),coalesce($6,true))

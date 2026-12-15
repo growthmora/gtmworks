@@ -4,6 +4,7 @@
   "accountPlanBoardReading": "بنقرا اختياراتك على بورد الخطة…",
   "accountPlanBoardUnread": "اختياراتك على بورد الخطة ماتقرتش. اعمل ريلود للصفحة وجرّب تاني.",
   "accountPlanBoardNotSaved": "الاختيار ده ماتحفظش. جرّب تاني.",
+  "accountPlanBoardOtherPerson": "حد تاني دخل على المتصفح ده من ساعتها. افتح الإعدادات تاني.",
   "accountEmailFrequency": "إشعارات الإيميل",
   "accountEmailFrequencyHint": "بتوصلك أول ما تحصل، أو كل ساعة تقريبًا، أو مبتوصلش خالص.",
   "accountEmail.never": "أبدًا",
@@ -40,6 +41,6 @@
   "accountDeleteSure": "هتخرج من كل مكان ومش هتقدر تدخل تاني بالإيميل ده. ومفيش رجوع.",
   "accountDeleteConfirm": "امسح حسابي",
   "accountDeleteLastOwner": "انت الأدمن الوحيد في {0}. خلّي عضو تاني أدمن هناك الأول، وبعدين امسح حسابك.",
-  "accountDeleteInstallOwner": "التثبيت ده بتاعك: التحديث والنسخة الاحتياطية ولوحة المحرك بتوعك انت بس. سلّمهم لأدمن تاني على السيرفر الأول، وبعدين امسح حسابك.",
+  "accountDeleteInstallOwner": "التثبيت ده بتاعك: التحديث والنسخة الاحتياطية ولوحة المحرك بتوعك انت بس. سلّمهم لأدمن تاني الأول بالأمر gtmworks install-owner --email <إيميله> على السيرفر، وبعدين امسح حسابك.",
   "accountDeleteFailed": "حسابك ماتمسحش. جرّب تاني."
 }

@@ -111,10 +111,6 @@ body:has(#hm-main) > .shortcuts { inset-block-start: calc(var(--pb-topbar-h) + v
 .bg-swatches .ground:has(input:checked) { outline: 2px solid var(--pb-focus); outline-offset: 2px; }
 .pop-body .error { color: var(--pb-text-danger); }
 
-/* In the split screen the home is the page's own panel: it takes its height and scrolls inside it. */
-body.split-screen:has(#hm-main) { padding-block-end: 0; }
-body.split-screen:has(#hm-main) > .split { height: calc(100dvh - var(--pb-topbar-h)); min-height: 0; }
-body.split-screen .split-main > #hm-main { height: 100%; }
 
 @media (max-width: 900px) {
   .hm-wrap { grid-template-columns: minmax(0, 1fr); }

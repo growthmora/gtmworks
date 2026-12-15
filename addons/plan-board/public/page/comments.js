@@ -1,8 +1,8 @@
-import { api, drawerBoard, el, say, t } from './shared.js';
+import { api, el, say, t } from './shared.js';
 import { write } from './board.js';
 import { draw, fileAddress } from './lists.js';
 import { cardOf, colourWords, day, initials, myself, personOf, redrawFront, reminderWords, repeatWords, when } from './card.js';
-import { agentFace } from './faces.js';
+import { agentFace, withPhoto } from './faces.js';
 import { drawMarkdown } from './description.js';
 import { valueWords } from './activity-words.js';
 import { visiting } from './who.js';
@@ -217,7 +217,7 @@ function drawHistory() {
   }
 }
 
-function face(person) { return el('span', { class: 'face', 'aria-hidden': 'true', title: nameOf(person) }, initials(nameOf(person))); }
+function face(person) { return withPhoto(el('span', { class: 'face', 'aria-hidden': 'true', title: nameOf(person) }, initials(nameOf(person))), person); }
 /** Who wrote an entry or a comment: an Agent (#1384) for the person who mentioned it, or the person. */
 const authorOf = one => one.agent !== undefined && one.agent !== null ? one.agent.name ?? t('anAgent') : nameOf(one.person);
 function drawEntry(entry) {
@@ -320,8 +320,8 @@ function commentEditor({ body = '', label, save, saved, cancel }) {
     // A space after a name closes the list once nothing longer is named so: the person or Agent was picked or typed whole.
     if (query !== null && /\s$/.test(query) && !offered.some(person => person.name.toLocaleLowerCase().startsWith(query) || (person.name.toLocaleLowerCase().startsWith(query.trim()) && query.trim() && person.name.toLocaleLowerCase() !== query.trim()))) offered = [];
     // The list ends with one line that opens the board's Share (#2940), to bring in a Company Member who is not on the
-    // board: an option like the others, so the keyboard reaches it. A Drawer, and a visitor's board, have no Share.
-    else if (query !== null && !drawerBoard && !visiting) offered.push({ share: true, id: 'share', name: t('mentionNotOnBoard') });
+    // board: an option like the others, so the keyboard reaches it. A visitor's board has no Share.
+    else if (query !== null && !visiting) offered.push({ share: true, id: 'share', name: t('mentionNotOnBoard') });
     asked = query === null ? null : before.length - query.length - 1;
     active = Math.min(active, Math.max(offered.length - 1, 0));
     people.hidden = !offered.length;

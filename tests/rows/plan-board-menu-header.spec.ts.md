@@ -9,7 +9,7 @@ promise: Create board with AI is refused to a Viewer, waits one at a time, offer
 promise: In the browser, in English and in Arabic, the board menu's Stickers panel places a sticker dragged onto a card's front and one held and placed with the keyboard, the same record the card reads, and a Viewer places none (#2448).
 promise: In the browser, Report abuse sends a report the Company's Administrator reads and marks handled inside gtmworks (#2450).
 promise: In the browser, Power-Ups' outside services link to Connect apps and List Limits draws a limit only while on (#2449).
-promise: In the browser, the apps switcher, What's new in the person's language, the information menu's tips and pages, the account menu's name and pages, Recent cards in Search, Create board with AI made by the person and not offered to a Viewer, and Log out to gtmworks's sign-in (#2451).
+promise: In the browser, the apps switcher, What's new in the person's language, the information menu's tips and pages, the account menu's name, the person's own pages and gtmworks's Settings (Your profile, Your account; #3420), Recent cards in Search, Create board with AI made by the person and not offered to a Viewer, and Log out to gtmworks's sign-in (#2451).
 promise: Each menu opens under its button and stays inside the window, never over the top bar however long it is, and the Power-Ups row and directory are drawn, in light and dark, at 1440 and 390 wide (#2449, #2451).
 promise: The Viewer's Create menu is checked for Create board with AI only once its button is wired and its popover is open (#3074).
 runtime: 160 s

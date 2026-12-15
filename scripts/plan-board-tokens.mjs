@@ -8,7 +8,7 @@ import { readDesign } from '../lib/design-parts.mjs';
 // written into its stylesheet here, each read by its token's name (lib/design-css.mjs) from the shared DESIGN.md and from
 // the Add-on's own parts, addons/plan-board/DESIGN.md and design/ (ADR 0054), and no value is the Add-on's own (#808). The Trello look
 // is the part's `pb-` set: #2351's board from
-// design-reference-plan-board/MEASURE.md section 01-board, and #2359's Inbox, Planner and Switch boards popover from
+// design-reference-plan-board/MEASURE.md section 01-board, and #2359's Switch boards popover from
 // design-reference-plan-board/c/inbox-planner.html and shared/views.css.
 //   node scripts/plan-board-tokens.mjs write
 export const tokensFile='addons/plan-board/public/tokens.css';
@@ -102,8 +102,7 @@ export function planBoardTokens() {
   ['card-warn-bg',colour('pb-card-warn-bg')],['card-warn-fg',colour('pb-card-warn-fg')],['card-warn-stripe',colour('pb-card-warn-stripe')],
   ['card-mention-bg',colour('pb-card-mention-bg')],['card-mention-fg',colour('pb-card-mention-fg')],
   ['card-highlight',colour('pb-card-highlight')],['card-item-hover',colour('pb-card-item-hover')],['card-blanket',colour('pb-card-blanket')],
-  // The Inbox panel's wash and the brand blue the top bar's Create and a primary button take in the split screen (#2359).
-  ['inbox-a',colour('pb-inbox-a')],['inbox-b',colour('pb-inbox-b')],
+  // The brand blue the top bar's Create and a primary button take (#2359).
   ['brand-bg',colour('pb-primary-bg')],['brand-hover',colour('pb-primary-hover')],['brand-fg',colour('pb-primary-fg')],
   ['font',fontFamily('pb-font')],['fs-12',fontSize('pb-label')],['fs-14',fontSize('pb-body')],['fs-16',fontSize('pb-board-name')],['fs-17',fontSize('pb-logo')],['fs-24',fontSize('pb-settings-title')],['fs-20',fontSize('pb-dialog-title')],
   ['fw-400',fontWeight('pb-body')],['fw-500',fontWeight('pb-button')],['fw-600',fontWeight('pb-list-name')],['fw-653',fontWeight('pb-board-name')],
@@ -116,16 +115,15 @@ export function planBoardTokens() {
   ['card-menu-w',space('pb-card-menu-w')],['card-menu-top',space('pb-card-menu-top')],['card-menu-row-h',space('pb-card-menu-row-h')],['card-menu-sep-h',space('pb-card-menu-sep-h')],
   ['card-title-fs',fontSize('pb-card-title')],['card-title-lh',lineHeight('pb-card-title')],
   ['card-title-narrow-fs',fontSize('pb-card-title-narrow')],['card-title-narrow-lh',lineHeight('pb-card-title-narrow')],
-  ['settings-side-w',space('pb-settings-side-w')],['settings-content-w',space('pb-settings-content-w')],['settings-form-w',space('pb-settings-form-w')],['settings-control-h',space('pb-settings-control-h')],['settings-bio-h',space('pb-settings-bio-h')],['settings-keyword-w',space('pb-settings-keyword-w')],['settings-list-w',space('pb-settings-list-w')],['settings-art',space('pb-settings-art')],['settings-select-w',space('pb-settings-select-w')],['shortcuts-w',space('pb-shortcuts-w')],
-  ['inbox-w',space('pb-inbox-w')],['planner-w',space('pb-planner-w')],['switch-w',space('pb-switch-w')],['view-add-menu-w',space('pb-view-add-menu-w')],['inbox-add-h',space('pb-inbox-add-h')],
+  ['settings-side-w',space('pb-settings-side-w')],['settings-content-w',space('pb-settings-content-w')],['settings-control-h',space('pb-settings-control-h')],['settings-keyword-w',space('pb-settings-keyword-w')],['settings-select-w',space('pb-settings-select-w')],['shortcuts-w',space('pb-shortcuts-w')],
+  ['switch-w',space('pb-switch-w')],['view-add-menu-w',space('pb-view-add-menu-w')],
   ['switch-row-h',space('pb-switch-row-h')],['switch-input-h',space('pb-switch-input-h')],['switch-thumb-w',space('pb-switch-thumb-w')],
-  ['switch-thumb-h',space('pb-switch-thumb-h')],['planner-hour-h',space('pb-planner-hour-h')],['switch-ws-tile',space('pb-switch-ws-tile')],
+  ['switch-thumb-h',space('pb-switch-thumb-h')],['switch-ws-tile',space('pb-switch-ws-tile')],
   ['feed-aside-w',space('pb-home-feed-aside-w')],['feed-gap',space('pb-home-feed-gap')],['home-ws-w',space('pb-home-ws-w')],['home-row-h',space('pb-home-row-h')],
   ['due-pill-h',space('pb-home-due-pill-h')],['chip-h',space('pb-home-chip-h')],['create-photos-h',space('pb-home-create-photos-h')],['mention-mark',space('pb-home-mention-mark')],
   ['pop-w',space('pb-pop-w')],['info-w',space('pb-info-w')],['filter-w',space('pb-filter-w')],['notif-w',space('pb-notif-w')],['share-w',space('pb-share-w')],['pop-h',space('pb-pop-h')],
   ['pop-btn',space('pb-pop-btn')],['pop-gap',space('pb-pop-gap')],['pop-pad',space('pb-pop-pad')],['pop-dates-w',space('pb-pop-dates-w')],
   ['pop-cal-h',space('pb-pop-cal-h')],['pop-field-w',space('pb-pop-field-w')],['pop-field-h',space('pb-pop-field-h')],['pop-row-h',space('pb-pop-row-h')],
-  ['inbox-source-w',space('pb-inbox-source-w')],['inbox-source-icon',space('pb-inbox-source-icon')],
   ['pop-cell-w',space('pb-pop-cell-w')],['pop-tile-w',space('pb-pop-tile-w')],['pop-tile-h',space('pb-pop-tile-h')],
   // The ten label hues of Trello's palette, subtle, plain, bold and their ink (labels.mjs draws with these).
   ...['green','yellow','orange','red','purple','blue','sky','lime','pink','black'].flatMap(hue=>

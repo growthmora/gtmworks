@@ -30,70 +30,6 @@ html body:has(#st-app) .top-bar { background: var(--pb-home-topbar-bg); color: v
 .st-title { margin: 0 0 12px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: var(--pb-fs-24); line-height: var(--pb-lh-32); font-weight: var(--pb-fw-653); color: var(--pb-list-fg); }
 .st-lede { margin: 0 0 16px; max-width: 75ch; color: var(--pb-list-fg); }
 
-/* Profile and Visibility */
-.prof-banner { display: flex; align-items: center; gap: 16px; padding: 24px; border-radius: var(--pb-r-8); background: var(--pb-settings-side-bg); margin-block-end: 32px; }
-.prof-banner .face { width: 40px; height: 40px; font-size: 14px; }
-.prof-banner .who { display: grid; }
-.prof-banner .who strong { font-size: var(--pb-fs-20); line-height: var(--pb-lh-24); font-weight: var(--pb-fw-600); }
-.prof-banner .who span { color: var(--pb-list-fg-subtle); }
-.prof-h { margin: 32px 0 8px; font-size: var(--pb-fs-20); line-height: var(--pb-lh-24); font-weight: var(--pb-fw-600); }
-.prof-h + p { margin: 0 0 16px; max-width: 75ch; color: var(--pb-list-fg-subtle); }
-.prof-list { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 24px; margin: 0; max-width: var(--pb-settings-form-w); }
-.prof-list div { display: contents; }
-.prof-list dt { font-weight: var(--pb-fw-600); }
-.prof-list dd { margin: 0; }
-
-.st-para { margin: 0 0 16px; max-width: 75ch; color: var(--pb-list-fg); }
-.st-link { color: var(--pb-link); }
-.st-btn-primary { background: var(--pb-primary-bg); color: var(--pb-on-primary); text-decoration: none; }
-.st-btn-primary:hover { background: var(--pb-primary-bg-hover); }
-.st-btn:disabled { opacity: 0.6; cursor: default; }
-
-/* Profile and Visibility's About form (#2582): Trello's stacked fields, a username, a bio and Save, each error under its field */
-.prof-form { display: grid; gap: 16px; margin-block-start: 24px; max-width: var(--pb-settings-form-w); }
-.prof-field { display: grid; gap: 4px; }
-.prof-field label { font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); font-weight: var(--pb-fw-653); color: var(--pb-list-fg-subtle); }
-.prof-field input, .prof-field textarea { width: 100%; padding: 8px 12px; border: 1px solid var(--pb-input-border); border-radius: var(--pb-r-6); background: var(--pb-input-bg); color: var(--pb-list-fg); font: var(--pb-fw-400) var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); }
-.prof-field input { height: var(--pb-settings-control-h); }
-.prof-field textarea { resize: vertical; min-height: var(--pb-settings-bio-h); }
-.prof-field input:hover, .prof-field textarea:hover { background: var(--pb-input-hover); }
-.prof-field [aria-invalid="true"] { border-color: var(--pb-danger); }
-.field-error { display: flex; align-items: center; gap: 4px; }
-.prof-field .req { color: var(--pb-text-danger); }
-.field-error, .prof-error { margin: 0; font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); color: var(--pb-text-danger); }
-.prof-error { padding: 8px 12px; border-radius: var(--pb-r-6); background: var(--pb-danger-bg); font-size: var(--pb-fs-14); line-height: var(--pb-lh-20); }
-.field-error[hidden], .prof-error[hidden] { display: none; }
-.field-error svg { flex: none; width: 12px; height: 12px; }
-.prof-actions { display: flex; gap: 8px; }
-
-/* Help's three rows (#2582), as the reference draws them: an icon tile, the title and what it does, and its button */
-.help-row { display: flex; align-items: center; gap: 16px; padding: 16px; border: 1px solid var(--pb-divider); border-radius: var(--pb-r-8); margin-block-end: 12px; max-width: var(--pb-settings-form-w); }
-.help-row .ico { flex: none; width: var(--pb-settings-control-h); height: var(--pb-settings-control-h); border-radius: var(--pb-r-8); display: grid; place-items: center; background: var(--pb-selected-bg); color: var(--pb-selected-fg); }
-.help-text { flex: 1; display: grid; }
-.help-text > span:first-child { font-weight: var(--pb-fw-600); }
-.help-said { color: var(--pb-list-fg-subtle); }
-
-/* Settings */
-.set-sec { margin-block-end: 32px; max-width: var(--pb-settings-list-w); }
-.set-sec h2 { margin: 0 0 12px; padding-block-end: 8px; border-block-end: 1px solid var(--pb-divider); font-size: var(--pb-fs-16); line-height: var(--pb-lh-20); font-weight: var(--pb-fw-600); }
-.set-row { display: flex; align-items: center; gap: 16px; padding: 8px 0; }
-.set-field { flex: 1; min-width: 0; display: grid; gap: 2px; }
-.set-field > span:first-child, .set-field > label { color: var(--pb-list-fg); }
-.set-helper { font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); color: var(--pb-list-fg-subtle); }
-.set-value { color: var(--pb-list-fg-subtle); }
-.st-btn { height: 32px; padding: 6px 12px; border: 0; border-radius: var(--pb-r-6); display: inline-flex; align-items: center; justify-content: center; gap: 6px; background: var(--pb-background-neutral); color: var(--pb-list-fg-subtle); font: var(--pb-fw-500) var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); white-space: nowrap; }
-.st-btn:hover { background: var(--pb-background-neutral-hovered); }
-.st-btn svg { flex: none; }
-/* The email notifications, worded as the bell words them (#1396), at the settings page's size. */
-.st-main .bell-email { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; font-size: var(--pb-fs-14); }
-.st-main .bell-email h3 { margin: 0; font-size: var(--pb-fs-16); line-height: var(--pb-lh-20); font-weight: var(--pb-fw-600); }
-.st-main .bell-email select { height: 36px; padding: 6px 8px; border: 1px solid var(--pb-input-border); border-radius: var(--pb-r-4); background: var(--pb-input-bg); color: var(--pb-list-fg); font: var(--pb-fw-400) var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); }
-.st-main .bell-email-events { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; margin: 0; margin-inline-start: -12px; }
-.st-main .bell-email-events .bell-toggle { align-items: center; padding: 6px 12px; }
-.st-main .bell-email-events .bell-toggle:hover { background: var(--pb-hover); }
-.st-main .bell-email-events .bell-toggle span { display: grid; }
-.st-main .bell-email-events small { font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); color: var(--pb-list-fg-subtle); }
-.st-main .bell-email-events input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--pb-selected-fg); }
 .st-main .note { color: var(--pb-list-fg-subtle); }
 
 /* My cards: Trello's table and its bar of filters */
@@ -142,48 +78,6 @@ html body:has(#st-app) .top-bar { background: var(--pb-home-topbar-bg); color: v
 .st-main .search-section h2, .st-main .saved-searches h2 { margin: 0 0 8px; font-size: var(--pb-fs-16); line-height: var(--pb-lh-20); font-weight: var(--pb-fw-600); }
 .st-main .search-help { border-color: var(--pb-divider); border-radius: var(--pb-r-8); }
 
-/* Account (#2583), as the reference's Manage account draws it: the email, Change password and a danger button for Delete account,
-   which asks first in a dialog. */
-.acc-email { margin: 0 0 8px; text-align: start; }
-.acc-said { margin: 0 0 12px; max-width: 75ch; color: var(--pb-list-fg-subtle); }
-.st-btn-danger { background: var(--pb-danger-bg); color: var(--pb-danger-fg); }
-.st-btn-danger:hover { background: var(--pb-danger-hover); }
-.st-main a.st-btn { text-decoration: none; }
-.acc-dialog { width: min(var(--pb-settings-form-w), calc(100vw - 32px)); padding: 24px; border: 0; border-radius: var(--pb-r-8); background: var(--pb-surface-overlay); color: var(--pb-list-fg); box-shadow: var(--pb-shadow-overlay); }
-.acc-dialog::backdrop { background: var(--pb-blanket); }
-.acc-dialog h2 { margin: 0 0 12px; font-size: var(--pb-fs-20); line-height: var(--pb-lh-24); font-weight: var(--pb-fw-600); }
-.acc-dialog p { margin: 0 0 16px; }
-.acc-dialog .prof-error { margin-block-end: 16px; }
-.acc-actions { display: flex; justify-content: flex-end; gap: 8px; }
-
-/* Switch accounts (#2583), as the reference's dialog draws it: who is signed in with their email, the Companies to switch to
-   (the one they are on ticked), then Add another account and Log out of all accounts, each with what it does. */
-.sw-me, .sw-company { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: var(--pb-r-8); }
-.sw-me .face { width: 32px; height: 32px; font-size: var(--pb-fs-12); }
-.sw-me .who { flex: 1; min-width: 0; display: grid; }
-.sw-me .sub { color: var(--pb-list-fg-subtle); font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); text-align: start; }
-.sw-check { display: inline-flex; color: var(--pb-selected-fg); }
-.sw-companies { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-width: var(--pb-settings-form-w); }
-.sw-company { color: var(--pb-list-fg); text-decoration: none; }
-.sw-company:hover { background: var(--pb-hover); }
-.sw-company[aria-current] { background: var(--pb-selected-bg); }
-.sw-name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: var(--pb-fw-600); }
-.sw-none { color: var(--pb-list-fg-subtle); padding: 8px 12px; }
-.sw-actions { display: grid; gap: 16px; margin-block-start: 8px; }
-.sw-action { display: grid; gap: 4px; justify-items: start; }
-.sw-action .st-btn { height: var(--pb-settings-control-h); }
-
-/* Applications, AI Settings and Labs (#2584), as the reference draws them: the apps and tokens a person holds as rows (the
-   Help rows' look), the Power-Up admin portal, one choice for the Agent their @ list offers first, and Labs' empty state. */
-.apps-list { display: grid; gap: 8px; max-width: var(--pb-settings-list-w); margin-block-end: 24px; }
-.apps-list .empty, .apps-empty strong { color: var(--pb-list-fg-subtle); }
-.apps-list .empty { margin: 0; }
-.apps-empty { display: flex; align-items: center; gap: 24px; padding-block: 16px; }
-.apps-empty .empty-art { flex: none; width: var(--pb-settings-art); height: var(--pb-settings-art); }
-.apps-empty strong { font-weight: var(--pb-fw-600); }
-.st-select { height: var(--pb-settings-control-h); max-width: var(--pb-settings-select-w); padding: 6px 8px; border: 1px solid var(--pb-input-border); border-radius: var(--pb-r-6); background: var(--pb-input-bg); color: var(--pb-list-fg); font: inherit; }
-.st-select:hover { background: var(--pb-input-hover); }
-
 @media (max-width: 1023px) {
   .st-in { padding-inline: 32px 72px; }
 }
@@ -194,9 +88,5 @@ html body:has(#st-app) .top-bar { background: var(--pb-home-topbar-bg); color: v
   .st-app.is-collapsed .st-collapse { inset-inline-start: 12px; inset-inline-end: auto; inset-block-start: 12px; }
   .st-side { padding: 16px; }
   .st-in { padding-block: 72px 96px; padding-inline: 16px; }
-  .prof-banner { padding: 16px; }
-  .set-row { flex-wrap: wrap; }
-  .set-value { margin-inline-start: 0; }
-  .st-main .bell-email-events { grid-template-columns: minmax(0, 1fr); }
   .st-main .my-filters .keyword input { width: 100%; }
 }

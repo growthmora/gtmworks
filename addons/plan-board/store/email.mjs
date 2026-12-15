@@ -105,7 +105,7 @@ async function settingsOf(db,by) {
 }
 
 /**
- * A person's own address for emailing Plan cards into a board (or into their Drawer, #2596), made the first time it is asked
+ * A person's own address for emailing Plan cards into a board, made the first time it is asked
  * for, with the place a new one lands in (`startsAt`), and changed as `change` says: a new token, which the old one
  * no longer reaches, a list and a place. @param {import('./frame.mjs').Connection} db @param {Asker} by @param {string} board
  * @param {{renew?:boolean,list?:unknown,position?:unknown}} change @param {'top'|'bottom'} startsAt
@@ -171,7 +171,6 @@ export const emailStore=({inCompany,pool,mailing,mail})=>({
   boardEmail:(by,boardId,change={})=>inCompany(by,async db=>{
    if(!by.person) throw notFound();
    const board=await boardFor(db,by,boardId,'member');
-   if(board.drawer) throw notFound();
    if(change.list!==undefined&&change.list!==null&&(typeof change.list!=='string'||!uuid.test(change.list))) throw new Refused(400,'listInvalid');
    if(change.position!==undefined&&!places.includes(/** @type {any} */(change.position))) throw new Refused(400,'positionInvalid');
    if(typeof change.list==='string'&&!(await db.query('select 1 from plan_board.lists where id=$1 and board_id=$2 and archived_at is null',[change.list.toLowerCase(),board.id])).length) throw new Refused(400,'listInvalid');
@@ -246,16 +245,14 @@ export const emailStore=({inCompany,pool,mailing,mail})=>({
     if(first) return {card:first.card};
     // The address's board is locked first, as every change of a list locks its board before the list (store/lists.mjs):
     // no list moves off it until the card is made (#1836).
-    await lockedBoard(db,by,found.board,{cards:true});
+    await lockedBoard(db,by,found.board);
     // Their list while it is open on the board, or else the board's first open list.
     const [list]=await db.query(`select id from plan_board.lists where board_id=$1 and archived_at is null order by (id=$2::uuid) desc nulls last,position limit 1`,
      [found.board,found.list]);
     if(!list) throw new Refused(422,'noList');
     // The people who may be on its cards, and its labels, as the subject may name them.
-    // A Drawer has no members: its one person is its owner (#2596).
     const people=await db.query(`select p.person_id as id,p.email,p.name from plan_board.people p
-     where (exists(select 1 from plan_board.members m where m.board_id=$1 and m.company_id=p.company_id and m.person_id=p.person_id)
-      or exists(select 1 from plan_board.boards b where b.id=$1 and b.drawer_of=p.person_id)) and ${readsBoardOf('$1')}`,[found.board]);
+     where exists(select 1 from plan_board.members m where m.board_id=$1 and m.company_id=p.company_id and m.person_id=p.person_id) and ${readsBoardOf('$1')}`,[found.board]);
     const labels=await db.query('select id,name,colour from plan_board.labels where board_id=$1 order by created_at,id',[found.board]);
     const said=subjectWords(message.subject,{people,labels});
     const name=cardName(said.name,message.text);

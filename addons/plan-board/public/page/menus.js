@@ -107,27 +107,31 @@ const accountPanel = () => ({
     const name = el('span', { class: 'menu-person-name', id: 'menu-person-name', dir: 'auto', text: profile?.name || t('accountH') });
     const handle = el('span', { class: 'menu-sub', id: 'menu-person-handle', dir: 'ltr', text: profile?.username ? `@${profile.username}` : '', hidden: !profile?.username });
     readProfile();
+    // The person's settings are gtmworks's (#3420): Your profile and Your account, in the whole window. A Guest has no
+    // Settings of gtmworks's (they see the boards they are on and nothing else), so neither is offered them.
+    const settings = role === 'guest' ? [] : [topLink(settingsAt('profile'), '', t('yourProfile')), topLink(settingsAt('account'), '', t('yourAccount'))];
     body.append(
       el('p', { class: 'menu-section', text: t('accountH') }),
-      el('div', { class: 'menu-person' }, el('span', { class: 'menu-avatar', 'aria-hidden': 'true' }, icon('person')), el('span', { class: 'menu-stack' }, name, handle)),
-      link('switch', '', t('switchAccounts')),
-      topLink(new URL('../../settings?section=account', document.baseURI).href, '', t('manageAccount'), 'external'),
+      el('div', { class: 'menu-person' }, el('span', { class: 'menu-avatar', id: 'menu-person-face', 'aria-hidden': 'true' }, profile?.photo ? photoOf(profile) : icon('person')), el('span', { class: 'menu-stack' }, name, handle)),
+      ...settings,
       separator(),
-      el('p', { class: 'menu-section', text: t('appGtmworks') }),
-      link('profile', '', t('profileVis')),
+      el('p', { class: 'menu-section', text: t('appPlanBoard') }),
       link('cards', '', t('myCards')),
       link('activity', '', t('myActivity')),
-      link('settings', '', t('settingsTab')),
       el('button', { type: 'button', class: 'menu-item', onclick: () => push(themePanel()) }, stackOf(t('theme')), el('span', { class: 'menu-end' }, icon('chevron'))),
       separator(),
-      link('help', '', t('helpItem')),
       el('button', { type: 'button', class: 'menu-item', onclick: () => { closeMenu(false); openShortcuts(); } }, stackOf(t('shortcutsTitle'))),
       separator(),
       el('button', { type: 'button', class: 'menu-item', id: 'menu-log-out', onclick: logOut }, stackOf(t('logOut'))));
     return body;
   },
 });
-/** The person's own name and username, read once for the account menu (routes/home.mjs). */
+/** A section of gtmworks's Settings (#3420): the Company's, beside the Plan board's address. */
+const settingsAt = section => new URL(`../../settings?section=${section}`, document.baseURI).href;
+/** The person's photo (#3420), as gtmworks serves it to whoever may see them; the initial's place when it is not there. */
+const photoOf = person => el('img', { class: 'menu-photo', src: `/api/profile/photo/${encodeURIComponent(person.id)}`, alt: '', width: 32, height: 32,
+  onerror: event => event.currentTarget.replaceWith(icon('person')) });
+/** The person's own name, username and whether they have a photo, read once for the account menu (routes/home.mjs). */
 let profile = null, profileAsked = false;
 function readProfile() {
   if (profileAsked) return;
@@ -138,6 +142,7 @@ function readProfile() {
     const name = document.getElementById('menu-person-name'), handle = document.getElementById('menu-person-handle');
     if (name && read.name) name.textContent = read.name;
     if (handle && read.username) { handle.textContent = `@${read.username}`; handle.hidden = false; }
+    if (read.photo) document.getElementById('menu-person-face')?.replaceChildren(photoOf(read));
   }).catch(() => {});
 }
 /** Log out: this browser's session ended through gtmworks (#2583's route), then gtmworks's sign-in in the whole window. */
@@ -181,8 +186,7 @@ const infoPanel = () => ({
       separator(),
       el('button', { type: 'button', class: 'menu-item', onclick: () => { closeMenu(false); openShortcuts(); } }, icon('keyboard'), stackOf(t('shortcutsTitle'))),
       link('./templates', 'template', t('templates')),
-      el('div', { class: 'menu-footer-links' }, el('a', { href: 'help', id: 'menu-help', text: t('helpLink') }), el('a', { href: 'privacy', id: 'menu-privacy', text: t('privacyLink') }),
-        el('a', { href: '/support', target: '_top', id: 'menu-more', text: t('moreLink') })));
+      el('div', { class: 'menu-footer-links' }, el('a', { href: '/support', target: '_top', id: 'menu-more', text: t('moreLink') })));
     return body;
   },
 });
@@ -225,7 +229,7 @@ const appsPanel = () => ({
     ['guest', 'visitor'].includes(role) ? null : link('views', 'template', t('appWorkspace')),
     onBoard() && document.getElementById('automation-button') ? el('button', { type: 'button', class: 'menu-item', id: 'apps-automation', onclick: press('automation-button') }, icon('bolt'), stackOf(t('appAutomation'))) : null,
     onBoard() && document.getElementById('power-ups-button') ? el('button', { type: 'button', class: 'menu-item', id: 'apps-power-ups', onclick: press('power-ups-button') }, icon('plug'), stackOf(t('appPowerUps'))) : null,
-    link('profile', 'person', t('appAccount')),
+    role === 'guest' ? null : topLink(settingsAt('account'), 'person', t('appAccount')),
     topLink(new URL('../../', document.baseURI).href, 'external', t('appGtmworks'))),
 });
 const openShortcuts = () => toggleShortcuts(true);

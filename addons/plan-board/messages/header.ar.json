@@ -36,14 +36,10 @@
   "tip2": "دوس ; عشان تعرض أو تخفي أسماء الليبلز على كل الكروت.",
   "tip3": "دوس Shift واعمل سكرول عشان البورد يتحرك يمين وشمال.",
   "newTip": "هات نصيحة تانية.",
-  "helpLink": "المساعدة",
-  "privacyLink": "الخصوصية",
   "moreLink": "أكتر…",
-  "switchAccounts": "غيّر الحساب",
-  "manageAccount": "إدارة الحساب",
-  "profileVis": "البروفايل ومين يشوفه",
-  "helpItem": "المساعدة",
   "logOut": "اخرج",
   "logOutFailed": "مقدرناش نخرّجك. جرّب تاني.",
-  "aiLoading": "بنحمّل…"
+  "aiLoading": "بنحمّل…",
+  "yourProfile": "ملفك",
+  "yourAccount": "حسابك"
 }

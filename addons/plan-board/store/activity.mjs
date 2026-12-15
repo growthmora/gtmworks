@@ -21,7 +21,8 @@ export const entryNames=`(select l.name from plan_board.lists l where l.id=a.lis
 export const entryColumns=`a.id,a.kind,a.at,a.list_id as list,a.card_id as card,a.before,
  case when a.kind='card.created' and jsonb_typeof(a.after->'mirrorOf')='string' then jsonb_set(a.after,'{mirrorOf}','true'::jsonb) else a.after end as after,a.undo,a.reverses,
  json_build_object('id',a.person_id,'name',coalesce((select p.name from plan_board.people p where p.person_id=a.person_id and p.company_id=a.company_id),
-  (select g.name from plan_board.agents g where g.agent_id=a.person_id and g.company_id=a.company_id))) as person,
+  (select g.name from plan_board.agents g where g.agent_id=a.person_id and g.company_id=a.company_id)),
+  'photo',coalesce((select p.photo is not null from plan_board.people p where p.person_id=a.person_id and p.company_id=a.company_id),false)) as person,
  case when a.agent_id is null then null else json_build_object('id',a.agent_id,'name',(select g.name from plan_board.agents g where g.agent_id=a.agent_id and g.company_id=a.company_id),
   'colour',(select g.colour from plan_board.agents g where g.agent_id=a.agent_id and g.company_id=a.company_id)) end as agent,
  case when a.rule_id is null then null else json_build_object('id',a.rule_id,'name',(select r.name from plan_board.rules r where r.id=a.rule_id)) end as rule`;
