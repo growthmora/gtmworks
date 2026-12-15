@@ -20,10 +20,6 @@ export type SidebarView = {
  sections: { order: SidebarSection[], hidden: SidebarSection[], folded: SidebarSection[] },
 };
 export const sidebarSections: readonly SidebarSection[];
-export const foldingSections: readonly SidebarSection[];
-export const conversationSorts: readonly SidebarView['conversations']['sort'][];
-export const conversationGroups: readonly SidebarView['conversations']['group'][];
-export const projectSorts: readonly SidebarView['projects']['sort'][];
 export const defaultSidebarView: SidebarView;
 export function sidebarView(value: unknown): SidebarView;
 export function conversationsFiltered(view: SidebarView): boolean;

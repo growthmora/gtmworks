@@ -150,7 +150,7 @@ test('sections are hidden, reordered by the keyboard and by dragging, and folded
  await dialog.getByRole('checkbox',{name:'Show Agents'}).uncheck();
  await expect(sidebar(page).locator('#lbl-agents')).toHaveCount(0);
  await dialog.getByRole('button',{name:'Move Conversations up'}).click();
- await expect(dialog.getByRole('status')).toHaveText('Conversations moved to place 2 of 4');
+ await expect(dialog.getByRole('status').filter({hasText:'Conversations moved to place 2 of 4'})).toHaveCount(1);
  await dialog.getByRole('button',{name:'Move Conversations up'}).click();
  await expect.poll(()=>sectionsShown(page)).toEqual(['lbl-conversations','lbl-projects','addons']);
  // Dragging Add-ons' row onto Projects' puts it there.
