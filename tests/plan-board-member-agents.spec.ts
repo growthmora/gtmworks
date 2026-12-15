@@ -230,11 +230,14 @@ test('Invariant 5, the move-back rule holds and keeps its owner: an Agent\'s mov
  const owner=await signedIn(browser,'omar@example.com');
  const admin=await signedIn(browser,'manager@example.com');
  try {
-  const {board,lists}=await boardWith(owner.request,'Review',['Review','Review done'],[[nour,'member']]);
+  const {board,lists}=await boardWith(owner.request,'Review',['Review','Review done','Parked'],[[nour,'member']]);
   expect((await call(owner.request,'POST',`boards/${board}/members`,{person:people.manager,role:'admin'})).status).toBe(201);
-  // "Anyone except me" is kept as Omar's own id.
-  const rule=(await call(owner.request,'POST',`boards/${board}/rules`,{name:'Only I approve',trigger:{kind:'card',event:'added',list:lists['Review done'],by:'except:me'},actions:[{do:'move',list:lists.Review,at:'top'}]})).body;
+  // "Anyone except me", as the rule editor sends it, names Omar's own id.
+  const rule=(await call(owner.request,'POST',`boards/${board}/rules`,{name:'Only I approve',trigger:{kind:'card',event:'added',list:lists['Review done'],by:`except:${people.omar}`},actions:[{do:'move',list:lists.Review,at:'top'}]})).body;
   expect(rule.trigger.by).toBe(`except:${people.omar}`);
+  // "By me" is stored as its maker's id, so another Admin's edit below keeps it Omar's.
+  const mine=(await call(owner.request,'POST',`boards/${board}/rules`,{name:'Mine',trigger:{kind:'card',event:'added',list:lists.Parked,by:'me'},actions:[{do:'complete',on:true}]})).body;
+  expect(mine.trigger.by).toBe(people.omar);
   const logOf=async()=>(await call(owner.request,'GET',`boards/${board}/rules/log`)).body.entries as Array<{card:string}>;
   const card=(await call(owner.request,'POST',`lists/${lists.Review}/cards`,{name:'Post'})).body.id as string;
   expect((await tool(request,nour,'POST',`cards/${card}/move`,{list:lists['Review done']})).status).toBe(200);
@@ -244,7 +247,10 @@ test('Invariant 5, the move-back rule holds and keeps its owner: an Agent\'s mov
   expect(moves.map(entry=>[entry.person.id,Boolean(entry.rule)])).toEqual([[people.omar,true],[nour.id,false]]);
   // Another Admin edits the rule: its "except" still names Omar.
   expect((await call(admin.request,'PATCH',`rules/${rule.id}`,{name:'Only Omar approves'})).status).toBe(200);
-  expect(((await call(owner.request,'GET',`boards/${board}/rules`)).body.rules as Array<{id:string,trigger:{by:string}}>).find(one=>one.id===rule.id)!.trigger.by).toBe(`except:${people.omar}`);
+  expect((await call(admin.request,'PATCH',`rules/${mine.id}`,{name:'Omar\'s'})).status).toBe(200);
+  const rules=(await call(owner.request,'GET',`boards/${board}/rules`)).body.rules as Array<{id:string,trigger:{by:string}}>;
+  expect(rules.find(one=>one.id===rule.id)!.trigger.by).toBe(`except:${people.omar}`);
+  expect(rules.find(one=>one.id===mine.id)!.trigger.by).toBe(people.omar);
   // Omar's own move stays; the Agent's, after it, is put back, so the pass that saw Omar's move has run.
   expect((await call(owner.request,'PATCH',`cards/${card}`,{list:lists['Review done'],position:1})).status).toBe(200);
   const other=(await call(owner.request,'POST',`lists/${lists.Review}/cards`,{name:'Other'})).body.id as string;
