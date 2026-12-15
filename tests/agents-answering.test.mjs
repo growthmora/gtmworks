@@ -115,3 +115,54 @@ test('an Agent with no model yet is stopped for want of one once the accounts ar
  assert.deepEqual(read.agents.map(row=>[row.id,row.state]),[['a1','stopped'],['a3','answering']]);
  assert.equal(agentsAnswering({agents:[none],accounts:null,known,limits:{},options}).state,'unknown');
 });
+
+// #3406: a key is each Agent's own copy, and the Engine marks it out only in the pool of the profile whose run hit the
+// limit, so an Agent given its own pool's answer is judged on its key from it alone.
+test('an Agent whose own pool found the key out is stopped until its reset, while one whose pool was not hit answers', () => {
+ const until='2026-12-18T08:00:00.000Z';
+ const key={...go,out:true,key:true};
+ const read=agentsAnswering({agents:[{...coder,keysOut:{'opencode-go':until}},{...coder,id:'a4',name:'Watch',keysOut:{}}],accounts:[key],known,limits:{},options});
+ assert.deepEqual([read.state,read.count,read.provider,read.reason,read.until],['stopped',1,'opencode-go','limit',until]);
+ assert.deepEqual(read.agents.map(row=>[row.id,row.state,row.until]),[['a3','stopped',until],['a4','answering',null]]);
+ // Its own pool unread is "not sure", never answering; a subscription is never judged from an Agent's pool.
+ const unread=agentsAnswering({agents:[{...coder,keysOut:null},{...lead,keysOut:null}],accounts:[key,claude],known,limits:{},options});
+ assert.deepEqual(unread.agents.map(row=>[row.id,row.state]),[['a3','unsure'],['a1','answering']]);
+ // Its Fallback on another key is judged from the same pool.
+ const chained=agentsAnswering({agents:[{...lead,model:'opencode-go/qwen3-coder',fallback:{model:'openrouter/kimi'},keysOut:{'opencode-go':null,openrouter:null}}],
+  accounts:[key,{provider:'openrouter',on:true,out:false,key:true}],known,limits:{},options});
+ assert.deepEqual([chained.state,chained.agents[0].state,chained.until],['stopped','stopped',null]);
+});
+
+// #3431: the model to continue the stopped Agents on is judged by their own pools, not the Company-wide state: a key out
+// for another Agent is still offered to a stopped Agent whose own copy of it works.
+test('the model to continue on is one whose key works in the stopped Agents\' own pools', () => {
+ const until='2026-12-18T08:00:00.000Z';
+ const router={provider:'openrouter',on:true,out:true,key:true};
+ const routerOption={provider:'openrouter',providerName:'OpenRouter',model:'moonshotai/kimi-k2'};
+ // Lead is stopped on Anthropic; its own pool marks nothing of OpenRouter, while Coder's found the OpenRouter key out.
+ const read=agentsAnswering({agents:[{...lead,keysOut:{}},{...coder,model:'opencode-go/qwen3-coder',keysOut:{openrouter:until}}],
+  accounts:[{...claude,out:true},router,go],known,limits:{anthropic:back},options:[routerOption]});
+ assert.equal(read.state,'stopped');
+ assert.deepEqual(read.agents.map(row=>[row.id,row.state]),[['a1','stopped'],['a3','answering']]);
+ assert.deepEqual(read.suggestion,routerOption);
+ // A key out in the stopped Agent's own pool is not offered.
+ const own=agentsAnswering({agents:[{...lead,keysOut:{openrouter:until}}],accounts:[{...claude,out:true},router],known,limits:{anthropic:back},options:[routerOption]});
+ assert.equal(own.suggestion,null);
+});
+
+// #3430: the Engine cools one model of a provider on every usable entry (its model list's `limit: {scope: "models"}`,
+// credential_pool_model_cooldowns.py limit_state), read into the Agent's own `keysOut` as `provider/model`. An Agent on
+// that model is stopped until the reset, or answers on its Fallback; another model of the same key still answers.
+test('an Agent whose own model the Engine cooled on every key is stopped until that reset, not answering', () => {
+ const until='2026-12-15T06:00:00.000Z';
+ const key={...go,out:true,key:true};
+ const cooled={'opencode-go/qwen3-coder':until};
+ const read=agentsAnswering({agents:[{...coder,keysOut:cooled},{...coder,id:'a4',name:'Watch',model:'opencode-go/glm-5',keysOut:cooled}],accounts:[key],known,limits:{},options});
+ assert.deepEqual([read.state,read.count,read.provider,read.reason,read.until],['stopped',1,'opencode-go','limit',until]);
+ assert.deepEqual(read.agents.map(row=>[row.id,row.state,row.until]),[['a3','stopped',until],['a4','answering',null]]);
+ // Its Fallback on the same key, a model not cooled, keeps it answering; a Fallback model also cooled does not.
+ const moved=agentsAnswering({agents:[{...coder,fallback:{model:'opencode-go/glm-5'},keysOut:cooled}],accounts:[key],known,limits:{},options});
+ assert.deepEqual([moved.state,moved.agents[0].model,moved.until],['fallback','opencode-go/glm-5',until]);
+ const both=agentsAnswering({agents:[{...coder,fallback:{model:'opencode-go/glm-5'},keysOut:{...cooled,'opencode-go/glm-5':until}}],accounts:[key],known,limits:{},options});
+ assert.deepEqual([both.state,both.agents[0].state],['stopped','stopped']);
+});

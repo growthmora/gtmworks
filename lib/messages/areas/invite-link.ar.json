@@ -19,6 +19,8 @@
   "inviteLinkCancelLabel": "الغي لينك الدعوة بتاع {0}",
   "inviteLinkCancelled": "لينك الدعوة بتاع {0} اتلغى.",
   "inviteLinkCancelFailed": "معرفناش نلغي اللينك. جرّب تاني.",
+  "inviteLinkAlreadyUsed": "اللينك ده اتستخدم قبل كده لانضمام {0} للشركة.",
+  "inviteLinkAlreadyEnded": "اللينك ده كان خلص قبل كده.",
   "inviteLinkNeedsNew": "لينك الدعوة ده مبقاش شغال. اطلب من الأدمن لينك جديد.",
   "inviteLinkEmailTaken": "الإيميل ده ليه حساب بالفعل. استخدم إيميل تاني، أو ادخل بالحساب ده.",
   "inviteLinkHaveAccount": "عندي حساب بالفعل",

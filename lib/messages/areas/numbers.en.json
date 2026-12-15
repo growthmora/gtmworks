@@ -34,5 +34,14 @@
   "numbersAgentFinished": "{0}’s task is done:",
   "numbersAgentGaveUp": "{0} gave up after repeated failures on",
   "numbersAgentBlocked": "{0} is blocked on",
-  "numbersBoardUnread": "Couldn’t read the agents’ tasks just now. Reading them again…"
+  "numbersBoardUnread": "Couldn’t read the agents’ tasks just now. Reading them again…",
+  "numbersAgentsWork": "The Agents’ work",
+  "numbersAgentsWorkSub": "What the Agents did in this period, and what the Engine estimates it cost.",
+  "numbersTasksFinished": "Tasks finished",
+  "numbersTasksStopped": "Tasks stopped",
+  "numbersRunsChats": "Runs and chats",
+  "numbersTokens": "Tokens",
+  "numbersCost": "Estimated cost",
+  "numbersCostNote": "Runs and chats counts every run of a Task or a Routine and every chat with an Agent. The cost is the Engine’s estimate, in US dollars.",
+  "numbersUsageLink": "See usage"
 }

@@ -351,9 +351,9 @@ test('only an Agent whose profile is its own is changed: one on the main profile
 
 // #347: the usage screen's numbers are each Agent's Hermes profile's own, read for an Owner or a Manager (#32, the
 // database checks can_manage_company); a profile two Agents still share is one row with both names, so nothing is
-// counted twice, a profile Hermes cannot answer for has unknown usage, never zero, and the per-model rows come with
-// each profile and no price.
-test('an Owner or a Manager reads each Agent\'s token use from its own profile with its per-model rows, and anyone else reads none',async()=>{
+// counted twice, a profile Hermes cannot answer for has unknown usage, never zero, and the cost and the per-model rows
+// come with each profile (#3369).
+test('an Owner or a Manager reads each Agent\'s token use and cost from its own profile with its per-model rows, and anyone else reads none',async()=>{
  const fake=await engineServing(company);
  try {
   const now=Date.now()/1000;
@@ -363,10 +363,11 @@ test('an Owner or a Manager reads each Agent\'s token use from its own profile w
   const driver={usage:(target,days)=>readUsage({...target,managementAddress:target.profile===agentProfile(analyst)?'http://8.8.8.8:2':fake.managementAddress},days)};
   const agents=[leadRow,writerRow,analystRow,helperRow];
   const owner_=sessions(fake,{person:owner,isOwner:true,signIns:[],agents});
+  const day=new Date((now-60)*1000).toISOString().slice(0,10);
   const expected=[
-   {agents:[{id:lead,name:'Lead'},{id:helper,name:'Helper'}],input:1200,output:34,sessions:1,models:[{model:'anthropic/claude-opus-4.6',input:1200,output:34,sessions:1}]},
-   {agents:[{id:writer,name:'Writer'}],input:5000,output:60,sessions:1,models:[{model:'openai/gpt-5.5',input:5000,output:60,sessions:1}]},
-   {agents:[{id:analyst,name:'Analyst'}],input:null,output:null,sessions:null,models:null}];
+   {agents:[{id:lead,name:'Lead'},{id:helper,name:'Helper'}],input:1200,output:34,sessions:1,cost:0.77,actual:0,daily:[{day,sessions:1,cost:0.77}],models:[{model:'anthropic/claude-opus-4.6',input:1200,output:34,sessions:1,cost:0.77}]},
+   {agents:[{id:writer,name:'Writer'}],input:5000,output:60,sessions:1,cost:3.14,actual:0,daily:[{day,sessions:1,cost:3.14}],models:[{model:'openai/gpt-5.5',input:5000,output:60,sessions:1,cost:3.14}]},
+   {agents:[{id:analyst,name:'Analyst'}],input:null,output:null,sessions:null,cost:null,actual:null,daily:null,models:null}];
   assert.deepEqual(await withDriver(DRIVER,driver,()=>readCompanyUsage(owner_.db,{company,days:30})),expected);
   // The database function is named by its own parameter: a call it cannot resolve answers no role at all (#32).
   assert.deepEqual(owner_.calls.find(([name])=>name==='can_manage_company')?.[1],{target:company});
