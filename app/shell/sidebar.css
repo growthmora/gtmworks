@@ -141,7 +141,9 @@
 /* More (#3418, app/sidebar-foot.tsx): a row of the foot, its pages listed under it while it is open. */
 .gw .sb-more { flex: 1 0 100%; }
 .gw .sb-more > svg:last-child { margin-inline-start: auto; color: var(--gw-text-3); }
-.gw .sb-more__list { flex: 1 0 100%; display: grid; gap: 2px; margin: 0; padding: 0; padding-inline-start: 12px; list-style: none; }
+/* The foot does not scroll with the navigation, so on a short screen the open list keeps to part of its height and scrolls
+   inside it, leaving the person row and the gear in view. */
+.gw .sb-more__list { flex: 1 0 100%; display: grid; gap: 2px; margin: 0; padding: 0; padding-inline-start: 12px; list-style: none; max-height: 40dvh; overflow-y: auto; overscroll-behavior: contain; }
 /* The label keeps its one line; the count, which tells the apps waiting for a sign-in after the connected ones (#1362),
    gives way first. */
 .gw .sb-apps > .od-fill { white-space: nowrap; flex: none; }

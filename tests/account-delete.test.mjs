@@ -24,10 +24,11 @@ function load(file,imports) {
 
 // The person's Companies as their session reads them. `companyAddedWhileWaiting` is the Company add of create_company_with_owner
 // committing while delete_my_account waits on the person's lock: it is there after the rollback, not in the earlier read.
-function database({companyAddedWhileWaiting=false}={}) {
+function database({companyAddedWhileWaiting=false,deletes=false,photo=null}={}) {
  const rows=[{company_id:alpha.id,role:'owner',companies:{slug:alpha.slug,name:alpha.name}}];
  const reads=[];
  let signOuts=0;
+ const calls=[]; const removed=[];
  const chain=()=>{
   const at={head:false,filters:[],
    select:(columns,options={})=>{at.head=Boolean(options.head);return at;},
@@ -45,17 +46,21 @@ function database({companyAddedWhileWaiting=false}={}) {
  };
  const db={auth:{getUser:async()=>({data:{user:{id:person,email:'owner@example.test'}}}),signOut:async()=>{signOuts++;return {error:null};}},
   from:()=>chain(),
-  rpc:async name=>{
+  storage:{from:bucket=>({remove:async paths=>{removed.push([bucket,...paths]);return {error:null};}})},
+  rpc:async(name,args)=>{
+   calls.push([name,args]);
+   if(name==='set_photo') { const before=photo; photo=args.chosen_photo; return {data:before,error:null}; }
    assert.equal(name,'delete_my_account');
+   if(deletes) return {error:null};
    if(companyAddedWhileWaiting) rows.push({company_id:beta.id,role:'owner',companies:{slug:beta.slug,name:beta.name}});
    return {error:{message:'last owner cannot be removed or demoted'}};
   }};
- return {db,reads,signOuts:()=>signOuts};
+ return {db,reads,calls,removed,signOuts:()=>signOuts};
 }
 
-function deleteAccount({companyAddedWhileWaiting}={}) {
+function deleteAccount(options={}) {
  const {NextRequest}=require('next/server');
- const given=database({companyAddedWhileWaiting});
+ const given=database(options);
  const route=load('app/api/account/route.ts',{
   '@/lib/supabase':{supabase:async()=>given.db},
   '@/lib/app-origin.mjs':{crossSiteWrite:()=>false},
@@ -76,4 +81,20 @@ test('the last-Administrator refusal names a Company added while the deletion wa
  assert.deepEqual(given.reads[0].map(row=>row.company_id),[alpha.id],'the Company was not in the read before the call');
  assert.deepEqual(given.reads[1].map(row=>row.company_id).sort(),[alpha.id,beta.id].sort());
  assert.equal(given.signOuts(),0,'a refusal leaves the account open');
+});
+
+// #3418: a deleted account lets its photo go, as it does its username and bio: once the account is closed no Company draws
+// it, and its file leaves the bucket. A refused deletion keeps it.
+test('a deleted account\'s photo is let go and its file removed; a refused one keeps it', async () => {
+ const photo=`${person}/${'a'.repeat(32)}.png`;
+ const {given,response}=deleteAccount({deletes:true,photo});
+ const answer=await response;
+ assert.equal(answer.status,200);
+ assert.deepEqual(given.calls.map(([name])=>name),['delete_my_account','set_photo'],'the photo goes after the account is closed');
+ assert.equal(JSON.stringify(given.calls[1][1]),'{"chosen_photo":null}');
+ assert.deepEqual(given.removed,[['profile-photos',photo]]);
+ const refused=deleteAccount({photo});
+ assert.equal((await refused.response).status,409);
+ assert.deepEqual(refused.given.calls.map(([name])=>name),['delete_my_account']);
+ assert.deepEqual(refused.given.removed,[]);
 });

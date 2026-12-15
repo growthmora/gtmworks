@@ -145,8 +145,13 @@ test('a call asked apart (an app\'s test, the batch of reads) that times out lea
   assert.deepEqual(listenerHealth(at,'api'),{state:'answering',cause:null},'a test that ran out of time says nothing of the listener');
   assert.deepEqual(stateLines(logged),[],'no state line');
   // While callLimit calls apart are open and waiting on their apps, a read is still sent at once and answered.
+  const arrived=engine.state.arrivals.length;
   const tests=Array.from({length:callLimit},()=>engineRequest(at,{path:'/test',method:'POST',deadline:1500,apart:true}).catch(error=>error));
-  await new Promise(resolve=>setTimeout(resolve,100));
+  // The read is sent once every call apart has reached the Engine and is waiting there, so it is sent beside them all.
+  for(const until=Date.now()+1000; engine.state.arrivals.length<arrived+callLimit;) {
+   assert.ok(Date.now()<until,`every call apart reached the Engine (${engine.state.arrivals.length-arrived} of ${callLimit})`);
+   await new Promise(resolve=>setTimeout(resolve,5));
+  }
   const sentBefore=engine.state.arrivals.length;
   engine.state.delay=0;
   const began=Date.now();

@@ -34,7 +34,7 @@ export function SidebarMore({slug}:{slug:string}) {
  const [openOn,setOpenOn]=useState<string|null>(null);
  const open=openOn===pathname;
  return <>
-  <button type="button" className="sb-item sb-more" id="btn-more" aria-expanded={open} aria-controls="sb-more" onClick={()=>setOpenOn(open?null:pathname)}>
+  <button type="button" className="sb-item sb-more" id="btn-more" aria-label={t('shellMoreButton')} aria-expanded={open} aria-controls="sb-more" onClick={()=>setOpenOn(open?null:pathname)}>
    <ShellIcon name="dots"/><span className="od-fill">{t('shellMore')}</span><ShellIcon name={open?'collapse':'expand'}/>
   </button>
   {open&&<ul className="sb-more__list" id="sb-more" aria-label={t('shellMoreSections')}>{moreSections.map(([path,label,icon])=><li key={path}>

@@ -12067,8 +12067,9 @@ ALTER FUNCTION public.set_language(chosen_language text) OWNER TO postgres;
 CREATE FUNCTION public.set_name(chosen_name text) RETURNS text
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
-    AS $$
-declare said text:=btrim(coalesce(chosen_name,''),E' \t\r\n');
+    AS $_$
+declare said text:=regexp_replace(coalesce(chosen_name,''),
+ '^[\u0009-\u000d\u0020\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+|[\u0009-\u000d\u0020\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+$','','g');
 begin
  if auth.uid() is null then raise exception 'authentication required'; end if;
  if said='' then raise exception 'nameRequired' using errcode='22023'; end if;
@@ -12076,7 +12077,7 @@ begin
  update public.people set name=said where id=auth.uid();
  if not found then raise exception 'person not found'; end if;
  return said;
-end $$;
+end $_$;
 
 ALTER FUNCTION public.set_name(chosen_name text) OWNER TO postgres;
 
@@ -24796,9 +24797,9 @@ CASE
 END)));
 CREATE POLICY old_board_files_closed ON storage.objects AS RESTRICTIVE FOR SELECT TO authenticated USING (((bucket_id <> 'creatives'::text) OR ((storage.foldername(name))[2] IS NULL) OR ((storage.foldername(name))[2] = ANY (ARRAY['conversations'::text, 'channels'::text]))));
 CREATE POLICY old_board_files_closed_write ON storage.objects AS RESTRICTIVE FOR INSERT TO authenticated WITH CHECK (((bucket_id <> 'creatives'::text) OR ((storage.foldername(name))[2] IS NULL) OR ((storage.foldername(name))[2] = ANY (ARRAY['conversations'::text, 'channels'::text]))));
-CREATE POLICY profile_photo_read ON storage.objects AS PERMISSIVE FOR SELECT TO authenticated USING (((bucket_id = 'profile-photos'::text) AND (EXISTS ( SELECT 1
+CREATE POLICY profile_photo_read ON storage.objects AS PERMISSIVE FOR SELECT TO authenticated USING (((bucket_id = 'profile-photos'::text) AND (((storage.foldername(name))[1] = (( SELECT uid() AS uid))::text) OR (EXISTS ( SELECT 1
    FROM people p
-  WHERE (p.photo = objects.name)))));
+  WHERE (p.photo = objects.name))))));
 CREATE POLICY profile_photo_remove ON storage.objects AS PERMISSIVE FOR DELETE TO authenticated USING (((bucket_id = 'profile-photos'::text) AND ((storage.foldername(name))[1] = (( SELECT uid() AS uid))::text)));
 CREATE POLICY profile_photo_write ON storage.objects AS PERMISSIVE FOR INSERT TO authenticated WITH CHECK (((bucket_id = 'profile-photos'::text) AND ((storage.foldername(name))[1] = (( SELECT uid() AS uid))::text)));
 -- Storage buckets

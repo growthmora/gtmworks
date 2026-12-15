@@ -47,7 +47,7 @@ export function YourProfile({profile}:{profile:OwnProfile}) {
 
  const save=()=>startTransition(async()=>{
   // Only what changed is sent: a name alone is a name alone, and a username or bio goes with both of them, as the About
-  // form sends them.
+  // form sends them. The fields are read-only while it is sent, so the answer that fills them never drops a later edit.
   const body={person:profile.person,...(nameChanged?{name}:{}),...(aboutChanged?{username,bio}:{})};
   try {
    const response=await fetch('/api/profile',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
@@ -73,10 +73,11 @@ export function YourProfile({profile}:{profile:OwnProfile}) {
   } catch { setPhotoError('photoNotImage'); }
  };
  // The photo placed at x, y in the square, kept covering it.
- const placeAt=(at:(now:Crop)=>{x:number,y:number})=>setCrop(now=>{ if(!now) return now; const {clampX,clampY}=placed(now.image,shownSide,now.zoom); const {x,y}=at(now); return {...now,x:clampX(x),y:clampY(y)}; });
+ // While the cropped photo is being sent the square holds still, so what is saved is what the page shows.
+ const placeAt=(at:(now:Crop)=>{x:number,y:number})=>setCrop(now=>{ if(!now||photoPending) return now; const {clampX,clampY}=placed(now.image,shownSide,now.zoom); const {x,y}=at(now); return {...now,x:clampX(x),y:clampY(y)}; });
  const move=(dx:number,dy:number)=>placeAt(now=>({x:now.x+dx,y:now.y+dy}));
  // A new zoom keeps the middle of the square where it was.
- const zoomTo=(zoom:number)=>setCrop(now=>{
+ const zoomTo=(zoom:number)=>setCrop(now=>{ if(photoPending) return now;
   if(!now) return now;
   const before=placed(now.image,shownSide,now.zoom), after=placed(now.image,shownSide,zoom), ratio=after.width/before.width, middle=shownSide/2;
   return {...now,zoom,x:after.clampX(middle-(middle-now.x)*ratio),y:after.clampY(middle-(middle-now.y)*ratio)};
@@ -126,7 +127,7 @@ export function YourProfile({profile}:{profile:OwnProfile}) {
      onPointerMove={(event:PointerEvent<HTMLCanvasElement>)=>{ const from=drag.current; if(!from) return; const scale=shownSide/event.currentTarget.getBoundingClientRect().width;
       placeAt(()=>({x:from.at.x+(event.clientX-from.x)*scale,y:from.at.y+(event.clientY-from.y)*scale})); }}
      onPointerUp={()=>{ drag.current=null; }} onPointerCancel={()=>{ drag.current=null; }}/>
-    <label className="pf-crop__zoom"><span className="set-label">{t('profileCropZoom')}</span><input type="range" min={1} max={4} step={0.05} value={crop.zoom} onChange={event=>zoomTo(Number(event.target.value))}/></label>
+    <label className="pf-crop__zoom"><span className="set-label">{t('profileCropZoom')}</span><input type="range" min={1} max={4} step={0.05} value={crop.zoom} disabled={photoPending} onChange={event=>zoomTo(Number(event.target.value))}/></label>
     <div className="pf-crop__acts">
      <button type="button" className="btn btn--primary btn--sm" disabled={photoPending} onClick={sendPhoto}>{photoPending?t('profilePhotoSaving'):t('profilePhotoSave')}</button>
      <button type="button" className="btn btn--secondary btn--sm" disabled={photoPending} onClick={()=>{ crop.image.close(); setCrop(null); }}>{t('cancel')}</button>
@@ -139,13 +140,13 @@ export function YourProfile({profile}:{profile:OwnProfile}) {
    <h4 className="sr-only" id="pf-about-h">{t('settingsProfile')}</h4>
    <div className="panel-card pf-fields">
     <div className="set-field"><label className="set-label" htmlFor="pf-name">{t('profileName')}</label>
-     <input className="set-input" id="pf-name" name="name" type="text" dir="auto" maxLength={80} required autoComplete="name" aria-describedby="pf-name-hint" value={name} onChange={event=>{ setName(event.target.value); setError(''); }}/>
+     <input className="set-input" id="pf-name" name="name" type="text" dir="auto" maxLength={80} required autoComplete="name" aria-describedby="pf-name-hint" readOnly={pending} value={name} onChange={event=>{ setName(event.target.value); setError(''); }}/>
      <span className="set-hint" id="pf-name-hint">{t('profileNameHint')}</span></div>
     <div className="set-field"><label className="set-label" htmlFor="pf-username">{t('profileUsername')}</label>
-     <input className="set-input" id="pf-username" name="username" type="text" dir="ltr" maxLength={30} autoComplete="username" spellCheck={false} aria-describedby="pf-username-hint" value={username} onChange={event=>{ setUsername(event.target.value); setError(''); }}/>
+     <input className="set-input" id="pf-username" name="username" type="text" dir="ltr" maxLength={30} autoComplete="username" spellCheck={false} aria-describedby="pf-username-hint" readOnly={pending} value={username} onChange={event=>{ setUsername(event.target.value); setError(''); }}/>
      <span className="set-hint" id="pf-username-hint">{t('profileUsernameHint')}</span></div>
     <label className="set-field"><span className="set-label">{t('profileBio')}</span>
-     <textarea className="set-input set-textarea" id="pf-bio" name="bio" dir="auto" rows={3} maxLength={500} value={bio} onChange={event=>{ setBio(event.target.value); setError(''); }}/></label>
+     <textarea className="set-input set-textarea" id="pf-bio" name="bio" dir="auto" rows={3} maxLength={500} readOnly={pending} value={bio} onChange={event=>{ setBio(event.target.value); setError(''); }}/></label>
     {error&&<p className="set-err" role="alert">{t(`profileError.${error}`)}</p>}
     <div><button type="submit" className="btn btn--primary btn--sm" disabled={pending||!name.trim()||!(nameChanged||aboutChanged)}>{t('profileSave')}</button></div>
    </div>

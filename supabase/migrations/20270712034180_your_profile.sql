@@ -10,10 +10,12 @@ alter table public.people add column photo text
  constraint people_photo_check check (photo ~ '^[0-9a-f-]{36}/[0-9a-f]{32}\.(png|jpg|webp)$' and split_part(photo,'/',1)=id::text);
 
 -- A person's own name: trimmed, 1 to 80 characters, written on their own row alone. Every place that shows a person's name
--- reads it from this row, so it shows at once wherever they are named.
+-- reads it from this row, so it shows at once wherever they are named. Trimmed of the same white space as the server's
+-- check (JavaScript's String.prototype.trim, lib/person-profile.mjs nameOf), so a name the page accepts is kept as it is.
 create function public.set_name(chosen_name text) returns text
 language plpgsql security definer set search_path='' as $$
-declare said text:=btrim(coalesce(chosen_name,''),E' \t\r\n');
+declare said text:=regexp_replace(coalesce(chosen_name,''),
+ '^[\u0009-\u000d\u0020\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+|[\u0009-\u000d\u0020\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+$','','g');
 begin
  if auth.uid() is null then raise exception 'authentication required'; end if;
  if said='' then raise exception 'nameRequired' using errcode='22023'; end if;
@@ -41,13 +43,15 @@ end $$;
 revoke all on function public.set_photo(text) from public, anon, service_role;
 grant execute on function public.set_photo(text) to authenticated;
 
--- The photos: private, 2 MB at most, images alone. A person writes and removes files in their own folder alone; a file is
--- read by anyone who may read the person whose photo it is now (public.people's own policies: themselves and the people of
--- a Company they share), never a file no person names.
+-- The photos: private, 2 MB at most, images alone. A person writes, reads and removes files in their own folder alone; a
+-- file is read by anyone else who may read the person whose photo it is now (public.people's own policies: themselves and
+-- the people of a Company they share), never a file no person names. A person reads their own folder whole so the server
+-- can remove a photo the row no longer names (a removal reaches only the files its reader can see).
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
  values ('profile-photos','profile-photos',false,2097152,array['image/png','image/jpeg','image/webp']);
 create policy profile_photo_read on storage.objects for select to authenticated
- using (bucket_id='profile-photos' and exists(select 1 from public.people p where p.photo=storage.objects.name));
+ using (bucket_id='profile-photos' and ((storage.foldername(name))[1]=(select auth.uid())::text
+  or exists(select 1 from public.people p where p.photo=storage.objects.name)));
 create policy profile_photo_write on storage.objects for insert to authenticated
  with check (bucket_id='profile-photos' and (storage.foldername(name))[1]=(select auth.uid())::text);
 create policy profile_photo_remove on storage.objects for delete to authenticated

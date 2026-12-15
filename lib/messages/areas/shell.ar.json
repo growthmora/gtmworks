@@ -25,5 +25,6 @@
   "openMenuUnread": "افتح القايمة، {0} متقريتش",
   "wholeCompany": "الشركة كلها",
   "shellProfileLabel": "{0}، ملفك",
-  "shellMore": "المزيد"
+  "shellMore": "المزيد",
+  "shellMoreButton": "المزيد من الأقسام"
 }

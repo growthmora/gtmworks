@@ -29,7 +29,7 @@ A Person's own removal of themselves, from the Plan board's Personal Settings �
 _Avoid_: deleting a user
 
 **Your profile / ملفك**:
-A Person's own name, photo, username and bio, on Settings › Your profile, which the sidebar's person row opens (#3418). Only that Person changes them: no Role changes another Person's, an Administrator's included. A name is trimmed, never empty, and at most 80 characters; a photo is an image of at most 2 MB, cropped square, and shows wherever the Person's initial was drawn, the initial staying while there is none. A changed name is the one every screen shows from then on.
+A Person's own name, photo, username and bio, on Settings › Your profile, which the sidebar's person row opens (#3418). Only that Person changes them: no Role changes another Person's, an Administrator's included. The photo shows wherever the Person's initial was drawn, the initial staying while there is none, and a changed name is the one every screen shows from then on. What a name and a photo may be is the migration's (`supabase/migrations/20270712034180_your_profile.sql`).
 _Avoid_: profile page, user settings, avatar
 
 **Agent / وكيل**:

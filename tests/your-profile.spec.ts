@@ -1,5 +1,5 @@
 import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
-import { signIn } from './sign-in';
+import { seededPassword, signIn } from './sign-in';
 
 // #3418 (spec #3415): one door into Settings and a person's own profile. The person row at the sidebar's foot opens
 // Settings › Your profile and the gear beside it opens Settings; the upward person menu is gone. Your profile changes the
@@ -11,6 +11,8 @@ import { signIn } from './sign-in';
 const omar='20000000-0000-0000-0000-000000000001';
 const manager='20000000-0000-0000-0000-000000000002';
 const slug='rs-learning';
+// A person who shares no Company with Omar: signed in, they are told there is no photo of his.
+const outsider={id:'34180000-0000-0000-0000-000000000001',email:'outsider-3418@example.test'};
 const settingsOf=(page:Page)=>page.getByRole('dialog',{name:'Settings'});
 const person=(page:Page)=>page.locator('.sidebar #btn-me');
 // A square PNG of one pixel: a photo the browser can draw and crop.
@@ -22,6 +24,13 @@ test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  await laneRunAsync(`update public.people set name=case id when '${omar}' then 'Omar' when '${manager}' then 'Nour' else name end,language='en',theme='device' where id in ('${omar}','${manager}')`);
+ await laneRunAsync(`do $$ begin
+  insert into auth.users(instance_id,id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at,raw_app_meta_data,raw_user_meta_data,confirmation_token,email_change,email_change_token_new,recovery_token) values
+   ('00000000-0000-0000-0000-000000000000','${outsider.id}','authenticated','authenticated','${outsider.email}',extensions.crypt('${seededPassword}',extensions.gen_salt('bf')),now(),now(),now(),'{"provider":"email","providers":["email"]}','{}','','','','');
+  insert into auth.identities(id,user_id,identity_data,provider,provider_id,last_sign_in_at,created_at,updated_at)
+   values ('${outsider.id}','${outsider.id}',jsonb_build_object('sub','${outsider.id}','email','${outsider.email}'),'email','${outsider.email}',now(),now(),now());
+  insert into public.people(id,name,language) values ('${outsider.id}','Outsider','en');
+ end $$;`);
 });
 test.afterEach(async()=>{ await laneRunAsync(`update public.people set name=case id when '${omar}' then 'Omar' else 'Nour' end,language='en',theme='device',photo=null where id in ('${omar}','${manager}')`); });
 
@@ -163,12 +172,20 @@ test('a photo is uploaded, cropped square and shown for the initial; one too lar
  expect(served.status()).toBe(200);
  expect(served.headers()['content-type']).toBe('image/jpeg');
  // The browser asks again each time, so the route's checks run for whoever is signed in then: an unchanged photo is a
- // 304, and a browser with no session is given nothing, whatever an earlier account kept.
+ // 304, a browser with no session is given nothing, and a signed-in person who shares no Company with him is told there is
+ // no photo, even when they ask with the tag an earlier account kept.
  expect(served.headers()['cache-control']).toBe('private, no-cache');
  const again=await page.request.get(src,{headers:{'If-None-Match':served.headers().etag}});
  expect(again.status()).toBe(304);
+ const address=new URL(src,page.url()).href;
  const stranger=await page.context().browser()!.newContext();
- try { expect((await stranger.request.get(new URL(src,page.url()).href)).status()).toBe(401); } finally { await stranger.close(); }
+ try {
+  expect((await stranger.request.get(address)).status()).toBe(401);
+  const strangerPage=await stranger.newPage();
+  await signIn(strangerPage,outsider.email,`/c/${slug}/home`);
+  expect((await strangerPage.request.get(address)).status()).toBe(404);
+  expect((await strangerPage.request.get(address,{headers:{'If-None-Match':served.headers().etag}})).status()).toBe(404);
+ } finally { await stranger.close(); }
  // Removed, the initial is drawn again.
  await person(page).click();
  await settingsOf(page).getByRole('button',{name:'Remove photo'}).click();
