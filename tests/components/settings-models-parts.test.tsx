@@ -148,7 +148,6 @@ test('a failed read keeps the last good read and says it is read again', async (
   expect(document.querySelector('#md-default-value')?.textContent).toBe('claude-opus-4-6');
 });
 
-
 // #3430: an Agent's quota is its own pool's (#3406). An Agent the quota read did not name (read apart from the Models part,
 // so one added between the two reads) is not sure, never judged by another Agent's pool that found the same key out.
 test('an Agent the quota read did not name is not sure, never stopped by another Agent\'s pool', async () => {
@@ -172,4 +171,15 @@ test('a quota read with one Agent\'s pool unread is asked again until that pool 
   await expect.poll(() => document.querySelector('#md-status-a1')?.getAttribute('data-state')).toBe('unsure');
   unread = false;
   await expect.poll(() => document.querySelector('#md-status-a1')?.getAttribute('data-state'), { timeout: 8000 }).toBe('answering');
+});
+
+// #3430: while the quota alone is asked again for one Agent's unread pool, a re-read that fails leaves the sign-in read's
+// answer for the others: only that Agent is not sure.
+test('a failed quota re-read for one Agent\'s unread pool leaves the other Agents read', async () => {
+  const lead = { id: 'a1', name: 'Lead', own: true, choosable: true, model: 'anthropic/claude-opus-4-6', effort: null, settings: [], fallback: { model: null } };
+  const models = { models: { default: { model: 'anthropic/claude-opus-4-6', options }, agents: [lead, { ...lead, id: 'a2', name: 'Ads', own: false }], limits: {} } };
+  stub(part => part === 'models' ? models : part === 'keysOut' ? 'fail' : part === 'signIns' ? { ...read.signIns as object, keysOut: [], agentsOut: { a1: null, a2: {} }, agentsUnread: true } : read[part] as object);
+  await draw('co-quota-fail-3430');
+  await expect.poll(() => document.querySelector('#md-status-a2')?.getAttribute('data-state')).toBe('answering');
+  expect(document.querySelector('#md-status-a1')?.getAttribute('data-state')).toBe('unsure');
 });

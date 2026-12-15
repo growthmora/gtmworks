@@ -53,13 +53,15 @@ export function ModelsParts({company,companyName,owner,names,order,asked}:{compa
  const subs=signIns.data;
  const poolUnread=!!subs&&!subs.noEngine&&subs.signIns!=null&&(subs.keysOut==null||subs.agentsUnread===true);
  const quota=useSettingsPart<CompanyKeysOut>(poolUnread?partUrl(company,'keysOut'):null,asked,good('keysOut'),waiting('keysOut'));
- // The quota's own read once it has one, else the sign-ins'.
- const quotaRead=poolUnread&&quota.data?.keysOut!=null?quota.data:subs?.keysOut!=null?subs:null;
+ // The quota's own read once it has one, else the sign-ins'. Asked again for one Agent's pool only, a re-read that fails
+ // leaves the sign-ins' fresh answer, in which only that Agent is not sure.
+ const keepSignIns=subs?.keysOut!=null&&quota.state==='failed';
+ const quotaRead=poolUnread&&quota.data?.keysOut!=null&&!keepSignIns?quota.data:subs?.keysOut!=null?subs:null;
  const keysOut=quotaRead?.keysOut??null;
  // What each Agent's own pool found out (#3406), read with the same quota.
  const agentsOut=quotaRead?.agentsOut??null;
  // The quota is not known now while it is unread, or while its last read failed and an older one is still drawn (#3109).
- const quotaUnread=poolUnread&&(keysOut===null||quota.state==='failed');
+ const quotaUnread=poolUnread&&(keysOut===null||quota.state==='failed'&&!keepSignIns);
  const again=(read:Read<unknown>)=>read.state==='failed'&&read.kept?<p className="set-hint" role="status">{t('settingsPartReadAgain')}</p>:null;
  // The list needs the sign-ins and the keys; each Provider's models fill in its details when they arrive.
  const listed=signIns.data!==undefined&&keys.data!==undefined||signIns.state==='failed'||keys.state==='failed';
