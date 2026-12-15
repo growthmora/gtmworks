@@ -513,9 +513,12 @@ test('a Plan card\'s description saved by one person reaches another\'s open car
 test('a card title being typed when the page reads the board again is saved on the card the page then holds, and the open card and its front show it (#2546)',async({browser})=>{
  const one=await signedIn(browser,'reviewer@example.com');
  const other=await signedIn(browser,'manager@example.com');
- // The board's first read after the mirror is let through; a later one is held, so what the page shows meanwhile is its
- // own and not a read of the store that would show the new title whatever the page did.
- let reads=0;
+ // Every board read the page begins once it has sent the title's save is held, so what the page shows meanwhile is its own
+ // and not a read of the store that would show the new title whatever the page did. The reads are told apart by the save,
+ // never by their count: the save draws a mirror's change of its own (#1379), so a read always follows it, but the mirror's
+ // read and that one fold into one read when the page saves before the mirror's read begins (#3439).
+ let reads=0, saved=false;
+ const afterSave:import('@playwright/test').Request[]=[];
  let release=()=>{};
  const held2=new Promise<void>(resolve=>{ release=resolve; });
  try {
@@ -523,8 +526,12 @@ test('a card title being typed when the page reads the board again is saved on t
   await other.page.goto(`${frame}/c/${card}`);
   const theirs=inside(other.page);
   await expect(theirs.locator('#live')).toHaveText(en.live);
+  other.page.on('request',asked=>{ if(asked.method()==='PATCH'&&new URL(asked.url()).pathname===`${addon}/api/cards/${card}`) saved=true; });
   await other.page.route(`**${addon}/api/boards/${board}`,async route=>{
-   if(route.request().method()==='GET'&&++reads>1) await held2;
+   if(route.request().method()==='GET') {
+    reads++;
+    if(saved) { afterSave.push(route.request()); await held2; }
+   }
    await route.continue();
   });
   await theirs.getByRole('dialog',{name:'One'}).getByRole('textbox',{name:en.cardTitle}).fill('Renamed meanwhile');
@@ -538,10 +545,9 @@ test('a card title being typed when the page reads the board again is saved on t
   // The person goes on: the title drawn anew has what they typed, so Enter leaves it as it is, and the board read that
   // was held shows the store's title once it comes.
   await theirs.getByRole('dialog',{name:'Renamed meanwhile'}).getByRole('textbox',{name:en.cardTitle}).press('Enter');
-  const answered=other.page.waitForResponse(response=>response.request().method()==='GET'&&response.url().endsWith(`${addon}/api/boards/${board}`));
+  await expect.poll(()=>afterSave.length).toBeGreaterThan(0);
   release();
-  await expect.poll(()=>reads).toBeGreaterThan(1);
-  await answered;
+  for(const asked of afterSave) expect((await asked.response())?.status()).toBe(200);
   // The page has drawn the answer once two frames have passed.
   await other.page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
   await expect(theirs.locator(`#canvas [data-card="${card}"] .card-name`)).toHaveText('Renamed meanwhile');
