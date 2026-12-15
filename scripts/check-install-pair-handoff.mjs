@@ -530,9 +530,9 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
   * whether it reached the link's page, and whether its document survived. */
  const moveInside=async(page,seen,marker)=>{
   const from=seen.length;
-  const link=page.locator(`a[href^="/c/${slug}/"]:not([href="${new URL(page.url()).pathname}"]):visible`).first();
-  const to=await link.getAttribute('href').catch(()=>null);
-  await link.click({timeout:10000}).catch(error=>note(`an in-app link could not be pressed: ${String(error.message).slice(0,80)}`));
+  // The first link of the app to another of its pages, pressed as a person's click reaches it (the document's own
+  // click, which Next's link takes), not by Playwright's pointer, which waits on the page's moving parts.
+  const to=await page.evaluate(({prefix,here})=>{ const link=[...document.querySelectorAll(`a[href^="${prefix}"]`)].find(found=>new URL(found.href).pathname!==here); if(!link) return null; link.click(); return link.getAttribute('href'); },{prefix:`/c/${slug}/`,here:new URL(page.url()).pathname}).catch(error=>{ note(`an in-app link could not be pressed: ${String(error.message).slice(0,80)}`); return null; });
   await sleep(4000);
   const reads=seen.slice(from).filter(entry=>entry.rsc);
   return {to:to?.replace(slug,'<slug>')??null,moved:Boolean(to)&&new URL(page.url()).pathname===new URL(to,origin).pathname,reads,kept:await markerOf(page),marker};
@@ -616,7 +616,7 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
   }
   if(duringDone) await duringDone;
   // Through the gateway: every request from the candidate's address, its method and path (never its query).
-  const requests=(await gatewayLog()).filter(line=>ips.some(ip=>names.get(ip)===line.from||line.from===ip)&&line.at>=0).map(line=>({at:now(),kind:'request',what:`${line.method} ${line.uri}`,method:line.method==='POST'&&line.uri.startsWith('/rest/v1/rpc/')?'CALL':line.method,stamp:line.at}));
+  const requests=(await gatewayLog()).filter(line=>ips.some(ip=>names.get(ip)===line.from||line.from===ip)&&line.at>=0).map(line=>({at:now(),kind:'request',what:`${line.method} ${line.uri}`,method:line.method==='POST'&&line.uri.startsWith('/rpc/')?'CALL':line.method,stamp:line.at}));
   const processes=(await inside(container,['sh','-c','for f in /proc/[0-9]*/cmdline; do tr "\\0" " " < "$f"; echo; done 2>/dev/null']).catch(()=>({out:''}))).out.split('\n').map(line=>line.trim()).filter(Boolean);
   const extra=processes.filter(line=>!/scripts\/web-server\.mjs|fetch\('http:\/\/127\.0\.0\.1:3000\/api\/health'\)|^sh -c |\/proc\/\[0-9\]|^tr |^node lib\/install-env\.mjs/.test(line));
   const log=(await docker('GET',`/containers/${container}/logs?stdout=true&stderr=true&tail=200`,undefined,{raw:true}).catch(()=>'')).replace(/[^\x20-\x7e\n]/g,'');
@@ -629,7 +629,7 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  // Requests through the gateway are read from its own log once a start is over, by the time of each line: one inside
  // a private window is a read the run asked for (a write fails the check), and so is the container's own health check,
  // which reads one Company id as the public key every few seconds (lib/health.mjs); any other is a start-up effect.
- const healthRead=(/** @type {{what:string}} */ request)=>request.what==='GET /rest/v1/companies';
+ const healthRead=(/** @type {{what:string}} */ request)=>request.what==='GET /companies';
  const withRequests=(audit,windows,{from,to})=>{
   const inside=(/** @type {number} */ stamp)=>windows.some(window=>stamp>=window.wallFrom&&stamp<=window.wallTo+3000);
   const own=audit.requests.filter(request=>request.stamp>=from&&request.stamp<=to);
@@ -845,11 +845,10 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  let timerCount=0;
  for(let tries=0;tries<150&&!(timerCount=await timerLogged());tries++) await sleep(1000);
  await sleep(2000); timerCount=await timerLogged();
- const timerLines=(await gatewayLog()).filter(line=>line.uri==='/rest/v1/rpc/finish_held_agent_changes'&&line.at>=timerFrom-120000);
+ const timerLines=(await gatewayLog()).filter(line=>line.uri==='/rpc/finish_held_agent_changes'&&line.at>=timerFrom-120000);
  note(`due timer: logged ${timerCount} times; its pass called from ${[...new Set(timerLines.map(line=>line.from))].join(',')||'none'}`);
  // Mail to the local sink: the Add-on sends the Administrator their board's address (routes/email.mjs).
  const adminEmail='proxy-owner@example.com';
- await asSuperuser(`update plan_board.people set email='${adminEmail}' where company_id='${company}' and person_id='${admin.person}' and email is null`).catch(error=>note(`the Administrator's Plan board email could not be set: ${String(error.message).slice(0,80)}`));
  const mailsBefore=(await mails())?.filter(mail=>mail.to.includes(adminEmail)).length??null;
  const mailPair=token('pair-mail');
  const mailAsked=await call('POST',`${addonPath}/api/boards/${board}/email/send?pair=${mailPair}`,admin.cookie,{});
@@ -984,10 +983,12 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  phase('broken fixtures: a mixed pair, a service gap, a missing live event, a duplicate and a lost write');
  await startHealthy(candidate);
  await route(routedConf({page:candidateName,builds:{[builds.A]:'web',[builds.B]:candidateName},staticTo:'web'}),'broken: pages to B, static files to A (a mixed pair)');
- const mixedTab=await memberContext.newPage(); const mixedSeen=watch(mixedTab,'mixed tab');
+ // A fresh browser, whose cache holds none of B's files, so every file is asked of the gateway.
+ const mixedContext=await contextOf(member);
+ const mixedTab=await mixedContext.newPage(); const mixedSeen=watch(mixedTab,'mixed tab');
  await mixedTab.goto(`/c/${slug}/settings?section=account`,{waitUntil:'networkidle'}).catch(()=>null);
  const mixedVisit={at:now(),identity:generationOf(await mixedTab.content()),assets:mixedSeen.filter(seen=>seen.dpl!==undefined).map(seen=>({identity:seen.identity,status:seen.status}))};
- await mixedTab.close();
+ await mixedContext.close();
  await route(routedConf({page:'web',builds:{[builds.A]:'web'},deadAddon:true}),'broken: the Add-on\'s gate routed nowhere');
  const brokenLive=await liveOf(`${addonPath}/live?board=${board}`,member.cookie);
  await route(alone(),'all to A');
