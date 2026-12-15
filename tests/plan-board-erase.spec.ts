@@ -224,6 +224,22 @@ test('a mention of an Agent whose board was deleted before is erased with the re
  }
 });
 
+test('a Create board with AI act, which names no board since the Drawer went, is erased with the rest, and one asked after the request stays (#3420)',async()=>{
+ // A board act's proposal waits on no board (store/acts.mjs), so no board's deletion takes it: it goes by the request's cutoff.
+ const act=(id:string,asked:string)=>`insert into plan_board.agent_acts(id,company_id,board_id,person_id,act,suggestion,suggested_at,asked_at)
+  values('${id}','${rsLearning}',null,'${omar}','board','{"name":"Launch"}',${asked},${asked})`;
+ const before='b3420e00-0000-4000-8000-000000000001', after='b3420e00-0000-4000-8000-000000000002';
+ await query(`${act(before,"now()-interval '1 minute'")}; ${act(after,"now()+interval '1 hour'")};`);
+ try {
+  await turnOffAndDelete();
+  await expect.poll(erased,{timeout:15000}).toBe(true);
+  expect((await query(`select string_agg(id::text,',' order by id) from plan_board.agent_acts where id in ('${before}','${after}')`))).toBe(after);
+ } finally {
+  await query(`delete from plan_board.agent_acts where id in ('${before}','${after}')`);
+  await turnOn();
+ }
+});
+
 test('a person\'s choices made before the request are erased one by one, and one made after it stays with its row (#2893)',async()=>{
  // One row of choices: colour-blind mode and the card's AI acts chosen before the request, the AI acts chosen again
  // after it, which renews the row's own time. Before #2893 the whole row stayed, colour-blind mode with it.

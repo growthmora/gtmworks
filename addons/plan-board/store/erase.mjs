@@ -85,6 +85,10 @@ export const eraseStore=({pool})=>{
      // So does every AI act asked before it (#1385), by the same cutoff; its files go with its row (0024_agent_acts.sql).
      await client.query(`delete from public.plan_board_acts n using public.addon_erasures e
       where e.id=$1 and n.company_id=e.company_id and n.asked_at<=e.requested_at`,[id]);
+     // A Create board with AI act names no board (#3420), so no board's deletion below takes it: it goes by the same
+     // cutoff. Every other act asked before it goes too, with its files (0024_agent_acts.sql); one asked after it stays.
+     await client.query(`delete from plan_board.agent_acts x using public.addon_erasures e
+      where e.id=$1 and x.company_id=e.company_id and x.asked_at<=e.requested_at`,[id]);
      const gone=await client.query(`delete from plan_board.boards b using public.addon_erasures e
       where e.id=$1 and b.company_id=e.company_id and b.made_at<=e.requested_at`,[id]);
      await client.query(`with gone as (delete from plan_board.sticker_uploads s using public.addon_erasures e
