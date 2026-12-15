@@ -1100,7 +1100,10 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // provider or model it cannot resolve (api_server_runs.py 803-809).
   refusedModels:/** @type {Set<string>} */(new Set()),providerLimits:/** @type {Record<string,string>} */({}),
   // A profile's own benched providers (#3406): the Engine reads each profile's own pool for its list's `limit`.
-  profileLimits:/** @type {Map<string,Record<string,string>>} */(new Map()),defaultEnv:/** @type {Record<string,string>} */({}),modelOptionsFail:false,poolFail:false,poolNamedFail:false,poolFailAt:/** @type {Set<string>} */(new Set()),envFail:/** @type {Set<string>} */(new Set()),envReadFail:/** @type {Set<string>} */(new Set()),envDropped:/** @type {Set<string>} */(new Set()),envHang:/** @type {Set<string>} */(new Set()),
+  profileLimits:/** @type {Map<string,Record<string,string>>} */(new Map()),
+  // A profile's own model cooldowns (#3430): by provider, each model no usable entry may serve until its reset, said on the
+  // list's row as `limit: {scope: "models"}` when the account itself is not benched (credential_pool_model_cooldowns.py).
+  profileCooldowns:/** @type {Map<string,Record<string,Record<string,string>>>} */(new Map()),defaultEnv:/** @type {Record<string,string>} */({}),modelOptionsFail:false,poolFail:false,poolNamedFail:false,poolFailAt:/** @type {Set<string>} */(new Set()),envFail:/** @type {Set<string>} */(new Set()),envReadFail:/** @type {Set<string>} */(new Set()),envDropped:/** @type {Set<string>} */(new Set()),envHang:/** @type {Set<string>} */(new Set()),
   // A run's events (#141): `emit` adds one (tool.started, tool.completed, message.delta and the like) to its stream,
   // `forget` drops its oldest ones as the 1,000-event backlog does, `sweep` drops its whole stream as Hermes does five
   // minutes after the start when nobody reads it. A run reports `runSeconds` from its start to its end. `stallEvents`
@@ -3147,7 +3150,12 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(own.provider!=='auto'&&!signedIn.includes(own.provider)) providers.push({slug:own.provider,name:own.provider,is_current:true,authenticated:false,models:own.model?[own.model]:[],source:'configured-current'});
     // A provider whose every account is benched says when it is back (inventory.py _apply_limits, #2705).
     const benched={...settings.providerLimits,...settings.profileLimits.get(scoped)};
-    for(const row of providers) if(row.authenticated!==false&&benched[row.slug]) row.limit={scope:'account',resets_at:benched[row.slug]};
+    const cooled=settings.profileCooldowns.get(scoped)??{};
+    for(const row of providers) {
+     if(row.authenticated===false) continue;
+     if(benched[row.slug]) row.limit={scope:'account',resets_at:benched[row.slug]};
+     else if(cooled[row.slug]&&Object.keys(cooled[row.slug]).length) row.limit={scope:'models',models:cooled[row.slug]};
+    }
     return send(response,200,{providers,model:own.model,provider:own.provider});
    }
    // Apps (hermes_cli/web_routers/mcp.py): the catalogue with what this profile installed, an install, a probe with the

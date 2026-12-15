@@ -47,13 +47,17 @@ export function ModelsParts({company,companyName,owner,names,order,asked}:{compa
  const speech=usePart(company,'speech',asked);
  const providers=usePart(company,'providers',asked);
  // The keys' quota comes with the sign-ins; a sign-in read whose pool could not be read is still a whole read, and only the
- // quota is then read again, on its own (#2997): the sign-ins show while it is, and no read is asked for it otherwise.
+ // quota is then read again, on its own (#2997): the sign-ins show while it is, and no read is asked for it otherwise. One
+ // in which only some Agent's own pool was unread (`agentsUnread`, #3430) is read again the same way, so that Agent is
+ // read once its pool answers.
  const subs=signIns.data;
- const poolUnread=!!subs&&!subs.noEngine&&subs.signIns!=null&&subs.keysOut==null;
+ const poolUnread=!!subs&&!subs.noEngine&&subs.signIns!=null&&(subs.keysOut==null||subs.agentsUnread===true);
  const quota=useSettingsPart<CompanyKeysOut>(poolUnread?partUrl(company,'keysOut'):null,asked,good('keysOut'),waiting('keysOut'));
- const keysOut=subs?.keysOut??(poolUnread?quota.data?.keysOut??null:null);
+ // The quota's own read once it has one, else the sign-ins'.
+ const quotaRead=poolUnread&&quota.data?.keysOut!=null?quota.data:subs?.keysOut!=null?subs:null;
+ const keysOut=quotaRead?.keysOut??null;
  // What each Agent's own pool found out (#3406), read with the same quota.
- const agentsOut=subs?.keysOut!=null?subs.agentsOut??null:poolUnread?quota.data?.agentsOut??null:null;
+ const agentsOut=quotaRead?.agentsOut??null;
  // The quota is not known now while it is unread, or while its last read failed and an older one is still drawn (#3109).
  const quotaUnread=poolUnread&&(keysOut===null||quota.state==='failed');
  const again=(read:Read<unknown>)=>read.state==='failed'&&read.kept?<p className="set-hint" role="status">{t('settingsPartReadAgain')}</p>:null;
@@ -73,7 +77,8 @@ export function ModelsParts({company,companyName,owner,names,order,asked}:{compa
  // An account read that failed since, its kept read still drawn, is not known now either (the account cannot be reached).
  const accountsKnown=!!subscriptions.signIns&&!!keyRows&&!subscriptions.noEngine&&signIns.state!=='failed'&&keys.state!=='failed'&&!quotaUnread;
  const held=agents.map((agent,at)=>({id:agent.id,name:agent.name,model:heldModels[at].model,fallback:heldFallbacks[at],
-  ...agentsOut&&Object.hasOwn(agentsOut,agent.id)?{keysOut:agentsOut[agent.id]}:{}}));
+  // An Agent the quota read did not name (one added since, #3430) is not sure: another Agent's pool says nothing of its key.
+  ...agentsOut?{keysOut:Object.hasOwn(agentsOut,agent.id)?agentsOut[agent.id]:null}:{}}));
  // A models read that failed since, its kept read still drawn, says nothing of now: an Agent's model, its Fallback or a
  // provider's reset time may have changed, so whether they answer is not known either.
  const modelsKnown=!!choices&&models.state!=='failed';

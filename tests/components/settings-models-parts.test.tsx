@@ -148,3 +148,28 @@ test('a failed read keeps the last good read and says it is read again', async (
   expect(document.querySelector('#md-default-value')?.textContent).toBe('claude-opus-4-6');
 });
 
+
+// #3430: an Agent's quota is its own pool's (#3406). An Agent the quota read did not name (read apart from the Models part,
+// so one added between the two reads) is not sure, never judged by another Agent's pool that found the same key out.
+test('an Agent the quota read did not name is not sure, never stopped by another Agent\'s pool', async () => {
+  const reset = new Date(Date.now() + 2 * 3600e3).toISOString();
+  const lead = { id: 'a1', name: 'Lead', own: true, choosable: true, model: 'anthropic/claude-opus-4-6', effort: null, settings: [], fallback: { model: null } };
+  const models = { models: { default: { model: 'anthropic/claude-opus-4-6', options }, agents: [lead, { ...lead, id: 'a2', name: 'Ads', own: false }], limits: {} } };
+  const quota = { keysOut: ['anthropic'], agentsOut: { a1: { anthropic: reset } } };
+  stub(part => part === 'models' ? models : part === 'keysOut' ? quota : part === 'signIns' ? { ...read.signIns as object, ...quota } : read[part] as object);
+  await draw('co-unnamed-3430');
+  await expect.poll(() => document.querySelector('#md-status-a1')?.getAttribute('data-state')).toBe('stopped');
+  expect(document.querySelector('#md-status-a2')?.getAttribute('data-state')).toBe('unsure');
+});
+
+// #3430: a quota read in which one Agent's own pool was unread says so (`agentsUnread`), and the quota alone is asked again
+// while the tab is open, so that Agent reads answering once its pool answers, without a new drawing or Check now.
+test('a quota read with one Agent\'s pool unread is asked again until that pool answers', async () => {
+  let unread = true;
+  const quota = () => unread ? { keysOut: [], agentsOut: { a1: null }, agentsUnread: true } : { keysOut: [], agentsOut: { a1: {} } };
+  stub(part => part === 'keysOut' ? quota() : part === 'signIns' ? { ...read.signIns as object, ...quota() } : read[part] as object);
+  await draw('co-agent-unread-3430');
+  await expect.poll(() => document.querySelector('#md-status-a1')?.getAttribute('data-state')).toBe('unsure');
+  unread = false;
+  await expect.poll(() => document.querySelector('#md-status-a1')?.getAttribute('data-state'), { timeout: 8000 }).toBe('answering');
+});
