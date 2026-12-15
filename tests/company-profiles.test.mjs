@@ -756,7 +756,9 @@ test('the Providers list\'s sign-in read names each provider whose keys the shar
   assert.deepEqual(read.keysOut,['opencode-go'],'OpenRouter still has a key left, and DeepSeek\'s is out only in the root\'s pool');
   assert.equal('keysOut' in await withDriver(SIGNINS,driver,()=>readCompanySignIns(owner.db,{company:two})),false,'a read that does not ask does not read the pool');
   // The quota alone, as the Providers list reads it again while the pool was not read (#2997).
-  assert.deepEqual(await withDriver(SIGNINS,driver,()=>readCompanyKeysOut(owner.db,{company:two})),{keysOut:['opencode-go']});
+  // The Company's Agents are not read here (no company_agent_models rows): the shared space's answer stands, and the read
+  // says the Agents are unread, so the browser asks again until they are (#3435 review).
+  assert.deepEqual(await withDriver(SIGNINS,driver,()=>readCompanyKeysOut(owner.db,{company:two})),{keysOut:['opencode-go'],agentsUnread:true});
   fake.settings.poolNamedFail=true;
   assert.equal((await withDriver(SIGNINS,driver,()=>readCompanySignIns(owner.db,{company:two,keysOut:true}))).keysOut,null,'an unread pool is unread, not none out');
   assert.deepEqual(await withDriver(SIGNINS,driver,()=>readCompanyKeysOut(owner.db,{company:two})),{keysOut:null});

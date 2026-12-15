@@ -166,3 +166,22 @@ test('an Agent whose own model the Engine cooled on every key is stopped until t
  const both=agentsAnswering({agents:[{...coder,fallback:{model:'opencode-go/glm-5'},keysOut:{...cooled,'opencode-go/glm-5':until}}],accounts:[key],known,limits:{},options});
  assert.deepEqual([both.state,both.agents[0].state],['stopped','stopped']);
 });
+
+// #3435 review: the model to continue on may be another model of the same key when only the stopped Agent's model is
+// cooled, and it is judged for every Agent the Company's Fallback reaches now (stopped, or answering on its Fallback),
+// as Continue writes it to each of them.
+test('the model to continue on may be on the cooled model\'s own key, and works for every Agent on its Fallback too', () => {
+ const until='2026-12-15T06:00:00.000Z';
+ const glm={provider:'opencode-go',providerName:'OpenCode Go',model:'glm-5'};
+ const router={provider:'openrouter',providerName:'OpenRouter',model:'moonshotai/kimi-k2'};
+ const key={...go,out:true,key:true}; const routerKey={provider:'openrouter',on:true,out:true,key:true};
+ const read=agentsAnswering({agents:[{...coder,keysOut:{'opencode-go/qwen3-coder':until}}],accounts:[key],known,limits:{},options:[glm]});
+ assert.equal(read.state,'stopped');
+ assert.deepEqual(read.suggestion,glm);
+ // Ads answers on its Fallback (Anthropic is at its limit for it) and its own pool found the OpenRouter key out: Continue
+ // would move Ads to OpenRouter too, so OpenRouter is not offered, though it works for Coder.
+ const fallbackRead=agentsAnswering({agents:[{...coder,keysOut:{'opencode-go':until}},{...ads,fallback:{model:'openai-codex/gpt-5'},keysOut:{openrouter:until}}],
+  accounts:[{...claude,out:true},key,routerKey,codex],known,limits:{anthropic:back},options:[router]});
+ assert.deepEqual(fallbackRead.agents.map(row=>[row.id,row.state]),[['a3','stopped'],['a2','fallback']]);
+ assert.equal(fallbackRead.suggestion,null,'OpenRouter is out for Ads, which answers on its Fallback now');
+});
