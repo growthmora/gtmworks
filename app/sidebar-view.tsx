@@ -47,7 +47,8 @@ export function SidebarViewProvider({company,person,initial,agents,drawn,childre
  const send=async()=>{
   if(sending.current) return; sending.current=true;
   if(!known.current) {
-   const kept=await fetch(`/api/sidebar/view?company=${company}&person=${person}`,{cache:'no-store'}).then(answer=>answer.ok?answer.json() as Promise<{view:unknown}>:null,()=>null);
+   // A body that cannot be read is a failed read too: the lock is let go either way.
+   const kept=await fetch(`/api/sidebar/view?company=${company}&person=${person}`,{cache:'no-store'}).then(answer=>answer.ok?answer.json() as Promise<{view:unknown}>:null).catch(()=>null);
    // A Reset view made meanwhile replaced the whole view: what was read is not needed.
    if(!known.current) {
     if(!kept) { sending.current=false; toast(t('sbViewNotSaved'),{icon:'x'}); return; }
@@ -77,7 +78,13 @@ export function SidebarViewProvider({company,person,initial,agents,drawn,childre
   next.current=null; void send();
  };
  const customize=(to?:HTMLElement|null)=>{ back.current=to??(document.activeElement instanceof HTMLElement?document.activeElement:null); setCustomizing(true); };
- const closed=()=>{ setCustomizing(false); const to=back.current; back.current=null; if(to?.isConnected) to.focus(); };
+ // Closed, the focus goes back to what opened it; if Customize hid that (More, or the Conversations and their menu), to
+ // a door to Customize that still shows.
+ const closed=()=>{
+  setCustomizing(false); const opener=back.current; back.current=null;
+  const shows=(element:Element|null):element is HTMLElement=>element instanceof HTMLElement&&element.isConnected&&!element.closest('[hidden]')&&element.getClientRects().length>0;
+  [opener,document.getElementById('btn-more'),document.querySelector('.lhead .sb-viewbtn')].find(shows)?.focus();
+ };
  const value={view,change,reset,customize,agents,drawn};
  return <ViewContext.Provider value={value}>{children}{customizing&&<CustomizeSidebar close={closed}/>}</ViewContext.Provider>;
 }
@@ -85,7 +92,8 @@ export function SidebarViewProvider({company,person,initial,agents,drawn,childre
 /**
  * The sidebar's sections in the person's order, the hidden ones left out. More is not here: it stays in the foot.
  * `working`: sections whose part does work besides what it shows (the Conversations count what is unread for the page's
- * title and the phone's menu button, and read the open one): hidden, they stay drawn, unseen.
+ * title and the phone's menu button, and read the open one; the Add-ons keep their last good read, app/sidebar-addons):
+ * hidden, they stay drawn, unseen.
  */
 export function SidebarSections({parts,working=[]}:{parts:Partial<Record<SidebarSection,ReactNode>>,working?:SidebarSection[]}) {
  const {view}=useSidebarView(); const hidden=(key:SidebarSection)=>view.sections.hidden.includes(key);
@@ -159,9 +167,14 @@ export function useViewActs():ViewAct[] {
  return [{key:'customize',label:t('sbViewCustomizeOpen'),icon:'gear',run:()=>customize()},{key:'reset',label:t('sbViewReset'),icon:'restore',run:reset}];
 }
 
-/** The Agents a view menu filters by, each a checkbox. */
-export function agentChoices(agents:ViewAgent[],chosen:readonly string[],set:(agents:string[])=>void):ViewChoice[] {
- return agents.map(agent=>({key:agent.id,label:agent.name,checked:chosen.includes(agent.id),run:()=>set(chosen.includes(agent.id)?chosen.filter(id=>id!==agent.id):[...chosen,agent.id])}));
+/**
+ * The Agents a view menu filters by, each a checkbox. A press toggles its one Agent in the list the change is made on
+ * (`toggle` gets how), never sets the list it was drawn with: made again on the kept view (a failed read, above), it
+ * adds or takes away that Agent only, and the others kept there stay.
+ */
+export function agentChoices(agents:ViewAgent[],chosen:readonly string[],toggle:(change:(was:readonly string[])=>string[])=>void):ViewChoice[] {
+ return agents.map(agent=>({key:agent.id,label:agent.name,checked:chosen.includes(agent.id),
+  run:()=>{ const on=!chosen.includes(agent.id); toggle(was=>on?[...was.filter(id=>id!==agent.id),agent.id]:was.filter(id=>id!==agent.id)); }}));
 }
 
 const sectionWords:Record<SidebarSection,string>={agents:'agents',projects:'projects',conversations:'conversations',addons:'settingsAddons',more:'shellMore'};

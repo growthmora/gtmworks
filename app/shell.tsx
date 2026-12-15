@@ -129,7 +129,7 @@ export default async function Shell({company,companies,personId,personName,role,
      <SidebarEntry className="sb-item sb-all" href={`/c/${slug}/conversations`} entry="all-conversations"><ShellIcon name="archive"/><span className="od-fill">{t('allConversations')}</span><ShellIcon name="chevron"/></SidebarEntry>
      <RecentChats slug={slug} company={company?.id||''} person={personId} chats={chats} lead={agents[0]?.name||'Lead'}/>
     </SidebarRegion>,
-   }} working={['conversations']}/>
+   }} working={['conversations','addons']}/>
   </>}</nav>
   {/* The apps are read by the browser (app/company-apps-read.ts): the page is drawn with no Engine read and the count lands after. */}
   <div className="sb-foot sidebar-bottom">{company&&slug?<><UpdateReady person={personId} installOwner={installOwner}/><SidebarShown section="more"><SidebarMore slug={slug}/></SidebarShown><AppsButton/>{account}</>:account}</div>

@@ -95,7 +95,7 @@ export default function SidebarProjects({slug,chats:drawn}:{slug:string,chats:Ch
  const agentsOf=projects.read.agents.map(agent=>({id:agent.agent,name:agent.name}));
  const menu=<ViewMenu label={t('sbViewProjects')} on={filtered||view.projects.sort!=='activity'} acts={acts} groups={[
   {key:'sort',label:t('sbViewSort'),kind:'radio',choices:(['activity','name','manual'] as const).map(sort=>({key:sort,label:t(sortWords[sort]),note:sort==='manual'?t('sbViewSortManualNote'):undefined,checked:view.projects.sort===sort,run:()=>chooseSort(sort)}))},
-  {key:'filter',label:t('sbViewFilter'),kind:'check',choices:agentChoices(agentsOf,view.projects.agents,chosen=>setProjects({agents:chosen}))},
+  {key:'filter',label:t('sbViewFilter'),kind:'check',choices:agentChoices(agentsOf,view.projects.agents,toggle=>changeView(was=>({...was,projects:{...was.projects,agents:toggle(was.projects.agents)}})))},
  ]}/>;
  const failed=(error:string)=>toast(t(error),{icon:'x'});
  const change=async(project:Placed,body:Record<string,unknown>)=>{
