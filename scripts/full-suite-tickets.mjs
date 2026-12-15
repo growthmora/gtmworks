@@ -12,7 +12,8 @@ import { firstLineOf, pages, post as write, realGh } from './gh-rest.mjs';
 // found by its title as flaky-record finds a flaky test's issue (`recordingIssue`, its "## Also records" list included).
 // A run on a commit older than the fix that closed a test's ticket failed for the fault already fixed (#3033: a run on
 // 4de5e86 ended after #3015 closed #3007 and opened #3033 for it), so it comments on that closed ticket and opens none.
-// A close by the merge queue names no commit, so its fix is the merge commit of the pull request merged as it closed (#3499).
+// A close by the merge queue names no commit, so its fix is the merge commit of the pull request merged as it closed whose
+// body closes the ticket (#3499).
 // Only a test's ticket is held back so: a job's title names the job, not the fault, so a new fault of the same job is a
 // new ticket. The fix is the commit of the ticket's last close, a completed one, and only a fix `main` holds counts; a
 // comment there that fails opens the ticket after all, so the failure is never left unrecorded (#2927).
@@ -179,6 +180,14 @@ export function fixPulls(events, timeline, repository) {
   return [...new Set(merged.map(pull => pull.number))];
 }
 
+/** Whether a pull request's body closes the issue with one of GitHub's closing keywords (`Closes #3484`, `fixes
+ * owner/repo#3484`): a pull request that only mentions the ticket and merged as a person closed it is no fix (#3509's
+ * review). */
+export function closesIssue(body, number) {
+  const keyword = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+(?:[\w.-]+\/[\w.-]+)?#(\d+)\b/gi;
+  return [...String(body ?? '').matchAll(keyword)].some(match => Number(match[1]) === Number(number));
+}
+
 /** Does a run lack the fix? GitHub's compare of the fix with the run's commit (`compare/<fix>...<sha>`) says `behind` when
  * the run's commit is an ancestor of the fix. Any other status, or none, is no fix the run lacks. */
 export const lacksFix = status => status === 'behind';
@@ -228,7 +237,10 @@ export function fileTickets({ repository, sha, items, gh, log = console.log }) {
         try { pulls = fixPulls(events, pages(gh, `repos/${repository}/issues/${held}/timeline`, 20), repository); }
         catch (error) { log(`::warning::could not read the timeline of #${held} (${firstLineOf(error)}); ${item.title} is filed as if it had no fix`); }
         for (const pull of pulls) {
-          try { fix = JSON.parse(gh(['api', `repos/${repository}/pulls/${pull}`])).merge_commit_sha; }
+          try {
+            const read = JSON.parse(gh(['api', `repos/${repository}/pulls/${pull}`]));
+            if (closesIssue(read.body, held)) fix = read.merge_commit_sha;
+          }
           catch (error) { log(`::warning::could not read pull request #${pull} that closed #${held} (${firstLineOf(error)})`); }
           if (fix) break;
         }
