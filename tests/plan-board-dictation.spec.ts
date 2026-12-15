@@ -80,6 +80,16 @@ test('a Member dictates a comment with Ctrl+Shift+Space and a description with t
   await mic.click();
   await expect(description).toHaveValue('Ship the launch post');
   expect(fake.settings.transcriptions.length).toBe(heard+2);
+  // Escape cancels the recording alone: the draft stays open as it was, and nothing is sent.
+  await description.focus();
+  await description.press('Control+Shift+Space');
+  await expect(mic).toHaveAttribute('aria-pressed','true');
+  await expect(inside.locator('.description-editor .dictation-rec')).toContainText('0:01');
+  await description.press('Escape');
+  await expect(mic).toHaveAttribute('aria-pressed','false');
+  await expect(description).toBeVisible();
+  await expect(description).toHaveValue('Ship the launch post');
+  expect(fake.settings.transcriptions.length).toBe(heard+2);
  } finally { await one.context.close(); }
 });
 

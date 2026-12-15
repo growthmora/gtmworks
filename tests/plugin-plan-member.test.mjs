@@ -125,6 +125,8 @@ said['due_only'] = call(board.update_card_details, {'cardId': CARD, 'due': '2027
 said['due_only_body'] = asked[-1]['body']
 said['due_cleared'] = call(board.update_card_details, {'cardId': CARD, 'due': None})
 said['due_cleared_body'] = asked[-1]['body']
+said['done'] = call(board.update_card_details, {'cardId': CARD, 'dueComplete': True})
+said['done_body'] = asked[-1]['body']
 said['moved'] = call(board.move_card, {'cardId': CARD, 'listId': LIST, 'position': 'top'})
 said['moved_body'] = asked[-1]['body']
 said['item'] = call(board.add_checklist_item, {'cardId': CARD, 'text': 'Check the links'})
@@ -165,6 +167,12 @@ test('a date the Agent changes leaves the card\'s other dates as they are; a due
  assert.deepEqual(said.due_only_body,{dates:{start:'2027-01-01T09:00:00.000Z',due:'2027-01-09T09:00:00.000Z',repeat:'weekly',reminder:60}});
  assert.equal(said.due_cleared.success,true);
  assert.deepEqual(said.due_cleared_body,{dates:{start:'2027-01-01T09:00:00.000Z',due:null,repeat:null,reminder:null}});
+});
+
+test('a due date marked done names the due date the card has, as the Add-on asks of a card with one (#3421)',()=>{
+ const said=run();
+ assert.equal(said.done.success,true);
+ assert.deepEqual(said.done_body,{complete:true,due:'2027-01-05T09:00:00.000Z'});
 });
 
 test('every member tool asks gtmworks with the Company key and its own profile, never a key of the Agent (#3421)',()=>{

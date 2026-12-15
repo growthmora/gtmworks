@@ -41,9 +41,10 @@ async function checked(db,by,board,trigger,actions,me=by.person) {
  const {trigger:read}=triggerWithActions(triggerOf(trigger,{listless:onlyReports(did)}),did);
  // "By me" is kept as the maker's own id (#3421): another Admin's later edit, which makes them the maker, keeps it Omar's.
  const kept=/** @type {any} */(read).by==='me'?{...read,by:me}:read;
- // A member a trigger names is a member of the board, a person or an Agent.
- const member=byMember(/** @type {any} */(kept).by);
- if(member&&!(await db.query('select 1 from plan_board.members where board_id=$1 and person_id=$2',[board,member])).length) throw new Refused(400,'personInvalid');
+ // A sender a trigger names is one who reads the board, as a person or as an Agent on it (an Owner is Admin of every
+ // board with no member row); "me" is the maker, who may make the rule.
+ const named=/** @type {any} */(read).by==='me'?null:byMember(/** @type {any} */(kept).by);
+ if(named&&!await personReads(db,by.company,board,named)) throw new Refused(400,'personInvalid');
  for(const other of otherBoards(did,board)) {
   try { await boardFor(db,by,other,'member'); }
   catch(error) { throw error instanceof Refused?new Refused(400,'boardInvalid'):error; }

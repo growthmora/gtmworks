@@ -162,19 +162,22 @@ def update_card_details(args: dict, **kwargs) -> str:
             return _answer(False, error=("Name the description you read (`opened`, as plan_get_card gave it), so a newer "
                                          "one is never saved over."))
         calls.append(("description", "PATCH", f"cards/{card}", {"description": str(args["description"]), "opened": str(args["opened"])}))
-    if "start" in args or "due" in args:
-        # The Add-on sets a card's four dates at once: what the Agent did not name is kept as the card has it, and a
-        # due date taken off takes its repeat and its reminder with it.
+    marking = isinstance(args.get("dueComplete"), bool)
+    if "start" in args or "due" in args or marking:
+        # The card's dates as they are: the Add-on sets the four at once, and marks a due date done only for the one the
+        # card has (the change of an occurrence a completion moved on from is ignored).
         status, read = _ask("GET", f"cards/{card}", session)
         now = read.get("card") if status == 200 and isinstance(read, dict) else None
         if not isinstance(now, dict):
             return _refusal(status, read)
         due = args["due"] if "due" in args else now.get("due")
-        calls.append(("dates", "PATCH", f"cards/{card}", {"dates": {"start": args["start"] if "start" in args else now.get("start"),
-                                                                   "due": due, "repeat": now.get("repeat") if due else None,
-                                                                   "reminder": now.get("reminder") if due else None}}))
-    if isinstance(args.get("dueComplete"), bool):
-        calls.append(("dueComplete", "PATCH", f"cards/{card}", {"complete": args["dueComplete"]}))
+        if "start" in args or "due" in args:
+            # What the Agent did not name is kept as the card has it; a due date taken off takes its repeat and reminder.
+            calls.append(("dates", "PATCH", f"cards/{card}", {"dates": {"start": args["start"] if "start" in args else now.get("start"),
+                                                                       "due": due, "repeat": now.get("repeat") if due else None,
+                                                                       "reminder": now.get("reminder") if due else None}}))
+        if marking:
+            calls.append(("dueComplete", "PATCH", f"cards/{card}", {"complete": args["dueComplete"], **({"due": due} if due else {})}))
     for label in args.get("addLabels") or []:
         calls.append((f"label {label}", "POST", f"cards/{card}/labels", {"label": str(label)}))
     for label in args.get("removeLabels") or []:

@@ -312,6 +312,23 @@ test('Invariant 4, role holds: an Observer Agent changes nothing, and a Member A
  } finally { await admin.context.close(); }
 });
 
+test('a rule\'s sender is anyone who reads the board: the Owner, Admin of every board with no member row, saves and turns on a rule "by me"',async({browser})=>{
+ test.setTimeout(120000);
+ const admin=await signedIn(browser,'manager@example.com');
+ const owner=await signedIn(browser,'omar@example.com');
+ try {
+  const {board,lists}=await boardWith(admin.request,'Owner reads',['Doing'],[[nour,'member']]);
+  expect((await laneRowsAsync<{n:number}>(`select count(*)::int as n from plan_board.members where board_id='${board}' and person_id='${people.omar}'`))[0].n).toBe(0);
+  const made=await call(owner.request,'POST',`boards/${board}/rules`,{name:'Mine',trigger:{kind:'card',event:'added',list:lists.Doing,by:'me'},actions:[{do:'complete',on:true}]});
+  expect([made.status,made.body.trigger?.by]).toEqual([201,people.omar]);
+  expect((await call(owner.request,'PATCH',`rules/${made.body.id}`,{enabled:false})).status).toBe(200);
+  expect((await call(owner.request,'PATCH',`rules/${made.body.id}`,{enabled:true})).status).toBe(200);
+  // An Agent is a sender only as a member: one not on the board is refused.
+  const off=await call(admin.request,'POST',`boards/${board}/rules`,{name:'Sami',trigger:{kind:'card',event:'added',list:lists.Doing,by:sami.id},actions:[{do:'complete',on:true}]});
+  expect([off.status,off.body.error]).toEqual([400,'personInvalid']);
+ } finally { await owner.context.close(); await admin.context.close(); }
+});
+
 test('Invariant 5, the move-back rule holds and keeps its owner: an Agent\'s move into Review done is put back; after another Admin\'s edit, the owner\'s own move stays',async({browser,request})=>{
  test.setTimeout(180000);
  const owner=await signedIn(browser,'omar@example.com');

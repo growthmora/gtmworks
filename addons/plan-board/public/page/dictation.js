@@ -138,7 +138,9 @@ document.addEventListener('keydown', event => {
     event.preventDefault();
     if (recording) stopDictation(true); else startDictation(area);
   } else if (event.key === 'Escape' && recording) {
+    // The recording's alone: the box's own Escape (a draft let go, an edit cancelled) does not run as well.
     event.preventDefault();
+    event.stopPropagation();
     stopDictation(false);
   }
 }, true);
