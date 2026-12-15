@@ -74,7 +74,6 @@
  "tests/kanban-card-edit.spec.ts",
  "tests/kanban-card-files.spec.ts",
  "tests/kanban-card-review.spec.ts",
- "tests/kanban-card-talk.spec.ts",
  "tests/kanban-card.spec.ts",
  "tests/kanban-conversation.spec.ts",
  "tests/kanban-face.spec.ts",

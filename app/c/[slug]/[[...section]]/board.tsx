@@ -76,7 +76,7 @@ export type { BoardCard } from '@/app/board-read';
 const kanbanDocs='https://hermes-agent.nousresearch.com/docs/user-guide/features/kanban';
 type Agent={id:string,name:string};
 
-export default function Board({company,slug,writer,reviewer=false,admin=false,me='',creating=false,plan=null}:{company:string,slug:string,writer:boolean,reviewer?:boolean,admin?:boolean,me?:string,creating?:boolean,plan?:string|null}) {
+export default function Board({company,name,slug,writer,reviewer=false,admin=false,me='',creating=false,plan=null}:{company:string,name:string,slug:string,writer:boolean,reviewer?:boolean,admin?:boolean,me?:string,creating?:boolean,plan?:string|null}) {
  const {t,language}=useI18n(); const b=useBulkText(); const dl=useDeleteText();
  const planAbout=t('boardAboutPlan','{0}').split('{0}');
  const read=useBoard(company); const board=useBoardChoice(company);
@@ -237,6 +237,12 @@ export default function Board({company,slug,writer,reviewer=false,admin=false,me
   {carriedAll?<span>{b(...counted('bulkGhost',selected.size,selected.size))}</span>:<BoardCardBody card={card} href={cardHref(card.id)} open={event=>openCard(event,card.id)} pick={writer&&!isOverlay?{chosen:selected.has(card.id),label:b('bulkPick',card.title),flip:flipFor(card.id)}:null}
    link={{draggable:false,'data-more-focus':'',tabIndex:isOverlay?-1:undefined,'aria-describedby':writer?'board-drag-hint':undefined,'aria-keyshortcuts':writer?'Shift+ArrowLeft Shift+ArrowRight':undefined,onKeyDown:isOverlay?undefined:keys(card)}}/>}
  </KanbanCard>; };
+ // A person removed from the Company while the board is open (#3403): the read says they are no Member, and the board
+ // says so, with the way to the Companies they still have, in place of the board it last read and its tools.
+ if(read.state==='gone') return <div className="work-root"><div className="board-view">
+  <h1 className="board-h1">{t('kanbanBoard')}</h1>
+  <p role="alert" className="work-error">{t('boardNotMember',name)} <Link href="/">{t('boardNotMemberHome')}</Link></p>
+ </div></div>;
  return <div className="work-root"><div className="board-view">
   {/* The board names itself once (#1780): on a phone the top bar's heading does, and wider, where the top bar is not
       drawn, this one does, to a screen reader only. The board has one row of tools (design-reference-card:
