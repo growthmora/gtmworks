@@ -61,6 +61,6 @@ select throws_ok($$select public.check_routine_change('10000000-0000-0000-0000-0
 select is((select count(*)::int from public.company_log where action like 'routine_%'),7,'refused changes write no log row');
 -- Read as the database, past the log's own row-level security.
 select is((select actor_id from public.company_log where action='routine_changed' order by id desc limit 1),'20000000-0000-0000-0000-000000000002'::uuid,'the Manager is named');
-select ok(not has_function_privilege('anon','public.log_routine_change(uuid,uuid,text,text,text,uuid,boolean)','execute'),'no signed-out caller reaches the log');
+select ok(not has_function_privilege('anon','public.log_routine_change(uuid,uuid,text,text,text,uuid,boolean,text)','execute'),'no signed-out caller reaches the log');
 select * from finish();
 rollback;
