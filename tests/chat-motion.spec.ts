@@ -1,6 +1,5 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
+import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import type { Locator } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
@@ -10,7 +9,6 @@ import { faceAnimations, faceParts, faceTransitions } from './navigation-measure
 // arrives during the visit (the person's own message once sent, the Agent's reply) rises once, and reading the
 // Conversation's Engine session again never replays it (#883); the live working line's words breathe (#646); what the chat held when it was
 // opened moves nothing (the general channel's case left with Channels, #922).
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
@@ -23,9 +21,9 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- query(`update public.people set language='en' where id in ('${omar}','20000000-0000-0000-0000-000000000003','20000000-0000-0000-0000-000000000005')`);
+ await laneRunAsync(`update public.people set language='en' where id in ('${omar}','20000000-0000-0000-0000-000000000003','20000000-0000-0000-0000-000000000005')`);
  // Lead, the main Agent, on the Company's profile, shown to every Member.
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${profile}');
   insert into public.member_agent_access(company_id,person_id,agent_id) select company_id,person_id,'${lead}' from public.members where company_id='${company}' and removed_at is null and role<>'owner';
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
@@ -104,6 +102,9 @@ test('in a Conversation the sent message and the reply rise once, the working li
   expect(await page.evaluate(([text])=>(window as unknown as {starts:{name:string,text:string,cls:string}[]}).starts.filter(start=>start.name==='gw-rise'&&start.cls.includes('turn--user')&&start.text.includes(text)).length,[text])).toBe(1);
   // Opened again, the Conversation holds the same turns and moves nothing.
   await page.reload();
+  // The page's HTML draws the first messages before its code runs, and the transcript takes their place once hydrated
+  // (#3028): read the transcript, not the HTML's list, whose rows leave the page as it does (#1706).
+  await expect(page.locator('.transcript:not(.sk-hold)')).toHaveAttribute('aria-busy','false',{timeout:20000});
   await expect(reply).toBeVisible({timeout:20000});
   await expect(page.locator('.msg')).toHaveText([new RegExp(text),new RegExp(`Reply to: ${text}`),/Thanks/,/Reply to: Thanks/]);
   expect(await mine.evaluate(element=>getComputedStyle(element).animationName)).toBe('none');

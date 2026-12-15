@@ -775,18 +775,24 @@ test('an empty board, a board read refused and one that fails are each said as t
   await expect(theirs.locator('#canvas')).toHaveAttribute('aria-busy','false');
   await expect(theirs.locator('#canvas .list')).toHaveCount(0);
   // Refused, then failing: each says so, with no list and no way to add one, and a failed read is tried again.
+  // The read the page tries again after a failure (200 ms on, addons/plan-board/public/page/shared.js `later`) is held
+  // until the failure is read as drawn: on a slow lane it could draw the board before the check (#3301).
   let answers:Array<number>=[404];
-  await other.context.route(url=>url.pathname===`${addon}/api/boards/${board}`,route=>{
+  let retry:Promise<void>|null=null; let letRetry=()=>{};
+  await other.context.route(url=>url.pathname===`${addon}/api/boards/${board}`,async route=>{
    const status=answers.shift();
-   return status?route.fulfill({status,contentType:'application/json',body:JSON.stringify({error:status===404?'notFound':'failed'})}):route.continue();
+   if(status) return route.fulfill({status,contentType:'application/json',body:JSON.stringify({error:status===404?'notFound':'failed'})});
+   if(retry) await retry;
+   return route.continue();
   });
   await other.page.goto(`${frame}/b/${board}`);
   await expect(theirs.locator('#canvas .empty')).toHaveText(en.boardMissing);
   await expect(theirs.locator('#canvas .list, #canvas .add-list')).toHaveCount(0);
-  answers=[500];
+  answers=[500]; retry=new Promise<void>(resolve=>{ letRetry=resolve; });
   await other.page.goto(`${frame}/b/${board}`);
   await expect(theirs.locator('#canvas .empty')).toHaveText(en.loadFailed);
   await expect(theirs.locator('#canvas .list, #canvas .add-list')).toHaveCount(0);
+  retry=null; letRetry();
   await expect.poll(()=>shown(theirs),{timeout:10000}).toEqual([['Ideas',['One']]]);
   // A Plan card's own address opens it, the hello and the panels still waiting.
   panels=await slowPanels(other.context,board);

@@ -344,14 +344,21 @@ test('a Viewer sees only the Members, the Business lines, the Agents and their a
  await page.goto('/c/rs-learning/settings?section=company');
  const overlay=page.getByRole('dialog',{name:'Settings'});
  await expect(overlay.locator('.sov-nav .sb-item')).toHaveText(['Members','Business lines','Agents','Your account','About']);
- // Asking for the Company section falls back to the Viewer's first one, the Agents (#1157).
+ // Asking for the Company section falls back to the Viewer's first one, the Agents (#1157), and says so above it (#3402).
  await expect(overlay.getByRole('heading',{name:'Agents',exact:true})).toBeVisible();
+ await expect(overlay.locator('#sov-refused')).toHaveText('Company isn’t open to your Role, so Settings opened this page instead.');
  await expect(overlay.getByText('Read only',{exact:true})).toBeVisible();
  await expect(overlay.locator('#set-make-main, #danger-delete')).toHaveCount(0);
- for(const section of ['usage','backup','models']) {
+ // Numbers' way to Apps lands nowhere silent either: the address names Apps (#3402).
+ for(const [section,name] of [['usage','Usage'],['backup','Backups'],['models','Providers'],['apps','Apps']]) {
   await page.goto(`/c/rs-learning/settings?section=${section}`);
   await expect(overlay.getByRole('heading',{name:'Agents',exact:true})).toBeVisible();
+  await expect(overlay.locator('#sov-refused')).toHaveText(`${name} isn’t open to your Role, so Settings opened this page instead.`);
  }
+ // A section the Viewer has names nothing.
+ await page.goto('/c/rs-learning/settings?section=members');
+ await expect(overlay.getByRole('heading',{name:'Members',exact:true})).toBeVisible();
+ await expect(overlay.locator('#sov-refused')).toHaveCount(0);
 });
 
 // What each Role is shown in Settings (#26), over a main Agent and one other in RS Learning. Every selector of a surface

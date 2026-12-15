@@ -36,27 +36,62 @@ test('with an App reporting figures the empty state never says no App is connect
 // never opens, as WaitingBoard's test does.
 class Socket extends EventTarget { readyState = 0; close() { this.readyState = 3; } }
 let weekCompany = 0;
-const week = (answer: { cards?: unknown[], archivedDone?: unknown[] }) => {
+// `routines` is the Routines route's week (#3402): what each Agent's Routines did in the last seven days.
+const week = (answer: { cards?: unknown[], archivedDone?: unknown[] }, { routines = [], role = 'owner', language = 'en' }: { routines?: unknown[], role?: string, language?: Language } = {}) => {
  const company = `20000000-0000-0000-0000-${String(++weekCompany).padStart(12, '0')}`;
  vi.stubGlobal('WebSocket', Socket);
+ const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
  vi.stubGlobal('fetch', async (url: string) => url.startsWith('/api/board/every?')
-  ? new Response(JSON.stringify({ cards: [], archivedDone: [], boards: [{ slug: 'default', name: 'Default' }], ...answer }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  ? json({ cards: [], archivedDone: [], boards: [{ slug: 'default', name: 'Default' }], ...answer })
+  : url === `/api/agent-routines?company=${company}&week=7` ? json({ agents: routines })
   : new Response('{}', { status: 404, headers: { 'Content-Type': 'application/json' } }));
- return render(<LanguageProvider language="en"><div className="gw"><main className="numbers-page"><div className="dash"><div className="dash__inner">
-  <AgentsWeek company={company} slug="rs-learning" logged={[]}/>
+ return render(<LanguageProvider language={language}><div className="gw"><main className="numbers-page"><div className="dash"><div className="dash__inner">
+  <AgentsWeek company={company} slug="rs-learning" role={role} logged={[]}/>
  </div></div></main></div></LanguageProvider>);
 };
+
+// #3402: a Routine's runs are its Agent's week too, read from the Engine: one line a Routine, naming the Agent, the
+// Routine (opening its row in Settings › Routines) and how many times it ran, and saying when its last run failed.
+test('a Routine that ran this week is a line naming its Agent, the Routine and its runs, and says when its last run failed', async () => {
+ const now = Math.floor(Date.now() / 1000), day = 86400, meta = { id: '3a000000-0000-0000-0000-000000000011', name: 'Meta ads manager' };
+ const screen = await week({}, { routines: [{ agent: meta, routines: [
+  { id: 'abc123def', name: 'Meta ads daily numbers', runs: [{ at: now - 3600 }, { at: now - day }, { at: now - 2 * day }], failed: false },
+  { id: 'fed321cba', name: 'Weekly recap', runs: [{ at: now - 3 * day }], failed: true },
+ ] }] });
+ const line = screen.getByText(/Meta ads manager ran/).first();
+ await expect.element(line).toHaveTextContent('Meta ads manager ran “Meta ads daily numbers” 3 times');
+ await expect.element(screen.getByRole('link', { name: '“Meta ads daily numbers”' })).toHaveAttribute('href', '/c/rs-learning/settings?section=routines&agent=3a000000-0000-0000-0000-000000000011&routine=abc123def');
+ await expect.element(screen.getByText('Meta ads manager ran “Weekly recap” once')).toBeVisible();
+ expect(screen.getByText('Its last run failed').elements()).toHaveLength(1);
+ expect(document.querySelector('.feed li .feed__m--failed')!.closest('li')!.textContent).toContain('Weekly recap');
+ expect(screen.getByText(/No agent finished/).elements()).toHaveLength(0);
+});
+
+test('a Viewer reads the Routine line with no link', async () => {
+ const now = Math.floor(Date.now() / 1000), meta = { id: '3a000000-0000-0000-0000-000000000011', name: 'Meta ads manager' };
+ const routines = [{ agent: meta, routines: [{ id: 'abc123def', name: 'Daily', runs: [{ at: now - 60 }, { at: now - 120 }], failed: false }] }];
+ const screen = await week({}, { routines, role: 'viewer' });
+ await expect.element(screen.getByText(/Meta ads manager ran/).first()).toHaveTextContent('Meta ads manager ran “Daily” twice');
+ expect(document.querySelector('.feed a[data-routine]')).toBeNull();
+});
+
+test('in Arabic a Routine line counts its runs in Arabic', async () => {
+ const now = Math.floor(Date.now() / 1000), meta = { id: '3a000000-0000-0000-0000-000000000011', name: 'Meta ads manager' };
+ const routines = [{ agent: meta, routines: [{ id: 'abc123def', name: 'Daily', runs: [{ at: now - 60 }, { at: now - 120 }], failed: false }] }];
+ await week({}, { routines, language: 'ar' });
+ await expect.poll(() => document.querySelector('.feed li .feed__t')?.textContent).toBe('Meta ads manager شغّل «Daily» مرتين');
+});
 
 // The Numbers page of a Company with no app connected, as the page draws it.
 // With readings, the figures of the apps that report them; the figures are drawn again for each period, as the page's
 // Suspense (keyed by the period) draws them.
-const numbers = (period: Period, language: Language = 'en', readings: AppReading[] = []) => {
+const numbers = (period: Period, language: Language = 'en', readings: AppReading[] = [], apps = true) => {
  const { t } = i18n(language);
  return <LanguageProvider language={language}><div className="gw"><main className="numbers-page"><div className="dash">
   <NumbersHead t={t} slug="rs-learning" period={period}/>
   <div className="dash__inner" key={period}>
    <NumbersFigures t={t} language={language} locale={localeFor(language)} period={period} {...numbersTiles(readings, period)}/>
-   <div className="chart-empty"><NoApp t={t} slug="rs-learning"/></div>
+   <div className="chart-empty"><NoApp t={t} slug="rs-learning" apps={apps}/></div>
   </div>
  </div></main></div></LanguageProvider>;
 };
@@ -85,6 +120,19 @@ test('with no app connected the figures are unavailable, never a number, and the
  await expect.element(period.getByRole('link', { name: 'Last 30 days' })).toHaveAttribute('aria-current', 'true');
  expect(screen.getByLabelText('Unavailable').elements()).toHaveLength(4);
  expect(document.querySelector('.dash__inner')!.textContent).not.toMatch(/\d/);
+});
+
+// #3402: a Viewer's Settings has no Apps, so their empty state draws no way there and says who connects the apps; a
+// reader whose Settings has Apps keeps the link.
+for (const language of ['en', 'ar'] as const) test(`in ${language} a Viewer reads who connects the apps, with no link to Settings › Apps`, async () => {
+ const { t } = i18n(language);
+ const screen = await render(numbers('7', language, [], false));
+ await expect.element(screen.getByText(t('numbersAppsByAdmin'))).toBeVisible();
+ expect(screen.getByRole('link', { name: t('numbersSeeApps') }).elements()).toHaveLength(0);
+ expect(document.querySelector('a[href*="section=apps"]')).toBeNull();
+ await screen.rerender(numbers('7', language, [], true));
+ await expect.element(screen.getByRole('link', { name: t('numbersSeeApps') })).toHaveAttribute('href', '/c/rs-learning/settings?section=apps');
+ expect(screen.getByText(t('numbersAppsByAdmin')).elements()).toHaveLength(0);
 });
 
 for (const [language, dir] of [['en', 'ltr'], ['ar', 'rtl']] as const) test(`on a phone in ${language} the period buttons keep the reference's 26px pills at the head's end, each with a 44px tap area`, async () => {

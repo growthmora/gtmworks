@@ -74,8 +74,13 @@ function finger(page:Page,cdp:CDPSession,inner:FrameLocator) {
    * and comes back from the other side if the page scrolled past it.
    */
   async carry(what:Locator,where:()=>Promise<{x:number,y:number}|null>,side?:'left'|'right'|'down') {
-   const box=(await what.boundingBox())!;
-   at={x:box.x+box.width/2,y:box.y+Math.min(box.height/2,20)};
+   // Measured where it is drawn now: the answer to the page's last save can draw the open card anew just as it is
+   // measured, and a box read off the node it replaced is null (#3301). Once the finger is down the page draws nothing
+   // anew until it is lifted (card.js, `fingerHeld`).
+   let box:{x:number,y:number,width:number,height:number}|null=null;
+   await expect(async()=>{ box=await what.boundingBox(); expect(box,'what the finger holds is on the screen').not.toBeNull(); }).toPass();
+   const held=box!;
+   at={x:held.x+held.width/2,y:held.y+Math.min(held.height/2,20)};
    await touch('touchStart',at.x,at.y);
    // Held still until the page has picked it up.
    await expect(inner.locator('body.dragging')).toHaveCount(1);

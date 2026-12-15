@@ -1,0 +1,6 @@
+{
+ "issue": 3301,
+ "date": "2026-12-15",
+ "en": { "title": "A Conversation draws each step and your first message once", "body": "On a slow connection a long turn no longer counts one of its tools twice when you scroll back to it, a new chat’s first message no longer shows twice, and a new Conversation reaches the sidebar at its next check even when an earlier list read failed, not 15 seconds later." },
+ "ar": { "title": "المحادثة بترسم كل خطوة وأول رسالة ليك مرة واحدة", "body": "على النت البطيء، الدور الطويل مبقاش بيعد أداة من أدواته مرتين لما ترجع له، وأول رسالة في محادثة جديدة مبقتش بتظهر مرتين، والمحادثة الجديدة بتظهر في القايمة الجانبية في المراجعة اللي بعدها حتى لو قراية قبلها فشلت، مش بعد 15 ثانية." }
+}
