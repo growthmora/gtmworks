@@ -5,7 +5,7 @@ import { companyEngine, listedBotChat, openTurn, seenAgents, turnActivity, turnW
 import { conversationTitle } from './conversation-title.mjs';
 import { conversationAt, conversationUnread } from './sidebar.mjs';
 import { referenceWords } from './reference-text.mjs';
-import { listRead, youngFor } from './session-list-reads';
+import { askList, youngFor } from './session-list-reads';
 import type { ConversationStatus } from './conversation-filter.mjs';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
@@ -33,7 +33,7 @@ export type PersonConversation={id:string,agent:string,agentName:string,title:st
 // handlers, which Next bundles apart, share one memory.
 // `gone`: the Engine no longer knows the profile (its Agent deleted there). `noted`: what was written here since a read
 // began, laid over that read when it lands so it never brings back an older title or mark.
-// `wanted`: each session asked for, by its place in the list's count (`order`) when it was first asked; `beganOrder`: the
+// `wanted`: each session asked for, by its place in the list's count (`count`) when it was first asked; `beganOrder`: the
 // place of the read held now, so a session it was never asked for is not taken for gone; `triedOrder`: the place of the
 // last read tried. Asks and reads are ordered by that count, never by times taken in two places (#3453). `began`: when
 // the read held now began, against which what was `noted` here is laid over it.
@@ -41,7 +41,7 @@ export type PersonConversation={id:string,agent:string,agentName:string,title:st
 // since a session that moved between pages while it was read is missing from it.
 // `chat`: the profile's team chat, its Bot Chat (#1028), as the pages read held it: the sidebar marks it from its last
 // activity. Null when the pages read did not hold it.
-type Kept={chat:SessionListed|null,at:number,began:number,tried:number,order:number,beganOrder:number,triedOrder:number,sessions:Map<string,SessionListed>,complete:boolean,gone:boolean,missing:Set<string>,confirmed:Set<string>,wanted:Map<string,number>,reading:Promise<void>|null,noted:Map<string,{at:number,change:Partial<SessionListed>}>};
+type Kept={chat:SessionListed|null,at:number,began:number,tried:number,count:number,beganOrder:number,triedOrder:number,sessions:Map<string,SessionListed>,complete:boolean,gone:boolean,missing:Set<string>,confirmed:Set<string>,wanted:Map<string,number>,reading:Promise<void>|null,noted:Map<string,{at:number,change:Partial<SessionListed>}>};
 const memory=((globalThis as {[key:symbol]:unknown})[Symbol.for('gtmworks.sessionLists')]??=new Map<string,Kept>()) as Map<string,Kept>;
 // A list waits for a first read of an Agent this long, and for a read that may hold a Conversation just started (one
 // its last read does not hold) this long, then draws what it has: the read goes on and the next list has it.
@@ -91,18 +91,13 @@ async function readList(kept:Kept,on:Profile,order:number) {
 async function profileSessions(company:string,profile:string,on:Profile|null,wanted:string[],now:number,young:ReadonlySet<string>=new Set()):Promise<Kept|null> {
  const key=keyOf(company,profile);
  let kept=memory.get(key);
- if(!kept) { kept={chat:null,at:0,began:0,tried:0,order:0,beganOrder:0,triedOrder:0,sessions:new Map(),complete:false,gone:false,missing:new Set(),confirmed:new Set(),wanted:new Map(),reading:null,noted:new Map()}; memory.set(key,kept); }
+ if(!kept) { kept={chat:null,at:0,began:0,tried:0,count:0,beganOrder:0,triedOrder:0,sessions:new Map(),complete:false,gone:false,missing:new Set(),confirmed:new Set(),wanted:new Map(),reading:null,noted:new Map()}; memory.set(key,kept); }
  const good=kept.at>0;
  // Read again when it is stale, asked for a session for the first time, or holds a session started lately without its
  // first words (lib/session-list-reads.ts, #2731).
- const {read,wait}=listRead(kept,wanted,young,now);
- // The sessions asked for the first time take their place in the count before the read this ask begins, which so holds them.
- const fresh=wanted.filter(id=>!kept.wanted.has(id));
- if(fresh.length) { const order=++kept.order; for(const id of fresh) kept.wanted.set(id,order); }
- if(read&&on) {
-  kept.tried=now;
-  const order=kept.triedOrder=++kept.order;
-  const reading=readList(kept,on,order).catch(()=>{}).finally(()=>{ kept.reading=null; });
+ const {begin,wait}=askList(kept,wanted,young,now,!!on);
+ if(begin!==null&&on) {
+  const reading=readList(kept,on,begin).catch(()=>{}).finally(()=>{ kept.reading=null; });
   kept.reading=reading;
  }
  if(kept.reading&&wait) await Promise.race([kept.reading,new Promise(done=>setTimeout(done,good?newWait:firstWait))]);

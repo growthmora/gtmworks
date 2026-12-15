@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { listRead } from '../lib/session-list-reads.ts';
+import { askList, listRead } from '../lib/session-list-reads.ts';
 
 // #2731: when an Agent's list of sessions in the Engine is read again (lib/conversation-list.ts). A list is fresh for 15
 // seconds; a session asked for the first time is read at once; and a session started lately that the last read drew
@@ -12,7 +12,7 @@ import { listRead } from '../lib/session-list-reads.ts';
 // read, the second in the count, answered, and a session asked for before it is held (`before`).
 const t0 = 1_000_000;
 const before = 1;
-const kept = (change = {}) => ({ at: t0, tried: t0, beganOrder: 2, triedOrder: 2, reading: false, sessions: new Map(), wanted: new Map(), missing: new Set(), ...change });
+const kept = (change = {}) => ({ at: t0, tried: t0, count: 2, beganOrder: 2, triedOrder: 2, reading: false, sessions: new Map(), wanted: new Map(), missing: new Set(), ...change });
 const said = { title: '', preview: 'Said in private' };
 
 test('a fresh list whose sessions all have their words is not read again', () => {
@@ -71,15 +71,26 @@ test('a session first asked for while a read begun before it was out is read aga
  assert.deepEqual(listRead(kept({ tried: t0, at: t0 - 1000, beganOrder: 1, triedOrder: 2, wanted: asked }), ['s1'], new Set(), t0 + 5000), { read: true, wait: true });
 });
 
-test('a session asked for after a read began is ordered by when it was asked, not by its clock, so a failed read is not taken to hold it (#3453)', () => {
- // The ask took its time (t0 - 50) before another ask began the read at t0, then reached the list while that read was
- // out: by its order it came after the read began. Once that read failed, it is read at the next ask, not 15 seconds later.
- const failed = { at: t0 - 20_000, tried: t0, beganOrder: 1, triedOrder: 3 };
- for (const now of [t0 - 50, t0]) {
-  const asked = new Map([['s1', 4]]);
-  assert.deepEqual(listRead(kept({ ...failed, reading: true, wanted: asked }), ['s1'], new Set(), now), { read: false, wait: true }, 'it waits for the read out');
-  assert.deepEqual(listRead(kept({ ...failed, wanted: asked }), ['s1'], new Set(), now + 100), { read: true, wait: true }, 'read at the next ask once that read failed');
+test('a session asked for while a read is out, with a time older than or equal to that read\'s start, is read at the next ask once that read fails, not 15 seconds later (#3453)', () => {
+ for (const late of [-50, 0]) {
+  // A stale list: an ask at t0 begins a read, which is out.
+  const list = kept({ at: t0 - 20_000, tried: t0 - 20_000, sessions: new Map([['s0', said]]), wanted: new Map([['s0', before]]) });
+  const first = askList(list, ['s0'], new Set(), t0, true);
+  assert.equal(first.begin, 3, 'the stale list begins a read');
+  list.reading = true;
+  // Another person's ask took its time before (or at) the read's start, then reached the list while it was out: it waits
+  // for that read and begins none.
+  assert.deepEqual(askList(list, ['s0', 's1'], new Set(), t0 + late, true), { begin: null, wait: true });
+  // That read fails: the last good read stays the one before.
+  list.reading = false;
+  assert.notEqual(askList(list, ['s0', 's1'], new Set(), t0 + 1000, true).begin, null, 'the next ask reads it');
  }
- // Asked before that read began, the failed read was its own: it waits for the 15 seconds as before.
- assert.deepEqual(listRead(kept({ ...failed, wanted: new Map([['s1', 2]]) }), ['s1'], new Set(), t0 + 100), { read: false, wait: false });
+ // A session asked before a read began that then failed waits for the list to be stale, as every session does.
+ const list = kept({ at: t0 - 20_000, tried: t0 - 20_000, wanted: new Map([['s0', before]]) });
+ askList(list, ['s0', 's1'], new Set(), t0, true);
+ assert.deepEqual(askList(list, ['s0', 's1'], new Set(), t0 + 1000, true), { begin: null, wait: false });
+ // An Engine that cannot be asked begins no read and leaves the last try as it was.
+ const down = kept({ at: t0 - 20_000, tried: t0 - 20_000 });
+ assert.deepEqual(askList(down, ['s1'], new Set(), t0, false), { begin: null, wait: true });
+ assert.equal(down.tried, t0 - 20_000);
 });

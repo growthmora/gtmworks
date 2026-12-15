@@ -17,8 +17,8 @@ const freshFor=15000, settleEvery=2000;
 type Listed={title?:string|null,preview?:string|null};
 // `at` and `tried`: when the last good read ended and when the last read was tried, for the paces only. `beganOrder` and
 // `triedOrder`: the place in the list's count of the read the last good read was and of the last read tried; `wanted`:
-// each session's place in that count when it was first asked for.
-export type ListKept={at:number,tried:number,beganOrder:number,triedOrder:number,reading:unknown,sessions:Map<string,Listed>,wanted:Map<string,number>,missing:Set<string>};
+// each session's place in that count when it was first asked for; `count`: the last place given.
+export type ListKept={at:number,tried:number,count:number,beganOrder:number,triedOrder:number,reading:unknown,sessions:Map<string,Listed>,wanted:Map<string,number>,missing:Set<string>};
 
 export function listRead(kept:ListKept,asked:string[],young:ReadonlySet<string>,now:number):{read:boolean,wait:boolean} {
  // A read out, or the last one answered: a session asked for after the last good read began waits for the next. The last
@@ -38,4 +38,17 @@ export function listRead(kept:ListKept,asked:string[],young:ReadonlySet<string>,
  const due=unheld||(now-kept.at>=freshFor&&now-kept.tried>=freshFor)||(unsettled&&answered&&now-kept.tried>=settleEvery);
  const read=due&&!kept.reading;
  return {read,wait:(read||!!kept.reading)&&(kept.at===0||unheld||unsettled)};
+}
+
+// One ask of the list: when to read (listRead), then the sessions asked for the first time take their place in the count
+// before the read this ask begins, which so holds them; a session asked while a read is out takes a later place than that
+// read, whatever time its caller took (#3453). `canRead`: the Engine can be asked. `begin`: the place of the read to begin
+// now, which the caller sets as `beganOrder` when it answers, or null when none begins.
+export function askList(kept:ListKept,asked:string[],young:ReadonlySet<string>,now:number,canRead:boolean):{begin:number|null,wait:boolean} {
+ const {read,wait}=listRead(kept,asked,young,now);
+ const fresh=asked.filter(id=>!kept.wanted.has(id));
+ if(fresh.length) { const place=++kept.count; for(const id of fresh) kept.wanted.set(id,place); }
+ if(!read||!canRead) return {begin:null,wait};
+ kept.tried=now;
+ return {begin:kept.triedOrder=++kept.count,wait};
 }
