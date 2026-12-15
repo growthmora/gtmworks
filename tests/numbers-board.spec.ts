@@ -33,6 +33,9 @@ test.beforeAll(async({},testInfo)=>{
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
   end $$;`);
  fake.settings.profiles.set(rsProfile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ // The Ads Agent's own profile is on the Engine, as an Agent's is once made: its Routines are read from it, and a profile
+ // the Engine lacks is a partial week (#3460), never an empty one (#3473).
+ fake.settings.profiles.set(adsProfile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  // #3369: one Conversation of the period, its tokens and the Engine's estimate and actual cost, for "The Agents' work".
  // It is the Ads Agent's own profile, the one Agent this Company's Engine holds in this lane.
  fake.settings.sessions.set('n-usage',{profile:adsProfile,messages:[],input_tokens:6000,output_tokens:100,model:'anthropic/claude-opus-4.6',started_at:now-3600,actual_cost:0.6});
