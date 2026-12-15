@@ -56,7 +56,7 @@ const show = async () => {
   <Waiting company={company} slug="rs-learning" writer reviewer me="p1" items={[]} people={{ slug: 'rs-learning' }}/>
   <section className="stats" aria-label={i18n('en').t('workFigures')}><HomeFigures company={company} slug="rs-learning" rows={0}/></section>
   <main className="numbers-page"><WaitingPanel company={company} slug="rs-learning" writer count={0}><i/></WaitingPanel>
-   <AgentsWeek company={company} slug="rs-learning" logged={[]}/></main>
+   <AgentsWeek company={company} slug="rs-learning" role="owner" logged={[]}/></main>
  </div></LanguageProvider>);
  return screen;
 };

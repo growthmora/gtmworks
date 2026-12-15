@@ -4,6 +4,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { agentsWeek, agentCounts, connectedApps, feedSince, formatFigure, numbersTiles, parsePeriod, readNumbers } from '../lib/numbers.mjs';
 import { i18n } from '../lib/i18n.mjs';
+import { engineServing } from './engine-records.mjs';
+import { createRoutine, readRoutineWeek } from '../lib/engine/routines.mjs';
 
 // The Numbers page (#35): every figure comes from a connected app and names its source and period.
 const fakeApps = [
@@ -101,6 +103,42 @@ test('the agents\' week is the board\'s Tasks an Agent finished or stopped on in
   ['t_asks', 'asks', now - 3 * day, 'Ads'],
  ]);
  assert.deepEqual(agentsWeek([], now * 1000), []);
+});
+
+// #3402: a Routine's runs are the Agent's work too. The Engine keeps each run of each job (GET /api/cron/jobs/<id>/runs);
+// a Routine run makes no Task and no log row, so the week reads them from the Engine and counts this week's alone, one
+// line a Routine: its Agent, its name, how many times it ran, when it last ran and whether that run failed.
+test('a Routine that ran twice this week and once last week is one week line naming its Agent, the Routine and 2 runs (#3402)', async () => {
+ const company = '10000000-0000-0000-0000-000000000001', profile = 'ag-3a000000000000000000000000000011';
+ const fake = await engineServing(company);
+ try {
+  fake.settings.profiles.set(profile, { soul: '', provider: 'auto', model: '', key: fake.settings.key, config: {}, credentials: {} });
+  const connection = { address: fake.address, managementAddress: fake.managementAddress, profile, key: 'test-only-key' };
+  const { routine } = await createRoutine(connection, { name: 'Meta ads daily numbers', prompt: 'Read the ads', schedule: '0 9 * * *' });
+  const now = Math.floor(Date.now() / 1000), day = 86400;
+  for (const at of [now - 8 * day, now - 2 * day, now - 3600])
+   fake.settings.sessions.set(`cron_${routine.id}_${at * 1000}`, { profile, started_at: at, ended_at: at + 60, active: false, messages: [] });
+  const read = await readRoutineWeek(connection, { since: now - 7 * day });
+  assert.equal(read.state, 'found');
+  const ads = { id: '3a000000-0000-0000-0000-000000000011', name: 'Meta ads manager' };
+  const lines = agentsWeek([], now * 1000, [{ agent: ads, routines: read.routines }]);
+  assert.deepEqual(lines.map(({ id, title, agent, kind, runs, at, failed }) => [id, title, agent.name, kind, runs, at, failed]),
+   [[routine.id, 'Meta ads daily numbers', 'Meta ads manager', 'routine', 2, now - 3600, false]]);
+  // A Routine that has not run this week is no line.
+  assert.deepEqual(agentsWeek([], (now + 7 * day) * 1000, [{ agent: ads, routines: read.routines }]), []);
+  // Its last run failed: the line says so.
+  fake.settings.cron.get(profile)[0].last_status = 'error';
+  const failed = agentsWeek([], now * 1000, [{ agent: ads, routines: (await readRoutineWeek(connection, { since: now - 7 * day })).routines }]);
+  assert.deepEqual(failed.map(line => [line.runs, line.failed]), [[2, true]]);
+ } finally { await fake.close(); }
+});
+
+// The week's Routine lines sit among its Tasks, newest first.
+test('the week\'s Routine lines and Task lines are one list, newest first (#3402)', () => {
+ const now = 1_800_000_000, day = 86400, ads = { id: 'a1', name: 'Ads' };
+ const task = { id: 't_done', title: 'Post copy', column: 'done', symbol: null, agent: ads, completedAt: now - 2 * day };
+ const routines = [{ agent: ads, routines: [{ id: 'abc123', name: 'Daily numbers', runs: [{ at: now - day }, { at: now - 3 * day }], failed: false }] }];
+ assert.deepEqual(agentsWeek([task], now * 1000, routines).map(line => [line.kind, line.id, line.at]), [['routine', 'abc123', now - day], ['finished', 't_done', now - 2 * day]]);
 });
 
 // #3339: a stop is dated by when the Engine stopped the Task, never by its warnings, which the Engine recomputes at every

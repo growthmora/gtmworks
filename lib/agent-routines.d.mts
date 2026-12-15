@@ -8,6 +8,8 @@ export type RoutineChangeState = { state: 'done', routine: Routine | null, logge
  | { state: 'notKept', routine: Routine }
  | { state: 'missing' | 'invalid' | 'notAllowed' | 'noEngine' | 'busy' | 'refused' | 'unreachable' | 'failed' | 'modelNotOffered' | 'skillUnknown' };
 export function readCompanyRoutines(db: unknown, request: { company: string }): Promise<CompanyRoutines>;
+export type CompanyRoutineWeek = { state: 'found', agents: import('./numbers.mjs').RoutineWeek[] } | { state: 'invalid' | 'failed' | 'noEngine', agents: null };
+export function readCompanyRoutineWeek(db: unknown, request: { company: string, since: number }): Promise<CompanyRoutineWeek>;
 export function changeAgentRoutine(db: unknown, request: { company: string, agent: unknown, action: unknown, routine?: unknown, name?: unknown, prompt?: unknown, schedule?: unknown, timezone?: unknown, toTeamChat?: unknown, model?: unknown, skills?: unknown, openTeamChat?: () => Promise<string>, access?: unknown }): Promise<RoutineChangeState>;
 export function readAgentRoutines(db: unknown, request: { company: string, agent: unknown }): Promise<OneAgentRoutines>;
 export function readRoutineLastResult(db: unknown, request: { company: string, agent: unknown, routine: unknown }): Promise<RoutineLastResult | { state: 'invalid' | 'noEngine' }>;

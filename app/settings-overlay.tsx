@@ -7,7 +7,7 @@ import { getI18n } from '@/lib/i18n-server';
 import { supabase } from '@/lib/supabase';
 import { AgentFace } from '@/components/agent-face';
 import { agentFaceStates, faceStateWords, type AgentFaceState } from '@/lib/agent-face-states';
-import { pickSection, pageReadAt, overlayHref, agentsMainFirst, agentTab, agentTabFocus, agentToolsAnchor, type OverlaySection, type AgentTab } from '@/lib/settings-overlay.mjs';
+import { pickSection, refusedSection, pageReadAt, overlayHref, agentsMainFirst, agentTab, agentTabFocus, agentToolsAnchor, type OverlaySection, type AgentTab } from '@/lib/settings-overlay.mjs';
 import { OverlayChrome } from './settings-overlay-chrome';
 import { Group, Head, Label, SubLabel } from './settings-overlay-parts';
 import { BackLink, FocusReturn } from './settings-overlay-frame';
@@ -143,6 +143,10 @@ export default async function SettingsOverlay({slug,company,userId,role,installO
  markSettingsOpen('reads',section);
  const roleNames:Record<string,string>={owner:t('owner'),manager:t('manager'),contributor:t('contributor'),viewer:t('viewer')};
  const ro=!canManage&&<p className="ro-note"><SettingsIcon name="shield"/><span>{t('settingsRO')}</span></p>;
+ // A section asked for that this person may not open (a Viewer sent to Apps from Numbers, #3402) is named above the one
+ // opened, never swapped for it silently.
+ const refused=refusedSection(query.section,role,installOwner);
+ const refusedNote=refused&&<p className="ro-note" role="status" id="sov-refused"><SettingsIcon name="shield"/><span>{t('settingsSectionNotYours',t(refused))}</span></p>;
  // A learned Skill's page (#181) at ?agent=…&skill=…; one this person has no page for opens Learning once read.
  const skillAsked=!!(query.agent&&query.skill);
  const page=section==='company'?<CompanySection t={t} company={company} solo={workMode==='alone'} count={memberCount} owner={owner} ro={ro} readAt={readAt}/>
@@ -173,7 +177,7 @@ export default async function SettingsOverlay({slug,company,userId,role,installO
  // Nothing is left to wait for: the page's first bytes leave next.
  markSettingsOpen('firstByte');
  // Drawn in the language and look just read, which at Settings' own address can be newer than the layout's (#3121).
- return <SettingsDrawnIn language={language} theme={theme}><OverlayChrome t={t} slug={slug} companyName={company.name} role={role} installOwner={installOwner} readOnly={!canManage} section={section} initialFocus={section==='learning'&&skillAsked?'sov-skill-back':agent?agentTabFocus(tab):undefined}><PartsReader person={userId}/><DrawnParts kept={keptPage}>{page}</DrawnParts></OverlayChrome></SettingsDrawnIn>;
+ return <SettingsDrawnIn language={language} theme={theme}><OverlayChrome t={t} slug={slug} companyName={company.name} role={role} installOwner={installOwner} readOnly={!canManage} section={section} initialFocus={section==='learning'&&skillAsked?'sov-skill-back':agent?agentTabFocus(tab):undefined}><PartsReader person={userId}/><DrawnParts kept={keptPage}>{refusedNote}{page}</DrawnParts></OverlayChrome></SettingsDrawnIn>;
 }
 
 const initial=(name:string)=>name.trim().slice(0,1).toUpperCase()||'?';
