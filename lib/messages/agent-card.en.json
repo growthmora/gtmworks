@@ -24,6 +24,8 @@
   "madeAgentSeenChosen": "Administrators and the Members chosen",
   "madeAgentChoose": "Choose",
   "madeAgentChooseLabel": "Choose who sees {0}",
+  "madeAgentShownYou": "Shown to you",
+  "madeAgentHiddenYou": "Hidden from you",
   "changeOn": "On",
   "changeEditNone": "This change can’t be edited here now: the agent’s settings couldn’t be read. Approve it as it is, or decline it."
 }

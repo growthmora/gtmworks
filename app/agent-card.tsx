@@ -30,7 +30,9 @@ function AgentRows({job,agent,children}:{job:string,agent:MadeAgent,children?:Re
 
 // Who sees the made Agent (#1548), read when the card is drawn: Administrators always, another Member once given it. A
 // reader who may change it (Manager and up, setAgentVisible's rule) has "Choose", which opens the Members who are not
-// Administrators inside the card, each with the switch Settings › Members draws, saved and logged as there. Anyone else
+// Administrators inside the card, each with the switch Settings › Members draws, saved and logged as there; the reader's
+// own row, there only for a Manager since Administrators are not listed, is words, as set_agent_visible refuses a
+// Manager their own row and Settings › Members draws it so (#3465, #3478). Anyone else
 // reads the row alone; a read that fails, or a card under no provider (app/agent-seers-client), draws no row.
 // The card holds what the database last answered, so it reads again whenever that may have moved: when Shell's place
 // comes back from a refresh (the Team dialog's switches and Member changes refresh, and another Manager's change comes
@@ -62,7 +64,8 @@ function SeenRow({agent}:{agent:MadeAgent}) {
    {members&&members.length>0&&<button type="button" className="link-btn" aria-expanded={open} aria-controls={list} aria-label={c('madeAgentChooseLabel',agent.name)} onClick={()=>{ if(!open) readAgain(); setOpen(!open); }}>{c('madeAgentChoose')}</button>}</span>
   {members&&open&&<ul className="ac-seers" id={list}>{members.map(member=>{ const name=member.name||t('member'); return <li key={member.person}>
    <span className="ac-seers__who"><bdi>{name}</bdi><span className="ac-seers__role">{t(member.role)}</span></span>
-   <AgentSwitch company={place.company} target={member.person} agent={agent.id} agentName={agent.name} personName={name} on={member.on} label={`${name} · ${agent.name}`} save={save} saved={on=>turned(member.person,on)}/>
+   {member.person===place.person?<span className="ac-seers__own">{c(member.on?'madeAgentShownYou':'madeAgentHiddenYou')}</span>
+   :<AgentSwitch company={place.company} target={member.person} agent={agent.id} agentName={agent.name} personName={name} on={member.on} label={`${name} · ${agent.name}`} save={save} saved={on=>turned(member.person,on)}/>}
   </li>; })}</ul>}
  </dd></div>;
 }
