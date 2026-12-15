@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(21);
+select plan(18);
 -- #3489: a view is kept over the revision it was built on; a write over an older one changes nothing and answers the
 -- view kept now, and Reset view keeps the revision rising. #3490: the database keeps only the sidebar's own choices, a
 -- Member calling set_sidebar_view straight through PostgREST too. RS Learning: 1 Owner, 4 Viewer.
@@ -19,12 +19,11 @@ select is(public.set_sidebar_view('10000000-0000-0000-0000-000000000001','{"conv
 select is(public.set_sidebar_view('10000000-0000-0000-0000-000000000001',null,2),'{"kept":true,"revision":3}'::jsonb,'Reset view');
 select is(public.sidebar_view_kept('10000000-0000-0000-0000-000000000001'),'{"view":{},"revision":3}'::jsonb,'keeps the default, at a new revision');
 select is(public.set_sidebar_view('10000000-0000-0000-0000-000000000001','{"conversations":{"sort":"created"}}',2)->>'kept','false','a tab from before the reset is refused');
--- The previous release's functions: its read says none kept after Reset view, and its writes raise the revision too.
-select is(public.sidebar_view('10000000-0000-0000-0000-000000000001'),null,'the previous release reads the reset view as none kept');
-select is(public.set_sidebar_view('10000000-0000-0000-0000-000000000001','{"sections":{"folded":["agents"]}}'),true,'the previous release keeps a view');
-select is(public.sidebar_view_kept('10000000-0000-0000-0000-000000000001')->'revision','4'::jsonb,'and raises the revision');
-select is(public.set_sidebar_view('10000000-0000-0000-0000-000000000001',null),true,'the previous release''s Reset view');
-select is(public.sidebar_view_kept('10000000-0000-0000-0000-000000000001'),'{"view":{},"revision":5}'::jsonb,'keeps the row and raises the revision');
+-- #3500, the cutover: the previous release's sidebar_view(c) and set_sidebar_view(c, chosen) are gone, so no Member
+-- writes without the revision they built on, straight through PostgREST either.
+select throws_ok($$select public.set_sidebar_view('10000000-0000-0000-0000-000000000001','{"sections":{"folded":["agents"]}}'::jsonb)$$,'42883',null,'a write without a revision is refused: the function does not exist');
+select throws_ok($$select public.sidebar_view('10000000-0000-0000-0000-000000000001')$$,'42883',null,'the previous release''s read is gone too');
+select is(public.sidebar_view_kept('10000000-0000-0000-0000-000000000001'),'{"view":{},"revision":3}'::jsonb,'and the view kept is unchanged');
 
 -- #3490: a Viewer calling the function straight keeps only choices the sidebar knows.
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000004',true);
@@ -33,7 +32,6 @@ select throws_ok($$select public.set_sidebar_view('10000000-0000-0000-0000-00000
 select throws_ok($$select public.set_sidebar_view('10000000-0000-0000-0000-000000000001','{"sections":{"hidden":["bogus"]}}',0)$$,'23514',null,'an unknown section is refused');
 select throws_ok($$select public.set_sidebar_view('10000000-0000-0000-0000-000000000001',jsonb_build_object('projects',jsonb_build_object('order',(select jsonb_agg('p'||n) from generate_series(1,201) n))),0)$$,
  '23514',null,'a list of 201 items is refused');
-select throws_ok($$select public.set_sidebar_view('10000000-0000-0000-0000-000000000001','{"conversations":{"agents":[1]}}')$$,'23514',null,'the previous release''s write is checked too');
 select is(public.set_sidebar_view('10000000-0000-0000-0000-000000000001',
  '{"conversations":{"sort":"activity","group":"day","unread":false,"agents":["lead"]},"projects":{"sort":"manual","agents":[],"order":["ads p1"]},"sections":{"order":["agents","projects","conversations","addons","more"],"hidden":["more"],"folded":["agents"]}}',0)->>'kept',
  'true','a view the route would keep is kept');

@@ -263,3 +263,30 @@ test('a person with projects keeps the Conversations under the section in place 
   query(`delete from public.conversations where id='${conversation}'`);
  }
 });
+
+// #3500 (the review of #3488): the section folded while it is read again holds only its head, not the height it last had
+// open in this browser, so no blank space stays under it until the read lands.
+test('the Projects section folded while it is read again holds only its head',async({page})=>{
+ const made=(name:string)=>({id:`p_${name}`,slug:name,name,description:null,icon:null,color:null,board_slug:null,primary_path:`/work/${profile}/tidewater/${name}`,created_at:'2026-11-01T00:00:00Z',archived:false,folders:[{path:`/work/${profile}/tidewater/${name}`,label:null,is_primary:true}]});
+ fake.settings.chat.projects.set(profile,{list:[made('launch'),made('spring-plan'),made('summer-plan')],active:null});
+ let release=()=>{};
+ const fold=()=>sidebar(page).getByRole('button',{name:'Projects section',exact:true});
+ try {
+  await signIn(page,'omar@example.com','/c/rs-learning/chat');
+  await expect(row(page,'summer-plan')).toBeVisible({timeout:20000});
+  const held=new Promise<void>(resolve=>{ release=resolve; });
+  await page.route(/\/api\/projects\?company=/,async route=>{ await held; await route.continue(); });
+  await page.reload();
+  await expect(sidebar(page)).toHaveAttribute('aria-busy','true');
+  const open=(await sidebar(page).boundingBox())!.height;
+  await fold().click();
+  await expect(fold()).toHaveAttribute('aria-expanded','false');
+  const head=(await sidebar(page).locator('.prj-head').boundingBox())!.height;
+  expect(open,'the section held its open height before').toBeGreaterThan(head*2);
+  await expect.poll(async()=>(await sidebar(page).boundingBox())!.height,'the folded section holds only its head').toBeLessThan(head*2);
+ } finally {
+  release();
+  if(await fold().getAttribute('aria-expanded').catch(()=>null)==='false') await fold().click();
+  await expect(fold()).toHaveAttribute('aria-expanded','true');
+ }
+});

@@ -12144,23 +12144,6 @@ end $_$;
 ALTER FUNCTION public.set_provider_model(c uuid, provider_entry text, provider_model text, turned_on boolean) OWNER TO postgres;
 
 --
--- Name: set_sidebar_view(uuid, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.set_sidebar_view(c uuid, chosen jsonb) RETURNS boolean
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-begin
- if auth.uid() is null or not public.is_member(c) then return false; end if;
- insert into public.sidebar_views as v (company_id, person_id, view, revision, changed_at) values (c, auth.uid(), coalesce(chosen,'{}'), 1, now())
-  on conflict (person_id, company_id) do update set view=excluded.view, revision=v.revision+1, changed_at=excluded.changed_at;
- return true;
-end $$;
-
-ALTER FUNCTION public.set_sidebar_view(c uuid, chosen jsonb) OWNER TO postgres;
-
---
 -- Name: set_sidebar_view(uuid, jsonb, bigint); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -12437,19 +12420,6 @@ CREATE FUNCTION public.shared_space_profile(c uuid) RETURNS text
 $$;
 
 ALTER FUNCTION public.shared_space_profile(c uuid) OWNER TO postgres;
-
---
--- Name: sidebar_view(uuid); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.sidebar_view(c uuid) RETURNS jsonb
-    LANGUAGE sql STABLE SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
- select nullif(v.view,'{}') from public.sidebar_views v where v.company_id=c and v.person_id=auth.uid() and public.is_member(c);
-$$;
-
-ALTER FUNCTION public.sidebar_view(c uuid) OWNER TO postgres;
 
 --
 -- Name: sidebar_view_fits(jsonb); Type: FUNCTION; Schema: public; Owner: postgres
@@ -23865,13 +23835,6 @@ REVOKE ALL ON FUNCTION public.set_provider_model(c uuid, provider_entry text, pr
 GRANT ALL ON FUNCTION public.set_provider_model(c uuid, provider_entry text, provider_model text, turned_on boolean) TO authenticated;
 
 --
--- Name: FUNCTION set_sidebar_view(c uuid, chosen jsonb); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.set_sidebar_view(c uuid, chosen jsonb) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.set_sidebar_view(c uuid, chosen jsonb) TO authenticated;
-
---
 -- Name: FUNCTION set_sidebar_view(c uuid, chosen jsonb, revision bigint); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -23952,13 +23915,6 @@ GRANT ALL ON FUNCTION public.shared_skills_work() TO service_role;
 --
 
 REVOKE ALL ON FUNCTION public.shared_space_profile(c uuid) FROM PUBLIC;
-
---
--- Name: FUNCTION sidebar_view(c uuid); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.sidebar_view(c uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.sidebar_view(c uuid) TO authenticated;
 
 --
 -- Name: FUNCTION sidebar_view_fits(view jsonb); Type: ACL; Schema: public; Owner: postgres
