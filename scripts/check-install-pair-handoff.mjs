@@ -277,6 +277,8 @@ async function route(conf,why,identities=null) {
 const browser=await chromium.launch();
 /** @type {any[]} */ const probes=[];
 let candidate=null, model=null;
+// Recorded first and set true only after the last observation, so a run an error cuts short is never judged go.
+observe('the run reached its end','ranToEnd',[false]);
 try {
  phase('setup: the people, the Plan board and the Engine model (first setup, once)');
  gateway=await serviceOf('gateway');
@@ -675,11 +677,14 @@ print(c.execute("select count(*) from messages where session_id=? and role='assi
  const doubled=token('comment');
  for(let twice=0;twice<2;twice++) await call('POST',`${addonPath}/api/cards/${card}/comments`,member.cookie,{body:doubled});
  // A lost write: a saved description rewound under the Add-on, in its database.
+ // Only a save that is acknowledged and read back, then a rewind that is read back, makes the fixture; otherwise it
+ // is recorded unread (inconclusive), never as caught.
  const rewound=token('draft');
  const openedLast=await descriptionNow()??'';
- await saveDescription(member.cookie,rewound);
- await asSuperuser(`update plan_board.cards set description=${"'"+openedLast.replace(/'/g,"''")+"'"} where id='${card}'`).catch(error=>note(`the rewind could not be written: ${String(error.message).slice(0,80)}`));
+ const rewoundSaved=(await saveDescription(member.cookie,rewound)).status===200&&await descriptionNow()===rewound;
+ if(rewoundSaved) await asSuperuser(`update plan_board.cards set description=${"'"+openedLast.replace(/'/g,"''")+"'"} where id='${card}'`).catch(error=>note(`the rewind could not be written: ${String(error.message).slice(0,80)}`));
  const rewoundRead=await descriptionNow();
+ const rewindEstablished=rewoundSaved&&rewoundRead===openedLast;
 
  // ---- Stop probing, read everything once more ----
  for(const one of probes) await one.stop();
@@ -728,9 +733,10 @@ print(c.execute("select count(*) from messages where session_id=? and role='assi
  observe('one callback destination','unexercised',['no outside callback (an app sign-in\'s return) was made, since the proof makes no external delivery; the routed gateway sends /api/apps/callback with the page parts to B, which relays it to the one Engine: not observed']);
  observe('one job, timer and mail owner','unexercised',['no queued job, timer or mail was made, since the proof makes no external delivery; the sole worker and the Add-on are judged by the owners\' check, and the candidate\'s processes are recorded']);
  brokenFixture('duplicate effect','exactlyOnce',[[{key:'the same comment sent twice',count:countIn(doubled,history2)}]]);
- brokenFixture('lost write (a rewind)','exactlyOnce',[[{key:'description rewound after it was saved',count:rewoundRead===rewound?1:0}]]);
+ brokenFixture('lost write (a rewind)','exactlyOnce',[[{key:'description rewound after it was saved',count:rewindEstablished?(rewoundRead===rewound?1:0):null}]]);
  const streamIds=(activity2??[]).filter(entry=>entry.kind==='card.moved').map(entry=>String(entry.id)).reverse();
- observe('board stream on A: every move once, in order, across generations','liveEvents',[streamIds,framesOf(boardLive).filter(id=>streamIds.includes(id))]);
+ // Judged open from warm-up to the broken fixtures, whose paused gateway may end it on purpose.
+ observe('board stream on A: every move once, in order, across generations','liveEvents',[streamIds,framesOf(boardLive).filter(id=>streamIds.includes(id)),{closedAt:boardLive.closedAt,window:{from:window.from,to:evidence.phases.find(found=>found.name.startsWith('broken fixtures')).at}}]);
  brokenFixture('missing live event','liveEvents',[[streamIds.at(-1)??'none'],brokenLive.status===101?framesOf(brokenLive):[]]);
  observe('single owners: gateway, web A, worker, Add-on, Engine, database','sameOwners',[ownersBefore,ownersAfter]);
  observe('database: roles, grants and migrations unchanged','sameOwners',[auditBefore,auditAfter]);
@@ -741,6 +747,7 @@ print(c.execute("select count(*) from messages where session_id=? and role='assi
  evidence.gateAttempts=gateAttempts;
  evidence.journeyCounts=Object.fromEntries(Object.entries(evidence.journeys).map(([name,samples])=>[name,{samples:samples.length,errors:samples.filter(sample=>!sample.ok).length,closed:samples.filter(sample=>sample.closed).length}]));
  evidence.misc={oldIdentity,softIdentity,lostAckRetryStatus:retried.status,baselineTheme,switchedTheme,inFlightResult,competing:{A:competedA,B:competedB},oldLazyMissing:oldLazyMissing.slice(0,10),linkTo:linkTo?.replace(slug,'<slug>'),privateVisit:privateVisit.out.trim(),brokenLiveStatus:brokenLive.status,brokenMove:brokenMove.status,candidateLog};
+ observe('the run reached its end','ranToEnd',[true]);
 } catch(error) {
  evidence.errors.push({at:now(),error:String(/** @type {Error} */ (error)?.stack??error).slice(0,2000)});
  console.error(error);

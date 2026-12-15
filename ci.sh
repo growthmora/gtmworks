@@ -443,6 +443,8 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   if [[ ${1:-} == pair-handoff ]]; then
     bash scripts/pair-handoff-candidate.sh "$work/src" gtmworks-pair-candidate:b "$work"
     images="$images gtmworks-pair-candidate:b"
+    # Its evidence file outlives the work folder: copied into the checkout this was run from.
+    export PAIR_EVIDENCE_OUT=$here
   fi
   export GTMWORKS_IMAGE_PREBUILT=true
   # Behind an HTTPS proxy (a cloud session) Node reaches GitHub through it, as curl and git do.

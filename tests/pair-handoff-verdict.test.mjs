@@ -124,3 +124,19 @@ test('broken fixtures: caught is a pass, missed is a fail, and a run names the m
   assert.deepEqual(missedFixtures(evidence), []);
   assert.equal(overall(judgeAgain(evidence)), 'go', 'every control passed and every fixture caught');
 });
+
+// A board stream that delivered every move but closed inside its window fails; one that closed after it does not.
+// A run an error cut short is inconclusive however well its recorded observations went, so it is never go.
+test('a stream closed inside its window fails, and a run cut short is never go', () => {
+  const window = { from: 1000, to: 9000 };
+  assert.equal(liveEvents(['a', 'b'], ['a', 'b'], { closedAt: 5000, window }).verdict, 'fail');
+  assert.equal(liveEvents(['a', 'b'], ['a', 'b'], { closedAt: 9500, window }).verdict, 'pass');
+  assert.equal(liveEvents(['a', 'b'], ['a', 'b'], { closedAt: null, window }).verdict, 'pass');
+  const partial = { observations: { 'the run reached its end': { check: 'ranToEnd', args: [false] }, warm: { check: 'noCandidateEffects', args: [[], 40] } } };
+  assert.equal(overall(judgeAgain(partial)), 'inconclusive');
+  partial.observations['the run reached its end'].args = [true];
+  assert.equal(overall(judgeAgain(partial)), 'go');
+  partial.observations['the run reached its end'].args = [false];
+  partial.observations.owners = { check: 'sameOwners', args: [{ worker: 'w@1' }, { worker: 'w@2' }] };
+  assert.equal(overall(judgeAgain(partial)), 'no-go', 'a failure partial evidence already proves stays no-go');
+});

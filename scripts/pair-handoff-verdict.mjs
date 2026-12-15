@@ -76,9 +76,13 @@ export function exactlyOnce(effects) {
  return pass(`${effects.length} effects each read back exactly once`);
 }
 
-/** The live events a client was sent: every expected one, once, in order, with no gap. @param {string[]} expected @param {string[]} received */
-export function liveEvents(expected,received) {
+/** The live events a client was sent: every expected one, once, in order, with no gap, on a stream that stayed open
+ * through the window it was judged over (a close after the window does not count). @param {string[]} expected
+ * @param {string[]} received @param {{closedAt?:number|null,window?:{from:number,to:number}}} [stream] */
+export function liveEvents(expected,received,stream={}) {
  if(!expected.length) return unknown('no live event was expected');
+ const {closedAt=null,window=null}=stream;
+ if(closedAt!==null&&window&&closedAt>=window.from&&closedAt<=window.to) return fail(`the stream closed at ${closedAt} ms, inside its window`,{closedAt});
  const missing=expected.filter(id=>!received.includes(id));
  const doubled=expected.filter(id=>received.filter(seen=>seen===id).length>1);
  const order=received.filter(id=>expected.includes(id));
@@ -143,6 +147,12 @@ export function caught(judged) {
  return unknown(`could not tell: ${reason}`,detail);
 }
 
+/** The run reached its end: every observation it makes was recorded. A run cut short by an error is inconclusive here,
+ * so a partial run whose recorded observations all pass is never judged go. @param {boolean} reached */
+export function ranToEnd(reached) {
+ return reached===true?pass('the run reached its end'):unknown('the run stopped before its end; its observations are partial');
+}
+
 /** An invariant the run could not exercise: always inconclusive, with the reason recorded. @param {string} reason */
 export function unexercised(reason) { return unknown(reason); }
 
@@ -156,7 +166,7 @@ export function overall(verdicts) {
  return 'go';
 }
 
-const checks={continuity,coherentPairs,exactlyOnce,liveEvents,noForcedNavigation,sameOwners,noCandidateEffects,accessUnchanged,routingGate,unexercised};
+const checks={continuity,coherentPairs,exactlyOnce,liveEvents,noForcedNavigation,sameOwners,noCandidateEffects,accessUnchanged,routingGate,ranToEnd,unexercised};
 /** Every verdict of a run judged again from the observations its evidence file holds (`observations.<name>` is
  * `{check, args}`, with `expect: 'fail'` for a deliberately broken fixture, judged by `caught`), never from a verdict
  * written beside them. `coherentPairs`'s allowed set is recorded as `[{from, identities}]`, the identities allowed from
