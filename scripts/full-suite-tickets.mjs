@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { closedBy } from './closing-keywords.mjs';
 import { alsoRecords, recordingIssue } from './flaky-record.mjs';
 import { firstLineOf, pages, post as write, realGh } from './gh-rest.mjs';
 
@@ -180,15 +181,6 @@ export function fixPulls(events, timeline, repository) {
   return [...new Set(merged.map(pull => pull.number))];
 }
 
-/** Whether a pull request's body in `repository` closes its issue with one of GitHub's closing keywords (`Closes #3484`,
- * `fixes owner/repo#3484` naming this repository): a pull request that only mentions the ticket, or closes another
- * repository's issue of that number, and merged as a person closed it is no fix (#3509's review). */
-export function closesIssue(body, number, repository) {
-  const keyword = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+([\w.-]+\/[\w.-]+)?#(\d+)\b/gi;
-  return [...String(body ?? '').matchAll(keyword)].some(([, repo, issue]) => Number(issue) === Number(number)
-    && (repo === undefined || repo.toLowerCase() === String(repository).toLowerCase()));
-}
-
 /** Does a run lack the fix? GitHub's compare of the fix with the run's commit (`compare/<fix>...<sha>`) says `behind` when
  * the run's commit is an ancestor of the fix. Any other status, or none, is no fix the run lacks. */
 export const lacksFix = status => status === 'behind';
@@ -240,7 +232,7 @@ export function fileTickets({ repository, sha, items, gh, log = console.log }) {
         for (const pull of pulls) {
           try {
             const read = JSON.parse(gh(['api', `repos/${repository}/pulls/${pull}`]));
-            if (closesIssue(read.body, held, repository)) fix = read.merge_commit_sha;
+            if (closedBy(read.body, repository).has(String(held))) fix = read.merge_commit_sha;
           }
           catch (error) { log(`::warning::could not read pull request #${pull} that closed #${held} (${firstLineOf(error)})`); }
           if (fix) break;

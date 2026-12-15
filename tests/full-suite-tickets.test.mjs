@@ -5,7 +5,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { load } from 'js-yaml';
-import { TEST_TICKET_LIMIT, TICKET_LABELS, closedTicket, failingTests, closesIssue, fileTickets, fixCommit, fixPulls, jobName, lacksFix, onMain, ticketTitle, tickets } from '../scripts/full-suite-tickets.mjs';
+import { TEST_TICKET_LIMIT, TICKET_LABELS, closedTicket, failingTests, fileTickets, fixCommit, fixPulls, jobName, lacksFix, onMain, ticketTitle, tickets } from '../scripts/full-suite-tickets.mjs';
 import { pages } from '../scripts/gh-rest.mjs';
 
 // #2800 (decision 0175, ADR 0055): `Full suite after merge` blocks nothing, so each of its failures opens a `priority:p0`,
@@ -149,12 +149,6 @@ test('a close with no commit of its own is fixed by the pull request its timelin
   assert.deepEqual(fixPulls([], timeline3484, 'o/r'), []);
 });
 
-// #3509's review: only a pull request whose body closes the ticket fixed it; one that mentions it is no fix.
-test('a pull request closes a ticket only by a closing keyword naming it, in this repository, in its body', () => {
-  for (const body of ['Closes #3484', 'fixes #3484.', 'Resolved: #3484', 'closed o/r#3484', 'closes O/R#3484', 'Text\n\nFix #12, fixes #3484']) assert.equal(closesIssue(body, 3484, 'o/r'), true, body);
-  for (const body of ['See #3484', 'Closes #34840', 'Closes #348', 'prefixes #3484', 'See #3484. Fixes other/repo#3484', '', null]) assert.equal(closesIssue(body, 3484, 'o/r'), false, String(body));
-});
-
 // #3039's review, point 2 (#2927): the fix is read only from a last close as completed. GitHub's events list writes no
 // reason on a completed close and `not_planned` or `duplicate` on the others (measured 2026-12-13).
 test('the fix is read only from a last close as completed: a reopen and a close as not planned or a duplicate since leaves no fix', () => {
@@ -295,6 +289,29 @@ test('a run older than a queue-merged fix comments on the closed ticket and open
   });
   fileTickets({ repository: 'o/r', sha: run, items: [item], gh: mention.gh, log: () => {} });
   assert.deepEqual(mention.written.map(written => written.path), ['repos/o/r/issues']);
+});
+
+// #3509's reviews: a pull request fixed the ticket only when its body closes it by GitHub's closing keywords, read as
+// `closedBy` reads them for the findings tickets (scripts/closing-keywords.mjs), the address form included.
+test('a queue-merged pull request is the fix only when its body closes the ticket of this repository (#3509\'s review)', () => {
+  const fix = 'b64450577305916ce0fd6e9f0fef65276d892308';
+  const run = '34cf592';
+  const [item] = tickets({ jobs: [{ name: 'suite / integration (3)', conclusion: 'failure' }], shards: [shard(3, ['the sidebar opens', 'unexpected', [result('failed', 'boom')]])], sha: run, runUrl });
+  const filed = body => {
+    const github = fakeGh({
+      closed: [closedIssue(3484, testTitle)], events: { 3484: close3484 }, timeline: { 3484: timeline3484 },
+      pulls: { 3487: { number: 3487, merged_at: '2026-12-15T11:45:26Z', merge_commit_sha: fix, body } },
+      compare: { [`${fix}...${run}`]: 'behind', [`${fix}...main`]: 'ahead' },
+    });
+    fileTickets({ repository: 'o/r', sha: run, items: [item], gh: github.gh, log: () => {} });
+    return github.written.map(written => written.path);
+  };
+  for (const body of ['Closes #3484', 'fixes #3484.', 'Resolved: #3484', 'closed o/r#3484', 'closes O/R#3484', 'Closes https://github.com/o/r/issues/3484', 'Text\n\nFix #12, fixes #3484']) {
+    assert.deepEqual(filed(body), ['repos/o/r/issues/3484/comments'], body);
+  }
+  for (const body of ['See #3484', 'Closes #34840', 'Closes #348', 'prefixes #3484', 'See #3484. Fixes other/repo#3484', 'Closes https://github.com/other/repo/issues/3484', '', null]) {
+    assert.deepEqual(filed(body), ['repos/o/r/issues'], String(body));
+  }
 });
 
 // Point 1: a branch's commit that descends from the run's and mentioned the ticket as a person closed it is `behind` too.
