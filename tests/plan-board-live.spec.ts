@@ -545,8 +545,8 @@ test('a card title being typed when the page reads the board again is saved on t
   await expect.poll(()=>afterSave.length).toBeGreaterThan(0);
   release();
   for(const asked of afterSave) expect((await asked.response())?.status()).toBe(200);
-  // The page has drawn the answer once two frames have passed.
-  await other.page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+  // An answer's headers come before its body: the board says it has drawn the last of them once it settles.
+  await settled(theirs.locator('#canvas'),'the board');
   await expect(theirs.locator(`#canvas [data-card="${card}"] .card-name`)).toHaveText('Renamed meanwhile');
   await expect(theirs.getByRole('dialog',{name:'Renamed meanwhile'}).getByRole('textbox',{name:en.cardTitle})).toHaveValue('Renamed meanwhile');
   expect((await held(one.page.request,board))[0][1]).toContain('Renamed meanwhile');
