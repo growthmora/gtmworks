@@ -18,8 +18,8 @@ vi.mock('@/app/business-lines-actions', () => ({ editBusinessLine, makeBusinessL
 afterEach(() => { vi.unstubAllGlobals(); toast.mockClear(); editBusinessLine.mockReset(); makeBusinessLine.mockReset(); countBusinessLineCards.mockReset(); removeBusinessLine.mockReset(); });
 
 const company = '10000000-0000-0000-0000-000000000001';
-const first = { slug: 'rs-learning', name: 'RS Learning', description: 'The online platform.' };
-const theirs = { slug: 'rs-learning', name: 'RS Platform', description: 'Courses on demand.' };
+const first = { slug: 'rs-learning', name: 'RS Learning', description: 'The online platform.', instance: '5f0c2b1e-0000-4000-8000-000000000001' };
+const theirs = { ...first, name: 'RS Platform', description: 'Courses on demand.' };
 // The Engine's business-lines Skill as the list reads it; `held` is what it holds now.
 function engine() {
  const state = { held: first };
@@ -40,7 +40,7 @@ test('an edit refused as changed keeps the words, shows the line as it is now, a
  state.held = theirs;
  editBusinessLine.mockResolvedValueOnce({ outcome: 'businessLineChanged', slug: 'rs-learning', line: theirs });
  await row.getByRole('button', { name: 'Save' }).click();
- expect(editBusinessLine).toHaveBeenLastCalledWith(company, 'rs-learning', { name: 'RS Learning', description: 'The online platform.' }, 'RS Courses', 'Live rounds.');
+ expect(editBusinessLine).toHaveBeenLastCalledWith(company, 'rs-learning', { instance: first.instance, name: 'RS Learning', description: 'The online platform.' }, 'RS Courses', 'Live rounds.');
  await expect.element(screen.getByRole('alert')).toHaveTextContent('Someone changed this line while you were editing. Your words are still here, and the line as it is now is below: check it, then save again.');
  await expect.element(name).toHaveValue('RS Courses');
  await expect.element(description).toHaveValue('Live rounds.');
@@ -51,7 +51,7 @@ test('an edit refused as changed keeps the words, shows the line as it is now, a
 
  editBusinessLine.mockResolvedValueOnce({ outcome: 'businessLineEdited', slug: 'rs-learning' });
  await row.getByRole('button', { name: 'Save' }).click();
- expect(editBusinessLine).toHaveBeenLastCalledWith(company, 'rs-learning', { name: 'RS Platform', description: 'Courses on demand.' }, 'RS Courses', 'Live rounds.');
+ expect(editBusinessLine).toHaveBeenLastCalledWith(company, 'rs-learning', { instance: first.instance, name: 'RS Platform', description: 'Courses on demand.' }, 'RS Courses', 'Live rounds.');
  await expect.poll(() => toast.mock.calls).toEqual([['“RS Courses” is saved. Its tasks still carry rs-learning, so none of them moves.']]);
 });
 
@@ -113,6 +113,7 @@ test('a line added or removed while open conversations keep the old lines is dra
  removeBusinessLine.mockResolvedValueOnce({ outcome: 'businessLineRemovedOpenKept', slug: 'rs-learning', archived: 0 });
  await screen.getByRole('button', { name: 'Remove RS Learning' }).click();
  await screen.getByRole('button', { name: 'Remove the line' }).click();
+ expect(removeBusinessLine).toHaveBeenLastCalledWith(company, 'rs-learning', first.instance);
  await expect.poll(() => toast.mock.calls).toEqual([['“RS Learning” is removed. New conversations read the list without it, but conversations already open keep it until you start a new one.']]);
 });
 
@@ -125,4 +126,26 @@ test('the refusal and the line as it is now read in Egyptian Arabic', async () =
  await row.getByRole('button', { name: 'احفظ' }).click();
  await expect.element(screen.getByRole('alert')).toHaveTextContent('حد غيّر الخط ده وانت بتعدّل. كلامك لسه هنا، والخط زي ما هو دلوقتي تحته: بص عليه وبعدين احفظ تاني.');
  await expect.element(screen.getByRole('group', { name: 'الخط زي ما هو دلوقتي' }).getByText('RS Platform', { exact: true })).toBeVisible();
+});
+
+// #3482: another Administrator removed the line and made a new one at its slug. The form still open on the old line sends
+// the old instance, and the server's "gone" is a toast; the list read again holds the new line as a new row, closed, whose
+// removal names the new instance.
+test('a line made again at its slug is a new row: a save from the form opened on the old one names the old line', async () => {
+ const state = engine();
+ const screen = await page();
+ await screen.getByRole('button', { name: 'Edit RS Learning' }).click();
+ const row = screen.getByRole('listitem');
+ await row.getByLabelText('Name').fill('RS Courses');
+ state.held = { ...first, instance: '5f0c2b1e-0000-4000-8000-000000000002' };
+ editBusinessLine.mockResolvedValueOnce({ outcome: 'businessLineGone' });
+ await row.getByRole('button', { name: 'Save' }).click();
+ expect(editBusinessLine).toHaveBeenLastCalledWith(company, 'rs-learning', { instance: first.instance, name: 'RS Learning', description: 'The online platform.' }, 'RS Courses', 'The online platform.');
+ await expect.poll(() => toast.mock.calls).toEqual([['This line isn’t there any more. The list is read again.']]);
+ await expect.element(row.getByLabelText('Name')).not.toBeInTheDocument();
+ countBusinessLineCards.mockResolvedValueOnce({ outcome: 'businessLineCards', open: 0, archived: 0 });
+ removeBusinessLine.mockResolvedValueOnce({ outcome: 'businessLineRemoved', slug: 'rs-learning', archived: 0 });
+ await screen.getByRole('button', { name: 'Remove RS Learning' }).click();
+ await screen.getByRole('button', { name: 'Remove the line' }).click();
+ expect(removeBusinessLine).toHaveBeenLastCalledWith(company, 'rs-learning', state.held.instance);
 });
