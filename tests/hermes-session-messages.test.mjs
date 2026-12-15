@@ -141,6 +141,25 @@ test('a session that grows before the page after it is read still reads the row 
  } finally { await fake.close(); }
 });
 
+// #3301 review: a row written while the pages before are read costs the climb that one row, not one on every page after:
+// each page is asked for past the rows the last ones read, those dropped as already read included, so a turn whose start
+// lies near the last of the ten pages is still read to it.
+test('a session that grows while the pages before are read still reaches a turn start near the last page',async()=>{
+ const fake=await fakeHermes();
+ try {
+  const rows=[user(1000,'Plan the year'),...Array.from({length:545},(_,n)=>replied(1001+n,`Step ${n}`))].map((row,n)=>({...row,id:n+1}));
+  const session={profile,messages:rows};
+  fake.settings.sessions.set('session-grows-climb',session);
+  let reads=0;
+  fake.settings.messagesFail=()=>{ if(reads++===1) session.messages.push({role:'session_meta',content:'',timestamp:2000,id:547}); return false; };
+  const read=await readSessionMessages(connection(fake),'session-grows-climb',{offset:0,limit:50});
+  assert.equal(read.state,'found');
+  assert.equal(read.state==='found'&&read.prefix[0].content,'Plan the year','the turn\'s start is read');
+  const ids=read.state==='found'?[...read.prefix,...read.messages].map(message=>message.id):[];
+  assert.deepEqual(ids,[...new Set(ids)],'no row twice');
+ } finally { await fake.close(); }
+});
+
 test('a session the Engine does not know is missing, a read past its page size is refused, and no odd id is sent',async()=>{
  const fake=await fakeHermes();
  try {
