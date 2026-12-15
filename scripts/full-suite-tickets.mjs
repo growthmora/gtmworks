@@ -12,6 +12,7 @@ import { firstLineOf, pages, post as write, realGh } from './gh-rest.mjs';
 // found by its title as flaky-record finds a flaky test's issue (`recordingIssue`, its "## Also records" list included).
 // A run on a commit older than the fix that closed a test's ticket failed for the fault already fixed (#3033: a run on
 // 4de5e86 ended after #3015 closed #3007 and opened #3033 for it), so it comments on that closed ticket and opens none.
+// A close by the merge queue names no commit, so its fix is the merge commit of the pull request merged as it closed (#3499).
 // Only a test's ticket is held back so: a job's title names the job, not the fault, so a new fault of the same job is a
 // new ticket. The fix is the commit of the ticket's last close, a completed one, and only a fix `main` holds counts; a
 // comment there that fails opens the ticket after all, so the failure is never left unrecorded (#2927).
@@ -156,6 +157,22 @@ export function fixCommit(events) {
     && Date.parse(event.created_at) <= at && at - Date.parse(event.created_at) <= FIX_WINDOW_MS)?.commit_id;
 }
 
+/** The pull requests that may have closed an issue with no commit on its close, newest merge first: a merge-queue close
+ * carries no commit and no "referenced" event of the squash (#3484, closed by #3487's b644505, #3499), so the issue's
+ * timeline (`issues/<n>/timeline`) is read for the pull requests of this repository that mention it and merged within
+ * a minute before its last close, as completed. Their merge commits are the fix. */
+export function fixPulls(events, timeline, repository) {
+  const close = events.findLast(event => event.event === 'closed');
+  if (!close || !completedClose(close)) return [];
+  const at = Date.parse(close.created_at);
+  const merged = timeline.map(event => event.event === 'cross-referenced' ? event.source?.issue : undefined)
+    .filter(issue => issue?.pull_request?.merged_at && issue.repository?.full_name === repository)
+    .map(issue => ({ number: issue.number, merged: Date.parse(issue.pull_request.merged_at) }))
+    .filter(({ merged }) => merged <= at && at - merged <= FIX_WINDOW_MS);
+  merged.sort((a, b) => b.merged - a.merged);
+  return [...new Set(merged.map(pull => pull.number))];
+}
+
 /** Does a run lack the fix? GitHub's compare of the fix with the run's commit (`compare/<fix>...<sha>`) says `behind` when
  * the run's commit is an ancestor of the fix. Any other status, or none, is no fix the run lacks. */
 export const lacksFix = status => status === 'behind';
@@ -196,8 +213,16 @@ export function fileTickets({ repository, sha, items, gh, log = console.log }) {
     const held = item.olderThanFix === undefined ? undefined : closedTicket(item.title, closedList());
     if (held !== undefined) {
       let fix;
-      try { fix = fixCommit(pages(gh, `repos/${repository}/issues/${held}/events`, 20)); }
+      let events;
+      try { events = pages(gh, `repos/${repository}/issues/${held}/events`, 20); fix = fixCommit(events); }
       catch (error) { log(`::warning::could not read the events of #${held} (${firstLineOf(error)}); ${item.title} is filed as if it had no fix`); }
+      // A merge-queue close names no commit: the pull request merged as it closed is the fix (#3499).
+      if (events && !fix) {
+        try {
+          const [pull] = fixPulls(events, pages(gh, `repos/${repository}/issues/${held}/timeline`, 20), repository);
+          if (pull !== undefined) fix = JSON.parse(gh(['api', `repos/${repository}/pulls/${pull}`])).merge_commit_sha ?? undefined;
+        } catch (error) { log(`::warning::could not read the pull request that closed #${held} (${firstLineOf(error)}); ${item.title} is filed as if it had no fix`); }
+      }
       if (fix && lacksFix(status(`repos/${repository}/compare/${fix}...${sha}`)) && onMain(status(`repos/${repository}/compare/${fix}...main`))) {
         try { log(post(`repos/${repository}/issues/${held}/comments`, { body: item.olderThanFix.replaceAll('@FIX@', fix) }).html_url); continue; }
         catch (error) { log(`::warning::could not comment on #${held} for ${item.title} (${firstLineOf(error)}); a ticket is opened instead`); }

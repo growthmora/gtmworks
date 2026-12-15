@@ -5,7 +5,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { load } from 'js-yaml';
-import { TEST_TICKET_LIMIT, TICKET_LABELS, closedTicket, failingTests, fileTickets, fixCommit, jobName, lacksFix, onMain, ticketTitle, tickets } from '../scripts/full-suite-tickets.mjs';
+import { TEST_TICKET_LIMIT, TICKET_LABELS, closedTicket, failingTests, fileTickets, fixCommit, fixPulls, jobName, lacksFix, onMain, ticketTitle, tickets } from '../scripts/full-suite-tickets.mjs';
 import { pages } from '../scripts/gh-rest.mjs';
 
 // #2800 (decision 0175, ADR 0055): `Full suite after merge` blocks nothing, so each of its failures opens a `priority:p0`,
@@ -121,6 +121,34 @@ test('the fix of a closed ticket is the commit its close names, or the commit th
   assert.equal(fixCommit([]), undefined);
 });
 
+// #3499: a merge-queue close names no commit and has no "referenced" event of the squash; the closed ticket's timeline
+// names the pull request, merged two seconds before the close (#3484, closed by #3487's b644505).
+const close3484 = [
+  { event: 'labeled', commit_id: null, created_at: '2026-12-15T11:08:27Z' },
+  { event: 'referenced', commit_id: 'branch1', created_at: '2026-12-15T11:30:00Z' },
+  { event: 'closed', commit_id: null, state_reason: null, created_at: '2026-12-15T11:45:28Z' },
+];
+const pullRef = (number, mergedAt, repo = 'o/r') => ({ event: 'cross-referenced', created_at: '2026-12-15T11:25:43Z', source: { type: 'issue', issue: { number, repository: { full_name: repo }, pull_request: { url: `https://api.github.com/repos/${repo}/pulls/${number}`, merged_at: mergedAt } } } });
+const timeline3484 = [
+  pullRef(3485, undefined),
+  { event: 'cross-referenced', created_at: '2026-12-15T11:20:13Z', source: { type: 'issue', issue: { number: 3486, repository: { full_name: 'o/r' } } } },
+  pullRef(3487, '2026-12-15T11:45:26Z'),
+  pullRef(3488, null),
+  { event: 'closed', commit_id: null, created_at: '2026-12-15T11:45:28Z' },
+];
+
+test('a close with no commit of its own is fixed by the pull request its timeline names, merged within a minute before it (#3499)', () => {
+  assert.equal(fixCommit(close3484), undefined, 'the events alone name no fix');
+  assert.deepEqual(fixPulls(close3484, timeline3484, 'o/r'), [3487]);
+  // Merged too early, after the close, in another repository, or never: no fix.
+  assert.deepEqual(fixPulls(close3484, [pullRef(1, '2026-12-15T11:44:27Z'), pullRef(2, '2026-12-15T11:45:29Z'), pullRef(3, '2026-12-15T11:45:26Z', 'x/y'), pullRef(4, null)], 'o/r'), []);
+  // Newest merge first.
+  assert.deepEqual(fixPulls(close3484, [pullRef(5, '2026-12-15T11:45:00Z'), pullRef(6, '2026-12-15T11:45:20Z')], 'o/r'), [6, 5]);
+  // A last close not as completed, or none, has no fix.
+  assert.deepEqual(fixPulls([...close3484.slice(0, 2), { ...close3484[2], state_reason: 'not_planned' }], timeline3484, 'o/r'), []);
+  assert.deepEqual(fixPulls([], timeline3484, 'o/r'), []);
+});
+
 // #3039's review, point 2 (#2927): the fix is read only from a last close as completed. GitHub's events list writes no
 // reason on a completed close and `not_planned` or `duplicate` on the others (measured 2026-12-13).
 test('the fix is read only from a last close as completed: a reopen and a close as not planned or a duplicate since leaves no fix', () => {
@@ -173,9 +201,9 @@ const closedIssue = (number, title, extra = {}) => ({ number, title, body: '', s
 const queueClose = commit => [{ event: 'referenced', commit_id: commit, created_at: '2026-12-12T10:45:22Z' }, { event: 'closed', commit_id: null, state_reason: null, created_at: '2026-12-12T10:45:24Z' }];
 
 /** A stand-in `gh` over the REST calls `fileTickets` makes: the open and closed p0 lists and an issue's events, a page at a
- * time, GitHub's compare (`compare[\`${base}...${head}\`]` is its status), and the writes, which it records. `refuse` fails
+ * time, an issue's timeline and a pull request (`pulls[n]`), GitHub's compare (`compare[\`${base}...${head}\`]` is its status), and the writes, which it records. `refuse` fails
  * the writes whose path it matches. */
-function fakeGh({ open = [], closed = [], events = {}, compare = {}, refuse } = {}) {
+function fakeGh({ open = [], closed = [], events = {}, timeline = {}, pulls = {}, compare = {}, refuse } = {}) {
   const written = [];
   const calls = [];
   const paged = (items, page) => JSON.stringify(items.slice((page - 1) * 100, page * 100));
@@ -189,6 +217,10 @@ function fakeGh({ open = [], closed = [], events = {}, compare = {}, refuse } = 
     if (m) return paged(closed, Number(m[1]));
     m = line.match(/^api repos\/o\/r\/issues\/(\d+)\/events\?per_page=100&page=(\d+)$/);
     if (m) return paged(events[m[1]] ?? [], Number(m[2]));
+    m = line.match(/^api repos\/o\/r\/issues\/(\d+)\/timeline\?per_page=100&page=(\d+)$/);
+    if (m) return paged(timeline[m[1]] ?? [], Number(m[2]));
+    m = line.match(/^api repos\/o\/r\/pulls\/(\d+)$/);
+    if (m) { if (!(m[1] in pulls)) throw new Error('HTTP 404'); return JSON.stringify(pulls[m[1]]); }
     m = line.match(/^api repos\/o\/r\/compare\/(\S+)$/);
     if (m) { if (!(m[1] in compare)) throw new Error('HTTP 404'); return JSON.stringify({ status: compare[m[1]] }); }
     m = line.match(/^api --method POST (repos\/o\/r\/issues(?:\/\d+\/comments)?) --input -$/);
@@ -219,6 +251,30 @@ test('a test\'s run older than the fix main holds comments on the closed ticket,
   assert.equal(file(github, [testItem]).failed, false);
   assert.deepEqual(github.written.map(item => item.path), ['repos/o/r/issues/39/comments']);
   assert.match(github.written[0].data.body, new RegExp(`older than ${fixSha}, the fix that closed this ticket`));
+});
+
+// #3499: #3484's close names no commit; #3487 merged b644505 two seconds before it, and the run on 34cf592 lacked it.
+test('a run older than a queue-merged fix comments on the closed ticket and opens none, the fix read from its timeline (#3499)', () => {
+  const fix = 'b64450577305916ce0fd6e9f0fef65276d892308';
+  const run = '34cf592';
+  const [item] = tickets({ jobs: [{ name: 'suite / integration (3)', conclusion: 'failure' }], shards: [shard(3, ['the sidebar opens', 'unexpected', [result('failed', 'boom')]])], sha: run, runUrl });
+  const github = fakeGh({
+    closed: [closedIssue(3484, testTitle)], events: { 3484: close3484 }, timeline: { 3484: timeline3484 },
+    pulls: { 3487: { number: 3487, merged_at: '2026-12-15T11:45:26Z', merge_commit_sha: fix } },
+    compare: { [`${fix}...${run}`]: 'behind', [`${fix}...main`]: 'ahead' },
+  });
+  const out = fileTickets({ repository: 'o/r', sha: run, items: [item], gh: github.gh, log: () => {} });
+  assert.equal(out.failed, false);
+  assert.deepEqual(github.written.map(written => written.path), ['repos/o/r/issues/3484/comments']);
+  assert.match(github.written[0].data.body, new RegExp(`older than ${fix}, the fix that closed this ticket`));
+  // A timeline that cannot be read, or a pull request that cannot, is no fix: the run opens its ticket.
+  const compare = { [`${fix}...${run}`]: 'behind', [`${fix}...main`]: 'ahead' };
+  const blind = fakeGh({ closed: [closedIssue(3484, testTitle)], events: { 3484: close3484 }, compare });
+  fileTickets({ repository: 'o/r', sha: run, items: [item], gh: (args, input) => { if (args.join(' ').includes('/timeline')) throw new Error('HTTP 502'); return blind.gh(args, input); }, log: () => {} });
+  assert.deepEqual(blind.written.map(written => written.path), ['repos/o/r/issues']);
+  const noPull = fakeGh({ closed: [closedIssue(3484, testTitle)], events: { 3484: close3484 }, timeline: { 3484: timeline3484 }, compare });
+  fileTickets({ repository: 'o/r', sha: run, items: [item], gh: noPull.gh, log: () => {} });
+  assert.deepEqual(noPull.written.map(written => written.path), ['repos/o/r/issues']);
 });
 
 // Point 1: a branch's commit that descends from the run's and mentioned the ticket as a person closed it is `behind` too.
