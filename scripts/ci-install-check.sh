@@ -2950,6 +2950,12 @@ owners=$(owned_by_others "$dir")
 # leaves no Plan board container, and keeps the Add-on's schema, its boards and its row; moving forward again (v0.0.0's
 # own files back) starts it on the same boards. First as a release whose installer knows no Add-on leaves it (before
 # #1546): the files alone in place, and one run of the updater removes it; then by that release's own installer.
+# The line put the updater's timer on this machine, and it runs every minute here too: once files without the Plan board
+# are in place by hand, its next run removes the container by itself (get.sh drop_gone_addons), before the steps below
+# that prove the files alone stop nothing and the installer removes it (#3393). So the timer stops while the files are
+# swapped by hand, after any run it started ends, and starts again after them (ci-install-lib.sh); the one run of the
+# updater below stays the updater's own proof.
+pause_updater_timer "$dir" || fail 'the updater timer stops while the files are swapped by hand'
 plan_board_runs || fail 'going back starts the Plan board Add-on the archive had'
 admin_db -c "insert into plan_board.boards(company_id,name,made_by) values('00000000-0000-4000-8000-000000000238','Kept board',gen_random_uuid());" > /dev/null \
   || fail 'a board of the Plan board Add-on before going back to a release without it'
@@ -2986,6 +2992,7 @@ cp "$RUNNER_TEMP/install.sh" "$RUNNER_TEMP/docker-compose.install.yml" . || fail
 grep -Fx "The plan-board Add-on runs, version $addon_version." "$RUNNER_TEMP/addon-again.log" || fail 'moving forward again starts the Plan board Add-on'
 plan_board_runs || fail 'moving forward again runs the Plan board Add-on from the image it pins'
 [[ $(addon_kept) == "$kept" ]] || fail 'moving forward again starts the Plan board Add-on on the same boards'
+resume_updater_timer || fail 'the updater timer starts again after the files were swapped by hand'
 # One machine runs one install: the line refuses a second folder while this one runs, before changing anything.
 fresh="$workspace/one-line-fresh"
 cd "$workspace"

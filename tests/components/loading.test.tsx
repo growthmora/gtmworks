@@ -210,13 +210,13 @@ const numbers = (language: 'en' | 'ar') => render(<LanguageProvider language={la
  <main className="numbers-page"><div className="dash"><NumbersPlaceholder/></div></main>
 </div></LanguageProvider>);
 
-for (const [language, label] of [['en', 'Loading the numbers'], ['ar', 'بيحمّل الأرقام']] as const) test(`in ${language} the Numbers placeholder is a busy region that reads "${label}" and skips its grey blocks, with four 118px tiles in a row, then panels of 340 and 220, and 280 and 280`, async () => {
+for (const [language, label] of [['en', 'Loading the numbers'], ['ar', 'بيحمّل الأرقام']] as const) test(`in ${language} the Numbers placeholder is a busy region that reads "${label}" and skips its grey blocks, with four 118px tiles in a row, then the Agents’ work of 150, then panels of 340 and 220, and 280 and 280`, async () => {
  await page.viewport(1440, 900);
  await numbers(language);
  const { region: inner, blocks: [tiles, ...rows] } = busyRegion(label);
  expect(inner.classList.contains('dash__inner')).toBe(true);
  expect([...tiles.children].map(tile => [Math.round(box(tile).height), Math.round(box(tile).top), getComputedStyle(tile).borderRadius])).toEqual(Array(4).fill([118, Math.round(box(tiles).top), '16px']));
- expect(rows.map(row => [...row.children].map(panel => Math.round(box(panel).height)))).toEqual([[340, 220], [280, 280]]);
+ expect(rows.map(row => [...row.children].map(panel => Math.round(box(panel).height)))).toEqual([[150], [340, 220], [280, 280]]);
 });
 
 test('after a period change the focus stays on the period chosen; a switch drawn without one leaves the focus where it is', async () => {

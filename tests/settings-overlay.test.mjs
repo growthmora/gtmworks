@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { overlaySections, overlayGroups, sectionGroup, visibleSections, pickSection, overlayHref, closeTarget, agentsMainFirst, usageTotals, usageModels, usageHeaviest, usageEmpty, usageRead, companyKnowledgeHref, learningSkillHref, activityLogHref, agentTab, agentTabs, agentTabFocus, memoryAgent, findSections, findGroups } from '../lib/settings-overlay.mjs';
+import { overlaySections, overlayGroups, sectionGroup, visibleSections, pickSection, overlayHref, closeTarget, agentsMainFirst, usageTotals, usageModels, usageDays, usageMoney, usageHeaviest, usageEmpty, usageRead, companyKnowledgeHref, learningSkillHref, activityLogHref, agentTab, agentTabs, agentTabFocus, memoryAgent, findSections, findGroups } from '../lib/settings-overlay.mjs';
 import { messages } from '../lib/i18n.mjs';
 
 // #612 (spec #610): the sidebar is grouped by what a person changes. Company holds Company, Members, Company
@@ -169,34 +169,74 @@ test('Company knowledge opens the memory of the main Agent, else the first one',
 });
 
 // #347: the period is Hermes's (its usage analytics over the days asked); the totals add up this company's profiles.
+// #3369: the Engine's estimated and actual cost are summed with them, and one profile's unknown cost reads unknown
+// rather than a zero it does not know.
 test('usage totals add up only this company’s profiles, and count the ones Hermes could not be asked about apart', () => {
   const rows = [
-    { company_id: 'rs', input: 100, output: 20, sessions: 2 },
-    { company_id: 'rs', input: 10, output: 5, sessions: 1 },
-    { company_id: 'rs', input: null, output: null, sessions: null },
-    { company_id: 'other', input: 5000, output: 0, sessions: 9 },
+    { company_id: 'rs', input: 100, output: 20, sessions: 2, cost: 0.12, actual: 0.1 },
+    { company_id: 'rs', input: 10, output: 5, sessions: 1, cost: 0.03, actual: 0 },
+    { company_id: 'rs', input: null, output: null, sessions: null, cost: null, actual: null },
+    { company_id: 'other', input: 5000, output: 0, sessions: 9, cost: 9, actual: 9 },
   ];
-  assert.deepEqual(usageTotals(rows, 'rs'), { tokens: 135, sessions: 3, unknown: 1 });
-  assert.deepEqual(usageTotals([], 'rs'), { tokens: 0, sessions: 0, unknown: 0 });
+  assert.deepEqual(usageTotals(rows, 'rs'), { tokens: 135, sessions: 3, cost: null, actual: null, unknown: 1 }, 'one unread profile leaves the money unknown, never a subtotal');
+  assert.deepEqual(usageTotals([], 'rs'), { tokens: 0, sessions: 0, cost: 0, actual: 0, unknown: 0 });
+  const unknownCost = [{ company_id: 'rs', input: 10, output: 5, sessions: 1, cost: null, actual: null }];
+  assert.deepEqual(usageTotals(unknownCost, 'rs'), { tokens: 15, sessions: 1, cost: null, actual: null, unknown: 0 }, 'a cost the Engine did not answer is unknown, never zero');
+  // A profile the Engine did not answer has null costs as well as null tokens: the cost is unknown, never a subtotal (#3369).
+  assert.deepEqual(usageTotals([...rows, { company_id: 'rs', input: null, output: null, sessions: null, cost: null, actual: null }], 'rs'),
+   { tokens: 135, sessions: 3, cost: null, actual: null, unknown: 2 }, 'the tokens count what was read, and the money stays unknown');
 });
 
 // #32: Hermes's by_model rows are each model's own count, added across the profiles that ran on it, and always their
 // own table: Hermes merges auxiliary usage into them, so their sum can pass the totals and is never added to them.
+// #3369: each model's estimate is added with its count, and the table's sum can pass the total's for the same reason.
 test('the per-model table adds each model across the company’s profiles, apart from the totals', () => {
   const rows = [
-    { company_id: 'rs', input: 100, output: 20, sessions: 2, models: [{ model: 'opus', input: 160, output: 10, sessions: 1 }, { model: 'gpt', input: 40, output: 10, sessions: 1 }] },
-    { company_id: 'rs', input: 10, output: 5, sessions: 1, models: [{ model: 'opus', input: 10, output: 5, sessions: 1 }] },
-    { company_id: 'rs', input: null, output: null, sessions: null, models: null },
-    { company_id: 'other', input: 5000, output: 0, sessions: 9, models: [{ model: 'gemini', input: 9000, output: 0, sessions: 9 }] },
+    { company_id: 'rs', input: 100, output: 20, sessions: 2, models: [{ model: 'opus', input: 160, output: 10, sessions: 1, cost: 0.2 }, { model: 'gpt', input: 40, output: 10, sessions: 1, cost: 0.08 }] },
+    { company_id: 'rs', input: 10, output: 5, sessions: 1, models: [{ model: 'opus', input: 10, output: 5, sessions: 1, cost: 0.03 }] },
+    { company_id: 'other', input: 5000, output: 0, sessions: 9, models: [{ model: 'gemini', input: 9000, output: 0, sessions: 9, cost: 4 }] },
   ];
   const models = usageModels(rows, 'rs');
   assert.deepEqual(models, [
-    { model: 'opus', input: 170, output: 15, sessions: 2 },
-    { model: 'gpt', input: 40, output: 10, sessions: 1 },
+    { model: 'opus', input: 170, output: 15, sessions: 2, cost: 0.23 },
+    { model: 'gpt', input: 40, output: 10, sessions: 1, cost: 0.08 },
   ]);
   assert.equal(models.reduce((sum, model) => sum + model.input + model.output, 0), 235);
   assert.equal(usageTotals(rows, 'rs').tokens, 135, 'the totals stay Hermes\'s own');
   assert.deepEqual(usageModels([], 'rs'), []);
+  // A model whose cost one profile did not answer reads unknown, never a partial sum.
+  const unknown = [{ company_id: 'rs', input: 1, output: 1, sessions: 1, models: [{ model: 'opus', input: 1, output: 1, sessions: 1, cost: 0.2 }, { model: 'opus', input: 1, output: 1, sessions: 1, cost: null }] }];
+  assert.deepEqual(usageModels(unknown, 'rs'), [{ model: 'opus', input: 2, output: 2, sessions: 2, cost: null }]);
+  // A profile the Engine did not answer has no model rows: the table would be a subtotal, so it is unknown (#3369).
+  assert.equal(usageModels([...unknown, { company_id: 'rs', input: null, output: null, sessions: null, models: null }], 'rs'), null);
+});
+
+// #3369: the Engine's per-day rows are each day's own, added across the company's profiles and read newest first.
+test('the per-day table adds each calendar day across the company’s profiles, newest first, and a day\'s cost it did not answer is unknown', () => {
+  const rows = [
+    { company_id: 'rs', input: 10, output: 1, sessions: 1, daily: [{ day: '2026-12-13', sessions: 1, cost: 0.2 }, { day: '2026-12-12', sessions: 2, cost: 0.4 }] },
+    { company_id: 'rs', input: 5, output: 1, sessions: 1, daily: [{ day: '2026-12-13', sessions: 2, cost: 0.3 }] },
+    { company_id: 'rs', input: 1, output: 1, sessions: 1, daily: [{ day: '2026-12-11', sessions: 1, cost: null }] },
+    { company_id: 'other', input: 9, output: 9, sessions: 9, daily: [{ day: '2026-12-13', sessions: 9, cost: 9 }] },
+  ];
+  assert.deepEqual(usageDays(rows, 'rs'), [
+    { day: '2026-12-13', sessions: 3, cost: 0.5 },
+    { day: '2026-12-12', sessions: 2, cost: 0.4 },
+    { day: '2026-12-11', sessions: 1, cost: null },
+  ]);
+  assert.deepEqual(usageDays([], 'rs'), []);
+  // A profile whose days the Engine did not answer makes the table unknown, never a subtotal of the rest (#3369); a read
+  // that answered an empty list is an empty table.
+  assert.equal(usageDays([{ company_id: 'rs', input: 0, output: 0, sessions: 0, daily: null }], 'rs'), null);
+  assert.deepEqual(usageDays([{ company_id: 'rs', input: 0, output: 0, sessions: 0, daily: [] }], 'rs'), []);
+});
+
+// #3369: the Engine counts dollars, so the cost is written in the reader's language but never as another currency.
+test('a cost is written in dollars in the reader\'s language', () => {
+  assert.equal(usageMoney(1234.5, 'en-US-u-nu-latn'), '$1,234.50');
+  assert.equal(usageMoney(0, 'en-US-u-nu-latn'), '$0.00');
+  assert.match(usageMoney(1234.5, 'ar-EG-u-nu-latn'), /1,234\.50/);
+  assert.doesNotMatch(usageMoney(1234.5, 'ar-EG-u-nu-latn'), /ج\.م|EGP|£/);
 });
 
 test('the heaviest Agent is the one whose profile used the most tokens, and the period is empty only with nothing to show', () => {
@@ -290,6 +330,16 @@ test('a search finds Members by what a Member would type, in English and in Arab
   // as the one search box finds it.
   assert.deepEqual(findSections('invite members', 'owner', en).map(([key]) => key), ['members']);
   assert.deepEqual(findSections('اعزم عضو', 'owner', ar).map(([key]) => key), ['members']);
+});
+
+test('a search for what the work cost finds Usage, in English and Arabic (#3369)', () => {
+  const en = key => messages.en[key], ar = key => messages.ar[key];
+  for (const word of ['cost', 'spend', 'price', 'bill', 'money'])
+    assert.ok(findSections(word, 'owner', en).some(([key]) => key === 'usage'), word);
+  for (const word of ['تكلفة', 'صرف', 'فلوس', 'فاتورة', 'سعر'])
+    assert.ok(findSections(word, 'owner', ar).some(([key]) => key === 'usage'), word);
+  // A Role that cannot open Usage does not find it by its words either.
+  assert.deepEqual(findSections('cost', 'contributor', en), []);
 });
 
 test('every Settings section has its search words in both catalogues (#1552)', () => {

@@ -1,5 +1,6 @@
-export type AnsweringAgent={id:string,name:string,model:string|null,fallback:{model:string|null}|null};
-export type AnsweringAccount={provider:string,on:boolean,out:boolean|null};
+// keysOut: what the Agent's own profile's pool found out, each provider with its reset time or null; null when unread (#3406).
+export type AnsweringAgent={id:string,name:string,model:string|null,fallback:{model:string|null}|null,keysOut?:Record<string,string|null>|null};
+export type AnsweringAccount={provider:string,on:boolean,out:boolean|null,key?:boolean};
 export type AnsweringOption={provider:string,providerName:string,model:string};
 export type ProviderState='working'|'limit'|'off'|'removed'|'unknown'|'none';
 export type AgentAnswer={id:string,name:string,state:'answering'|'fallback'|'stopped'|'unsure',model:string|null,provider:string|null,until:string|null};

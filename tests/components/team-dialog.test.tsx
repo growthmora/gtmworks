@@ -11,7 +11,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: 
 // panel is the person's own (a text selection dragged out of it) and leaves the dialog open.
 const actions=():TeamActions=>({
  load: async () => ({ members: [{ person_id: 'p-1', role: 'owner', people: { name: 'Omar' } }], ended: [], links: [], agents: [{ id: 'a-1', connection_id: 'c-1', name: 'Lead', is_default: true }, { id: 'a-2', connection_id: 'c-2', name: 'Meta Ads', is_default: false }], allowed: [], candidates: [] }),
- save: async () => '', makeLink: async () => ({}), cancelLink: async () => '', add: async () => ({}), makePasswordLink: async () => ({}),
+ save: async () => '', makeLink: async () => ({}), cancelLink: async () => ({ outcome: 'cancelled' as const }), add: async () => ({}), makePasswordLink: async () => ({}),
 });
 const reducedMotion = () => vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce'), media: query, addEventListener() {}, removeEventListener() {} }));
 const press = (element: Element, type: 'mousedown' | 'mouseup') => element.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }));
@@ -40,7 +40,7 @@ test('a press that starts inside the panel and ends on the dialog surface leaves
 
 // #951: a Company worked alone draws no Team table, so its pending Invite link waits in a short list with the same Cancel.
 test('a Company worked alone lists its pending Invite link and cancels it', async () => {
- const cancelLink = vi.fn(async () => '');
+ const cancelLink = vi.fn(async () => ({ outcome: 'cancelled' as const }));
  const loaded = { members: [{ person_id: 'p-1', role: 'owner', people: { name: 'Omar' } }], ended: [{ id: 'i-1', email: 'ended-953@example.test', role: 'viewer' }], links: [{ id: 'l-1', label: 'Nour Salah', role: 'viewer', made_by_name: 'Omar', ends_at: '2026-12-04T10:00:00+00:00' }], agents: [{ id: 'a-1', connection_id: 'c-1', name: 'Lead', is_default: true }], allowed: [], candidates: [] };
  const screen = await render(<LanguageProvider language="en"><TeamDialog company="co-1" alone={true} userId="p-1" owner={true} role="owner" personName="Omar" actions={{ ...actions(), load: async () => loaded, cancelLink }} close={vi.fn()}/></LanguageProvider>);
  const ended = screen.getByRole('list', { name: 'Email invite ended' });
@@ -50,6 +50,16 @@ test('a Company worked alone lists its pending Invite link and cancels it', asyn
  await expect.element(row.getByText('Viewer · Made by Omar · Ends Dec 4')).toBeVisible();
  await screen.getByRole('button', { name: 'Cancel Nour Salah’s invite link' }).click();
  expect(cancelLink).toHaveBeenCalledWith('l-1');
+});
+
+// #3401: a press on a link its Person already joined with reads the table again, so the row leaves and the Member shows.
+test('Cancel on a link already used reads the table again', async () => {
+ const cancelLink = vi.fn(async () => ({ outcome: 'used' as const, name: 'Nour Salah' }));
+ const loaded = { members: [{ person_id: 'p-1', role: 'owner', people: { name: 'Omar' } }], ended: [], links: [{ id: 'l-1', label: 'Nour Salah', role: 'viewer', made_by_name: 'Omar', ends_at: '2026-12-04T10:00:00+00:00' }], agents: [{ id: 'a-1', connection_id: 'c-1', name: 'Lead', is_default: true }], allowed: [], candidates: [] };
+ const load = vi.fn(async () => loaded);
+ const screen = await render(<LanguageProvider language="en"><TeamDialog company="co-1" alone={true} userId="p-1" owner={true} role="owner" personName="Omar" actions={{ ...actions(), load, cancelLink }} close={vi.fn()}/></LanguageProvider>);
+ await screen.getByRole('button', { name: 'Cancel Nour Salah’s invite link' }).click();
+ await expect.poll(() => load.mock.calls.length).toBe(2);
 });
 
 // #1351: the Team dialog changes a Member's Role as Settings › Members does. Another Member's change reads the table again;

@@ -144,9 +144,10 @@ export function page(at,title,body,canChange=writes(at.role),script='',split=nul
  // The words the page's script draws the board with, in the person's language.
  const said=JSON.stringify(catalogues[at.language]).replace(/</g,'\\u003c');
  // The page's modules, in the order they run: its own, the split screen's, the board's app, and on a person's page the
- // bell (#1377), the search box beside it (#1390) and the menus; a visitor, who has no person, has none of those.
- const modules=[...script?[`/page/${script}.js`]:[],...split?['/page/split.js']:[],'/app.js',...at.role===visitor?[]:['/page/bell.js','/page/search.js','/page/menus.js']];
- return `<!doctype html><html lang="${at.language}" dir="${at.language==='ar'?'rtl':'ltr'}" style="color-scheme:${scheme}" data-theme="${at.theme}"><head><meta charset="utf-8">`
+ // bell (#1377), the search box beside it (#1390) and the menus; a visitor, who has no person, has none of those. The last,
+ // on every page, says the page is wired (#3226): the root element is drawn `data-wired="false"` and page/wired.js sets it.
+ const modules=[...script?[`/page/${script}.js`]:[],...split?['/page/split.js']:[],'/app.js',...at.role===visitor?[]:['/page/bell.js','/page/search.js','/page/menus.js'],'/page/wired.js'];
+ return `<!doctype html><html lang="${at.language}" dir="${at.language==='ar'?'rtl':'ltr'}" style="color-scheme:${scheme}" data-theme="${at.theme}" data-wired="false"><head><meta charset="utf-8">`
   +`<meta name="viewport" content="width=device-width, initial-scale=1"><base href="${escape(at.prefix)}/"><title>${escape(title)}</title>`
   // The page's look as one stylesheet (#2801, assets.mjs sheetsOf), the split screen's and the bell's in it when it shows them.
   +`<link rel="stylesheet" href="${assetsPath}/${sheetsOf({split:Boolean(split),bell:at.role!==visitor})}">`

@@ -1,16 +1,13 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
-import { hydrated } from './hydrated';
 
 // #161: an Agent's page in Settings holds its About as a draft until Save. The Owner and a Manager save it on the
 // Agent's own Engine profile; a Contributor reads the same page read only and is refused by the server. While the draft
 // differs, every way out of the page — a section, "All agents", the Memory tab, the close button, Escape — keeps the
 // page, flashes the bar and puts the focus on Save. Each change is one row of the Company log.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
 const lead=randomUUID();
@@ -29,7 +26,7 @@ test.beforeAll(async({browser},testInfo)=>{
  const page=await browser.newPage();
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/home');
-  query(`do $$ begin
+  await laneRunAsync(`do $$ begin
    insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${company}');
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
     ('${lead}','${company}','${randomUUID()}','Lead',true,'${profile}'),
@@ -45,7 +42,6 @@ const agentPage=(email:string,page:Page)=>signIn(page,email,`/c/rs-learning/sett
 
 test('the Owner edits About, cancels back to the saved words, saves, and each save is one row of the log',async({page})=>{
  await agentPage('omar@example.com',page);
- await hydrated(page.locator('#set-desc'));
  const overlay=page.getByRole('dialog',{name:'Settings'});
  // Name is a field for the Owner, saved with the bar (#1569, tests/agent-rename.spec.ts); Role is the reference's
  // read-only row for everyone (#161): the pinned Engine writes none on a named profile.
@@ -71,14 +67,13 @@ test('the Owner edits About, cancels back to the saved words, saves, and each sa
  await expect(page.locator('.toast')).toContainText('Saved. Lead will use the new settings from the next message');
  expect(fake.settings.profiles.get(profile)?.description).toBe('Runs the team and its ads.');
  expect(fake.settings.profiles.get(profile)?.description_auto).toBe(false);
- expect(JSON.parse(query(`select jsonb_build_object('field',details->>'field','agent',details->>'agent_name','actor',actor_id) as row
+ expect((await laneRowsAsync(`select jsonb_build_object('field',details->>'field','agent',details->>'agent_name','actor',actor_id) as row
   from public.company_log where action='agent_setting_changed' order by id desc limit 1`))[0].row)
   .toEqual({field:'about',agent:'Lead',actor:'20000000-0000-0000-0000-000000000001'});
 });
 
 test('while the draft differs, a section, "All agents", the Memory tab, the close button and Escape all keep the page',async({page})=>{
  await agentPage('omar@example.com',page);
- await hydrated(page.locator('#set-desc'));
  const overlay=page.getByRole('dialog',{name:'Settings'});
  const field=overlay.locator('#set-desc'), bar=overlay.locator('#dp-savebar'), save=overlay.getByRole('button',{name:'Save',exact:true});
  const agent=page.url();
@@ -123,7 +118,6 @@ test('a key pasted into About or How it works, and a body past the page\'s cap, 
 
 test('a Manager saves About; a Contributor reads it and the server refuses their save',async({page})=>{
  await agentPage('manager@example.com',page);
- await hydrated(page.locator('#set-desc'));
  const overlay=page.getByRole('dialog',{name:'Settings'});
  const field=overlay.locator('#set-desc');
  await expect(field).toBeVisible();
@@ -150,7 +144,6 @@ test('a Manager saves About; a Contributor reads it and the server refuses their
 // Conversation and the Agents list show on the next load. gtmworks keeps no second copy of it.
 test('a saved About shows on the Agent\'s chat page, its panel and the Agents list',async({page})=>{
  await signIn(page,'omar@example.com',`/c/rs-learning/settings?agent=${ads}`);
- await hydrated(page.locator('#set-desc'));
  await page.locator('#set-desc').fill('Runs the Meta ads.');
  await page.getByRole('button',{name:'Save',exact:true}).click();
  await expect(page.locator('.toast')).toContainText('Saved. Ads will use the new settings from the next message');
@@ -163,7 +156,7 @@ test('a saved About shows on the Agent\'s chat page, its panel and the Agents li
  await page.goto(`/c/rs-learning/chat/${ads}`);
  await expect(page.locator('.empty-chat__role')).toContainText('Runs the Meta ads.');
 
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values ('7a000000-0000-0000-0000-000000000001','${company}','20000000-0000-0000-0000-000000000001','${ads}','Ads')`);
+ await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values ('7a000000-0000-0000-0000-000000000001','${company}','20000000-0000-0000-0000-000000000001','${ads}','Ads')`);
  await page.goto(`/c/rs-learning/conversations/7a000000-0000-0000-0000-000000000001`);
  await expect(page.locator('.dp-id__role')).toContainText('Runs the Meta ads.');
 

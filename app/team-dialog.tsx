@@ -6,7 +6,8 @@ import { ShellIcon } from '@/components/shell-icon';
 import { InviteLinkSection, type MakeLink } from './invite-link-section';
 import type { MakePasswordLink } from './password-link-section';
 import { AddMemberSection, type AddMember } from './add-member-section';
-import { TeamTable, PendingLinks, EndedInvitations, type ChangeMember, type SaveSwitch, type TeamData } from './team-table';
+import type { CancelAnswer } from '@/lib/invite-link-cancel';
+import { TeamTable, PendingLinks, EndedInvitations, type CancelLink, type ChangeMember, type SaveSwitch, type TeamData } from './team-table';
 import './settings.css';
 import './team-dialog.css';
 import { useSettingsRedraw } from './settings-redraw';
@@ -18,7 +19,7 @@ import { useSettingsRedraw } from './settings-redraw';
 // worked alone gets the narrower form: the Owner's own row, the link form and the note on what joining turns on. The
 // data is read by the server for an Owner or a Manager only, so the dialog holds nothing else; a refused read closes it.
 // A Member's Role and removal are the table's too (#1351), as in Settings › Members.
-export type TeamActions={load:(company:string)=>Promise<TeamData|null>,save:SaveSwitch,makeLink:MakeLink,cancelLink:(link:string)=>Promise<string>,add:AddMember,makePasswordLink:MakePasswordLink,change?:ChangeMember};
+export type TeamActions={load:(company:string)=>Promise<TeamData|null>,save:SaveSwitch,makeLink:MakeLink,cancelLink:CancelLink,add:AddMember,makePasswordLink:MakePasswordLink,change?:ChangeMember};
 
 const leaveMs=190;
 
@@ -54,11 +55,12 @@ export default function TeamDialog({company,alone,userId,owner,role,personName,a
   return answer;
  };
  const cancelLink=async(link:string)=>{
-  const failure=await actions.cancelLink(link).catch(()=> 'inviteLinkCancelFailed');
-  if(failure) return failure;
+  const answer:CancelAnswer=await actions.cancelLink(link).catch(()=>({error:'inviteLinkCancelFailed'}));
+  if('error' in answer) return answer;
+  // A link already used or ended (#3401) is redrawn from the server too: its row leaves, and its Member shows.
   const found=await actions.load(company).catch(()=>null);
   if(found) setData(found);
-  return '';
+  return answer;
  };
  // A Person added from another Company (#952) joins the table at once, as an invitation does.
  const addMember:AddMember=async(person,role,agents)=>{

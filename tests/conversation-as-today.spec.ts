@@ -1,10 +1,8 @@
-import { test, expect, freshSeed, type Page, laneRowsAsync } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, type Page, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
-import { hydrated } from './hydrated';
 
 // #882 (spec #864): what a person already used in a Conversation behaves as before on one whose messages are the
 // Engine's. The main Agent opens a new Company's first Conversation with its own words and no person's message before
@@ -12,7 +10,6 @@ import { hydrated } from './hydrated';
 // which the fake Engine plays as the pinned release does (tests/fake-hermes-socket.mjs). The Agent's face while a Turn
 // works is proved in tests/conversation-socket.spec.ts.
 test.use({permissions:['microphone'],launchOptions:{args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']}});
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
@@ -29,7 +26,7 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.profiles.set(profile,{soul:'',provider:'anthropic',model:'claude-opus-4-6',key:fake.settings.key,config:{},credentials:{anthropic:'signed-in'},env:{OPENROUTER_API_KEY:'set'}} as never);
  // The Company holds a model key in its shared space, so it has a model (#422) and its OpenRouter models are offered (#620).
  await giveSharedSpace(fake,company,{provider:'openrouter',model:'openai/gpt-5.5',env:{OPENROUTER_API_KEY:'set'}});
- query(`do $$ begin
+ await query(`do $$ begin
   update public.people set language='en' where id='${omar}';
   update public.hermes_agents set is_default=false where company_id='${company}' and is_default;
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${profile}');
@@ -42,9 +39,8 @@ test.afterAll(async()=>{ await fake?.close(); });
 const field=(page:Page)=>page.getByRole('textbox',{name:'Message'});
 const turns=(page:Page)=>page.locator('.msg');
 // An Enter before React hydrated the server-drawn box sends nothing and leaves the words in it (#1077, #1322): the press
-// waits until the box has its handlers.
+// waits until the box has its handlers, as every act does (tests/wired.ts).
 const send=async(page:Page,text:string)=>{
- await hydrated(field(page));
  await field(page).fill(text); await field(page).press('Enter');
 };
 const conversationOf=(page:Page)=>page.url().split('/').at(-1)!;
@@ -86,7 +82,7 @@ test('on a new Company the main Agent opens the first Conversation with its own 
 test('dictation fills the composer and sends as a typed message does',async({page})=>{
  test.setTimeout(120000);
  const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}')`);
+ await query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}')`);
  fake.settings.sessions.set(session,{profile,messages:[{role:'user',content:'Hello',timestamp:1},{role:'assistant',content:'Hi Omar.',timestamp:2}]});
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(page.locator('.msg[data-author=agent]')).toHaveText(/Hi Omar\./,{timeout:20000});

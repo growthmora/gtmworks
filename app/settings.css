@@ -281,7 +281,13 @@
 .gw .sov .kpi > * { display: block; min-width: 0; }
 .gw .sov .kpi__label { font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
 .gw .sov .kpi__val { font-size: clamp(24px, 2.1vw, var(--sov-fs-2xl)); font-weight: var(--gw-fw-semibold); line-height: 1.25; white-space: nowrap; color: var(--gw-text-1); }
+.gw .sov .use-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .gw .sov .use-kpis .kpi__val bdi { font-size: inherit; }
+/* The Engine's estimate and its actual figure (#3369): a short line under the cost, and the line that says whose
+   estimate it is under the figures. */
+.gw .sov .use-kpis .kpi__note { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
+.gw .sov .use-estimate { margin-top: calc(var(--s3) * -1); }
+.gw .sov .use-model-sum { margin-top: var(--s2); }
 .gw .sov .usage-table td:first-child { min-width: 0; }
 /* Per agent on a narrow panel (#3284): the Company, when the table has one, goes under the Agent's name, and the headers
    wrap, so the figures stand beside the name inside the panel and nothing scrolls sideways. */
@@ -293,6 +299,8 @@
   .gw .sov .sov-ta .usage-table :is(th, td) { padding-inline: 6px; }
   .gw .sov .sov-ta .usage-table .usage-agent { white-space: normal; overflow-wrap: anywhere; }
   .gw .sov .sov-ta .usage-table .usage-agent[data-company]::after { content: attr(data-company); display: block; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
+  /* The model's long name wraps on a phone too, so the cost stands on the row without scrolling sideways (#3369). */
+  .gw .sov .sov-ta .usage-table.usage-models th[scope="row"] { white-space: normal; overflow-wrap: anywhere; }
 }
 .gw .sov .usage-models :is(th[scope="row"], td:first-child) { color: var(--gw-text-2); white-space: nowrap; }
 /* The model names its row, so it is a row header and reads as body text, as the members table's does. */

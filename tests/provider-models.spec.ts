@@ -1,10 +1,8 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
-import { hydrated } from './hydrated';
 
 // #620 (spec #611), #939 (spec #935), on the app: RS Learning holds two Providers of one kind, its Claude subscription (on
 // its Engine's root profile) and an Anthropic key (in its shared space), each offering Claude Opus and Claude Sonnet. It
@@ -12,8 +10,6 @@ import { hydrated } from './hydrated';
 // has no switch now: the Providers list draws none, and Lead's model choice and the Fallback model each offer Sonnet
 // again, once, with Claude's mark; a chat offers no model of its own (#1095). A model no Provider lists is refused by the
 // Agent's setting. A Manager reads each Provider's models, and the route that changed a switch is gone.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
 const co=`co-${hex}`;
@@ -33,8 +29,8 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.defaultCredentials.anthropic='test-only-claude-oauth';
  fake.settings.subscriptionModels.anthropic=models;
  fake.settings.providerModels.anthropic=models;
- query(`update public.people set language='en' where id in ('${omar}','${manager}')`);
- query(`do $$ begin
+ await laneRunAsync(`update public.people set language='en' where id in ('${omar}','${manager}')`);
+ await laneRunAsync(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${co}');
   insert into public.company_profiles(company_id,profile,tools_confirmed,skills_shared) values ('${company}','${co}',true,true)
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false,skills_shared=true;
@@ -60,8 +56,8 @@ async function fallbackPicks(page:Page) {
  const group=page.locator('#md-fallback [role="radiogroup"]');
  // A closed row (#2705), opened once its choices are there.
  await expect(group.locator('[role="radio"]').nth(1)).toBeAttached({timeout:30000});
- await hydrated(page.locator('#md-fallback-head'));
  await page.locator('#md-fallback-head').click();
+ await expect(page.locator('#md-fallback-head')).toHaveAttribute('aria-expanded','true');
  await expect(group.getByRole('radio').nth(1)).toBeVisible();
  return (await group.getByRole('radio').evaluateAll(nodes=>nodes.map(node=>(node as HTMLElement).innerText.replace(/\s+/g,' ').trim()))).slice(1);
 }
@@ -74,7 +70,7 @@ async function details(page:Page,entry:string) {
  await page.locator(`#pv-d-${entry}-models-h`).click();
  return page.locator(`#pv-d-${entry}-models`);
 }
-const switches=()=>rows(`select entry,model,enabled from public.company_provider_models where company_id='${company}' order by entry,model`);
+const switches=()=>laneRowsAsync(`select entry,model,enabled from public.company_provider_models where company_id='${company}' order by entry,model`);
 const before=[{entry:'key-anthropic',model:'claude-sonnet-4-6',enabled:false},{entry:'sub-anthropic',model:'claude-sonnet-4-6',enabled:false}];
 
 // One test per screen (#665): they run in order.
@@ -98,7 +94,7 @@ test.describe('every model a switched-on Provider lists is offered once, with it
   expect(own.every(pick=>pick.claude)).toBe(true);
   await page.screenshot({path:testInfo.outputPath('agent-picker-both.png')});
   expect((await fallbackPicks(page)).map(text=>text.split(' ')[0])).toEqual(models);
-  expect(switches()).toEqual(before);
+  expect(await switches()).toEqual(before);
  });
 
  test('a model no Provider lists is refused by the Agent\'s setting, and the Engine is never asked to change a model', async({page})=>{
@@ -116,5 +112,5 @@ test('a Manager reads each Provider\'s models, and no route changes a model\'s s
  await expect(page.getByRole('switch',{name:/ on Claude$/})).toHaveCount(0);
  const refused=await page.request.post('/api/provider-models',{data:{company,entry:'sub-anthropic',model:'claude-sonnet-4-6',enabled:true}});
  expect(refused.status()).toBe(404);
- expect(switches()).toEqual(before);
+ expect(await switches()).toEqual(before);
 });

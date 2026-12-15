@@ -100,7 +100,7 @@
   "settingsFind.models": "providers, subscription, model, thinking level, side jobs, plan",
   "settingsFind.voice": "voice, dictation, speech to text, transcription, microphone",
   "settingsFind.tools": "tools' keys, api keys, keys, web search, images, video, secret",
-  "settingsFind.usage": "tokens, how much used, consumption, prompts",
+  "settingsFind.usage": "tokens, how much used, consumption, prompts, cost, spend, price, bill, money",
   "settingsFind.hermes": "engine, logs, dashboard, system, technical, diagnostics",
   "settingsFind.backup": "backups, restore, copy, export, save a copy, deleted",
   "settingsFind.account": "your name, profile, language, appearance, dark mode, sign out",
