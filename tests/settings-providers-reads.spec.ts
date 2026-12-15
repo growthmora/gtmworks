@@ -57,19 +57,20 @@ test('a ChatGPT account connected while the shared space\'s key pool fails shows
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
  await expect(page.locator('#pv-row-key-anthropic')).toBeVisible({timeout:30000});
  await expect(page.locator('[id^="pv-row-sub-openai-codex"]')).toHaveCount(0);
- // An account is connected on the root while the pool of the shared space, which holds the key, does not answer.
+ // An account is connected on the root while the pool of the shared space, which holds the key, does not answer, nor the
+ // main Agent's own, which the quota is read from too since #3406: the quota is then unread as a whole (#3437).
  fake.settings.defaultCredentials['openai-codex']='test-only-codex-token';
  fake.settings.defaultPool['openai-codex']=[{id:'c0dex1',label:'omar@example.com',auth_type:'oauth',source:'manual:device_code',priority:0,access_token:'test-only-codex-token'}];
- fake.settings.poolFailAt.add(space);
+ fake.settings.poolFailAt.add(space); fake.settings.poolFailAt.add(co);
  try {
   await page.goto('/c/rs-learning/settings?section=models');
   await expect(page.locator('#pv-row-sub-openai-codex-c0dex1')).toBeVisible({timeout:30000});
   await expect(page.locator('#pv-read-again')).toBeVisible();
   // The pool answers again: the quota is read, and the list stops saying it is read again.
-  fake.settings.poolFailAt.delete(space);
+  fake.settings.poolFailAt.delete(space); fake.settings.poolFailAt.delete(co);
   await expect(page.locator('#pv-read-again')).toHaveCount(0,{timeout:45000});
   await expect(page.locator('#pv-row-sub-openai-codex-c0dex1')).toBeVisible();
- } finally { fake.settings.poolFailAt.delete(space); }
+ } finally { fake.settings.poolFailAt.delete(space); fake.settings.poolFailAt.delete(co); }
 });
 
 test('a stopped Engine\'s answer replaces the Providers list read before, and says the Engine is not running',async({page})=>{

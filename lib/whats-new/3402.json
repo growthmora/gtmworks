@@ -1,0 +1,6 @@
+{
+ "issue": 3402,
+ "date": "2026-12-15",
+ "en": { "title": "Numbers counts your agents’ routines, and hidden agents stay hidden in the Activity log", "body": "What the agents did this week now lists each routine that ran, how many times, and whether its last run failed. The Activity log no longer shows a member the app and skill lines of an agent kept from them, and a Viewer is no longer sent from Numbers to a Settings page they cannot open." },
+ "ar": { "title": "صفحة الأرقام بقت بتعدّ روتينات وكلائك، والوكلاء المخفيين بيفضلوا مخفيين في سجل النشاط", "body": "«الوكلاء عملوا إيه الأسبوع ده» بقت بتعرض كل روتين اشتغل، كام مرة، ولو آخر مرة فشلت. وسجل النشاط مبقاش بيوري العضو سطور التطبيقات والمهارات بتاعة وكيل مخفي عنه، والمشاهد مبقاش بيتبعت من صفحة الأرقام لصفحة إعدادات مش متاحة له." }
+}

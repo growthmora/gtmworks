@@ -6,6 +6,7 @@ import { AgentFace } from '@/components/agent-face';
 import type { BoardCard } from './board';
 import { boardQuery, type BoardLine } from '@/app/board-read';
 import { menuPlace } from '@/lib/menu-place.mjs';
+import { BoardNotMember } from '@/app/board-not-member';
 import '@/app/new-card.css';
 
 // New Task (spec #2118, #2157; Hermes's own create form, kanban/dashboard dist/index.js InlineCreate): a person who may
@@ -28,14 +29,17 @@ const NoOne=({size}:{size:number})=><span className="cw-noone" style={{'--av':`$
 // `column` is the column whose "+" opened it, and `columnName` its label in the reader's language; neither is given when
 // New task opens the board's own form. `tasks` is the board as the reader sees it, offered as the one parent Hermes's form
 // offers. `line` is the Business line the board is filtered by (a slug, '' for Whole company).
-export default function NewCard({company,column='',columnName='',line:filteredBy='',lines=[],tasks=[],onClose,onMade,onOpen}:{company:string,column?:string,columnName?:string,line?:string,lines?:BoardLine[],tasks?:{id:string,title:string}[],onClose:()=>void,onMade:(answer:MadeBoard)=>void,onOpen?:(card:string)=>void}) {
+// `removedFrom` names the Company when the board's read found the person no longer a Member of it (#3423): the form
+// stays as it was left, its fields and its request key, for a read that finds them a Member again, but sends nothing,
+// says why, and shows none of the Agents it read before; they are read again once the person is back.
+export default function NewCard({company,column='',columnName='',line:filteredBy='',lines=[],tasks=[],removedFrom,onClose,onMade,onOpen}:{company:string,column?:string,columnName?:string,line?:string,lines?:BoardLine[],tasks?:{id:string,title:string}[],removedFrom?:string,onClose:()=>void,onMade:(answer:MadeBoard)=>void,onOpen?:(card:string)=>void}) {
  const {t}=useI18n();
  const box=useRef<HTMLDialogElement>(null); const titleField=useRef<HTMLInputElement>(null); const pick=useRef<HTMLButtonElement>(null); const linePick=useRef<HTMLButtonElement>(null); const menu=useRef<HTMLDivElement>(null);
  const menuId=useId(); const lineMenuId=useId();
  // Triage's Agent is the specifier, as Hermes's form labels it.
  const triage=column==='triage';
  const [key]=useState(()=>crypto.randomUUID());
- const [choices,setChoices]=useState<Choices|null>(null);
+ const [read,setChoices]=useState<Choices|null>(null); const removed=removedFrom!==undefined; const choices=removed?null:read;
  const [title,setTitle]=useState(''); const [assignee,setAssignee]=useState(''); const [priority,setPriority]=useState('0'); const [skills,setSkills]=useState('');
  const [workspaceKind,setWorkspaceKind]=useState('scratch'); const [workspacePath,setWorkspacePath]=useState('');
  const [parent,setParent]=useState(''); const [goalMode,setGoalMode]=useState(false); const [goalTurns,setGoalTurns]=useState('');
@@ -48,15 +52,16 @@ export default function NewCard({company,column='',columnName='',line:filteredBy
  // The menu open now: the Agent's, the Business line's, or none.
  const [menuFor,setOpened]=useState<''|'assignee'|'line'>('');
  // The line menu closes when the Company's last line goes while it is open.
- const opened=menuFor==='line'&&!lines.length?'':menuFor; const open=opened!=='';
+ const opened=removed||menuFor==='line'&&!lines.length?'':menuFor; const open=opened!=='';
  const opener=opened==='line'?linePick:pick;
  useLayoutEffect(()=>{ const dialog=box.current; if(dialog&&!dialog.open) dialog.showModal(); titleField.current?.focus(); },[]);
  useEffect(()=>{
+  if(removed) return;
   let live=true;
   void fetch(`/api/board/cards?company=${encodeURIComponent(company)}&${boardQuery(company)}`,{cache:'no-store'})
    .then(async response=>response.ok?await response.json() as Choices:null,()=>null).then(found=>{ if(live&&found) setChoices(found); });
   return ()=>{ live=false; };
- },[company]);
+ },[company,removed]);
  // ...and the keyboard goes back to the title.
  const lineMenuGone=menuFor==='line'&&!lines.length;
  useEffect(()=>{ if(lineMenuGone) titleField.current?.focus(); },[lineMenuGone]);
@@ -119,6 +124,7 @@ export default function NewCard({company,column='',columnName='',line:filteredBy
   onClick={()=>chooseLine(value)}><ShellIcon name="folder"/><span className="menu__t">{label}</span>{line===value&&<ShellIcon name="check"/>}</button>;
  const close=()=>box.current?.close();
  async function save() {
+  if(removed) return;
   if(saving) return;
   if(!title.trim()) { setMissing(true); titleField.current?.focus(); return; }
   // Hermes's numbers are whole numbers: a priority of 0 or more (blank is 0), and a turn limit of at least one.
@@ -158,7 +164,7 @@ export default function NewCard({company,column='',columnName='',line:filteredBy
     <div className="nc-grid">
      <div className="nc-field nc-agent"><span className="nc-label" id="nc-ag-l">{agentLabel}</span>
       <button ref={pick} type="button" className="nc-pick" id="nc-ag" aria-haspopup="menu" aria-expanded={opened==='assignee'} aria-controls={opened==='assignee'?menuId:undefined}
-       aria-label={t(triage?'ncSpecifierIs':'ncAgentIs',shown)} title={agentLabel} onClick={()=>setOpened(opened==='assignee'?'':'assignee')}>{agentOf(assignee)?<AgentFace agent={assignee.slice(6)} size={20}/>:<NoOne size={20}/>}<span className="od-truncate"><bdi>{shown}</bdi></span><ShellIcon name="chevronDown"/></button>
+       aria-label={t(triage?'ncSpecifierIs':'ncAgentIs',shown)} title={agentLabel} disabled={removed} onClick={()=>setOpened(opened==='assignee'?'':'assignee')}>{agentOf(assignee)?<AgentFace agent={assignee.slice(6)} size={20}/>:<NoOne size={20}/>}<span className="od-truncate"><bdi>{shown}</bdi></span><ShellIcon name="chevronDown"/></button>
       {starting&&!triage&&!parent&&<span className="sym sym--ok" id="nc-bolt" role="img" aria-label={t('ncStartsAtOnce',starting.name)} title={t('ncStartsAtOnce',starting.name)}><ShellIcon name="bolt"/></span>}
       <span className="nc-hint">{t('ncAgentHint')}</span>
       {opened==='assignee'&&<div ref={menu} className="menu nc-menu" id={menuId} role="menu" aria-label={agentLabel} onKeyDown={keys}>
@@ -200,12 +206,13 @@ export default function NewCard({company,column='',columnName='',line:filteredBy
       <div className="menu__sep" role="separator"/>
       {lineItem('',t('wholeCompany'))}
      </div>}</div>}
+    {removed&&<BoardNotMember name={removedFrom} className="set-err"/>}
     {failed&&<p className="set-err" role="alert">{failed}</p>}
     {failed&&madeBefore&&onOpen&&<div className="nc-already"><button type="button" className="btn btn--secondary" onClick={()=>{ opening.current=madeBefore; close(); }}>{t('ncOpenCard')}</button></div>}
    </div></div>
    <footer className="modal__foot modal__foot--end">
     <button type="button" className="btn btn--secondary" data-close onClick={close}>{t('cancel')}</button>
-    <button type="button" className="btn btn--primary" disabled={saving} onClick={()=>void save()}>{t('ncAdd')}</button>
+    <button type="button" className="btn btn--primary" disabled={saving||removed} onClick={()=>void save()}>{t('ncAdd')}</button>
    </footer>
   </div>
  </dialog>;
