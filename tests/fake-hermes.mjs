@@ -1100,7 +1100,10 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // provider or model it cannot resolve (api_server_runs.py 803-809).
   refusedModels:/** @type {Set<string>} */(new Set()),providerLimits:/** @type {Record<string,string>} */({}),
   // A profile's own benched providers (#3406): the Engine reads each profile's own pool for its list's `limit`.
-  profileLimits:/** @type {Map<string,Record<string,string>>} */(new Map()),defaultEnv:/** @type {Record<string,string>} */({}),modelOptionsFail:false,poolFail:false,poolNamedFail:false,poolFailAt:/** @type {Set<string>} */(new Set()),envFail:/** @type {Set<string>} */(new Set()),envReadFail:/** @type {Set<string>} */(new Set()),envDropped:/** @type {Set<string>} */(new Set()),envHang:/** @type {Set<string>} */(new Set()),
+  profileLimits:/** @type {Map<string,Record<string,string>>} */(new Map()),
+  // A profile's own model cooldowns (#3430): by provider, each model no usable entry may serve until its reset, said on the
+  // list's row as `limit: {scope: "models"}` when the account itself is not benched (credential_pool_model_cooldowns.py).
+  profileCooldowns:/** @type {Map<string,Record<string,Record<string,string>>>} */(new Map()),defaultEnv:/** @type {Record<string,string>} */({}),modelOptionsFail:false,poolFail:false,poolNamedFail:false,poolFailAt:/** @type {Set<string>} */(new Set()),envFail:/** @type {Set<string>} */(new Set()),envReadFail:/** @type {Set<string>} */(new Set()),envDropped:/** @type {Set<string>} */(new Set()),envHang:/** @type {Set<string>} */(new Set()),
   // A run's events (#141): `emit` adds one (tool.started, tool.completed, message.delta and the like) to its stream,
   // `forget` drops its oldest ones as the 1,000-event backlog does, `sweep` drops its whole stream as Hermes does five
   // minutes after the start when nobody reads it. A run reports `runSeconds` from its start to its end. `stallEvents`
@@ -2677,7 +2680,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(!['exclude','only','include'].includes(archived)) return send(response,400,{detail:'archived must be one of: exclude, only, include'});
     // A Run on a session makes it, as the Engine stores a Run's turns in its session: one this fake holds no messages
     // for is listed from its Runs, the first one's input as its first words and their starts as its activity.
-    const held=new Map([...settings.sessions].filter(([,session])=>session.profile===profile));
+    // A sub-agent's session is not listed, as the probe's list of the Engine's did not (#3400).
+    const held=new Map([...settings.sessions].filter(([,session])=>session.profile===profile&&session.source!=='subagent'));
     for(const run of settings.runs) if(run.session&&(run.profile||'default')===profile&&!held.has(run.session)) held.set(run.session,{profile,messages:[]});
     for(const [id,session] of held) if(!session.messages.length) {
      const ran=settings.runs.filter(run=>run.session===id);
@@ -2711,11 +2715,27 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(!found||found.profile!==owner) return send(response,404,{detail:'Session not found'});
     return send(response,200,{id,title:settings.sessionTitles.get(`${owner}:${id}`)??null,profile_name:owner,model:found.model??null,started_at:found.started_at??null,messages:found.messages});
    }
+   // The pinned release's resolve_resume_session_id (hermes_state_messages.py, #3400): from a session, the newest child that
+   // is no branch, no sub-agent's marked _delegate_from and no tool's, down to 32 deep, and the deepest that holds messages;
+   // the session itself when none does. A sub-agent's child that lost its mark is walked into.
+   const resumeTip=(/** @type {string} */ from)=>{
+    let current=from; let best=null; const seen=new Set([from]);
+    for(let depth=0;depth<32;depth++) {
+     if(settings.sessions.get(current)?.messages.length) best=current;
+     const child=[...settings.sessions].filter(([,row])=>row.parent_session_id===current&&!row.branched_from&&!row.delegate_from&&row.source!=='tool')
+      .sort((a,b)=>(b[1].started_at??0)-(a[1].started_at??0))[0]?.[0];
+     if(!child||seen.has(child)) break;
+     current=child; seen.add(child);
+    }
+    return best??from;
+   };
    const sessionMessages=url.pathname.match(/^\/api\/sessions\/([^/]+)\/messages$/);
    if(sessionMessages&&request.method==='GET') {
-    const id=decodeURIComponent(sessionMessages[1]); const found=settings.sessions.get(id);
+    const asked=decodeURIComponent(sessionMessages[1]); const named=settings.sessions.get(asked);
     // A session the Engine made and has not stored yet is not found (#1921, tests/fake-hermes-socket/sessions.mjs storeLater).
-    if(!found||settings.chat?.unstored?.has(id)||found.profile!==(url.searchParams.get('profile')||'default')) return send(response,404,{detail:'Session not found'});
+    if(!named||settings.chat?.unstored?.has(asked)||named.profile!==(url.searchParams.get('profile')||'default')) return send(response,404,{detail:'Session not found'});
+    // The read lands where a resume would (#3400): the session's deepest child holding messages.
+    const id=resumeTip(asked); const found=settings.sessions.get(id)??named;
     const limit=Math.min(Number(url.searchParams.get('limit')??500),500); const offset=Number(url.searchParams.get('offset')??0);
     if(settings.messagesFail(offset,limit)) return send(response,500,{detail:'Internal Server Error'});
     let messages=found.messages;
@@ -3161,7 +3181,12 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(own.provider!=='auto'&&!signedIn.includes(own.provider)) providers.push({slug:own.provider,name:own.provider,is_current:true,authenticated:false,models:own.model?[own.model]:[],source:'configured-current'});
     // A provider whose every account is benched says when it is back (inventory.py _apply_limits, #2705).
     const benched={...settings.providerLimits,...settings.profileLimits.get(scoped)};
-    for(const row of providers) if(row.authenticated!==false&&benched[row.slug]) row.limit={scope:'account',resets_at:benched[row.slug]};
+    const cooled=settings.profileCooldowns.get(scoped)??{};
+    for(const row of providers) {
+     if(row.authenticated===false) continue;
+     if(benched[row.slug]) row.limit={scope:'account',resets_at:benched[row.slug]};
+     else if(cooled[row.slug]&&Object.keys(cooled[row.slug]).length) row.limit={scope:'models',models:cooled[row.slug]};
+    }
     return send(response,200,{providers,model:own.model,provider:own.provider});
    }
    // Apps (hermes_cli/web_routers/mcp.py): the catalogue with what this profile installed, an install, a probe with the

@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { counted } from '@/lib/i18n.mjs';
 import { useI18n } from '@/lib/i18n-client';
 import Link from '@/lib/link';
+import { BoardNotMember } from '@/app/board-not-member';
 import { BoardIcon } from '@/components/board-icon';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
@@ -76,7 +77,7 @@ export type { BoardCard } from '@/app/board-read';
 const kanbanDocs='https://hermes-agent.nousresearch.com/docs/user-guide/features/kanban';
 type Agent={id:string,name:string};
 
-export default function Board({company,slug,writer,reviewer=false,admin=false,me='',creating=false,plan=null}:{company:string,slug:string,writer:boolean,reviewer?:boolean,admin?:boolean,me?:string,creating?:boolean,plan?:string|null}) {
+export default function Board({company,name,slug,writer,reviewer=false,admin=false,me='',creating=false,plan=null}:{company:string,name:string,slug:string,writer:boolean,reviewer?:boolean,admin?:boolean,me?:string,creating?:boolean,plan?:string|null}) {
  const {t,language}=useI18n(); const b=useBulkText(); const dl=useDeleteText();
  const planAbout=t('boardAboutPlan','{0}').split('{0}');
  const read=useBoard(company); const board=useBoardChoice(company);
@@ -237,6 +238,19 @@ export default function Board({company,slug,writer,reviewer=false,admin=false,me
   {carriedAll?<span>{b(...counted('bulkGhost',selected.size,selected.size))}</span>:<BoardCardBody card={card} href={cardHref(card.id)} open={event=>openCard(event,card.id)} pick={writer&&!isOverlay?{chosen:selected.has(card.id),label:b('bulkPick',card.title),flip:flipFor(card.id)}:null}
    link={{draggable:false,'data-more-focus':'',tabIndex:isOverlay?-1:undefined,'aria-describedby':writer?'board-drag-hint':undefined,'aria-keyshortcuts':writer?'Shift+ArrowLeft Shift+ArrowRight':undefined,onKeyDown:isOverlay?undefined:keys(card)}}/>}
  </KanbanCard>; };
+ // New task while it is open (#836), drawn under the board and under the removal line alike, so a removal that a later read
+ // takes back finds the form as it was left: its fields, and its create's request key, which a retry must carry (#3423).
+ // Its key holds it as the same part in both, though it stands at another place among the board's parts.
+ const newTask=making&&hydrated&&<Suspense key="new-task" fallback={null}><NewCard company={company} column={making.column} columnName={making.column?columnName(making.column):''} line={lineSlugOfKey(filter.line)} lines={lines}
+   tasks={(cards??[]).map(card=>({id:card.id,title:card.title}))} onMade={(answer:MadeBoard)=>{ if(answer.cards) accept(answer); setMade(answer.made); }} onOpen={showCard}
+   onClose={()=>{ setMaking(null); if(creating&&window.location.pathname.endsWith('/work/new')) window.history.replaceState(window.history.state,'',boardPath); (formFrom.current??opener.current)?.focus(); formFrom.current=null; }}/></Suspense>;
+ // A person removed from the Company while the board is open (#3403): the read says they are no Member, and the board
+ // says so, with the way to the Companies they still have, in place of the board it last read and its tools.
+ if(read.state==='gone') return <div className="work-root"><div className="board-view">
+  <h1 className="board-h1">{t('kanbanBoard')}</h1>
+  <BoardNotMember name={name} className="work-error"/>
+  {newTask}
+ </div></div>;
  return <div className="work-root"><div className="board-view">
   {/* The board names itself once (#1780): on a phone the top bar's heading does, and wider, where the top bar is not
       drawn, this one does, to a screen reader only. The board has one row of tools (design-reference-card:
@@ -307,8 +321,6 @@ export default function Board({company,slug,writer,reviewer=false,admin=false,me
    bar={{busy:bulk.busy,move:to=>void act(bulk.move([...selected],to)),complete:async(ids,summary)=>{ const done=await bulk.move(ids,'done',{summary}); if(done) letGo(done.changed); return !!done; },
     archive:()=>void archiving.archive([...selected],{done:()=>setSelected(new Set())}),remove:reviewer?()=>deleting.ask([...selected],removed):undefined}}/>
  {orchestrating&&<Suspense fallback={null}><BoardOrchestration company={company} onClose={()=>{ setOrchestrating(false); requestAnimationFrame(()=>orchOpener.current?.focus()); }}/></Suspense>}
- {making&&hydrated&&<Suspense fallback={null}><NewCard company={company} column={making.column} columnName={making.column?columnName(making.column):''} line={lineSlugOfKey(filter.line)} lines={lines}
-  tasks={(cards??[]).map(card=>({id:card.id,title:card.title}))} onMade={(answer:MadeBoard)=>{ if(answer.cards) accept(answer); setMade(answer.made); }} onOpen={showCard}
-  onClose={()=>{ setMaking(null); if(creating&&window.location.pathname.endsWith('/work/new')) window.history.replaceState(window.history.state,'',boardPath); (formFrom.current??opener.current)?.focus(); formFrom.current=null; }}/></Suspense>}
+ {newTask}
  </div></div>;
 }

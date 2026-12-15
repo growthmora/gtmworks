@@ -1761,15 +1761,15 @@ case "$*" in
   *engine-key*) printf '%s\n' "$ENGINE_KEY";;
   *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
   *'moved main agents'*) echo 0;; *'moved main companies'*) echo;;
-  *'exec -T plan-board node'*) echo 0.1.0;;
+  *'exec -T plan-board node'*) printf '%s\n' "\${ADDON_RUNS:-0.1.0}";;
   *' -v addon='*) sql=$(cat); case "$sql" in *"'waiting'"*) printf '%s\n' "$sql" >> "$ADDON_SQL.asked"; printf '%s' "$WAITING";; *update*) printf '%s\n' "$sql" >> "$ADDON_SQL";; esac;;
   *'exec -T db psql'*) cat > /dev/null;;
 esac
 `,{mode:0o755});
- const run=waiting=>{
+ const run=(waiting,runs='')=>{
   for(const file of ['commands','addon.sql','addon.sql.asked']) rmSync(join(directory,file),{force:true});
   const result=spawnSync('sh',['scripts/install.sh'],{cwd:directory,encoding:'utf8',env:{...process.env,PATH:`${directory}/bin:${process.env.PATH}`,
-   COMMANDS:join(directory,'commands'),ADDON_SQL:join(directory,'addon.sql'),WAITING:waiting,ENGINE_KEY:'a1'.repeat(32)}});
+   COMMANDS:join(directory,'commands'),ADDON_SQL:join(directory,'addon.sql'),WAITING:waiting,ENGINE_KEY:'a1'.repeat(32),ADDON_RUNS:runs}});
   assert.equal(result.status,0,result.stderr);
   return {result,commands:readFileSync(join(directory,'commands'),'utf8'),sql:existsSync(join(directory,'addon.sql'))?readFileSync(join(directory,'addon.sql'),'utf8'):''};
  };
@@ -1781,9 +1781,33 @@ esac
  assert.match(waited.commands,/up -d --no-deps --wait --wait-timeout 300 plan-board/);
  assert.match(waited.sql,/set version=:'version' where[\s\S]*set state='done', changed_at=now\(\) where addon=:'addon' and state in \('requested','failed'\)/,'the request, or a failed one, is marked done with the version that runs');
  assert.match(waited.result.stdout,/The plan-board Add-on runs, version 0\.1\.0\./);
+ // A main build's Add-on names its build after the version (#3410), which its row holds as printed.
+ const main=run('waiting','0.1.0 (main a1b2c3d)');
+ assert.match(main.result.stdout,/The plan-board Add-on runs, version 0\.1\.0 \(main a1b2c3d\)\./);
+ assert.match(main.sql,/set state='done'/);
+ const garbled=run('waiting','0.1.0 (main a1b2c3d); drop');
+ assert.match(garbled.result.stderr,/The plan-board Add-on did not start/);
+ assert.match(garbled.sql,/set state='failed'/);
  // What counts as waiting: a request, or a failed one to try again, for a Company that has the Add-on on; nothing else.
  const asked=readFileSync(join(directory,'addon.sql.asked'),'utf8').replace(/\s+/g,' ');
  assert.match(asked,/from public\.install_addons where addon=:'addon' and state in \('requested','failed'\) and exists \(select 1 from public\.company_addons where addon=:'addon' and turned_on\)/);
+});
+
+// #3410: the version addon_up prints is read inside the Add-on's own container, from its package and the build its image
+// names: a versioned image or a source build names none, a main build names main and its commit's short SHA.
+test('the Add-on prints its version, and a main build its build after it', () => {
+ const script=readFileSync('scripts/install.sh','utf8');
+ const expression=/compose exec -T "\$1" node -p "([^"]+)" < \/dev\/null/.exec(script)?.[1];
+ assert.ok(expression,'addon_up reads the version inside the container');
+ const own=JSON.parse(readFileSync('addons/plan-board/package.json','utf8')).version;
+ const at=build=>spawnSync('node',['-p',expression],{cwd:'addons/plan-board',encoding:'utf8',env:{...process.env,PLAN_BOARD_BUILD:build}}).stdout.trim();
+ assert.equal(at(''),own);
+ assert.equal(at('main a1b2c3d'),`${own} (main a1b2c3d)`);
+ // One pattern for that line, in the installer, the updater (shipped apart, scripts/get.sh) and the database's check.
+ const pattern=String.raw`^[0-9]+\.[0-9]+\.[0-9]+( \(main [0-9a-f]{7}\))?$`;
+ assert.ok(script.includes(`grep -Eq '${pattern}'`),'scripts/install.sh');
+ assert.ok(readFileSync('scripts/get.sh','utf8').includes(`grep -Eq '${pattern}'`),'scripts/get.sh');
+ assert.ok(readFileSync('supabase/schema.sql','utf8').includes(`CONSTRAINT install_addons_version_check CHECK ((version ~ '${pattern}'::text))`),'supabase/schema.sql');
 });
 
 // #1672: files of a release without an Add-on's service (one that dropped it): compose removes no container of a service

@@ -29,3 +29,16 @@ for (const [language, agents, said] of [
  const screen = await render(<LanguageProvider language={language}><RoutinesSection company="co" state="found" agents={[...agents]} canManage={false} now={new Date().toISOString()}/></LanguageProvider>);
  await expect.element(screen.getByText(said, { exact: true })).toBeVisible();
 });
+
+// #3384: an Activity log line names its Routine by the Engine's own id, which a renamed Routine keeps, so the row found
+// is that Routine and never a same-named one.
+test('the Routine an Activity log line names is found by its id, also after a rename', async () => {
+ const renamed = {...routine('2', true), name: 'Renamed weekly'};
+ await render(<LanguageProvider language="en"><RoutinesSection company="co" state="found" agents={[agent('a1', 'Lead', [routine('1', true), renamed])]} canManage={false} now={new Date().toISOString()} agent="a1" routine="2"/></LanguageProvider>);
+ await expect.poll(() => document.querySelector('[data-rt="2"]')?.closest('.rt-row')?.className).toContain('is-flash');
+});
+test('a Routine name where the id goes, as an old link carried, reveals no namesake', async () => {
+ await render(<LanguageProvider language="en"><RoutinesSection company="co" state="found" agents={[agent('a1', 'Lead', [routine('1', true), routine('2', true)])]} canManage={false} now={new Date().toISOString()} agent="a1" routine="Task 2"/></LanguageProvider>);
+ await new Promise(resolve => setTimeout(resolve, 50));
+ expect(document.querySelector('.rt-row.is-flash')).toBeNull();
+});

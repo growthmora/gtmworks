@@ -389,8 +389,8 @@ test('the Engine dashboard row is shown only to an Administrator who is the inst
 test('an Activity log line opens its App, Routine, Agent setting or Member for a Role that may open it (#3370)', () => {
  assert.equal(activityLogHref('rs', 'owner', { kind: 'app', key: 'airtable' }), '/c/rs/settings?section=apps&app=airtable');
  assert.equal(activityLogHref('rs', 'viewer', { kind: 'app', key: 'airtable' }), undefined);
- assert.equal(activityLogHref('rs', 'manager', { kind: 'routine', agent: 'a-1', name: 'Weekly report' }), '/c/rs/settings?section=routines&agent=a-1&routine=Weekly+report');
- assert.equal(activityLogHref('rs', 'viewer', { kind: 'routine', agent: 'a-1', name: 'Weekly report' }), undefined);
+ assert.equal(activityLogHref('rs', 'manager', { kind: 'routine', agent: 'a-1', id: 'aa00000000b1' }), '/c/rs/settings?section=routines&agent=a-1&routine=aa00000000b1');
+ assert.equal(activityLogHref('rs', 'viewer', { kind: 'routine', agent: 'a-1', id: 'aa00000000b1' }), undefined);
  assert.equal(activityLogHref('rs', 'owner', { kind: 'agent', id: 'a-1', tab: 'advanced' }), '/c/rs/settings?agent=a-1&tab=advanced');
  assert.equal(activityLogHref('rs', 'manager', { kind: 'agent', id: 'a-1', tab: 'advanced' }), '/c/rs/settings?agent=a-1');
  assert.equal(activityLogHref('rs', 'owner', { kind: 'member', id: 'p-1' }), '/c/rs/settings?section=members#member-p-1');
