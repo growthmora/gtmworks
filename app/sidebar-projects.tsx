@@ -15,7 +15,7 @@ import { useSidebarChats } from './sidebar-live';
 import { ProjectMark, markStyle, projectKey, useProjects, type Placed } from './projects';
 import { useChatRows, type Chat } from './recent-chats';
 import { FilterOn, FoldButton, ViewMenu, agentChoices, useMoveSaid, useSectionFold, useSidebarView, useViewActs } from './sidebar-view';
-import { arrangeProjects, moveTo, projectsFiltered } from '@/lib/sidebar.mjs';
+import { arrangeProjects, moveTo, projectsFiltered, type SidebarView } from '@/lib/sidebar.mjs';
 import './archive-confirm.css';
 
 const colourWord=(colour:string)=>`lookColour${colour[0].toUpperCase()}${colour.slice(1)}`;
@@ -80,11 +80,14 @@ export default function SidebarProjects({slug,chats:drawn}:{slug:string,chats:Ch
  // is shown again), unfiltered. A project moves to the place of a project shown beside it, or of the one it was dropped
  // on, and its new place among those shown is said aloud. Choosing By hand starts from the order on the screen.
  const manual=view.projects.sort==='manual';
- const wholeOrder=(sort=view.projects.sort)=>arrangeProjects(all,{...view,projects:{...view.projects,sort,agents:[]}},activity).shown.map(project=>project.key);
+ const wholeOrder=(sort=view.projects.sort,on:SidebarView=view)=>arrangeProjects(all,{...on,projects:{...on.projects,sort,agents:[]}},activity).shown.map(project=>project.key);
  const shownKeys=shown.map(project=>project.key);
+ // The move is made on the order kept, so made again on a view another browser kept since (#3489) it moves this project
+ // only, and keeps the places that browser gave the others.
+ const moved=(on:SidebarView,project:Placed,onto:string)=>{ const whole=wholeOrder(on.projects.sort,on); return moveTo(whole,key(project),whole.indexOf(onto)); };
  const moveOnto=(project:Placed,onto:string)=>{
-  const whole=wholeOrder(); const order=moveTo(whole,key(project),whole.indexOf(onto)); setProjects({order});
-  const placed=order.filter(one=>shownKeys.includes(one));
+  changeView(was=>({...was,projects:{...was.projects,order:moved(was,project,onto)}}));
+  const placed=moved(view,project,onto).filter(one=>shownKeys.includes(one));
   say(t('sbViewMoved',project.name,placed.indexOf(key(project))+1,placed.length));
  };
  const chooseSort=(sort:typeof view.projects.sort)=>setProjects(sort==='manual'&&!view.projects.order.length?{sort,order:wholeOrder()}:{sort});
@@ -92,7 +95,7 @@ export default function SidebarProjects({slug,chats:drawn}:{slug:string,chats:Ch
  const agentsOf=projects.read.agents.map(agent=>({id:agent.agent,name:agent.name}));
  const menu=<ViewMenu label={t('sbViewProjects')} on={filtered||view.projects.sort!=='activity'} acts={acts} groups={[
   {key:'sort',label:t('sbViewSort'),kind:'radio',choices:(['activity','name','manual'] as const).map(sort=>({key:sort,label:t(sortWords[sort]),note:sort==='manual'?t('sbViewSortManualNote'):undefined,checked:view.projects.sort===sort,run:()=>chooseSort(sort)}))},
-  {key:'filter',label:t('sbViewFilter'),kind:'check',choices:agentChoices(agentsOf,view.projects.agents,chosen=>setProjects({agents:chosen}))},
+  {key:'filter',label:t('sbViewFilter'),kind:'check',choices:agentChoices(agentsOf,view.projects.agents,change=>changeView(was=>({...was,projects:{...was.projects,agents:change(was.projects.agents)}})))},
  ]}/>;
  const failed=(error:string)=>toast(t(error),{icon:'x'});
  const change=async(project:Placed,body:Record<string,unknown>)=>{

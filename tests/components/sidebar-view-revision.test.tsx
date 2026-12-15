@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import { SidebarViewProvider, useSidebarView } from '@/app/sidebar-view';
+import { SidebarViewProvider, agentChoices, useSidebarView } from '@/app/sidebar-view';
 import { LanguageProvider } from '@/lib/i18n-client';
 import { sidebarSections, sidebarView } from '@/lib/sidebar.mjs';
 
@@ -15,6 +15,8 @@ function Probe() {
   <output data-view={JSON.stringify(view)}/>
   <button type="button" onClick={() => change(was => ({ ...was, conversations: { ...was.conversations, group: 'agent' } }))}>group</button>
   <button type="button" onClick={reset}>reset</button>
+  {agentChoices([{ id: 'mira', name: 'Mira' }], view.conversations.agents, make => change(was => ({ ...was, conversations: { ...was.conversations, agents: make(was.conversations.agents) } })))
+   .map(choice => <button key={choice.key} type="button" onClick={choice.run}>{choice.label}</button>)}
  </>;
 }
 const drawn = () => JSON.parse(document.querySelector('output')?.getAttribute('data-view') ?? 'null');
@@ -90,4 +92,17 @@ test('a save still refused after its retries reads the kept view again before th
  await expect.poll(() => saves.length).toBe(5);
  expect(reads).toBe(1);
  expect(saves[4]).toBe(kept.revision - 1);
+});
+
+test('an Agent checked in a filter over a view another browser kept since keeps the Agents that browser checked (#3489)', async () => {
+ const server = route({ view: sidebarView({ conversations: { agents: ['lead'] } }), revision: 1 });
+ const screen = await draw({ known: true, view: null, revision: 0 });
+ await screen.getByRole('button', { name: 'Mira' }).click();
+ await expect.poll(() => server.saves.length).toBe(2);
+ expect(server.saves[0].view).toEqual(sidebarView({ conversations: { agents: ['mira'] } }));
+ expect(server.kept().view).toEqual(sidebarView({ conversations: { agents: ['lead', 'mira'] } }));
+ // Unchecked again, it leaves Lead.
+ await screen.getByRole('button', { name: 'Mira' }).click();
+ await expect.poll(() => server.saves.length).toBe(3);
+ expect(server.kept().view).toEqual(sidebarView({ conversations: { agents: ['lead'] } }));
 });

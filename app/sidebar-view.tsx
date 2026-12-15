@@ -176,9 +176,13 @@ export function useViewActs():ViewAct[] {
  return [{key:'customize',label:t('sbViewCustomizeOpen'),icon:'gear',run:()=>customize()},{key:'reset',label:t('sbViewReset'),icon:'restore',run:reset}];
 }
 
-/** The Agents a view menu filters by, each a checkbox. */
-export function agentChoices(agents:ViewAgent[],chosen:readonly string[],set:(agents:string[])=>void):ViewChoice[] {
- return agents.map(agent=>({key:agent.id,label:agent.name,checked:chosen.includes(agent.id),run:()=>set(chosen.includes(agent.id)?chosen.filter(id=>id!==agent.id):[...chosen,agent.id])}));
+/**
+ * The Agents a view menu filters by, each a checkbox. `set` is given the change to make to the Agents kept, not the list
+ * drawn: made again on a view another browser kept since (#3489), one Agent checked or unchecked here keeps the others'.
+ */
+export function agentChoices(agents:ViewAgent[],chosen:readonly string[],set:(change:(kept:readonly string[])=>string[])=>void):ViewChoice[] {
+ return agents.map(agent=>{ const on=!chosen.includes(agent.id);
+  return {key:agent.id,label:agent.name,checked:!on,run:()=>set(kept=>on?[...kept.filter(id=>id!==agent.id),agent.id]:kept.filter(id=>id!==agent.id))}; });
 }
 
 const sectionWords:Record<SidebarSection,string>={agents:'agents',projects:'projects',conversations:'conversations',addons:'settingsAddons',more:'shellMore'};
@@ -201,18 +205,20 @@ function CustomizeSidebar({close}:{close:()=>void}) {
  const {say,live}=useMoveSaid();
  const [dragged,setDragged]=useState<SidebarSection|null>(null);
  // The sections this sidebar draws, in the person's order; More, in the foot, last and apart.
- const order=view.sections.order.filter(key=>key!=='more'&&drawn.includes(key)) as SidebarSection[];
  const name=(key:SidebarSection)=>t(sectionWords[key]);
- const place=(key:SidebarSection,to:SidebarSection[])=>{
-  // A section this sidebar does not draw keeps its place after them, and More its place at the end, in the foot.
-  change(was=>({...was,sections:{...was.sections,order:[...to,...was.sections.order.filter(one=>!to.includes(one)&&one!=='more'),'more']}}));
-  say(t('sbViewMoved',name(key),to.indexOf(key)+1,to.length));
+ // A move is made on the order kept, so made again on a view another browser kept since (#3489) it moves this section
+ // only. A section this sidebar does not draw keeps its place after them, and More its place at the end, in the foot.
+ const drawnOrder=(of:SidebarView)=>of.sections.order.filter(key=>key!=='more'&&drawn.includes(key)) as SidebarSection[];
+ const place=(key:SidebarSection,move:(order:SidebarSection[])=>SidebarSection[])=>{
+  change(was=>{ const to=move(drawnOrder(was)); return {...was,sections:{...was.sections,order:[...to,...was.sections.order.filter(one=>!to.includes(one)&&one!=='more'),'more']}}; });
+  const to=move(order); say(t('sbViewMoved',name(key),to.indexOf(key)+1,to.length));
  };
+ const order=drawnOrder(view);
  const shown=(key:SidebarSection)=>!view.sections.hidden.includes(key);
  // Hiding the last of More and Conversations would hide this window's doors: that checkbox is held.
  const held=(key:SidebarSection)=>shown(key)&&(key==='more'||key==='conversations')&&!shown(key==='more'?'conversations':'more');
  const show=(key:SidebarSection,on:boolean)=>change(was=>({...was,sections:{...was.sections,hidden:on?was.sections.hidden.filter(one=>one!==key):[...was.sections.hidden,key]}}));
- const drop=(event:DragEvent,key:SidebarSection)=>{ event.preventDefault(); if(dragged&&dragged!==key) place(dragged,moveTo(order,dragged,order.indexOf(key))); setDragged(null); };
+ const drop=(event:DragEvent,key:SidebarSection)=>{ event.preventDefault(); if(dragged&&dragged!==key) place(dragged,list=>moveTo(list,dragged,list.indexOf(key))); setDragged(null); };
  const row=(key:SidebarSection,index:number|null)=>{
   const keep=held(key);
   return <li key={key} className={`sbc-row${dragged===key?' is-dragged':''}`} draggable={index!==null} data-section={key}
@@ -224,8 +230,8 @@ function CustomizeSidebar({close}:{close:()=>void}) {
     <span className="sbc-name">{name(key)}</span></label>
    {keep&&<span className="sbc-note" id={`sbc-keep-${key}`}>{t('sbViewKeepOne')}</span>}
    {index===null?<span className="sbc-note" id="sbc-foot">{t('sbViewAtFoot')}</span>:<span className="sbc-moves">
-    <button type="button" className="ibtn" aria-label={t('sbViewMoveUp',name(key))} title={t('sbViewMoveUp',name(key))} disabled={index===0} onClick={()=>place(key,moveBy(order,key,-1))}><ShellIcon name="up"/></button>
-    <button type="button" className="ibtn" aria-label={t('sbViewMoveDown',name(key))} title={t('sbViewMoveDown',name(key))} disabled={index===order.length-1} onClick={()=>place(key,moveBy(order,key,1))}><ShellIcon name="arrowDown"/></button>
+    <button type="button" className="ibtn" aria-label={t('sbViewMoveUp',name(key))} title={t('sbViewMoveUp',name(key))} disabled={index===0} onClick={()=>place(key,list=>moveBy(list,key,-1))}><ShellIcon name="up"/></button>
+    <button type="button" className="ibtn" aria-label={t('sbViewMoveDown',name(key))} title={t('sbViewMoveDown',name(key))} disabled={index===order.length-1} onClick={()=>place(key,list=>moveBy(list,key,1))}><ShellIcon name="arrowDown"/></button>
    </span>}
   </li>;
  };

@@ -28,16 +28,23 @@ beforeEach(()=>{
 });
 
 /** The person's own session: a writer (unless `writer` is false), who sees `agent` alone, and whose own Conversations are
- * `rows`, answered as PostgREST does: at most 1,000 rows a read (supabase/config.toml, max_rows), a `range` choosing which;
- * `failing` the row a page starting there fails at. */
-function database({writer=true,rows=/** @type {any[]} */([]),failing=/** @type {number|null} */(null)}={}) {
+ * `rows`, answered as PostgREST does: by id, at most 1,000 rows a read (supabase/config.toml, max_rows), after the id
+ * `gt` names; `failing` a read after some id fails. `deleting`: a row deleted once the first page is read. */
+function database({writer=true,rows=/** @type {any[]} */([]),failing=false,deleting=/** @type {string|null} */(null)}={}) {
+ let kept=[...rows].sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
  const chain=(/** @type {string} */ table)=>{
-  let from=0, to=Infinity;
+  let after='', most=Infinity;
   const at={select:()=>at,eq:()=>at,order:()=>at,
-   range:(/** @type {number} */ first,/** @type {number} */ last)=>{ from=first; to=last; return at; },
+   gt:(/** @type {string} */ column,/** @type {string} */ id)=>{ assert.equal(column,'id'); after=id; return at; },
+   limit:(/** @type {number} */ count)=>{ most=count; return at; },
    maybeSingle:async()=>({data:null,error:null}),
-   then:(/** @type {any} */ done)=>done(table!=='conversations'?{data:[],error:null}:from===failing?{data:null,error:{message:'down'}}
-    :{data:rows.slice(from,Math.min(to+1,from+1000)),error:null})};
+   then:(/** @type {any} */ done)=>{
+    if(table!=='conversations') return done({data:[],error:null});
+    if(after&&failing) return done({data:null,error:{message:'down'}});
+    const page=kept.filter(row=>row.id>after).slice(0,Math.min(most,1000));
+    if(!after&&deleting) kept=kept.filter(row=>row.id!==deleting);
+    return done({data:page,error:null});
+   }};
   return at;
  };
  return {from:chain,rpc:async(/** @type {string} */ name,/** @type {any} */ given)=>{
@@ -78,18 +85,22 @@ test('a project lists the person\'s Conversations past the first 1,000 rows, and
  const db=database();
  const made=/** @type {any} */(await actOnProject(db,{company,agent,act:'make',folder:'tidewater/launch'}));
  const connection={address:fake.address,managementAddress:fake.managementAddress,key:fake.settings.key,profile};
- const late=randomUUID();
+ const late=`f${randomUUID().slice(1)}`;
  const opened=/** @type {any} */(await openTurns(connection,{conversation:late,session:null,project:made.project}));
  await sendTurn({conversation:late,text:'REPLY ok'});
  for(const ends=Date.now()+5000;!turnEvents(late,0).some(event=>event.kind==='end');) { if(Date.now()>ends) assert.fail('the Turn did not end'); await new Promise(resolve=>setTimeout(resolve,5)); }
  // 1,000 older Conversations of the person's in no project, then the one in it, on the second page.
- const rows=[...Array.from({length:1000},(_,index)=>({id:randomUUID(),agent_id:agent,hermes_session_id:`other-${index}`,created_at:'2026-11-01T09:00:00Z',last_message_at:null})),
+ // Its id sorts after theirs, so it is on the second page.
+ const rows=[...Array.from({length:1000},(_,index)=>({id:`00000000-0000-4000-8000-${String(index).padStart(12,'0')}`,agent_id:agent,hermes_session_id:`other-${index}`,created_at:'2026-11-01T09:00:00Z',last_message_at:null})),
   {id:late,agent_id:agent,hermes_session_id:opened.session,created_at:'2026-12-02T09:00:00Z',last_message_at:'2026-12-15T08:00:00Z'}];
  const read=/** @type {any} */(await sidebarProjects(database({rows}),{company}));
  assert.deepEqual(read.agents[0].projects[0].conversations,[late]);
  assert.equal(read.agents[0].projects[0].at,'2026-12-15T08:00:00Z','its last activity is the second page\'s Conversation');
  // A page that fails answers no projects at all, never ones built from part of the rows.
- assert.deepEqual(await sidebarProjects(database({rows,failing:1000}),{company}),{error:'projectUnavailable',status:503});
+ assert.deepEqual(await sidebarProjects(database({rows,failing:true}),{company}),{error:'projectUnavailable',status:503});
+ // A Conversation deleted from the first page once it is read moves none past the second page's start.
+ const moved=/** @type {any} */(await sidebarProjects(database({rows,deleting:rows[0].id}),{company}));
+ assert.deepEqual(moved.agents[0].projects[0].conversations,[late]);
 });
 
 test('a folder outside the Company\'s Work sandbox, or one that is not there, cannot be opened',async()=>{
