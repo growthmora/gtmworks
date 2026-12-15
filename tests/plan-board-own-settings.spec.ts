@@ -60,6 +60,34 @@ test('colour-blind mode and shortcuts switched in Settings reach the open board 
  await expect(inner.locator('main#board')).toHaveClass(/colour-blind/);
 });
 
+test('a choice switched in Settings while the board\'s script is still loading reaches the board once it has loaded (#3462)',async({page})=>{
+ test.setTimeout(120000);
+ await signIn(page,'omar@example.com',`/c/${slug}/home`);
+ const board=await makeBoard(page.request,'Settings while loading');
+ expect(await choicesOf(omar)).toEqual({colour_blind:true,shortcuts:false});
+ // The board's page is drawn in colour-blind mode, as saved; its one script is held on its way.
+ let release=()=>{};
+ const held=new Promise<void>(done=>{ release=done; });
+ await page.route('**/built/board.js',async route=>{ await held; await route.continue(); });
+ await page.goto(`${frame}/b/${board}`,{waitUntil:'domcontentloaded'});
+ const inner=page.frameLocator('iframe');
+ await expect(inner.locator('main#board')).toHaveClass(/colour-blind/);
+ await expect(inner.locator('html')).toHaveAttribute('data-wired','false');
+ // Switched off in Settings meanwhile: the page has no script yet to take it.
+ await page.locator('.sidebar #btn-settings').click();
+ const settings=settingsOf(page);
+ await settings.locator('#sov-nav-account').click();
+ const blind=settings.getByRole('switch',{name:'Colour-blind friendly mode'});
+ await expect(blind).toHaveAttribute('aria-checked','true');
+ await blind.click();
+ await expect(blind).toHaveAttribute('aria-checked','false');
+ expect(await choicesOf(omar)).toEqual({colour_blind:false,shortcuts:false});
+ // Its script comes: the page takes what was saved while it loaded.
+ release();
+ await expect(inner.locator('html')).toHaveAttribute('data-wired','true');
+ await expect(inner.locator('main#board')).not.toHaveClass(/colour-blind/);
+});
+
 test('a Settings left open after someone else signed in refuses its change and keeps theirs (#3462)',async({page,context})=>{
  test.setTimeout(120000);
  await signIn(page,'omar@example.com',`/c/${slug}/settings?section=account`);

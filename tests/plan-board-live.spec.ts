@@ -381,9 +381,10 @@ test('Move all cards of three cards, and of none, leaves the page\'s count of it
  const one=await signedIn(browser,'reviewer@example.com');
  const other=await signedIn(browser,'manager@example.com');
  try {
-  const {board,lists}=await boardWith(one.page.request,'Move all counted',['Ideas','Done']);
+  const {board,lists}=await boardWith(one.page.request,'Move all counted',['Ideas','Done','Later']);
   const two=(await call(one.page.request,'POST',`lists/${lists.Ideas}/cards`,{name:'Two'})).body.id as string;
   await call(one.page.request,'POST',`lists/${lists.Ideas}/cards`,{name:'Three'});
+  await call(one.page.request,'POST',`lists/${lists.Later}/cards`,{name:'Solo'});
   // What this page's own socket says came back from its own writes, each of which can be held on its way.
   const own:number[]=[];
   let holdingOwn=false;
@@ -432,19 +433,21 @@ test('Move all cards of three cards, and of none, leaves the page\'s count of it
   await othersRenameDrawnAsItCame('Two');
   expect(own).toHaveLength(3);
   expect(await cardNames(boardFrame,'Done')).toEqual(['One','Two','Three']);
-  // Nor below zero: the three cards moved back are three changes of its own on their way, held here, so another person's
-  // change that comes before them makes the page read the board again, never drawn on a board that lacks them.
+  // Nor below zero: one card moved is one change of its own on its way, held here, so the count is one only if it was zero
+  // before; another person's change that comes before it makes the page read the board again, never drawn on a board
+  // that lacks it.
   holdingOwn=true;
   answer=saved(one.page,'POST','lists/');
-  await moveAll('Done','Ideas');
+  await moveAll('Later','Ideas');
   await (await answer).finished();
   const before=reads.length;
   expect((await call(other.page.request,'PATCH',`cards/${two}`,{name:'Again'})).status).toBe(200);
   await expect.poll(()=>reads.length,{message:'own changes on their way make another person\'s change a read of the board'}).toBeGreaterThan(before);
   holdingOwn=false;
   for(const send of heldOwn.splice(0)) send();
-  await expect.poll(()=>cardNames(boardFrame,'Ideas')).toEqual(['One','Again','Three']);
-  expect(own).toHaveLength(6);
+  await expect.poll(()=>cardNames(boardFrame,'Ideas')).toEqual(['Solo']);
+  expect(await cardNames(boardFrame,'Done')).toEqual(['One','Again','Three']);
+  expect(own).toHaveLength(4);
  } finally { await one.context.close(); await other.context.close(); }
 });
 

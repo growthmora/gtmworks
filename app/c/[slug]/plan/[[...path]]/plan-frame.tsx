@@ -9,10 +9,12 @@ import { useCallback, useEffect, useRef } from 'react';
 // page inside once it has loaded. Keyboard focus goes into the page once it has loaded, unless the person had put it elsewhere in
 // gtmworks's frame, so a key pressed reaches the Add-on; Tab reaches it from the frame as any control. A choice saved in
 // Settings › Your account while the page is open (`planboard:settings`, #3462) is passed on to the page inside, which
-// takes it at once (the Add-on's app.js).
+// takes it at once (the Add-on's app.js); one saved while that page is still loading, before its script listens, is kept
+// and passed on once it has loaded.
 // The frame is same-origin with no sandbox: an official Add-on is trusted in the browser as gtmworks's own code (ADR 0045 item 6, #1402).
 export function PlanBoardFrame({title,frame,addon,page}:{title:string,frame:string,addon:string,page:string}) {
  const inside=useRef<HTMLIFrameElement>(null);
+ const unheard=useRef<Record<string,unknown>|null>(null);
  const loaded=useCallback(()=>{
   const at=inside.current?.contentWindow;
   if(!at) return;
@@ -27,6 +29,10 @@ export function PlanBoardFrame({title,frame,addon,page}:{title:string,frame:stri
   // A link to a place on a page, a Plan card's comment (#1376), reaches the page inside: its address is the frame's, and
   // only the page inside knows the place. The fragment is given to it before the address bar follows the page.
   if(window.location.hash&&!shown.hash) at.location.replace(`${shown.pathname}${shown.search}${window.location.hash}`);
+  // The choices saved in Settings while it loaded, which its script was not there to take.
+  const kept=unheard.current;
+  unheard.current=null;
+  if(kept) at.dispatchEvent(new (at as Window&typeof globalThis).CustomEvent('planboard:settings',{detail:kept}));
   const follow=()=>{
    let now:Location;
    try { now=at.location; } catch { return; }
@@ -41,8 +47,15 @@ export function PlanBoardFrame({title,frame,addon,page}:{title:string,frame:stri
  },[frame,addon]);
  useEffect(()=>{
   const pass=(event:Event)=>{
+   const detail=(event as CustomEvent).detail as Record<string,unknown>;
    const at=inside.current?.contentWindow as (Window&typeof globalThis)|null|undefined;
-   try { at?.dispatchEvent(new at.CustomEvent('planboard:settings',{detail:(event as CustomEvent).detail})); } catch { /* not readable */ }
+   let ready=false;
+   try {
+    ready=at?.document.readyState==='complete'&&at.location.href!=='about:blank';
+    at?.dispatchEvent(new at.CustomEvent('planboard:settings',{detail}));
+   } catch { /* not readable */ }
+   // A page still loading may not listen yet: what was saved is kept for its load, the latest of each choice.
+   if(!ready) unheard.current={...unheard.current,...detail};
   };
   window.addEventListener('planboard:settings',pass);
   return ()=>window.removeEventListener('planboard:settings',pass);
