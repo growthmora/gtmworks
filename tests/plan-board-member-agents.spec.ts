@@ -312,7 +312,7 @@ test('Invariant 4, role holds: an Observer Agent changes nothing, and a Member A
  } finally { await admin.context.close(); }
 });
 
-test('a rule\'s sender is anyone who reads the board: the Owner, Admin of every board with no member row, saves and turns on a rule "by me"',async({browser})=>{
+test('a rule\'s sender is anyone who reads the board: the Owner, Admin of every board with no member row, saves and turns on a rule by itself',async({browser})=>{
  test.setTimeout(120000);
  const admin=await signedIn(browser,'manager@example.com');
  const owner=await signedIn(browser,'omar@example.com');

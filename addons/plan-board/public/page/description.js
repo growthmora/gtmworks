@@ -27,6 +27,12 @@ const draftImages = new Map();
 // text is refused with that text, which the editor then shows above the person's own, kept to save again.
 const openedOn = new Map();
 const newerShown = new Map();
+/**
+ * A card's last save of this page's own that failed: the text it held and the text it was written over, as the Add-on
+ * still holds it. A draft opened on that save's text, while it was on its way, was opened on the text it was written over.
+ */
+const lostSaves = new Map();
+const savedBase = (id, text) => { const lost = lostSaves.get(id); return lost && lost.text === text ? lost.over : text; };
 let uploaded = 0;
 /** The open card's description editor while it is open: kept whole across the card being drawn again. */
 Object.assign(held, { describing: null });
@@ -135,9 +141,12 @@ function stopDescribing(save) {
         say(t('descriptionChangedSince'));
         return true;
       };
-      saveCard(found.card, '', 'PATCH', { description, opened: opened ?? before, ...onBoard ? { onBoard } : {} }, { draw: false, answered }).then(made => {
+      saveCard(found.card, '', 'PATCH', { description, opened: savedBase(id, opened ?? before), ...onBoard ? { onBoard } : {} }, { draw: false, answered }).then(made => {
         // Saved: an image put on the card and taken out of the text before the save goes too.
-        if (made) { discardImages(id); return; }
+        if (made) { lostSaves.delete(id); discardImages(id); return; }
+        // Not saved: the text it was written over is still the Add-on's, for a later draft opened on this one's.
+        const over = savedBase(id, opened ?? before);
+        if (newer === null) lostSaves.set(id, { text: description, over });
         // Sent again, or a new draft started, since: what the later save or draft holds is not put over.
         if (sent.get(id) !== mine || drafts.has(id)) return;
         if (newer !== null) {
@@ -157,7 +166,7 @@ function stopDescribing(save) {
         drafts.set(id, area.value);
         startedOn.set(id, onBoard ?? null);
         // Still the text it was opened on: a read since does not make the draft newer than what it was written over.
-        openedOn.set(id, opened ?? before);
+        openedOn.set(id, over);
         draw();
         if (held.opened === id) drawCard();
       });
