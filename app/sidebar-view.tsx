@@ -78,6 +78,8 @@ export function SidebarViewProvider({company,person,initial,agents,drawn,childre
     next.current=(next.current===undefined?body:next.current)===null?null:current.current;
     continue;
    }
+   // Still changed by another browser after that many: the view kept is read again before the next change is sent.
+   if(answer?.status===409&&answer.body?.error==='sidebarViewChanged') known.current=false;
    if(next.current===undefined) toast(t('sbViewNotSaved'),{icon:'x'});
   }
   sending.current=false;

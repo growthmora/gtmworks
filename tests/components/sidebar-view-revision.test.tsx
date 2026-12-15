@@ -70,3 +70,24 @@ test('a view the Shell could not read is read with its revision before a change 
  await expect.poll(() => server.saves.length).toBe(1);
  expect(server.saves[0]).toEqual({ view: sidebarView({ conversations: { sort: 'name', group: 'agent' } }), revision: 7 });
 });
+
+test('a save still refused after its retries reads the kept view again before the next change is sent (#3489)', async () => {
+ // Another browser keeps a view on every save of this one: the revision this one names is always one behind.
+ let kept = { view: sidebarView({ conversations: { sort: 'name' } }) as unknown, revision: 1 };
+ const saves: number[] = []; let reads = 0;
+ vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+  if (init?.method !== 'PUT') { reads++; return Response.json(kept); }
+  const body = JSON.parse(String(init.body)); saves.push(body.revision);
+  if (saves.length > 4) { kept = { view: body.view, revision: kept.revision + 1 }; return Response.json({ view: body.view, revision: kept.revision }); }
+  const answer = Response.json({ error: 'sidebarViewChanged', ...kept }, { status: 409 });
+  kept = { ...kept, revision: kept.revision + 1 };
+  return answer;
+ });
+ const screen = await draw({ known: true, view: null, revision: 0 });
+ await screen.getByRole('button', { name: 'group' }).click();
+ await expect.poll(() => saves.length).toBe(4);
+ await screen.getByRole('button', { name: 'group' }).click();
+ await expect.poll(() => saves.length).toBe(5);
+ expect(reads).toBe(1);
+ expect(saves[4]).toBe(kept.revision - 1);
+});
