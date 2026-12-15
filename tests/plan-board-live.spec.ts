@@ -517,7 +517,7 @@ test('a card title being typed when the page reads the board again is saved on t
  // and not a read of the store that would show the new title whatever the page did. The reads are told apart by the save,
  // never by their count: the save draws a mirror's change of its own (#1379), so a read always follows it, but the mirror's
  // read and that one fold into one read when the page saves before the mirror's read begins (#3439).
- let reads=0, saved=false;
+ let reads=0, saveSent=false;
  const afterSave:import('@playwright/test').Request[]=[];
  let release=()=>{};
  const held2=new Promise<void>(resolve=>{ release=resolve; });
@@ -526,12 +526,9 @@ test('a card title being typed when the page reads the board again is saved on t
   await other.page.goto(`${frame}/c/${card}`);
   const theirs=inside(other.page);
   await expect(theirs.locator('#live')).toHaveText(en.live);
-  other.page.on('request',asked=>{ if(asked.method()==='PATCH'&&new URL(asked.url()).pathname===`${addon}/api/cards/${card}`) saved=true; });
+  other.page.on('request',asked=>{ if(asked.method()==='PATCH'&&new URL(asked.url()).pathname===`${addon}/api/cards/${card}`) saveSent=true; });
   await other.page.route(`**${addon}/api/boards/${board}`,async route=>{
-   if(route.request().method()==='GET') {
-    reads++;
-    if(saved) { afterSave.push(route.request()); await held2; }
-   }
+   if(route.request().method()==='GET') { reads++; if(saveSent) { afterSave.push(route.request()); await held2; } }
    await route.continue();
   });
   await theirs.getByRole('dialog',{name:'One'}).getByRole('textbox',{name:en.cardTitle}).fill('Renamed meanwhile');
@@ -542,8 +539,8 @@ test('a card title being typed when the page reads the board again is saved on t
   await expect(theirs.getByRole('dialog',{name:'Renamed meanwhile'}).getByRole('textbox',{name:en.cardTitle})).toHaveValue('Renamed meanwhile');
   await expect(theirs.locator(`#canvas [data-card="${card}"] .card-name`)).toHaveText('Renamed meanwhile');
   await expect.poll(async()=>(await held(one.page.request,board))[0][1]).toContain('Renamed meanwhile');
-  // The person goes on: the title drawn anew has what they typed, so Enter leaves it as it is, and the board read that
-  // was held shows the store's title once it comes.
+  // The person goes on: the title drawn anew has what they typed, so Enter leaves it as it is, and the board reads that
+  // were held show the store's title once they come, on the card's front and in the open card.
   await theirs.getByRole('dialog',{name:'Renamed meanwhile'}).getByRole('textbox',{name:en.cardTitle}).press('Enter');
   await expect.poll(()=>afterSave.length).toBeGreaterThan(0);
   release();
@@ -551,6 +548,7 @@ test('a card title being typed when the page reads the board again is saved on t
   // The page has drawn the answer once two frames have passed.
   await other.page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
   await expect(theirs.locator(`#canvas [data-card="${card}"] .card-name`)).toHaveText('Renamed meanwhile');
+  await expect(theirs.getByRole('dialog',{name:'Renamed meanwhile'}).getByRole('textbox',{name:en.cardTitle})).toHaveValue('Renamed meanwhile');
   expect((await held(one.page.request,board))[0][1]).toContain('Renamed meanwhile');
  } finally { release(); await Promise.all([one.context.close(),other.context.close()]); }
 });
