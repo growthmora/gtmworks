@@ -2612,7 +2612,12 @@ esac
  const running=run({STOP_FAILS:'1',STILL_RUNNING:'true'});
  assert.equal(running.status,1);
  assert.equal(starts(),1);
- assert.match(running.stderr,/Docker did not stop the container 3f2a9c81d0e4 of gtmworks-engine-first, and it still runs\./);
+ assert.match(running.stderr,/Docker did not stop the container 3f2a9c81d0e4 of gtmworks-engine-first, and it was not seen stopped since\./);
+ // One Docker cannot say has stopped is not started over either: only a stop Docker confirms is (CodeRabbit, #3434).
+ const unknown=run({STOP_FAILS:'1',STILL_RUNNING:'no such container'});
+ assert.equal(unknown.status,1);
+ assert.equal(starts(),1);
+ assert.match(unknown.stderr,/and it was not seen stopped since\./);
 });
 
 // Where Docker cannot pause a container (#3079), a backup stops what it holds instead, and reads each Engine's volume a

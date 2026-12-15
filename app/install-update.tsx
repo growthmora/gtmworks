@@ -33,6 +33,14 @@ export default function InstallUpdate({initial,onAsked}:{initial?:InstallUpdateS
  const [asking,setAsking]=useState(false);
  const [pending,setPending]=useState(false);
  const [problem,setProblem]=useState<'updateRequestFailed'|'updateButtonOff'|'updateFailedRecently'|null>(null);
+ // The window passes each state it follows: a later one replaces this one, save a request this button recorded that the
+ // state passed has not caught up with yet, so Update now does not come back while the request waits for the host.
+ const [given,setGiven]=useState(initial);
+ if(initial!==given) {
+  setGiven(initial);
+  const ahead=!!update&&running(update.state)&&!running(initial?.state??'idle')&&(update.attempt??0)>(initial?.attempt??0);
+  if(initial!==undefined&&!ahead) setUpdate(initial);
+ }
  useEffect(()=>{
   if(initial!==undefined) return;
   let live=true;

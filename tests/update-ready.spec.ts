@@ -1,5 +1,4 @@
 import { test, expect, laneRunAsync } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
 import { createServer, type Server } from 'node:http';
 import { updateHostOf } from './lane.mjs';
 import { signIn } from './sign-in';
@@ -12,7 +11,6 @@ import { laneHermes } from './lane-hermes';
 // ready with it, the command and Update now, and Backup in Settings, hides it, and it stays hidden — also as a
 // Contributor of another Company (#917); a Manager and an Administrator of another Company who is not the install owner
 // see none of it (#917).
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const arrived={issue:999999,date:'2026-11-21',en:{title:'Faster boards',body:'The board opens at once, however many cards it holds.'},ar:{title:'بوردات أسرع',body:'البورد بيفتح على طول، مهما كان فيه كروت.'}};
 const fakeSource=()=>new Promise<Server>(resolve=>{
  const server=createServer((request,response)=>{
@@ -27,10 +25,10 @@ const fakeSource=()=>new Promise<Server>(resolve=>{
 });
 
 test('the install owner on an older version sees Update ready with what it brings, the command and Update now, and Backup in Settings; a Manager and an Administrator of another Company see none of it',async({page})=>{
- query(`update public.people set language='en' where id in ('20000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002')`);
+ await laneRunAsync(`update public.people set language='en' where id in ('20000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002')`);
  // multi is an Owner of Aleem alone, never the install owner.
- query(`update public.members set role='owner' where company_id='10000000-0000-0000-0000-000000000003' and person_id='20000000-0000-0000-0000-000000000005'`);
- query(`update public.companies set work_mode='team' where id='10000000-0000-0000-0000-000000000003'`);
+ await laneRunAsync(`update public.members set role='owner' where company_id='10000000-0000-0000-0000-000000000003' and person_id='20000000-0000-0000-0000-000000000005'`);
+ await laneRunAsync(`update public.companies set work_mode='team' where id='10000000-0000-0000-0000-000000000003'`);
  const source=await fakeSource();
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/home');
@@ -56,7 +54,7 @@ test('the install owner on an older version sees Update ready with what it bring
 
   // The flag alone, whatever their Role in the Company (#917): as a Contributor of Aleem the install owner still sees
   // Update ready and Settings › Backup, and the server still answers them.
-  query(`update public.members set role='contributor' where company_id='10000000-0000-0000-0000-000000000003' and person_id='20000000-0000-0000-0000-000000000001'`);
+  await laneRunAsync(`update public.members set role='contributor' where company_id='10000000-0000-0000-0000-000000000003' and person_id='20000000-0000-0000-0000-000000000001'`);
   await page.context().clearCookies();
   await page.evaluate(()=>localStorage.clear());
   await signIn(page,'omar@example.com','/c/aleem/settings');
@@ -87,9 +85,9 @@ const omar='20000000-0000-0000-0000-000000000001';
 const row=(set:string)=>laneRunAsync(`insert into public.install_updates(singleton) values(true) on conflict (singleton) do nothing; update public.install_updates set ${set}, changed_at=now()`);
 const toastOf=(page:import('@playwright/test').Page)=>page.locator('.toast');
 // A toast is shown for 8 seconds from the first frame drawn after it, then leaves (app/toast.tsx).
-// The page reads the update every minute while idle and every few seconds while one runs, and its clock also flows as real
-// time does: the clock is moved a quarter second at a time until the toast shows, never a minute at once, so at most a
-// quarter of a second of the toast's 8 has passed when it is seen, however the page's read and the test's steps interleave.
+// The page reads the update every few seconds while one runs: its clock is moved a quarter second at a time until the toast
+// shows, never a minute at once, so at most a quarter of a second of the toast's 8 has passed when it is seen. The clock
+// also flows with real time between the test's steps (paused, the page's own reads never ended its update here); that is milliseconds.
 const toastShows=(page:import('@playwright/test').Page,text:string)=>
  expect.poll(async()=>{
   const shown=await toastOf(page).textContent().catch(()=>null)??'';

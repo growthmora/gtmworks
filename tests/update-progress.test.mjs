@@ -91,4 +91,9 @@ test('an update\'s turn is when it starts and when it ends, and nothing else', (
  assert.equal(turnOf(null, failed), null);
  assert.equal(turnOf(updated, updated), null);
  assert.equal(turnOf(failed, idle), null);
+ // An automatic update writes no running state: the page reads idle, then how it ended, recorded later (CodeRabbit, #3434).
+ const later = '2026-12-13T11:00:00Z';
+ assert.equal(turnOf(idle, state({ state: 'updated', changedAt: later })), 'updated');
+ assert.equal(turnOf(updated, state({ state: 'failed', changedAt: later })), 'failed');
+ assert.equal(turnOf(state({ state: 'updated', changedAt: later }), state({ state: 'updated', changedAt: later })), null, 'the same outcome read again');
 });

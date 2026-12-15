@@ -168,8 +168,17 @@ test('a failure keeps its dot until the window was opened, and says where it sto
   for (const line of lines) await expect.poll(textOf(window.getByRole('alert'))).toContain(line);
   await expect.element(window.getByRole('button', { name: 'Reload' })).not.toBeInTheDocument();
   await window.getByRole('button', { name: 'Close' }).click();
-  // Opened once: its dot is gone.
-  await expect.element(screen.getByRole('button', { name: /^The update failed/ })).not.toBeInTheDocument();
+  if (state.reason === 'unfinished') {
+   // #3411: an update that did not finish keeps its item, with no newer version offered too, but its dot went when the
+   // window was opened; the window still says it waits, with Update now to finish it at once (CodeRabbit, #3434).
+   const again = await openWindow(screen, /^The update failed$/);
+   await expect.poll(textOf(again.getByRole('alert'))).toContain('The new version stayed half installed');
+   await expect.element(again.getByRole('button', { name: 'Update now' })).toBeVisible();
+   await again.getByRole('button', { name: 'Close' }).click();
+  } else {
+   // Opened once: its dot is gone.
+   await expect.element(screen.getByRole('button', { name: /^The update failed/ })).not.toBeInTheDocument();
+  }
   await screen.unmount();
  }
  localStorage.removeItem('gtmworks-update-seen');

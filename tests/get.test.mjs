@@ -289,6 +289,8 @@ const fakeCurl=`#!/bin/sh
 out= url=
 while [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift;; --retry) shift;; -*) ;; *) url=$1;; esac; shift; done
 printf '%s\\n' "$url" >> "$CURL_LOG"
+# AT_DOWNLOAD is what happens on the install while a release's files download: a Member comes back (#3411).
+case "$url" in https://github.com/${repo}/releases/download/*) [ -z "\${AT_DOWNLOAD:-}" ] || sh -c "$AT_DOWNLOAD";; esac
 case "$url" in
  'https://api.github.com/repos/${repo}/releases?per_page=100&page=1'|'https://api.github.com/repos/${repo}/releases?per_page=100') src=$FIXTURE/releases.json;;
  'https://api.github.com/repos/${repo}/releases?per_page=100&page='*) src=$FIXTURE/releases-\${url##*page=}.json; [ -f "$src" ] || { echo '[]'; exit 0; };;
@@ -2706,6 +2708,15 @@ test('an automatic update that failed after its migrations finishes itself in th
  ok(waiting);
  assert.deepEqual(m.installer(),[]);
  assert.match(waiting.stdout,/The automatic update waits for a quiet hour: someone used gtmworks 1 minute ago\./);
+ // Quiet, then someone comes back while the finish prepares: it is asked again right before it starts anything, and waits.
+ m.setRow('button=t auto=t state=failed used=7200');
+ m.idle();
+ m.clear(); m.clearUpdates();
+ const held=m.gtmworks(['updater'],{extra:{AT_DOWNLOAD:`sed -i 's/used=[0-9]*/used=0/' "$UPDATES_FILE"`}});
+ ok(held);
+ assert.deepEqual(m.installer(),[],'nothing started');
+ assert.match(m.file('.gtmworks-updater.log'),/^The automatic update waits: someone used gtmworks 0 minutes ago, after it was decided\./m);
+ assert.equal(m.file('.install-release'),`${ref('v1.2.3')}\n`);
  // Quiet again: the next run finishes the same release with gtmworks install, and the install then records it.
  m.setRow('button=t auto=t state=failed used=7200');
  m.idle();

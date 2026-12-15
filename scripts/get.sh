@@ -651,6 +651,10 @@ op_install() {
   pin=$target
   [ "$target" != main ] || pin=main@${release_ref##*@}
   save_pending "$pin" .
+  # The updater's own finish of an update that did not finish (#3411) is asked again right before it starts anything, as an
+  # automatic update is before it switches: someone who came back or an Agent that began working meanwhile holds it.
+  # A person's own gtmworks install, and Update now, name no decision and never wait.
+  automatic_quiet || automatic_waits
   run_installer
   record_target "$target"
   own_data

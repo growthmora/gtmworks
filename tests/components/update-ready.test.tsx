@@ -136,6 +136,8 @@ test('a new install owner on a fresh install is shown no What\'s new', async () 
  await vi.waitFor(() => expect(asked).toHaveBeenCalled());
  await new Promise(resolve => setTimeout(resolve, 50));
  await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
+ // What it was not shown is recorded, so an entry shipped later is the one it shows.
+ expect(JSON.parse(localStorage.getItem(seenKey(person)) || '[]')).toEqual([1, 2]);
  await expect.element(screen.getByRole('button')).not.toBeInTheDocument();
 });
 

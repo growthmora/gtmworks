@@ -1029,8 +1029,11 @@ engine_up_again_once() {
   stuck=$(sed -n 's/.*cannot stop container:\{0,1\} \([0-9a-f]\{12,64\}\).*/\1/p' "$up_log" | head -n 1)
   rm -f "$up_log"
   sleep "${GTMWORKS_STOP_AGAIN_WAIT:-5}"
-  if [ -n "$stuck" ] && [ "$(docker inspect -f '{{.State.Running}}' "$stuck" 2> /dev/null)" = true ]; then
-    echo "Docker did not stop the container $stuck of $(engine_project "$1"), and it still runs." >&2
+  # Only a container Docker names and says has stopped is started again: one it does not name, or cannot look at, may run.
+  if [ -z "$stuck" ] || [ "$(docker inspect -f '{{.State.Running}}' "$stuck" 2> /dev/null)" != false ]; then
+    named='a container'
+    [ -z "$stuck" ] || named="the container $stuck"
+    echo "Docker did not stop $named of $(engine_project "$1"), and it was not seen stopped since." >&2
     return 1
   fi
   echo "Docker did not confirm a container of $(engine_project "$1") stopped; it has stopped now, so its start is tried again." >&2

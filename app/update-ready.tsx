@@ -73,7 +73,10 @@ export default function UpdateReady({person,installOwner}:{person:string,install
    // What's new as this build ships it, read by the server from its files (#1231): what this person has not seen yet.
    const list=Array.isArray(body.shipped)?body.shipped:[];
    setShipped(list);
-   setFresh(keeps()?unseenEntries(list,seenList(person),body.joined):[]);
+   const unseen=keeps()?unseenEntries(list,seenList(person),body.joined):[];
+   // A browser with no record yet records what it is not shown, so entries shipped later are the ones it shows.
+   if(keeps()&&seenList(person)===null) write(seenKey(person),JSON.stringify(list.filter(item=>!unseen.includes(item)).map(item=>item.issue)));
+   setFresh(unseen);
   }).catch(()=>{});
   return ()=>{live=false;};
  },[person,installOwner]);
@@ -116,15 +119,19 @@ export default function UpdateReady({person,installOwner}:{person:string,install
  },[state,installOwner,t]);
  if(!installOwner) return null;
  const failed=!!state&&state.state==='failed'&&resultSeen!==state.changedAt;
+ // An update that did not finish (#3411) waits for the updater or for Update now, newer version or not: the item stays,
+ // its outcome stays in the window with Update now, and its dot goes once the window was opened.
+ const unfinished=!!state&&state.state==='failed'&&state.reason==='unfinished';
  const runs=!!state&&running(state.state);
  const something=!!update||runs||failed||fresh.length>0;
  const label=runs?(state.state==='requested'?t('updateWaitingTitle'):t('updatingTitle')):failed?t('updateFailedTitle'):update?t('updateReady'):t('whatsNew');
  const hide=()=>{ if(update) write(hiddenKey(person),keyOf(update)); closeWindow(); setUpdate(null); };
- const progress=!!state&&!!opened&&(running(state.state)||ended);
+ const shownEnded=ended||unfinished;
+ const progress=!!state&&!!opened&&(running(state.state)||shownEnded);
  return <>
-  {something&&<button type="button" className="sb-item sb-update" aria-haspopup="dialog" onClick={openWindow}>
-   <ShellIcon name="download"/><span className="od-fill">{label}</span>
-   <span className="sb-update__dot"><span className="sr-only"> {t('updateDotNew')}</span></span></button>}
+  {(something||unfinished)&&<button type="button" className="sb-item sb-update" aria-haspopup="dialog" onClick={openWindow}>
+   <ShellIcon name="download"/><span className="od-fill">{unfinished&&!runs?t('updateFailedTitle'):label}</span>
+   {something&&<span className="sb-update__dot"><span className="sr-only"> {t('updateDotNew')}</span></span>}</button>}
   {opened&&<Dialog open onOpenChange={next=>{ if(!next) closeWindow(); }}>
    <DialogContent showCloseButton={false} className="gw modal modal--upd">
     <header className="modal__head">
@@ -141,7 +148,9 @@ export default function UpdateReady({person,installOwner}:{person:string,install
        <ul className="upd-lines">{opened.older.map(item=><li key={item.issue}><b>{item[language].title}</b> {item[language].body}</li>)}</ul></details>}
      </section>}
      {/* The update that runs, or how the last one ended (#3098). */}
-     {progress&&<UpdateProgress update={state} lost={lost} ended={ended}/>}
+     {progress&&<UpdateProgress update={state} lost={lost} ended={shownEnded}/>}
+     {/* Update now finishes an update that did not finish, with no newer version offered too (#3411). */}
+     {!update&&unfinished&&<InstallUpdate initial={state}/>}
      {/* A newer version: what it brings, the one command, and Update now while the install owner leaves it on (#443). */}
      {update&&<section className="upd-sec" aria-labelledby="upd-ready">
       <h3 id="upd-ready" className="upd-sec__title">{t('updateReady')}</h3>
