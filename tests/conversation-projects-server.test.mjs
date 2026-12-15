@@ -63,8 +63,10 @@ test('a folder of the Agent\'s work folder opened as a project is in the sidebar
   await sendTurn({conversation,text:'REPLY ok'});
   for(const ends=Date.now()+5000;!turnEvents(conversation,0).some(event=>event.kind==='end');) { if(Date.now()>ends) assert.fail('the Turn did not end'); await new Promise(resolve=>setTimeout(resolve,5)); }
  }
- const read=await sidebarProjects(database({rows:[{id:mine,agent_id:agent,hermes_session_id:sessions[0]}]}),{company});
+ const read=await sidebarProjects(database({rows:[{id:mine,agent_id:agent,hermes_session_id:sessions[0],created_at:'2026-12-01T09:00:00Z',last_message_at:'2026-12-14T09:00:00Z'}]}),{company});
  assert.deepEqual(names(read),[`launch tidewater/launch indigo [${mine}]`]);
+ // Its last activity is its newest Conversation's, of all the person's, not only those the sidebar lists (#3426).
+ assert.equal(/** @type {any} */(read).agents[0].projects[0].at,'2026-12-14T09:00:00Z');
 });
 
 test('a folder outside the Company\'s Work sandbox, or one that is not there, cannot be opened',async()=>{

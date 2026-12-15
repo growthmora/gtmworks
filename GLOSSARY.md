@@ -265,7 +265,7 @@ How a Plan board's cards are read, chosen from the views switcher after the boar
 _Avoid_: layout, mode, page
 
 **Sidebar view / طريقة عرض الشريط الجانبي**:
-A person's own arrangement of the sidebar in one Company: how their Conversations are sorted, grouped and filtered, how their projects are sorted (by hand too) and filtered, and which sections show, in which order, folded or not. Kept for them on the server, so every device shows the same; "Reset view" puts the default back (#3426). Not a Plan board's View.
+A person's own arrangement of the sidebar in one Company: how their Conversations are sorted, grouped and filtered, how their projects are sorted (by hand too) and filtered, and which sections show, in which order, folded or not. The same for that person on every device (#3426). Not a Plan board's View.
 _Avoid_: layout, preferences, sidebar settings
 
 **Your cards / كروتك**:

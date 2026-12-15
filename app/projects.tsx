@@ -13,7 +13,7 @@ import { useSidebarChats, useSidebarProjectMarks } from './sidebar-live';
 // Conversation's head (ProjectHead) and a new Conversation started in one (app/c/[slug]/chat), and holds the idea panel
 // (IDEA.md) that the sidebar's menu and the head's bulb open.
 
-type Project={id:string,name:string,folder:string,color:string|null,hidden:boolean,active:boolean,conversations:string[]};
+type Project={id:string,name:string,folder:string,color:string|null,hidden:boolean,active:boolean,conversations:string[],at?:string};
 type AgentProjects={agent:string,name:string,mark?:string,unreachable?:true,projects:Project[]};
 type Read={agents:AgentProjects[]};
 export type Placed=Project&{agent:string,agentName:string};

@@ -68,8 +68,10 @@ export default function SidebarProjects({slug,chats:drawn}:{slug:string,chats:Ch
  const {act,refresh}=projects;
  const key=projectKey;
  const all=projects.read.agents.flatMap(agent=>agent.projects.map(project=>{ const placed={...project,agent:agent.agent,agentName:agent.name}; return {...placed,key:key(placed)}; }));
- // Each project by the newest of its Conversations the sidebar lists, for Sort by last activity.
- const activity=Object.fromEntries(all.map(project=>[project.key,project.conversations.flatMap(id=>chats?.find(chat=>chat.id===id)?.at??[]).sort().at(-1)??'']));
+ // Each project by the newest of all the person's Conversations in it (lib/conversation-projects.mjs), or of one the
+ // sidebar lists when that is newer (a Turn heard since the projects were read), for Sort by last activity.
+ const newer=(a:string,b:string)=>(Date.parse(b)||-Infinity)>(Date.parse(a)||-Infinity)?b:a;
+ const activity=Object.fromEntries(all.map(project=>[project.key,project.conversations.flatMap(id=>chats?.find(chat=>chat.id===id)?.at??[]).reduce(newer,project.at??'')]));
  const visible=arrangeProjects(all.filter(project=>!project.hidden),view,activity); const unseen=arrangeProjects(all.filter(project=>project.hidden),view,activity);
  const shown=visible.shown; const hidden=unseen.shown;
  const filtered=projectsFiltered(view); const filteredOut=visible.hidden+unseen.hidden;
@@ -154,8 +156,9 @@ export default function SidebarProjects({slug,chats:drawn}:{slug:string,chats:Ch
  return <section ref={section} className="sb-sec prj-sec" aria-labelledby="lbl-projects">
   <div className="prj-head"><h2 className="sb-label" id="lbl-projects">{t('projects')}</h2>
    <FoldButton section="projects" name={t('projects')} controls="sb-projects"/>
-   {menu}
-   <button type="button" className="ibtn prj-add" aria-label={t('projectOpenFolder')} title={t('projectOpenFolder')} aria-haspopup="dialog" onClick={()=>setPicking(true)}><ShellIcon name="plus"/></button></div>
+   <button type="button" className="ibtn prj-add" aria-label={t('projectOpenFolder')} title={t('projectOpenFolder')} aria-haspopup="dialog" onClick={()=>setPicking(true)}><ShellIcon name="plus"/></button>
+   {/* Last in the head, as the Conversations': its menu opens under it to the inside, within the sidebar. */}
+   {menu}</div>
   {filtered&&!sectionFolded&&<div className="sb-filterline"><FilterOn hidden={filteredOut} clear={()=>setProjects({agents:[]})}/></div>}
   {!sectionFolded&&<ul className="prj-list" id="sb-projects" aria-labelledby="lbl-projects">{shown.map(row)}
    {!!hidden.length&&<li className="prj-hid"><button type="button" className="sb-item prj-hidbtn" aria-expanded={showHidden} onClick={()=>setShowHidden(!showHidden)}><ShellIcon name="eyeOff"/>

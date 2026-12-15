@@ -59,8 +59,9 @@ export const sidebarReads=cache(async(id:string|undefined)=>{
   // they were read, null when the read failed: what the Add-ons page told the sidebar gives way only to a read (app/sidebar-addons, #3141).
   id?db.rpc('addons_on',{c:id}).then(({data,error})=>!error&&Array.isArray(data)?{on:data as string[],at:Date.now() as number|null}:{on:[] as string[],at:null}):{on:[] as string[],at:null},
   // The reader's own view of the sidebar (#3426): how they sort, group and filter it and which sections show. A read that
-  // failed draws the default, and their next change keeps theirs again.
-  id?Promise.resolve(db.rpc('sidebar_view',{c:id})).then(({data,error})=>error?null:data as unknown,()=>null):null,
+  // failed draws the default but is not known: before their first change is kept, the view kept for them is read again,
+  // so a default drawn for a failed read never replaces the choices they keep (app/sidebar-view).
+  id?Promise.resolve(db.rpc('sidebar_view',{c:id})).then(({data,error})=>error?{known:false,view:null}:{known:true,view:data as unknown},()=>({known:false,view:null})):{known:false,view:null},
  ]);
 });
 // The count of what waits on the reader (#841), read beside the sidebar's reads so it never holds the frame, and kept as
@@ -128,7 +129,7 @@ export default async function Shell({company,companies,personId,personName,role,
      <SidebarEntry className="sb-item sb-all" href={`/c/${slug}/conversations`} entry="all-conversations"><ShellIcon name="archive"/><span className="od-fill">{t('allConversations')}</span><ShellIcon name="chevron"/></SidebarEntry>
      <RecentChats slug={slug} company={company?.id||''} person={personId} chats={chats} lead={agents[0]?.name||'Lead'}/>
     </SidebarRegion>,
-   }}/>
+   }} working={['conversations']}/>
   </>}</nav>
   {/* The apps are read by the browser (app/company-apps-read.ts): the page is drawn with no Engine read and the count lands after. */}
   <div className="sb-foot sidebar-bottom">{company&&slug?<><UpdateReady person={personId} installOwner={installOwner}/><SidebarShown section="more"><SidebarMore slug={slug}/></SidebarShown><AppsButton/>{account}</>:account}</div>
@@ -143,7 +144,7 @@ export default async function Shell({company,companies,personId,personName,role,
  // the reader's Role's (lib/command-search.mjs).
  const search=company?.id?<CommandSearch slug={company.slug} company={company.id} person={personId} role={memberRole} writer={writer} installOwner={installOwner} agents={agents.map(agent=>({id:agent.id,name:agent.name,main:!!agent.is_default}))} roles={owner?readyRoleNames(language):undefined} conversations={searchBoxConversations} messages={searchBoxMessages}/>:null;
  // An update's progress is in the updates window the sidebar item opens (#3409): nothing of it sits on the page.
- const framedPage=<><Frame sidebar={company?.id?<SidebarViewProvider company={company.id} initial={sidebarViewRead} agents={agents.map(agent=>({id:agent.id,name:agent.name}))} drawn={writer?sidebarSections:sidebarSections.filter(section=>section!=='projects')}>{sidebar}</SidebarViewProvider>:sidebar}>{children}</Frame>{search}</>;
+ const framedPage=<><Frame sidebar={company?.id?<SidebarViewProvider company={company.id} person={personId} initial={sidebarViewRead} agents={agents.map(agent=>({id:agent.id,name:agent.name}))} drawn={writer?sidebarSections:sidebarSections.filter(section=>section!=='projects')}>{sidebar}</SidebarViewProvider>:sidebar}>{children}</Frame>{search}</>;
  // A writer's projects are read once for the sidebar, the open Conversation's head and the idea (app/projects.tsx).
  const frame=company?.id&&writer?<ProjectsProvider company={company.id} slug={company.slug}>{framedPage}</ProjectsProvider>:framedPage;
  // The apps sheet sits around the whole frame, so the sidebar and every composer's "+" open it (#202).

@@ -43,7 +43,7 @@ export function SidebarMore({slug}:{slug:string}) {
   {open&&<ul className="sb-more__list" id="sb-more" aria-label={t('shellMoreSections')}>{moreSections.map(([path,label,icon])=><li key={path}>
    <Link className="sb-item" href={`/c/${slug}/${path}`} aria-current={pathname===`/c/${slug}/${path}`?'page':undefined} onClick={()=>setOpenOn(null)}><ShellIcon name={icon}/><span className="od-fill">{t(label)}</span></Link>
   </li>)}
-   <li><button type="button" className="sb-item" onClick={()=>{ setOpenOn(null); customize(); }}><ShellIcon name="sort"/><span className="od-fill">{t('sbViewCustomize')}</span></button></li>
+   <li><button type="button" className="sb-item" onClick={()=>{ setOpenOn(null); customize(document.getElementById('btn-more')); }}><ShellIcon name="sort"/><span className="od-fill">{t('sbViewCustomize')}</span></button></li>
   </ul>}
  </>;
 }

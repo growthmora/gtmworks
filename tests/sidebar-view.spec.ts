@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { appOrigin } from './lane.mjs';
 import { openNavigation, signIn } from './sign-in';
+import type { Locator } from '@playwright/test';
 
 // #3426: a person arranges the sidebar their own way, and the arrangement follows them to every device. The
 // Conversations' view options sort, group and filter the list, Pinned on top in every view, and a filter that hides
@@ -53,16 +54,27 @@ const groupsShown=(page:Page)=>page.locator('#sb-conversations .thread-group').e
 // The sections in the order the sidebar draws them.
 const sectionsShown=(page:Page)=>page.locator('.sidebar .sb-scroll').evaluate(nav=>[...nav.querySelectorAll('#lbl-agents, #lbl-projects, #lbl-conversations, .sb-addons')].map(one=>one.id||'addons'));
 const conversationsMenu=(page:Page)=>page.getByRole('menu',{name:'View options for Conversations'});
+// A view menu opens whole inside the sidebar, which clips what reaches past its sides.
+async function insideSidebar(page:Page,menu:Locator) {
+ const [box,side]=await Promise.all([menu.boundingBox(),page.locator('.sidebar .sb-scroll').boundingBox()]);
+ expect(box&&side&&box.x>=side.x&&box.x+box.width<=side.x+side.width,`${JSON.stringify(box)} inside ${JSON.stringify(side)}`).toBe(true);
+}
 async function openConversationsMenu(page:Page) {
  const button=sidebar(page).getByRole('button',{name:'View options for Conversations'});
  await button.click();
  await expect(conversationsMenu(page)).toBeVisible();
+ await insideSidebar(page,conversationsMenu(page));
  return conversationsMenu(page);
 }
 async function signedIn(page:Page) {
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  await openNavigation(page);
  await expect(sidebar(page).getByRole('link',{name:'Echo brief'})).toBeVisible({timeout:20000});
+}
+// One press of a key toward an item, until the item has the focus: true once it has it.
+async function pressUntilFocused(page:Page,item:Locator,key:string) {
+ if(await item.evaluate(element=>element===document.activeElement)) return true;
+ await page.keyboard.press(key); return false;
 }
 const projectRow=(page:Page,name:string)=>page.locator('.prj-row').filter({hasText:name});
 
@@ -118,14 +130,20 @@ test('Projects sort by name and by hand, by the keyboard and by dragging, and fi
  const button=sidebar(page).getByRole('button',{name:'View options for Projects'});
  await button.click();
  const menu=page.getByRole('menu',{name:'View options for Projects'});
+ await expect(menu).toBeVisible();
+ await insideSidebar(page,menu);
  await menu.getByRole('menuitemradio',{name:'Name'}).click();
  const names=()=>page.locator('.prj-list > li.prj .prj-item__n').allInnerTexts();
  await expect.poll(names).toEqual(['brief','launch']);
  await menu.getByRole('menuitemradio',{name:/By hand/}).click();
  await page.keyboard.press('Escape');
- // By the keyboard: launch's ⋯ moves it up, and the move is said.
- await projectRow(page,'launch').getByRole('button',{name:'More: launch'}).click();
- await page.getByRole('menuitem',{name:'Move up'}).click();
+ // By the keyboard: launch's ⋯ opens on Enter, the arrows reach Move up, Enter moves it, and the move is said.
+ await projectRow(page,'launch').getByRole('button',{name:'More: launch'}).focus();
+ await page.keyboard.press('Enter');
+ const moveUp=page.getByRole('menuitem',{name:'Move up'});
+ await expect(moveUp).toBeVisible();
+ await expect.poll(()=>pressUntilFocused(page,moveUp,'ArrowDown')).toBe(true);
+ await page.keyboard.press('Enter');
  await expect.poll(names).toEqual(['launch','brief']);
  await expect(sidebar(page).getByRole('status').filter({hasText:'launch moved to place 1 of 2'})).toHaveCount(1);
  // By dragging: brief onto launch's place.
@@ -149,9 +167,13 @@ test('sections are hidden, reordered by the keyboard and by dragging, and folded
  await expect(dialog).toBeVisible();
  await dialog.getByRole('checkbox',{name:'Show Agents'}).uncheck();
  await expect(sidebar(page).locator('#lbl-agents')).toHaveCount(0);
- await dialog.getByRole('button',{name:'Move Conversations up'}).click();
+ // By the keyboard: Move up takes the focus by Tab and moves on Enter and Space.
+ const moveUp=dialog.getByRole('button',{name:'Move Conversations up'});
+ await expect.poll(()=>pressUntilFocused(page,moveUp,'Tab')).toBe(true);
+ await page.keyboard.press('Enter');
  await expect(dialog.getByRole('status').filter({hasText:'Conversations moved to place 2 of 4'})).toHaveCount(1);
- await dialog.getByRole('button',{name:'Move Conversations up'}).click();
+ await moveUp.focus();
+ await page.keyboard.press('Space');
  await expect.poll(()=>sectionsShown(page)).toEqual(['lbl-conversations','lbl-projects','addons']);
  // Dragging Add-ons' row onto Projects' puts it there.
  await dialog.locator('.sbc-row[data-section="addons"]').dragTo(dialog.locator('.sbc-row[data-section="projects"]'));
@@ -162,6 +184,8 @@ test('sections are hidden, reordered by the keyboard and by dragging, and folded
  await expect(dialog.getByRole('checkbox',{name:'Show Conversations'})).toHaveAttribute('aria-disabled','true');
  await dialog.getByRole('button',{name:'Done'}).click();
  await expect(dialog).toHaveCount(0);
+ // Closed, the focus is back on the button whose menu opened it.
+ await expect(sidebar(page).getByRole('button',{name:'View options for Conversations'})).toBeFocused();
  // Projects folds under its chevron.
  const fold=sidebar(page).getByRole('button',{name:'Projects section'});
  await fold.click();
@@ -192,4 +216,20 @@ test('sections are hidden, reordered by the keyboard and by dragging, and folded
  await expect(sidebar(page).getByRole('button',{name:'Projects section'})).toHaveAttribute('aria-expanded','true');
  await expect.poll(()=>groupsShown(page)).not.toContain(`agent:${lead}`);
  await expect.poll(async()=>(await laneRowsAsync<{n:number}>(`select count(*)::int as n from public.sidebar_views where person_id='${omar}'`))[0]?.n).toBe(0);
+ // Customize from More: Conversations hidden still count what is unread, for the page's title; Escape closes the window
+ // and gives the focus back to More.
+ await expect(page).toHaveTitle(/^\(2\) /);
+ const more=sidebar(page).getByRole('button',{name:'More sections'});
+ await more.click();
+ await sidebar(page).getByRole('button',{name:'Customize the sidebar'}).click();
+ await expect(dialog).toBeVisible();
+ await dialog.getByRole('checkbox',{name:'Show Conversations'}).uncheck();
+ await expect(sidebar(page).locator('#lbl-conversations')).toBeHidden();
+ await expect(page).toHaveTitle(/^\(2\) /);
+ await page.keyboard.press('Escape');
+ await expect(dialog).toHaveCount(0);
+ await expect(more).toBeFocused();
+ await expect.poll(async()=>(await laneRowsAsync<{view:{sections?:{hidden?:string[]}}}>(`select view from public.sidebar_views where person_id='${omar}' and company_id='${company}'`))[0]?.view?.sections?.hidden).toEqual(['conversations']);
+ await page.reload(); await openNavigation(page);
+ await expect(page).toHaveTitle(/^\(2\) /);
 });

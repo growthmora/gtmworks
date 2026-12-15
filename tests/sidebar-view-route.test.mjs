@@ -11,6 +11,7 @@ import { defaultSidebarView, sidebarView } from '../lib/sidebar.mjs';
 // a map of rows by person and Company, as public.sidebar_views keeps them, and each browser is its own request.
 const company='c3426000-0000-4000-8000-000000000001';
 const other='c3426000-0000-4000-8000-000000000002';
+const omar='a3426000-0000-4000-8000-000000000001', sara='a3426000-0000-4000-8000-000000000002', nour='a3426000-0000-4000-8000-000000000003';
 const require=createRequire(import.meta.url);
 function load(file,imports) {
  const exports={};
@@ -20,7 +21,7 @@ function load(file,imports) {
 }
 
 // The server: rows by person and Company; `members` the Companies each person is a Member of; `failing` an RPC that errs.
-function server({members={omar:[company]},failing=null}={}) {
+function server({members={[omar]:[company]},failing=null}={}) {
  const rows=new Map(); const calls=[];
  const client=person=>({auth:{getUser:async()=>({data:{user:person?{id:person}:null}})},
   rpc:async(name,args)=>{
@@ -33,8 +34,9 @@ function server({members={omar:[company]},failing=null}={}) {
    if(args.chosen===null) rows.delete(`${person} ${args.c}`); else rows.set(`${person} ${args.c}`,structuredClone(args.chosen));
    return {data:true,error:null};
   }});
- // One browser: the routes as the signed-in person reaches them.
- const browser=person=>{
+ // One browser: the routes as the signed-in person reaches them, from a page drawn for `drawnFor` (the same person,
+ // unless another tab has signed in as someone else since).
+ const browser=(person,drawnFor=person)=>{
   const {NextRequest}=require('next/server');
   const route=load('app/api/sidebar/view/route.ts',{
    '@/lib/supabase':{supabase:async()=>client(person)},
@@ -44,8 +46,8 @@ function server({members={omar:[company]},failing=null}={}) {
    }},
   });
   return {
-   read:async(at=company)=>{ const answer=await route.GET(new NextRequest(`http://app.test/api/sidebar/view?company=${at}`)); return {status:answer.status,body:await answer.json()}; },
-   keep:async(view,at=company)=>{ const answer=await route.PUT(new NextRequest('http://app.test/api/sidebar/view',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({company:at,view})})); return {status:answer.status,body:await answer.json()}; },
+   read:async(at=company)=>{ const answer=await route.GET(new NextRequest(`http://app.test/api/sidebar/view?company=${at}&person=${drawnFor}`)); return {status:answer.status,body:await answer.json()}; },
+   keep:async(view,at=company)=>{ const answer=await route.PUT(new NextRequest('http://app.test/api/sidebar/view',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({company:at,person:drawnFor,view})})); return {status:answer.status,body:await answer.json()}; },
   };
  };
  return {browser,rows,calls};
@@ -53,7 +55,7 @@ function server({members={omar:[company]},failing=null}={}) {
 
 test('the view one browser keeps is the view the same person reads on a second browser (#3426)', async () => {
  const {browser}=server();
- const laptop=browser('omar'), phone=browser('omar');
+ const laptop=browser(omar), phone=browser(omar);
  assert.deepEqual((await phone.read()).body,{view:defaultSidebarView},'nothing kept yet: the default');
  const chosen={conversations:{sort:'name',group:'agent',unread:true,agents:['lead']},projects:{sort:'manual',order:['ads p1'],agents:[]},
   sections:{order:['conversations','agents','projects','addons','more'],hidden:['more'],folded:['agents']}};
@@ -69,32 +71,46 @@ test('the view one browser keeps is the view the same person reads on a second b
 
 test('a view is kept whole and only with choices the sidebar knows; Reset view puts the default back (#3426)', async () => {
  const {browser,rows}=server();
- const laptop=browser('omar');
+ const laptop=browser(omar);
  await laptop.keep({conversations:{sort:'size',group:'agent'},sections:{hidden:['agents','bogus']},extra:'<script>'});
- const stored=rows.get(`omar ${company}`);
+ const stored=rows.get(`${omar} ${company}`);
  assert.deepEqual(stored,sidebarView({conversations:{group:'agent'},sections:{hidden:['agents']}}),'unknown choices are dropped before they are kept');
  assert.equal('extra' in stored,false);
  const reset=await laptop.keep(null);
  assert.equal(reset.status,200);
  assert.deepEqual(reset.body.view,defaultSidebarView);
- assert.equal(rows.has(`omar ${company}`),false,'Reset view keeps nothing');
- assert.deepEqual((await browser('omar').read()).body.view,defaultSidebarView);
+ assert.equal(rows.has(`${omar} ${company}`),false,'Reset view keeps nothing');
+ assert.deepEqual((await browser(omar).read()).body.view,defaultSidebarView);
 });
 
 test('each person keeps their own view, and nobody keeps or reads one in a Company they are not a Member of (#3426)', async () => {
- const {browser,calls}=server({members:{omar:[company],sara:[company],nour:[other]}});
- await browser('omar').keep({conversations:{sort:'name'}});
- assert.deepEqual((await browser('sara').read()).body.view,defaultSidebarView,'another Member has their own view');
- const outsider=browser('nour');
+ const {browser,calls}=server({members:{[omar]:[company],[sara]:[company],[nour]:[other]}});
+ await browser(omar).keep({conversations:{sort:'name'}});
+ assert.deepEqual((await browser(sara).read()).body.view,defaultSidebarView,'another Member has their own view');
+ const outsider=browser(nour);
  assert.equal((await outsider.read()).status,404);
  const refused=await outsider.keep({conversations:{sort:'created'}});
  assert.equal(refused.status,404);
  assert.equal(calls.filter(([name,args])=>name==='set_sidebar_view'&&args.c===company).length,1,'the outsider\'s write never reached the database');
  assert.equal((await browser(null).read()).status,401,'signed out');
- assert.equal((await browser('omar').keep({},'not-a-company')).status,400);
+ assert.equal((await browser(omar).keep({},'not-a-company')).status,400);
 });
 
 test('a read or a save the database cannot answer says so, and the sidebar keeps what it shows (#3426)', async () => {
- assert.deepEqual((await server({failing:'sidebar_view'}).browser('omar').read()),{status:503,body:{error:'sidebarUnavailable'}});
- assert.deepEqual((await server({failing:'set_sidebar_view'}).browser('omar').keep({})),{status:503,body:{error:'sidebarViewNotSaved'}});
+ assert.deepEqual((await server({failing:'sidebar_view'}).browser(omar).read()),{status:503,body:{error:'sidebarUnavailable'}});
+ assert.deepEqual((await server({failing:'set_sidebar_view'}).browser(omar).keep({})),{status:503,body:{error:'sidebarViewNotSaved'}});
+});
+
+test('a page drawn for one person keeps and reads nothing once another has signed in, so it never changes their view (#3426)', async () => {
+ const {browser,rows,calls}=server({members:{[omar]:[company],[sara]:[company]}});
+ await browser(sara).keep({conversations:{sort:'name'}});
+ // Omar's tab, left open after Sara signed in in another: its save and its Reset view are refused, and Sara's view stays.
+ const stale=browser(sara,omar);
+ assert.deepEqual(await stale.keep({conversations:{sort:'created'}}),{status:409,body:{error:'readerChanged'}});
+ assert.deepEqual(await stale.keep(null),{status:409,body:{error:'readerChanged'}});
+ assert.deepEqual(await stale.read(),{status:409,body:{error:'readerChanged'}});
+ assert.equal(rows.get(`${sara} ${company}`).conversations.sort,'name');
+ assert.equal(calls.filter(([name])=>name==='set_sidebar_view').length,1,'only Sara\'s own save reached the database');
+ // A request that names no person is refused too.
+ assert.equal((await browser(sara,null).keep({})).status,400);
 });

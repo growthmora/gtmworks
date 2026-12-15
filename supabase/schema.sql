@@ -15510,7 +15510,7 @@ CREATE TABLE public.sidebar_views (
     person_id uuid NOT NULL,
     view jsonb DEFAULT '{}'::jsonb NOT NULL,
     changed_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT sidebar_views_view_check CHECK (((jsonb_typeof(view) = 'object'::text) AND (octet_length((view)::text) <= 16384)))
+    CONSTRAINT sidebar_views_view_check CHECK (((jsonb_typeof(view) = 'object'::text) AND (octet_length((view)::text) <= 65536)))
 );
 
 ALTER TABLE public.sidebar_views OWNER TO postgres;

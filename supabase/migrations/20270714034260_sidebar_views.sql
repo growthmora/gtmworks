@@ -8,7 +8,7 @@
 create table public.sidebar_views (
  company_id uuid not null references public.companies(id) on delete cascade,
  person_id uuid not null references public.people(id) on delete cascade,
- view jsonb not null default '{}' check (jsonb_typeof(view) = 'object' and octet_length(view::text) <= 16384),
+ view jsonb not null default '{}' check (jsonb_typeof(view) = 'object' and octet_length(view::text) <= 65536),
  changed_at timestamptz not null default now(),
  primary key (person_id, company_id)
 );

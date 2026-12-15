@@ -241,3 +241,21 @@ test('More and Conversations, which both open Customize, are never hidden togeth
  assert.deepEqual(sidebarView({ sections: { hidden: ['more', 'conversations', 'agents'] } }).sections.hidden, ['conversations', 'agents']);
  assert.deepEqual(sidebarView({ sections: { hidden: ['more'] } }).sections.hidden, ['more']);
 });
+
+test('every view the sidebar keeps fits what public.sidebar_views stores, however long its lists and names (#3426)', async () => {
+ const { readFileSync } = await import('node:fs');
+ const most = Number(/octet_length\(view::text\) <= (\d+)/.exec(readFileSync(new URL('../supabase/migrations/20270714034260_sidebar_views.sql', import.meta.url), 'utf8'))?.[1]);
+ // The bytes of a view as jsonb writes it: its JSON in UTF-8, and a space after each `:` and `,` between its parts.
+ const separators = value => Array.isArray(value) ? Math.max(0, value.length - 1) + value.reduce((sum, item) => sum + separators(item), 0)
+  : value && typeof value === 'object' ? Object.keys(value).length * 2 - 1 + Object.values(value).reduce((sum, item) => sum + separators(item), 0) : 0;
+ const stored = view => Buffer.byteLength(JSON.stringify(view)) + separators(view);
+ // The longest each list holds, of the longest names, each a character jsonb writes as six bytes.
+ const longest = n => Array.from({ length: 900 }, (_, index) => `${String(index).padStart(4, '0')}${'\u0001'.repeat(195)}${n}`);
+ const view = sidebarView({ conversations: { agents: longest('a') }, projects: { agents: longest('b'), order: longest('c') } });
+ assert.ok(stored(view) <= most, `${stored(view)} bytes, at most ${most}`);
+ assert.ok(view.projects.order.length > 0 && view.conversations.agents.length > 0 && view.projects.agents.length > 0, 'each list keeps what fits');
+ // A view of the size people make is kept whole: 200 Agents in each filter and 200 projects in a hand-made order.
+ const real = sidebarView({ conversations: { agents: Array.from({ length: 200 }, (_, n) => uuid(n)) }, projects: { agents: Array.from({ length: 200 }, (_, n) => uuid(n + 200)), order: Array.from({ length: 200 }, (_, n) => `${uuid(n)} ${uuid(n + 400)}`) } });
+ assert.deepEqual([real.conversations.agents.length, real.projects.agents.length, real.projects.order.length], [200, 200, 200]);
+ assert.ok(stored(real) <= most);
+});

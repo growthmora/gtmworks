@@ -16,49 +16,81 @@ import './sidebar-view.css';
 // own sidebar view, over gtmworks's lists: an Agent here is Desktop's profile.
 
 export type ViewAgent={id:string,name:string};
-// `drawn`: the sections this person's sidebar draws (a Viewer has no Projects), which Customize lists.
-type SidebarViewPlace={view:SidebarView,change:(next:(view:SidebarView)=>SidebarView)=>void,reset:()=>void,customize:()=>void,agents:ViewAgent[],drawn:readonly SidebarSection[]};
+// `drawn`: the sections this person's sidebar draws (a Viewer has no Projects), which Customize lists. `customize` opens
+// Customize; when it closes, the focus goes back to `back` (by default what had it when it opened).
+type SidebarViewPlace={view:SidebarView,change:(next:(view:SidebarView)=>SidebarView)=>void,reset:()=>void,customize:(back?:HTMLElement|null)=>void,agents:ViewAgent[],drawn:readonly SidebarSection[]};
 const ViewContext=createContext<SidebarViewPlace|null>(null);
 /** The person's sidebar view; outside a Company's Shell (no provider) the default, which changes nothing. */
 export function useSidebarView():SidebarViewPlace {
  return useContext(ViewContext)??{view:defaultSidebarView,change:()=>{},reset:()=>{},customize:()=>{},agents:[],drawn:sidebarSections};
 }
 
-export function SidebarViewProvider({company,initial,agents,drawn,children}:{company:string,initial:unknown,agents:ViewAgent[],drawn:readonly SidebarSection[],children:ReactNode}) {
+type Make=(view:SidebarView)=>SidebarView;
+/**
+ * `initial`: the Shell's read of the view kept for `person`; `known` false when that read failed, and the default is drawn.
+ * Every save names `person`, the one this sidebar was drawn for: after another tab signed in as someone else, the route
+ * keeps nothing of this one (app/api/sidebar/view), so it never changes another person's view.
+ */
+export function SidebarViewProvider({company,person,initial,agents,drawn,children}:{company:string,person:string,initial:{known:boolean,view:unknown},agents:ViewAgent[],drawn:readonly SidebarSection[],children:ReactNode}) {
  const {t}=useI18n();
- const [view,setView]=useState(()=>sidebarView(initial));
- const [customizing,setCustomizing]=useState(false);
+ const [view,setView]=useState(()=>sidebarView(initial.view));
+ const [customizing,setCustomizing]=useState(false); const back=useRef<HTMLElement|null>(null);
  // Saves go one at a time, each the newest view: a later change never lands before an earlier one, and a run of quick
- // changes sends only the last. `undefined` is nothing to send; null is Reset view.
+ // changes sends only the last. `undefined` is nothing to send; null is Reset view, said done only once it is kept.
  const next=useRef<SidebarView|null|undefined>(undefined); const sending=useRef(false);
+ // Whether the view this sidebar builds on is the one kept for the person. Until it is (the Shell's read failed), the
+ // changes made are drawn and held, and the kept view is read first: they are made again on it and only then sent, so a
+ // default drawn for a failed read never replaces the person's own choices.
+ const known=useRef(initial.known); const held=useRef<Make[]>([]);
+ // The view drawn now, for a change made from it: the next change builds on the last, not on a render's stale copy.
+ const current=useRef(view);
  const send=async()=>{
   if(sending.current) return; sending.current=true;
+  if(!known.current) {
+   const kept=await fetch(`/api/sidebar/view?company=${company}&person=${person}`,{cache:'no-store'}).then(answer=>answer.ok?answer.json() as Promise<{view:unknown}>:null,()=>null);
+   // A Reset view made meanwhile replaced the whole view: what was read is not needed.
+   if(!known.current) {
+    if(!kept) { sending.current=false; toast(t('sbViewNotSaved'),{icon:'x'}); return; }
+    known.current=true;
+    let made=sidebarView(kept.view); for(const make of held.current) made=sidebarView(make(made));
+    held.current=[]; current.current=made; setView(made); next.current=made;
+   }
+  }
   while(next.current!==undefined) {
    const body=next.current; next.current=undefined;
-   const saved=await fetch('/api/sidebar/view',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,view:body})}).then(answer=>answer.ok,()=>false);
-   if(!saved&&next.current===undefined) toast(t('sbViewNotSaved'),{icon:'x'});
+   const saved=await fetch('/api/sidebar/view',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,person,view:body})}).then(answer=>answer.ok,()=>false);
+   if(next.current!==undefined) continue;
+   if(!saved) toast(t('sbViewNotSaved'),{icon:'x'});
+   else if(body===null) toast(t('sbViewResetDone'),{icon:'restore'});
   }
   sending.current=false;
  };
- // The view drawn now, for a change made from it: the next change builds on the last, not on a render's stale copy.
- const current=useRef(view);
- const change=(make:(view:SidebarView)=>SidebarView)=>{
+ const change=(make:Make)=>{
   const made=sidebarView(make(current.current)); current.current=made; setView(made);
+  if(!known.current) held.current.push(make);
   next.current=made; void send();
  };
+ // Reset view replaces the whole view, whatever is kept: nothing held needs the kept one read first.
  const reset=()=>{
   current.current=sidebarView(null); setView(current.current);
+  known.current=true; held.current=[];
   next.current=null; void send();
-  toast(t('sbViewResetDone'),{icon:'restore'});
  };
- const value={view,change,reset,customize:()=>setCustomizing(true),agents,drawn};
- return <ViewContext.Provider value={value}>{children}{customizing&&<CustomizeSidebar close={()=>setCustomizing(false)}/>}</ViewContext.Provider>;
+ const customize=(to?:HTMLElement|null)=>{ back.current=to??(document.activeElement instanceof HTMLElement?document.activeElement:null); setCustomizing(true); };
+ const closed=()=>{ setCustomizing(false); const to=back.current; back.current=null; if(to?.isConnected) to.focus(); };
+ const value={view,change,reset,customize,agents,drawn};
+ return <ViewContext.Provider value={value}>{children}{customizing&&<CustomizeSidebar close={closed}/>}</ViewContext.Provider>;
 }
 
-/** The sidebar's sections in the person's order, the hidden ones left out. More is not here: it stays in the foot. */
-export function SidebarSections({parts}:{parts:Partial<Record<SidebarSection,ReactNode>>}) {
- const {view}=useSidebarView();
- return <>{view.sections.order.filter(key=>!view.sections.hidden.includes(key)).map(key=><Fragment key={key}>{parts[key]}</Fragment>)}</>;
+/**
+ * The sidebar's sections in the person's order, the hidden ones left out. More is not here: it stays in the foot.
+ * `working`: sections whose part does work besides what it shows (the Conversations count what is unread for the page's
+ * title and the phone's menu button, and read the open one): hidden, they stay drawn, unseen.
+ */
+export function SidebarSections({parts,working=[]}:{parts:Partial<Record<SidebarSection,ReactNode>>,working?:SidebarSection[]}) {
+ const {view}=useSidebarView(); const hidden=(key:SidebarSection)=>view.sections.hidden.includes(key);
+ return <>{view.sections.order.filter(key=>!hidden(key)).map(key=><Fragment key={key}>{parts[key]}</Fragment>)}
+  {working.filter(hidden).map(key=><div key={key} hidden>{parts[key]}</div>)}</>;
 }
 
 /** A part drawn only while the person shows its section (More, in the foot). */
@@ -124,7 +156,7 @@ export function ViewMenu({label,groups,acts,on}:{label:string,groups:ViewGroup[]
 /** The acts every view menu ends with: Customize the sidebar and Reset view. */
 export function useViewActs():ViewAct[] {
  const {t}=useI18n(); const {customize,reset}=useSidebarView();
- return [{key:'customize',label:t('sbViewCustomizeOpen'),icon:'gear',run:customize},{key:'reset',label:t('sbViewReset'),icon:'restore',run:reset}];
+ return [{key:'customize',label:t('sbViewCustomizeOpen'),icon:'gear',run:()=>customize()},{key:'reset',label:t('sbViewReset'),icon:'restore',run:reset}];
 }
 
 /** The Agents a view menu filters by, each a checkbox. */
