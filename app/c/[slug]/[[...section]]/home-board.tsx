@@ -7,14 +7,22 @@ import { metricValue } from '@/lib/home-data.mjs';
 import { stoppedCount } from '@/lib/board-columns.mjs';
 import { useBoard, useEveryBoardCards, useWaitingCards, type BoardCard } from '@/app/board-read';
 import { cardAddress } from '@/app/board-card';
+import { BoardNotMember } from '@/app/board-not-member';
 
 // Home's parts that show the Company's Engine board (spec #831, #846), read in the browser after the page has drawn as
 // the board is (ADR 0030), from the one board read the sidebar shares (app/board-read.ts). Until it has answered they say
-// nothing; when the Engine does not answer and there was no good read, they say the figure is unavailable.
+// nothing; when the Engine does not answer and there was no good read, they say the figure is unavailable. When the read
+// finds the person no longer a Member (#3403, #3423), Home says so once, above its parts, and no part shows a number.
 // Newest made first.
 const newest=(cards:BoardCard[])=>cards.slice().sort((a,b)=>(b.createdAt??0)-(a.createdAt??0));
 // A figure with no number: the reference's 18px on a phone and 20px wider, in muted ink (DESIGN.md stat-figure-unavailable).
 const unavailableValue='unavailable text-lg sm:text-lg md:text-xl';
+
+/** The line Home draws when the board read finds the person removed from the Company while it is open (#3423). */
+export function HomeNotMember({company,name}:{company:string,name:string}) {
+ const read=useBoard(company);
+ return read.state==='gone'?<BoardNotMember name={name} className="work-error"/>:null;
+}
 
 /** The Task an Agent is working now: its newest Task with the working symbol on the board. */
 export function AgentWork({company,slug,agent}:{company:string,slug:string,agent:string}) {
@@ -32,7 +40,9 @@ function WaitingFigure({company,rows}:{company:string,rows:number|null}) {
  const {t,language}=useI18n();
  const every=useEveryBoardCards(company);
  const cards=useWaitingCards(company);
- const value=rows===null||cards===undefined&&every.state==='failed'?null:cards===undefined?undefined:rows+cards.length;
+ // A removed person's every-board read keeps what it last read: no number of it is shown (#3423).
+ const gone=useBoard(company).state==='gone';
+ const value=gone||rows===null||cards===undefined&&every.state==='failed'?null:cards===undefined?undefined:rows+cards.length;
  return <MetricCard icon={CircleDot} label={t('boardColWaiting')} value={value===undefined?'':metricValue(value,language)} valueClassName={value===null?unavailableValue:undefined}/>;
 }
 
@@ -40,7 +50,7 @@ function WaitingFigure({company,rows}:{company:string,rows:number|null}) {
 function StoppedFigure({company,slug}:{company:string,slug:string}) {
  const {t,language}=useI18n();
  const read=useBoard(company);
- const value=read.board?stoppedCount(read.board.cards):read.state==='failed'?null:undefined;
+ const value=read.board?stoppedCount(read.board.cards):read.state==='failed'||read.state==='gone'?null:undefined;
  return <MetricCard icon={CircleDot} label={t('stoppedCards')} value={value===undefined?'':metricValue(value,language)} valueClassName={value===null?unavailableValue:undefined} to={`/c/${slug}/work/kanban`}/>;
 }
 

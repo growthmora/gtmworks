@@ -1,0 +1,6 @@
+{
+ "issue": 3423,
+ "date": "2026-12-15",
+ "en": { "title": "Home and an agent's tasks say when you're no longer a member", "body": "Removed from a Company with Home or an agent's page open, you're told you're no longer a member instead of seeing empty parts, and a New task you had open keeps what you typed if you're added back." },
+ "ar": { "title": "الرئيسية ومهام الوكيل بيقولوا لما تبقى مش عضو", "body": "لو اتشلت من شركة والرئيسية أو صفحة وكيل مفتوحة، بيتقالك إنك مابقتش عضو بدل ما تشوف أجزاء فاضية، والمهمة الجديدة اللي كانت مفتوحة بتفضل بالكلام اللي كتبته لو رجعت عضو تاني." }
+}
