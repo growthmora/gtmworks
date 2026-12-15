@@ -56,11 +56,12 @@ function ListMenu({id,name,value,choices,icon,on,choose}:{id:string,name:string,
 /** A list's rows as its bar shows them, the bar itself, and the line drawn in place of the rows when nothing matches;
  * `query` and `clear` for a list whose empty search says more (the Apps list's other ways to reach a service). */
 export function useSettingsList<T>(rows:readonly T[],spec:BarSpec<T>) {
- const {t}=useI18n();
+ const {t,locale}=useI18n();
  const [query,setQuery]=useState(''); const [sort,setSort]=useState(spec.sorts[0]?.key??''); const [filter,setFilter]=useState('all');
  const search=useRef<HTMLInputElement>(null);
- const view=listView([...rows],spec,{query,sort,filter});
- const clear=()=>{ setQuery(''); setFilter('all'); search.current?.focus(); };
+ const view=listView([...rows],spec,{query,sort,filter,locale});
+ const reset=()=>{ setQuery(''); setFilter('all'); };
+ const clear=()=>{ reset(); search.current?.focus(); };
  const filters=spec.filters?.length?[{key:'all',label:t('listFilterAll')},...spec.filters]:[];
  const bar=<div className="sl-bar" role="search" aria-label={spec.label}>
   <label className="tpl-search sl-find"><ShellIcon name="search"/><span className="sr-only">{spec.label}</span>
@@ -75,7 +76,10 @@ export function useSettingsList<T>(rows:readonly T[],spec:BarSpec<T>) {
   {filters.length>0&&<ListMenu id={`${spec.id}-filter`} name={t('listFilter')} value={view.filter} choices={filters} icon="filter" on={view.filter!=='all'} choose={setFilter}/>}
   <span className="sl-count num" id={`${spec.id}-count`} role="status">{view.narrowed?t('listShownOf',String(view.shown.length),String(view.total)):''}</span>
  </div>;
- const none=view.total>0&&!view.shown.length?<div className="sl-none" id={`${spec.id}-none`}><span>{t('listNoMatch')}</span>
+ // Nothing found for what was asked; a list with no rows at all says so in its own words, unless a search was typed in it.
+ const none=view.narrowed&&!view.shown.length?<div className="sl-none" id={`${spec.id}-none`}><span>{t('listNoMatch')}</span>
   <button type="button" className="link-btn" onClick={clear}>{t('listClear')}</button></div>:null;
- return {shown:view.shown,narrowed:view.narrowed,bar,none,query,sort:view.sort,clear};
+ // `hides`: a row the list keeps drawn, out of sight, while the search or filter leaves it out (`ordered` holds them all).
+ const found=new Set(view.shown);
+ return {shown:view.shown,ordered:view.ordered,hides:(row:T)=>!found.has(row),narrowed:view.narrowed,bar,none,query,sort:view.sort,clear,reset};
 }

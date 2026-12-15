@@ -234,7 +234,7 @@ test('a Manager\'s own row shows its Agents as words, with no switch; another Me
  const mona = screen.getByRole('row').filter({ hasText: 'Mona' });
  await expect.element(mona.getByText('Shown', { exact: true })).toBeVisible();
  await expect.element(mona.getByText('Hidden', { exact: true })).toBeVisible();
- expect(mona.element().querySelector('.switch')).toBeNull();
+ expect(mona.getByRole('switch').query()).toBeNull();
  await expect.element(screen.getByRole('switch', { name: 'Nour · Meta Ads' })).toBeVisible();
 });
 
@@ -280,7 +280,7 @@ test('a Save refused for another reason says to try again, naming the Member', a
 // #3427: the Members table's search, sort and filter: by name or Role, with Role as a filter.
 test('Members are searched by name or Role, sorted by name or Role, and filtered by Role', async () => {
  const screen = await render(tableWithChanges('p-0', true, async () => ''));
- const names = () => [...screen.container.querySelectorAll('tr.ta-member .ta-name bdi')].map(name => name.textContent);
+ const names = () => [...screen.container.querySelectorAll('tr.ta-member:not([hidden]) .ta-name bdi')].map(name => name.textContent);
  await expect.poll(names).toEqual(['Mona', 'Nour', 'Omar']);
  await screen.getByRole('searchbox', { name: 'Search members' }).fill('man');
  await expect.poll(names).toEqual(['Mona']);

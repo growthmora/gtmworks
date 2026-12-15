@@ -1,7 +1,7 @@
 'use server';
 import { withActionLog, logActionFailure } from '@/lib/diagnostics.mjs';
 import { supabase } from '@/lib/supabase';
-import { actionAllowed } from '@/lib/route-permissions.mjs';
+import { actionPermission } from '@/lib/route-permissions.mjs';
 import { appUrl } from '@/lib/app-origin.mjs';
 import { generateLinkSecret, linkSecretHash, passwordLink } from '@/lib/company-link.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
@@ -15,7 +15,8 @@ import { memberRefusal } from '@/lib/member-refusal.mjs';
 // no longer allows it, is told so (#3465, lib/member-refusal.mjs), and the table is drawn again.
 export const makePasswordLink=withActionLog('makePasswordLink',async function makePasswordLink(company:string,person:string):Promise<{link?:string,error?:string}> {
  const db=await supabase();
- if(!await actionAllowed(db,'makePasswordLink',company)) return {error:'memberNotAllowedNow'};
+ const may=await actionPermission(db,'makePasswordLink',company);
+ if(may!=='allowed') return {error:may==='refused'?'memberNotAllowedNow':'passwordLinkFailed'};
  if(!isUuid(person)) return {error:'passwordLinkFailed'};
  const secret=generateLinkSecret();
  const {error}=await db.rpc('make_password_link',{c:company,person,link_hash:linkSecretHash(secret)});

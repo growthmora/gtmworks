@@ -115,6 +115,10 @@
    "group": "people",
    "why": "Each person who signs in: their name, their language and their account."
   },
+  "sidebar_views": {
+   "group": "people",
+   "why": "Each person's own view of the sidebar in a Company (#3426): how their Conversations and projects are sorted, grouped and filtered, and which sections show, in which order, folded or not, so every device shows the same."
+  },
   "team_chat_answers": {
    "group": "people",
    "why": "Who answered an Agent's question or Permission request in its team chat (#2083): the Member, the Engine's id of the prompt and of the Bot Chat session it was answered in (#3122), and no text of the chat, the question or the answer."

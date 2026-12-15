@@ -10,6 +10,7 @@ import { useShellPlace } from './shell-place';
 import { useAgentAbouts } from './agent-abouts';
 import { agentsRead, shownName, useAgentRenames } from './agent-renames';
 import NewPrivateChatLink from './new-private-chat-link';
+import { FoldButton, useSectionFold } from './sidebar-view';
 
 export type SidebarAgent={id:string,name:string,is_default:boolean,fresh:boolean};
 
@@ -30,10 +31,12 @@ export default function SidebarChats({slug,company,agents,owner,writer,team:draw
  const marks=useSidebarTeam()??drawn;
  const place=useShellPlace();
  const open=place.section==='team'?place.agent:undefined;
+ // Folded by the chevron beside the head, the faces are not drawn, and stay so after a reload (#3426).
+ const {folded}=useSectionFold('agents');
  return <section className="sb-sec" aria-labelledby="lbl-agents">
-  <h2 className="sb-label" id="lbl-agents">{t('agents')}</h2>
+  <div className="sb-head"><h2 className="sb-label" id="lbl-agents">{t('agents')}</h2><FoldButton section="agents" name={t('agents')} controls="sb-agents"/></div>
   {/* A tile that arrives during the visit flashes once (#134). */}
-  <AgentGrid company={company} agents={agents.map(agent=>agent.id)}>{shown.map(agent=>{ const about=abouts[agent.id]; const news=!!marks[agent.id]&&agent.id!==open; return <li key={agent.id} className="agent-cell">
+  {!folded&&<AgentGrid id="sb-agents" company={company} agents={agents.map(agent=>agent.id)}>{shown.map(agent=>{ const about=abouts[agent.id]; const news=!!marks[agent.id]&&agent.id!==open; return <li key={agent.id} className="agent-cell">
    <AgentTile agent={agent.id} href={`/c/${slug}/team/${agent.id}`} named={[t('teamChatWith',agent.name),agent.is_default&&t('mainAgent'),agent.fresh&&t('agentNew'),news&&t('teamChatNew'),about].filter((part):part is string=>!!part)} title={about?`${agent.name} · ${about}`:agent.name}>
     <bdi className="agent-tile__name">{agent.name}</bdi>{agent.is_default&&<span className="agent-tile__main" aria-hidden="true">{t('mainAgent')}</span>}
     {agent.fresh&&<><span className="agent-tile__new" aria-hidden="true">{t('agentNew')}</span><Birth agent={agent.id}/></>}
@@ -43,6 +46,6 @@ export default function SidebarChats({slug,company,agents,owner,writer,team:draw
   </li>})}
   {/* Only the Owner adds an Agent; any other Member tells them (#1012). */}
   {owner&&<li><Link className="agent-tile agent-tile--new" href={`/c/${slug}/chat?new=agent`}><span className="agent-tile__plus"><ShellIcon name="plus"/></span><span className="agent-tile__name">{t('newAgent')}</span></Link></li>}
-  </AgentGrid>
+  </AgentGrid>}
  </section>;
 }

@@ -264,6 +264,10 @@ _Avoid_: dashboard, start page
 How a Plan board's cards are read, chosen from the views switcher after the board's tools: the Board's lists, the Table, the Calendar, the Timeline (each card a bar from its start to its due date, grouped by list, member or label) or the Dashboard (tiles that count the board's cards per list, due date, member or label). The view a person leaves a board in is theirs alone (#1387); a Dashboard's tiles are the board's, the same for everyone who reads it (#1388).
 _Avoid_: layout, mode, page
 
+**Sidebar view / طريقة عرض الشريط الجانبي**:
+A person's own arrangement of the sidebar in one Company: how their Conversations are sorted, grouped and filtered, how their projects are sorted (by hand too) and filtered, and which sections show, in which order, folded or not. The same for that person on every device (#3426). Not a Plan board's View.
+_Avoid_: layout, preferences, sidebar settings
+
 **Your cards / كروتك**:
 Every open Plan card a person is a member of, on the open boards they read. Theirs alone (#1395).
 _Avoid_: my tasks, assignments, to-do

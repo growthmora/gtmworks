@@ -18,7 +18,7 @@ export function useMembersList<T extends Listed>(members:readonly T[]) {
  const rank=(member:T)=>roleOrder.indexOf(member.role as typeof roleOrder[number]);
  const held=[...roleOrder].reverse().filter(role=>members.some(member=>member.role===role));
  return useSettingsList(members,{id:'members',label:t('membersSearch'),text:member=>`${name(member)} ${t(member.role)}`,
-  sorts:[{key:'name',label:t('membersSortName'),compare:byText(name)},{key:'role',label:t('membersSortRole'),compare:(a,b)=>rank(b)-rank(a)||byText(name)(a,b)}],
+  sorts:[{key:'name',label:t('membersSortName'),compare:byText(name)},{key:'role',label:t('membersSortRole'),compare:(a,b,locale)=>rank(b)-rank(a)||byText(name)(a,b,locale)}],
   filters:held.map(role=>({key:role,label:t(role),keep:(member:T)=>member.role===role}))});
 }
 

@@ -172,11 +172,12 @@ export function TeamTable({company,members,ended,links=[],agents,allowed,userId,
  const who=(member:TeamMember)=>{const label=member.people?.name||t('member'); return <span className="ta-who"><PersonFace person={member.person_id} name={label} className="me__av pp-av"/><span className="od-field"><span className="ta-name" title={label}><bdi>{label}</bdi>{member.person_id===userId&&<> <span className="ch-you">{t('settingsYouMark')}</span></>}</span><span className="ta-role">{t(member.role)}</span></span></span>;};
  const others=agents.filter(agent=>!agent.is_default);
  // The search, sort and filter of Settings' long lists (#3427, app/settings-members-list.tsx): the Members it finds, in
- // the order chosen. The ended invitations and the pending Invite links are no Members, so they show only in the whole list.
- const {shown,narrowed,bar,none}=useMembersList(members);
+ // the order chosen. A Member it leaves out stays drawn, hidden, so a save under way on their row, its answer and a
+ // password link being made outlive the search (one link at a time per Member). The ended invitations and the pending Invite links are no Members, so they show only in the whole list.
+ const {ordered,hides,narrowed,bar,none}=useMembersList(members);
  return <>{bar}<div className="table-wrap" data-scrolled={scrolled||undefined} onScroll={event=>setScrolled(scrolledAway(event))} onFocus={clearOfNames}><table className="table ta-table">
   <thead><tr><th scope="col" className="ta-names">{t('settingsMember')}</th>{agents.map(agent=><th scope="col" key={agent.id}><span className="ta-ag"><AgentFace agent={agent.id} size={24}/><bdi>{agent.name}</bdi></span></th>)}</tr></thead>
-  <tbody>{shown.map(member=>{const fullName=member.people?.name||t('member'), name=fullName.split(' ')[0], make=linkFor(member), changing=changeFor(member); return <tr key={member.person_id} id={`member-${member.person_id}`} className="ta-member"><th scope="row" className="ta-names">{make?<span className="ta-link">{who(member)}<PasswordLinkButton person={member.person_id} name={fullName} make={make} made={setPasswordLink}/></span>:who(member)}
+  <tbody>{ordered.map(member=>{const fullName=member.people?.name||t('member'), name=fullName.split(' ')[0], make=linkFor(member), changing=changeFor(member); return <tr key={member.person_id} id={`member-${member.person_id}`} className="ta-member" hidden={hides(member)||undefined}><th scope="row" className="ta-names">{make?<span className="ta-link">{who(member)}<PasswordLinkButton person={member.person_id} name={fullName} make={make} made={setPasswordLink}/></span>:who(member)}
     {changing&&<MemberControls key={member.role} member={member} name={fullName} owner={owner} change={changing}/>}</th>
    {agents.length>0&&<td><span className="ta-all">{t('settingsShownToAll')}</span></td>}
    {member.role==='owner'?(others.length>0&&<td colSpan={others.length}><span className="ta-all">{t('settingsOwnerSeesAll')}</span></td>)

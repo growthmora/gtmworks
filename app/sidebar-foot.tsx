@@ -7,6 +7,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { moreSections } from '@/lib/sidebar.mjs';
 import { rememberOpener } from './settings-opener';
 import { PersonFace } from './person-face';
+import { useSidebarView } from './sidebar-view';
 
 // The sidebar's foot (#3418): one door into Settings. The person row (their face, name and Role) opens Settings › Your
 // profile, and the gear beside it opens Settings; each remembers itself as the opener, so closing Settings brings the
@@ -27,18 +28,22 @@ export function SettingsGear({slug}:{slug:string}) {
 }
 
 // "More" (#3418): the Company's pages the sidebar has no entry for (lib/sidebar.mjs moreSections), shown under the row
-// while it is open. Opening a page closes it, as does moving to another page any other way.
+// while it is open. Opening a page closes it, as does moving to another page any other way. Its last row opens Customize
+// the sidebar (#3426), where a hidden section is shown again.
 export function SidebarMore({slug}:{slug:string}) {
  const {t}=useI18n(); const pathname=usePathname();
  // Open for the page it was opened on alone: another page draws it closed.
  const [openOn,setOpenOn]=useState<string|null>(null);
  const open=openOn===pathname;
+ const {customize}=useSidebarView();
  return <>
   <button type="button" className="sb-item sb-more" id="btn-more" aria-label={t('shellMoreButton')} aria-expanded={open} aria-controls="sb-more" onClick={()=>setOpenOn(open?null:pathname)}>
    <ShellIcon name="dots"/><span className="od-fill">{t('shellMore')}</span><ShellIcon name={open?'collapse':'expand'}/>
   </button>
   {open&&<ul className="sb-more__list" id="sb-more" aria-label={t('shellMoreSections')}>{moreSections.map(([path,label,icon])=><li key={path}>
    <Link className="sb-item" href={`/c/${slug}/${path}`} aria-current={pathname===`/c/${slug}/${path}`?'page':undefined} onClick={()=>setOpenOn(null)}><ShellIcon name={icon}/><span className="od-fill">{t(label)}</span></Link>
-  </li>)}</ul>}
+  </li>)}
+   <li><button type="button" className="sb-item" onClick={()=>{ setOpenOn(null); customize(document.getElementById('btn-more')); }}><ShellIcon name="sort"/><span className="od-fill">{t('sbViewCustomize')}</span></button></li>
+  </ul>}
  </>;
 }

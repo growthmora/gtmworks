@@ -16,3 +16,6 @@
 .gw .sl-count { flex: none; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
 .gw .sl-none { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 12px 16px; font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
 @media (hover: hover) { .gw .sl-btn:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
+
+/* A row a list's search or filter leaves out stays drawn, hidden (#3479 review), over a row's own display. */
+.gw :is(tr, li, section, ul)[hidden] { display: none !important; }

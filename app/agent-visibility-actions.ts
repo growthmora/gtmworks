@@ -1,7 +1,7 @@
 'use server';
 import { withActionLog, logActionFailure } from '@/lib/diagnostics.mjs';
 import { supabase } from '@/lib/supabase';
-import { actionAllowed } from '@/lib/route-permissions.mjs';
+import { actionAllowed, actionPermission } from '@/lib/route-permissions.mjs';
 import { agentSeers, type AgentSeers } from '@/lib/agent-seers.mjs';
 import { memberRefusal, type MemberRefusal } from '@/lib/member-refusal.mjs';
 
@@ -11,7 +11,8 @@ import { memberRefusal, type MemberRefusal } from '@/lib/member-refusal.mjs';
 // is no longer in the team, the caller's Role no longer allows it, or the row changed; the table is then drawn again.
 export const setAgentVisible=withActionLog('setAgentVisible',async function setAgentVisible(company:string,person:string,agent:string,visible:boolean):Promise<''|'agentVisibilityFailed'|MemberRefusal> {
  const db=await supabase();
- if(!await actionAllowed(db,'setAgentVisible',company)) return 'memberNotAllowedNow';
+ const may=await actionPermission(db,'setAgentVisible',company);
+ if(may!=='allowed') return may==='refused'?'memberNotAllowedNow':'agentVisibilityFailed';
  const {error}=await db.rpc('set_agent_visible',{c:company,person,agent,visible});
  if(error) { logActionFailure('setAgentVisible',{code:error.code,message:'set_agent_visible refused'}); return memberRefusal(error)??'agentVisibilityFailed'; }
  return '';
