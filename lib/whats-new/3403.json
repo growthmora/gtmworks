@@ -1,0 +1,6 @@
+{
+ "issue": 3403,
+ "date": "2026-12-15",
+ "en": { "title": "A Member whose access changed is told so", "body": "A Member lowered to Viewer while a task is open is told their role changed when they comment, and one removed from the Company sees that they are no longer a member instead of the last board." },
+ "ar": { "title": "العضو اللي صلاحيته اتغيّرت بيعرف", "body": "العضو اللي دوره نزل لمشاهد والمهمة مفتوحة بيتقاله إن دوره اتغيّر لما يعلّق، واللي اتشال من الشركة بيشوف إنه مابقاش عضو بدل آخر لوحة اتقرت." }
+}
