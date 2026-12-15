@@ -201,7 +201,7 @@ const closedIssue = (number, title, extra = {}) => ({ number, title, body: '', s
 const queueClose = commit => [{ event: 'referenced', commit_id: commit, created_at: '2026-12-12T10:45:22Z' }, { event: 'closed', commit_id: null, state_reason: null, created_at: '2026-12-12T10:45:24Z' }];
 
 /** A stand-in `gh` over the REST calls `fileTickets` makes: the open and closed p0 lists and an issue's events, a page at a
- * time, an issue's timeline and a pull request (`pulls[n]`), GitHub's compare (`compare[\`${base}...${head}\`]` is its status), and the writes, which it records. `refuse` fails
+ * time, an issue's timeline, a pull request (`pulls[n]`), GitHub's compare (`compare[\`${base}...${head}\`]` is its status), and the writes, which it records. `refuse` fails
  * the writes whose path it matches. */
 function fakeGh({ open = [], closed = [], events = {}, timeline = {}, pulls = {}, compare = {}, refuse } = {}) {
   const written = [];
@@ -275,6 +275,13 @@ test('a run older than a queue-merged fix comments on the closed ticket and open
   const noPull = fakeGh({ closed: [closedIssue(3484, testTitle)], events: { 3484: close3484 }, timeline: { 3484: timeline3484 }, compare });
   fileTickets({ repository: 'o/r', sha: run, items: [item], gh: noPull.gh, log: () => {} });
   assert.deepEqual(noPull.written.map(written => written.path), ['repos/o/r/issues']);
+  // A newer pull request that cannot be read leaves the older one merged in the window to name the fix.
+  const both = fakeGh({
+    closed: [closedIssue(3484, testTitle)], events: { 3484: close3484 }, timeline: { 3484: [...timeline3484, pullRef(3489, '2026-12-15T11:45:27Z')] },
+    pulls: { 3487: { number: 3487, merged_at: '2026-12-15T11:45:26Z', merge_commit_sha: fix } }, compare,
+  });
+  fileTickets({ repository: 'o/r', sha: run, items: [item], gh: both.gh, log: () => {} });
+  assert.deepEqual(both.written.map(written => written.path), ['repos/o/r/issues/3484/comments']);
 });
 
 // Point 1: a branch's commit that descends from the run's and mentioned the ticket as a person closed it is `behind` too.

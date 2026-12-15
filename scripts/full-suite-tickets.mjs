@@ -139,22 +139,29 @@ export function closedTicket(title, issues) {
 }
 
 // A pull request merged by the queue closes its issue with no commit on the close; its squash commit's "referenced" event
-// comes a second or two before it. A commit that referenced the issue earlier than this is no fix of the close.
+// comes a second or two before it when GitHub writes one, and the pull request itself merged as long before (#3499: #3484
+// had no such event). A commit or a pull request earlier than this is no fix of the close.
 const FIX_WINDOW_MS = 60 * 1000;
 /** Whether a `closed` event is a close as completed. GitHub's events list writes `not_planned` and `duplicate` on the close
  * itself, and no reason (null) on a completed one: of the 8 completed closes and 5 not-planned ones read on 2026-12-13,
  * every completed close said null (#2927). `completed` written out is taken too. */
 const completedClose = event => event.state_reason == null || event.state_reason === 'completed';
+/** The time of an issue's last close, from its events (oldest first), when that close was as completed; else undefined. */
+const completedCloseAt = events => {
+  const close = events.findLast(event => event.event === 'closed');
+  return close && completedClose(close) ? Date.parse(close.created_at) : undefined;
+};
+/** Whether something at `time` came within the window before a close at `at`. */
+const justBefore = (time, at) => time <= at && at - time <= FIX_WINDOW_MS;
 /** The commit that closed an issue, read from its events (oldest first): the last close's own commit, or the commit that
  * referenced the issue within a minute before it; undefined for a close no commit made, such as a person's, and for a last
  * close that was not as completed (a reopen and a close as not planned since the list was read). */
 export function fixCommit(events) {
+  const at = completedCloseAt(events);
+  if (at === undefined) return undefined;
   const close = events.findLast(event => event.event === 'closed');
-  if (!close || !completedClose(close)) return undefined;
   if (close.commit_id) return close.commit_id;
-  const at = Date.parse(close.created_at);
-  return events.findLast(event => event.event === 'referenced' && event.commit_id
-    && Date.parse(event.created_at) <= at && at - Date.parse(event.created_at) <= FIX_WINDOW_MS)?.commit_id;
+  return events.findLast(event => event.event === 'referenced' && event.commit_id && justBefore(Date.parse(event.created_at), at))?.commit_id;
 }
 
 /** The pull requests that may have closed an issue with no commit on its close, newest merge first: a merge-queue close
@@ -162,13 +169,12 @@ export function fixCommit(events) {
  * timeline (`issues/<n>/timeline`) is read for the pull requests of this repository that mention it and merged within
  * a minute before its last close, as completed. Their merge commits are the fix. */
 export function fixPulls(events, timeline, repository) {
-  const close = events.findLast(event => event.event === 'closed');
-  if (!close || !completedClose(close)) return [];
-  const at = Date.parse(close.created_at);
+  const at = completedCloseAt(events);
+  if (at === undefined) return [];
   const merged = timeline.map(event => event.event === 'cross-referenced' ? event.source?.issue : undefined)
     .filter(issue => issue?.pull_request?.merged_at && issue.repository?.full_name === repository)
     .map(issue => ({ number: issue.number, merged: Date.parse(issue.pull_request.merged_at) }))
-    .filter(({ merged }) => merged <= at && at - merged <= FIX_WINDOW_MS);
+    .filter(({ merged }) => justBefore(merged, at));
   merged.sort((a, b) => b.merged - a.merged);
   return [...new Set(merged.map(pull => pull.number))];
 }
@@ -218,10 +224,14 @@ export function fileTickets({ repository, sha, items, gh, log = console.log }) {
       catch (error) { log(`::warning::could not read the events of #${held} (${firstLineOf(error)}); ${item.title} is filed as if it had no fix`); }
       // A merge-queue close names no commit: the pull request merged as it closed is the fix (#3499).
       if (events && !fix) {
-        try {
-          const [pull] = fixPulls(events, pages(gh, `repos/${repository}/issues/${held}/timeline`, 20), repository);
-          if (pull !== undefined) fix = JSON.parse(gh(['api', `repos/${repository}/pulls/${pull}`])).merge_commit_sha ?? undefined;
-        } catch (error) { log(`::warning::could not read the pull request that closed #${held} (${firstLineOf(error)}); ${item.title} is filed as if it had no fix`); }
+        let pulls = [];
+        try { pulls = fixPulls(events, pages(gh, `repos/${repository}/issues/${held}/timeline`, 20), repository); }
+        catch (error) { log(`::warning::could not read the timeline of #${held} (${firstLineOf(error)}); ${item.title} is filed as if it had no fix`); }
+        for (const pull of pulls) {
+          try { fix = JSON.parse(gh(['api', `repos/${repository}/pulls/${pull}`])).merge_commit_sha; }
+          catch (error) { log(`::warning::could not read pull request #${pull} that closed #${held} (${firstLineOf(error)})`); }
+          if (fix) break;
+        }
       }
       if (fix && lacksFix(status(`repos/${repository}/compare/${fix}...${sha}`)) && onMain(status(`repos/${repository}/compare/${fix}...main`))) {
         try { log(post(`repos/${repository}/issues/${held}/comments`, { body: item.olderThanFix.replaceAll('@FIX@', fix) }).html_url); continue; }
