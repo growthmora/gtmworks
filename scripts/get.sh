@@ -569,6 +569,12 @@ op_install() {
   need_curl
   lock_update
   check_project_owner
+  # The updater's finish of an update that did not finish (#3411) is asked again under the lock: one a person finished
+  # meanwhile with gtmworks install is not installed over again.
+  if [ -n "${GTMWORKS_FINISH:-}" ] && ! unfinished; then
+    say 'The update that did not finish was finished meanwhile: nothing to do.'
+    return 0
+  fi
   current=$(pending) interrupted=yes
   [ -n "$current" ] || current=$(recorded) interrupted=no
   requested=$version
@@ -1604,7 +1610,7 @@ ROW
   rm -f "$dir/$progress_file"
   progress=file
   [ "$why" != request ] || progress=row
-  GTMWORKS_UPDATE_PROGRESS=$progress GTMWORKS_AUTOMATIC_UPDATE=$decided GTMWORKS_AUTOMATIC_FALLBACK=$fallback sh "$dir/gtmworks.sh" --command --dir "$dir" "$updater_step" >> "$log" 2>&1 || status=$?
+  GTMWORKS_UPDATE_PROGRESS=$progress GTMWORKS_AUTOMATIC_UPDATE=$decided GTMWORKS_AUTOMATIC_FALLBACK=$fallback GTMWORKS_FINISH=$repair sh "$dir/gtmworks.sh" --command --dir "$dir" "$updater_step" >> "$log" 2>&1 || status=$?
   # Someone came back, or an Agent began working, after it was decided (#3079): nothing was switched, and it stays due,
   # with the time it has waited, for the next quiet hour or its fallback. It is not a failure, so no hour's pause.
   if [ "$status" -eq "$waits_status" ] && [ "$why" = auto ]; then

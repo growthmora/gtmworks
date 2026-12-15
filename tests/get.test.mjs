@@ -2746,6 +2746,14 @@ test('an automatic update that failed after its migrations finishes itself in th
  assert.equal(m.file('.install-release'),`${ref('v1.10.0')}\n`);
  assert.deepEqual(m.updates().at(-1),'updated v1.10.0');
  assert.doesNotMatch(m.gtmworks(['status']).stdout,/waiting to finish/);
+ // A finish the updater decided on, run after a person finished the update meanwhile, installs nothing over again: it asks
+ // again under the install lock (CodeRabbit, #3434).
+ m.clear();
+ const stale=m.gtmworks(['install'],{extra:{GTMWORKS_FINISH:'yes'}});
+ ok(stale);
+ assert.match(stale.stdout,/^The update that did not finish was finished meanwhile: nothing to do\.$/m);
+ assert.deepEqual(m.installer(),[]);
+ assert.equal(m.file('.install-release'),`${ref('v1.10.0')}\n`);
 });
 
 test('Update now finishes an update that did not finish, at once', t => {

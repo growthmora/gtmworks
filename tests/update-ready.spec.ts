@@ -88,12 +88,16 @@ const toastOf=(page:import('@playwright/test').Page)=>page.locator('.toast');
 // The page reads the update every few seconds while one runs: its clock is moved a quarter second at a time until the toast
 // shows, never a minute at once, so at most a quarter of a second of the toast's 8 has passed when it is seen. The clock
 // also flows with real time between the test's steps (paused, the page's own reads never ended its update here); that is milliseconds.
-const toastShows=(page:import('@playwright/test').Page,text:string)=>
- expect.poll(async()=>{
+// It answers the time it moved the clock. A step of a second suits a toast whose 8 seconds are not measured after it.
+const toastShows=async(page:import('@playwright/test').Page,text:string,step=250)=>{
+ let moved=0;
+ await expect.poll(async()=>{
   const shown=await toastOf(page).textContent().catch(()=>null)??'';
-  if(!shown.includes(text)) await page.clock.runFor(250);
+  if(!shown.includes(text)) { await page.clock.runFor(step); moved+=step; }
   return shown;
  },{timeout:90000,intervals:[20]}).toContain(text);
+ return moved;
+};
 // The install owner comes back to the tab: the page reads the update at once, as it does then, instead of the minute's beat.
 const cameBack=(page:import('@playwright/test').Page)=>page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
 const leavesAfterEight=async(page:import('@playwright/test').Page,text:string)=>{
@@ -169,8 +173,8 @@ test('a failed update: its toast leaves, its dot stays until the window was open
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  await expect(page.locator('#btn-apps')).toBeVisible();
  await row(`state='updating', attempt=attempt+1, stage='install', stage_done=null, stage_total=null, stage_unit=null, stage_at=now(), recovery=null, reason=null`);
- await cameBack(page);
- await toastShows(page,'gtmworks is updating');
+ // Here nobody comes back to the tab: the page's own read, once a minute while idle, finds the update within that minute.
+ expect(await toastShows(page,'gtmworks is updating',1000)).toBeLessThanOrEqual(61000);
  // It fails, and stays on its new release's files for the updater to finish (#3411).
  await row(`state='failed', recovery='unconfirmed', reason='unfinished'`);
  await toastShows(page,'The update did not finish');
