@@ -1,0 +1,6 @@
+{
+ "issue": 3443,
+ "date": "2026-12-15",
+ "en": { "title": "Continue never stops an agent that was answering", "body": "In Settings › Providers, Continue now offers only a model that works for every agent, so an agent answering on its own fallback is never moved onto a model that is paused or out for it." },
+ "ar": { "title": "«كمّل» مش هيوقّف وكيل كان بيرد", "body": "في الإعدادات › المزودين، «كمّل» بقت تقترح موديل شغال مع كل الوكلاء بس، فالوكيل اللي بيرد على الموديل الاحتياطي بتاعه مش هيتنقل لموديل واقف أو خلص عنده." }
+}
