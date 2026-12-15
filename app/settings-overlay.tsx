@@ -341,7 +341,7 @@ function AgentPage({t,rtl,slug,company,userId,personName,agent,tab,status,readAt
      {/* design-reference: settingsHTML, permsHTML after Tools (#166). */}
      <PermissionsPart company={company} agent={agent.id} canRevoke={canManage} asked={readAt}/>
      {/* The Agent's own Skills and their switches (#180); the Company's shared skills stay on the team's Skills page. */}
-     <SkillsPart company={company} agent={agent.id} name={agent.name} slug={slug} learning={learning} canManage={canManage} asked={readAt}/>
+     <SkillsPart key={agent.id} company={company} agent={agent.id} name={agent.name} slug={slug} learning={learning} canManage={canManage} asked={readAt}/>
     </Group>
     {/* More (#615, #1211): closed when the page opens, for every Role. The voice's speed joins the page's save bar; Pause and
         Delete are the Owner's, with Delete's typed-name confirmation as before. */}

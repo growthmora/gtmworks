@@ -58,7 +58,7 @@ export function unguarded(files, read) {
       // A Company's Engine key with a member Agent's profile (#3421) is checked by lib/plan-board-member-agent.mjs alone.
       else if (levels.has('companyKey')) { if (!/planBoardMemberAnswer\(/.test(source)) problems.push(file); }
       else if (![...levels].every(level => level === 'public') && !(/\b(routeAllowed|routePermission)\(/.test(source) && source.includes(`'${file}'`))) problems.push(file);
-    } else for (const action of exportedActions(source)) if (requiredFor(actionPermissions, action) !== 'public' && !source.includes(`actionAllowed(db,'${action}'`)) problems.push(`${file} ${action}`);
+    } else for (const action of exportedActions(source)) if (requiredFor(actionPermissions, action) !== 'public' && !source.includes(`actionAllowed(db,'${action}'`) && !source.includes(`actionPermission(db,'${action}'`)) problems.push(`${file} ${action}`);
   }
   return problems;
 }

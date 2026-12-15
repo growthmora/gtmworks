@@ -59,3 +59,17 @@ test('the order holds two rows that compare alike in the order they came', () =>
  const twins = [{ name: 'b', role: 'manager' }, { name: 'a', role: 'manager' }];
  assert.deepEqual(names(listView(twins, spec, { sort: 'role' })), ['b', 'a']);
 });
+
+test('every row stays in `ordered`, in the order chosen, so a list can hide the rows a search leaves out (#3479 review)', () => {
+ const view = listView(people, spec, { query: 'man' });
+ assert.deepEqual(view.ordered.map(person => person.name), ['Ahmed', 'Hana', 'karim', 'Mona']);
+ assert.deepEqual(names(view), ['Hana', 'Mona']);
+});
+
+test('a name order follows the language of the interface, not the browser’s (#3479 review)', () => {
+ const arabic = [{ name: 'أحمد', role: 'viewer' }, { name: 'إبراهيم', role: 'viewer' }];
+ const ar = names(listView(arabic, spec, { locale: 'ar' }));
+ assert.deepEqual(ar, [...arabic].sort((a, b) => a.name.localeCompare(b.name, 'ar', { sensitivity: 'base', numeric: true })).map(each => each.name));
+ const order = byText(person => person.name);
+ assert.equal(order(arabic[0], arabic[1], 'ar'), arabic[0].name.localeCompare(arabic[1].name, 'ar', { sensitivity: 'base', numeric: true }));
+});

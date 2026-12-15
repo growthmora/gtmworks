@@ -1,7 +1,7 @@
 'use server';
 import { withActionLog, logActionFailure } from '@/lib/diagnostics.mjs';
 import { supabase } from '@/lib/supabase';
-import { actionAllowed } from '@/lib/route-permissions.mjs';
+import { actionPermission } from '@/lib/route-permissions.mjs';
 import { forgetOwnerMarks } from '@/lib/owner-marks.mjs';
 import { roleOrder } from '@/lib/member-roles.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
@@ -24,9 +24,12 @@ export const changeMember=withActionLog('changeMember',async function changeMemb
  const op=change?.op;
  if(!isUuid(company)||!isUuid(person)||(op!=='update'&&op!=='remove')) return refused;
  if(op==='update'&&(!roleOrder.includes(change.role)||(change.from!==undefined&&!roleOrder.includes(change.from)))) return refused;
- if(!await actionAllowed(db,'changeMember',company,op)) return 'memberNotAllowedNow';
+ // A Role that could not be read is a failure, not a refusal: only a Role read and found short is told so.
+ const may=await actionPermission(db,'changeMember',company,op);
+ if(may!=='allowed') return may==='refused'?'memberNotAllowedNow':refused;
  // Whether the Member is an Administrator before the change, so one who stops being one has their marks taken off (#886).
- const {data:before}=await db.from('members').select('role').eq('company_id',company).eq('person_id',person).is('removed_at',null).maybeSingle();
+ const {data:before,error:unread}=await db.from('members').select('role').eq('company_id',company).eq('person_id',person).is('removed_at',null).maybeSingle();
+ if(unread) { logActionFailure('changeMember',{code:unread.code,message:'the Member was not read'}); return refused; }
  if(!before) return 'memberGone';
  if(op==='update'&&change.from&&before.role!==change.from) return 'memberRowChanged';
  const {error}=op==='remove'
