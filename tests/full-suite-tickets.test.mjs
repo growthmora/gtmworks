@@ -151,8 +151,8 @@ test('a close with no commit of its own is fixed by the pull request its timelin
 
 // #3509's review: only a pull request whose body closes the ticket fixed it; one that mentions it is no fix.
 test('a pull request closes a ticket only by a closing keyword naming it, in this repository, in its body', () => {
-  for (const body of ['Closes #3484', 'fixes #3484.', 'Resolved: #3484', 'closed growthmora/gtmworks#3484', 'closes Growthmora/GTMworks#3484', 'Text\n\nFix #12, fixes #3484']) assert.equal(closesIssue(body, 3484, 'growthmora/gtmworks'), true, body);
-  for (const body of ['See #3484', 'Closes #34840', 'Closes #348', 'prefixes #3484', 'See #3484. Fixes other/repo#3484', '', null]) assert.equal(closesIssue(body, 3484, 'growthmora/gtmworks'), false, String(body));
+  for (const body of ['Closes #3484', 'fixes #3484.', 'Resolved: #3484', 'closed o/r#3484', 'closes O/R#3484', 'Text\n\nFix #12, fixes #3484']) assert.equal(closesIssue(body, 3484, 'o/r'), true, body);
+  for (const body of ['See #3484', 'Closes #34840', 'Closes #348', 'prefixes #3484', 'See #3484. Fixes other/repo#3484', '', null]) assert.equal(closesIssue(body, 3484, 'o/r'), false, String(body));
 });
 
 // #3039's review, point 2 (#2927): the fix is read only from a last close as completed. GitHub's events list writes no
