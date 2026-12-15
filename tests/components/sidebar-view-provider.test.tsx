@@ -1,6 +1,7 @@
+import { useEffect, useState } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import { SidebarViewProvider, agentChoices, useSidebarView } from '@/app/sidebar-view';
+import { SidebarSections, SidebarViewProvider, agentChoices, useSidebarView } from '@/app/sidebar-view';
 import { LanguageProvider } from '@/lib/i18n-client';
 
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -71,4 +72,30 @@ test('a read whose body cannot be read saves nothing, and the next change reads 
  expect(reads).toHaveBeenCalledTimes(2);
  expect(saves).toHaveLength(1);
  expect((saves[0] as { conversations: { agents: string[] } }).conversations.agents).toEqual(['mira', 'lead']);
+});
+
+// The review of #3488: a section whose part does work while hidden (the Add-ons' entries hold what the Add-ons page told
+// them, app/sidebar-addons.tsx) is the same part when the person shows it again, so what it held is not lost.
+test('a working section hidden and shown again is the same part, and keeps what it held', async () => {
+ server(async () => new Response('{}'));
+ let mounts = 0;
+ function Held() {
+  const [told, setTold] = useState(false);
+  useEffect(() => { mounts++; }, []);
+  return <button type="button" onClick={() => setTold(true)}>{told ? 'told' : 'not told'}</button>;
+ }
+ function Hide() {
+  const { view, change } = useSidebarView(); const hidden = view.sections.hidden.includes('addons');
+  return <button type="button" onClick={() => change(was => ({ ...was, sections: { ...was.sections, hidden: hidden ? was.sections.hidden.filter(key => key !== 'addons') : [...was.sections.hidden, 'addons'] } }))}>{hidden ? 'Show' : 'Hide'}</button>;
+ }
+ const screen = await render(<LanguageProvider language="en">
+  <SidebarViewProvider company={company} person={person} initial={{ known: true, view: null }} agents={agents} drawn={['agents', 'conversations']}>
+   <Hide/><SidebarSections parts={{ addons: <Held/>, projects: <p>Projects</p> }} working={['addons']}/>
+  </SidebarViewProvider>
+ </LanguageProvider>);
+ await screen.getByRole('button', { name: 'not told' }).click();
+ await screen.getByRole('button', { name: 'Hide' }).click();
+ await screen.getByRole('button', { name: 'Show' }).click();
+ await expect.element(screen.getByRole('button', { name: 'told', exact: true })).toBeVisible();
+ expect(mounts).toBe(1);
 });

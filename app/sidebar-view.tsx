@@ -93,12 +93,16 @@ export function SidebarViewProvider({company,person,initial,agents,drawn,childre
  * The sidebar's sections in the person's order, the hidden ones left out. More is not here: it stays in the foot.
  * `working`: sections whose part does work besides what it shows (the Conversations count what is unread for the page's
  * title and the phone's menu button, and read the open one; the Add-ons keep their last good read, app/sidebar-addons):
- * hidden, they stay drawn, unseen.
+ * hidden, they stay drawn, unseen, after the shown ones. Each is held in one box (`.sb-part`, no box of its own while
+ * shown) in one list with the rest, so hiding or showing it moves that box and does not draw the part anew: what it held
+ * stays (the Add-ons page's word on an Add-on, read nowhere else at Settings' own address).
  */
 export function SidebarSections({parts,working=[]}:{parts:Partial<Record<SidebarSection,ReactNode>>,working?:SidebarSection[]}) {
  const {view}=useSidebarView(); const hidden=(key:SidebarSection)=>view.sections.hidden.includes(key);
- return <>{view.sections.order.filter(key=>!hidden(key)).map(key=><Fragment key={key}>{parts[key]}</Fragment>)}
-  {working.filter(hidden).map(key=><div key={key} hidden>{parts[key]}</div>)}</>;
+ const shown=view.sections.order.filter(key=>!hidden(key));
+ return <>{[...shown,...working.filter(hidden)].map(key=>working.includes(key)
+  ?<div key={key} className="sb-part" hidden={hidden(key)}>{parts[key]}</div>
+  :<Fragment key={key}>{parts[key]}</Fragment>)}</>;
 }
 
 /** A part drawn only while the person shows its section (More, in the foot). */
