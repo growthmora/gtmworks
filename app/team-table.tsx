@@ -8,6 +8,7 @@ import { InviteLinkSection, type MakeLink } from './invite-link-section';
 import { PasswordLinkButton, PasswordLinkMade, type MakePasswordLink, type MadePasswordLink } from './password-link-section';
 import { AddMemberSection, type AddMember } from './add-member-section';
 import { toast } from './toast';
+import type { CancelAnswer } from '@/lib/invite-link-cancel';
 import { AgentSwitch, type SaveSwitch } from './agent-switch';
 export type { SaveSwitch } from './agent-switch';
 import { roleOrder, type Role } from '@/lib/member-roles.mjs';
@@ -24,7 +25,7 @@ export type TeamLink={id:string,label:string,role:string,made_by_name:string|nul
 // beside their name, as two People may share one.
 export type TeamCandidate={person_id:string,name:string,company:string};
 export type TeamData={members:TeamMember[],ended:TeamEndedInvitation[],links:TeamLink[],agents:TeamAgent[],allowed:string[],candidates:TeamCandidate[]};
-export type CancelLink=(link:string)=>Promise<string>;
+export type CancelLink=(link:string)=>Promise<CancelAnswer>;
 // A Member's Role changed, or the Member removed (#1351): '' when saved, else the catalogue key of why not
 // (app/member-actions.ts). The database stays the only judge of who may.
 export type MemberChange={op:'update',role:Role}|{op:'remove'};
@@ -71,15 +72,19 @@ function MemberControls({member,name,owner,change}:{member:TeamMember,name:strin
 }
 
 // The Administrator's Cancel on one pending Invite link (#951): it stops the link at once and says so; a refusal stays
-// in place with its reason. Both the Team table's row and a Company worked alone's short list draw it.
+// in place with its reason. A link its Person had already joined with, or that had already ended, says that instead
+// (#3401), so a press on a row the table had not yet redrawn never reads as a cancel. Both the Team table's row and a
+// Company worked alone's short list draw it.
 function CancelInviteLink({link,label,cancelLink}:{link:string,label:string,cancelLink:CancelLink}) {
  const {t}=useI18n();
  const [pending,startTransition]=useTransition(); const [error,setError]=useState('');
  const cancel=()=>startTransition(async()=>{
   setError('');
-  const failure=await cancelLink(link).catch(()=> 'inviteLinkCancelFailed');
-  if(failure) { setError(failure); return; }
-  toast(t('inviteLinkCancelled',label),{icon:'x'});
+  const answer:CancelAnswer=await cancelLink(link).catch(()=>({error:'inviteLinkCancelFailed'}));
+  if('error' in answer) { setError(answer.error); return; }
+  if(answer.outcome==='used') toast(t('inviteLinkAlreadyUsed',answer.name||label),{icon:'alert'});
+  else if(answer.outcome==='ended') toast(t('inviteLinkAlreadyEnded'),{icon:'alert'});
+  else toast(t('inviteLinkCancelled',label),{icon:'x'});
  });
  return <span className="ta-link-act">{error&&<span className="set-err" role="alert">{t(error)}</span>}
   <button type="button" className="link-btn" disabled={pending} aria-label={t('inviteLinkCancelLabel',label)} onClick={cancel}>{t('inviteLinkCancel')}</button></span>;

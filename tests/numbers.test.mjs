@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { agentsWeek, connectedApps, feedSince, formatFigure, numbersTiles, parsePeriod, readNumbers } from '../lib/numbers.mjs';
+import { agentsWeek, agentCounts, connectedApps, feedSince, formatFigure, numbersTiles, parsePeriod, readNumbers } from '../lib/numbers.mjs';
 import { i18n } from '../lib/i18n.mjs';
 
 // The Numbers page (#35): every figure comes from a connected app and names its source and period.
@@ -134,4 +134,33 @@ test('a stop reads at the Engine\'s own stop time, an old one leaves the week, a
  const withoutBoard = sands('default', now - day);
  delete withoutBoard.board;
  assert.deepEqual(agentsWeek([withoutBoard], now * 1000).map(line => line.board), [null], 'a line of a board read that names none carries none');
+});
+
+// #3369: Numbers' Agents' work counts the Tasks an Agent finished and stopped on in the page's period, from the board's
+// week read and the finished Tasks a person has since archived. A Task with no Agent, one whose stop that read did not
+// carry, and one on two boards with one id (each board's own) are read as the Agents' week reads them.
+test('the Agents\' figures count finished and stopped Tasks of the period, from the board and its archived finished Tasks (#3369)', () => {
+ const now = 1_800_000_000, day = 86400, ads = { id: 'a1', name: 'Ads' };
+ const card = fields => ({ id: 't_0', column: 'ready', symbol: null, agent: ads, completedAt: null, stoppedAt: null, ...fields });
+ const cards = [
+  card({ id: 't_done', column: 'done', completedAt: now - 2 * day }),
+  card({ id: 't_old', column: 'done', completedAt: now - 40 * day }),
+  card({ id: 't_failed', column: 'blocked', symbol: { kind: 'failed' }, stoppedAt: now - day }),
+  card({ id: 't_asks', column: 'blocked', symbol: { kind: 'question' }, stoppedAt: now - 20 * day }),
+  card({ id: 't_stale', column: 'blocked', symbol: { kind: 'question' }, stoppedAt: now - 40 * day }),
+  card({ id: 't_loose', column: 'done', agent: null, completedAt: now - day }),
+  card({ id: 't_run', column: 'running', symbol: { kind: 'working' } }),
+ ];
+ assert.deepEqual(agentCounts(cards, [], 7, now * 1000), { finished: 1, stopped: 1 });
+ assert.deepEqual(agentCounts(cards, [], 30, now * 1000), { finished: 1, stopped: 2 }, 'the 30-day period takes the question three weeks old');
+ // A stopped Task whose stop the read did not carry leaves the count unknown, never a zero it does not know (#3369).
+ const unread = card({ id: 't_unread', column: 'blocked', symbol: { kind: 'failed' }, stoppedAt: null });
+ assert.deepEqual(agentCounts([...cards, unread], [], 7, now * 1000), { finished: 1, stopped: null });
+ // A finished Task archived since is still the period's work, and the live copy of one id would count once.
+ const archived = card({ id: 't_archived', column: 'done', completedAt: now - 9 * day, board: { slug: 'default', name: 'Default' } });
+ assert.deepEqual(agentCounts(cards, [archived, card({ id: 't_done', column: 'done', completedAt: now - 2 * day })], 30, now * 1000), { finished: 2, stopped: 2 });
+ // Two boards may hold one id: each board's Task counts, as each has its own line.
+ const same = at => card({ id: 't_same', column: 'done', completedAt: at, board: { slug: at === now - day ? 'default' : 'nile', name: 'x' } });
+ assert.deepEqual(agentCounts([same(now - day), same(now - 2 * day)], [], 7, now * 1000), { finished: 2, stopped: 0 });
+ assert.deepEqual(agentCounts([], [], 7, now * 1000), { finished: 0, stopped: 0 });
 });

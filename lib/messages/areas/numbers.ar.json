@@ -34,5 +34,14 @@
   "numbersAgentFinished": "مهمة {0} خلصت:",
   "numbersAgentGaveUp": "{0} وقف بعد ما فشل كذا مرة في",
   "numbersAgentBlocked": "{0} واقف في",
-  "numbersBoardUnread": "معرفناش نقرا مهام الوكلاء دلوقتي. بنحاول تاني…"
+  "numbersBoardUnread": "معرفناش نقرا مهام الوكلاء دلوقتي. بنحاول تاني…",
+  "numbersAgentsWork": "شغل الوكلاء",
+  "numbersAgentsWorkSub": "اللي عملوه الوكلاء في الفترة دي، وتقدير المحرك لتكلفته.",
+  "numbersTasksFinished": "مهام خلصت",
+  "numbersTasksStopped": "مهام وقفت",
+  "numbersRunsChats": "التشغيلات والمحادثات",
+  "numbersTokens": "التوكنز",
+  "numbersCost": "التكلفة التقديرية",
+  "numbersCostNote": "التشغيلات والمحادثات بتعدّ كل تشغيلة لمهمة أو روتين وكل محادثة مع وكيل. التكلفة تقدير المحرك، بالدولار الأمريكي.",
+  "numbersUsageLink": "شوف الاستهلاك"
 }

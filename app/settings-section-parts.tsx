@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentFace } from '@/components/agent-face';
-import { overlayHref, usageTotals, usageModels, usageHeaviest, usageEmpty, usageRead } from '@/lib/settings-overlay.mjs';
+import { overlayHref, usageTotals, usageModels, usageDays, usageHeaviest, usageEmpty, usageRead, usageMoney } from '@/lib/settings-overlay.mjs';
 import { knowledgeBlocks } from '@/lib/company-knowledge.mjs';
 import type { UsageRow } from '@/lib/company-app-items';
 import type { CompanyLearning } from '@/lib/company-learning.mjs';
@@ -15,7 +15,7 @@ import { LearningSection } from './settings-learning';
 import { SkillPage } from './settings-skill-page';
 import { RoutinesSection } from './settings-routines';
 import { KnowledgeEditedAt, KnowledgeEditor } from './settings-lazy';
-import { UsageTable, UsageModels } from './usage-tables';
+import { UsageTable, UsageModels, UsageDays } from './usage-tables';
 import { partUrl, useSettingsPart, foundRead as found, firstReading as reading, PartReading as ReadingLine } from './settings-part-read';
 
 // The parts of Settings' Company sections that the Engine backs (#898, ADR 0030): the work sandbox's state, usage,
@@ -33,8 +33,10 @@ export function SandboxNote({company,asked}:{company:string,asked:number}) {
  return read.data?.state==='notRunning'?<p className="ro-note sov-warn" role="note" id="co-sandbox"><SettingsIcon name="shield"/><span>{t('workSandboxNotRunning')}</span></p>:null;
 }
 
-// The token use of the period, from each Company's Agents' profiles (#347, #32): the Owner and the Managers see every
-// Company they manage.
+// The token use and cost of the period, from each Company's Agents' profiles (#347, #32, #3369): the Owner and the
+// Managers see every Company they manage. The Engine's estimate is shown in dollars, in total and per day, and each
+// model's own beside its count; its sum can pass the totals because Hermes counts auxiliary use there too, which the
+// line under the per-model table says.
 export function UsagePart({slug,company,period,asked}:{slug:string,company:string,period:7|30,asked:number}) {
  const {t,locale}=useI18n();
  const read=useSettingsPart<UsageRow[]>(partUrl(company,'usage',{period:String(period)}),asked,usageRead);
@@ -42,24 +44,38 @@ export function UsagePart({slug,company,period,asked}:{slug:string,company:strin
  const seg=<div className="segmented use-seg" role="group" aria-label={t('settingsPeriod')}>{([[7,'settingsLast7'],[30,'settingsLast30']] as const).map(([days,label])=><Link key={days} replace href={overlayHref(slug,'usage',days===30?{period:'30'}:{})} aria-pressed={period===days} id={`use-p-${days}`}>{t(label)}</Link>)}</div>;
  const head=<Head title={t('usage')} info={t('settingsUsageSub')} extra={seg}/>;
  if(reading(read)) return <>{head}<ReadingLine/></>;
+ return <>{head}
+  {/* The Engine not answering keeps the last good read on the page and says it is read again (#900). */}
+  {read.state==='failed'&&read.kept&&<p className="set-hint" role="status">{t('settingsPartReadAgain')}</p>}
+  {usageEmpty(rows)?<div className="panel-card"><p className="panel-empty">{t('usageNone')}</p></div>:<UsageSection t={t} locale={locale} company={company} rows={rows}/>}</>;
+}
+
+// The Usage section's figures, drawn from one period's rows: the total, the Engine's per-day cost, each Agent's and each
+// model's share (#3369). It is apart from UsagePart's read so a test draws it as the page does.
+export function UsageSection({t,locale,company,rows}:{t:ReturnType<typeof useI18n>['t'],locale:string,company:string,rows:UsageRow[]}) {
  const totals=usageTotals(rows,company);
  const models=usageModels(rows,company);
+ const days=usageDays(rows,company);
  const heaviest=usageHeaviest(rows,company);
  const count=(value:number)=>new Intl.NumberFormat(locale).format(value);
  // A profile two Agents share is one row with both names, as the reference names each Agent on the profile.
  const heaviestName=heaviest?new Intl.ListFormat(locale,{type:'unit'}).format(heaviest.agents.map(agent=>agent.name)):'—';
- const kpi=(label:string,value:ReactNode)=><div className="kpi"><span className="kpi__label">{label}</span><span className="kpi__val num">{value}</span></div>;
- return <>{head}
-  {/* The Engine not answering keeps the last good read on the page and says it is read again (#900). */}
-  {read.state==='failed'&&read.kept&&<p className="set-hint" role="status">{t('settingsPartReadAgain')}</p>}
-  {usageEmpty(rows)?<div className="panel-card"><p className="panel-empty">{t('usageNone')}</p></div>:<>
-   <div className="kpis use-kpis">{kpi(t('settingsTokens'),count(totals.tokens))}{kpi(t('usageSessions'),count(totals.sessions))}{kpi(t('usageHeaviest'),<bdi>{heaviestName}</bdi>)}</div>
-   <section className="dp-sec" aria-labelledby="use-h"><Label id="use-h">{t('settingsPerAgent')}</Label>
-    <div className="sov-ta"><UsageTable t={t} locale={locale} rows={rows}/></div></section>
-   {/* Each model's own count, apart from the totals: Hermes merges auxiliary usage into these rows (#32). */}
-   {models.length>0&&<section className="dp-sec" aria-labelledby="use-h-model"><Label id="use-h-model">{t('settingsPerModel')}</Label>
-    <div className="sov-ta"><UsageModels t={t} locale={locale} models={models}/></div></section>}
-  </>}</>;
+ const kpi=(label:string,value:ReactNode,note?:ReactNode)=><div className="kpi"><span className="kpi__label">{label}</span><span className="kpi__val num">{value}</span>{note&&<span className="kpi__note">{note}</span>}</div>;
+ const actual=totals.actual!==null&&totals.actual>0?t('usageActualNote',usageMoney(totals.actual,locale)):undefined;
+ return <>
+  <div className="kpis use-kpis">{kpi(t('settingsTokens'),count(totals.tokens))}{kpi(t('usageCost'),totals.cost===null?t('unavailable'):usageMoney(totals.cost,locale),actual)}{kpi(t('usageSessions'),count(totals.sessions))}{kpi(t('usageHeaviest'),<bdi>{heaviestName}</bdi>)}</div>
+  <p className="set-hint use-estimate">{t('usageEngineEstimate')}</p>
+  <section className="dp-sec" aria-labelledby="use-h"><Label id="use-h">{t('settingsPerAgent')}</Label>
+   <div className="sov-ta"><UsageTable t={t} locale={locale} rows={rows}/></div></section>
+  {/* The Engine's cost day by day, as its own daily rows answer it (#3369). */}
+  {days&&days.length>0&&<section className="dp-sec" aria-labelledby="use-h-day"><Label id="use-h-day">{t('usagePerDay')}</Label>
+   <div className="sov-ta"><UsageDays t={t} locale={locale} days={days}/></div></section>}
+  {/* Each model's own count and estimate, apart from the totals: Hermes merges auxiliary usage into these rows (#32), so
+      the line under the table says why its sum can pass them (#3369). */}
+  {models&&models.length>0&&<section className="dp-sec" aria-labelledby="use-h-model"><Label id="use-h-model">{t('settingsPerModel')}</Label>
+   <div className="sov-ta"><UsageModels t={t} locale={locale} models={models}/></div>
+   <p className="set-hint use-model-sum">{t('usageModelSum')}</p></section>}
+ </>;
 }
 
 // What each Agent learned (#28): the Agents the database holds (`stored`, drawn with the page), then the Skills the

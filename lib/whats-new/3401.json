@@ -1,0 +1,6 @@
+{
+ "issue": 3401,
+ "date": "2026-12-15",
+ "en": { "title": "Cancel on a used invite link says the person already joined", "body": "Pressing Cancel link on a link someone has just used now says they already joined with it, instead of saying it was cancelled while they stay a Member." },
+ "ar": { "title": "إلغاء لينك دعوة اتستخدم بيقولك إن الشخص دخل خلاص", "body": "لما تدوس «الغي اللينك» على لينك حد استخدمه لسه، دلوقتي بيقولك إن اللينك اتستخدم والشخص بقى عضو، بدل ما يقول إنه اتلغى وهو لسه عضو." }
+}

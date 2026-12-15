@@ -97,13 +97,13 @@ export function InviteLink({company,agents}:{company:string,agents:TeamAgent[]})
 }
 
 // The pending Invite links of a Company worked alone (#951), cancelled through the Administrator's action; the page reads
-// the section again after a cancel, so the row leaves at once.
+// the section again after a cancel, or after a press on a link already used or ended (#3401), so the row leaves at once.
 export function PendingInviteLinks({company,links}:{company:string,links:TeamLink[]}) {
  const redraw=useSettingsRedraw();
  const cancelLink=async(link:string)=>{
-  const failure=await cancelInviteLink(company,link);
-  if(!failure) redraw.inPlace();
-  return failure;
+  const answer=await cancelInviteLink(company,link);
+  if(!('error' in answer)) redraw.inPlace();
+  return answer;
  };
  return <PendingLinks links={links} cancelLink={cancelLink}/>;
 }
@@ -127,9 +127,9 @@ export function SettingsTeamTable({company,members,ended,links,agents,allowed,us
   return answer;
  };
  const cancelLink=async(link:string)=>{
-  const failure=await cancelInviteLink(company,link);
-  if(!failure) redraw.inPlace();
-  return failure;
+  const answer=await cancelInviteLink(company,link);
+  if(!('error' in answer)) redraw.inPlace();
+  return answer;
  };
  const change:ChangeMember=async(person,asked)=>{
   const failure=await changeMember(company,person,asked);

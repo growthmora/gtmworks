@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(70);
+select plan(71);
 -- #950, ADR 0019: an Administrator makes an Invite link with a label, a Role and the Agents the new Person will see. Only
 -- its secret's hash is kept, in a table no Member reads; the link ends after 7 days and never gives the Administrator
 -- role. Sending its form claims it once, in one transaction, and the new Member sees the chosen Agents and the main one.
@@ -123,14 +123,17 @@ select throws_ok($$select count(*) from public.pending_invite_links('10000000-00
 select is((select count(*)::int from public.pending_invite_links('10000000-0000-0000-0000-000000000003')),1,'each Administrator lists its own Company''s links only');
 select throws_ok($$select public.cancel_invite_link('10000000-0000-0000-0000-000000000001','b9510000-0000-0000-0000-000000000001')$$,'42501','inviteLinkNotAllowed','and cancels none of another Company''s');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
-select lives_ok($$select public.cancel_invite_link('10000000-0000-0000-0000-000000000001','b9510000-0000-0000-0000-000000000001')$$,'the Administrator cancels a link still waiting');
+select is(public.cancel_invite_link('10000000-0000-0000-0000-000000000001','b9510000-0000-0000-0000-000000000001'),'{"outcome":"cancelled"}'::jsonb,'the Administrator cancels a link still waiting, and is told it was cancelled');
 select is((select count(*)::int from public.pending_invite_links('10000000-0000-0000-0000-000000000001')),0,'a cancelled link leaves the list');
-select lives_ok($$select public.cancel_invite_link('10000000-0000-0000-0000-000000000001','b9510000-0000-0000-0000-000000000001')$$,'cancelling it again changes nothing');
-select lives_ok($$select public.cancel_invite_link('10000000-0000-0000-0000-000000000001','b9510000-0000-0000-0000-000000000005')$$,'a used link is never marked cancelled');
+-- #3401: a press on a link that has already stopped says why, so the Administrator is never told a joined Person was stopped.
+select is(public.cancel_invite_link('10000000-0000-0000-0000-000000000001','b9510000-0000-0000-0000-000000000001'),'{"outcome":"ended"}'::jsonb,'cancelling it again changes nothing and says it had already ended');
+select is(public.cancel_invite_link('10000000-0000-0000-0000-000000000001','b9510000-0000-0000-0000-000000000005'),'{"outcome":"used","name":"Nour"}'::jsonb,'a used link is never marked cancelled, and the answer names the Member who joined with it');
+select is(public.cancel_invite_link('10000000-0000-0000-0000-000000000001','b9510000-0000-0000-0000-000000000003'),'{"outcome":"ended"}'::jsonb,'a link past its end is not cancelled again, and says it had already ended');
 reset role;
 
 select ok((select cancelled_at is not null from public.company_links where id='b9510000-0000-0000-0000-000000000001')
- and (select cancelled_at is null and used_at is not null from public.company_links where id='b9510000-0000-0000-0000-000000000005'),'the cancelled link is marked cancelled, and the used one is left as it was');
+ and (select cancelled_at is null and used_at is not null from public.company_links where id='b9510000-0000-0000-0000-000000000005')
+ and (select cancelled_at is null from public.company_links where id='b9510000-0000-0000-0000-000000000003'),'the cancelled link is marked cancelled, and the used and ended ones are left as they were');
 select is((select count(*)::int from public.company_log where action='invite_link_cancelled'),1,'cancelling is written in the log once, however often Cancel is pressed');
 select is((select actor_id::text||' '||(details->>'label')||' '||(details->>'role') from public.company_log where action='invite_link_cancelled'),
  '20000000-0000-0000-0000-000000000001 Pending One viewer','by the Administrator, with the link''s label and Role');

@@ -42,7 +42,7 @@ const teamActions = (data = teamData) => ({
  load: vi.fn(async () => data),
  save: vi.fn(async () => ''),
  makeLink: vi.fn(async () => ({ link: 'http://127.0.0.1:3000/join#code=' + 'a'.repeat(64) })),
- cancelLink: vi.fn(async () => ''),
+ cancelLink: vi.fn(async () => ({ outcome: 'cancelled' as const })),
  makePasswordLink: vi.fn(async () => ({})),
  add: vi.fn(async () => ({})),
 });
