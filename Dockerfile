@@ -30,9 +30,9 @@ COPY --from=build --chown=node:node /app/.next/static ./.next/static
 COPY --from=build --chown=node:node /app/public ./public
 COPY --from=build --chown=node:node /app/worker ./worker
 COPY --from=build --chown=node:node /app/lib ./lib
-# The Plan board Add-on's gate (lib/plan-board-gate.mjs, #1366) reads the contract the Add-on holds it to, and the email
+# The Plan board Add-on's gate (lib/plan-board-gate.mjs, #1366) reads the contract the Add-on holds it to and its hash (#3429), and the email
 # gate reads a message's files and subject with the Add-on's own reader (#1834).
-COPY --from=build --chown=node:node /app/addons/plan-board/contract.mjs /app/addons/plan-board/mail-in.mjs ./addons/plan-board/
+COPY --from=build --chown=node:node /app/addons/plan-board/contract.mjs /app/addons/plan-board/contract-hash.mjs /app/addons/plan-board/mail-in.mjs ./addons/plan-board/
 # The installer registers the install's Engine record through this script (#380); a release image needs it too.
 COPY --from=build --chown=node:node /app/scripts/install-engine.mjs /app/scripts/company-add.mjs /app/scripts/company-list.mjs /app/scripts/company-password-link.mjs /app/scripts/install-owner.mjs ./scripts/
 # The updater asks every Engine's GET /health/detailed through this script (#2119): the web image serves it too.

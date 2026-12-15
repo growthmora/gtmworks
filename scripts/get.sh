@@ -1311,9 +1311,40 @@ running_version() {
 # pulls its image and starts it; then done with the version that runs, current when an update found that version running
 # already, or failed once the installer ran under its lock and failed. A request still marked working belongs to an
 # updater the machine stopped: it is asked again. An installer that could not take its lock (exit 75) deployed nothing,
-# so the request is requested again and waits for the next run (#1596).
+# so the request is requested again and waits for the next run (#1596). The run records with working the image the
+# install's files pin for it (pinned), and writes its outcome only while the row still names that image: a person's update
+# that started another release's Add-on meanwhile keeps its own outcome, its failure included (#3474).
 addon_sql() {
-  printf '%s\n' "$1" | compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -v "addon=${2:-}" -v "version=${3:-}"
+  printf '%s\n' "$1" | compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -v "addon=${2:-}" -v "version=${3:-}" \
+    -v "pinned=${4:-}"
+}
+# The image the install's compose file pins for an Add-on's service; empty when the files carry none.
+addon_pin() { sed -n "/^  $1:\$/,/^  [^ ]/s/^    image: //p" docker-compose.install.yml | head -n 1; }
+# An Add-on an update left behind (#3429): the update started the new app, then the Add-on its files pin did not start
+# (install.sh addons_again marked its row failed), so the one before it still runs, or none does, and the gate tells its
+# Companies the Plan board is being updated (lib/plan-board-gate.mjs). Its row is asked again, as a request is, while the
+# image the install's files pin is not the image of a healthy container that runs (another image, none running, or the
+# pinned one started but not healthy, as the start that failed may have left it); at most once every ten minutes, so an
+# image that will not start never holds every run of the updater. A row whose failure was another image's (an older
+# release's start, or one from before #3474 that names none) is asked again at once: the files' pin was never tried. A
+# row no Company wants is left as it is.
+addons_behind() {
+  # Its own names: sh has no local variables, and the updater reads image and running after it.
+  for behind_addon in plan-board; do
+    behind_pin=$(addon_pin "$behind_addon")
+    [ -n "$behind_pin" ] || continue
+    behind_container=$(docker ps -q --filter label=com.docker.compose.project=gtmworks-install --filter "label=com.docker.compose.service=$behind_addon") || continue
+    # Its image and its health, healthy or empty for an image with no health check.
+    behind_state=
+    if [ -n "$behind_container" ]; then
+      # shellcheck disable=SC2086 # one container ID per word
+      behind_state=$(docker inspect --format '{{.Config.Image}} {{if .State.Health}}{{.State.Health.Status}}{{end}}' $behind_container | head -n 1) || continue
+    fi
+    case "$behind_state" in "$behind_pin "|"$behind_pin healthy") continue;; esac
+    addon_sql "update public.install_addons set state='requested', changed_at=now() where addon=:'addon' and state='failed'
+      and (pinned is distinct from :'pinned' or changed_at < now() - interval '10 minutes')
+      and exists(select 1 from public.company_addons c where c.addon=:'addon' and c.turned_on);" "$behind_addon" '' "$behind_pin" > /dev/null 2>&1 || true
+  done
 }
 addon_requests() {
   # A person's own update or install holds the update lock: every request waits for the next run, as an update does.
@@ -1321,29 +1352,38 @@ addon_requests() {
   # A request no Company wants any more (each removed it while it waited) is dropped, not carried out.
   addon_sql "update public.install_addons i set state='idle', changed_at=now() where state in ('requested','working')
     and not exists(select 1 from public.company_addons c where c.addon=i.addon and c.turned_on);" > /dev/null 2>&1 || return 0
+  addons_behind
   # The keys alone, one word each: a main build's version holds spaces (0.4.0 (main a1b2c3d), #3410), so it is read apart.
   waiting=$(addon_sql "select addon from public.install_addons where state in ('requested','working') order by addon;" 2> /dev/null) || return 0
   for addon in $waiting; do
     case "$addon" in plan-board) ;; *) continue;; esac
     was=$(addon_sql "select coalesce(version,'') from public.install_addons where addon=:'addon';" "$addon" 2> /dev/null) || return 0
-    addon_sql "update public.install_addons set state='working', changed_at=now() where addon=:'addon';" "$addon" > /dev/null || return 0
+    request_pin=$(addon_pin "$addon")
+    addon_sql "update public.install_addons set state='working', pinned=nullif(:'pinned',''), changed_at=now() where addon=:'addon';" "$addon" '' "$request_pin" > /dev/null || return 0
     log=$dir/.gtmworks-addon.log
     ( umask 077; : > "$log" )
     say "The updater installs the $addon Add-on; its output is in $log."
     status=0
     run_installer addon "$addon" >> "$log" 2>&1 || status=$?
     if [ "$status" -eq 75 ]; then
-      addon_sql "update public.install_addons set state='requested', changed_at=now() where addon=:'addon';" "$addon" > /dev/null || true
+      addon_sql "update public.install_addons set state='requested', changed_at=now() where addon=:'addon' and pinned is not distinct from nullif(:'pinned','');" \
+        "$addon" '' "$request_pin" > /dev/null || true
       say "Another install step holds the install lock: the $addon Add-on waits for the next run of the updater."
       return 0
     fi
+    # The image the installer started, read under its lock (scripts/install.sh, Pinned:): the outcome is that run's. An
+    # installer from before #3474 prints none, and the one read before it ran stands.
+    started=$(sed -n 's/^Pinned: //p' "$log" | tail -n 1)
+    [ -z "$started" ] || request_pin=$started
     # The version that runs: X.Y.Z, and for a main build the build after it (scripts/install.sh addon_up, #3410).
     if [ "$status" -eq 0 ] && now=$(tail -n 1 "$log") && printf '%s\n' "$now" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+( \(main [0-9a-f]{7}\))?$'; then
       if [ "$now" = "$was" ]; then outcome=current; else outcome=done; fi
-      addon_sql "update public.install_addons set state='$outcome', version=:'version', changed_at=now() where addon=:'addon';" "$addon" "$now" > /dev/null || true
+      addon_sql "update public.install_addons set state='$outcome', version=:'version', changed_at=now()
+        where addon=:'addon' and pinned is not distinct from nullif(:'pinned','');" "$addon" "$now" "$request_pin" > /dev/null || true
       say "The $addon Add-on runs, version $now."
     else
-      addon_sql "update public.install_addons set state='failed', changed_at=now() where addon=:'addon';" "$addon" > /dev/null || true
+      addon_sql "update public.install_addons set state='failed', changed_at=now() where addon=:'addon' and pinned is not distinct from nullif(:'pinned','');" \
+        "$addon" '' "$request_pin" > /dev/null || true
       say "The $addon Add-on could not be installed: see $log." >&2
     fi
   done

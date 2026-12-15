@@ -104,3 +104,36 @@ test('an Agent\'s mention is written as a person\'s is, read back as the Agent, 
  for(const written of [`\`[@W](agent:${agent})\``,`\`\`\`\n[@W](agent:${agent})\n\`\`\``,`\\[@W](agent:${agent})`])
   assert.deepEqual(agentMentionsIn(written),[],written);
 });
+
+// #3429: an update whose pinned Add-on did not start leaves the one before it running. An Agent's tool asks the Add-on's
+// contract first, as a person's request does, and is refused 503 `planBoardUpdating` by one built with another, which is
+// asked nothing else; once the Add-on answers this contract, the tool's request is passed on.
+test('an Agent\'s tool is passed to no Add-on built with another contract (#3429)',async()=>{
+ const was={address:process.env.PLAN_BOARD_ADDRESS,key:process.env.PLAN_BOARD_KEY};
+ process.env.PLAN_BOARD_ADDRESS='http://plan-board-agent.test'; process.env.PLAN_BOARD_KEY=key;
+ const { planBoardAgentAnswer }=await import('../lib/plan-board-agent.mjs');
+ const { forgetContractAnswer }=await import('../lib/plan-board-contract.mjs');
+ const { contractHash }=await import('../addons/plan-board/contract-hash.mjs');
+ const run={person_id:person,company_id:company,role:'contributor',language:'en',theme:'device',slug:'rs-learning',agent_id:agent,mention};
+ const db={rpc:async name=>({data:name==='plan_board_mention_granted'?[run]:[],error:null})};
+ /** @type {string[]} */
+ const fetched=[];
+ let contract='0'.repeat(64);
+ const fetching=async url=>{ const path=new URL(url).pathname; fetched.push(path); return path==='/contract'?new Response(contract):Response.json({card:{id:'c'}}); };
+ const answer=()=>planBoardAgentAnswer(new Request(`http://app.test/api/plan-board/agent/card?board=${board}`,{headers:{authorization:`Bearer ${'a'.repeat(43)}`}}),
+  {tool:['card'],query:new URLSearchParams({board}),db,fetching});
+ try {
+  forgetContractAnswer();
+  const refused=await answer();
+  assert.equal(refused.status,503);
+  assert.deepEqual(await refused.json(),{error:'planBoardUpdating'});
+  assert.deepEqual(fetched,['/contract'],'nothing but the contract is asked');
+  forgetContractAnswer(); contract=contractHash; fetched.length=0;
+  const passed=await answer();
+  assert.equal(passed.status,200);
+  assert.deepEqual(fetched,['/contract','/api/agent/card']);
+ } finally {
+  forgetContractAnswer();
+  for(const [name,value] of [['PLAN_BOARD_ADDRESS',was.address],['PLAN_BOARD_KEY',was.key]]) { if(value===undefined) delete process.env[name]; else process.env[name]=value; }
+ }
+});

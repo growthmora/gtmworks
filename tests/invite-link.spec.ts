@@ -48,11 +48,11 @@ async function openTeam(page:Page) {
  await expect(dialog).toBeVisible();
  return dialog;
 }
-async function join(page:Page,person:typeof joiner) {
+async function join(page:Page,person:typeof joiner&{confirm?:string}) {
  await page.getByLabel('Your name').fill(person.name);
  await page.getByLabel('Email').fill(person.email);
  await page.getByLabel('Password',{exact:true}).fill(person.password);
- await page.getByLabel('Confirm password').fill(person.password);
+ await page.getByLabel('Confirm password').fill(person.confirm??person.password);
  await page.getByRole('button',{name:'Join and sign in'}).click();
 }
 async function makeLink(page:Page,dialog:Locator,label:string,role:string,agent:string) {
@@ -400,4 +400,29 @@ test('an ended email invitee joins with the same email through an Invite link, t
  const again=await (await browser.newContext()).newPage();
  await signIn(again,shell.email,'/c/rs-learning/home',shell.password);
  await expect(again).toHaveURL(/\/c\/rs-learning\/home$/);
+});
+
+// #3466: a refused send keeps the name and email the person typed, and never the password.
+test('the join form keeps the typed name and email after the email is taken, the password is short or the passwords differ',async({browser})=>{
+ const secret=randomBytes(32).toString('hex');
+ await query(`insert into public.company_links(company_id,kind,secret_hash,made_by,label,role,ends_at) values ('${company}','invite','${hash(secret)}','${omar}','Hana 3466','contributor',now()+interval '7 days')`);
+ const fresh=await browser.newContext();
+ const person=await fresh.newPage();
+ try {
+  await person.goto(`/join#code=${secret}`);
+  await expect(person.getByText('You’re joining RS Learning as Contributor.')).toBeVisible();
+  for(const [typed,refusal] of [
+   [{name:'Hana Adel',email:existing.email,password:'hana-adel-password'},'This email already has an account. Use another email, or sign in with that account.'],
+   [{name:'Hana Adel',email:'hana-3466@example.test',password:'nine-char'},'Use at least 10 characters for your password.'],
+   [{name:'Hana Adel',email:'hana-3466@example.test',password:'hana-adel-password',confirm:'hana-adel-passwort'},'The two passwords do not match.'],
+  ] as const) {
+   await join(person,typed);
+   await expect(person.getByRole('main').getByRole('alert')).toHaveText(refusal);
+   await expect(person.getByLabel('Your name')).toHaveValue(typed.name);
+   await expect(person.getByLabel('Email')).toHaveValue(typed.email);
+   await expect(person.getByLabel('Password',{exact:true})).toHaveValue('');
+   expect(person.url()).not.toContain(typed.password);
+  }
+  expect((await laneRowsAsync(`select used_at is null unused from public.company_links where secret_hash='${hash(secret)}'`))).toEqual([{unused:true}]);
+ } finally { await fresh.close(); }
 });

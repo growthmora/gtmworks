@@ -2,7 +2,8 @@ import { createServer } from 'node:http';
 import { areaRoutes } from './areas.mjs';
 import { fileAt, keptHeaders, underAssets } from './assets.mjs';
 import { refuseForeignFrames } from './frame-ancestors.mjs';
-import { cameThroughGate, cameWithMail, emailInPath, guest, largestMessage, uploadAskHeader, uploadPath, visitor, visitorPath } from './contract.mjs';
+import { cameThroughGate, cameWithKey, cameWithMail, contractPath, emailInPath, guest, largestMessage, uploadAskHeader, uploadPath, visitor, visitorPath } from './contract.mjs';
+import { contractHash } from './contract-hash.mjs';
 import { liveSocket } from './live.mjs';
 import { disorderFromEnvironment } from './disorder.mjs';
 import { abuseReportsPage } from './abuse-reports-page.mjs';
@@ -203,6 +204,11 @@ export function planBoardServer({key,store}) {
    const came=cameWithMail(request.headers,key);
    if(!came) { request.resume(); return missing(response); }
    return received(request,response,came);
+  }
+  // The contract this Add-on was built with (#3429), asked by the gate with its key alone before it passes anything on.
+  if(request.method==='GET'&&new URL(request.url??'/','http://plan-board').pathname===contractPath) {
+   if(!cameWithKey(request.headers,key)) return missing(response);
+   return response.writeHead(200,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'}).end(contractHash);
   }
   const at=cameThroughGate(request.headers,key);
   if(!at) return missing(response);

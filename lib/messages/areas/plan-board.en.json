@@ -13,5 +13,7 @@
   "planRunNotStarted": "This Run hasn't started yet.",
   "planRunEmpty": "Nothing in this Run yet.",
   "planRunAsked": "Asked",
-  "planRunTool": "Used"
+  "planRunTool": "Used",
+  "planBoardUpdatingTitle": "The Plan board is being updated",
+  "planBoardUpdatingBody": "It opens here on its own once it's ready. If it's still updating in a few minutes, an Administrator can update it from Settings, Add-ons."
 }

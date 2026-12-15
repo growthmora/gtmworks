@@ -239,6 +239,11 @@ test('the week\'s Routine runs are read for the Agents the reader sees alone, ea
   fake.settings.cronRunsMalformed=true;
   const unread=await readCompanyRoutineWeek(session({agents:rows}).db,{company,since});
   assert.deepEqual([unread.state,unread.agents,unread.partial],['found',[],true]);
+  // So does an Agent's profile the Engine does not hold (its Routines list a 404): the week says it may show less (#3473).
+  fake.settings.cronRunsMalformed=false;
+  fake.settings.profiles.delete(seoProfile);
+  const lacking=await readCompanyRoutineWeek(session({agents:rows}).db,{company,since});
+  assert.deepEqual([lacking.agents.map(({agent})=>agent.name),lacking.partial],[['Meta Ads'],true]);
  } finally { await fake.close(); }
 });
 
