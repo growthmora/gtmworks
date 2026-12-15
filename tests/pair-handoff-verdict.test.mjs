@@ -1,0 +1,97 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { accessUnchanged, blindness, coherentPairs, continuity, exactlyOnce, judgeAgain, liveEvents, noCandidateEffects, noForcedNavigation, overall, sameOwners, unexercised } from '../scripts/pair-handoff-verdict.mjs';
+
+// #3502: every invariant of the isolated pair handoff proof has a passing control and a deliberately broken
+// counterexample its check catches, on bounded fixtures from one fixed seed, so the checks the live run judges by are
+// shown to fail when they should (scripts/pair-handoff-verdict.mjs). The live run's own broken fixtures are in
+// scripts/check-install-pair-handoff.mjs.
+const seed=3502;
+/** mulberry32: the same stream of numbers in [0,1) for the same seed. */
+const random=(state=>()=>{ state|=0; state=state+0x6d2b79f5|0; let t=Math.imul(state^state>>>15,1|state); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; })(seed);
+const window={from:0,to:10000};
+const limits={cadence:100,blindLimit:1000};
+/** A probe every 100 ms (with up to 20 ms of jitter) answering in 5 to 25 ms. */
+const probe=()=>Array.from({length:100},(_,index)=>{ const at=index*100+Math.floor(random()*20); return {at,end:at+5+Math.floor(random()*20),ok:true,status:200,identity:'A'}; });
+
+test('continuity: a steady probe passes; an error, a closed connection, a gap or a probe that ran too seldom does not', () => {
+  const steady=probe();
+  assert.equal(continuity(steady,window,limits).verdict,'pass');
+  assert.ok(blindness(steady,window).longestBlind<200);
+  const failed=steady.map((sample,index)=>index===40?{...sample,ok:false,status:502}:sample);
+  assert.equal(continuity(failed,window,limits).verdict,'fail');
+  const closed=steady.map((sample,index)=>index===41?{...sample,closed:true}:sample);
+  assert.equal(continuity(closed,window,limits).verdict,'fail');
+  // A service gap: three seconds with no answer at all (the gateway paused), no sample failing.
+  const gap=steady.filter(sample=>sample.at<4000||sample.at>7000);
+  const judged=continuity(gap,window,limits);
+  assert.equal(judged.verdict,'fail');
+  assert.ok(Number(judged.longestBlind)>=3000);
+  // The tail counts: a probe that stopped answering before the window ended left it blind until the end.
+  assert.equal(continuity(steady.filter(sample=>sample.at<8000),window,limits).verdict,'fail');
+  assert.equal(continuity(steady.filter((_,index)=>index%10===0),window,limits).verdict,'inconclusive');
+  assert.equal(continuity([],window,limits).verdict,'inconclusive');
+});
+
+test('coherent pairs: one allowed generation with its own assets passes; a mixed pair, a wrong generation or a missing asset fails', () => {
+  const allowed=at=>at<5000?['A']:['B'];
+  const visits=[{at:1000,identity:'A',assets:[{identity:'A',status:200}]},{at:6000,identity:'B',assets:[{identity:'B',status:200}]}];
+  assert.equal(coherentPairs(visits,allowed).verdict,'pass');
+  assert.equal(coherentPairs([...visits,{at:7000,identity:'B',assets:[{identity:'A',status:200}]}],allowed).verdict,'fail','mixed pair');
+  assert.equal(coherentPairs([...visits,{at:7000,identity:'B',assets:[{identity:null,status:404}]}],allowed).verdict,'fail','asset missing');
+  assert.equal(coherentPairs([...visits,{at:7000,identity:'A'}],allowed).verdict,'fail','old generation after the commit');
+  assert.equal(coherentPairs([...visits,{at:7000,identity:null}],allowed).verdict,'fail','unknown generation');
+  assert.equal(coherentPairs([],allowed).verdict,'inconclusive');
+});
+
+test('exactly once: each effect read back once passes; a lost write or a duplicated one fails', () => {
+  const effects=[{key:'comment',count:1},{key:'move',count:1},{key:'agent-event',count:1}];
+  assert.equal(exactlyOnce(effects).verdict,'pass');
+  assert.equal(exactlyOnce([...effects,{key:'retried comment',count:2}]).verdict,'fail');
+  assert.equal(exactlyOnce([...effects,{key:'description',count:0}]).verdict,'fail');
+  assert.equal(exactlyOnce([...effects,{key:'unread',count:null}]).verdict,'inconclusive');
+});
+
+test('live events: every one once and in order passes; a missing, doubled or reordered event fails', () => {
+  assert.equal(liveEvents(['a','b','c'],['a','x','b','c']).verdict,'pass');
+  assert.equal(liveEvents(['a','b','c'],['a','c']).verdict,'fail');
+  assert.equal(liveEvents(['a','b'],['a','b','b']).verdict,'fail');
+  assert.equal(liveEvents(['a','b'],['b','a']).verdict,'fail');
+  assert.equal(liveEvents([],[]).verdict,'inconclusive');
+});
+
+test('no forced navigation, single owners, no candidate effects and unchanged access each catch their broken case', () => {
+  assert.equal(noForcedNavigation({opened:'m1',now:'m1'}).verdict,'pass');
+  assert.equal(noForcedNavigation({opened:'m1',now:null}).verdict,'inconclusive');
+  assert.equal(noForcedNavigation({opened:'m1',now:''}).verdict,'fail');
+  const owners={gateway:'g@1',engine:'e@1',worker:'w@1'};
+  assert.equal(sameOwners(owners,{...owners}).verdict,'pass');
+  assert.equal(sameOwners(owners,{...owners,worker:'w2@2'}).verdict,'fail');
+  assert.equal(sameOwners(owners,{...owners,engine:null}).verdict,'inconclusive');
+  assert.equal(noCandidateEffects([],20).verdict,'pass');
+  assert.equal(noCandidateEffects([{remote:'engine:9119',purpose:'engine'}],20).verdict,'fail');
+  assert.equal(noCandidateEffects([],0).verdict,'inconclusive');
+  assert.equal(accessUnchanged([{what:'other board',before:404,after:404}]).verdict,'pass');
+  assert.equal(accessUnchanged([{what:'other board',before:404,after:200}]).verdict,'fail');
+  assert.equal(accessUnchanged([]).verdict,'inconclusive');
+});
+
+test('a run is go only when every invariant passed, and a recorded observation is judged again from itself', () => {
+  assert.equal(overall({a:{verdict:'pass',reason:''},b:{verdict:'pass',reason:''}}),'go');
+  assert.equal(overall({a:{verdict:'pass',reason:''},b:{verdict:'inconclusive',reason:''}}),'inconclusive');
+  assert.equal(overall({a:{verdict:'fail',reason:''},b:{verdict:'inconclusive',reason:''}}),'no-go');
+  assert.equal(overall({}),'inconclusive');
+  // The evidence file holds each check's own observations; a verdict written into it that its observations do not bear
+  // out is judged again from them, not trusted.
+  const evidence={observations:{owners:{check:'sameOwners',args:[{worker:'w@1'},{worker:'w2@2'}],verdict:'pass'}}};
+  assert.deepEqual(Object.fromEntries(Object.entries(judgeAgain(evidence)).map(([name,judged])=>[name,judged.verdict])),{owners:'fail'});
+});
+
+// An invariant the isolated install cannot exercise (no Screen, no queued job) is never read as a pass: it keeps the
+// whole verdict from saying go.
+test('an unexercised invariant is inconclusive and holds the whole verdict back from go', () => {
+  const missing = unexercised('the install runs no Screen');
+  assert.equal(missing.verdict, 'inconclusive');
+  assert.equal(overall({ continuity: { verdict: 'pass' }, screen: missing }), 'inconclusive');
+  assert.equal(overall({ screen: missing, broken: { verdict: 'fail' } }), 'no-go');
+});

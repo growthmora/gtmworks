@@ -277,7 +277,8 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   entry's name is the area that failed and fail-fast is off: one red area leaves the others running to their end. A new area is one more
   matrix entry and one more case of the script. Every area is independent: each makes the install, its first run, the
   Companies, the archives, its local registry and its release files itself, so no area needs another to have run (#406,
-  #407, #408, #409); the profile-size measurement is the `install-measure` job below. Every entry loads the one image
+  #407, #408, #409); the profile-size measurement is the `install-measure` job below, and the isolated pair handoff
+  proof (`./ci.sh install pair-handoff`, #3502) is a case of the script with no matrix entry, run by hand alone. Every entry loads the one image
   the `image` job built, tagged as the source install's own compose file names (read from `docker-compose.install.yml`,
   #411), and the installer skips its build for it and says so in one line (`GTMWORKS_IMAGE_PREBUILT`, tests only); the
   update area still builds the previous release, the last one before the Engines at a fixed commit, which is a different

@@ -4145,6 +4145,40 @@ echo "capacity: engine memory $memory_before before and $memory_after after 20 a
 { grep -E '^(POSTGRES_PASSWORD|PGSODIUM_ROOT_KEY|SUPABASE_JWT_SECRET|SUPABASE_SERVICE_ROLE_KEY|WEBHOOK_ENCRYPTION_KEY|SETUP_CODE)=' .env.install | docker exec -i -u hermes "$engine_id" /opt/hermes/.venv/bin/python -c "$(cat scripts/check-hermes-keys.py)"; } || fail "the Engine holds none of gtmworks's keys and passwords after the capacity profiles"
 }
 
+# pair-handoff (#3502, spec #3498): the isolated pair handoff proof, a feasibility proof that enables no updater path. It
+# is run by hand only (`./ci.sh install pair-handoff`), in neither `all` nor CI's matrix, since it judges whether a
+# path may be built at all. First setup, once: the source install (generation A), its first run, the Plan board Add-on
+# installed by one run of the updater, as the proxy area installs it. Then the recurring switch, the candidate app image
+# B (scripts/pair-handoff-candidate.sh, built by ./ci.sh) beside A: scripts/check-install-pair-handoff.mjs runs in the
+# Playwright image on the machine's network with its Docker socket, and leaves the install serving A. Its evidence file
+# and verdicts are kept in RUNNER_TEMP. The area fails when the proof could not run to its end, or when a deliberately
+# broken fixture was not caught: a no-go is a result, not a failure of the area.
+pair_handoff() {
+cd "$root"
+area_setup
+local candidate=${PAIR_CANDIDATE_IMAGE:-gtmworks-pair-candidate:b}
+docker image inspect "$candidate" > /dev/null 2>&1 || fail "the candidate image $candidate (scripts/pair-handoff-candidate.sh)"
+reset_install
+install_source pair-install.log || fail 'first install'
+complete_setup || fail 'first run and its Invite link on the local install'
+plan_board_check request http://localhost:3000 || fail 'the Administrator asks for the Plan board Add-on'
+printf '%s\n' '#!/bin/sh' 'exec sh scripts/install.sh "$@"' > install.sh
+HOME="$RUNNER_TEMP/updater-home" sh scripts/get.sh --command --dir "$PWD" updater || { rm -f install.sh; fail 'one run of the updater'; }
+rm -f install.sh
+[[ -n $(compose ps -q --status running plan-board) ]] || fail 'the updater started the Plan board Add-on'
+rm -f pair-handoff-evidence.json
+ENGINE_KEY=$(first_engine_key) PAIR_CANDIDATE_IMAGE=$candidate docker run --rm --network host --ipc=host -v "$PWD:$PWD" -w "$PWD" -v /var/run/docker.sock:/var/run/docker.sock \
+  --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY)=' .env.install) -e ENGINE_KEY -e PAIR_CANDIDATE_IMAGE \
+  -e APP_ORIGIN=http://localhost:3000 -e PAIR_EVIDENCE="$PWD/pair-handoff-evidence.json" -e PAIR_SEED="${PAIR_SEED:-3502}" -e PAIR_PROBE_MS="${PAIR_PROBE_MS:-100}" \
+  mcr.microsoft.com/playwright:v1.64.1-noble node scripts/check-install-pair-handoff.mjs | tee pair-handoff.log || fail 'the pair handoff proof ran to its end'
+cp pair-handoff-evidence.json "$RUNNER_TEMP/" 2> /dev/null || true
+node -e '
+ const evidence=JSON.parse(require("node:fs").readFileSync("pair-handoff-evidence.json","utf8"));
+ const missed=Object.entries(evidence.verdicts).filter(([name,judged])=>name.startsWith("broken fixture caught")&&judged.verdict!=="fail");
+ console.log("pair handoff: "+evidence.overall);
+ if(missed.length) { console.error(missed.map(([name])=>name).join("\n")); process.exit(1); }' || fail 'every deliberately broken fixture is caught'
+}
+
 # The area named by the one argument, or all of them in the order the proof has always run them, then the measurement
 # (#406, #408). A CI job names one area; `./ci.sh install` without one still runs the whole proof. Each area of `all` runs
 # in a subshell of its own (#411): an area's fail_prefix, EXIT trap, HOME or cwd cannot reach the next one, and an area
@@ -4172,5 +4206,6 @@ case "${1:-all}" in
  one-line) one_line;;
  updater) updater;;
  measure) measure;;
- *) echo 'usage: bash scripts/ci-install-check.sh [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | measure]' >&2; exit 2;;
+ pair-handoff) pair_handoff;;
+ *) echo 'usage: bash scripts/ci-install-check.sh [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | measure | pair-handoff]' >&2; exit 2;;
 esac

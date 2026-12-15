@@ -1,0 +1,160 @@
+// The verdicts of the isolated pair handoff proof (#3502, spec #3498), judged from what a run recorded and nothing else,
+// so a run's evidence file can be judged again later (`node scripts/pair-handoff-verdict.mjs <evidence.json>`) and the
+// same checks run on fixed fixtures in tests/pair-handoff-verdict.test.mjs, a passing control and a broken
+// counterexample for each. A check with no samples, or a sample it cannot read, is inconclusive, never a pass: a health
+// answer alone, or missing evidence, proves nothing (#3502).
+//
+// The served pair's marker (pinned here, as the ticket asks): `<app build id>+<Add-on image id>`, where the app build id
+// is the Next build's own BUILD_ID (read from the HTML a visit is served, which names it) and the Add-on image id is the
+// running Plan board container's image (`sha256:…`, first 12 hex characters). A page answer names one app build alone;
+// an answer that names two, or none it should, is no pair (`mixed` or `unknown`).
+//
+// The owner and page modes (pinned here too): `owner` is the one process that holds every stateful piece (Turn sockets,
+// Screen control, board and Conversation streams, callbacks, the worker's jobs and timers, the Add-on's mail): it is
+// generation A's web process, the install's worker and the Add-on, and it never moves during a switch. `page` is the
+// presentation a visit is served (HTML, its scripts and stylesheets, the RSC answers and Server Actions of a page): it is
+// the only part that may move to generation B, and only when every invariant below passes.
+
+/** @typedef {'pass'|'fail'|'inconclusive'} Verdict */
+/** @typedef {{verdict:Verdict,reason:string,[detail:string]:unknown}} Judged */
+/** A probe sample: when it started and ended on the run's monotonic clock (ms), whether it answered as expected, the
+ * generation it was served by, and any error or closed connection. @typedef {{at:number,end?:number,ok:boolean,status?:number|string,identity?:string|null,error?:string,closed?:boolean}} Sample */
+
+const pass=(/** @type {string} */ reason,detail={})=>({verdict:/** @type {Verdict} */('pass'),reason,...detail});
+const fail=(/** @type {string} */ reason,detail={})=>({verdict:/** @type {Verdict} */('fail'),reason,...detail});
+const unknown=(/** @type {string} */ reason,detail={})=>({verdict:/** @type {Verdict} */('inconclusive'),reason,...detail});
+
+/** A probe's measured cadence (median gap between sample starts) and its longest blind interval: the longest time inside
+ * the window with no successful answer, counted from the window's start to the first success, between successes, and
+ * from the last success to the window's end. @param {Sample[]} samples @param {{from:number,to:number}} window */
+export function blindness(samples,window) {
+ const inside=samples.filter(sample=>sample.at>=window.from&&sample.at<=window.to).sort((a,b)=>a.at-b.at);
+ const gaps=inside.slice(1).map((sample,index)=>sample.at-inside[index].at).sort((a,b)=>a-b);
+ const cadence=gaps.length?gaps[Math.floor(gaps.length/2)]:null;
+ const answered=inside.filter(sample=>sample.ok).map(sample=>sample.end??sample.at);
+ let longest=0, last=window.from;
+ for(const at of answered) { longest=Math.max(longest,at-last); last=at; }
+ longest=Math.max(longest,window.to-last);
+ return {samples:inside.length,errors:inside.filter(sample=>!sample.ok).length,closed:inside.filter(sample=>sample.closed).length,cadence,longestBlind:Math.round(longest)};
+}
+
+/** Continuity of one journey: samples at the expected cadence, none failed, no connection closed, and no blind interval
+ * longer than the limit. @param {Sample[]} samples @param {{from:number,to:number}} window @param {{cadence:number,blindLimit:number}} limits */
+export function continuity(samples,window,limits) {
+ const seen=blindness(samples,window);
+ if(seen.samples<3||seen.cadence===null) return unknown('too few samples to judge the window',seen);
+ if(seen.cadence>limits.cadence*3) return unknown(`the probe ran every ${seen.cadence} ms, not every ${limits.cadence} ms`,seen);
+ if(seen.errors) return fail(`${seen.errors} probe answers failed`,seen);
+ if(seen.closed) return fail(`${seen.closed} connections closed`,seen);
+ if(seen.longestBlind>limits.blindLimit) return fail(`a blind interval of ${seen.longestBlind} ms, over ${limits.blindLimit} ms`,seen);
+ return pass(`no error, no closed connection, longest blind interval ${seen.longestBlind} ms`,seen);
+}
+
+/** Every visit served one generation only, the one allowed at its time: before the switch's commit A alone, after it the
+ * allowed set (B for a new visit, A or B for an old tab's own requests). @param {{at:number,identity:string|null|undefined,assets?:{identity:string|null,status:number|string}[]}[]} visits @param {(at:number)=>string[]} allowed */
+export function coherentPairs(visits,allowed) {
+ if(!visits.length) return unknown('no visit recorded');
+ const wrong=[];
+ for(const visit of visits) {
+  const ok=allowed(visit.at);
+  if(!visit.identity||!ok.includes(visit.identity)) { wrong.push({at:visit.at,identity:visit.identity??null,why:'page'}); continue; }
+  const bad=(visit.assets??[]).filter(asset=>asset.status!==200||(asset.identity&&asset.identity!==visit.identity));
+  if(bad.length) wrong.push({at:visit.at,identity:visit.identity,why:'assets',assets:bad.slice(0,5)});
+ }
+ return wrong.length?fail(`${wrong.length} of ${visits.length} visits were not one coherent pair`,{wrong:wrong.slice(0,10)}):pass(`${visits.length} visits each served one coherent, allowed pair`);
+}
+
+/** Every intended effect is in durable storage exactly once: an effect read back zero times is lost, more than once
+ * duplicated. @param {{key:string,count:number|null}[]} effects */
+export function exactlyOnce(effects) {
+ if(!effects.length) return unknown('no effect recorded');
+ const unread=effects.filter(effect=>effect.count===null);
+ if(unread.length) return unknown(`${unread.length} effects were not read back`,{unread:unread.map(effect=>effect.key)});
+ const lost=effects.filter(effect=>effect.count===0).map(effect=>effect.key);
+ const doubled=effects.filter(effect=>/** @type {number} */ (effect.count)>1).map(effect=>effect.key);
+ if(lost.length||doubled.length) return fail(`${lost.length} lost, ${doubled.length} duplicated`,{lost,doubled});
+ return pass(`${effects.length} effects each read back exactly once`);
+}
+
+/** The live events a client was sent: every expected one, once, in order, with no gap. @param {string[]} expected @param {string[]} received */
+export function liveEvents(expected,received) {
+ if(!expected.length) return unknown('no live event was expected');
+ const missing=expected.filter(id=>!received.includes(id));
+ const doubled=expected.filter(id=>received.filter(seen=>seen===id).length>1);
+ const order=received.filter(id=>expected.includes(id));
+ const inOrder=order.every((id,index)=>index===0||expected.indexOf(order[index-1])<=expected.indexOf(id));
+ if(missing.length) return fail(`${missing.length} live events missing`,{missing});
+ if(doubled.length) return fail(`${doubled.length} live events sent twice`,{doubled});
+ if(!inOrder) return fail('live events out of order',{order});
+ return pass(`${expected.length} live events each received once, in order`);
+}
+
+/** An open tab kept its own document: the marker it set when it opened is still there, so nothing reloaded it.
+ * @param {{opened:string|null,now:string|null,navigations?:number}} tab */
+export function noForcedNavigation(tab) {
+ if(!tab.opened) return unknown('the tab set no marker');
+ if(tab.now===null) return unknown('the tab could not be read');
+ return tab.now===tab.opened?pass('the tab kept its document'):fail('the tab was reloaded or navigated away',{navigations:tab.navigations??null});
+}
+
+/** Each stateful piece has the same single owner after as before: the same container (id and start time), one of it.
+ * @param {Record<string,string|null>} before @param {Record<string,string|null>} after */
+export function sameOwners(before,after) {
+ const names=Object.keys(before);
+ if(!names.length) return unknown('no owner recorded');
+ const unread=names.filter(name=>!before[name]||!after[name]);
+ if(unread.length) return unknown(`${unread.join(', ')} not read`);
+ const moved=names.filter(name=>before[name]!==after[name]);
+ return moved.length?fail(`${moved.join(', ')} changed`,{moved}):pass(`${names.join(', ')} unchanged`);
+}
+
+/** A candidate that warms with no traffic makes no stateful connection: none to an Engine, the Add-on, the database or
+ * any other owner, and accepts none but the gateway's. @param {{remote:string,purpose:string}[]} connections */
+export function noCandidateEffects(connections,samples=1) {
+ if(!samples) return unknown('the candidate\'s connections were not sampled');
+ return connections.length?fail(`the candidate made ${connections.length} stateful connections while warming with no traffic`,{connections:connections.slice(0,10)}):pass('the candidate made no stateful connection while warming');
+}
+
+/** Access did not widen: each denied read stayed refused. @param {{what:string,before:number|string,after:number|string}[]} reads */
+export function accessUnchanged(reads) {
+ if(!reads.length) return unknown('no denied read recorded');
+ const widened=reads.filter(read=>read.after===200||read.before===200||read.after!==read.before);
+ return widened.length?fail(`${widened.length} denied reads changed`,{widened}):pass(`${reads.length} denied reads stayed refused`);
+}
+
+/** An invariant the run could not exercise: always inconclusive, with the reason recorded. @param {string} reason */
+export function unexercised(reason) { return unknown(reason); }
+
+/** The judgement of a whole run: every invariant passed is go; any failure is no-go; otherwise inconclusive.
+ * @param {Record<string,Judged>} verdicts */
+export function overall(verdicts) {
+ const values=Object.values(verdicts);
+ if(!values.length) return 'inconclusive';
+ if(values.some(judged=>judged.verdict==='fail')) return 'no-go';
+ if(values.some(judged=>judged.verdict==='inconclusive')) return 'inconclusive';
+ return 'go';
+}
+
+const checks={continuity,coherentPairs,exactlyOnce,liveEvents,noForcedNavigation,sameOwners,noCandidateEffects,accessUnchanged,unexercised};
+/** Every verdict of a run judged again from the observations its evidence file holds (`observations.<name>` is
+ * `{check, args}`), never from a verdict written beside them. `coherentPairs`'s allowed set is recorded as
+ * `[{from, identities}]`, the identities allowed from each time on. @param {{observations?:Record<string,{check:string,args:any[]}>}} evidence */
+export function judgeAgain(evidence) {
+ /** @type {Record<string,Judged>} */
+ const verdicts={};
+ for(const [name,{check,args}] of Object.entries(evidence.observations??{})) {
+  const judge=/** @type {Record<string,(...args:any[])=>Judged>} */ (checks)[check];
+  if(!judge) { verdicts[name]=unknown(`no check named ${check}`); continue; }
+  const given=check==='coherentPairs'?[args[0],allowedFrom(args[1])]:args;
+  verdicts[name]=judge(...given);
+ }
+ return verdicts;
+}
+/** @param {{from:number,identities:string[]}[]} steps */
+export const allowedFrom=steps=>(/** @type {number} */ at)=>[...steps].filter(step=>step.from<=at).pop()?.identities??[];
+
+if(import.meta.url===`file://${process.argv[1]}`) {
+ const { readFileSync }=await import('node:fs');
+ const verdicts=judgeAgain(JSON.parse(readFileSync(process.argv[2],'utf8')));
+ console.log(JSON.stringify({overall:overall(verdicts),verdicts:Object.fromEntries(Object.entries(verdicts).map(([name,judged])=>[name,`${judged.verdict}: ${judged.reason}`]))},null,1));
+}

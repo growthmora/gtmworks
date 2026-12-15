@@ -1,0 +1,52 @@
+// What a build of the app is, read from its own `.next` folder (#3502, the isolated pair handoff proof): its build id, its
+// Server Actions' ids, the scripts and stylesheets under /_next/static, and a hash of the Server Actions' encryption key
+// (never the key itself). Two builds compare by these alone: the proof does not assume that a build of the same source
+// gives the same ids, it reads them.
+//   node scripts/pair-build-identity.mjs <.next folder>             prints one build's identity as JSON
+//   node scripts/pair-build-identity.mjs <.next folder> <.next folder>   prints what the two share and what differs
+import { createHash } from 'node:crypto';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
+
+/** Every file under a folder, relative to it. @param {string} root @returns {string[]} */
+function filesUnder(root) {
+ const out=[];
+ const walk=(/** @type {string} */ dir)=>{
+  let names=[];
+  try { names=readdirSync(dir); } catch { return; }
+  for(const name of names) {
+   const path=join(dir,name);
+   if(statSync(path).isDirectory()) walk(path); else out.push(relative(root,path));
+  }
+ };
+ walk(root);
+ return out.sort();
+}
+
+/** @param {string} next the build's `.next` folder */
+export function buildIdentity(next) {
+ const buildId=readFileSync(join(next,'BUILD_ID'),'utf8').trim();
+ const manifest=JSON.parse(readFileSync(join(next,'server/server-reference-manifest.json'),'utf8'));
+ const actions=Object.keys(manifest.node??{}).concat(Object.keys(manifest.edge??{})).sort();
+ const key=typeof manifest.encryptionKey==='string'?createHash('sha256').update(manifest.encryptionKey).digest('hex').slice(0,16):null;
+ const statics=filesUnder(join(next,'static')).filter(file=>/\.(js|css)$/.test(file)).map(file=>`/_next/static/${file}`);
+ return {buildId,actions,actionKeyHash:key,statics};
+}
+
+/** What two builds share and what differs. @param {ReturnType<typeof buildIdentity>} a @param {ReturnType<typeof buildIdentity>} b */
+export function compareBuilds(a,b) {
+ const share=(/** @type {string[]} */ x,/** @type {string[]} */ y)=>{ const other=new Set(y); return x.filter(item=>other.has(item)).length; };
+ return {
+  sameBuildId:a.buildId===b.buildId,
+  actions:{a:a.actions.length,b:b.actions.length,shared:share(a.actions,b.actions)},
+  sameActionKey:a.actionKeyHash===b.actionKeyHash,
+  statics:{a:a.statics.length,b:b.statics.length,shared:share(a.statics,b.statics),onlyA:a.statics.filter(file=>!b.statics.includes(file)).length},
+ };
+}
+
+if(import.meta.url===`file://${process.argv[1]}`) {
+ const [first,second]=process.argv.slice(2);
+ if(!first) { console.error('usage: node scripts/pair-build-identity.mjs <.next> [<.next>]'); process.exit(2); }
+ const a=buildIdentity(first);
+ console.log(JSON.stringify(second?compareBuilds(a,buildIdentity(second)):a));
+}

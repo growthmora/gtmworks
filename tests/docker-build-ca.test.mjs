@@ -91,7 +91,7 @@ test('the local install lane builds the app image on this host and hands it to t
  const addon=lane.indexOf('bash scripts/docker-build.sh -q -t "$addon_tag" "$work/src/addons/plan-board"');
  assert.ok(addon>0,'the Add-on image is built through the helper');
  assert.ok(addon<lane.indexOf('docker save $images'),'before the images are loaded into the machine');
- assert.match(lane,/case "\$\{1:-\}" in\n    '' \| backup \| proxy\)/,'only the areas that install the Add-on build it');
+ assert.match(lane,/case "\$\{1:-\}" in\n    '' \| backup \| proxy \| pair-handoff\)/,'only the areas that install the Add-on build it, the pair handoff proof among them (#3502)');
  assert.match(lane,/addon_tag=\$\(sed -n '\/\^  plan-board:\$\/,\/\^  \[a-z\]\/s\/\^    image: \/\/p' "\$work\/src\/docker-compose.install.yml"/);
  assert.match(lane,/images="\$images \$addon_tag"/);
  assert.match(lane,/export GTMWORKS_IMAGE_PREBUILT=true/);
