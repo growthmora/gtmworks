@@ -478,5 +478,10 @@
  "tokenReplaceHint": "To replace the token (a rotated one), type the new one and press Replace for every agent: {0} use it from the next run. Turning it on for one more agent uses the token typed here too.",
  "tokenReplaceNone": "Type the new token first.",
  "tokenReplaced": "New token for {0}: used from each agent’s next run",
- "replacing": "Replacing…"
+ "replacing": "Replacing…",
+ "sortConnected": "Connected first",
+ "sortName": "Name",
+ "filterConnected": "Connected",
+ "filterNotConnected": "Not connected",
+ "clearFilter": "Clear the filter"
 }

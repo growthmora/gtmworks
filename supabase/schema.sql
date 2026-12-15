@@ -11856,6 +11856,9 @@ begin
  select * into target from public.members where company_id=c and person_id=person and removed_at is null;
  if not found then raise exception 'memberNotFound' using errcode='P0002'; end if;
  if target.role='owner' then raise exception 'ownerSeesEveryAgent' using errcode='42501'; end if;
+ -- A Manager never changes their own row (guard_member's ownGrantsUnchangeable, #774): not which Agents they see either.
+ -- An Administrator's own row is refused above, so a caller whose own row is this one is never one who may change it.
+ if person=auth.uid() then raise exception 'ownAgentsUnchangeable' using errcode='42501'; end if;
  if visible then insert into public.member_agent_access(company_id,person_id,agent_id) values(c,person,agent) on conflict do nothing;
  else delete from public.member_agent_access where company_id=c and person_id=person and agent_id=agent;
  end if;

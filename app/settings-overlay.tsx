@@ -17,6 +17,7 @@ import { voicePreferencesRead } from '@/lib/voice-preferences.mjs';
 import { AccountChoices, OwnVoice, DeleteAgent, CompanyName, InviteLink, PendingInviteLinks, AddMember, SettingsTeamTable } from './settings-overlay-client';
 import { EndedInvitations, type TeamEndedInvitation } from './team-table';
 import { MembersList } from './settings-members-list';
+import { AgentsList } from './settings-agents-list';
 import { MemberChangeLog, type MemberAudit } from './member-change-log';
 import { SettingsIcon } from './settings-icons';
 import { LookRow } from './agent-look-window';
@@ -251,13 +252,14 @@ function AgentsSection({t,rtl,slug,company,agents,stateOf,readAt,canManage,canWr
  return <><Head title={t('agents')} info={<><span className="info__p">{t('settingsAgentsSub')}</span>{talkText(t('settingsTalkTip'),rtl)}</>} extra={add}/>
   {!canManage&&<p className="ro-note"><SettingsIcon name="shield"/><span>{t('settingsAgentsRO')}</span></p>}
   <TalkTip t={t} talk={canWrite&&other?{href:`/c/${slug}/chat/${other.id}`,name:other.name}:undefined}/>
-  <div className="panel-card sov-ags">{agents.length?agents.map(agent=><Link key={agent.id} className="panel-row sov-ag" id={`sov-ag-${agent.id}`} href={overlayHref(slug,'agents',{agent:agent.id})}>
+  {/* The search, sort and filter of Settings' long lists (#3427): each row drawn here, found and ordered in the browser. */}
+  <AgentsList empty={<p className="panel-empty">{t('noAgentsYet')}</p>} agents={agents.map(agent=>({id:agent.id,name:agent.name,main:agent.is_default,state:stateOf(agent.id),stateWords:t(faceStateWords[stateOf(agent.id)]),
+   row:<Link className="panel-row sov-ag" id={`sov-ag-${agent.id}`} href={overlayHref(slug,'agents',{agent:agent.id})}>
    <AgentFace agent={agent.id} size={36} state={stateOf(agent.id)} dot/>
    <span className="panel-row__text"><span className="panel-row__t"><bdi>{agent.name}</bdi>{agent.is_default&&<> <span className="badge sov-badge">{t('mainAgent')}</span></>}</span>
     <AgentAboutLine agent={agent.id}/></span>
    <AgentMissingMeta company={company} agent={agent.id} asked={readAt}><span className="panel-row__meta">{t(faceStateWords[stateOf(agent.id)])}</span></AgentMissingMeta>
-   <span className="panel-row__icon sov-chev"><SettingsIcon name="forward" rtl={rtl}/></span></Link>)
-   :<p className="panel-empty">{t('noAgentsYet')}</p>}</div><FocusReturn/></>;
+   <span className="panel-row__icon sov-chev"><SettingsIcon name="forward" rtl={rtl}/></span></Link>}))}/><FocusReturn/></>;
 }
 
 function AgentPage({t,rtl,slug,company,userId,personName,agent,tab,status,readAt,owner,canManage,canWrite,learning}:{t:T,rtl:boolean,slug:string,company:string,userId:string,personName:string,agent:Agent,tab:AgentTab,status:AgentFaceState,readAt:number,owner:boolean,canManage:boolean,canWrite:boolean,learning:boolean}) {

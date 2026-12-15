@@ -128,5 +128,8 @@
   "settingsSideJob_moa_reference": "سؤال موديلات تانية عن ردها",
   "settingsSideJob_moa_aggregator": "تجميع ردود الموديلات",
   "settingsSideJobsMixed": "مختلف عند بعض الوكلاء: اختار واحد للكل",
-  "settingsSectionNotYours": "«{0}» مش متاحة لدورك، فالإعدادات فتحت الصفحة دي بدالها."
+  "settingsSectionNotYours": "«{0}» مش متاحة لدورك، فالإعدادات فتحت الصفحة دي بدالها.",
+  "agentsSearch": "دوّر على وكيل",
+  "agentsSortMain": "الوكيل الرئيسي الأول",
+  "agentsSortName": "الاسم"
 }

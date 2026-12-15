@@ -14,8 +14,9 @@ import { listView, type ListFilter, type ListSort } from '@/lib/settings-list.mj
 // visit opens the list in its own order. A list with nothing that matches says so in one line with Clear (`none`).
 export type BarSort<T>=ListSort<T>&{label:string};
 export type BarFilter<T>=ListFilter<T>&{label:string};
-// `id` prefixes the bar's own ids; `label` names the search ("Search members"), and the bar itself.
-export type BarSpec<T>={id:string,label:string,text:(item:T)=>string,sorts:BarSort<T>[],filters?:BarFilter<T>[]};
+// `id` prefixes the bar's own ids; `label` names the search ("Search members"), and the bar itself; `placeholder` is the
+// search's hint where it is not the label.
+export type BarSpec<T>={id:string,label:string,placeholder?:string,text:(item:T)=>string,sorts:BarSort<T>[],filters?:BarFilter<T>[]};
 
 const items='[role="menuitemradio"]';
 const moves:Record<string,(index:number,count:number)=>number>={ArrowDown:(i,n)=>(i+1)%n,ArrowUp:(i,n)=>(i-1+n)%n,Home:()=>0,End:(_,n)=>n-1};
@@ -52,7 +53,8 @@ function ListMenu({id,name,value,choices,icon,on,choose}:{id:string,name:string,
  </span>;
 }
 
-/** A list's rows as its bar shows them, the bar itself, and the line drawn in place of the rows when nothing matches. */
+/** A list's rows as its bar shows them, the bar itself, and the line drawn in place of the rows when nothing matches;
+ * `query` and `clear` for a list whose empty search says more (the Apps list's other ways to reach a service). */
 export function useSettingsList<T>(rows:readonly T[],spec:BarSpec<T>) {
  const {t}=useI18n();
  const [query,setQuery]=useState(''); const [sort,setSort]=useState(spec.sorts[0]?.key??''); const [filter,setFilter]=useState('all');
@@ -62,7 +64,7 @@ export function useSettingsList<T>(rows:readonly T[],spec:BarSpec<T>) {
  const filters=spec.filters?.length?[{key:'all',label:t('listFilterAll')},...spec.filters]:[];
  const bar=<div className="sl-bar" role="search" aria-label={spec.label}>
   <label className="tpl-search sl-find"><ShellIcon name="search"/><span className="sr-only">{spec.label}</span>
-   <input ref={search} id={`${spec.id}-q`} type="search" autoComplete="off" spellCheck={false} placeholder={spec.label} value={query}
+   <input ref={search} id={`${spec.id}-q`} type="search" autoComplete="off" spellCheck={false} placeholder={spec.placeholder??spec.label} value={query}
     onChange={event=>setQuery(event.target.value)}
     onKeyDown={event=>{
      // Escape empties the search before it closes anything around it; a key confirming a composed word is the word's.
@@ -75,5 +77,5 @@ export function useSettingsList<T>(rows:readonly T[],spec:BarSpec<T>) {
  </div>;
  const none=view.total>0&&!view.shown.length?<div className="sl-none" id={`${spec.id}-none`}><span>{t('listNoMatch')}</span>
   <button type="button" className="link-btn" onClick={clear}>{t('listClear')}</button></div>:null;
- return {shown:view.shown,narrowed:view.narrowed,bar,none};
+ return {shown:view.shown,narrowed:view.narrowed,bar,none,query,sort:view.sort,clear};
 }
