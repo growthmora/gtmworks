@@ -17,6 +17,7 @@ supabase/.temp
 # What the CI install check (.github/workflows/ci.yml) writes in the checkout between its installs: none of it belongs in
 # the image, and leaving it out lets a repeat install reuse the cached app build instead of rebuilding it (#69).
 /*.log
+/pair-handoff-evidence.json
 /before
 /after
 /expected
