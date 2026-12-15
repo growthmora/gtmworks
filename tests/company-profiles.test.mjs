@@ -7,11 +7,13 @@ import { provideProfile, readToolsets } from '../lib/engine/agents.mjs';
 import { readConfig } from '../lib/engine/config.mjs';
 import { readSignIns, startSignIn, pollSignIn, cancelSignIn, disconnectSignIn, readSubscriptionAccounts, readKeysOut, removeSubscriptionAccount, removeProviderKey } from '../lib/engine/providers.mjs';
 import { prepareApp } from '../lib/engine/apps.mjs';
+import { readLimits } from '../lib/engine/models.mjs';
 import { keepCompanyProfiles, keepLeadSouls, leadSoul, baselineSoul } from '../lib/company-profiles.mjs';
 import { knowledgeSkill } from '../lib/company-knowledge-skill.mjs';
 import { hermesEngine as engineFor } from '../lib/engine/contract.mjs';
 import { changeCompanySignIn, readCompanyKeysOut, readCompanySignIns } from '../lib/company-sign-in.mjs';
 import { measuredRead } from '../lib/settings-part-kept.mjs';
+import { agentsAnswering } from '../lib/agents-answering.mjs';
 import { describeEntry } from '../lib/activity-log.mjs';
 import { i18n } from '../lib/i18n.mjs';
 import { fakeHermes } from './fake-hermes.mjs';
@@ -295,9 +297,11 @@ test('the sign-in driver passes on states, a code and an https link, never a cre
 // The person's own session (is_company_owner, company_engine_target, record_subscription_change) and the service role
 // reading the key. `agents` are the Company's Agent profiles, the Company's own profile is always named, and `logged`
 // is each change the Company's log was asked to record.
-function sessions(fake,{owner,agents=[],logFails=false}) {
+function sessions(fake,{owner,agents=[],logFails=false,agentModels=null}) {
  const asked=[]; const logged=[];
  const db={rpc:async(name,args)=>{ asked.push({name,args});
+  // The Agents the reader sees, each with its profile, as the Models part reads them (#3406).
+  if(name==='company_agent_models'&&agentModels) return {data:agentModels,error:null};
   if(name==='is_company_owner') return {data:owner,error:null};
   if(name==='company_engine_target') return {data:[{profile:companyProfile(args.c),profiles:[companyProfile(args.c),...agents]}],error:null};
   if(name==='record_subscription_change') { logged.push(args); return logFails?{data:null,error:{code:'XX000',message:'the database is down'}}:{data:null,error:null}; }
@@ -307,12 +311,12 @@ function sessions(fake,{owner,agents=[],logFails=false}) {
  return {db,service:{},asked,logged};
 }
 // The sign-in calls a test answers its own way, as the Engine handle names them.
-const SIGNINS={'read':'providers.signIns','start':'providers.startSignIn','poll':'providers.pollSignIn','cancel':'providers.cancelSignIn','disconnect':'providers.disconnectSignIn','accounts':'providers.accounts','removeAccount':'providers.removeAccount','keysOut':'providers.keysOut'};
+const SIGNINS={'read':'providers.signIns','start':'providers.startSignIn','poll':'providers.pollSignIn','cancel':'providers.cancelSignIn','disconnect':'providers.disconnectSignIn','accounts':'providers.accounts','removeAccount':'providers.removeAccount','keysOut':'providers.keysOut','limits':'models.limits'};
 // The fake's management listener is not on port 9119 of the run address, so the driver is pointed at it.
 const pointedAt=fake=>{ const at=target=>({...target,managementAddress:fake.managementAddress});
  return {hermes:{address:fake.address,key:'test-only-key'},start:(target,provider)=>startSignIn(at(target),provider),poll:(target,provider,session)=>pollSignIn(at(target),provider,session),
   cancel:(target,session)=>cancelSignIn(at(target),session),disconnect:(target,provider)=>disconnectSignIn(at(target),provider),read:target=>readSignIns(at(target)),
-  accounts:target=>readSubscriptionAccounts(at(target)),keysOut:target=>readKeysOut(at(target)),removeAccount:(target,provider,account)=>removeSubscriptionAccount(at(target),provider,account)}; };
+  accounts:target=>readSubscriptionAccounts(at(target)),keysOut:target=>readKeysOut(at(target)),limits:target=>readLimits(at(target)),removeAccount:(target,provider,account)=>removeSubscriptionAccount(at(target),provider,account)}; };
 const ask=(person,driver,change)=>withDriver(SIGNINS,driver,()=>changeCompanySignIn(person.db,{company:two,provider:'openai-codex',...change}));
 const states=read=>read.signIns&&Object.fromEntries(Object.entries(read.signIns).map(([id,found])=>[id,found.state]));
 const signInPaths=fake=>fake.settings.managementRequests.filter(request=>request.path.startsWith('/api/providers/oauth/')).map(request=>`${request.method} ${request.path}`);
@@ -648,6 +652,50 @@ test('a new Agent profile starts with the main Agent\'s model, and learns by its
   assert.deepEqual([read.config.memory?.write_approval,read.config.skills?.write_approval],[false,false],'the Engine reads both approvals off for it');
   assert.deepEqual(fake.settings.profiles.get(main).config,{memory:{write_approval:true},skills:{write_approval:true}},'the main Agent\'s profile is only read');
  } finally { await fake.close(); }
+});
+
+// #3406: every Agent's profile holds its own copy of the key, and the Engine marks it out only in the pool of the profile
+// whose run hit the limit; the shared space runs no model, so its pool is never marked. The quota is read from each
+// Agent's own pool, with its reset from that profile's own model list, so Providers says the main Agent is stopped until
+// then while an Agent whose pool was never hit still answers.
+test('the Providers list reads each Agent\'s own pool, so an Agent the provider stopped is not said to answer', async () => {
+  const fake=await fakeHermes({managementPort:0});
+  engineRecord(two,fake);
+  try {
+    const driver=pointedAt(fake);
+    const space=spaceOf(two); const main=companyProfile(two); const ads=`ag-${'b'.repeat(32)}`; const watch=`ag-${'c'.repeat(32)}`;
+    for(const name of [main,ads,watch]) await provideProfile(install(fake),{name,soul:'',config:profileConfig(name)});
+    await provideProfile(install(fake),{name:space,soul:'',config:{}});
+    const key=(id,last_status)=>({id,label:id,auth_type:'api_key',source:'env:OPENCODE_GO_API_KEY',priority:0,access_token:`sk-test-${id}-0123456789`,last_status});
+    const reset=new Date(Date.now()+2*86400e3).toISOString();
+    fake.settings.envRows.push({env:'OPENCODE_GO_API_KEY',provider:'opencode-go',label:'OpenCode Go',primary:true,password:true,category:'provider'});
+    for(const name of [main,ads,watch]) fake.settings.profiles.get(name).env={OPENCODE_GO_API_KEY:'sk-test-go-0123456789'};
+    fake.settings.profilePools.set(space,{'opencode-go':[key('space',null)]});
+    fake.settings.profilePools.set(main,{'opencode-go':[key('lead','exhausted')]});
+    fake.settings.profileLimits.set(main,{'opencode-go':reset});
+    fake.settings.profilePools.set(ads,{'opencode-go':[key('ads',null)]});
+    // A mark the Engine no longer benches by (its reset passed, no run since): its list names no limit, so it is no stop.
+    fake.settings.profilePools.set(watch,{'opencode-go':[key('watch','exhausted')]});
+    const agentModels=[{agent:'lead',name:'Lead',profile:main},{agent:'ads',name:'Ads',profile:ads},{agent:'watch',name:'Board watch',profile:watch}];
+    const owner=sessions(fake,{owner:true,agents:[ads,watch],agentModels});
+    const expected={keysOut:['opencode-go'],agentsOut:{lead:{'opencode-go':reset},ads:{},watch:{}}};
+    const read=await withDriver(SIGNINS,driver,()=>readCompanySignIns(owner.db,{company:two,keysOut:true}));
+    assert.deepEqual({keysOut:read.keysOut,agentsOut:read.agentsOut},expected);
+    assert.deepEqual(await withDriver(SIGNINS,driver,()=>readCompanyKeysOut(owner.db,{company:two})),expected);
+    // What Providers' status says of it.
+    const agents=agentModels.map(row=>({id:row.agent,name:row.name,model:'opencode-go/deepseek-v4.1-flash',fallback:{model:null},keysOut:read.agentsOut[row.agent]}));
+    const answering=agentsAnswering({agents,accounts:[{provider:'opencode-go',on:true,out:true,key:true}],known:['opencode-go'],limits:{},options:null});
+    assert.notEqual(answering.state,'all','not "All agents are answering"');
+    assert.deepEqual([answering.state,answering.count,answering.until],['stopped',1,reset]);
+    assert.deepEqual(answering.agents.map(row=>[row.id,row.state,row.until]),[['lead','stopped',reset],['ads','answering',null],['watch','answering',null]]);
+    // An Agent whose own pool cannot be read is not sure, never answering.
+    fake.settings.poolFailAt.add(ads);
+    const unsure=await withDriver(SIGNINS,driver,()=>readCompanyKeysOut(owner.db,{company:two}));
+    assert.equal(unsure.agentsOut.ads,null);
+    // A model list that cannot be read leaves an Agent whose pool marks a key not sure: the mark may be past its reset.
+    fake.settings.poolFailAt.delete(ads); fake.settings.modelOptionsFail=true;
+    assert.deepEqual((await withDriver(SIGNINS,driver,()=>readCompanyKeysOut(owner.db,{company:two}))).agentsOut,{lead:null,ads:{},watch:null});
+  } finally { await fake.close(); }
 });
 
 // #2702, #2965: a key whose usage ran out is named by its provider, from the credential pool of the Company's shared space,

@@ -169,6 +169,30 @@ test('on a phone every row is closed and shows its value, the page is under 2500
  await expect(add.getByRole('button',{name:/^OpenRouter/})).toBeVisible();
 });
 
+// #3406: every Agent's profile holds its own copy of a key, and the Engine marks it out only in the pool of the profile whose
+// run hit the limit; the shared space runs no model, so its pool stays unmarked. Lead's own pool found the OpenRouter key
+// out until its reset, the Critic's was never hit: Lead is stopped until then, the Critic answers, and the screen never says
+// all agents are answering.
+test('a key out in Lead\'s own pool alone: Lead stopped until its reset, the Critic answering, not "all answering"', async({page})=>{
+ const space=`cs-${hex}`; const until=back();
+ const kept=[co,criticProfile,space].map(name=>[name,{...fake.settings.profiles.get(name)!}] as const);
+ for(const name of [co,criticProfile,space]) Object.assign(fake.settings.profiles.get(name)!,{provider:'openrouter',model:'kimi-k2',env:{OPENROUTER_API_KEY:'sk-or-playwright-answering-0123'}});
+ const key=(id:string,last_status:string|null)=>({id,label:id,auth_type:'api_key' as const,source:'env:OPENROUTER_API_KEY',priority:0,access_token:`sk-or-${id}-0123456789`,last_status});
+ fake.settings.profilePools.set(space,{openrouter:[key('space',null)]});
+ fake.settings.profilePools.set(co,{openrouter:[key('lead','exhausted')]});
+ fake.settings.profileLimits.set(co,{openrouter:until});
+ fake.settings.profilePools.set(criticProfile,{openrouter:[key('critic',null)]});
+ try {
+  await signIn(page,'omar@example.com',models);
+  await expect(heading(page)).toHaveText('One agent isn’t answering',{timeout:30000});
+  await expect.poll(()=>agentRows(page),{timeout:30000}).toEqual([expect.stringMatching(/^Lead Stopped until /),'Critic Answering · kimi-k2']);
+  await expect(line(page)).toContainText('The OpenRouter key hit its limit and is back at');
+ } finally {
+  for(const [name,profile] of kept) fake.settings.profiles.set(name,profile);
+  for(const name of [co,criticProfile,space]) { fake.settings.profilePools.delete(name); fake.settings.profileLimits.delete(name); }
+ }
+});
+
 // The delivery record's screenshots: 390 and 1440, English and Arabic, light and dark, with ChatGPT out of usage so the
 // status, the accounts and the rows all show.
 // Defined only when asked for (DELIVERY_SHOTS=1), as no test is skipped from inside it.

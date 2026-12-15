@@ -115,3 +115,20 @@ test('an Agent with no model yet is stopped for want of one once the accounts ar
  assert.deepEqual(read.agents.map(row=>[row.id,row.state]),[['a1','stopped'],['a3','answering']]);
  assert.equal(agentsAnswering({agents:[none],accounts:null,known,limits:{},options}).state,'unknown');
 });
+
+// #3406: a key is each Agent's own copy, and the Engine marks it out only in the pool of the profile whose run hit the
+// limit, so an Agent given its own pool's answer is judged on its key from it alone.
+test('an Agent whose own pool found the key out is stopped until its reset, while one whose pool was not hit answers', () => {
+ const until='2026-12-18T08:00:00.000Z';
+ const key={...go,out:true,key:true};
+ const read=agentsAnswering({agents:[{...coder,keysOut:{'opencode-go':until}},{...coder,id:'a4',name:'Watch',keysOut:{}}],accounts:[key],known,limits:{},options});
+ assert.deepEqual([read.state,read.count,read.provider,read.reason,read.until],['stopped',1,'opencode-go','limit',until]);
+ assert.deepEqual(read.agents.map(row=>[row.id,row.state,row.until]),[['a3','stopped',until],['a4','answering',null]]);
+ // Its own pool unread is "not sure", never answering; a subscription is never judged from an Agent's pool.
+ const unread=agentsAnswering({agents:[{...coder,keysOut:null},{...lead,keysOut:null}],accounts:[key,claude],known,limits:{},options});
+ assert.deepEqual(unread.agents.map(row=>[row.id,row.state]),[['a3','unsure'],['a1','answering']]);
+ // Its Fallback on another key is judged from the same pool.
+ const chained=agentsAnswering({agents:[{...lead,model:'opencode-go/qwen3-coder',fallback:{model:'openrouter/kimi'},keysOut:{'opencode-go':null,openrouter:null}}],
+  accounts:[key,{provider:'openrouter',on:true,out:false,key:true}],known,limits:{},options});
+ assert.deepEqual([chained.state,chained.agents[0].state,chained.until],['stopped','stopped',null]);
+});
