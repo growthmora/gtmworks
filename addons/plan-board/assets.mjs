@@ -72,7 +72,7 @@ const pageKinds=/** @type {const} */(['','start','home','me','board-import','com
 /** The modules a page of this kind runs, in their order. @param {string} script @param {boolean} visitor */
 export const modulesRun=(script,visitor)=>['/markdown.js',...script?[`/page/${script}.js`]:[],'/app.js',...visitor?[]:['/page/bell.js','/page/search.js','/page/menus.js'],'/page/wired.js'];
 /** A kind's script's name under built/: its own module's, and `-visitor` for a visitor's. @param {string} script @param {boolean} visitor */
-export const kindOf=(script,visitor)=>`${script||'page'}${visitor?'-visitor':''}`;
+const kindOf=(script,visitor)=>`${script||'page'}${visitor?'-visitor':''}`;
 // A visitor reads a public board alone (contract.mjs visitorPath): its page and the page that says a board is not theirs.
 const kinds=pageKinds.flatMap(script=>(script===''||script==='start'?[false,true]:[false]).map(visitor=>({name:kindOf(script,visitor),modules:modulesRun(script,visitor)})));
 const entries=Object.fromEntries(kinds.map(kind=>[`/built/${kind.name}.entry.js`,kind.modules.map(path=>`import '..${path}';\n`).join('')]));

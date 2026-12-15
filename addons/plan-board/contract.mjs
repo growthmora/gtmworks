@@ -89,7 +89,7 @@ export const visitor='visitor';
  * split screen to the board's Home (`home`). The gate's frame and the Add-on both send an old link there, so it never
  * shows an error. @type {Readonly<Record<string,'profile'|'account'|'home'>>}
  */
-export const goneAddresses=Object.freeze({profile:'profile',settings:'account',apps:'account',ai:'account',labs:'account',help:'account',
+const goneAddresses=Object.freeze({profile:'profile',settings:'account',apps:'account',ai:'account',labs:'account',help:'account',
  privacy:'account',account:'account',switch:'account',drawer:'home',planner:'home',inbox:'home',split:'home'});
 /**
  * Where a gone page's address leads (#3420): gtmworks's Settings at its section, or the Plan board's Home; null for an

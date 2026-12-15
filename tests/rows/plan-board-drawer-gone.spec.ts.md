@@ -3,3 +3,6 @@ promise: The migration that ends the Drawer, the Planner and the split screen, r
 runtime: 10 s
 also guarded by: register.test.mjs (the dropped table off the register)
 decision: new (#3420)
+
+## Cases
+| `plan-board-drawer-gone.spec.ts` "the migration puts every Drawer card on a board its owner reads, loses nothing else of theirs, and leaves a person with no Drawer as they were (#3420)" | stays | The migration runs in the lane's real Postgres as the Add-on's own role, which a node test has no database for. |

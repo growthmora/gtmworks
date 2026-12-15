@@ -4,3 +4,7 @@ promise, A Settings left open after someone else signed in on the browser names 
 runtime: 30 s
 also guarded by: plan-board-own-settings.test.mjs (the route's 409 and the row unchanged)
 decision: new (#3462)
+
+## Cases
+| `plan-board-own-settings.spec.ts` "colour-blind mode and shortcuts switched in Settings reach the open board at once (#3462)" | stays | The choice crosses from gtmworks's Settings into the board's frame as a browser event. |
+| `plan-board-own-settings.spec.ts` "a Settings left open after someone else signed in refuses its change and keeps theirs (#3462)" | stays | Another sign-in on the same browser, and the refusal said in Settings, are the browser's own. |

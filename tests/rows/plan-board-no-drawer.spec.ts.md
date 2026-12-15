@@ -5,3 +5,7 @@ runtime: 40 s
 also guarded by: plan-board-addon.test.mjs (each old address's 303 for a Member and a Guest)
 also guarded by, plan-board-drawer-gone.spec.ts (the migration's rows)
 decision: new (#3420)
+
+## Cases
+| `plan-board-no-drawer.spec.ts` "a board has no Drawer, Planner or foot bar, Move has no Drawer tab, and a comment shows its writer's photo (#3420)" | stays | The board drawn in the browser through the gate, and a photo read from gtmworks's own route, are the browser's. |
+| `plan-board-no-drawer.spec.ts` "the avatar menu leads to gtmworks's Settings, and every old Drawer, Planner and Personal Settings address leads Home or to Settings (#3420)" | stays | The menu's link opens gtmworks's Settings outside the frame, and each redirect is followed by the browser through the gate. |

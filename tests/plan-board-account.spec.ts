@@ -1,8 +1,6 @@
-import { test, expect, freshSeed } from './fresh-seed';
+import { test, expect, freshSeed, laneRunAsync } from './fresh-seed';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { shortcuts as shortcutRows } from '../addons/plan-board/shortcuts.mjs';
@@ -17,7 +15,7 @@ const omar='20000000-0000-0000-0000-000000000001', manager='20000000-0000-0000-0
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const catalogues=cataloguesOf('addons/plan-board/messages');
 const inside=(page:Page)=>page.frameLocator('iframe');
-const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
+const query=(sql:string)=>laneRunAsync(sql);
 
 async function signedIn(browser:Browser) {
  const context=await browser.newContext({viewport:{width:1440,height:741}});
@@ -38,8 +36,8 @@ for(const language of ['en','ar'] as const) for(const theme of ['light','dark'] 
  const t=language==='en'?catalogues.en:catalogues.ar;
  test(`a Member's account pages and the shortcuts dialog are drawn as Trello's, in ${language==='en'?'English':'Arabic'}, ${theme} (#2362)`,async({browser})=>{
   test.setTimeout(180_000);
-  query(`update public.people set language='${language}',theme='${theme}' where id='${manager}'`);
-  query(`delete from plan_board.person_settings where person_id='${manager}'`);
+  await query(`update public.people set language='${language}',theme='${theme}' where id='${manager}'`);
+  await query(`delete from plan_board.person_settings where person_id='${manager}'`);
   const {context,page}=await signedIn(browser);
   try {
    const inner=inside(page);
@@ -129,7 +127,7 @@ for(const language of ['en','ar'] as const) for(const theme of ['light','dark'] 
    await expect(inner.getByLabel(t.keywordLabel)).toBeVisible();
    await page.screenshot({path:test.info().outputPath(`account-cards-${language}-${theme}.png`)});
   } finally {
-   query(`update public.people set language='en',theme='device' where id='${manager}'`);
+   await query(`update public.people set language='en',theme='device' where id='${manager}'`);
    await context.close();
   }
  });
@@ -137,7 +135,7 @@ for(const language of ['en','ar'] as const) for(const theme of ['light','dark'] 
 
 // #2583: Account and Switch accounts on gtmworks's own routes. Each case signs in as a seeded person whose standing it
 // needs; the last, which erases a person, runs after the others.
-const scalar=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-tAc',sql],{encoding:'utf8'}).trim();
+const scalar=(sql:string)=>laneRunAsync(sql);
 const reviewer='20000000-0000-0000-0000-000000000003', multi='20000000-0000-0000-0000-000000000005';
 const seededPassword='local-seed-password';
 const rsLearning='10000000-0000-0000-0000-000000000001';
@@ -162,7 +160,7 @@ const ownRows=(person:string,tag:string,{board,list,card,elsewhere}:{board:strin
  insert into plan_board.join_requests(company_id,board_id,person_id) values ('${rsLearning}','${elsewhere}','${person}') on conflict do nothing;
  insert into plan_board.copy_requests(company_id,person_id,request_key) values ('${rsLearning}','${person}',gen_random_uuid());`;
 /** How many rows of each of a person's own tables there are. */
-const ownCounts=(person:string)=>Object.fromEntries(ownTables.map(table=>[table,Number(scalar(`select count(*) from plan_board.${table} where person_id='${person}'`))]));
+const ownCounts=async(person:string)=>Object.fromEntries(await Promise.all(ownTables.map(async table=>[table,Number(await scalar(`select count(*) from plan_board.${table} where person_id='${person}'`))])));
 
 test('the old Account address opens gtmworks\'s own password setting, and the new password signs the person in (#2583, #3420)',async({browser})=>{
  test.setTimeout(120_000);
@@ -189,7 +187,7 @@ test('the old Account address opens gtmworks\'s own password setting, and the ne
   await out.close();
   await other.close();
  } finally {
-  query(`update auth.users set encrypted_password=extensions.crypt('${seededPassword}',extensions.gen_salt('bf')) where id='${reviewer}'`);
+  await query(`update auth.users set encrypted_password=extensions.crypt('${seededPassword}',extensions.gen_salt('bf')) where id='${reviewer}'`);
   await context.close();
  }
 });
@@ -213,15 +211,15 @@ test('Delete account, reached by the old Account address, refuses a Company\'s l
   await signIn(page,'omar@example.com',`${frame}/account`);
   const settings=await deleteFrom(page);
   await expect(settings.getByRole('alert')).toHaveText(words.accountDeleteLastOwner.replace('{0}','Aleem, R&S Consultations, and RS Learning'));
-  expect(scalar(`select count(*) from public.members where person_id='${omar}' and removed_at is null`)).toBe('3');
-  expect(scalar(`select banned_until is null from auth.users where id='${omar}'`)).toBe('t');
+  expect(await scalar(`select count(*) from public.members where person_id='${omar}' and removed_at is null`)).toBe('3');
+  expect(await scalar(`select banned_until is null from auth.users where id='${omar}'`)).toBe('t');
   await page.goto(frame);
   await expect(page).not.toHaveURL(/\/sign-in/);
  } finally { await owner.close(); }
 
  // The install's owner is refused too, though they are no Company's last Administrator: the line names the server command
  // that hands the install to another Administrator (#2685). Multi stands in for the owner here, and the seeded owner is put back.
- query(`update public.install_owner set person_id='${multi}'`);
+ await query(`update public.install_owner set person_id='${multi}'`);
  const holder=await browser.newContext({viewport:{width:1440,height:741}});
  try {
   const page=await holder.newPage();
@@ -229,13 +227,13 @@ test('Delete account, reached by the old Account address, refuses a Company\'s l
   const settings=await deleteFrom(page);
   await expect(settings.getByRole('alert')).toHaveText(words.accountDeleteInstallOwner);
   await expect(settings.getByRole('alert')).toContainText('gtmworks install-owner --email');
-  expect(scalar(`select count(*) from public.members where person_id='${multi}' and removed_at is null`)).toBe('2');
-  expect(scalar(`select banned_until is null from auth.users where id='${multi}'`)).toBe('t');
- } finally { query(`update public.install_owner set person_id='${omar}'`); await holder.close(); }
+  expect(await scalar(`select count(*) from public.members where person_id='${multi}' and removed_at is null`)).toBe('2');
+  expect(await scalar(`select banned_until is null from auth.users where id='${multi}'`)).toBe('t');
+ } finally { await query(`update public.install_owner set person_id='${omar}'`); await holder.close(); }
 
  // A Contributor of two Companies deletes their account: every membership is removed, their sign-in is closed, every session
  // of theirs ends (a second browser too), and their username and bio are let go.
- query(`update public.people set username='multi_one',bio='In two Companies' where id='${multi}'`);
+ await query(`update public.people set username='multi_one',bio='In two Companies' where id='${multi}'`);
  const mine=await browser.newContext({viewport:{width:1440,height:741}}), elsewhere=await browser.newContext();
  const person=await mine.newPage(), second=await elsewhere.newPage();
  try {
@@ -253,27 +251,27 @@ test('Delete account, reached by the old Account address, refuses a Company\'s l
   const about={board,list,card,elsewhere};
   // Their own rows in Aleem too, a Company of theirs with no board: erased there as well.
   const aleem='10000000-0000-0000-0000-000000000003';
-  query(`insert into plan_board.saved_searches(company_id,person_id,query,words) values ('${aleem}','${multi}','is:open','Open in Aleem');
+  await query(`insert into plan_board.saved_searches(company_id,person_id,query,words) values ('${aleem}','${multi}','is:open','Open in Aleem');
    insert into plan_board.person_settings(company_id,person_id) values ('${aleem}','${multi}') on conflict do nothing;
    insert into plan_board.sticker_uploads(company_id,person_id,file,type) values ('${rsLearning}','${multi}',gen_random_uuid(),'image/png');`);
   // An AI act each asked on the shared card, the person's still offered to them with its cover (#1385).
   const actOf=(who:string)=>scalar(`with run as (insert into public.plan_board_acts(company_id,board_id,card_id,act,person_id) values ('${rsLearning}','${board}','${card}','cover','${who}') returning id)
    insert into plan_board.agent_acts(id,company_id,board_id,card_id,person_id,act,suggestion,suggestion_file,suggestion_type,suggestion_size,suggested_at)
    select id,'${rsLearning}','${board}','${card}','${who}','cover','{"words":"A cover"}',gen_random_uuid(),'image/png',1,now() from run`);
-  actOf(multi);
-  actOf(manager);
-  expect(scalar(`select count(*) from plan_board.boards where company_id='${aleem}'`)).toBe('0');
-  query(ownRows(multi,'multione',about)+ownRows(manager,'managerone',about)+
+  await actOf(multi);
+  await actOf(manager);
+  expect(await scalar(`select count(*) from plan_board.boards where company_id='${aleem}'`)).toBe('0');
+  await query(ownRows(multi,'multione',about)+ownRows(manager,'managerone',about)+
    `insert into plan_board.notifications(company_id,person_id,board_id,card_id,kind,actor_id) values ('${rsLearning}','${multi}','${board}','${card}','commented','${manager}'),('${rsLearning}','${manager}','${board}','${card}','commented','${multi}');`);
-  const managers=ownCounts(manager);
-  expect(Object.entries(ownCounts(multi)).filter(([,n])=>n===0)).toEqual([]);
+  const managers=await ownCounts(manager);
+  expect(Object.entries(await ownCounts(multi)).filter(([,n])=>n===0)).toEqual([]);
   expect(Object.entries(managers).filter(([,n])=>n===0)).toEqual([]);
   await deleteFrom(person);
   await expect(person).toHaveURL(/\/sign-in/);
-  expect(scalar(`select count(*) from public.members where person_id='${multi}' and removed_at is null`)).toBe('0');
-  expect(scalar(`select count(*) from public.members where person_id='${multi}' and removed_at is not null`)).toBe('2');
-  expect(scalar(`select (username is null and bio is null) from public.people where id='${multi}'`)).toBe('t');
-  expect(scalar(`select banned_until is not null from auth.users where id='${multi}'`)).toBe('t');
+  expect(await scalar(`select count(*) from public.members where person_id='${multi}' and removed_at is null`)).toBe('0');
+  expect(await scalar(`select count(*) from public.members where person_id='${multi}' and removed_at is not null`)).toBe('2');
+  expect(await scalar(`select (username is null and bio is null) from public.people where id='${multi}'`)).toBe('t');
+  expect(await scalar(`select banned_until is not null from auth.users where id='${multi}'`)).toBe('t');
   await second.goto('/c/aleem/home');
   await expect(second).toHaveURL(/\/sign-in/);
   // The same email and password open nothing now.
@@ -284,18 +282,18 @@ test('Delete account, reached by the old Account address, refuses a Company\'s l
   // The Plan board Add-on erases their own rows in every Company within seconds (#2086), the
   // Manager's stay, and so do the card and the comment they wrote on the shared board.
   await expect.poll(()=>scalar(`select erased_at is not null from public.addon_person_erasures where person_id='${multi}' and addon='plan-board'`),{timeout:20000}).toBe('t');
-  expect(ownCounts(multi)).toEqual(Object.fromEntries(ownTables.map(table=>[table,0])));
-  expect(scalar(`select count(*) from plan_board.saved_searches where company_id='${aleem}' and person_id='${multi}'`)).toBe('0');
+  expect(await ownCounts(multi)).toEqual(Object.fromEntries(ownTables.map(table=>[table,0])));
+  expect(await scalar(`select count(*) from plan_board.saved_searches where company_id='${aleem}' and person_id='${multi}'`)).toBe('0');
   // A sticker they uploaded and placed on no card goes too, its file listed for the worker.
-  expect(scalar(`select count(*) from plan_board.sticker_uploads where person_id='${multi}'`)).toBe('0');
+  expect(await scalar(`select count(*) from plan_board.sticker_uploads where person_id='${multi}'`)).toBe('0');
   // So do the AI acts they asked, the Run's row and the act's (the act's row lists its cover for the worker as it goes,
   // 0024_agent_acts.sql); the Manager's stays.
-  expect(scalar(`select count(*) from public.plan_board_acts where person_id='${multi}'`)).toBe('0');
-  expect(scalar(`select count(*) from plan_board.agent_acts where person_id='${multi}'`)).toBe('0');
-  expect(scalar(`select count(*) from plan_board.agent_acts where person_id='${manager}'`)).toBe('1');
-  expect(ownCounts(manager)).toEqual(managers);
-  expect(scalar(`select count(*) from plan_board.cards where id='${card}'`)).toBe('1');
-  expect(scalar(`select count(*) from plan_board.comments where card_id='${card}' and person_id='${multi}'`)).toBe('1');
-  expect(scalar(`select count(*) from plan_board.boards where id in ('${board}','${elsewhere}')`)).toBe('2');
+  expect(await scalar(`select count(*) from public.plan_board_acts where person_id='${multi}'`)).toBe('0');
+  expect(await scalar(`select count(*) from plan_board.agent_acts where person_id='${multi}'`)).toBe('0');
+  expect(await scalar(`select count(*) from plan_board.agent_acts where person_id='${manager}'`)).toBe('1');
+  expect(await ownCounts(manager)).toEqual(managers);
+  expect(await scalar(`select count(*) from plan_board.cards where id='${card}'`)).toBe('1');
+  expect(await scalar(`select count(*) from plan_board.comments where card_id='${card}' and person_id='${multi}'`)).toBe('1');
+  expect(await scalar(`select count(*) from plan_board.boards where id in ('${board}','${elsewhere}')`)).toBe('2');
  } finally { await mine.close(); await elsewhere.close(); }
 });
