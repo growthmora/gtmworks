@@ -25,7 +25,6 @@ export type TeamLink={id:string,label:string,role:string,made_by_name:string|nul
 // A Person the Administrator may add from another Company they administer (#952): the Company they come from is shown
 // beside their name, as two People may share one.
 export type TeamCandidate={person_id:string,name:string,company:string};
-export type TeamData={members:TeamMember[],ended:TeamEndedInvitation[],links:TeamLink[],agents:TeamAgent[],allowed:string[],candidates:TeamCandidate[]};
 export type CancelLink=(link:string)=>Promise<CancelAnswer>;
 // A Member's Role changed, or the Member removed (#1351): '' when saved, else the catalogue key of why not
 // (app/member-actions.ts). The database stays the only judge of who may.

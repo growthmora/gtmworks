@@ -24,10 +24,10 @@ export function PeopleFacesProvider({faces,children}:{faces:readonly PersonPhoto
 }
 
 /** The first letter of a name, as the faces drew it, or "?" for none. */
-export const initialOf=(name:string)=>(Array.from(name.trim())[0]??'?').toUpperCase();
+const initialOf=(name:string)=>(Array.from(name.trim())[0]??'?').toUpperCase();
 
 /** The photo a person's face shows: the one given, else the one read for the Company's page, by id or by a name only one person has. */
-export function usePersonPhoto({person,name,photo}:{person?:string|null,name:string,photo?:string|null}) {
+function usePersonPhoto({person,name,photo}:{person?:string|null,name:string,photo?:string|null}) {
  const faces=useContext(FacesContext);
  if(photo!==undefined) return photo;
  return person?faces.byId.get(person)??null:faces.byName.get(name.trim())??null;
