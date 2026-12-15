@@ -239,3 +239,29 @@ test('a page shows a person\'s images as the lines the Engine keeps, and each im
   assert.equal((await readPersonImage({...connection(fake),key:'wrong'},committed(gif,'gif'))).state,'refused');
  } finally { await fake.close(); }
 });
+
+// #3400: the Engine reads a session at the tip its resume would land on, and that tip can change between the page and the pages
+// read for its context: a page before or after that names another session adds nothing, and the page still reads.
+test('a page read for context that names another session than the page adds none of its messages',async()=>{
+ const {createServer}=await import('node:http');
+ const rows=[user(1000,'Plan the ads'),asked(1002,[call('call_1','web_search',{query:'ads'})]),result(1005,'call_1','web_search',{results:[]}),replied(1041,'Here is the plan.')];
+ const stray=[user(2000,'A sub-agent\'s goal'),replied(2001,'A sub-agent\'s answer')];
+ const server=createServer((request,response)=>{
+  const url=new URL(request.url??'/','http://engine');
+  const offset=Number(url.searchParams.get('offset'));
+  const limit=Number(url.searchParams.get('limit'));
+  // The page itself is the Conversation's; every read after it lands in another session.
+  const page=offset===1&&limit===1?{session_id:'session-own',messages:rows.slice(1,2)}:{session_id:'session-other',messages:stray};
+  response.setHeader('content-type','application/json');
+  response.end(JSON.stringify(page));
+ });
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',()=>resolve(undefined)));
+ try {
+  const address=`http://127.0.0.1:${/** @type {import('node:net').AddressInfo} */(server.address()).port}`;
+  const read=await readSessionMessages({address,managementAddress:address,profile,key:'key'},'session-own',{offset:1,limit:1});
+  assert.equal(read.state,'found');
+  assert.deepEqual(read.state==='found'&&read.messages.map(message=>message.content),['']);
+  assert.deepEqual(read.state==='found'&&read.prefix,[],'the page before names another session');
+  assert.deepEqual(read.state==='found'&&read.suffix,[],'the page after names another session');
+ } finally { await new Promise(resolve=>server.close(()=>resolve(undefined))); }
+});
