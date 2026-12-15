@@ -12,10 +12,10 @@ import { useMoreMenu } from './more-menu';
 import { toast } from './toast';
 import { useShellPlace } from './shell-place';
 import { useSidebarChats } from './sidebar-live';
-import { ProjectMark, markStyle, useProjects, type Placed } from './projects';
+import { ProjectMark, markStyle, projectKey, useProjects, type Placed } from './projects';
 import { useChatRows, type Chat } from './recent-chats';
 import { FilterOn, FoldButton, ViewMenu, agentChoices, useMoveSaid, useSectionFold, useSidebarView, useViewActs } from './sidebar-view';
-import { arrangeProjects, moveBy, moveTo, projectsFiltered } from '@/lib/sidebar.mjs';
+import { arrangeProjects, moveTo, projectsFiltered } from '@/lib/sidebar.mjs';
 import './archive-confirm.css';
 
 const colourWord=(colour:string)=>`lookColour${colour[0].toUpperCase()}${colour.slice(1)}`;
@@ -66,7 +66,7 @@ export default function SidebarProjects({slug,chats:drawn}:{slug:string,chats:Ch
   {!sectionFolded&&<ul className="prj-list" aria-labelledby="lbl-projects"><li className="prj-zero prj-wait" aria-hidden="true">{t('projectsNone')}</li></ul>}
  </section>;
  const {act,refresh}=projects;
- const key=(project:Placed)=>`${project.agent} ${project.id}`;
+ const key=projectKey;
  const all=projects.read.agents.flatMap(agent=>agent.projects.map(project=>{ const placed={...project,agent:agent.agent,agentName:agent.name}; return {...placed,key:key(placed)}; }));
  // Each project by the newest of its Conversations the sidebar lists, for Sort by last activity.
  const activity=Object.fromEntries(all.map(project=>[project.key,project.conversations.flatMap(id=>chats?.find(chat=>chat.id===id)?.at??[]).sort().at(-1)??'']));
@@ -74,17 +74,22 @@ export default function SidebarProjects({slug,chats:drawn}:{slug:string,chats:Ch
  const shown=visible.shown; const hidden=unseen.shown;
  const filtered=projectsFiltered(view); const filteredOut=visible.hidden+unseen.hidden;
  const setProjects=(part:Partial<typeof view.projects>)=>changeView(was=>({...was,projects:{...was.projects,...part}}));
- // By hand: the whole order the person keeps, unfiltered, with one project moved in it and said aloud.
+ // By hand: the whole order the person keeps, every project in it (one hidden in the Engine keeps its place for when it
+ // is shown again), unfiltered. A project moves to the place of a project shown beside it, or of the one it was dropped
+ // on, and its new place among those shown is said aloud. Choosing By hand starts from the order on the screen.
  const manual=view.projects.sort==='manual';
- const placedOrder=()=>arrangeProjects(all.filter(project=>!project.hidden),{...view,projects:{...view.projects,agents:[]}},activity).shown.map(project=>project.key);
- const reorder=(project:Placed,to:(order:string[])=>string[])=>{
-  const order=to(placedOrder()); setProjects({order});
-  say(t('sbViewMoved',project.name,order.indexOf(key(project))+1,order.length));
+ const wholeOrder=(sort=view.projects.sort)=>arrangeProjects(all,{...view,projects:{...view.projects,sort,agents:[]}},activity).shown.map(project=>project.key);
+ const shownKeys=shown.map(project=>project.key);
+ const moveOnto=(project:Placed,onto:string)=>{
+  const whole=wholeOrder(); const order=moveTo(whole,key(project),whole.indexOf(onto)); setProjects({order});
+  const placed=order.filter(one=>shownKeys.includes(one));
+  say(t('sbViewMoved',project.name,placed.indexOf(key(project))+1,placed.length));
  };
+ const chooseSort=(sort:typeof view.projects.sort)=>setProjects(sort==='manual'&&!view.projects.order.length?{sort,order:wholeOrder()}:{sort});
  const sortWords={activity:'sbViewSortActivity',name:'sbViewSortName',manual:'sbViewSortManual'} as const;
  const agentsOf=projects.read.agents.map(agent=>({id:agent.agent,name:agent.name}));
  const menu=<ViewMenu label={t('sbViewProjects')} on={filtered||view.projects.sort!=='activity'} acts={acts} groups={[
-  {key:'sort',label:t('sbViewSort'),kind:'radio',choices:(['activity','name','manual'] as const).map(sort=>({key:sort,label:t(sortWords[sort]),note:sort==='manual'?t('sbViewSortManualNote'):undefined,checked:view.projects.sort===sort,run:()=>setProjects({sort})}))},
+  {key:'sort',label:t('sbViewSort'),kind:'radio',choices:(['activity','name','manual'] as const).map(sort=>({key:sort,label:t(sortWords[sort]),note:sort==='manual'?t('sbViewSortManualNote'):undefined,checked:view.projects.sort===sort,run:()=>chooseSort(sort)}))},
   {key:'filter',label:t('sbViewFilter'),kind:'check',choices:agentChoices(agentsOf,view.projects.agents,chosen=>setProjects({agents:chosen}))},
  ]}/>;
  const failed=(error:string)=>toast(t(error),{icon:'x'});
@@ -116,12 +121,12 @@ export default function SidebarProjects({slug,chats:drawn}:{slug:string,chats:Ch
   const inside=project.conversations.flatMap(id=>chats?.find(chat=>chat.id===id)??[]);
   const unread=!open&&inside.some(chat=>chat.unread);
   const movable=manual&&!project.hidden;
-  const order=movable?placedOrder():[];
+  const at=shownKeys.indexOf(key(project));
   const head=renaming===key(project)?<Rename project={project} done={async name=>{ setRenaming(null); if(name&&name!==project.name) await change(project,{act:'rename',name}); }}/>
    :<div className={`thread-row prj-row${dragged===key(project)?' is-dragged':''}`} draggable={movable||undefined} data-project={key(project)}
     onDragStart={movable?event=>{ event.dataTransfer.effectAllowed='move'; event.dataTransfer.setData('text/plain',project.name); setDragged(key(project)); }:undefined}
     onDragOver={movable?event=>{ if(dragged&&dragged!==key(project)) event.preventDefault(); }:undefined}
-    onDrop={movable?event=>{ event.preventDefault(); const from=all.find(one=>one.key===dragged); setDragged(null); if(from&&from.key!==key(project)) reorder(from,list=>moveTo(list,from.key,list.indexOf(key(project)))); }:undefined}
+    onDrop={movable?event=>{ event.preventDefault(); const from=all.find(one=>one.key===dragged); setDragged(null); if(from&&from.key!==key(project)) moveOnto(from,key(project)); }:undefined}
     onDragEnd={movable?()=>setDragged(null):undefined}>
     <button type="button" className={`sb-item prj-item${here?' is-active':''}${project.hidden?' is-hidden':''}`} aria-expanded={project.hidden?undefined:open}
      aria-label={[project.name,t(...counted('projectConversations',n)),here?t('projectOpenHere'):'',unread?t('teamChatNew'):'',project.hidden?t('projectHiddenMark'):''].filter(Boolean).join(', ')}
@@ -132,8 +137,8 @@ export default function SidebarProjects({slug,chats:drawn}:{slug:string,chats:Ch
      ...(project.hidden?[]:[{key:'new',icon:'compose' as const,label:t('projectNewConversation'),note:t('projectNewConversationNote',project.agentName),run:()=>startIn(project)}]),
      {key:'rename',icon:'pencil',label:t('projectRename'),run:()=>setRenaming(key(project))},
      // By hand, the keyboard's way to move a project: one place up or down.
-     ...(movable&&order.indexOf(key(project))>0?[{key:'up',icon:'up' as const,label:t('sbViewMoveProjectUp'),run:()=>reorder(project,list=>moveBy(list,key(project),-1))}]:[]),
-     ...(movable&&order.indexOf(key(project))<order.length-1?[{key:'down',icon:'arrowDown' as const,label:t('sbViewMoveProjectDown'),run:()=>reorder(project,list=>moveBy(list,key(project),1))}]:[])]}
+     ...(movable&&at>0?[{key:'up',icon:'up' as const,label:t('sbViewMoveProjectUp'),run:()=>moveOnto(project,shownKeys[at-1])}]:[]),
+     ...(movable&&at>=0&&at<shownKeys.length-1?[{key:'down',icon:'arrowDown' as const,label:t('sbViewMoveProjectDown'),run:()=>moveOnto(project,shownKeys[at+1])}]:[])]}
      colour={colour=>void change(project,{act:'colour',color:colour}).then(done=>{ if(done) toast(t('projectColoured',project.name,t(colourWord(colour)))); })}
      after={[{key:'idea',icon:'bulb',label:t('projectIdeaTitle'),note:t('projectIdeaNote'),run:()=>projects.openIdea(project),apart:true},
       project.hidden?{key:'show',icon:'eye',label:t('projectShow'),run:()=>void change(project,{act:'hidden',on:false}).then(done=>{ if(done) toast(t('projectShown',project.name),{icon:'eye'}); })}

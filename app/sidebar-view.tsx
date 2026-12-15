@@ -1,9 +1,9 @@
 'use client';
-import { createContext, Fragment, useCallback, useContext, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
+import { createContext, Fragment, useContext, useId, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { counted } from '@/lib/i18n.mjs';
 import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
-import { defaultSidebarView, moveBy, moveTo, sidebarView, type SidebarSection, type SidebarView } from '@/lib/sidebar.mjs';
+import { defaultSidebarView, moveBy, moveTo, sidebarSections, sidebarView, type SidebarSection, type SidebarView } from '@/lib/sidebar.mjs';
 import { useMoreMenu } from './more-menu';
 import { toast } from './toast';
 import './archive-confirm.css';
@@ -16,21 +16,22 @@ import './sidebar-view.css';
 // own sidebar view, over gtmworks's lists: an Agent here is Desktop's profile.
 
 export type ViewAgent={id:string,name:string};
-type Place={view:SidebarView,change:(next:(view:SidebarView)=>SidebarView)=>void,reset:()=>void,customize:()=>void,agents:ViewAgent[]};
-const ViewContext=createContext<Place|null>(null);
+// `drawn`: the sections this person's sidebar draws (a Viewer has no Projects), which Customize lists.
+type SidebarViewPlace={view:SidebarView,change:(next:(view:SidebarView)=>SidebarView)=>void,reset:()=>void,customize:()=>void,agents:ViewAgent[],drawn:readonly SidebarSection[]};
+const ViewContext=createContext<SidebarViewPlace|null>(null);
 /** The person's sidebar view; outside a Company's Shell (no provider) the default, which changes nothing. */
-export function useSidebarView():Place {
- return useContext(ViewContext)??{view:defaultSidebarView,change:()=>{},reset:()=>{},customize:()=>{},agents:[]};
+export function useSidebarView():SidebarViewPlace {
+ return useContext(ViewContext)??{view:defaultSidebarView,change:()=>{},reset:()=>{},customize:()=>{},agents:[],drawn:sidebarSections};
 }
 
-export function SidebarViewProvider({company,initial,agents,children}:{company:string,initial:unknown,agents:ViewAgent[],children:ReactNode}) {
+export function SidebarViewProvider({company,initial,agents,drawn,children}:{company:string,initial:unknown,agents:ViewAgent[],drawn:readonly SidebarSection[],children:ReactNode}) {
  const {t}=useI18n();
  const [view,setView]=useState(()=>sidebarView(initial));
  const [customizing,setCustomizing]=useState(false);
  // Saves go one at a time, each the newest view: a later change never lands before an earlier one, and a run of quick
  // changes sends only the last. `undefined` is nothing to send; null is Reset view.
  const next=useRef<SidebarView|null|undefined>(undefined); const sending=useRef(false);
- const send=useCallback(async()=>{
+ const send=async()=>{
   if(sending.current) return; sending.current=true;
   while(next.current!==undefined) {
    const body=next.current; next.current=undefined;
@@ -38,19 +39,19 @@ export function SidebarViewProvider({company,initial,agents,children}:{company:s
    if(!saved&&next.current===undefined) toast(t('sbViewNotSaved'),{icon:'x'});
   }
   sending.current=false;
- },[company,t]);
+ };
  // The view drawn now, for a change made from it: the next change builds on the last, not on a render's stale copy.
  const current=useRef(view);
- const change=useCallback((make:(view:SidebarView)=>SidebarView)=>{
+ const change=(make:(view:SidebarView)=>SidebarView)=>{
   const made=sidebarView(make(current.current)); current.current=made; setView(made);
   next.current=made; void send();
- },[send]);
- const reset=useCallback(()=>{
+ };
+ const reset=()=>{
   current.current=sidebarView(null); setView(current.current);
   next.current=null; void send();
   toast(t('sbViewResetDone'),{icon:'restore'});
- },[send,t]);
- const value=useMemo(()=>({view,change,reset,customize:()=>setCustomizing(true),agents}),[view,change,reset,agents]);
+ };
+ const value={view,change,reset,customize:()=>setCustomizing(true),agents,drawn};
  return <ViewContext.Provider value={value}>{children}{customizing&&<CustomizeSidebar close={()=>setCustomizing(false)}/>}</ViewContext.Provider>;
 }
 
@@ -145,16 +146,17 @@ export function useMoveSaid() {
  * Conversations both open this window, so one of them always shows (lib/sidebar.mjs). Reset view puts every choice back.
  */
 function CustomizeSidebar({close}:{close:()=>void}) {
- const {t}=useI18n(); const {view,change,reset}=useSidebarView();
+ const {t}=useI18n(); const {view,change,reset,drawn}=useSidebarView();
  const box=useRef<HTMLDialogElement>(null);
  useLayoutEffect(()=>{ const dialog=box.current; if(dialog&&!dialog.open) dialog.showModal(); },[]);
  const {say,live}=useMoveSaid();
  const [dragged,setDragged]=useState<SidebarSection|null>(null);
- const order=view.sections.order.filter(key=>key!=='more') as SidebarSection[];
+ // The sections this sidebar draws, in the person's order; More, in the foot, last and apart.
+ const order=view.sections.order.filter(key=>key!=='more'&&drawn.includes(key)) as SidebarSection[];
  const name=(key:SidebarSection)=>t(sectionWords[key]);
  const place=(key:SidebarSection,to:SidebarSection[])=>{
-  // More keeps its place at the end: it is drawn in the foot whatever the order.
-  change(was=>({...was,sections:{...was.sections,order:[...to,'more']}}));
+  // A section this sidebar does not draw keeps its place after them, and More its place at the end, in the foot.
+  change(was=>({...was,sections:{...was.sections,order:[...to,...was.sections.order.filter(one=>!to.includes(one)&&one!=='more'),'more']}}));
   say(t('sbViewMoved',name(key),to.indexOf(key)+1,to.length));
  };
  const shown=(key:SidebarSection)=>!view.sections.hidden.includes(key);

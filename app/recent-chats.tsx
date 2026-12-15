@@ -5,7 +5,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { useShellPlace } from './shell-place';
 import { useSidebarChats, useSidebarRefresh } from './sidebar-live';
 import { localeFor } from '@/lib/i18n.mjs';
-import { arrangeConversations, conversationsFiltered, recentDay } from '@/lib/sidebar.mjs';
+import { arrangeConversations, conversationsFiltered, projectsFiltered, recentDay } from '@/lib/sidebar.mjs';
 import { ShellIcon } from '@/components/shell-icon';
 import { toast } from './toast';
 import { markConversations } from './conversation-archive-actions';
@@ -13,7 +13,7 @@ import { publishUnread } from './unread-count';
 import { ChatRowLink, ChatRowMenu } from './conversation/linked-chat-row';
 import { useConversationArchive } from './conversation-archive';
 import { useConversationRename } from './conversation-rename';
-import { useGroupedConversations, useProjects } from './projects';
+import { useProjects, useShownProjects } from './projects';
 import { FilterOn, FoldButton, ViewMenu, agentChoices, useSectionFold, useSidebarView, useViewActs } from './sidebar-view';
 import { useConversationAddress } from './conversation-address';
 
@@ -85,18 +85,18 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
  useEffect(()=>{ if(openReply&&current&&company) void markConversations(company,'read',[current],true,{[current]:openReply}).catch(()=>null); },[openReply,current,company]);
  const browser=useHydrated();
  // A Conversation in a project the sidebar shows is listed under it (app/sidebar-projects.tsx), not here (#1497).
- const grouped=useGroupedConversations();
+ const placed=useShownProjects();
  const {view,change:changeView,agents}=useSidebarView(); const acts=useViewActs(); const {folded}=useSectionFold('conversations');
  const projects=useProjects();
  const readAll=async()=>{ const done=await change(unread.map(chat=>chat.id),'read',true); if(done) toast(t('conversationsMarkedReadToast',done.length),{icon:'readAll',action:undo(done,'read',false)}); };
- if(!chats) return <p className="sb-empty">{t('sidebarNotRead')}</p>;
- if(!chats.length) return <p className="sb-empty">{t('noChatsYet',lead)}</p>;
  const conversations=view.conversations;
  const setConversations=(part:Partial<typeof conversations>)=>changeView(was=>({...was,conversations:{...was.conversations,...part}}));
- // Grouped by project, the list holds every Conversation under its project; otherwise one a project the sidebar shows
- // holds is listed under it (app/sidebar-projects.tsx), not here (#1497).
- const placed=projects?.read?projects.read.agents.flatMap(agent=>agent.projects.filter(project=>!project.hidden).map(project=>({key:`${agent.agent} ${project.id}`,name:project.name,conversations:project.conversations}))):[];
- const inList=conversations.group==='project'?chats:chats.filter(chat=>!grouped.has(chat.id));
+ // Grouped by project, the list holds every Conversation under its project; otherwise one a project of the Projects
+ // section holds is listed there (app/sidebar-projects.tsx), not here (#1497). A project that section does not show (the
+ // section hidden, or the project left out by its filter) leaves its Conversations here, so none is lost (#3426).
+ const underProjects=projects&&!view.sections.hidden.includes('projects')?placed.filter(project=>!projectsFiltered(view)||view.projects.agents.includes(project.agent)):[];
+ const grouped=new Set(underProjects.flatMap(project=>project.conversations));
+ const inList=!chats?[]:conversations.group==='project'?chats:chats.filter(chat=>!grouped.has(chat.id));
  const now=new Date();
  const arranged=arrangeConversations(inList,view,{now,agents,projects:placed,projectOf:(id:string)=>placed.find(project=>project.conversations.includes(id))??null});
  const filtered=conversationsFiltered(view);
@@ -119,6 +119,9 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
  </div>;
  // A filter that hides rows says so under the head, with one press to clear it (folded, the head alone shows).
  const notice=filtered&&!folded?<div className="sb-filterline"><FilterOn hidden={arranged.hidden} clear={()=>setConversations({unread:false,agents:[]})}/></div>:null;
+ // The head is drawn whatever the list holds: its view options open Customize, which may be the one way back to a section.
+ if(!chats) return <>{head}<p className="sb-empty">{t('sidebarNotRead')}</p></>;
+ if(!chats.length) return <>{head}<p className="sb-empty">{t('noChatsYet',lead)}</p></>;
  if(!browser||folded) return <>{head}{notice}{dialogs}</>;
  // As the reference writes it: "9:00 ص" today and yesterday, the day and month before that. A row outside a day's group
  // is timed by its own day.

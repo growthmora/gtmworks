@@ -25,10 +25,13 @@ type Projects={company:string,slug:string,read:Read|null,refresh:()=>Promise<voi
 const ProjectsContext=createContext<Projects|null>(null);
 export const useProjects=()=>useContext(ProjectsContext);
 
-/** The Conversations shown under a project in the sidebar, which the flat list leaves out. */
-export function useGroupedConversations():Set<string> {
+/** A project's key in the sidebar and in the person's own order of projects (#3426): its Agent and the Engine's id. */
+export const projectKey=(project:{agent:string,id:string})=>`${project.agent} ${project.id}`;
+
+/** The projects the sidebar can show, those the Engine hides left out, each with its key, in the Engine's order. */
+export function useShownProjects() {
  const read=useProjects()?.read;
- return useMemo(()=>new Set(read?read.agents.flatMap(agent=>agent.projects.filter(project=>!project.hidden).flatMap(project=>project.conversations)):[]),[read]);
+ return read?read.agents.flatMap(agent=>agent.projects.filter(project=>!project.hidden).map(project=>({key:projectKey({agent:agent.agent,id:project.id}),agent:agent.agent,name:project.name,conversations:project.conversations}))):[];
 }
 
 /** A project's colour on its mark, as the faces set theirs (design: markStyle). */

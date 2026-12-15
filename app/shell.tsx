@@ -6,7 +6,7 @@ import { SidebarPerson, SettingsGear, SidebarMore } from './sidebar-foot';
 import Link from '@/lib/link';
 import { shellNav } from '@/lib/navigation';
 import { recentChats } from '@/lib/sidebar-chats';
-import { companyAgents, isNewFor } from '@/lib/sidebar.mjs';
+import { companyAgents, isNewFor, sidebarSections } from '@/lib/sidebar.mjs';
 import ApprovalsCount from './approvals-count';
 import { companyLooks } from '@/lib/agent-looks';
 import { LooksProvider } from '@/lib/agent-looks-client';
@@ -143,7 +143,7 @@ export default async function Shell({company,companies,personId,personName,role,
  // the reader's Role's (lib/command-search.mjs).
  const search=company?.id?<CommandSearch slug={company.slug} company={company.id} person={personId} role={memberRole} writer={writer} installOwner={installOwner} agents={agents.map(agent=>({id:agent.id,name:agent.name,main:!!agent.is_default}))} roles={owner?readyRoleNames(language):undefined} conversations={searchBoxConversations} messages={searchBoxMessages}/>:null;
  // An update's progress is in the updates window the sidebar item opens (#3409): nothing of it sits on the page.
- const framedPage=<><Frame sidebar={company?.id?<SidebarViewProvider company={company.id} initial={sidebarViewRead} agents={agents.map(agent=>({id:agent.id,name:agent.name}))}>{sidebar}</SidebarViewProvider>:sidebar}>{children}</Frame>{search}</>;
+ const framedPage=<><Frame sidebar={company?.id?<SidebarViewProvider company={company.id} initial={sidebarViewRead} agents={agents.map(agent=>({id:agent.id,name:agent.name}))} drawn={writer?sidebarSections:sidebarSections.filter(section=>section!=='projects')}>{sidebar}</SidebarViewProvider>:sidebar}>{children}</Frame>{search}</>;
  // A writer's projects are read once for the sidebar, the open Conversation's head and the idea (app/projects.tsx).
  const frame=company?.id&&writer?<ProjectsProvider company={company.id} slug={company.slug}>{framedPage}</ProjectsProvider>:framedPage;
  // The apps sheet sits around the whole frame, so the sidebar and every composer's "+" open it (#202).

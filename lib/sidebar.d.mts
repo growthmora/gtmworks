@@ -30,7 +30,7 @@ export function conversationsFiltered(view: SidebarView): boolean;
 export function projectsFiltered(view: SidebarView): boolean;
 export function moveTo<T>(list: T[], key: T, to: number): T[];
 export function moveBy<T>(list: T[], key: T, by: number): T[];
-export type ConversationGroup<T> = { key: string, agent?: string, project?: string, name?: string, items: T[] };
+export type ConversationGroup<T> = { key: string, name?: string, items: T[] };
 export function arrangeConversations<T extends { id: string, at: string, created?: string, title?: string, agent?: string, pinned?: boolean, unread?: boolean }>(chats: T[], view: SidebarView,
  options?: { now?: Date, agents?: { id: string, name: string }[], projects?: { key: string, name: string }[], projectOf?: (id: string) => { key: string } | null }): { groups: ConversationGroup<T>[], hidden: number };
 export function arrangeProjects<T extends { key: string, agent: string, name: string }>(projects: T[], view: SidebarView, activity?: Record<string, string>): { shown: T[], hidden: number };
