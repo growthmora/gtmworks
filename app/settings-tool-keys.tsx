@@ -71,7 +71,7 @@ function ToolKeyRow({company,row,names,changed}:{company:string,row:ToolKey,name
   setMissed(left);
   if(!left.length) toast(t(intent==='set'?'settingsModelsKeySaved':'settingsModelsKeyRemoved'));
   // The form closed (or the key removed takes Remove away): the focus goes to the row's Give or Replace (#3518).
-  focusBack(document.getElementById(`${id}-open`),document.getElementById(id));
+  focusBack(document.getElementById(`${id}-open`),document.getElementById(`${id}-form`),document.getElementById(`${id}-remove`));
   changed();
  };
  return <li className="panel-row" id={id}>

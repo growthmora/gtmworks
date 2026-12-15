@@ -6,9 +6,10 @@
 export const whileSaving=(pending:boolean)=>({'aria-disabled':pending||undefined,'data-saving':pending||undefined});
 
 // Where a save's success takes its control away or leaves it with nothing to do, the focus goes to `to` (the field or the
-// control drawn in its place, #3518), but only from where the save left it: the page, or inside `from` (the control or the
-// row that saved). A focus the person moved on meanwhile stays where they put it.
-export function focusBack(to:HTMLElement|null|undefined,from?:Element|null) {
+// control drawn in its place, #3518), but only from where the save left it: the page, or inside one of `from` (the
+// control or the form that saved, never a whole row whose other controls stay). A focus the person moved on meanwhile
+// stays where they put it.
+export function focusBack(to:HTMLElement|null|undefined,...from:(Element|null|undefined)[]) {
  const now=document.activeElement;
- if(to&&(!now||now===document.body||!!from?.contains(now))) to.focus();
+ if(to&&(!now||now===document.body||from.some(place=>!!place?.contains(now)))) to.focus();
 }
