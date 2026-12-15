@@ -688,6 +688,11 @@ test('the Providers list reads each Agent\'s own pool, so an Agent the provider 
     assert.notEqual(answering.state,'all','not "All agents are answering"');
     assert.deepEqual([answering.state,answering.count,answering.until],['stopped',1,reset]);
     assert.deepEqual(answering.agents.map(row=>[row.id,row.state,row.until]),[['lead','stopped',reset],['ads','answering',null],['watch','answering',null]]);
+    // The shared space's pool failing alone leaves the quota read: each Agent's own pool answers it, so the quota is not
+    // asked again (#3437).
+    fake.settings.poolFailAt.add(space);
+    assert.deepEqual(await withDriver(SIGNINS,driver,()=>readCompanyKeysOut(owner.db,{company:two})),expected);
+    fake.settings.poolFailAt.delete(space);
     // An Agent whose own pool cannot be read is not sure, never answering.
     fake.settings.poolFailAt.add(ads);
     const unsure=await withDriver(SIGNINS,driver,()=>readCompanyKeysOut(owner.db,{company:two}));
@@ -736,6 +741,43 @@ test('the Providers list reads a model the Engine cooled in an Agent\'s own pool
   } finally { await fake.close(); }
 });
 
+// #3433: the Engine keeps a model's cooldown apart from the pool's mark (credential_pool_model_cooldowns.py
+// model_cooldown_until): a model cooled on every usable entry leaves each entry's `last_status` as it was. So an Agent whose
+// pool marks nothing can still have its model cooled; its own model list says so, and that list is read in the same one call.
+test('the Providers list reads a model the Engine cooled for an Agent whose pool marks no key out', async () => {
+  const fake=await fakeHermes({managementPort:0});
+  engineRecord(two,fake);
+  try {
+    const driver=pointedAt(fake);
+    const space=spaceOf(two); const main=companyProfile(two); const ads=`ag-${'b'.repeat(32)}`;
+    for(const name of [main,ads]) await provideProfile(install(fake),{name,soul:'',config:profileConfig(name)});
+    await provideProfile(install(fake),{name:space,soul:'',config:{}});
+    const key=(id,last_status)=>({id,label:id,auth_type:'api_key',source:'env:OPENCODE_GO_API_KEY',priority:0,access_token:`sk-test-${id}-0123456789`,last_status});
+    const reset=new Date(Date.now()+2*3600e3).toISOString();
+    fake.settings.envRows.push({env:'OPENCODE_GO_API_KEY',provider:'opencode-go',label:'OpenCode Go',primary:true,password:true,category:'provider'});
+    fake.settings.providerModels['opencode-go']=['deepseek-v4.1-flash','glm-5'];
+    for(const name of [main,ads]) fake.settings.profiles.get(name).env={OPENCODE_GO_API_KEY:'sk-test-go-0123456789'};
+    fake.settings.profilePools.set(space,{'opencode-go':[key('space',null)]});
+    // Neither pool marks its key; Lead's model is cooled on every entry all the same.
+    fake.settings.profilePools.set(main,{'opencode-go':[key('lead',null)]});
+    fake.settings.profileCooldowns.set(main,{'opencode-go':{'deepseek-v4.1-flash':reset}});
+    fake.settings.profilePools.set(ads,{'opencode-go':[key('ads',null)]});
+    const agentModels=[{agent:'lead',name:'Lead',profile:main},{agent:'ads',name:'Ads',profile:ads}];
+    const owner=sessions(fake,{owner:true,agents:[ads],agentModels});
+    const expected={keysOut:[],agentsOut:{lead:{'opencode-go/deepseek-v4.1-flash':reset},ads:{}}};
+    const read=await withDriver(SIGNINS,driver,()=>readCompanySignIns(owner.db,{company:two,keysOut:true}));
+    assert.deepEqual({keysOut:read.keysOut,agentsOut:read.agentsOut},expected,'Lead\'s model is cooled though its pool marks nothing');
+    assert.deepEqual(await withDriver(SIGNINS,driver,()=>readCompanyKeysOut(owner.db,{company:two})),expected);
+    const agents=agentModels.map(row=>({id:row.agent,name:row.name,model:'opencode-go/deepseek-v4.1-flash',fallback:{model:null},keysOut:read.agentsOut[row.agent]}));
+    const answering=agentsAnswering({agents,accounts:[{provider:'opencode-go',on:true,out:false,key:true}],known:['opencode-go'],limits:{},options:null});
+    assert.deepEqual([answering.state,answering.count,answering.until],['stopped',1,reset]);
+    assert.deepEqual(answering.agents.map(row=>[row.id,row.state,row.until]),[['lead','stopped',reset],['ads','answering',null]]);
+    // An account limit still counts only for a provider the Agent's own pool marks.
+    fake.settings.profileLimits.set(ads,{'opencode-go':reset});
+    assert.deepEqual((await withDriver(SIGNINS,driver,()=>readCompanyKeysOut(owner.db,{company:two}))).agentsOut.ads,{});
+  } finally { await fake.close(); }
+});
+
 // #2702, #2965: a key whose usage ran out is named by its provider, from the credential pool of the Company's shared space,
 // which holds the key, so Settings › Providers says it is out rather than "Key saved". Only a provider all of whose key
 // entries that pool marks exhausted is named; the root's pool, which holds no key of the Company's, is never read for it.
@@ -756,7 +798,9 @@ test('the Providers list\'s sign-in read names each provider whose keys the shar
   assert.deepEqual(read.keysOut,['opencode-go'],'OpenRouter still has a key left, and DeepSeek\'s is out only in the root\'s pool');
   assert.equal('keysOut' in await withDriver(SIGNINS,driver,()=>readCompanySignIns(owner.db,{company:two})),false,'a read that does not ask does not read the pool');
   // The quota alone, as the Providers list reads it again while the pool was not read (#2997).
-  assert.deepEqual(await withDriver(SIGNINS,driver,()=>readCompanyKeysOut(owner.db,{company:two})),{keysOut:['opencode-go']});
+  // The Company's Agents are not read here (no company_agent_models rows): the shared space's answer stands, and the read
+  // says the Agents are unread, so the browser asks again until they are (#3435 review).
+  assert.deepEqual(await withDriver(SIGNINS,driver,()=>readCompanyKeysOut(owner.db,{company:two})),{keysOut:['opencode-go'],agentsUnread:true});
   fake.settings.poolNamedFail=true;
   assert.equal((await withDriver(SIGNINS,driver,()=>readCompanySignIns(owner.db,{company:two,keysOut:true}))).keysOut,null,'an unread pool is unread, not none out');
   assert.deepEqual(await withDriver(SIGNINS,driver,()=>readCompanyKeysOut(owner.db,{company:two})),{keysOut:null});

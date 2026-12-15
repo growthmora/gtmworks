@@ -101,6 +101,46 @@ test('a page in the middle of a turn longer than two pages reads back to the tur
  } finally { await fake.close(); }
 });
 
+// #3301: the session gains a row between the page's read and the reads before and after it (a resumed socket writes its
+// session_meta), so those pages, asked for by how many rows are newer, now hold rows the page already has: each row is
+// kept once, by the Engine's own id, and a turn longer than two pages keeps each step once.
+test('a session that grows while its page is read keeps each row once in the pages read before and after it',async()=>{
+ const fake=await fakeHermes();
+ try {
+  const steps=Array.from({length:60},(_,n)=>[asked(1001+n,[call(`call_${n}`,'web_search',{query:`q${n}`})]),result(1001+n,`call_${n}`,'web_search',{results:[]})]).flat();
+  const rows=[user(1000,'Plan the year'),...steps,replied(1100,'Here is the plan.'),user(1101,'And next year'),replied(1102,'Later.')];
+  const session={profile,messages:rows.map((row,n)=>({...row,id:n+1}))};
+  fake.settings.sessions.set('session-grows',session);
+  let reads=0;
+  fake.settings.messagesFail=()=>{ if(reads++===1) session.messages.push({role:'session_meta',content:'',timestamp:1103,id:session.messages.length+1}); return false; };
+  const read=await readSessionMessages(connection(fake),'session-grows',{offset:3,limit:50});
+  assert.equal(read.state,'found');
+  const all=read.state==='found'?[...read.prefix,...read.messages,...read.suffix]:[];
+  const ids=all.map(message=>message.id);
+  assert.deepEqual(ids,[...new Set(ids)],'no row twice');
+  assert.equal(read.state==='found'&&read.prefix[0].content,'Plan the year');
+  assert.deepEqual(ids,Array.from({length:all.length},(_,n)=>n+1),'each row in its order, none skipped');
+ } finally { await fake.close(); }
+});
+
+// #3301: the page after is asked for the same way, so a row written before its read moves it one row newer: the row just
+// after the page is still read, never skipped.
+test('a session that grows before the page after it is read still reads the row just after the page',async()=>{
+ const fake=await fakeHermes();
+ try {
+  const rows=Array.from({length:120},(_,n)=>({...replied(1000+n,`Message ${n}`),id:n+1}));
+  const session={profile,messages:rows};
+  fake.settings.sessions.set('session-grows-after',session);
+  let reads=0;
+  fake.settings.messagesFail=()=>{ if(reads++===1) session.messages.push({role:'session_meta',content:'',timestamp:1200,id:121}); return false; };
+  const read=await readSessionMessages(connection(fake),'session-grows-after',{offset:50,limit:50});
+  assert.equal(read.state,'found');
+  assert.deepEqual(read.state==='found'&&[read.messages[0].id,read.messages.at(-1).id],[21,70]);
+  assert.deepEqual(read.state==='found'&&read.suffix.slice(0,2).map(message=>message.id),[71,72],'the rows just after the page, none skipped');
+  assert.ok(read.state==='found'&&!read.suffix.some(message=>message.id<=70),'no row of the page again');
+ } finally { await fake.close(); }
+});
+
 test('a session the Engine does not know is missing, a read past its page size is refused, and no odd id is sent',async()=>{
  const fake=await fakeHermes();
  try {

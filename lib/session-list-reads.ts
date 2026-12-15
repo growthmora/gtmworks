@@ -6,7 +6,9 @@
 // session, then takes the message), unless the Engine answered it missing or the last try failed. A Conversation just started is so listed by its first words with the
 // sidebar's next poll rather than by its Agent's name until the read is stale (#2731). A session asked for while a read
 // begun before was out counts as asked for the first time until a read begun after it answers, as that read may not hold
-// it: it was drawn by its Agent's name until the read was stale.
+// it: it was drawn by its Agent's name until the read was stale. That read may fail: no read begun after the session was
+// asked has then been tried, so the next ask begins one; only a read begun after it that fails waits for the list to be
+// stale (#3301).
 // `read`: begin a read now. `wait`: the list waits a moment for the read out, as it may hold what was asked.
 export const youngFor=10*60*1000;
 const freshFor=15000, settleEvery=2000;
@@ -18,7 +20,7 @@ export function listRead(kept:ListKept,asked:string[],young:ReadonlySet<string>,
  // `began`: when the last good read began; `wanted`: when each session was first asked for. A read out, or the last one
  // answered: a session asked for after the last good read began waits for the next.
  const answered=kept.at>=kept.tried;
- const unheld=asked.some(id=>!kept.wanted.has(id)||(answered||!!kept.reading)&&kept.wanted.get(id)!>kept.began);
+ const unheld=asked.some(id=>!kept.wanted.has(id)||kept.wanted.get(id)!>kept.began&&(answered||!!kept.reading||kept.wanted.get(id)!>kept.tried));
  const unsettled=asked.some(id=>{
   if(!young.has(id)||!kept.wanted.has(id)||kept.missing.has(id)) return false;
   const held=kept.sessions.get(id);

@@ -10,6 +10,7 @@ export function findSections(query: unknown, role: string, t: (key: string) => s
 export function sectionGroup(key: OverlaySection): { group: OverlayGroup, label: string } | null;
 export const leavingSections: ReadonlySet<OverlaySection>;
 export function pickSection(requested: unknown, role: string, installOwner?: boolean): OverlaySection;
+export function refusedSection(requested: unknown, role: string, installOwner?: boolean): string | null;
 export function overlayHref(slug: string, section: OverlaySection, extra?: Record<string, string | undefined>): string;
 export const skillNamePattern: RegExp;
 export function learningSkillHref(slug: string, role: string, skill?: { agent: string, name: string } | null): string | undefined;
