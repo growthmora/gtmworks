@@ -2000,20 +2000,28 @@ ALTER FUNCTION public.can_see_conversation_agent(c uuid, conversation uuid) OWNE
 -- Name: cancel_invite_link(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.cancel_invite_link(c uuid, link uuid) RETURNS void
+CREATE FUNCTION public.cancel_invite_link(c uuid, link uuid) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-declare stopped public.company_links;
+declare stopped public.company_links; found_link public.company_links;
 begin
  if c is null or not public.is_company_owner(c) then raise exception 'inviteLinkNotAllowed' using errcode='42501'; end if;
  update public.company_links set cancelled_at=now()
   where id=link and company_id=c and kind='invite' and used_at is null and cancelled_at is null
   returning * into stopped;
- if not found then return; end if;
+ if not found then
+  select * into found_link from public.company_links where id=link and company_id=c and kind='invite';
+  if found_link.used_at is not null then
+   return jsonb_build_object('outcome','used','name',coalesce((select name from public.people where id=found_link.used_by),found_link.label));
+  end if;
+  return jsonb_build_object('outcome','ended');
+ end if;
+ if stopped.ends_at<=now() then return jsonb_build_object('outcome','ended'); end if;
  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,action,details,source,source_id,created_at)
   values(c,auth.uid(),public.log_actor_kind(c,auth.uid()),(select name from public.people where id=auth.uid()),'member','invite_link_cancelled',
    jsonb_build_object('label',stopped.label,'role',stopped.role,'private','managers'),'company_links',nextval('public.company_link_log_seq'),now());
+ return jsonb_build_object('outcome','cancelled');
 end $$;
 
 ALTER FUNCTION public.cancel_invite_link(c uuid, link uuid) OWNER TO postgres;
@@ -14813,7 +14821,7 @@ CREATE TABLE public.install_addons (
     changed_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT install_addons_addon_check CHECK ((addon = 'plan-board'::text)),
     CONSTRAINT install_addons_state_check CHECK ((state = ANY (ARRAY['idle'::text, 'requested'::text, 'working'::text, 'done'::text, 'current'::text, 'failed'::text]))),
-    CONSTRAINT install_addons_version_check CHECK ((version ~ '^[0-9]+\.[0-9]+\.[0-9]+$'::text))
+    CONSTRAINT install_addons_version_check CHECK ((version ~ '^[0-9]+\.[0-9]+\.[0-9]+( \(main [0-9a-f]{7}\))?$'::text))
 );
 
 ALTER TABLE public.install_addons OWNER TO postgres;

@@ -5,8 +5,9 @@ export function readSessionUsage(connection:import('../engine.mjs').EngineConnec
 export type SessionRecord={state:'found',source:string|null,startedAt:number|null}|{state:'missing'|'unreachable'};
 export function readSessionRecord(connection:import('../engine.mjs').EngineConnection,session:string):Promise<SessionRecord>;
 export function stepsBetween(messages:import('../engine.mjs').SessionMessage[],from:number,to:number,options?:{details?:boolean}):{list:import('../engine.mjs').RunStep[],seconds:number}|null;
-export type UsageModel={model:string,input:number,output:number,sessions:number};
-export type ProfileUsage={state:'found',input:number,output:number,sessions:number,models:UsageModel[]}|{state:'refused'|'unreachable',input:null,output:null,sessions:null,models:null};
+export type UsageModel={model:string,input:number,output:number,sessions:number,cost:number|null};
+export type UsageDay={day:string,sessions:number,cost:number|null};
+export type ProfileUsage={state:'found',input:number,output:number,sessions:number,cost:number|null,actual:number|null,daily:UsageDay[],models:UsageModel[]}|{state:'refused'|'unreachable',input:null,output:null,sessions:null,cost:null,actual:null,daily:null,models:null};
 export function readUsage(connection:import('../engine.mjs').EngineConnection,days:number):Promise<ProfileUsage>;
 export function isSilentReply(reply:unknown):boolean;
 export function titleSession(connection:{address:string,profile:string,key:string},session:string,title:string):Promise<'marked'|'missing'|'invalid'|'refused'|'unreachable'>;

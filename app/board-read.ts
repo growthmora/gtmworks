@@ -29,7 +29,9 @@ type Agent={id:string,name:string};
 export type BoardLine={slug:string,name:string};
 export type BoardColumn={key:string,label:string,icon:string,dragTarget:boolean};
 export type Board={cards:BoardCard[],main:Agent|null,lines?:BoardLine[],columns?:BoardColumn[],manual?:Record<string,string[]>};
-export type BoardRead={board:Board|null,state:'reading'|'read'|'failed'};
+// `gone` (#3403): the read answered that this person is no Member of the Company (404 `boardNotFound`, app/api/board/route.ts),
+// removed while the tab was open. The board it last read is dropped, not shown as the last good read.
+export type BoardRead={board:Board|null,state:'reading'|'read'|'failed'|'gone'};
 // Every board of the Company's Engine, read at once (#3338): the Cards of all of them, each naming its board. What waits
 // on the reader and the Agents' week read this, not the one board this browser chose, so a question on another board is
 // never missed. It is whole: a board that does not answer leaves the last good read standing, as the board's own read does.
@@ -98,6 +100,9 @@ function readerOf(company:string,board:string):Reader {
  return reader;
 }
 
+// The answer of a read that found this person no Member, told apart from a failed read by identity.
+type Answer={cards?:unknown,main?:Agent|null,lines?:unknown,columns?:unknown,manual?:unknown,error?:unknown};
+const gone:Answer={};
 function start(company:string,board:string,reader:Reader) {
  let stopped=false; let timer:ReturnType<typeof setTimeout>|undefined; let tries=0; let asking=false; let stale=false; let live=false;
  const controller=new AbortController();
@@ -108,7 +113,8 @@ function start(company:string,board:string,reader:Reader) {
   asking=true; stale=false; const at=reader.generation;
   void fetch(`/api/board?company=${encodeURIComponent(company)}&board=${encodeURIComponent(board)}`,{cache:'no-store',signal:controller.signal})
    // The answer is read whole either way, so a refused read leaves no response open behind it.
-   .then(async response=>{ const body=await response.json().catch(()=>null) as {cards?:unknown,main?:Agent|null,lines?:unknown,columns?:unknown,manual?:unknown}|null; return response.ok?body:null; },()=>null)
+   .then(async response=>{ const body=await response.json().catch(()=>null) as Answer|null;
+    return response.ok?body:response.status===404&&body?.error==='boardNotFound'?gone:null; },()=>null)
    .then(body=>{
     asking=false;
     if(stopped) return;
@@ -121,6 +127,11 @@ function start(company:string,board:string,reader:Reader) {
      if(stale) ask(); else if(live) { clearTimeout(timer); if(due!==null) next(due); } else next(due===null?slowRead:Math.min(slowRead,due));
      return;
     }
+    // No longer a Member: nothing kept is drawn. A read asked meanwhile is still made, and a slow timer reads again, so a
+    // person added back sees the board without a reload.
+    if(body===gone) { tries=0; kept.delete(readerKey(company,board)); reader.set({board:null,state:'gone'}); if(stale) ask(); else next(slowRead); return; }
+    // A read that fails after one found no Member keeps saying so: nothing is known to have changed.
+    if(reader.read.state==='gone') { next(slowRead); return; }
     reader.set({board:kept.get(readerKey(company,board))??null,state:'failed'});
     next(againAfter[Math.min(tries++,againAfter.length-1)]);
    });
@@ -163,7 +174,8 @@ export function rereadBoard(company:string,board:string=boardChoice(company)) { 
 export function useBoard(company:string):BoardRead&{accept:(board:Board)=>void} {
  const board=useBoardChoice(company);
  const read=useSyncExternalStore(useCallback((listener:()=>void)=>subscribe(company,board,listener),[company,board]),()=>readerOf(company,board).read,()=>serverRead);
- const accept=useCallback((made:Board)=>readerOf(company,board).set({board:made,state:'read'}),[company,board]);
+ // A write's answer landing after a read found the person no Member draws nothing: only a read of the board draws it again.
+ const accept=useCallback((made:Board)=>{ const reader=readerOf(company,board); if(reader.read.state!=='gone') reader.set({board:made,state:'read'}); },[company,board]);
  return {...read,accept};
 }
 

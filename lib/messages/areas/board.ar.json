@@ -171,5 +171,7 @@
   "boardDocs": "شرح الكانبان بورد",
   "boardDocsHint": "افتح شرح الكانبان بورد في تاب جديدة",
   "boardAboutPlan": "الشغل اللي على عضو بيتحط على {0}.",
-  "boardNudgeMissing": "البورد ده مبقاش موجود، فماشتغلش حاجة."
+  "boardNudgeMissing": "البورد ده مبقاش موجود، فماشتغلش حاجة.",
+  "boardNotMember": "انت مابقتش عضو في {0}.",
+  "boardNotMemberHome": "روح لشركاتك"
 }

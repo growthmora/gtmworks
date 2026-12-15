@@ -8,5 +8,11 @@
   "usageUnknown": "Usage unknown",
   "usageNone": "No usage to show in this period.",
   "usageModel": "Model",
-  "usageHeaviest": "Heaviest agent"
+  "usageHeaviest": "Heaviest agent",
+  "usageCost": "Estimated cost",
+  "usageActualNote": "The Engine also reports an actual cost of {0}.",
+  "usageEngineEstimate": "The Engine’s estimate, from the model prices it knows.",
+  "usagePerDay": "Per day",
+  "usageDay": "Day",
+  "usageModelSum": "This table’s estimate is above the total: the Engine counts its auxiliary work here too, like reading an image or compressing a conversation."
 }

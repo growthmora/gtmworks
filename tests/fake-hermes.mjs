@@ -1098,7 +1098,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   modelNeedsKey:false,
   // Models a Run may not run on (#158): a Run naming one is answered 400 before it is made, as the pinned release answers a
   // provider or model it cannot resolve (api_server_runs.py 803-809).
-  refusedModels:/** @type {Set<string>} */(new Set()),providerLimits:/** @type {Record<string,string>} */({}),defaultEnv:/** @type {Record<string,string>} */({}),modelOptionsFail:false,poolFail:false,poolNamedFail:false,poolFailAt:/** @type {Set<string>} */(new Set()),envFail:/** @type {Set<string>} */(new Set()),envReadFail:/** @type {Set<string>} */(new Set()),envDropped:/** @type {Set<string>} */(new Set()),envHang:/** @type {Set<string>} */(new Set()),
+  refusedModels:/** @type {Set<string>} */(new Set()),providerLimits:/** @type {Record<string,string>} */({}),
+  // A profile's own benched providers (#3406): the Engine reads each profile's own pool for its list's `limit`.
+  profileLimits:/** @type {Map<string,Record<string,string>>} */(new Map()),defaultEnv:/** @type {Record<string,string>} */({}),modelOptionsFail:false,poolFail:false,poolNamedFail:false,poolFailAt:/** @type {Set<string>} */(new Set()),envFail:/** @type {Set<string>} */(new Set()),envReadFail:/** @type {Set<string>} */(new Set()),envDropped:/** @type {Set<string>} */(new Set()),envHang:/** @type {Set<string>} */(new Set()),
   // A run's events (#141): `emit` adds one (tool.started, tool.completed, message.delta and the like) to its stream,
   // `forget` drops its oldest ones as the 1,000-event backlog does, `sweep` drops its whole stream as Hermes does five
   // minutes after the start when nobody reads it. A run reports `runSeconds` from its start to its end. `stallEvents`
@@ -1191,7 +1193,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   turnStops:/** @type {{profile:string,session:string,after?:number|null}[]} */([]),
   // #3233: while set, a promise the plugin's turn-stops route waits on before it marks (a slow mark).
   turnStopHold:/** @type {Promise<unknown>|null} */(null),
-  sessions:/** @type {Map<string,{profile:string,messages:any[],input_tokens?:unknown,cache_read_tokens?:unknown,cache_write_tokens?:unknown,output_tokens?:unknown,model?:string,started_at?:number,ended_at?:number}>} */(new Map()),
+  sessions:/** @type {Map<string,{profile:string,messages:any[],input_tokens?:unknown,cache_read_tokens?:unknown,cache_write_tokens?:unknown,output_tokens?:unknown,model?:string,started_at?:number,ended_at?:number,estimated_cost?:unknown,actual_cost?:unknown,cost_status?:string}>} */(new Map()),
   // A ChatGPT sign-in on the root, as the pinned Engine with scripts/engine-codex-accounts.sh saves it (#618): the first
   // account is the singleton and its `device_code` pool row; another account is a `manual:device_code` row of its own
   // and the first stays as it was. `account` names the ChatGPT account the person signed in with; the same one again
@@ -2691,6 +2693,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
       // The pinned release's list rows carry every column of the session (hermes_state_portability.py _compact_session_cols),
       // its token counts among them (#1495).
       input_tokens:session.input_tokens??0,output_tokens:session.output_tokens??0,parent_session_id:session.parent_session_id??null,
+      // Its model and whether the Engine could price it (#3369): `unknown` when it held no price for the model.
+      model:session.model??null,cost_status:session.cost_status??'estimated',
       // The Engine's own branch mark, lifted out of model_config for a list row (#1694): present only on a branch.
       ...(session.branched_from?{_branched_from:session.branched_from}:{})};
     }).filter(row=>(archived==='include'||(archived==='only')===row.archived)&&!settings.listSkips.has(row.id));
@@ -2741,21 +2745,33 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     return send(response,200,{session_id:id,profile:found.profile,messages:page,pagination:{limit,offset,order:latest?'latest':'oldest',returned:page.length}});
    }
    // A profile's usage over the last `days` (#347): the sums of its sessions started since then, null with none, as
-   // the pinned release's SQL sums are. #32: by_model groups the sessions that named a model, tokens descending, with
-   // the price the pinned release answers beside them so a reader can prove it drops it; the release also merges
-   // auxiliary usage in, which this fake does not keep.
+   // the pinned release's SQL sums are. #3369: the estimated and actual cost the pinned release answers, in total, per
+   // local day and per model (by_model carries the estimate only); a session may name its own `estimated_cost` and
+   // `actual_cost`, else the estimate is the pinned release's sample price and no actual cost is reported. A session
+   // whose `cost_status` is `unknown` counts as $0, as the release's COALESCE(SUM(...), 0) does. The release also merges
+   // auxiliary usage into by_model, which this fake does not keep.
    if(url.pathname==='/api/analytics/usage'&&request.method==='GET') {
     const since=Date.now()/1000-Number(url.searchParams.get('days')??30)*86400; const profile=url.searchParams.get('profile')||'default';
     const counted=[...settings.sessions.values()].filter(found=>found.profile===profile&&(found.started_at??Date.now()/1000)>since);
     const sum=(/** @type {'input_tokens'|'output_tokens'} */ key)=>counted.length?counted.reduce((total,found)=>total+Number(found[key]??0),0):null;
+    const costOf=(/** @type {any} */ found)=>found.cost_status==='unknown'?0:typeof found.estimated_cost==='number'?found.estimated_cost:Math.round((Number(found.input_tokens??0)+Number(found.output_tokens??0))/1000*0.62*100)/100;
+    const actualOf=(/** @type {any} */ found)=>Number(found.actual_cost??0);
     const byModel=[...counted.reduce((grouped,found)=>{
      if(typeof found.model!=='string'||!found.model) return grouped;
      const row=grouped.get(found.model)||{model:found.model,input_tokens:0,output_tokens:0,estimated_cost:0,sessions:0,api_calls:0};
-     row.input_tokens+=Number(found.input_tokens??0); row.output_tokens+=Number(found.output_tokens??0); row.sessions+=1; row.api_calls+=1;
+     row.input_tokens+=Number(found.input_tokens??0); row.output_tokens+=Number(found.output_tokens??0); row.estimated_cost+=costOf(found); row.sessions+=1; row.api_calls+=1;
      return grouped.set(found.model,row);
-    },new Map()).values()].map(row=>({...row,estimated_cost:Math.round((row.input_tokens+row.output_tokens)/1000*0.62*100)/100}))
+    },new Map()).values()].map(row=>({...row,estimated_cost:Math.round(row.estimated_cost*100)/100}))
      .sort((a,b)=>(b.input_tokens+b.output_tokens)-(a.input_tokens+a.output_tokens));
-    return send(response,200,{daily:[],by_model:byModel,by_task:[],totals:{total_input:sum('input_tokens'),total_output:sum('output_tokens'),total_sessions:counted.length},period_days:Number(url.searchParams.get('days')??30),skills:[],tools:[]});
+    const daily=[...counted.reduce((grouped,found)=>{
+     const day=new Date((found.started_at??Date.now()/1000)*1000).toISOString().slice(0,10);
+     const row=grouped.get(day)||{day,input_tokens:0,output_tokens:0,estimated_cost:0,actual_cost:0,sessions:0,api_calls:0};
+     row.input_tokens+=Number(found.input_tokens??0); row.output_tokens+=Number(found.output_tokens??0); row.estimated_cost+=costOf(found); row.actual_cost+=actualOf(found); row.sessions+=1; row.api_calls+=1;
+     return grouped.set(day,row);
+    },new Map()).values()].map(row=>({...row,estimated_cost:Math.round(row.estimated_cost*100)/100,actual_cost:Math.round(row.actual_cost*100)/100})).sort((a,b)=>a.day.localeCompare(b.day));
+    const estimated=Math.round(counted.reduce((total,found)=>total+costOf(found),0)*100)/100;
+    const actual=Math.round(counted.reduce((total,found)=>total+actualOf(found),0)*100)/100;
+    return send(response,200,{daily,by_model:byModel,by_task:[],totals:{total_input:sum('input_tokens'),total_output:sum('output_tokens'),total_estimated_cost:estimated,total_actual_cost:actual,total_sessions:counted.length},period_days:Number(url.searchParams.get('days')??30),skills:[],tools:[]});
    }
    const sessionDetail=url.pathname.match(/^\/api\/sessions\/([^/]+)$/);
    if(sessionDetail&&request.method==='GET') {
@@ -3144,7 +3160,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      providers.push({slug:row.provider,name:row.label,is_current:row.provider===own.provider,models:settings.providerModels[row.provider]||[],source:'env'});
     if(own.provider!=='auto'&&!signedIn.includes(own.provider)) providers.push({slug:own.provider,name:own.provider,is_current:true,authenticated:false,models:own.model?[own.model]:[],source:'configured-current'});
     // A provider whose every account is benched says when it is back (inventory.py _apply_limits, #2705).
-    for(const row of providers) if(row.authenticated!==false&&settings.providerLimits[row.slug]) row.limit={scope:'account',resets_at:settings.providerLimits[row.slug]};
+    const benched={...settings.providerLimits,...settings.profileLimits.get(scoped)};
+    for(const row of providers) if(row.authenticated!==false&&benched[row.slug]) row.limit={scope:'account',resets_at:benched[row.slug]};
     return send(response,200,{providers,model:own.model,provider:own.provider});
    }
    // Apps (hermes_cli/web_routers/mcp.py): the catalogue with what this profile installed, an install, a probe with the
