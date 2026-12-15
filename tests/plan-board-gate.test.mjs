@@ -42,7 +42,8 @@ process.env.SUPABASE_SERVICE_ROLE_KEY='service-role-test';
 process.env.PLAN_BOARD_ADDRESS=`http://127.0.0.1:${addon.address().port}`;
 process.env.PLAN_BOARD_KEY=randomBytes(32).toString('hex');
 // The gate is loaded after its server's own address is known, since it reads that address on first use.
-const { forgetContractAnswer, forgetKeptFiles, planBoardAnswer, planBoardKeptFile }=await import('../lib/plan-board-gate.mjs');
+const { forgetKeptFiles, planBoardAnswer, planBoardKeptFile }=await import('../lib/plan-board-gate.mjs');
+const { forgetContractAnswer }=await import('../lib/plan-board-contract.mjs');
 after(()=>{ supabase.closeAllConnections(); supabase.close(); addon.closeAllConnections(); addon.close(); });
 
 const slug='acme';
