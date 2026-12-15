@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { arrangeConversations, arrangeProjects, projectsFiltered, moveTo, moveBy, sidebarSections, conversationsFiltered, defaultSidebarView, sidebarView, orderAgents, groupRecents, conversationAt, conversationUnread, sidebarChats, waitingLabel, themeChoices, companyAgents, moreSections, isNewFor } from '../lib/sidebar.mjs';
 import { beforeMidnight, runnerZone, uuid } from './clock.mjs';
 import { messages as appMessages } from '../lib/i18n.mjs';
+import { overlayHref } from '../lib/settings-overlay.mjs';
 
 test('the Inbox entry is named at zero too, so it stays reachable when nothing waits', () => {
  assert.deepEqual(waitingLabel(0), ['nothingWaitingOnYou']);
@@ -90,7 +91,12 @@ test('a day with no chats has no group', () => {
 });
 
 test('"More sections" reaches every existing section the reference has no place for, each named in both languages', () => {
- assert.deepEqual(moreSections.map(([path]) => path), ['home', 'skills', 'library', 'approvals', 'usage', 'agents'], 'the Library sits beside Skills (#2786)');
+ assert.deepEqual(moreSections.map(([, key]) => key), ['home', 'skills', 'library', 'approvals', 'usage', 'agents'], 'the Library sits beside Skills (#2786)');
+ // Usage opens Settings' own Usage address (#3483), as the Numbers board's link does: its old address only redirects there,
+ // and a link to it leaves that redirect under Settings, which sends the router back to Settings over and over and can
+ // undo the move Close makes.
+ const usage = moreSections.find(([, key]) => key === 'usage')[0];
+ assert.equal(`/c/x/${usage}`, overlayHref('x', 'usage', { period: '30' }));
  for (const language of ['en', 'ar']) {
   const catalogue = appMessages[language];
   for (const [path, key] of moreSections) assert.ok(catalogue[key], `${language}: ${path} has a name`);

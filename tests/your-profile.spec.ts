@@ -68,16 +68,24 @@ test('More opens Home, Skills, Library, Approvals, Usage and Agents',async({page
   await expect(more).toHaveAttribute('aria-expanded','false');
   await more.click();
   await expect(more).toHaveAttribute('aria-expanded','true');
-  await page.locator('#sb-more').getByRole('link',{name,exact:true}).click();
+  const link=page.locator('#sb-more').getByRole('link',{name,exact:true});
+  // Usage opens Settings' own address, never the old /usage that only redirects there (#3483): that redirect, left under
+  // Settings, sent the router back to them over and over and could undo Close, leaving the page out of reach.
+  if(path==='usage') await expect(link).toHaveAttribute('href',`/c/${slug}/settings?section=usage&period=30`);
+  const from=new URL(page.url()).pathname;
+  await link.click();
   // Opening a page closes the list.
   await expect(page.locator('#sb-more')).toHaveCount(0);
   const settings=settingsOf(page);
-  // Usage is Settings' section, drawn at Settings' address; closed, More is in reach again.
+  // Usage is Settings' section, drawn at Settings' address; closed, the page it was opened from is back, with More
+  // focused and in reach again.
   if(path==='usage') {
    await expect(page).toHaveURL(new RegExp(`/c/${slug}/settings\\?section=usage`));
    await expect(settings.locator('#sov-nav-usage')).toHaveAttribute('aria-current','page');
    await settings.locator('#sov-close').click();
    await expect(settings).toHaveCount(0);
+   await expect(page).toHaveURL(new RegExp(`${from}$`));
+   await expect(more).toBeFocused();
   } else {
    await expect(page).toHaveURL(new RegExp(`/c/${slug}/${path}$`));
    await expect(settings).toHaveCount(0);
