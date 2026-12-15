@@ -50,14 +50,15 @@ export function SidebarViewProvider({company,person,initial,agents,drawn,childre
  // The view drawn now, for a change made from it: the next change builds on the last, not on a render's stale copy.
  const current=useRef(view);
  const rebased=(kept:Kept)=>{
-  revision.current=kept.revision; known.current=true;
+  if(Number.isSafeInteger(kept.revision)) revision.current=kept.revision; known.current=true;
   let made=sidebarView(kept.view); for(const make of held.current) made=sidebarView(make(made));
   current.current=made; setView(made);
  };
  const send=async()=>{
   if(sending.current) return; sending.current=true;
   if(!known.current) {
-   const kept=await fetch(`/api/sidebar/view?company=${company}&person=${person}`,{cache:'no-store'}).then(answer=>answer.ok?answer.json() as Promise<Kept>:null,()=>null);
+   // A body that cannot be read is a failed read too: the lock is let go either way.
+   const kept=await fetch(`/api/sidebar/view?company=${company}&person=${person}`,{cache:'no-store'}).then(answer=>answer.ok?answer.json() as Promise<Kept>:null).catch(()=>null);
    if(!kept) { sending.current=false; toast(t('sbViewNotSaved'),{icon:'x'}); return; }
    rebased(kept);
    // A Reset view held stays a Reset view; any other change is sent as the view it is now made on.
@@ -69,7 +70,8 @@ export function SidebarViewProvider({company,person,initial,agents,drawn,childre
    const answer=await fetch('/api/sidebar/view',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,person,view:body,revision:revision.current})})
     .then(async answer=>({status:answer.status,body:await answer.json().catch(()=>null) as (Kept&{error?:string})|null}),()=>null);
    if(answer?.status===200&&answer.body) {
-    revision.current=answer.body.revision; held.current.splice(0,sent);
+    if(Number.isSafeInteger(answer.body.revision)) revision.current=answer.body.revision;
+    held.current.splice(0,sent);
     if(next.current===undefined&&body===null) toast(t('sbViewResetDone'),{icon:'restore'});
     continue;
    }
@@ -94,7 +96,13 @@ export function SidebarViewProvider({company,person,initial,agents,drawn,childre
   held.current.push(()=>sidebarView(null)); next.current=null; void send();
  };
  const customize=(to?:HTMLElement|null)=>{ back.current=to??(document.activeElement instanceof HTMLElement?document.activeElement:null); setCustomizing(true); };
- const closed=()=>{ setCustomizing(false); const to=back.current; back.current=null; if(to?.isConnected) to.focus(); };
+ // Closed, the focus goes back to what opened it; if Customize hid that (More, or the Conversations and their menu), to
+ // a door to Customize that still shows.
+ const closed=()=>{
+  setCustomizing(false); const opener=back.current; back.current=null;
+  const shows=(element:Element|null):element is HTMLElement=>element instanceof HTMLElement&&element.isConnected&&!element.closest('[hidden]')&&element.getClientRects().length>0;
+  [opener,document.getElementById('btn-more'),document.querySelector('.lhead .sb-viewbtn')].find(shows)?.focus();
+ };
  const value={view,change,reset,customize,agents,drawn};
  return <ViewContext.Provider value={value}>{children}{customizing&&<CustomizeSidebar close={closed}/>}</ViewContext.Provider>;
 }
@@ -102,12 +110,17 @@ export function SidebarViewProvider({company,person,initial,agents,drawn,childre
 /**
  * The sidebar's sections in the person's order, the hidden ones left out. More is not here: it stays in the foot.
  * `working`: sections whose part does work besides what it shows (the Conversations count what is unread for the page's
- * title and the phone's menu button, and read the open one): hidden, they stay drawn, unseen.
+ * title and the phone's menu button, and read the open one; the Add-ons keep their last good read, app/sidebar-addons):
+ * hidden, they stay drawn, unseen, after the shown ones. Each is held in one box (`.sb-part`, no box of its own while
+ * shown) in one list with the rest, so hiding or showing it moves that box and does not draw the part anew: what it held
+ * stays (the Add-ons page's word on an Add-on, read nowhere else at Settings' own address).
  */
 export function SidebarSections({parts,working=[]}:{parts:Partial<Record<SidebarSection,ReactNode>>,working?:SidebarSection[]}) {
  const {view}=useSidebarView(); const hidden=(key:SidebarSection)=>view.sections.hidden.includes(key);
- return <>{view.sections.order.filter(key=>!hidden(key)).map(key=><Fragment key={key}>{parts[key]}</Fragment>)}
-  {working.filter(hidden).map(key=><div key={key} hidden>{parts[key]}</div>)}</>;
+ const shown=view.sections.order.filter(key=>!hidden(key));
+ return <>{[...shown,...working.filter(hidden)].map(key=>working.includes(key)
+  ?<div key={key} className="sb-part" hidden={hidden(key)}>{parts[key]}</div>
+  :<Fragment key={key}>{parts[key]}</Fragment>)}</>;
 }
 
 /** A part drawn only while the person shows its section (More, in the foot). */
@@ -177,12 +190,13 @@ export function useViewActs():ViewAct[] {
 }
 
 /**
- * The Agents a view menu filters by, each a checkbox. `set` is given the change to make to the Agents kept, not the list
- * drawn: made again on a view another browser kept since (#3489), one Agent checked or unchecked here keeps the others'.
+ * The Agents a view menu filters by, each a checkbox. A press toggles its one Agent in the list the change is made on
+ * (`toggle` gets how), never sets the list it was drawn with: made again on the kept view (a failed read, above), it
+ * adds or takes away that Agent only, and the others kept there stay.
  */
-export function agentChoices(agents:ViewAgent[],chosen:readonly string[],set:(change:(kept:readonly string[])=>string[])=>void):ViewChoice[] {
- return agents.map(agent=>{ const on=!chosen.includes(agent.id);
-  return {key:agent.id,label:agent.name,checked:!on,run:()=>set(kept=>on?[...kept.filter(id=>id!==agent.id),agent.id]:kept.filter(id=>id!==agent.id))}; });
+export function agentChoices(agents:ViewAgent[],chosen:readonly string[],toggle:(change:(was:readonly string[])=>string[])=>void):ViewChoice[] {
+ return agents.map(agent=>({key:agent.id,label:agent.name,checked:chosen.includes(agent.id),
+  run:()=>{ const on=!chosen.includes(agent.id); toggle(was=>on?[...was.filter(id=>id!==agent.id),agent.id]:was.filter(id=>id!==agent.id)); }}));
 }
 
 const sectionWords:Record<SidebarSection,string>={agents:'agents',projects:'projects',conversations:'conversations',addons:'settingsAddons',more:'shellMore'};

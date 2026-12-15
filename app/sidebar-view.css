@@ -14,7 +14,7 @@
 [dir="rtl"] .gw .sb-fold[aria-expanded="false"] .gw-icon { transform: rotate(90deg); }
 .gw .sb-viewbtn.is-on { color: var(--gw-text-1); background: var(--gw-bg-tertiary); }
 .gw .sb-viewbtn[aria-expanded="true"] { background: var(--gw-bg-active); color: var(--gw-text-1); }
-.gw .sb-viewmenu { position: relative; flex: none; }
+.gw .sb-viewmenu { position: relative; flex: none; display: flex; }
 .gw .sb-viewmenu .sb-viewpop { inset-inline: auto 0; top: calc(100% + 4px); width: 240px; max-width: calc(100vw - 32px); }
 .gw .sb-viewpop__mark { display: inline-flex; width: 16px; height: 16px; flex: none; color: var(--gw-text-1); }
 .gw .sb-viewpop .menu__item[aria-checked="true"] .menu__t { font-weight: var(--gw-fw-medium); }
@@ -28,7 +28,9 @@
 /* The Add-ons' entries, a section of their own: close under the entries, as before, and apart from a section above them. */
 .gw .sb-addons { margin-top: 2px; }
 .gw .sb-addons:empty { display: none; }
-.gw .sb-sec + .sb-addons { margin-top: 24px; }
+/* A working section's box (app/sidebar-view.tsx, SidebarSections) has no box of its own while shown. */
+.gw .sb-part:not([hidden]) { display: contents; }
+.gw :is(.sb-sec, .sb-part) + .sb-part > .sb-addons { margin-top: 24px; }
 /* A project dragged into its place by hand. */
 .gw .prj-row[draggable="true"] { cursor: grab; }
 .gw .prj-row.is-dragged { opacity: .5; outline: 1.5px dashed var(--gw-text-3); outline-offset: -1.5px; }

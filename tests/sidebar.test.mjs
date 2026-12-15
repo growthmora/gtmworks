@@ -230,10 +230,10 @@ test('a stored view is read whole: an unknown or wrong choice is the default\'s,
   sections: { order: ['more', 'conversations', 'bogus', 'more'], hidden: ['addons', 'bogus'], folded: ['agents', 'addons'] } });
  assert.deepEqual(read.conversations, { sort: 'name', group: 'agent', unread: true, agents: ['lead'] });
  assert.deepEqual(read.projects, { sort: 'manual', agents: ['ads'], order: ['ads p1'] });
- assert.deepEqual(read.sections.order, ['agents', 'projects', 'more', 'conversations', 'addons'], 'a missing section where the default has it');
+ assert.deepEqual(read.sections.order, ['addons', 'agents', 'projects', 'more', 'conversations'], 'a missing section where the default has it');
  assert.deepEqual(read.sections.hidden, ['addons']);
  assert.deepEqual(read.sections.folded, ['agents'], 'Add-ons has no head to fold under');
- assert.deepEqual(sidebarSections, ['agents', 'projects', 'conversations', 'addons', 'more']);
+ assert.deepEqual(sidebarSections, ['addons', 'agents', 'projects', 'conversations', 'more']);
  assert.ok(sidebarView({ projects: { order: Array.from({ length: 900 }, (_, n) => `p${n}`) } }).projects.order.length <= 200, 'a stored view stays small');
 });
 

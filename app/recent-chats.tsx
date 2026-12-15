@@ -107,7 +107,7 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
   // By project only where the reader has projects (app/projects.tsx): a Viewer's list has none to group under.
   {key:'group',label:t('sbViewGroup'),kind:'radio',choices:(projects?['day','agent','project','none'] as const:['day','agent','none'] as const).map(group=>({key:group,label:t(groupWords[group]),checked:conversations.group===group,run:()=>setConversations({group})}))},
   {key:'filter',label:t('sbViewFilter'),kind:'check',choices:[{key:'unread',label:t('sbViewUnread'),checked:conversations.unread,run:()=>setConversations({unread:!conversations.unread})},
-   ...agentChoices(agents,conversations.agents,change=>changeView(was=>({...was,conversations:{...was.conversations,agents:change(was.conversations.agents)}})))]},
+   ...agentChoices(agents,conversations.agents,toggle=>changeView(was=>({...was,conversations:{...was.conversations,agents:toggle(was.conversations.agents)}})))]},
  ]}/>;
  const head=<div className="lhead">
   <h2 className="lhead__t" id="lbl-conversations">{t('conversations')}</h2>
