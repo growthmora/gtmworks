@@ -65,6 +65,9 @@ export function UsageSection({t,locale,company,rows}:{t:ReturnType<typeof useI18
  return <>
   <div className="kpis use-kpis">{kpi(t('settingsTokens'),count(totals.tokens))}{kpi(t('usageCost'),totals.cost===null?t('unavailable'):usageMoney(totals.cost,locale),actual)}{kpi(t('usageSessions'),count(totals.sessions))}{kpi(t('usageHeaviest'),<bdi>{heaviestName}</bdi>)}</div>
   <p className="set-hint use-estimate">{t('usageEngineEstimate')}</p>
+  {/* The count is every Engine session of the profile (#3404): a Task's and a Routine's runs, the team chat and the private
+      Conversations, so it is named for all of them and says so. */}
+  <p className="set-hint use-sessions">{t('usageSessionsNote')}</p>
   <section className="dp-sec" aria-labelledby="use-h"><Label id="use-h">{t('settingsPerAgent')}</Label>
    <div className="sov-ta"><UsageTable t={t} locale={locale} rows={rows}/></div></section>
   {/* The Engine's cost day by day, as its own daily rows answer it (#3369). */}
@@ -81,11 +84,11 @@ export function UsageSection({t,locale,company,rows}:{t:ReturnType<typeof useI18
 // What each Agent learned (#28): the Agents the database holds (`stored`, drawn with the page), then the Skills the
 // Engine's learning graph marks, from each Agent's own Engine profile. Every Agent learns by itself (#1483), so no mode
 // is read. A read that fails leaves the service's own refusal on the page, never an empty list.
-export function LearningPart({slug,company,canManage,stored,asked}:{slug:string,company:string,canManage:boolean,stored:CompanyLearning|null,asked:number}) {
+export function LearningPart({slug,company,canManage,stored,asked,readOnly}:{slug:string,company:string,canManage:boolean,stored:CompanyLearning|null,asked:number,readOnly?:string}) {
  const {t}=useI18n();
  const read=useSettingsPart<CompanyLearning>(partUrl(company,'learning'),asked,found);
  const data=read.data?.state==='found'?read.data:stored;
- return <LearningSection t={t} slug={slug} canManage={canManage} data={data??null} reading={reading(read)}/>;
+ return <LearningSection t={t} slug={slug} canManage={canManage} data={data??null} reading={reading(read)} readOnly={readOnly}/>;
 }
 
 // One learned Skill's page (#181); a Skill this person has no page for opens Learning instead.

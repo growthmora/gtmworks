@@ -9,7 +9,8 @@ import { AgentFace } from '@/components/agent-face';
 import { agentFaceStates, faceStateWords, type AgentFaceState } from '@/lib/agent-face-states';
 import { pickSection, pageReadAt, overlayHref, agentsMainFirst, agentTab, agentTabFocus, agentToolsAnchor, type OverlaySection, type AgentTab } from '@/lib/settings-overlay.mjs';
 import { OverlayChrome } from './settings-overlay-chrome';
-import { Group, Head, Label, SubLabel } from './settings-overlay-parts';
+import { Group, Head, Label, SubLabel, ReadOnlyNote } from './settings-overlay-parts';
+import { readOnlyNote } from '@/lib/settings-read-only.mjs';
 import { BackLink, FocusReturn } from './settings-overlay-frame';
 import { SettingsDrawnIn } from './settings-drawn-in';
 import { voicePreferencesRead } from '@/lib/voice-preferences.mjs';
@@ -142,7 +143,9 @@ export default async function SettingsOverlay({slug,company,userId,role,installO
  const stateOf=faces?faces.of:()=>({state:'idle' as const});
  markSettingsOpen('reads',section);
  const roleNames:Record<string,string>={owner:t('owner'),manager:t('manager'),contributor:t('contributor'),viewer:t('viewer')};
- const ro=!canManage&&<p className="ro-note"><SettingsIcon name="shield"/><span>{t('settingsRO')}</span></p>;
+ // The note names who changes the section (#3404): Administrators and Managers, or Administrators alone.
+ const roKey=readOnlyNote(section);
+ const ro=!canManage&&<ReadOnlyNote text={t(roKey)}/>;
  // A learned Skill's page (#181) at ?agent=…&skill=…; one this person has no page for opens Learning once read.
  const skillAsked=!!(query.agent&&query.skill);
  const page=section==='company'?<CompanySection t={t} company={company} solo={workMode==='alone'} count={memberCount} owner={owner} ro={ro} readAt={readAt}/>
@@ -152,7 +155,7 @@ export default async function SettingsOverlay({slug,company,userId,role,installO
   // Voice is the Owner's and the Managers' (#863): pickSection opens it for no other Role, and only the Owner changes it.
   :section==='voice'&&canManage?<><Head title={t('settingsVoicePage')} info={t('settingsVoicePageSub')}/><VoiceSettings company={company.id} slug={slug} owner={owner}/></>
   :section==='usage'?<UsagePart slug={slug} company={company.id} period={query.period==='30'?30:7} asked={readAt}/>
-  :section==='learning'?(skillAsked?<SkillPagePart slug={slug} company={company.id} agent={query.agent!} skill={query.skill!} canManage={canManage} stored={storedLearning} asked={readAt}/>:<LearningPart slug={slug} company={company.id} canManage={canManage} stored={storedLearning} asked={readAt}/>)
+  :section==='learning'?(skillAsked?<SkillPagePart slug={slug} company={company.id} agent={query.agent!} skill={query.skill!} canManage={canManage} stored={storedLearning} asked={readAt}/>:<LearningPart slug={slug} company={company.id} canManage={canManage} stored={storedLearning} asked={readAt} readOnly={roKey}/>)
   :section==='account'?<AccountSection t={t} theme={theme} personName={personName} role={role} roleName={roleNames[role]||''} companyName={company.name} company={company.id} memberNote={memberNote} assistants={assistants} assistantsUsesUnread={assistantsUsesUnread}/>
   :section==='your-voice'&&canWrite?<><Head title={t('settingsYourVoice')} info={t('settingsYourVoiceSub')}/>{ownVoice?<OwnVoice preferences={ownVoice} asked={readAt}/>:<div className="panel-card"><p className="panel-empty" role="alert">{t('yourVoiceUnread')}</p></div>}</>
   :section==='routines'?<>{ro}<RoutinesPart company={company.id} canManage={canManage} asked={readAt} agent={query.agent} routine={query.routine}/></>

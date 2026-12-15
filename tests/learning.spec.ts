@@ -89,7 +89,7 @@ test('a Manager and a Contributor read what was learned with no control', async 
  await expect(page.getByRole('dialog',{name:'Settings'}).getByRole('radiogroup')).toHaveCount(0);
  await page.context().clearCookies();
  await learning('reviewer@example.com',page);
- await expect(page.getByText('This is changed by an Administrator only. You see it read only.')).toBeVisible();
+ await expect(page.getByText('Administrators and Managers change this. You see it read only.')).toBeVisible();
  await expect(learnedRow(page,'weekly-recap')).toBeVisible();
  await expect(page.getByRole('button',{name:/Restore|previous version/})).toHaveCount(0);
  await expect(page.getByRole('dialog',{name:'Settings'}).getByRole('radiogroup')).toHaveCount(0);
