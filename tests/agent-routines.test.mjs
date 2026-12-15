@@ -4,7 +4,7 @@ import { withNoEngine, engineServing } from './engine-records.mjs';
 import { readRoutines, createRoutine, changeRoutine, pauseRoutine, resumeRoutine, triggerRoutine, deleteRoutine, deliverRoutine, readLastResult, readRoutineRun, editRoutine } from '../lib/engine/routines.mjs';
 import { startRun } from '../lib/engine/runs.mjs';
 import { readToolsets } from '../lib/engine/agents.mjs';
-import { readCompanyRoutines, readAgentRoutines, changeAgentRoutine, readRoutineLastResult, readRoutineRun as readAgentRun, readRoutineChoices } from '../lib/agent-routines.mjs';
+import { readCompanyRoutines, readCompanyRoutineWeek, readAgentRoutines, changeAgentRoutine, readRoutineLastResult, readRoutineRun as readAgentRun, readRoutineChoices } from '../lib/agent-routines.mjs';
 import { readConfig } from '../lib/engine/config.mjs';
 import { cronOf, formOf, scheduleLabel, whenOf } from '../lib/routine-schedule.mjs';
 import { profileConfig, noAgentGets, fixedToolsets, managedToolsets } from '../lib/agent-toolsets.mjs';
@@ -211,6 +211,29 @@ test('a stored title that now matches secret_like still pauses, resumes, deletes
   // A create's title is written new.
   await changeAgentRoutine(db,{company,agent:ads,action:'create',prompt:'Summary',schedule:'0 1 * * *'});
   assert.equal(checked.at(-1).stored,false);
+ } finally { await fake.close(); }
+});
+
+// #3402: Numbers' week reads what each Agent's Routines did in the last seven days, as the reader: an Agent hidden from
+// them is not asked about, and a Routine that did not run this week is no part of it.
+test('the week\'s Routine runs are read for the Agents the reader sees alone, each Routine with its runs since the time asked', async () => {
+ const fake=await twoAgents();
+ try {
+  const {routine:ads1}=await createRoutine(at(fake,adsProfile),{name:'Ads daily',prompt:'Read the ads',schedule:'0 9 * * *'});
+  await createRoutine(at(fake,adsProfile),{name:'Never ran',prompt:'Nothing',schedule:'0 9 * * 1'});
+  const {routine:seo1}=await createRoutine(at(fake,seoProfile),{name:'Rankings',prompt:'Check',schedule:'0 11 * * 1'});
+  const now=Math.floor(Date.now()/1000);
+  for(const [id,profile,started] of [[ads1.id,adsProfile,now-60],[ads1.id,adsProfile,now-9*86400],[seo1.id,seoProfile,now-60]])
+   fake.settings.sessions.set(`cron_${id}_${started*1000}`,{profile,started_at:started,ended_at:started+1,active:false,messages:[]});
+  const since=now-7*86400;
+  const all=await readCompanyRoutineWeek(session({agents:rows}).db,{company,since});
+  assert.deepEqual(all.agents.map(({agent,routines})=>[agent.name,routines.map(routine=>[routine.name,routine.runs.length])]),[['Meta Ads',[['Ads daily',1]]],['SEO',[['Rankings',1]]]]);
+  // SEO hidden from the reader: company_app_agents does not list it, and its profile is never asked.
+  const before=cronCalls(fake).length;
+  const shown=await readCompanyRoutineWeek(session({agents:rows.slice(0,1)}).db,{company,since});
+  assert.deepEqual(shown.agents.map(({agent})=>agent.name),['Meta Ads']);
+  assert.ok(cronCalls(fake).slice(before).every(request=>profileOfCall(request)!==seoProfile),'the hidden Agent\'s profile is never read');
+  assert.equal((await readCompanyRoutineWeek(session({agents:rows}).db,{company:'nope',since})).state,'invalid');
  } finally { await fake.close(); }
 });
 
