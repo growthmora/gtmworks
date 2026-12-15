@@ -269,6 +269,7 @@ export const expectedObservations=[
  // Open tabs across builds (#3525).
  {name:'build identities: repeat and changed builds each distinct',check:'distinctBuilds'},
  {name:'broken fixture: two builds under one identity',check:'distinctBuilds',fixture:true},
+ {name:'old tab: delayed replies across the switch, of its own build',check:'exactlyOnce'},
  {name:'old tab: lazily loaded files of its own build',check:'exactlyOnce'},
  {name:'old tab: API after the switch',check:'exactlyOnce'},
  {name:'old tab: Server Action saved exactly once after the switch',check:'exactlyOnce'},

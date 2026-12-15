@@ -42,6 +42,7 @@ const { planBoardSockets } = await import('../lib/plan-board-gate.mjs');
 const { markPeer } = await import('../lib/client-address.mjs');
 const { refuseForeignFrames } = await import('../lib/frame-ancestors.mjs');
 const { keepRenderedSearch } = await import('../lib/rendered-search.mjs');
+const { holdsState } = await import('../lib/web-role.mjs');
 
 const app = next({ dev, dir, port, hostname: host ?? 'localhost' });
 await app.prepare();
@@ -50,9 +51,8 @@ const handle = app.getRequestHandler();
 // and every response refuses to be framed by another site but a Plan card's embed view (lib/frame-ancestors.mjs, #1954, #1789).
 // No answer carries the empty rewritten query Next 16 writes for an intercepted route (lib/rendered-search.mjs, #2886).
 const server = createServer((request, response) => { if (clock?.(new URL(request.url ?? '/', 'http://gtmworks').pathname, request, response)) return; markPeer(request); refuseForeignFrames(response, request.url); keepRenderedSearch(response); void handle(request, response); });
-const { webRole } = await import('../lib/web-role.mjs');
 // A page process (#3523) takes no WebSocket: every upgrade is refused (lib/web-upgrades.mjs).
-const upgrade = webUpgrades({ dev, page: webRole() === 'page', streams: { [screenStreamPath]: screenStreams(), [boardStreamPath]: boardStreams(), [wakeStreamPath]: wakeStreams() }, dashboard: dashboardSockets(), planBoard: planBoardSockets() });
+const upgrade = webUpgrades({ dev, page: !holdsState(), streams: { [screenStreamPath]: screenStreams(), [boardStreamPath]: boardStreams(), [wakeStreamPath]: wakeStreams() }, dashboard: dashboardSockets(), planBoard: planBoardSockets() });
 // An upgrade this server takes is never seen by Next's own handler, which it attaches to this server on the first
 // request and which ends any upgrade on a path an app route matches (a Company's Hermes dashboard, #869).
 const emit = server.emit;

@@ -281,7 +281,10 @@ const servedConf=readFileSync(nginxConf,'utf8');
 // request a candidate makes through the gateway (#3523). Nothing secret is in it.
 const pairLogFile='/var/log/nginx/pair-proof.log';
 const logFormat=`log_format pair_proof '$msec|$remote_addr|$request_method|$uri|$arg_pair|$upstream_addr|$status|$http_x_deployment_id|$arg_dpl|$http_next_action|$http_upgrade';\n`;
-const logged=(/** @type {string} */ conf)=>`${logFormat}${conf.replace('    listen 8080;\n',`    listen 8080;\n    access_log ${pairLogFile} pair_proof;\n`)}`;
+// A request the run marks `slow-` is answered at 4 KB a second (an RSC read, `slow-rsc`, at 512 bytes), so its reply is still
+// arriving when the routing changes (a delayed reply, #3525); every other request at the gateway's own pace.
+const slowReplies='map $arg_pair $pair_rate { ~^slow-rsc 512; ~^slow- 4k; default 0; }\n';
+const logged=(/** @type {string} */ conf)=>`${logFormat}${slowReplies}${conf.replace('    listen 8080;\n',`    listen 8080;\n    access_log ${pairLogFile} pair_proof;\n    limit_rate $pair_rate;\n`)}`;
 /** The gateway's file for a pair (#3523, #3525). The owner, A's web container, keeps every API route, stream and socket
  * (`/api/`, `/mcp`, the Screen's and boards' sockets, the Conversation's live read, the Hermes dashboard and the Plan
  * board Add-on's gate): a page process takes none. A page part (a document, its RSC reads and Server Actions, its files)
@@ -725,11 +728,35 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
 
  // ---- The switch: page parts routed to B; every API route, stream and socket stays on the owner, A ----
  phase('switch: page parts routed to B; the owner (A) keeps every API route, stream, socket and Turn');
+ // Delayed replies to the old tab (#3525): A's smallest file of at least 150 KB (ten seconds or more at the slow pace, compressed)
+ // and an RSC read of its page, asked before the switch and answered slowly by the gateway, so each reply is still
+ // arriving when the switch commits. The file must be A's own (its digest the one A's container holds).
+ const [slowSize,slowFile]=(await inside(webA,['sh','-c',"cd /app/.next && find static -type f -name '*.js' -exec wc -c {} + | grep -v ' total$' | sort -n | awk '{last=$0} !found&&$1>=150000{print;found=1} END{if(!found)print last}'"])).out.trim().split(/\s+/);
+ const slowDigest=(await inside(webA,['sh','-c',`sha256sum /app/.next/${slowFile}`])).out.trim().split(/\s+/)[0];
+ const delayedFrom=now();
+ const delayedReplies=oldTab.evaluate(async({file,identity,pairs})=>{
+  const fileAnswer=await fetch(`/_next/${file}?dpl=${identity}&pair=${pairs.file}`,{cache:'no-store'});
+  const bytes=new Uint8Array(await fileAnswer.arrayBuffer());
+  const digest=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(byte=>byte.toString(16).padStart(2,'0')).join('');
+  return {file:{status:fileAnswer.status,size:bytes.length,digest}};
+ },{file:slowFile,identity:builds.A,pairs:{file:token('slow-file')}}).then(found=>({...found,at:now()}),error=>({error:String(error?.message).slice(0,120),at:now()}));
+ const delayedRead=oldTab.evaluate(async({path,identity,pair})=>{
+  const answer=await fetch(`${path}?pair=${pair}`,{headers:{RSC:'1','x-deployment-id':identity},cache:'no-store'});
+  const text=await answer.text();
+  return {status:answer.status,type:answer.headers.get('content-type'),size:text.length};
+ },{path:new URL(oldTab.url()).pathname,identity:builds.A,pair:token('slow-rsc')}).then(found=>({...found,at:now()}),error=>({error:String(error?.message).slice(0,120),at:now()}));
+ await sleep(1000);
  // A late answer: a comment whose request is half sent on A's routing and finished after the switch's commit.
  const lateComment=token('comment');
  let committed=0;
  const lateStatus=await handWritten('POST',`${addonPath}/api/cards/${card}/comments`,member.cookie,{body:lateComment},{between:async()=>{ await attemptSwitch('page parts to B','accepted',candidate,pairB,switched(),{identities:['B']}); committed=now(); }});
  note(`a comment half sent before the switch and finished after it (the switch committed at ${committed} ms): ${lateStatus}`);
+ const [delayedFile,delayedRsc]=await Promise.all([delayedReplies,delayedRead]);
+ const delayed=[
+  {key:`A's file of ${slowSize} bytes, asked at ${Math.round(delayedFrom)} ms, answered at ${Math.round(delayedFile.at)} ms`,count:delayedFile.file?.status===200&&delayedFile.file.digest===slowDigest&&delayedFile.at>committed?1:0},
+  {key:`an RSC read of the old tab's page, answered at ${Math.round(delayedRsc.at)} ms`,count:delayedRsc.status===200&&/text\/x-component/.test(delayedRsc.type??'')&&delayedRsc.at>committed?1:0},
+ ];
+ note(`delayed replies to the old tab across the switch: file ${delayedFile.file?.status??delayedFile.error} ${delayedFile.file?.digest===slowDigest?'A\'s own':'other'}, RSC ${delayedRsc.status??delayedRsc.error}, both after the commit: ${delayedFile.at>committed&&delayedRsc.at>committed}`);
  // New visits after the commit: a new tab, then a candidate-era Settings tab of the Member, with a marker and a draft.
  const memberContext=await contextOf(member);
  const newTab=await memberContext.newPage(); const newSeen=watch(newTab,'new tab');
@@ -880,10 +907,15 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  note(`overlap headroom: A ${evidence.capacity.A.memoryBytes} bytes, B ${evidence.capacity.B.memoryBytes} bytes of ${evidence.capacity.A.limitBytes}; ${evidence.capacity.retainedOnA} gateway connections still on A`);
  const memberSocketDuring={status:boardLive.status,closed:boardLive.closedAt};
  const deniedDuring=await deniedRead();
+ // The Member's own open documents read the private board through the gateway (#3525: current permissions): the
+ // candidate-era tab, drawn by B, during the overlap and again after the rollback.
+ const deniedFromTab=()=>bTab.evaluate(async path=>(await fetch(path,{cache:'no-store'})).status,`${addonPath}/api/boards/${denied}`).catch(()=>'failed');
+ const deniedTabDuring=await deniedFromTab();
 
  // ---- Recovery: back to A by routing, B kept for the documents it drew, then retired ----
  phase('recovery: routed back to verified A; B kept for the candidate-era tab, then retired');
  await route(back(),'all new visits to A (rollback by routing), B kept for its own documents',['A']);
+ const deniedTabAfter=await deniedFromTab();
  const backVisit={at:now(),identity:generationOf((await call('GET',`/c/${slug}/home`,member.cookie)).text)};
  const descriptionAfterRollback=await descriptionNow();
  const history1=(await call('GET',`${addonPath}/api/cards/${card}/history`,member.cookie)).body;
@@ -1180,6 +1212,7 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  const actionLines=(/** @type {{from:number,to:number}} */ press)=>log.filter(line=>line.action&&line.at>=press.from&&line.at<=press.to);
  /** A press saved exactly once: its effect read back, counted by the action requests that carried it. */
  const savedOnce=(press,theme)=>press.saved===theme?actionLines(press).length:0;
+ observe('old tab: delayed replies across the switch, of its own build','exactlyOnce',[delayed]);
  observe('old tab: lazily loaded files of its own build','exactlyOnce',[oldLazy.map(found=>({key:found.file,count:found.status===200?1:0}))]);
  observe('old tab: API after the switch','exactlyOnce',[oldApi.map(found=>({key:found.path,count:found.status===200?1:0}))]);
  observe('old tab: Server Action saved exactly once after the switch','exactlyOnce',[[{key:`baseline theme ${firstTheme}`,count:savedOnce(baselineTheme,firstTheme)},{key:`theme ${secondTheme} pressed after the switch`,count:savedOnce(switchedTheme,secondTheme)}]]);
@@ -1257,7 +1290,7 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  observe('database: roles, grants and migrations unchanged','sameOwners',[auditBefore,auditAfter]);
  observe('one worker, never a second','sameOwners',[{workers:'1'},{workers:String(workersAfter)}]);
  observe('one Turn socket owner while B warms','sameOwners',[{turnSocketsOnB:'0'},{turnSocketsOnB:ownersOfTurn.B===null?null:String(ownersOfTurn.B)}]);
- observe('access: the private board stays refused','accessUnchanged',[[{what:'private board, before and during the overlap',before:deniedBefore,after:deniedDuring},{what:'private board, after',before:deniedBefore,after:deniedAfter}]]);
+ observe('access: the private board stays refused','accessUnchanged',[[{what:'private board, before and during the overlap',before:deniedBefore,after:deniedDuring},{what:'private board, after',before:deniedBefore,after:deniedAfter},{what:'private board, read by the Member\'s candidate-era tab during the overlap',before:deniedBefore,after:deniedTabDuring},{what:'private board, read by that tab after the rollback',before:deniedBefore,after:deniedTabAfter}]]);
  brokenFixture('widened access','accessUnchanged',[[{what:'private board, the Member added to it',before:deniedBefore,after:widenedRead}]]);
  observe('routing gate: a ready, pinned candidate accepted; an unready one and a broken pin refused','routingGate',[gateAttempts.map(({what,expected,routed})=>({what,expected,routed}))]);
  evidence.gateAttempts=gateAttempts;

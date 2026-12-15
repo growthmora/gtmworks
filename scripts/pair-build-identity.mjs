@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { identityOf } from '../lib/build-identity.mjs';
 
 /** Every file under a folder, relative to it. @param {string} root @returns {string[]} */
 function filesUnder(root) {
@@ -29,19 +30,17 @@ function filesUnder(root) {
  * reads a running container's. @param {string} buildId the folder's BUILD_ID @param {string} manifestText its
  * server/server-reference-manifest.json @param {string[]} staticFiles its files under static/, relative to it
  * @param {string} [serverFilesText] its required-server-files.json, whose config names the build's deploymentId */
-export function identityFrom(buildId,manifestText,staticFiles,serverFilesText='{}') {
+export function identityFrom(buildId,manifestText,staticFiles,serverFilesText='') {
  const manifest=JSON.parse(manifestText);
  const actions=Object.keys(manifest.node??{}).concat(Object.keys(manifest.edge??{})).sort();
  const key=typeof manifest.encryptionKey==='string'?createHash('sha256').update(manifest.encryptionKey).digest('hex').slice(0,16):null;
  const statics=staticFiles.filter(file=>/\.(js|css)$/.test(file)).map(file=>`/_next/static/${file}`).sort();
- let identity=null;
- try { const id=JSON.parse(serverFilesText)?.config?.deploymentId; identity=typeof id==='string'&&id?id:null; } catch { identity=null; }
- return {identity,buildId:buildId.trim(),actions,actionKeyHash:key,statics};
+ return {identity:identityOf(serverFilesText),buildId:buildId.trim(),actions,actionKeyHash:key,statics};
 }
 
 /** @param {string} next the build's `.next` folder */
 export function buildIdentity(next) {
- const serverFiles=(()=>{ try { return readFileSync(join(next,'required-server-files.json'),'utf8'); } catch { return '{}'; } })();
+ const serverFiles=(()=>{ try { return readFileSync(join(next,'required-server-files.json'),'utf8'); } catch { return ''; } })();
  return identityFrom(readFileSync(join(next,'BUILD_ID'),'utf8'),readFileSync(join(next,'server/server-reference-manifest.json'),'utf8'),filesUnder(join(next,'static')),serverFiles);
 }
 
