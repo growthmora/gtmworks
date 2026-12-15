@@ -692,9 +692,9 @@ test('the Providers list reads each Agent\'s own pool, so an Agent the provider 
     fake.settings.poolFailAt.add(ads);
     const unsure=await withDriver(SIGNINS,driver,()=>readCompanyKeysOut(owner.db,{company:two}));
     assert.equal(unsure.agentsOut.ads,null);
-    // A model list that cannot be read leaves the pool's mark standing, with no time.
+    // A model list that cannot be read leaves an Agent whose pool marks a key not sure: the mark may be past its reset.
     fake.settings.poolFailAt.delete(ads); fake.settings.modelOptionsFail=true;
-    assert.deepEqual((await withDriver(SIGNINS,driver,()=>readCompanyKeysOut(owner.db,{company:two}))).agentsOut,{lead:{'opencode-go':null},ads:{},watch:{'opencode-go':null}});
+    assert.deepEqual((await withDriver(SIGNINS,driver,()=>readCompanyKeysOut(owner.db,{company:two}))).agentsOut,{lead:null,ads:{},watch:null});
   } finally { await fake.close(); }
 });
 

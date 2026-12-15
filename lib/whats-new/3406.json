@@ -1,0 +1,6 @@
+{
+ "issue": 3406,
+ "date": "2026-12-15",
+ "en": { "title": "Providers tells you which agents a key’s limit stopped", "body": "When an API key hits its limit for one of your agents, Settings › Providers now says that agent is stopped and until when, instead of saying every agent is answering. An agent whose key still works shows as answering." },
+ "ar": { "title": "صفحة المزودين بتقولك أنهي وكيل وقف بسبب حد المفتاح", "body": "لما مفتاح API يوصل لحده عند وكيل من وكلاءك، الإعدادات › المزودين بقت تقول إن الوكيل ده واقف ولحد إمتى، بدل ما تقول إن كل الوكلاء بيردوا. والوكيل اللي مفتاحه لسه شغال بيبان إنه بيرد." }
+}
