@@ -22,6 +22,15 @@ vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...p
 const reducedMotion = (on: boolean) => cdp().send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: on ? 'reduce' : 'no-preference' }] });
 afterEach(async () => { document.documentElement.dir = ''; vi.restoreAllMocks(); vi.unstubAllGlobals(); await reducedMotion(false); });
 
+// #3384: Numbers reads no figures from the Company's Apps yet, so its empty state says that no App reports figures here,
+// never that no App is connected: an App that reports figures leaves it just as true, and the page promises none.
+test('with an App reporting figures the empty state never says no App is connected', async () => {
+ const screen = await render(numbers('7', 'en', [ads('7', 400)]));
+ await expect.element(screen.getByText('No app reports figures here yet')).toBeVisible();
+ expect(screen.getByText('No app connected yet').elements()).toHaveLength(0);
+ expect(screen.getByText(/Read from the Company’s connected apps/).elements()).toHaveLength(0);
+});
+
 // "What the agents did this week" (#3339) draws from the board's one read: the board's Cards and the Tasks the Engine
 // finished this week that a person has since archived (`archivedDone`). The live socket is stood in for by one that
 // never opens, as WaitingBoard's test does.
@@ -64,8 +73,10 @@ test('with no app connected the figures are unavailable, never a number, and the
  for (const label of ['Spend', 'Leads', 'Cost per lead', 'Revenue']) await expect.element(screen.getByText(label, { exact: true })).toBeVisible();
  expect(screen.getByLabelText('Unavailable').elements().map(value => value.textContent)).toEqual(['—', '—', '—', '—']);
  expect(screen.getByText('No connected app reports this').elements()).toHaveLength(4);
- await expect.element(screen.getByText('No app connected yet')).toBeVisible();
- await expect.element(screen.getByRole('link', { name: 'Connect an app' })).toHaveAttribute('href', '/c/rs-learning/settings?section=apps');
+ await expect.element(screen.getByText('No app reports figures here yet')).toBeVisible();
+ // Its way to Settings › Apps shows the Apps there, never asks to connect one: connecting another would change nothing (#3384).
+ await expect.element(screen.getByRole('link', { name: 'See your apps' })).toHaveAttribute('href', '/c/rs-learning/settings?section=apps');
+ expect(screen.getByText('Connect an app').elements()).toHaveLength(0);
  expect(document.querySelector('.dash__inner')!.textContent).not.toMatch(/\d/);
  const period = screen.getByRole('group', { name: 'Period' });
  await expect.element(period.getByRole('link', { name: 'Last 7 days' })).toHaveAttribute('aria-current', 'true');

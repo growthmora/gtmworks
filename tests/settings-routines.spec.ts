@@ -1,5 +1,5 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
+import { asAdmin } from './slow-reads';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
@@ -10,8 +10,7 @@ import { profileConfig } from '../lib/agent-toolsets.mjs';
 // adds one and deletes one, each a request to that Agent's profile and one row of the Company log; a Contributor reads
 // them and changes nothing; and a Routine the main Agent makes in chat with the Engine's own scheduling tool, which every
 // Agent is offered (ADR 0018, spec #389), shows here. RS Learning: Lead, the main Agent, and Ads. The Engine is the fake.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
+const query=laneRunAsync;
 const company='10000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
 const id=(n:number)=>`6a000000-0000-0000-0000-${String(n).padStart(12,'0')}`;
@@ -24,7 +23,7 @@ const tomorrowAt9=()=>`${new Date(Date.now()+864e5).toISOString().slice(0,10)}T0
 const job=(jobId:string,name:string,expr:string,extra:object={})=>({id:jobId,name,prompt:name,skills:[],skill:null,model:null,provider:null,schedule:{kind:'cron',expr,display:expr},schedule_display:expr,
  repeat:{times:null,completed:0},enabled:true,state:'scheduled',paused_at:null,paused_reason:null,created_at:'2026-11-20T08:00:00Z',
  next_run_at:tomorrowAt9(),last_run_at:null,last_status:null,last_error:null,deliver:'local',origin:null,timezone:'UTC',...extra});
-const logRows=(act:string)=>rows(`select actor_id,agent_id,details from public.company_log where company_id='${company}' and action='${act}' order by id`);
+const logRows=(act:string)=>laneRowsAsync(`select actor_id,agent_id,details from public.company_log where company_id='${company}' and action='${act}' order by id`);
 
 test.describe.configure({mode:'serial'});
 test.use({actionTimeout:15000});
@@ -34,11 +33,11 @@ test.beforeAll(async({browser},testInfo)=>{
  for(const name of [profile,own(ads)]) fake.settings.profiles.set(name,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:profileConfig(name),credentials:{}});
  fake.settings.cron.set(profile,[job('aa00000000a1','Morning brief','0 8 * * *',{last_run_at:new Date(Date.now()-3600e3).toISOString(),last_status:'ok'})]);
  fake.settings.cron.set(own(ads),[job('bb00000000b1','Ads summary','0 9 * * *')]);
- query(`update public.people set language='en' where id in ('20000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003')`);
+ await query(`update public.people set language='en' where id in ('20000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003')`);
  const page=await browser.newPage();
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/home');
-  query(`do $$ begin
+  await query(`do $$ begin
    set local session_replication_role=replica;
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
     ('${lead}','${company}','${id(4)}','Lead',true,'${profile}'),
@@ -110,6 +109,7 @@ test('the Owner sees each Agent\'s Routines and pauses, resumes, runs now, resch
  await expect(row(page,'Send me the cost per lead').locator('.panel-row__d')).toHaveText('Every day · 8:15 AM');
  await expect(row(page,'Send me the cost per lead').getByRole('switch',{name:'Send the result of “Send me the cost per lead” to the team chat'})).toHaveAttribute('aria-checked','true');
  expect(fake.settings.cron.get(own(ads))!.find(each=>each.name==='Send me the cost per lead')!.deliver).toBe('bot-chat');
+ const addedId=fake.settings.cron.get(own(ads))!.find(each=>each.name==='Send me the cost per lead')!.id;
  await expect(overlay.locator('.sov-h-meta')).toHaveText('3 on out of 3 · across two agents.');
  expect(fake.settings.cron.get(own(ads))!.map(each=>each.schedule.expr)).toEqual(['30 16 * * 4','15 8 * * *']);
  expect(fake.settings.cron.get(profile)!.length,'the main Agent\'s profile got nothing').toBe(1);
@@ -121,13 +121,36 @@ test('the Owner sees each Agent\'s Routines and pauses, resumes, runs now, resch
  await expect(row(page,'Send me the cost per lead')).toHaveCount(0);
  expect(fake.settings.cron.get(own(ads))!.length).toBe(1);
 
- // Every change is one row of the Company log, naming the Owner, Ads and the Routine.
+ // Every change is one row of the Company log, naming the Owner, Ads, the Routine and the Engine's own id of it (#3384).
  const omar='20000000-0000-0000-0000-000000000001';
- for(const [act,routine,schedule] of [['routine_paused','Ads summary',undefined],['routine_resumed','Ads summary',undefined],['routine_run','Ads summary',undefined],['routine_changed','Ads summary','30 16 * * 4'],['routine_created','Send me the cost per lead','15 8 * * *'],['routine_team_chat_on','Send me the cost per lead',undefined],['routine_deleted','Send me the cost per lead',undefined]] as const)
-  expect(logRows(act),act).toEqual([{actor_id:omar,agent_id:ads,details:{agent_name:'Ads',routine,...(schedule?{schedule}:{}),change:expect.stringMatching(/^[0-9a-f-]{36}$/)}}]);
+ for(const [act,routine,schedule,routine_id] of [['routine_paused','Ads summary',undefined,'bb00000000b1'],['routine_resumed','Ads summary',undefined,'bb00000000b1'],['routine_run','Ads summary',undefined,'bb00000000b1'],['routine_changed','Ads summary','30 16 * * 4','bb00000000b1'],['routine_created','Send me the cost per lead','15 8 * * *',addedId],['routine_team_chat_on','Send me the cost per lead',undefined,addedId],['routine_deleted','Send me the cost per lead',undefined,addedId]] as const)
+  expect(await logRows(act),act).toEqual([{actor_id:omar,agent_id:ads,details:{agent_name:'Ads',routine,...(schedule?{schedule}:{}),change:expect.stringMatching(/^[0-9a-f-]{36}$/),routine_id}}]);
  // The log reads them in words, the Routine as the object.
  await page.goto('/c/rs-learning/log');
  await expect(page.getByText('paused a routine of Ads').first()).toBeVisible();
+});
+
+// #3384: an Activity log line keeps the Engine's own id of its Routine, so the line opens that Routine and Settings
+// brings its row into view; a Routine gone from the Engine since keeps the line's words and no link.
+test('an Activity log line opens its Routine by the Engine\'s id, and a Routine gone since has no link',async({page})=>{
+ const omar='20000000-0000-0000-0000-000000000001', source=338400001;
+ // Written and taken away with the log's triggers off (tests/slow-reads.ts): the log keeps every row otherwise.
+ await asAdmin(`insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at) values
+  ('${company}','${omar}','person','Omar','agent','${ads}','routine_changed','{"agent_name":"Ads","routine":"Ads summary","routine_id":"bb00000000b1"}','work_activity',${source},now()-interval '2 minutes'),
+  ('${company}','${omar}','person','Omar','agent','${ads}','routine_changed','{"agent_name":"Ads","routine":"Gone report","routine_id":"dd00000000d1"}','work_activity',${source+1},now()-interval '1 minute')`);
+ try {
+  await signIn(page,'omar@example.com','/c/rs-learning/log');
+  // The test before this one left more lines of the same Routine, each opening it by the same id.
+  await page.getByRole('link',{name:'“Ads summary”'}).first().click();
+  await expect(page).toHaveURL(new RegExp(`/c/rs-learning/settings\\?section=routines&agent=${ads}&routine=bb00000000b1$`));
+  await expect(row(page,'Ads summary')).toBeVisible();
+  // The Routine the Engine no longer holds: the line keeps its words, and offers no page that is gone.
+  await page.goto('/c/rs-learning/log');
+  await expect(page.getByText('Gone report')).toBeVisible();
+  await expect(page.getByRole('link',{name:'“Gone report”'})).toHaveCount(0);
+ } finally {
+  await asAdmin(`delete from public.company_log where company_id='${company}' and source='work_activity' and source_id in (${source},${source+1})`);
+ }
 });
 
 test('a Contributor reads the Routines of the Agents shown to them, On or Off, with nothing to change, and the route refuses them',async({page})=>{
@@ -253,11 +276,11 @@ test('the Owner edits a Routine\'s text, gives it its own model and Skills and p
  // Each change is one row of the log naming the Owner, Ads, the Routine and what changed.
  const omar='20000000-0000-0000-0000-000000000001';
  const change=expect.stringMatching(/^[0-9a-f-]{36}$/);
- expect(logRows('routine_text_changed')).toEqual([{actor_id:omar,agent_id:ads,details:{agent_name:'Ads',routine:'Weekly ads',new:'name text',change}}]);
- expect(logRows('routine_model_changed')).toEqual([{actor_id:omar,agent_id:ads,details:{agent_name:'Ads',routine:'Weekly ads',new:'anthropic/claude-haiku',change}},
-  {actor_id:omar,agent_id:ads,details:{agent_name:'Ads',routine:'Weekly ads',change}}]);
- expect(logRows('routine_skills_changed')).toEqual([{actor_id:omar,agent_id:ads,details:{agent_name:'Ads',routine:'Weekly ads',new:'meta-ads',change}},
-  {actor_id:omar,agent_id:ads,details:{agent_name:'Ads',routine:'Weekly ads',change}}]);
+ expect(await logRows('routine_text_changed')).toEqual([{actor_id:omar,agent_id:ads,details:{agent_name:'Ads',routine:'Weekly ads',new:'name text',change,routine_id:'bb00000000b1'}}]);
+ expect(await logRows('routine_model_changed')).toEqual([{actor_id:omar,agent_id:ads,details:{agent_name:'Ads',routine:'Weekly ads',new:'anthropic/claude-haiku',change,routine_id:'bb00000000b1'}},
+  {actor_id:omar,agent_id:ads,details:{agent_name:'Ads',routine:'Weekly ads',change,routine_id:'bb00000000b1'}}]);
+ expect(await logRows('routine_skills_changed')).toEqual([{actor_id:omar,agent_id:ads,details:{agent_name:'Ads',routine:'Weekly ads',new:'meta-ads',change,routine_id:'bb00000000b1'}},
+  {actor_id:omar,agent_id:ads,details:{agent_name:'Ads',routine:'Weekly ads',change,routine_id:'bb00000000b1'}}]);
  await page.goto('/c/rs-learning/log');
  await expect(page.getByText('changed the model of a routine of Ads').first()).toBeVisible();
 });
@@ -308,7 +331,7 @@ test('a Routine\'s run opens with its steps and final text, and another Agent\'s
  // A Member who does not see Ads is not shown its run, and its API answers so too: the reviewer is shown Ads by the
  // seed's grant, which is taken away here.
  const reviewer='20000000-0000-0000-0000-000000000003';
- query(`delete from public.member_agent_access where company_id='${company}' and person_id='${reviewer}' and agent_id='${ads}'`);
+ await query(`delete from public.member_agent_access where company_id='${company}' and person_id='${reviewer}' and agent_id='${ads}'`);
  await page.context().clearCookies();
  await signIn(page,'reviewer@example.com',`/c/rs-learning/routines/${ads}/runs/${owned}?routine=${recap}`);
  await expect(page.getByRole('heading',{name:'Page not found'})).toBeVisible();
@@ -324,7 +347,7 @@ test('Run now on a long run says Running at once, follows the run to its end and
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/settings?section=routines');
   const brief=row(page,'Morning brief');
-  const before=logRows('routine_run').length; const was=fake.settings.cron.get(profile)![0].last_run_at;
+  const before=(await logRows('routine_run')).length; const was=fake.settings.cron.get(profile)![0].last_run_at;
   await brief.getByRole('button',{name:'Run “Morning brief” now'}).click();
   await expect(brief.getByRole('status')).toHaveText('Running…',{timeout:1000});
   await expect(page.locator('.toast')).toContainText('“Morning brief” started',{timeout:6000});
@@ -340,7 +363,7 @@ test('Run now on a long run says Running at once, follows the run to its end and
   await expect(brief.locator('.panel-row__d')).toHaveText(/^Every day · 8:00 AM · Last run (Today|Yesterday) /);
   await expect(brief.locator('.set-err')).toHaveCount(0);
   expect(fake.settings.cronRunsUsed.filter(run=>run.id==='aa00000000a1')).toHaveLength(1);
-  expect(logRows('routine_run')).toHaveLength(before+1);
+  expect(await logRows('routine_run')).toHaveLength(before+1);
  } finally { fake.settings.cronRunTakes=0; fake.settings.finishCronRuns(); }
 });
 
@@ -384,7 +407,7 @@ test.describe('a routine added to an Agent far down the list', () => {
 // #2164: the screen's words are Routine in both catalogues, and the Arabic screen reads right to left.
 test('the Owner reads Routines in Egyptian Arabic, right to left',async({page})=>{
  const omar='20000000-0000-0000-0000-000000000001';
- query(`update public.people set language='ar' where id='${omar}'`);
+ await query(`update public.people set language='ar' where id='${omar}'`);
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/settings?section=routines');
   await expect(page.locator('html')).toHaveAttribute('dir','rtl');
@@ -392,5 +415,5 @@ test('the Owner reads Routines in Egyptian Arabic, right to left',async({page})=
   await expect(overlay.getByRole('heading',{name:'الروتينات',level:3})).toBeVisible();
   await expect(page.locator('.sidebar .sb-nav').getByRole('link',{name:'الروتينات'})).toBeVisible();
   await expect(overlay.getByRole('button',{name:'ضيف روتين'}).first()).toBeVisible();
- } finally { query(`update public.people set language='en' where id='${omar}'`); }
+ } finally { await query(`update public.people set language='en' where id='${omar}'`); }
 });

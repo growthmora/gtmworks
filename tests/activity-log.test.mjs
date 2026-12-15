@@ -774,13 +774,19 @@ test('the main Agent\'s Routine sent to the team chat reads the same line as Set
  const byMainAgent = describeEntry({ subject: 'agent', action: 'routine_team_chat_on', agent_id: agent, source: 'hermes_agent_audit', details: { agent_name: 'Reels Ideas', routine: 'Reels ideas', act: '0123456789abcdef0123456789a11547' } });
  assert.deepEqual(byMainAgent, bySettings);
  assert.deepEqual([byMainAgent.act, byMainAgent.obj], [['logActRoutineTeamChatOn', { text: 'Reels Ideas' }], 'Reels ideas']);
+ // A setting, not a send (#3384): turning the switch on says the Routine was set to send its results, and never that
+ // results went anywhere.
+ const on = i18n('en').t('logActRoutineTeamChatOn', 'Reels Ideas');
+ assert.equal(on, 'set a routine of Reels Ideas to send its results to the team chat');
+ assert.doesNotMatch(on, /sent the results/);
+ assert.equal(i18n('en').t('logActRoutineTeamChatOff', 'Reels Ideas'), 'set a routine of Reels Ideas to stop sending its results to the team chat');
  const made = describeEntry({ subject: 'agent', action: 'routine_created', agent_id: agent, source: 'hermes_agent_audit', details: { agent_name: 'Reels Ideas', routine: 'Reels ideas', schedule: '0 10 * * 2', act: '0123456789abcdef0123456789a01547' } });
  assert.deepEqual([made.act, made.obj], [['logActRoutineCreated', { text: 'Reels Ideas' }], 'Reels ideas']);
  // A title the row left out because it matches what public.secret_like refuses: the Agent is named and no Routine (#2020).
  const withheld = describeEntry({ subject: 'agent', action: 'routine_paused', agent_id: agent, source: 'hermes_agent_audit', details: { agent_name: 'Reels Ideas', withheld: true, change: '7a000000-0000-0000-0000-000000002020' } });
  assert.deepEqual([withheld.act, withheld.obj], [['logActRoutinePaused', { text: 'Reels Ideas' }], undefined]);
  assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logActRoutineTeamChatOn', 'Reels Ideas')),
-  ['sent the results of a routine of Reels Ideas to the team chat', 'خلّى نتايج روتين لـReels Ideas توصل لشات الفريق']);
+  ['set a routine of Reels Ideas to send its results to the team chat', 'خلّى روتين لـReels Ideas يبعت نتايجه لشات الفريق']);
 });
 
 test('a Task taken back, handed over or a Run ended from the Task window says so, in both languages (#2159)', () => {
@@ -908,9 +914,12 @@ test('an App, a Routine, an Agent setting or a Member line says what it opens, a
  assert.deepEqual(describeEntry({ subject: 'company', action: 'app_connected', details: { app: 'klaviyo' } }).link, { kind: 'app', key: 'klaviyo' });
  assert.deepEqual(describeEntry({ subject: 'company', action: 'app_keys_replaced', details: { app: 'odoo' } }).link, { kind: 'app', key: 'odoo' });
  assert.equal(describeEntry({ subject: 'company', action: 'app_connected', details: { app: 'gone-app' } }).link, undefined, 'an App the catalogue no longer holds');
- const routine = describeEntry({ subject: 'agent', action: 'routine_changed', agent_id: agent, details: { agent_name: 'Lead', routine: 'Weekly report' } });
- assert.deepEqual(routine.link, { kind: 'routine', agent, name: 'Weekly report' });
- assert.equal(describeEntry({ subject: 'agent', action: 'routine_deleted', agent_id: agent, details: { agent_name: 'Lead', routine: 'Weekly report' } }).link, undefined, 'a deleted Routine');
+ // A Routine's line opens the Engine's own id of it (#3384), so a rename keeps the line and a same-named Routine is
+ // never opened in its place; a row written before the id was kept stays plain text.
+ const routine = describeEntry({ subject: 'agent', action: 'routine_changed', agent_id: agent, details: { agent_name: 'Lead', routine: 'Weekly report', routine_id: 'aa00000000b1' } });
+ assert.deepEqual(routine.link, { kind: 'routine', agent, id: 'aa00000000b1' });
+ assert.equal(describeEntry({ subject: 'agent', action: 'routine_changed', agent_id: agent, details: { agent_name: 'Lead', routine: 'Weekly report' } }).link, undefined, 'a row written before its id was kept');
+ assert.equal(describeEntry({ subject: 'agent', action: 'routine_deleted', agent_id: agent, details: { agent_name: 'Lead', routine: 'Weekly report', routine_id: 'aa00000000b1' } }).link, undefined, 'a deleted Routine');
  const setting = describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: agent, details: { agent_name: 'Lead', setting: 'memory.memory_enabled', old: true, new: false } });
  assert.deepEqual(setting.link, { kind: 'agent', id: agent, tab: 'advanced', inAct: 'Lead' });
  assert.deepEqual(describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: agent, details: { agent_name: 'Lead', field: 'about' } }).link, { kind: 'agent', id: agent, inAct: 'Lead' });

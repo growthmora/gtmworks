@@ -6650,7 +6650,7 @@ CREATE FUNCTION public.log_agent_event(c uuid, actor uuid, actor_name text, agen
  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at)
   values(c,actor,public.log_actor_kind(c,actor),coalesce(actor_name,(select name from public.people where id=actor)),
    'agent',agent,public.log_agent_action(act),
-   jsonb_strip_nulls(jsonb_build_object('agent_name',(select name from public.hermes_agents where id=agent),'replacement_id',details->'replacement_id','job',details->'job','rule',details->'rule','taught_by',details->'taught_by','asked_for',details->'asked_for','asked_by',details->'asked_by','reason',details->'reason','private',details->'private','teller',details->'teller','skill',details->'skill','setting',details->'setting','old',details->'old','new',details->'new','routine',details->'routine','schedule',details->'schedule','change',details->'change',
+   jsonb_strip_nulls(jsonb_build_object('agent_name',(select name from public.hermes_agents where id=agent),'replacement_id',details->'replacement_id','job',details->'job','rule',details->'rule','taught_by',details->'taught_by','asked_for',details->'asked_for','asked_by',details->'asked_by','reason',details->'reason','private',details->'private','teller',details->'teller','skill',details->'skill','setting',details->'setting','old',details->'old','new',details->'new','routine',details->'routine','schedule',details->'schedule','change',details->'change','routine_id',details->'routine_id',
     'proposed',details->'proposed','edited',details->'edited','withheld',details->'withheld','withheld_old',details->'withheld_old','withheld_new',details->'withheld_new')),
    'hermes_agent_audit',nextval('public.agent_log_ids'),now());
 $$;
@@ -7455,40 +7455,42 @@ end $$;
 ALTER FUNCTION public.log_permission_revoked(c uuid, agent uuid, permission text, entry text) OWNER TO postgres;
 
 --
--- Name: log_routine_change(uuid, uuid, text, text, text, uuid, boolean); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: log_routine_change(uuid, uuid, text, text, text, uuid, boolean, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.log_routine_change(c uuid, agent uuid, act text, routine text, schedule text, change uuid, stored boolean DEFAULT false) RETURNS void
+CREATE FUNCTION public.log_routine_change(c uuid, agent uuid, act text, routine text, schedule text, change uuid, stored boolean DEFAULT false, routine_id text DEFAULT NULL::text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
-    AS $$
+    AS $_$
 begin
  perform public.check_routine_change(c,agent,act,routine,schedule,stored);
  if change is null then raise exception 'routineInvalid' using errcode='22023'; end if;
+ if routine_id is not null and routine_id !~ '^[0-9a-f]{6,64}$' then raise exception 'routineInvalid' using errcode='22023'; end if;
  -- Two writes of one change that overlap (a retry sent while the first is still running) wait for each other here, so
  -- the second sees the first's row.
  perform pg_advisory_xact_lock(hashtextextended('routine_change:'||change::text,0));
  if exists(select 1 from public.company_log l where l.company_id=c and l.agent_id=agent and l.action=act and l.details->>'change'=change::text) then return; end if;
  perform public.log_agent_event(c,auth.uid(),null,agent,act,
   jsonb_build_object('routine',case when public.secret_like(routine) then null else routine end,
-   'withheld',case when public.secret_like(routine) then true end,'schedule',schedule,'change',change));
-end $$;
+   'withheld',case when public.secret_like(routine) then true end,'schedule',schedule,'change',change,'routine_id',routine_id));
+end $_$;
 
-ALTER FUNCTION public.log_routine_change(c uuid, agent uuid, act text, routine text, schedule text, change uuid, stored boolean) OWNER TO postgres;
+ALTER FUNCTION public.log_routine_change(c uuid, agent uuid, act text, routine text, schedule text, change uuid, stored boolean, routine_id text) OWNER TO postgres;
 
 --
--- Name: log_routine_edit(uuid, uuid, text, text, text, uuid, boolean); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: log_routine_edit(uuid, uuid, text, text, text, uuid, boolean, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.log_routine_edit(c uuid, agent uuid, act text, routine text, value text, change uuid, stored boolean DEFAULT false) RETURNS void
+CREATE FUNCTION public.log_routine_edit(c uuid, agent uuid, act text, routine text, value text, change uuid, stored boolean DEFAULT false, routine_id text DEFAULT NULL::text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
-    AS $$
+    AS $_$
 begin
  perform public.check_routine_change(c,agent,act,routine,null,stored);
  if change is null or act not in ('routine_text_changed','routine_model_changed','routine_skills_changed')
   or (value is not null and (length(value)>1000 or public.secret_like(value)))
   or (act='routine_text_changed' and (value is null or value not in ('name','text','name text')))
+  or (routine_id is not null and routine_id !~ '^[0-9a-f]{6,64}$')
   then raise exception 'routineInvalid' using errcode='22023'; end if;
  -- Two writes of one change that overlap (a retry sent while the first is still running) wait for each other here, so
  -- the second sees the first's row.
@@ -7496,10 +7498,10 @@ begin
  if exists(select 1 from public.company_log l where l.company_id=c and l.agent_id=agent and l.action=act and l.details->>'change'=change::text) then return; end if;
  perform public.log_agent_event(c,auth.uid(),null,agent,act,
   jsonb_build_object('routine',case when public.secret_like(routine) then null else routine end,
-   'withheld',case when public.secret_like(routine) then true end,'new',value,'change',change));
-end $$;
+   'withheld',case when public.secret_like(routine) then true end,'new',value,'change',change,'routine_id',routine_id));
+end $_$;
 
-ALTER FUNCTION public.log_routine_edit(c uuid, agent uuid, act text, routine text, value text, change uuid, stored boolean) OWNER TO postgres;
+ALTER FUNCTION public.log_routine_edit(c uuid, agent uuid, act text, routine text, value text, change uuid, stored boolean, routine_id text) OWNER TO postgres;
 
 --
 -- Name: log_screen_given_back(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -22201,18 +22203,18 @@ REVOKE ALL ON FUNCTION public.log_permission_revoked(c uuid, agent uuid, permiss
 GRANT ALL ON FUNCTION public.log_permission_revoked(c uuid, agent uuid, permission text, entry text) TO authenticated;
 
 --
--- Name: FUNCTION log_routine_change(c uuid, agent uuid, act text, routine text, schedule text, change uuid, stored boolean); Type: ACL; Schema: public; Owner: postgres
+-- Name: FUNCTION log_routine_change(c uuid, agent uuid, act text, routine text, schedule text, change uuid, stored boolean, routine_id text); Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON FUNCTION public.log_routine_change(c uuid, agent uuid, act text, routine text, schedule text, change uuid, stored boolean) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.log_routine_change(c uuid, agent uuid, act text, routine text, schedule text, change uuid, stored boolean) TO authenticated;
+REVOKE ALL ON FUNCTION public.log_routine_change(c uuid, agent uuid, act text, routine text, schedule text, change uuid, stored boolean, routine_id text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.log_routine_change(c uuid, agent uuid, act text, routine text, schedule text, change uuid, stored boolean, routine_id text) TO authenticated;
 
 --
--- Name: FUNCTION log_routine_edit(c uuid, agent uuid, act text, routine text, value text, change uuid, stored boolean); Type: ACL; Schema: public; Owner: postgres
+-- Name: FUNCTION log_routine_edit(c uuid, agent uuid, act text, routine text, value text, change uuid, stored boolean, routine_id text); Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON FUNCTION public.log_routine_edit(c uuid, agent uuid, act text, routine text, value text, change uuid, stored boolean) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.log_routine_edit(c uuid, agent uuid, act text, routine text, value text, change uuid, stored boolean) TO authenticated;
+REVOKE ALL ON FUNCTION public.log_routine_edit(c uuid, agent uuid, act text, routine text, value text, change uuid, stored boolean, routine_id text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.log_routine_edit(c uuid, agent uuid, act text, routine text, value text, change uuid, stored boolean, routine_id text) TO authenticated;
 
 --
 -- Name: FUNCTION log_screen_given_back(c uuid, agent uuid); Type: ACL; Schema: public; Owner: postgres
