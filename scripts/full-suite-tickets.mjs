@@ -12,8 +12,11 @@ import { firstLineOf, pages, post as write, realGh } from './gh-rest.mjs';
 // found by its title as flaky-record finds a flaky test's issue (`recordingIssue`, its "## Also records" list included).
 // A run on a commit older than the fix that closed a test's ticket failed for the fault already fixed (#3033: a run on
 // 4de5e86 ended after #3015 closed #3007 and opened #3033 for it), so it comments on that closed ticket and opens none.
-// A close by the merge queue names no commit, so its fix is the merge commit of the pull request merged as it closed whose
-// body closes the ticket (#3499).
+// Who closed the ticket is read from GraphQL, the `closer` of its last close: a merged pull request's merge commit, or a
+// commit, is the fix, and a close with no closer (a person's) has none (#3513). REST cannot tell a merge-queue close from a
+// person's, and a pull request's body read now may have been edited since its merge to close the ticket, so the REST
+// paths are only for when GraphQL cannot be read: the close's own commit or a commit referenced just before it, then the
+// pull request merged as it closed whose body closes the ticket (#3499).
 // Only a test's ticket is held back so: a job's title names the job, not the fault, so a new fault of the same job is a
 // new ticket. The fix is the commit of the ticket's last close, a completed one, and only a fix `main` holds counts; a
 // comment there that fails opens the ticket after all, so the failure is never left unrecorded (#2927).
@@ -189,6 +192,23 @@ export function closesIssue(body, number, repository) {
     && (repo === undefined || repo.toLowerCase() === String(repository).toLowerCase()));
 }
 
+/** The last close of an issue and who closed it (GraphQL, #3513). */
+export const CLOSER_QUERY = 'query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { issue(number: $number) { timelineItems(itemTypes: CLOSED_EVENT, last: 1) { nodes { ... on ClosedEvent { createdAt stateReason closer { __typename ... on PullRequest { number mergeCommit { oid } } ... on Commit { oid } } } } } } } }';
+
+/** The fix of an issue's last close from `CLOSER_QUERY`'s answer: `{ fix }`, the merge commit of the merged pull request
+ * or the commit that closed it as completed, and no fix for a close no pull request or commit made (a person's) or one not
+ * as completed; undefined when the answer could not be read, so the REST paths are tried. */
+export function closerFix(answer) {
+  const nodes = answer?.data?.repository?.issue?.timelineItems?.nodes;
+  if (answer?.errors?.length || !Array.isArray(nodes)) return undefined;
+  const close = nodes.at(-1);
+  if (!close || (close.stateReason != null && close.stateReason !== 'COMPLETED')) return { fix: undefined };
+  const closer = close.closer;
+  if (closer?.__typename === 'PullRequest') return { fix: closer.mergeCommit?.oid ?? undefined };
+  if (closer?.__typename === 'Commit') return { fix: closer.oid ?? undefined };
+  return { fix: undefined };
+}
+
 /** Does a run lack the fix? GitHub's compare of the fix with the run's commit (`compare/<fix>...<sha>`) says `behind` when
  * the run's commit is an ancestor of the fix. Any other status, or none, is no fix the run lacks. */
 export const lacksFix = status => status === 'behind';
@@ -217,6 +237,28 @@ export function fileTickets({ repository, sha, items, gh, log = console.log }) {
   };
   const status = path => { try { return JSON.parse(gh(['api', path])).status; } catch { return undefined; } };
   const post = (path, data) => write(gh, 'POST', path, data);
+  /** The fix of a closed ticket read over REST alone: its last close's commit, or one referenced just before it, else the
+   * pull request merged as it closed whose body closes it (#3499). A body is read as it is now, so this is the fallback
+   * for when GraphQL cannot say who closed it (#3513). */
+  const restFix = (held, title) => {
+    let events;
+    try { events = pages(gh, `repos/${repository}/issues/${held}/events`, 20); }
+    catch (error) { log(`::warning::could not read the events of #${held} (${firstLineOf(error)}); ${title} is filed as if it had no fix`); return undefined; }
+    const fix = fixCommit(events);
+    if (fix) return fix;
+    // A merge-queue close names no commit: the pull request merged as it closed is the fix (#3499).
+    let pulls = [];
+    try { pulls = fixPulls(events, pages(gh, `repos/${repository}/issues/${held}/timeline`, 20), repository); }
+    catch (error) { log(`::warning::could not read the timeline of #${held} (${firstLineOf(error)}); ${title} is filed as if it had no fix`); }
+    for (const pull of pulls) {
+      try {
+        const read = JSON.parse(gh(['api', `repos/${repository}/pulls/${pull}`]));
+        if (closesIssue(read.body, held, repository)) return read.merge_commit_sha;
+      }
+      catch (error) { log(`::warning::could not read pull request #${pull} that closed #${held} (${firstLineOf(error)})`); }
+    }
+    return undefined;
+  };
   let failed = false;
   for (const item of items) {
     const number = recordingIssue(item.title, open);
@@ -228,24 +270,12 @@ export function fileTickets({ repository, sha, items, gh, log = console.log }) {
     // A test's run older than the fix that closed its ticket failed for the fault already fixed (#3033).
     const held = item.olderThanFix === undefined ? undefined : closedTicket(item.title, closedList());
     if (held !== undefined) {
-      let fix;
-      let events;
-      try { events = pages(gh, `repos/${repository}/issues/${held}/events`, 20); fix = fixCommit(events); }
-      catch (error) { log(`::warning::could not read the events of #${held} (${firstLineOf(error)}); ${item.title} is filed as if it had no fix`); }
-      // A merge-queue close names no commit: the pull request merged as it closed is the fix (#3499).
-      if (events && !fix) {
-        let pulls = [];
-        try { pulls = fixPulls(events, pages(gh, `repos/${repository}/issues/${held}/timeline`, 20), repository); }
-        catch (error) { log(`::warning::could not read the timeline of #${held} (${firstLineOf(error)}); ${item.title} is filed as if it had no fix`); }
-        for (const pull of pulls) {
-          try {
-            const read = JSON.parse(gh(['api', `repos/${repository}/pulls/${pull}`]));
-            if (closesIssue(read.body, held, repository)) fix = read.merge_commit_sha;
-          }
-          catch (error) { log(`::warning::could not read pull request #${pull} that closed #${held} (${firstLineOf(error)})`); }
-          if (fix) break;
-        }
-      }
+      // Who closed the ticket names its fix (#3513); only when GraphQL cannot be read are the REST paths tried.
+      let closer;
+      const [owner, name] = repository.split('/');
+      try { closer = closerFix(JSON.parse(gh(['api', 'graphql', '-f', `query=${CLOSER_QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `number=${held}`]))); }
+      catch (error) { log(`::warning::could not read who closed #${held} from GraphQL (${firstLineOf(error)}); its fix is read from its events`); }
+      const fix = closer ? closer.fix : restFix(held, item.title);
       if (fix && lacksFix(status(`repos/${repository}/compare/${fix}...${sha}`)) && onMain(status(`repos/${repository}/compare/${fix}...main`))) {
         try { log(post(`repos/${repository}/issues/${held}/comments`, { body: item.olderThanFix.replaceAll('@FIX@', fix) }).html_url); continue; }
         catch (error) { log(`::warning::could not comment on #${held} for ${item.title} (${firstLineOf(error)}); a ticket is opened instead`); }

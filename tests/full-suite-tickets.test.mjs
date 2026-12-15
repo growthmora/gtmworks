@@ -5,7 +5,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { load } from 'js-yaml';
-import { TEST_TICKET_LIMIT, TICKET_LABELS, closedTicket, failingTests, closesIssue, fileTickets, fixCommit, fixPulls, jobName, lacksFix, onMain, ticketTitle, tickets } from '../scripts/full-suite-tickets.mjs';
+import { TEST_TICKET_LIMIT, TICKET_LABELS, closedTicket, closerFix, failingTests, closesIssue, fileTickets, fixCommit, fixPulls, jobName, lacksFix, onMain, ticketTitle, tickets } from '../scripts/full-suite-tickets.mjs';
 import { pages } from '../scripts/gh-rest.mjs';
 
 // #2800 (decision 0175, ADR 0055): `Full suite after merge` blocks nothing, so each of its failures opens a `priority:p0`,
@@ -206,10 +206,11 @@ const [jobItem] = tickets({ jobs: [{ name: 'suite / install-updater', conclusion
 const closedIssue = (number, title, extra = {}) => ({ number, title, body: '', state: 'closed', state_reason: 'completed', closed_at: '2026-12-12T10:45:24Z', ...extra });
 const queueClose = commit => [{ event: 'referenced', commit_id: commit, created_at: '2026-12-12T10:45:22Z' }, { event: 'closed', commit_id: null, state_reason: null, created_at: '2026-12-12T10:45:24Z' }];
 
-/** A stand-in `gh` over the REST calls `fileTickets` makes: the open and closed p0 lists and an issue's events, a page at a
- * time, an issue's timeline, a pull request (`pulls[n]`), GitHub's compare (`compare[\`${base}...${head}\`]` is its status), and the writes, which it records. `refuse` fails
- * the writes whose path it matches. */
-function fakeGh({ open = [], closed = [], events = {}, timeline = {}, pulls = {}, compare = {}, refuse } = {}) {
+/** A stand-in `gh` over the calls `fileTickets` makes: the open and closed p0 lists and an issue's events, a page at a
+ * time, an issue's timeline, a pull request (`pulls[n]`), GitHub's compare (`compare[\`${base}...${head}\`]` is its status),
+ * the GraphQL read of an issue's closer (`graphql[n]` is its answer; an issue with none fails, as GraphQL that cannot be
+ * read), and the writes, which it records. `refuse` fails the writes whose path it matches. */
+function fakeGh({ open = [], closed = [], events = {}, timeline = {}, pulls = {}, compare = {}, graphql = {}, refuse } = {}) {
   const written = [];
   const calls = [];
   const paged = (items, page) => JSON.stringify(items.slice((page - 1) * 100, page * 100));
@@ -217,6 +218,14 @@ function fakeGh({ open = [], closed = [], events = {}, timeline = {}, pulls = {}
     const line = args.join(' ');
     calls.push(line);
     assert.equal(args[0], 'api');
+    if (args[1] === 'graphql') {
+      const value = name => args.find(arg => arg.startsWith(`${name}=`))?.slice(name.length + 1);
+      assert.match(value('query'), /ClosedEvent/);
+      assert.deepEqual([value('owner'), value('name')], ['o', 'r']);
+      const number = value('number');
+      if (!(number in graphql)) throw new Error('HTTP 403: GraphQL is not reachable');
+      return JSON.stringify(graphql[number]);
+    }
     let m = line.match(/^api repos\/o\/r\/issues\?labels=priority:p0&state=open&per_page=100&page=(\d+)$/);
     if (m) return paged(open, Number(m[1]));
     m = line.match(/^api repos\/o\/r\/issues\?labels=priority:p0&state=closed&sort=updated&direction=desc&per_page=100&page=(\d+)$/);
@@ -423,6 +432,7 @@ test('Full suite after merge runs the whole suite on a push to main, nightly and
   // Only main's runs file tickets: a run by hand on another branch is that branch's diagnosis, not main's fault.
   assert.equal(tickets.if, "${{ !cancelled() && needs.suite.result == 'failure' && github.ref == 'refs/heads/main' }}");
   assert.equal(tickets.permissions.issues, 'write');
+  assert.equal(tickets.permissions['pull-requests'], 'read', 'GraphQL names a pull request that closed a ticket only to a token that may read it (#3513)');
   const run = tickets.steps.map(step => step.run ?? '').join('\n');
   // The filing is the script's own (`fileTickets`, proved above over a stand-in gh): the workflow hands it the run's jobs
   // and each shard's report.
@@ -446,4 +456,43 @@ test('the issues the workflows open carry a category and a state: the budget-reg
     assert.equal(labels.filter(label => categories.includes(label)).length, 1, `one category: ${labels}`);
     assert.equal(labels.filter(label => STATES.includes(label)).length, 1, `one state: ${labels}`);
   }
+});
+
+// #3513: a pull request's body is read when the ticketer runs, not as it was at the merge, so a body edited to close the
+// ticket after a person closed it would pass for the fix. GraphQL's `closer` of the last close says who closed it.
+const closedBy = (closer, stateReason = 'COMPLETED') => ({ data: { repository: { issue: { timelineItems: { nodes: [{ createdAt: '2026-12-15T11:45:28Z', stateReason, closer }] } } } } });
+
+test("a close's fix is its GraphQL closer: a merged pull request's merge commit or a commit, never a person's close (#3513)", () => {
+  assert.deepEqual(closerFix(closedBy({ __typename: 'PullRequest', number: 3487, mergeCommit: { oid: 'b644505' } })), { fix: 'b644505' });
+  assert.deepEqual(closerFix(closedBy({ __typename: 'Commit', oid: 'c0ffee' })), { fix: 'c0ffee' });
+  assert.deepEqual(closerFix(closedBy(null)), { fix: undefined }, 'a person closed it');
+  assert.deepEqual(closerFix(closedBy({ __typename: 'PullRequest', number: 9, mergeCommit: null })), { fix: undefined }, 'an unmerged pull request');
+  assert.deepEqual(closerFix(closedBy({ __typename: 'PullRequest', number: 3487, mergeCommit: { oid: 'b644505' } }, 'NOT_PLANNED')), { fix: undefined });
+  assert.deepEqual(closerFix({ data: { repository: { issue: { timelineItems: { nodes: [] } } } } }), { fix: undefined });
+  assert.equal(closerFix({ errors: [{ message: 'Resource not accessible' }] }), undefined, 'an answer with errors is unread');
+  assert.equal(closerFix({}), undefined);
+});
+
+test('the fix of a queue-merged close is read from GraphQL, and a person\'s close is no fix even when a pull request merged in its minute now says it closes the ticket (#3513)', () => {
+  const fix = 'b64450577305916ce0fd6e9f0fef65276d892308';
+  const run = '34cf592';
+  const [item] = tickets({ jobs: [{ name: 'suite / integration (3)', conclusion: 'failure' }], shards: [shard(3, ['the sidebar opens', 'unexpected', [result('failed', 'boom')]])], sha: run, runUrl });
+  const compare = { [`${fix}...${run}`]: 'behind', [`${fix}...main`]: 'ahead' };
+  // #3484, closed by #3487 through the queue: GraphQL names the pull request, and no REST timeline is needed.
+  const queued = fakeGh({
+    closed: [closedIssue(3484, testTitle)], events: { 3484: close3484 }, compare,
+    graphql: { 3484: closedBy({ __typename: 'PullRequest', number: 3487, mergeCommit: { oid: fix } }) },
+  });
+  assert.equal(fileTickets({ repository: 'o/r', sha: run, items: [item], gh: queued.gh, log: () => {} }).failed, false);
+  assert.deepEqual(queued.written.map(written => written.path), ['repos/o/r/issues/3484/comments']);
+  assert.match(queued.written[0].data.body, new RegExp(`older than ${fix}, the fix that closed this ticket`));
+  assert.ok(!queued.calls.some(call => /\/timeline|\/pulls\//.test(call)), queued.calls.join('\n'));
+  // A person's close (closer null): #3487 merged within its minute and its body was edited afterwards to close the ticket.
+  const person = fakeGh({
+    closed: [closedIssue(3484, testTitle)], events: { 3484: close3484 }, timeline: { 3484: timeline3484 },
+    pulls: { 3487: { number: 3487, merged_at: '2026-12-15T11:45:26Z', merge_commit_sha: fix, body: 'Closes #3484' } }, compare,
+    graphql: { 3484: closedBy(null) },
+  });
+  assert.equal(fileTickets({ repository: 'o/r', sha: run, items: [item], gh: person.gh, log: () => {} }).failed, false);
+  assert.deepEqual(person.written.map(written => written.path), ['repos/o/r/issues']);
 });
