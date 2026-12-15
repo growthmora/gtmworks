@@ -14802,7 +14802,7 @@ CREATE TABLE public.install_addons (
     changed_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT install_addons_addon_check CHECK ((addon = 'plan-board'::text)),
     CONSTRAINT install_addons_state_check CHECK ((state = ANY (ARRAY['idle'::text, 'requested'::text, 'working'::text, 'done'::text, 'current'::text, 'failed'::text]))),
-    CONSTRAINT install_addons_version_check CHECK ((version ~ '^[0-9]+\.[0-9]+\.[0-9]+$'::text))
+    CONSTRAINT install_addons_version_check CHECK ((version ~ '^[0-9]+\.[0-9]+\.[0-9]+( \(main [0-9a-f]{7}\))?$'::text))
 );
 
 ALTER TABLE public.install_addons OWNER TO postgres;
