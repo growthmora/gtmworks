@@ -138,7 +138,9 @@ function stopDescribing(save) {
       saveCard(found.card, '', 'PATCH', { description, opened: opened ?? before, ...onBoard ? { onBoard } : {} }, { draw: false, answered }).then(made => {
         // Saved: an image put on the card and taken out of the text before the save goes too.
         if (made) { discardImages(id); return; }
-        if (newer !== null && !drafts.has(id)) {
+        // Sent again, or a new draft started, since: what the later save or draft holds is not put over.
+        if (sent.get(id) !== mine || drafts.has(id)) return;
+        if (newer !== null) {
           const now = cardOf(id)?.card;
           if (now) now.description = newer;
           drafts.set(id, area.value);
@@ -149,12 +151,13 @@ function stopDescribing(save) {
           if (held.opened === id) drawCard();
           return;
         }
-        if (sent.get(id) !== mine || drafts.has(id)) return;
         // The card as the board holds it now (#3082): a read since the save was sent may hold a new one.
         const now = cardOf(id)?.card;
         if (now?.description === description) now.description = before;
         drafts.set(id, area.value);
         startedOn.set(id, onBoard ?? null);
+        // Still the text it was opened on: a read since does not make the draft newer than what it was written over.
+        openedOn.set(id, opened ?? before);
         draw();
         if (held.opened === id) drawCard();
       });

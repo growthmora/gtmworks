@@ -65,8 +65,9 @@ export async function mirrorsOfBoard(db,board) {
  * @param {Connection} db @param {Asker} by @returns {Promise<boolean>}
  */
 export async function inRuleRun(db,by) {
- if(!by.agent||by.act||(!by.session&&!by.mention)) return false;
+ // Read already, or carried from the grant to the Agent acting as itself (store/agent.mjs asItself).
  if(by.inRuleRun!==undefined) return by.inRuleRun;
+ if(!by.agent||by.act||(!by.session&&!by.mention)) return false;
  // By the mention its grant names, or else by the Engine session its member tool runs in.
  const [found]=await db.query(`select 1 from public.plan_board_mentions n join plan_board.activity a on a.company_id=n.company_id
   and a.kind='comment.added' and a.after->>'comment'=n.comment_id::text and a.rule_id is not null

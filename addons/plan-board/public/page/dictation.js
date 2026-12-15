@@ -59,22 +59,27 @@ export async function startDictation(area) {
   const held = recording = { area, box, chunks: [], seconds: 0, cancelled: false, recorder: null, stream: null, timer: 0 };
   drawMic(area);
   api('GET', `boards/${boardId}/dictation?box=${box}`).then(read => { if (Number.isFinite(read?.limit)) limit = read.limit; if (read?.state === 'unavailable') unavailable(area, read); }, () => {});
+  /** @type {MediaStream|null} */
+  let stream = null;
   try {
     if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) throw new Error('no microphone');
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    if (!recording || recording.area !== area) { stream.getTracks().forEach(track => track.stop()); return; }
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    // Stopped, or another recording started, while the microphone was asked for: this recording is over.
+    if (recording !== held) { stream.getTracks().forEach(track => track.stop()); return; }
     const recorder = new MediaRecorder(stream);
-    Object.assign(recording, { stream, recorder });
+    Object.assign(held, { stream, recorder });
     // Its own recording's: the last piece comes once it is stopped, when the page holds no recording any more.
     recorder.addEventListener('dataavailable', event => { if (event.data.size) held.chunks.push(event.data); });
     recorder.start();
-    recording.timer = setInterval(() => {
-      if (!recording) return;
-      recording.seconds++;
+    held.timer = setInterval(() => {
+      if (recording !== held) return;
+      held.seconds++;
       drawMic(area);
-      if (recording.seconds >= limit) stopDictation(true);
+      if (held.seconds >= limit) stopDictation(true);
     }, 1000);
   } catch {
+    stream?.getTracks().forEach(track => track.stop());
+    if (recording !== held) return;
     recording = null;
     drawMic(area);
     sayUnder(area, t('dictationNoMicrophone'));

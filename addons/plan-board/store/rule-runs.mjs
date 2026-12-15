@@ -178,7 +178,8 @@ export const ruleRunner=({inCompany,words})=>{
   // Every board the rule may move or copy to locked first, in the order a person's move between boards locks them.
   await db.query('select id from plan_board.boards where id=any($1::uuid[]) order by id for update',[[asked.board,...otherBoards(maker.actions,asked.board)]]);
   /** @type {Asker} */
-  const by={company,person:maker.maker,role:maker.role??'guest',rule:asked.id};
+  // In a Run a rule's "mention an Agent" started (#3421, ADR 0068 item 5), the rule's comments ask no Agent either.
+  const by={company,person:maker.maker,role:maker.role??'guest',rule:asked.id,...quiet?{asksNoAgent:true}:{}};
   const access=await accessOf(db,by,asked.board,{lock:true});
   const [rule]=/** @type {Rule[]} */(await db.query(`select id,board_id as board,name,trigger,actions,maker,seen,next_at,changed_at::text as changed from plan_board.rules where id=$1 and enabled and stopped is null for update`,[asked.id]));
   if(!rule||rule.maker!==by.person) return;

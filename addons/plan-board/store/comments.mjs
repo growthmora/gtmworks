@@ -149,7 +149,8 @@ export async function commentOne(db,by,cardId,body) {
  // A member Agent's comment (#3421) is the Agent's own: its author, and the Agent that wrote it, are both the Agent.
  const [made]=await db.query(`insert into plan_board.comments(company_id,board_id,card_id,person_id,body,mentions,agents,agent_id) values ($1,$2,$3,$4,$5,$6,$7,$8) returning id`,
   [by.company,card.board,card.id,by.person,said.body,said.mentions,said.agents,by.role===agentRole?by.agent:null]);
- await askAgents(db,by,card,made.id,said.agents);
+ // A rule's comment in a Run its "mention an Agent" started keeps the Agent's name and asks it nothing (ADR 0068 item 5).
+ if(!by.asksNoAgent) await askAgents(db,by,card,made.id,said.agents);
  await recordActivity(db,by,{...aboutCard(card),kind:'comment.added',after:{comment:made.id}});
  return commentRead(db,made.id);
 }

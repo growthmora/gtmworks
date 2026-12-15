@@ -238,6 +238,38 @@ test('a person\'s description save over an Agent\'s newer text is refused, and t
  } finally { await admin.context.close(); }
 });
 
+test('a description save that failed keeps the text it was opened on: saved again after a newer text came, it is refused, not put over it',async({browser,request})=>{
+ test.setTimeout(120000);
+ const admin=await signedIn(browser,'manager@example.com');
+ try {
+  const {lists}=await boardWith(admin.request,'Retry',['Doing'],[[nour,'member']]);
+  const card=(await call(admin.request,'POST',`lists/${lists.Doing}/cards`,{name:'Brief'})).body.id as string;
+  expect((await call(admin.request,'PATCH',`cards/${card}`,{description:'First'})).status).toBe(200);
+  await admin.page.goto(`${frame}/c/${card}`);
+  const inside=admin.page.frameLocator('iframe');
+  await inside.locator('.edit-description').click();
+  await inside.locator('.description-input').fill('Mine');
+  // The first save is lost on its way: the editor comes back with the person's text.
+  let failed=0;
+  await admin.context.route(url=>url.pathname.endsWith(`/api/cards/${card}`),async route=>{
+   if(route.request().method()==='PATCH'&&failed++===0) await route.fulfill({status:500,contentType:'application/json',body:'{"error":"unavailable"}'});
+   else await route.continue();
+  });
+  await inside.locator('[data-focus="description-save"]').click();
+  await expect(inside.locator('.description-input')).toHaveValue('Mine');
+  expect(failed).toBe(1);
+  // The Agent saves meanwhile, and the page reads the card with the Agent's text.
+  const reread=admin.page.waitForResponse(answer=>new URL(answer.url()).pathname.endsWith(`/api/cards/${card}/history`));
+  expect((await tool(request,nour,'PATCH',`cards/${card}`,{description:'The Agent\'s',opened:'First'})).status).toBe(200);
+  await reread;
+  // Saved again: still the person's over "First", which is no longer the card's, so it is refused and the newer shown.
+  await inside.locator('[data-focus="description-save"]').click();
+  await expect(inside.locator('.newer-description .markdown')).toHaveText('The Agent\'s');
+  await expect(inside.locator('.description-input')).toHaveValue('Mine');
+  expect((await call(admin.request,'GET',`cards/${card}`)).body.description).toBe('The Agent\'s');
+ } finally { await admin.context.close(); }
+});
+
 test('Invariant 4, role holds: an Observer Agent changes nothing, and a Member Agent never reaches the board\'s settings, members or rules',async({browser,request})=>{
  test.setTimeout(120000);
  const admin=await signedIn(browser,'manager@example.com');
@@ -350,6 +382,36 @@ test('Invariant 6, no rule loop: an act in a Run a rule\'s mention started sets 
   expect((await tool(request,nour,'POST',`cards/${second}/comments`,{body:`[@Sami](agent:${sami.id}) over to you`})).status).toBe(201);
   expect(await runsOf(second)).toBe(1);
  } finally { await owner.context.close(); }
+});
+
+test('Invariant 6, through a grant: a member Agent a rule mentioned answers by its grant, and no rule mentions or asks an Agent again',async({browser,request})=>{
+ test.setTimeout(240000);
+ const owner=await signedIn(browser,'omar@example.com');
+ try {
+  const {board,lists}=await boardWith(owner.request,'No loop by grant',['Doing'],[[nour,'member'],[sami,'member']]);
+  const rule=(name:string,actions:unknown[])=>call(owner.request,'POST',`boards/${board}/rules`,{name,trigger:{kind:'card',event:'commentPosted',list:null},actions});
+  expect((await rule('Ask Nour',[{do:'mention',agent:nour.id,text:'take this'},{do:'comment',text:'noted'}])).status).toBe(201);
+  const card=(await call(owner.request,'POST',`lists/${lists.Doing}/cards`,{name:'By grant'})).body.id as string;
+  const askedOf=async(agent:Agent)=>(await laneRowsAsync<{n:number}>(`select count(*)::int as n from public.plan_board_mentions where card_id='${card}' and agent_id='${agent.id}'`))[0].n;
+  const logOf=async()=>((await call(owner.request,'GET',`boards/${board}/rules/log`)).body as Array<{card:string,did:string[]}>).filter(one=>one.card===card);
+  // The person's comment: the rule mentions Nour, whose Run is kept working so its grant lasts.
+  fake.settings.planHold=true;
+  expect((await call(owner.request,'POST',`cards/${card}/comments`,{body:'Over to the team'})).status).toBe(201);
+  await sessionOf(card,nour);
+  const grant=await expect.poll(()=>[...(fake.settings.planGrants.get(nour.profile)?.values()??[])].find(one=>one.card===card)?.grant??null,{timeout:45000}).not.toBeNull()
+   .then(()=>[...fake.settings.planGrants.get(nour.profile)!.values()].find(one=>one.card===card)!.grant as string);
+  // A second rule, whose plain comment names Sami.
+  expect((await rule('Name Sami',[{do:'comment',text:`[@Sami](agent:${sami.id}) have a look`}])).status).toBe(201);
+  // Nour answers by its grant, as itself on its own board: in the rule's Run, so the first rule comments without its
+  // mention, and the second's comment keeps Sami's name and asks Sami nothing.
+  const answered=await request.fetch('/api/plan-board/agent/comments',{method:'POST',headers:{authorization:`Bearer ${grant}`,'content-type':'application/json'},data:JSON.stringify({body:'On it.',board,card})});
+  expect(answered.status()).toBe(201);
+  await expect.poll(async()=>(await logOf()).length,{timeout:20000}).toBe(3);
+  expect((await logOf()).map(one=>one.did).sort()).toEqual([['comment'],['comment'],['mention','comment']].sort());
+  expect([await askedOf(nour),await askedOf(sami)]).toEqual([1,0]);
+  const said=((await call(owner.request,'GET',`cards/${card}/history`)).body.comments as Array<{body:string}>).map(one=>one.body);
+  expect(said).toContain(`[@Sami](agent:${sami.id}) have a look`);
+ } finally { fake.settings.planHold=false; fake.settings.planRelease?.(); await owner.context.close(); }
 });
 
 test('Invariant 7, one card per retry: the same make-card sent again before its answer came, and after, leaves one card',async({browser,request})=>{

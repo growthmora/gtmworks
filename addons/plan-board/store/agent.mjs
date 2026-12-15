@@ -1,7 +1,7 @@
 import { agentRole, guest, uuid } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
 import { agentActive, idOf, lockedCard, notFound, readBoard } from './access.mjs';
-import { recordActivity } from './activity.mjs';
+import { inRuleRun, recordActivity } from './activity.mjs';
 import { fileAttached } from './attachments.mjs';
 import { addOne, changeOne } from './cards.mjs';
 import { commentBody, commentRead, commentsOn } from './comments.mjs';
@@ -26,13 +26,16 @@ import { origin, step } from './positions.mjs';
  * the Engine (its session named; the Engine may call a tool before the worker has written that the Run started) and its
  * Run not ended. Any other is refused, a Run that has ended among them: its grant reaches nothing any more. So is one whose
  * Agent was removed from the Company, or taken off the mention's board since the mention (#3421, ADR 0068 item 3): the
- * grant serves a board the Agent is not on, and taking the Agent off ends it at once, mid-Run included.
- * @param {Connection} db @param {Asker} by @returns {Promise<Mention>}
+ * grant serves a board the Agent is not on, and taking the Agent off ends it at once, mid-Run included. With `lock`, a
+ * write's: the mention's board is locked before the Agent's membership is read, as its removal locks it, so the write
+ * sees the Agent on the board or taken off, never between (store/members.mjs).
+ * @param {Connection} db @param {Asker} by @param {{lock?:boolean}} [options] @returns {Promise<Mention>}
  */
-async function mentionOf(db,by) {
+async function mentionOf(db,by,{lock=false}={}) {
  if(!by.agent||!by.mention||!by.person) throw new Refused(403,'notAnAgent');
  const [mention]=await db.query(`select id,board_id as board,card_id as card,comment_id as comment,asked_at as "askedAt" from public.plan_board_mentions
   where id=$1 and company_id=$2 and agent_id=$3 and person_id=$4 and session is not null and ended_at is null`,[by.mention,by.company,by.agent,by.person]);
+ if(mention&&lock) await db.query('select 1 from plan_board.boards where id=$1 for update',[mention.board]);
  if(!mention||!await agentActive(db,by)) throw new Refused(403,'runEnded');
  const [removed]=await db.query(`select 1 from plan_board.activity where board_id=$1 and kind in ('member.removed','member.left')
   and before->>'person'=$2::text and at>=$3 limit 1`,[mention.board,by.agent,mention.askedAt]);
@@ -44,12 +47,14 @@ const memberOn=async(db,agent,board)=>(await db.query('select 1 from plan_board.
 /**
  * The Agent of a mention's Run as itself, when it is a member of the mention's board (#3421, ADR 0068 item 3): it acts
  * there as a member Agent does, with its own Board role, and its comment answers the Member who mentioned it. Null when
- * it is not on the board, where the grant acts for that Member as before. @param {Connection} db @param {Asker} by @param {Mention} mention
- * @returns {Promise<Asker|null>}
+ * it is not on the board, where the grant acts for that Member as before. Its mention's Run stays what it was: one a
+ * rule's "mention an Agent" started still sets no rule's mention going (ADR 0068 item 5).
+ * @param {Connection} db @param {Asker} by @param {Mention} mention @returns {Promise<Asker|null>}
  */
 async function asItself(db,by,mention) {
  if(!by.agent||!await memberOn(db,by.agent,mention.board)) return null;
- return {company:by.company,person:by.agent,agent:by.agent,role:agentRole,onSince:by.onSince,page:by.page,mentionedBy:by.person};
+ return {company:by.company,person:by.agent,agent:by.agent,role:agentRole,onSince:by.onSince,page:by.page,mentionedBy:by.person,
+  inRuleRun:await inRuleRun(db,by)};
 }
 /**
  * One make-card or attach of a member Agent, once for its key (#3421, spec #3414 story 8): the key held in this
@@ -208,7 +213,7 @@ export const agentStore=({inCompany})=>({
    * @param {Asker} by @param {{body?:unknown,board?:unknown,card?:unknown}} body
    */
   agentComment:(by,body)=>inCompany(by,async db=>{
-   const mention=await mentionOf(db,by);
+   const mention=await mentionOf(db,by,{lock:true});
    sameBoard(mention,body.board);
    if(body.card!==undefined&&body.card!==null&&(typeof body.card!=='string'||body.card.toLowerCase()!==mention.card)) throw new Refused(403,'otherCard');
    // A member of the board writes as itself (#3421): its comment is its own, under its Board role, still in its mention.
@@ -230,7 +235,7 @@ export const agentStore=({inCompany})=>({
    * @param {Asker} by @param {string} commentId @param {{stored:Stored,name:unknown}} file
    */
   agentCommentFile:(by,commentId,{stored,name})=>inCompany(by,async db=>{
-   const mention=await mentionOf(db,by);
+   const mention=await mentionOf(db,by,{lock:true});
    const [comment]=await db.query('select id,card_id as card,board_id as board from plan_board.comments where id=$1 and company_id=$2 and mention_id=$3 and agent_id=$4',
     [idOf(commentId),by.company,mention.id,by.agent]);
    if(!comment) throw notFound();

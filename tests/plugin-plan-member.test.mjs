@@ -67,7 +67,8 @@ class Route(BaseHTTPRequestHandler):
         if path == f'cards/{OTHER}':
             return self.answer(404, {'error': 'notFound'})
         if path == f'cards/{CARD}' and self.command == 'GET':
-            return self.answer(200, {'card': {'id': CARD, 'description': 'Old'}})
+            return self.answer(200, {'card': {'id': CARD, 'description': 'Old', 'start': '2027-01-01T09:00:00.000Z',
+                                              'due': '2027-01-05T09:00:00.000Z', 'repeat': 'weekly', 'reminder': 60}})
         if path == f'lists/{LIST}/cards':
             key = body['key']
             if key in made:
@@ -120,6 +121,10 @@ said['unread_asked'] = len(asked) - before
 said['stale'] = call(board.update_card_details, {'cardId': CARD, 'description': 'Mine', 'opened': 'Older'})
 said['fresh'] = call(board.update_card_details, {'cardId': CARD, 'description': 'Mine', 'opened': 'Old', 'name': 'Renamed'})
 said['observer'] = call(board.update_card_details, {'cardId': CARD, 'addLabels': ['77000000-0000-4000-8000-000000000001']})
+said['due_only'] = call(board.update_card_details, {'cardId': CARD, 'due': '2027-01-09T09:00:00.000Z'})
+said['due_only_body'] = asked[-1]['body']
+said['due_cleared'] = call(board.update_card_details, {'cardId': CARD, 'due': None})
+said['due_cleared_body'] = asked[-1]['body']
 said['moved'] = call(board.move_card, {'cardId': CARD, 'listId': LIST, 'position': 'top'})
 said['moved_body'] = asked[-1]['body']
 said['item'] = call(board.add_checklist_item, {'cardId': CARD, 'text': 'Check the links'})
@@ -153,6 +158,14 @@ const run=()=>{
  assert.equal(ran.status,0,ran.stderr);
  return said=JSON.parse(ran.stdout);
 };
+
+test('a date the Agent changes leaves the card\'s other dates as they are; a due date taken off takes its repeat and reminder (#3421)',()=>{
+ const said=run();
+ assert.equal(said.due_only.success,true);
+ assert.deepEqual(said.due_only_body,{dates:{start:'2027-01-01T09:00:00.000Z',due:'2027-01-09T09:00:00.000Z',repeat:'weekly',reminder:60}});
+ assert.equal(said.due_cleared.success,true);
+ assert.deepEqual(said.due_cleared_body,{dates:{start:'2027-01-01T09:00:00.000Z',due:null,repeat:null,reminder:null}});
+});
 
 test('every member tool asks gtmworks with the Company key and its own profile, never a key of the Agent (#3421)',()=>{
  const said=run();

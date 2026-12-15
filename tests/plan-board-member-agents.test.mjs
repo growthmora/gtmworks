@@ -5,7 +5,7 @@ import { planBoardServer } from '../addons/plan-board/app.mjs';
 import { agentRole, cameThroughGate } from '../addons/plan-board/contract.mjs';
 import { heard, triggerOf } from '../addons/plan-board/rules.mjs';
 import { timingLine } from '../addons/plan-board/timings.mjs';
-import { memberAgentOf, memberPath, planBoardMemberAnswer } from '../lib/plan-board-member-agent.mjs';
+import { memberAgentOf, memberPath, planBoardMemberAnswer, uploadSettledAs } from '../lib/plan-board-member-agent.mjs';
 
 // #3421 (spec #3414, ADR 0068): an Agent added to a Plan board as a member works it as itself. Without a database: who the
 // gate says a member Agent's request is, which routes such a request reaches (a board Member's card routes and its own,
@@ -136,4 +136,11 @@ test('a timing line is one act in the shape of chat_opened: ids, known words and
  assert.equal(JSON.parse(timingLine({company},{event:'card_opened',board:'not an id',ms:{description:40}},{now})).board,null);
  for(const act of [{event:'chat_opened',ms:{done:1}},{event:'plan_wrote',act:'rename',ms:{drawn:1}},{event:'card_opened',ms:{description:-1}},{event:'card_opened',ms:{}}])
   assert.equal(timingLine({company},act,{now}),null,JSON.stringify(act));
+});
+
+test('an attachment\'s file is taken back when the Add-on refused it or answered a repeat of its key, and kept on its 5xx, which may have committed (#3421)',()=>{
+ assert.equal(uploadSettledAs(201),201);
+ assert.equal(uploadSettledAs(200),400);
+ assert.equal(uploadSettledAs(403),403);
+ assert.equal(uploadSettledAs(503),503);
 });
