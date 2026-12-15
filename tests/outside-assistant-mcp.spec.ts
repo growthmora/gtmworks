@@ -1,10 +1,8 @@
-import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { test, expect, freshSeed } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync } from './fresh-seed';
 import { laneHermes } from './lane-hermes';
-import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
 import { connectOutsideAssistant, outsideAssistantAuth, outsideAssistantOrigin, outsideAssistantTokens } from './outside-assistant';
 
@@ -31,15 +29,13 @@ const hidden = 'a1384000-0000-4000-8000-000000000003';
 const nourProfile = `ag-${nour.replaceAll('-', '')}`;
 const hiddenProfile = `ag-${hidden.replaceAll('-', '')}`;
 const viewerPerson = '20000000-0000-0000-0000-000000000004';
-const engineText = (conversation: string) => {
- const [held] = read(`select hermes_session_id from public.conversations where id='${conversation}'`) as Array<{ hermes_session_id: string | null }>;
+const engineText = async (conversation: string) => {
+ const [held] = (await read(`select hermes_session_id from public.conversations where id='${conversation}'`)) as Array<{ hermes_session_id: string | null }>;
  return { session: held?.hermes_session_id || '', rows: ((fake.settings.sessions.get(held?.hermes_session_id || '')?.messages || []) as Array<{ role: string; content: string; display_kind?: string }>) };
 };
-const query = (sql: string) => execFileSync('docker', ['exec', '-i', dbContainerOf(), 'psql', '-U', 'supabase_admin', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-qc', sql], { encoding: 'utf8' });
-/** The rows one SQL query reads, as JSON, in this worker's own process: a read between socket calls, never one the fake
- * Engine is answering while it runs. */
-const read = (sql: string) => JSON.parse(execFileSync('docker', ['exec', '-i', dbContainerOf(), 'psql', '-U', 'supabase_admin', '-d', 'postgres', '-tA', '-qc',
- `select coalesce(json_agg(row_to_json(r)),'[]') from (${sql}) r`], { encoding: 'utf8' }));
+const query = (sql: string) => laneRunAsync(sql);
+/** The rows one SQL query reads, without blocking this process, so the fake Engine it hosts goes on answering (#2659). */
+const read = (sql: string) => laneRowsAsync(sql) as Promise<unknown[]>;
 
 let fake: Awaited<ReturnType<typeof laneHermes>>;
 let flow: Awaited<ReturnType<typeof outsideAssistantTokens>>;
@@ -50,7 +46,7 @@ test.beforeAll(async ({ browser }, testInfo) => {
  freshSeed(testInfo);
  fake = await laneHermes();
  // The main Agent every Member sees, the Agent picked for multi, and one picked for nobody.
- query(`insert into public.hermes_agents(id,company_id,name,is_default,profile) values
+ await query(`insert into public.hermes_agents(id,company_id,name,is_default,profile) values
   ('${lead}','${company}','Lead',true,'co-${company.replaceAll('-','')}'),
   ('${nour}','${company}','Nour',false,'${nourProfile}'),
   ('${hidden}','${company}','Hidden',false,'${hiddenProfile}');
@@ -102,7 +98,7 @@ test('the tools list the Member\'s Companies and the Agents picked for them, and
 });
 
 test('a Company the Member left is gone on the next call', async () => {
- query(`update public.members set removed_at=now() where company_id='${aleem}' and person_id='${person}'`);
+ await query(`update public.members set removed_at=now() where company_id='${aleem}' and person_id='${person}'`);
  const client = await connectOutsideAssistant(current);
  try {
   expect(await call(client, 'list_companies')).toEqual({ companies: [{ slug: 'rs-learning', name: 'RS Learning' }] });
@@ -134,7 +130,7 @@ test('a Conversation is started, sent in and read with its Steps, the mark is dr
   expect(reply.steps.list.length).toBeGreaterThan(0);
   // The Engine holds the Turn's text with the marker at its head, and the Agent read it: the fake answers with the first
   // line it was given, so its reply is the mark itself.
-  const [held] = read(`select hermes_session_id from public.conversations where id='${conversation}'`) as Array<{ hermes_session_id: string | null }>;
+  const [held] = (await read(`select hermes_session_id from public.conversations where id='${conversation}'`)) as Array<{ hermes_session_id: string | null }>;
   const stored = (fake.settings.sessions.get(held.hermes_session_id || '')?.messages || []) as Array<{ role: string; content: string }>;
   expect(stored.filter(message => message.role === 'user').map(message => message.content)[0]).toBe('[from Claude]\nCALL skills_list {}\nWrite the launch post.');
   // Sent in the same Conversation: a second Turn, with its own mark and log row.
@@ -142,7 +138,7 @@ test('a Conversation is started, sent in and read with its Steps, the mark is dr
   await expect.poll(async () => (await call(client, 'read_messages', { conversation })).messages.filter((message: { author: string }) => message.author === 'person').length, { timeout: 30000 }).toBe(2);
   const listed = await call(client, 'list_conversations', { company: 'rs-learning', agent: lead });
   expect(listed.conversations.some((row: { id: string }) => row.id === conversation)).toBe(true);
-  const rows = read(`select via,action,actor_id,actor_kind,agent_id,body,details from public.company_log where source='outside_assistant' and details->>'conversation'='${conversation}' order by id`) as Array<{ via: string; action: string; actor_id: string; actor_kind: string; agent_id: string; body: string | null; details: Record<string, unknown> }>;
+  const rows = await read(`select via,action,actor_id,actor_kind,agent_id,body,details from public.company_log where source='outside_assistant' and details->>'conversation'='${conversation}' order by id`) as Array<{ via: string; action: string; actor_id: string; actor_kind: string; agent_id: string; body: string | null; details: Record<string, unknown> }>;
   expect(rows).toHaveLength(2);
   for (const row of rows) {
    expect(row).toMatchObject({ via: 'Claude', action: 'conversation_message', actor_id: person, actor_kind: 'person', agent_id: lead, body: null });
@@ -165,7 +161,7 @@ test('the Activity log is read with its filters, fifty at a time, only as the Me
  test.setTimeout(120000);
  // Sixty older rows of the Company's own, so a page is full and a second one is older; and a row of the Manager's private
  // Conversation, which the Contributor's own log never shows (row-level security on `company_log`).
- query(`insert into public.company_log(company_id,actor_kind,subject,action,source,source_id,created_at)
+ await query(`insert into public.company_log(company_id,actor_kind,subject,action,source,source_id,created_at)
    select '${company}','system','company','company_created','company_audit',9139000+n,now()-interval '1 day'-n*interval '1 minute' from generate_series(1,60) n;
   insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at,via)
    values ('${company}','${manager}','person','Manager','agent','${lead}','conversation_message',
@@ -220,7 +216,7 @@ test('the Activity log is read with its filters, fifty at a time, only as the Me
  const doc = readFileSync('docs/outside-assistant-metric.md', 'utf8');
  const metric = /```sql\n([\s\S]*?)```/.exec(doc)?.[1];
  expect(metric, 'the metric document holds its query').toBeTruthy();
- const weeks = read(metric!.trim().replace(/;\s*$/, '')) as Array<{ acts: number; people: number }>;
+ const weeks = (await read(metric!.trim().replace(/;\s*$/, ''))) as Array<{ acts: number; people: number }>;
  expect(weeks.reduce((sum, week) => sum + week.acts, 0)).toBe(3);
  expect(weeks.every(week => week.people >= 1)).toBe(true);
 });
@@ -229,7 +225,7 @@ test('an Agent\'s Team chat is read and written in under the Member\'s name, the
  test.setTimeout(150000);
  const client = await connectOutsideAssistant(current);
  try {
-  const [me] = read(`select name from public.people where id='${person}'`) as Array<{ name: string }>;
+  const [me] = (await read(`select name from public.people where id='${person}'`)) as Array<{ name: string }>;
   const sent = await call(client, 'send_team_chat', { company: 'rs-learning', agent: nour, message: 'Draft the launch post.' });
   expect(typeof sent.run).toBe('string');
   // The Engine's Run carries the words under the Member's name and the assistant's, in the head the chat already uses; the
@@ -246,7 +242,7 @@ test('an Agent\'s Team chat is read and written in under the Member\'s name, the
   expect(read1.messages.find((message: { author: string }) => message.author === 'agent').body).toBe(`Message from ${me.name} from Claude: Draft the launch post.`);
   expect(read1).toMatchObject({ more: false, writing: false });
   // The row names the person, the Agent and the assistant, never the words, and is not private: the chat is shared.
-  const rows = read(`select via,action,actor_id,actor_kind,agent_id,body,details from public.company_log where action='team_chat_message'`) as Array<{ via: string; action: string; actor_id: string; actor_kind: string; agent_id: string; body: string | null; details: Record<string, unknown> }>;
+  const rows = await read(`select via,action,actor_id,actor_kind,agent_id,body,details from public.company_log where action='team_chat_message'`) as Array<{ via: string; action: string; actor_id: string; actor_kind: string; agent_id: string; body: string | null; details: Record<string, unknown> }>;
   expect(rows).toHaveLength(1);
   expect(rows[0]).toMatchObject({ via: 'Claude', actor_id: person, actor_kind: 'person', agent_id: nour, body: null, details: { agent_name: 'Nour' } });
   expect(JSON.stringify(rows[0].details)).not.toContain('launch post');
@@ -257,27 +253,27 @@ test('an Agent\'s Team chat is read and written in under the Member\'s name, the
   await expect(message.locator('.msg-via')).toHaveText('from Claude');
   // A Member who writes from the browser is a Member's own words: no mark, whatever they name themselves, and a head with
   // `, from` in a name is read as it was written before the mark existed.
-  query(`update public.people set name='${me.name}, from Claude' where id='${person}'`);
+  await query(`update public.people set name='${me.name}, from Claude' where id='${person}'`);
   const box = page.getByLabel('Message', { exact: true });
   await box.fill('Looks good.');
   await box.press('Enter');
   await expect(page.locator('.msg[data-author=person]').filter({ hasText: 'Looks good.' })).toBeVisible();
   await expect.poll(() => fake.settings.runs.filter(run => run.session === chat.id).map(run => run.input).at(-1)).toBe(`Message from ${me.name}, from Claude: Looks good.`);
   await expect(page.locator('.msg[data-author=person]').filter({ hasText: 'Looks good.' }).locator('.msg-via')).toHaveCount(0);
-  query(`update public.people set name='${me.name}' where id='${person}'`);
+  await query(`update public.people set name='${me.name}' where id='${person}'`);
  } finally {
-  query(`update public.people set name=regexp_replace(name,', from Claude$','') where id='${person}'`);
+  await query(`update public.people set name=regexp_replace(name,', from Claude$','') where id='${person}'`);
   await client.close();
  }
 });
 
 /** The Turn the fake Engine holds for a stored session, released when the test says so. */
 const held = (session: string) => [...fake.settings.chat.live.values()].find((chat: { stored?: string }) => chat.stored === session);
-const turnsOf = (conversation: string) => read(`select action,via,actor_id,body,details from public.company_log where source='outside_assistant' and details->>'conversation'='${conversation}' order by id`) as Array<{ action: string; via: string; actor_id: string; body: string | null; details: Record<string, unknown> }>;
+const turnsOf = async (conversation: string) => await read(`select action,via,actor_id,body,details from public.company_log where source='outside_assistant' and details->>'conversation'='${conversation}' order by id`) as Array<{ action: string; via: string; actor_id: string; body: string | null; details: Record<string, unknown> }>;
 /** The stored session of a Conversation once the Engine opened it. */
 const sessionOf = async (conversation: string) => {
- await expect.poll(() => engineText(conversation).session, { timeout: 30000 }).not.toBe('');
- return engineText(conversation).session;
+ await expect.poll(async () => (await engineText(conversation)).session, { timeout: 30000 }).not.toBe('');
+ return (await engineText(conversation)).session;
 };
 
 test('a Turn that hands work to a background sub-agent is waited for to the Agent\'s answer to its result, not its interim line (#3400)', async () => {
@@ -402,7 +398,7 @@ test('a Permission request is answered and the Turn goes on, once, with a choice
   expect(done).toMatchObject({ state: 'ended', reply: { body: 'Published' } });
   // Answered once only: a second answer finds nothing waiting.
   expect(await refused(client, 'answer_permission', { conversation, permission: asking.permission.id, choice: 'deny' })).toContain('no longer waiting');
-  const rows = turnsOf(conversation).filter(row => row.action === 'conversation_permission');
+  const rows = (await turnsOf(conversation)).filter(row => row.action === 'conversation_permission');
   expect(rows).toHaveLength(1);
   expect(rows[0]).toMatchObject({ via: 'Claude', actor_id: person, body: null, details: expect.objectContaining({ choice: 'once' }) });
   expect(JSON.stringify(rows[0].details)).not.toContain('publish the post');
@@ -423,10 +419,10 @@ test('a question the Agent asks is answered with a pick, and the Turn goes on wi
   expect(await refused(client, 'answer_question', { conversation, question: asking.question.id, answers: [{ pick: 1, text: 'both' }] })).toContain('exactly one');
   expect(await call(client, 'answer_question', { conversation, question: asking.question.id, answers: [{ pick: 1 }] })).toMatchObject({ answered: true });
   expect(await call(client, 'wait_for_reply', { conversation, seconds: 30 })).toMatchObject({ state: 'ended', reply: { body: 'Angle chosen' } });
-  const { rows } = engineText(conversation);
+  const { rows } = await engineText(conversation);
   const result = JSON.parse(rows.find(row => row.role === 'tool')?.content || '{}');
   expect(result.responses.map((each: { status: string; user_response: string }) => [each.status, each.user_response])).toEqual([['answered', 'Excel and Odoo']]);
-  const logged = turnsOf(conversation).filter(row => row.action === 'conversation_answer');
+  const logged = (await turnsOf(conversation)).filter(row => row.action === 'conversation_answer');
   expect(logged).toHaveLength(1);
   expect(logged[0]).toMatchObject({ via: 'Claude', actor_id: person, body: null });
  } finally { await client.close(); }
@@ -445,7 +441,7 @@ test('a steer lands in the running Turn with the assistant\'s mark, and a stop s
   expect(await call(client, 'steer_turn', { conversation, message: 'Make it shorter.\nREPLY steered' })).toMatchObject({ steered: true, run: started.run });
   // The steer lands after the first Step and the fake Engine then holds the Turn (`HOLD`), so it is open, steered and unfinished.
   fake.settings.chat.release(held(session).live);
-  await expect.poll(() => engineText(conversation).rows.some(row => row.display_kind === 'steer'), { timeout: 30000 }).toBe(true);
+  await expect.poll(async () => (await engineText(conversation)).rows.some(row => row.display_kind === 'steer'), { timeout: 30000 }).toBe(true);
   await expect.poll(() => !!held(session), { timeout: 30000 }).toBe(true);
   // A wait that begins while it is open follows that Turn by its Run and reads the reply under the steer. A second wait that runs
   // out its one second (the product's own limit, no sleep here) shows the first is past its start before the Turn is let go.
@@ -454,7 +450,7 @@ test('a steer lands in the running Turn with the assistant\'s mark, and a stop s
   fake.settings.chat.release(held(session).live);
   expect(await waiting).toMatchObject({ state: 'ended', run: started.run, reply: { body: 'steered' } });
   // The Engine holds the steer with the assistant's mark at its head; the page reads it as the person's own words with the mark under it.
-  expect(engineText(conversation).rows.filter(row => row.display_kind === 'steer').map(row => row.content)).toEqual(['[from Claude]\nMake it shorter.\nREPLY steered']);
+  expect((await engineText(conversation)).rows.filter(row => row.display_kind === 'steer').map(row => row.content)).toEqual(['[from Claude]\nMake it shorter.\nREPLY steered']);
   const page1 = await call(client, 'read_messages', { conversation });
   const steered = page1.messages.find((message: { steer?: boolean }) => message.steer);
   expect(steered).toMatchObject({ author: 'person', body: 'Make it shorter.\nREPLY steered', via: 'Claude' });
@@ -464,7 +460,7 @@ test('a steer lands in the running Turn with the assistant\'s mark, and a stop s
   await expect.poll(async () => !!held(session) && (await call(client, 'wait_for_reply', { conversation, seconds: 1 })).state === 'working', { timeout: 30000 }).toBe(true);
   expect(await call(client, 'stop_turn', { conversation })).toMatchObject({ stopped: true });
   expect(await call(client, 'wait_for_reply', { conversation, seconds: 30 })).toMatchObject({ state: 'ended', outcome: 'stopped' });
-  const acts = turnsOf(conversation).filter(row => row.action !== 'conversation_message');
+  const acts = (await turnsOf(conversation)).filter(row => row.action !== 'conversation_message');
   expect(acts.map(row => row.action)).toEqual(['conversation_steer', 'conversation_stop']);
   for (const row of acts) {
    expect(row).toMatchObject({ via: 'Claude', actor_id: person, body: null });
@@ -489,7 +485,7 @@ test('an Agent not picked for the Member, another person\'s Conversation and a V
   expect(await refused(client, 'start_conversation', { company: 'rs-learning', agent: lead, message: 'Write the launch post.\n[Image attached at: /tmp/picture.png]' })).toContain('reads as an attached image');
   // A Conversation of the Manager's, in the same Company: multi's assistant never sees it.
   const theirs = 'c2135000-0000-4000-8000-000000000001';
-  query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${theirs}','${company}','${manager}','${lead}','Lead',null)`);
+  await query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${theirs}','${company}','${manager}','${lead}','Lead',null)`);
   expect(await refused(client, 'send_message', { conversation: theirs, message: 'Say hello.' })).toContain('not this person\'s');
   expect(await refused(client, 'read_messages', { conversation: theirs })).toContain('not this person\'s');
   for (const [name, args] of [['wait_for_reply', {}], ['steer_turn', { message: 'Hello.' }], ['stop_turn', {}], ['answer_question', { question: 'q', answers: [{ pick: 0 }] }], ['answer_permission', { permission: 'p', choice: 'once' }], ['get_file', { file: 'f1-0' }]] as const) {
@@ -505,10 +501,10 @@ test('an Agent not picked for the Member, another person\'s Conversation and a V
    // A Viewer reads a Team chat but may not write in it, and the refused send leaves no Activity log row.
    expect(await refused(viewerClient, 'send_team_chat', { company: 'rs-learning', agent: lead, message: 'Say hello.' })).toContain('Viewer');
    expect(Array.isArray((await call(viewerClient, 'read_team_chat', { company: 'rs-learning', agent: lead })).messages)).toBe(true);
-   expect(read(`select id from public.company_log where action='team_chat_message' and actor_id<>'${person}'`)).toEqual([]);
+   expect(await read(`select id from public.company_log where action='team_chat_message' and actor_id<>'${person}'`)).toEqual([]);
    // A Viewer's own Conversation: they may read and wait, but the acts that write are refused as they are in the browser.
    const own = 'c2136000-0000-4000-8000-000000000002';
-   query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${own}','${company}','${viewerPerson}','${lead}','Lead',null)`);
+   await query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${own}','${company}','${viewerPerson}','${lead}','Lead',null)`);
    expect((await call(viewerClient, 'wait_for_reply', { conversation: own, seconds: 1 })).state).toBe('idle');
    for (const [name, args] of [['steer_turn', { message: 'Hello.' }], ['stop_turn', {}], ['answer_question', { question: 'q', answers: [{ pick: 0 }] }], ['answer_permission', { permission: 'p', choice: 'once' }]] as const) {
     expect(await refused(viewerClient, name, { conversation: own, ...args }), name).toContain('Viewer');
@@ -528,7 +524,7 @@ test('the connection renews itself through its refresh token and lives 30 days',
  const client = await connectOutsideAssistant(current);
  try { expect((await call(client, 'list_companies')).companies.map((one: { slug: string }) => one.slug)).toEqual(['rs-learning']); } finally { await client.close(); }
  // The connection lives 30 days from its OAuth session's start: an older session is refused, so the client signs in again.
- query(`update auth.sessions set created_at=now()-interval '31 days' where user_id='${person}' and oauth_client_id='${flow.clientId}'`);
+ await query(`update auth.sessions set created_at=now()-interval '31 days' where user_id='${person}' and oauth_client_id='${flow.clientId}'`);
  await expect(connectOutsideAssistant(current)).rejects.toThrow();
 });
 
