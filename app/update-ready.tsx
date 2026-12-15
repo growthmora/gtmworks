@@ -23,6 +23,9 @@ export const turnToastTime=8000;
 export const hiddenKey=(person:string)=>`gtmworks.update.hidden:${person}`, seenKey=(person:string)=>`gtmworks.whatsNew.seen:${person}`;
 const read=(key:string)=>{ try { return localStorage.getItem(key); } catch { return null; } };
 const write=(key:string,value:string)=>{ try { localStorage.setItem(key,value); } catch { /* shown again next time */ } };
+// Whether this browser keeps a record at all: one that keeps nothing is shown no What's new dot, rather than the same
+// entries at every visit (#442).
+const keeps=()=>{ try { localStorage.setItem('gtmworks.keeps','1'); localStorage.removeItem('gtmworks.keeps'); return true; } catch { return false; } };
 const seenList=(person:string)=>{ try { const list=JSON.parse(read(seenKey(person))||'null'); return Array.isArray(list)?list as number[]:null; } catch { return null; } };
 // A release is named by its tag; a main build by what it brings, so each newer merge with an entry is a newer version.
 const keyOf=(update:Update)=>update.version==='main'?`main:${update.entries.map(item=>item.issue).join(',')}`:update.version;
@@ -70,7 +73,7 @@ export default function UpdateReady({person,installOwner}:{person:string,install
    // What's new as this build ships it, read by the server from its files (#1231): what this person has not seen yet.
    const list=Array.isArray(body.shipped)?body.shipped:[];
    setShipped(list);
-   setFresh(unseenEntries(list,seenList(person),body.joined));
+   setFresh(keeps()?unseenEntries(list,seenList(person),body.joined):[]);
   }).catch(()=>{});
   return ()=>{live=false;};
  },[person,installOwner]);

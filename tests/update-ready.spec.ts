@@ -4,6 +4,8 @@ import { createServer, type Server } from 'node:http';
 import { updateHostOf } from './lane.mjs';
 import { signIn } from './sign-in';
 import { readFileSync, readdirSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { laneHermes } from './lane-hermes';
 
 // #442: a lane's app is gtmworks 0.0.1 and reads the newest release from its lane's address (scripts/web.sh). This
 // spec starts a fake release source there with a newer release that brings one entry: the install owner sees Update
@@ -85,6 +87,10 @@ const omar='20000000-0000-0000-0000-000000000001';
 const row=(set:string)=>laneRunAsync(`insert into public.install_updates(singleton) values(true) on conflict (singleton) do nothing; update public.install_updates set ${set}, changed_at=now()`);
 const toastOf=(page:import('@playwright/test').Page)=>page.locator('.toast');
 // A toast is shown for 8 seconds from the first frame drawn after it, then leaves (app/toast.tsx).
+// The page reads the update every few seconds while one runs: its clock is moved a second at a time until the toast shows.
+const toastShows=async(page:import('@playwright/test').Page,text:string)=>{
+ for(let second=0;second<15&&!(await toastOf(page).textContent().catch(()=>''))?.includes(text);second++) await page.clock.runFor(1000);
+};
 const leavesAfterEight=async(page:import('@playwright/test').Page,text:string)=>{
  await expect(toastOf(page)).toContainText(text);
  await page.clock.runFor(7000);
@@ -117,9 +123,20 @@ test('with a Conversation open, an update that starts, runs and ends never moves
  test.setTimeout(120000);
  await row(`state='idle', stage=null, recovery=null, reason=null`);
  await page.clock.install();
- await signIn(page,'omar@example.com','/c/rs-learning/chat');
- const composer=page.locator('.composer');
- await expect(composer).toBeVisible();
+ // A Conversation of the install owner's with an Agent on its own Engine profile, its session held by the lane's Engine.
+ const company='10000000-0000-0000-0000-000000000001';
+ const fake=await laneHermes();
+ const [agent,connection,conversation]=[randomUUID(),randomUUID(),randomUUID()];
+ const profile=`ag-${agent.replaceAll('-','')}`, session=`gtmworks-${conversation}`, at=Math.floor(Date.now()/1000)-60;
+ fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ fake.settings.sessions.set(session,{profile,messages:[{role:'user',content:'Plan the launch',timestamp:at},{role:'assistant',content:'Done.',timestamp:at+1}]});
+ await laneRunAsync(`insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','co-'||replace('${company}','-',''),true) on conflict (company_id) do nothing;
+  insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${agent}','${company}',true);
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${agent}','${company}','${connection}','Zein',false,'${profile}');
+  insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Zein','${session}')`);
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ const composer=page.getByRole('textbox',{name:'Message'});
+ await expect(composer).toBeVisible({timeout:30000});
  const before=await composer.boundingBox();
  // An automatic update starts on the host: the page reads it within the minute and says so in a toast.
  await row(`state='updating', attempt=attempt+1, stage='start', stage_done=1, stage_total=3, stage_unit='engines', stage_at=now(), recovery=null, reason=null`);
@@ -130,12 +147,13 @@ test('with a Conversation open, an update that starts, runs and ends never moves
  await leavesAfterEight(page,'gtmworks is updating');
  expect(await composer.boundingBox()).toEqual(before);
  // It ends: one more toast, which leaves too; nothing stays on the page.
- await row(`state='updated', version='main@sha256:57a47be5', stage=null, stage_done=null, stage_total=null, stage_unit=null`);
- await page.clock.runFor(4000);
+ await row(`state='updated', version='v1.4.0', stage=null, stage_done=null, stage_total=null, stage_unit=null`);
+ await toastShows(page,'gtmworks was updated');
  await leavesAfterEight(page,'gtmworks was updated');
  expect(await composer.boundingBox()).toEqual(before);
  await expect(page.getByRole('dialog')).toHaveCount(0);
  await row(`state='idle'`);
+ await fake.close();
 });
 
 test('a failed update: its toast leaves, its dot stays until the window was opened, and the window names the reason',async({page})=>{
@@ -149,7 +167,7 @@ test('a failed update: its toast leaves, its dot stays until the window was open
  await expect(toastOf(page)).toContainText('gtmworks is updating');
  // It fails, and stays on its new release's files for the updater to finish (#3411).
  await row(`state='failed', recovery='unconfirmed', reason='unfinished'`);
- await page.clock.runFor(4000);
+ await toastShows(page,'The update did not finish');
  await leavesAfterEight(page,'The update did not finish');
  const item=page.getByRole('button',{name:'The update failed (new)',exact:true});
  await expect(item).toBeVisible();
