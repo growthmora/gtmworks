@@ -74,7 +74,9 @@ test('with no app connected the figures are unavailable, never a number, and the
  expect(screen.getByLabelText('Unavailable').elements().map(value => value.textContent)).toEqual(['—', '—', '—', '—']);
  expect(screen.getByText('No connected app reports this').elements()).toHaveLength(4);
  await expect.element(screen.getByText('No app reports figures here yet')).toBeVisible();
- await expect.element(screen.getByRole('link', { name: 'Connect an app' })).toHaveAttribute('href', '/c/rs-learning/settings?section=apps');
+ // Its way to Settings › Apps shows the Apps there, never asks to connect one: connecting another would change nothing (#3384).
+ await expect.element(screen.getByRole('link', { name: 'See your apps' })).toHaveAttribute('href', '/c/rs-learning/settings?section=apps');
+ expect(screen.getByText('Connect an app').elements()).toHaveLength(0);
  expect(document.querySelector('.dash__inner')!.textContent).not.toMatch(/\d/);
  const period = screen.getByRole('group', { name: 'Period' });
  await expect.element(period.getByRole('link', { name: 'Last 7 days' })).toHaveAttribute('aria-current', 'true');

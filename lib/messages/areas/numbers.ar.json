@@ -30,7 +30,7 @@
   "numbersAgentsNone": "مفيش وكيل خلّص أو وقف في مهمة الأسبوع ده. أول ما واحد يعمل كده، مهامهم هتظهر هنا.",
   "numbersNoApp": "لسه مفيش تطبيق بيقول أرقام هنا",
   "numbersNoAppNote": "الأرقام لسه مبتقراش من التطبيقات المتوصلة، فهنا هيفضل فاضي لحد ما تقراها.",
-  "numbersConnect": "اربط تطبيق",
+  "numbersSeeApps": "شوف تطبيقاتك",
   "numbersAgentFinished": "مهمة {0} خلصت:",
   "numbersAgentGaveUp": "{0} وقف بعد ما فشل كذا مرة في",
   "numbersAgentBlocked": "{0} واقف في",

@@ -126,7 +126,7 @@ test('at 390 the By channel empty state and its button lie inside their panel',a
  const main=await open(page);
  const panel=main.locator('section[aria-labelledby="h-chan"]');
  const box=(await panel.boundingBox())!;
- for(const part of [panel.locator('.wait-empty b'),panel.locator('.wait-empty span'),panel.getByRole('link',{name:'Connect an app'})]) {
+ for(const part of [panel.locator('.wait-empty b'),panel.locator('.wait-empty span'),panel.getByRole('link',{name:'See your apps'})]) {
   await expect(part).toBeVisible();
   const inner=(await part.boundingBox())!;
   expect(inner.x).toBeGreaterThanOrEqual(box.x);

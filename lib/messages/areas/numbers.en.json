@@ -30,7 +30,7 @@
   "numbersAgentsNone": "No agent finished or stopped a task this week. Their tasks show here as soon as one does.",
   "numbersNoApp": "No app reports figures here yet",
   "numbersNoAppNote": "Numbers does not read figures from connected apps yet, so this stays empty for now.",
-  "numbersConnect": "Connect an app",
+  "numbersSeeApps": "See your apps",
   "numbersAgentFinished": "{0}’s task is done:",
   "numbersAgentGaveUp": "{0} gave up after repeated failures on",
   "numbersAgentBlocked": "{0} is blocked on",
