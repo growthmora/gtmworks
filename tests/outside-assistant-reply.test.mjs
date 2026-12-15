@@ -74,3 +74,11 @@ test('a Turn that handed work to a background sub-agent awaits the Agent\'s answ
  assert.equal(replyOfTurn(dispatched).awaiting,true);
  assert.equal(replyOfTurn([...dispatched,replied('r')]).awaiting,undefined);
 });
+
+test('a sub-agent that ran past ten minutes is still awaited once it ends: the ten minutes count from its end (#3400)', () => {
+ const twelveAgo=new Date(Date.now()-12*60*1000).toISOString();
+ // Dispatched twelve minutes ago, ended after eleven: one minute since it ended.
+ assert.equal(replyOfTurn([asked('1',{run:'a'}),replied('1',{created_at:twelveAgo,subagents:[{id:'sa-1',state:'done',seconds:660}]})],{run:'a'}).awaiting,true);
+ // Ended after one: eleven minutes since, no longer awaited.
+ assert.equal(replyOfTurn([asked('1',{run:'a'}),replied('1',{created_at:twelveAgo,subagents:[{id:'sa-1',state:'done',seconds:60}]})],{run:'a'}).awaiting,undefined);
+});

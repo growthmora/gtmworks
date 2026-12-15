@@ -130,8 +130,9 @@ async function wait(caller:Caller,conversation:string,seconds:number) {
      const ran=line.end==='ended'&&'run' in line&&line.run?line.run:null;
      const self=!!ran&&turnEvents(found.id,0).some(event=>event.kind==='turn'&&event.turn===ran&&event.self);
      const of:{run:string,row?:number}|undefined=awaited!==null?awaited:ran&&!self?{run:ran,...(row!==undefined?{row}:{})}:undefined;
-     // Where the holder's events stand at this end: a Turn begun after it is the one that answers what is awaited.
-     const mark=turnEvents(found.id,0).at(-1)?.n??0;
+     // Where the holder's events stand at this end (the followed Turn's own end): a Turn begun after it answers what is awaited.
+     const events=turnEvents(found.id,0);
+     const mark=(ran?events.findLast(event=>event.kind==='end'&&event.turn===ran)?.n:undefined)??events.at(-1)?.n??0;
      const read=await within(latestReply(db,found,of));
      if(read===late) return working();
      if(!read) return {error:'The Conversation could not be read. Try again.'};
@@ -164,8 +165,9 @@ async function wait(caller:Caller,conversation:string,seconds:number) {
   if(!openTurn(found.id)&&run) {
    const end=turnEvents(found.id,0).findLast(event=>event.kind==='end'&&event.turn===run);
    const outcome=end?.kind==='end'?end.outcome:'done';
-   const read=await within(latestReply(db,found,{run,...(end?.kind==='end'&&end.row!==undefined?{row:end.row}:{})}));
-   if(read&&read!==late&&read.reply&&!read.awaiting&&(outcome==='done'||read.stopped||read.cut)) return {state:'ended' as const,run,outcome,reply:read.reply};
+   // Past an awaited answer the Turn followed is the Engine's own, which took no message: the reply is the awaited Turn's.
+   const read=await within(latestReply(db,found,awaited!==null?awaited:{run,...(end?.kind==='end'&&end.row!==undefined?{row:end.row}:{})}));
+   if(read&&read!==late&&read.reply&&!read.awaiting&&(outcome==='done'||read.stopped||read.cut)) return {state:'ended' as const,run:awaited?.run??run,outcome,reply:read.reply};
    if(end&&outcome!=='done') return {state:'ended' as const,run,outcome,next:'The Turn did not finish. Call send_message to ask again.'};
   }
   return working();
