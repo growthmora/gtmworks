@@ -68,7 +68,7 @@ test('a Task an Agent finished two days ago and one it stopped on are its week, 
  await expect(figure('runs')).toHaveText('1');
  await expect(figure('tokens')).toHaveText('6,100');
  await expect(figure('cost')).toHaveText('$3.78');
- await expect(work.getByText('The Engine’s estimate, in US dollars.',{exact:true})).toBeVisible();
+ await expect(work.getByText('Runs and chats counts every run of a Task or a Routine and every chat with an Agent. The cost is the Engine’s estimate, in US dollars.',{exact:true})).toBeVisible();
  await expect(work.getByRole('link',{name:'See usage'})).toHaveAttribute('href','/c/rs-learning/settings?section=usage');
  await expect(main.locator('.kpis .kpi__val--none'),'the four ad figures stay unavailable').toHaveText(['—','—','—','—']);
  const week=main.locator('section[aria-labelledby="h-feed"]');
