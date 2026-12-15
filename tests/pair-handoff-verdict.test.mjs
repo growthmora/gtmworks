@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { accessUnchanged, blindness, caught, coherentPairs, continuity, exactlyOnce, judgeAgain, liveEvents, missedFixtures, noCandidateEffects, noForcedNavigation, overall, routingGate, sameOwners, unexercised } from '../scripts/pair-handoff-verdict.mjs';
+import { accessUnchanged, blindness, caught, coherentPairs, continuity, exactlyOnce, judgeAgain, liveEvents, missedFixtures, noCandidateEffects, noForcedNavigation, overall, requiredChecks, routingGate, sameOwners, unexercised } from '../scripts/pair-handoff-verdict.mjs';
 
 // #3502: every invariant of the isolated pair handoff proof has a passing control and a deliberately broken
 // counterexample its check catches, on bounded fixtures from one fixed seed, so the checks the live run judges by are
@@ -13,6 +13,21 @@ const window={from:0,to:10000};
 const limits={cadence:100,blindLimit:1000};
 /** A probe every 100 ms (with up to 20 ms of jitter) answering in 5 to 25 ms. */
 const probe=()=>Array.from({length:100},(_,index)=>{ const at=index*100+Math.floor(random()*20); return {at,end:at+5+Math.floor(random()*20),ok:true,status:200,identity:'A'}; });
+/** The smallest complete run: one passing observation of every required check, the completion marker among them, and
+ * one caught broken fixture. */
+const complete=()=>({ observations: {
+  'the run reached its end': { check: 'ranToEnd', args: [true] },
+  continuity: { check: 'continuity', args: [[0, 100, 200].map(at => ({ at, end: at + 10, ok: true })), { from: 0, to: 200 }, { cadence: 100, blindLimit: 1000 }] },
+  pairs: { check: 'coherentPairs', args: [[{ at: 0, identity: 'A' }], [{ from: 0, identities: ['A'] }]] },
+  control: { check: 'exactlyOnce', args: [[{ key: 'saved', count: 1 }]] },
+  stream: { check: 'liveEvents', args: [['a'], ['a']] },
+  tab: { check: 'noForcedNavigation', args: [{ opened: 'm', now: 'm', moved: true }] },
+  owners: { check: 'sameOwners', args: [{ worker: 'w@1' }, { worker: 'w@1' }] },
+  warm: { check: 'noCandidateEffects', args: [[], 40] },
+  access: { check: 'accessUnchanged', args: [[{ what: 'private board', before: 404, after: 404 }]] },
+  gate: { check: 'routingGate', args: [[{ what: 'ready, pinned', expected: 'accepted', routed: true }]] },
+  'broken fixture: duplicate effect': { check: 'exactlyOnce', args: [[{ key: 'twice', count: 2 }]], expect: 'fail' },
+} });
 
 test('continuity: a steady probe passes; an error, a closed connection, a gap or a probe that ran too seldom does not', () => {
   const steady=probe();
@@ -84,7 +99,7 @@ test('a run is go only when every invariant passed, and a recorded observation i
   // The evidence file holds each check's own observations; a verdict written into it that its observations do not bear
   // out is judged again from them, not trusted.
   const evidence={observations:{owners:{check:'sameOwners',args:[{worker:'w@1'},{worker:'w2@2'}],verdict:'pass'}}};
-  assert.deepEqual(Object.fromEntries(Object.entries(judgeAgain(evidence)).map(([name,judged])=>[name,judged.verdict])),{owners:'fail'});
+  assert.equal(judgeAgain(evidence).owners.verdict,'fail');
 });
 
 // An invariant the isolated install cannot exercise (no Screen, no queued job) is never read as a pass: it keeps the
@@ -113,11 +128,8 @@ test('broken fixtures: caught is a pass, missed is a fail, and a run names the m
   assert.equal(caught(exactlyOnce([{ key: 'doubled', count: 1 }])).verdict, 'fail');
   assert.equal(caught(exactlyOnce([{ key: 'unread', count: null }])).verdict, 'inconclusive');
   assert.equal(caught(continuity([{ at: 0, ok: true }, { at: 100, ok: false }, { at: 200, ok: false }, { at: 300, ok: true }], { from: 0, to: 300 }, { cadence: 100, blindLimit: 1000 })).longestBlind, 300, 'what the check saw stays with the verdict');
-  const evidence = { observations: {
-    'control': { check: 'exactlyOnce', args: [[{ key: 'saved', count: 1 }]] },
-    'broken fixture: duplicate effect': { check: 'exactlyOnce', args: [[{ key: 'twice', count: 2 }]], expect: 'fail' },
-    'broken fixture: lost write': { check: 'exactlyOnce', args: [[{ key: 'kept anyway', count: 1 }]], expect: 'fail' },
-  } };
+  const evidence = complete();
+  evidence.observations['broken fixture: lost write'] = { check: 'exactlyOnce', args: [[{ key: 'kept anyway', count: 1 }]], expect: 'fail' };
   assert.deepEqual(missedFixtures(evidence), ['broken fixture: lost write']);
   assert.equal(overall(judgeAgain(evidence)), 'no-go');
   evidence.observations['broken fixture: lost write'].args = [[{ key: 'rewound', count: 0 }]];
@@ -132,7 +144,8 @@ test('a stream closed inside its window fails, and a run cut short is never go',
   assert.equal(liveEvents(['a', 'b'], ['a', 'b'], { closedAt: 5000, window }).verdict, 'fail');
   assert.equal(liveEvents(['a', 'b'], ['a', 'b'], { closedAt: 9500, window }).verdict, 'pass');
   assert.equal(liveEvents(['a', 'b'], ['a', 'b'], { closedAt: null, window }).verdict, 'pass');
-  const partial = { observations: { 'the run reached its end': { check: 'ranToEnd', args: [false] }, warm: { check: 'noCandidateEffects', args: [[], 40] } } };
+  const partial = complete();
+  partial.observations['the run reached its end'].args = [false];
   assert.equal(overall(judgeAgain(partial)), 'inconclusive');
   partial.observations['the run reached its end'].args = [true];
   assert.equal(overall(judgeAgain(partial)), 'go');
@@ -155,4 +168,23 @@ test('a seen failure is never hidden, and what was not exercised is never a pass
   assert.equal(accessUnchanged([{ what: 'private board', before: 404, after: 500 }]).verdict, 'inconclusive');
   assert.equal(accessUnchanged([{ what: 'private board', before: 404, after: 404 }]).verdict, 'pass');
   assert.equal(accessUnchanged([{ what: 'private board', before: 404, after: 200 }]).verdict, 'fail');
+});
+
+// Replay never passes evidence with observations left out: without the completion marker, any required check or any
+// broken fixture it is inconclusive, naming what is missing, and a failure the file does hold stays no-go.
+test('replay requires the completion marker, every required check and a broken fixture', () => {
+  assert.equal(overall(judgeAgain(complete())), 'go');
+  for (const check of requiredChecks) {
+    const evidence = complete();
+    for (const [name, found] of Object.entries(evidence.observations)) if (found.check === check && !found.expect) delete evidence.observations[name];
+    const verdicts = judgeAgain(evidence);
+    assert.equal(verdicts[`missing: ${check}`]?.verdict, 'inconclusive', check);
+    assert.equal(overall(verdicts), 'inconclusive', check);
+  }
+  const unbroken = complete();
+  delete unbroken.observations['broken fixture: duplicate effect'];
+  assert.equal(overall(judgeAgain(unbroken)), 'inconclusive');
+  const failing = { observations: { owners: { check: 'sameOwners', args: [{ worker: 'w@1' }, { worker: 'w@2' }] } } };
+  assert.equal(overall(judgeAgain(failing)), 'no-go', 'missing observations never hide a recorded failure');
+  assert.equal(overall(judgeAgain({})), 'inconclusive');
 });

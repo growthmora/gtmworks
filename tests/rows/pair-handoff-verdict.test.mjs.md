@@ -6,6 +6,6 @@ promise; exactly once fails a lost and a duplicated effect, even beside one not 
 promise; live events fail a missing, doubled or reordered event and a stream closed inside its window (#3502).
 promise; a forced navigation, a move that never happened, a moved owner, a candidate's stateful connection, a widened read, a read that was no denial and a routing gate deciding wrongly each fail or stay inconclusive, never pass (#3502).
 promise; a broken fixture passes only when its check caught it, and a run is go only when it reached its end and every invariant passed (#3502).
-promise; a verdict written into an evidence file is judged again from its own observations, not trusted (#3502).
+promise; a verdict written into an evidence file is judged again from its own observations, not trusted, and evidence lacking the completion marker, a required check or a broken fixture is never go while a failure it holds stays no-go (#3502).
 runtime: 0.1 s
 decision: new

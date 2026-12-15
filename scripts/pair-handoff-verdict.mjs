@@ -177,19 +177,27 @@ export function overall(verdicts) {
 }
 
 const checks={continuity,coherentPairs,exactlyOnce,liveEvents,noForcedNavigation,sameOwners,noCandidateEffects,accessUnchanged,routingGate,ranToEnd,unexercised};
+/** The checks a complete run makes at least once, each as an ordinary observation, the completion marker among them;
+ * a complete run also holds at least one deliberately broken fixture. */
+export const requiredChecks=['continuity','coherentPairs','exactlyOnce','liveEvents','noForcedNavigation','sameOwners','noCandidateEffects','accessUnchanged','routingGate','ranToEnd'];
 /** Every verdict of a run judged again from the observations its evidence file holds (`observations.<name>` is
  * `{check, args}`, with `expect: 'fail'` for a deliberately broken fixture, judged by `caught`), never from a verdict
  * written beside them. `coherentPairs`'s allowed set is recorded as `[{from, identities}]`, the identities allowed from
- * each time on. @param {{observations?:Record<string,{check:string,args:any[],expect?:'fail'}>}} evidence */
+ * each time on. Evidence that lacks a required check, the completion marker or any broken fixture gets an inconclusive
+ * `missing: …` verdict for each, so a file with observations left out is never go, while a failure it does hold stays
+ * no-go. @param {{observations?:Record<string,{check:string,args:any[],expect?:'fail'}>}} evidence */
 export function judgeAgain(evidence) {
  /** @type {Record<string,Judged>} */
  const verdicts={};
- for(const [name,{check,args,expect}] of Object.entries(evidence.observations??{})) {
+ const observed=Object.entries(evidence.observations??{});
+ for(const [name,{check,args,expect}] of observed) {
   const judge=/** @type {Record<string,(...args:any[])=>Judged>} */ (checks)[check];
   if(!judge) { verdicts[name]=unknown(`no check named ${check}`); continue; }
   const given=check==='coherentPairs'?[args[0],allowedFrom(args[1])]:args;
   verdicts[name]=expect==='fail'?caught(judge(...given)):judge(...given);
  }
+ for(const check of requiredChecks) if(!observed.some(([,found])=>found.check===check&&found.expect!=='fail')) verdicts[`missing: ${check}`]=unknown(`the evidence holds no ${check} observation, so the run is incomplete`);
+ if(!observed.some(([,found])=>found.expect==='fail')) verdicts['missing: broken fixtures']=unknown('the evidence holds no deliberately broken fixture, so no check was shown able to fail');
  return verdicts;
 }
 
