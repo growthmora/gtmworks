@@ -66,7 +66,8 @@ test('a press paints the page\'s loading frame inside the Shell before its data 
   await expect(frame.getByRole('status')).toHaveText('Opening page');
   // One frame: the loading frame is drawn in the page's own top bar and content, never beside a second one.
   await expect(page.locator('.topbar')).toHaveCount(1);
-  await expect(page.locator('.sidebar .sb-nav')).toBeVisible();
+  // The sidebar's entries (the first of its lists of entries; the Add-ons' follow in their own section, #3426).
+  await expect(page.locator('.sidebar .sb-nav').first()).toBeVisible();
   await expect(page.locator('.board'), 'the page left is out of sight at once').toBeHidden();
   await expect(page.locator('.log-page'), 'the page has not arrived').toHaveCount(0);
   release();

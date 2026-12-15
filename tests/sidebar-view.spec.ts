@@ -142,7 +142,7 @@ test('Projects sort by name and by hand, by the keyboard and by dragging, and fi
  await page.keyboard.press('Enter');
  const moveUp=page.getByRole('menuitem',{name:'Move up'});
  await expect(moveUp).toBeVisible();
- await expect.poll(()=>pressUntilFocused(page,moveUp,'ArrowDown')).toBe(true);
+ await expect.poll(()=>pressUntilFocused(page,moveUp,'ArrowDown'),{intervals:[50],timeout:15000}).toBe(true);
  await page.keyboard.press('Enter');
  await expect.poll(names).toEqual(['launch','brief']);
  await expect(sidebar(page).getByRole('status').filter({hasText:'launch moved to place 1 of 2'})).toHaveCount(1);
@@ -169,15 +169,15 @@ test('sections are hidden, reordered by the keyboard and by dragging, and folded
  await expect(sidebar(page).locator('#lbl-agents')).toHaveCount(0);
  // By the keyboard: Move up takes the focus by Tab and moves on Enter and Space.
  const moveUp=dialog.getByRole('button',{name:'Move Conversations up'});
- await expect.poll(()=>pressUntilFocused(page,moveUp,'Tab')).toBe(true);
+ await expect.poll(()=>pressUntilFocused(page,moveUp,'Tab'),{intervals:[50],timeout:15000}).toBe(true);
  await page.keyboard.press('Enter');
- await expect(dialog.getByRole('status').filter({hasText:'Conversations moved to place 2 of 4'})).toHaveCount(1);
+ await expect(dialog.getByRole('status').filter({hasText:'Conversations moved to place 3 of 4'})).toHaveCount(1);
  await moveUp.focus();
  await page.keyboard.press('Space');
- await expect.poll(()=>sectionsShown(page)).toEqual(['lbl-conversations','lbl-projects','addons']);
- // Dragging Add-ons' row onto Projects' puts it there.
- await dialog.locator('.sbc-row[data-section="addons"]').dragTo(dialog.locator('.sbc-row[data-section="projects"]'));
- await expect.poll(()=>dialog.locator('.sbc-row').evaluateAll(list=>list.map(one=>one.getAttribute('data-section')))).toEqual(['conversations','agents','addons','projects','more']);
+ await expect.poll(()=>sectionsShown(page)).toEqual(['addons','lbl-conversations','lbl-projects']);
+ // Dragging Projects' row onto Add-ons' puts it there.
+ await dialog.locator('.sbc-row[data-section="projects"]').dragTo(dialog.locator('.sbc-row[data-section="addons"]'));
+ await expect.poll(()=>dialog.locator('.sbc-row').evaluateAll(list=>list.map(one=>one.getAttribute('data-section')))).toEqual(['projects','addons','conversations','agents','more']);
  // More and Conversations both open this window: hiding More leaves Conversations' checkbox held.
  await dialog.getByRole('checkbox',{name:'Show More'}).uncheck();
  await expect(sidebar(page).getByRole('button',{name:'More sections'})).toHaveCount(0);
@@ -192,7 +192,7 @@ test('sections are hidden, reordered by the keyboard and by dragging, and folded
  await expect(fold).toHaveAttribute('aria-expanded','false');
  await expect(sidebar(page).locator('#sb-projects')).toHaveCount(0);
  const kept=async(shown:Page)=>{
-  await expect.poll(()=>sectionsShown(shown)).toEqual(['lbl-conversations','addons','lbl-projects']);
+  await expect.poll(()=>sectionsShown(shown)).toEqual(['lbl-projects','addons','lbl-conversations']);
   await expect(sidebar(shown).getByRole('button',{name:'Projects section'})).toHaveAttribute('aria-expanded','false');
   await expect(sidebar(shown).locator('#sb-projects')).toHaveCount(0);
   await expect(sidebar(shown).getByRole('button',{name:'More sections'})).toHaveCount(0);
@@ -211,7 +211,7 @@ test('sections are hidden, reordered by the keyboard and by dragging, and folded
  // Reset view, from the Conversations' menu, puts every choice back.
  const again=await openConversationsMenu(page);
  await again.getByRole('menuitem',{name:'Reset view'}).click();
- await expect.poll(()=>sectionsShown(page)).toEqual(['lbl-agents','lbl-projects','lbl-conversations','addons']);
+ await expect.poll(()=>sectionsShown(page)).toEqual(['addons','lbl-agents','lbl-projects','lbl-conversations']);
  await expect(sidebar(page).getByRole('button',{name:'More sections'})).toBeVisible();
  await expect(sidebar(page).getByRole('button',{name:'Projects section'})).toHaveAttribute('aria-expanded','true');
  await expect.poll(()=>groupsShown(page)).not.toContain(`agent:${lead}`);

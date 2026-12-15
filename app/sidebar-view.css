@@ -14,7 +14,7 @@
 [dir="rtl"] .gw .sb-fold[aria-expanded="false"] .gw-icon { transform: rotate(90deg); }
 .gw .sb-viewbtn.is-on { color: var(--gw-text-1); background: var(--gw-bg-tertiary); }
 .gw .sb-viewbtn[aria-expanded="true"] { background: var(--gw-bg-active); color: var(--gw-text-1); }
-.gw .sb-viewmenu { position: relative; flex: none; }
+.gw .sb-viewmenu { position: relative; flex: none; display: flex; }
 .gw .sb-viewmenu .sb-viewpop { inset-inline: auto 0; top: calc(100% + 4px); width: 240px; max-width: calc(100vw - 32px); }
 .gw .sb-viewpop__mark { display: inline-flex; width: 16px; height: 16px; flex: none; color: var(--gw-text-1); }
 .gw .sb-viewpop .menu__item[aria-checked="true"] .menu__t { font-weight: var(--gw-fw-medium); }
