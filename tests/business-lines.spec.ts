@@ -22,6 +22,8 @@ const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArr
 const omar=`(select id from auth.users where email='omar@example.com')`;
 let fake:Awaited<ReturnType<typeof fakeHermes>>;
 const skill=(name:string)=>fake.settings.skills.get(space)?.get(name);
+// The business-lines Skill as written, without the instance each line made was given (#3482).
+const withoutInstances=(content:string|undefined)=>content?.replace(/,"instance":"[0-9a-f-]+"/g,'');
 const logged=()=>rows(`select details,actor_id from public.company_log where company_id='${rsLearning}' and action='business_line_made' order by id`);
 // The Administrator's requests to make and to edit a line, kept to send again with another Role's session.
 let action:{url:string,headers:Record<string,string>};
@@ -84,7 +86,8 @@ test('an Administrator adds a line: the Engine holds the business-lines Skill wi
  await expect(row).toContainText('Its tasks carry rs-learning');
  await expect(overlay.locator('#bl-name')).toHaveValue('');
  const line=linesAbove[0];
- expect(skill('business-lines')).toBe(businessLinesSkill([line]));
+ expect(withoutInstances(skill('business-lines'))).toBe(businessLinesSkill([line]));
+ expect(linesOf(skill('business-lines')!)[0].instance).toMatch(/^[0-9a-f-]{36}$/);
  expect(skill('line-rs-learning')).toBe(lineSkill(line));
  expect(fake.settings.skillLocks.has(`${space}:line-rs-learning`)).toBe(false);
 
@@ -181,7 +184,7 @@ test('an Administrator edits a line: business-lines is rewritten, the slug stays
  const line={slug:'rs-learning',name:'RS Platform',description:'Courses on demand, for working accountants.'};
  const lines=linesOf(skill('business-lines')!);
  expect(lines.map(one=>one.slug)).toEqual(['rs-learning','rs-learning-2','line']);
- expect(lines[0]).toEqual(line);
+ expect(lines[0]).toMatchObject(line);
  expect(skill('line-rs-learning')).toBe(`${lineSkill(line)}${detail}`);
  expect(fake.settings.skills.get(space)!.has('line-rs-platform')).toBe(false);
  expect(fake.settings.skillLocks.has(`${space}:line-rs-learning`)).toBe(false);
@@ -193,14 +196,14 @@ test('an Administrator edits a line: business-lines is rewritten, the slug stays
  await edit(page,'rs-learning','RS Platform','Our key sk-proj-abcdefghijklmnopqrstuvwxyz0123456789','This looks like a password, key or token. Every agent reads the lines, so keep secrets out of them.');
  await edit(page,'rs-learning','rs-learning!','Platform.','A line with this name already exists.');
  await edit(page,'rs-learning','RS Platform','Courses on demand, for working accountants.','Nothing changed.');
- expect(linesOf(skill('business-lines')!)[0]).toEqual(line);
+ expect(linesOf(skill('business-lines')!)[0]).toMatchObject(line);
 
  // Another Administrator changes the line while this form is open (#1437): the save is refused, the words stay in the
  // fields, the line as it is now shows under them, and nothing is written or logged. Sent again, it lands over it.
  await expect(row.locator('#bl-rs-learning-form')).toHaveCount(0);
  await row.locator('#bl-rs-learning-edit').click();
  const all=skill('business-lines')!;
- const theirs={...line,description:'Courses and live rounds.'};
+ const theirs={...linesOf(all)[0],description:'Courses and live rounds.'};
  fake.settings.skills.get(space)!.set('business-lines',businessLinesSkill(linesOf(all).map(one=>one.slug==='rs-learning'?theirs:one)));
  await edit(page,'rs-learning','RS Courses','Live rounds.','Someone changed this line while you were editing. Your words are still here, and the line as it is now is below: check it, then save again.');
  await expect(row.locator('#bl-rs-learning-name')).toHaveValue('RS Courses');
@@ -308,6 +311,53 @@ test('an Administrator removes a line: told how many Cards carry it, refused whi
  } finally { query(`update public.people set language='en' where id=${omar}`); }
 });
 
+// #3482: a line removed and made again at the same slug in another tab is a new line. The edit and the removal opened on
+// the old one are refused as gone, and the new line and its own Skill stay as they were made.
+test('an edit and a removal opened on a line made again at its slug in another tab answer that the line is gone, and the new line is unchanged',async({page})=>{
+ const old={slug:'webinars',name:'Webinars',description:'Live sessions.',instance:randomUUID()};
+ const skills=fake.settings.skills.get(space)!; const before=skill('business-lines')!;
+ skills.set('business-lines',businessLinesSkill([...linesOf(skill('business-lines')!).filter(line=>line.slug!==old.slug),old]));
+ skills.set(lineSkillName(old.slug),lineSkill(old));
+ const editing=page; const removing=await page.context().newPage(); const other=await page.context().newPage();
+ try {
+  await signIn(editing,'omar@example.com','/c/rs-learning/settings?section=lines');
+  const editRow=editing.locator('.sov #bl-webinars');
+  await expect(async()=>{
+   if(!await editRow.locator('#bl-webinars-form').isVisible()) await editRow.locator('#bl-webinars-edit').click();
+   await expect(editRow.locator('#bl-webinars-form')).toBeVisible({timeout:3000});
+  }).toPass({timeout:30000});
+  await editRow.locator('#bl-webinars-name').fill('Webinars and talks');
+  await removing.goto('/c/rs-learning/settings?section=lines');
+  await openRemoval(removing,'webinars','No task carries this line.');
+
+  // Another tab removes the line and makes it again under the same name, so at the same slug.
+  await other.goto('/c/rs-learning/settings?section=lines');
+  await openRemoval(other,'webinars','No task carries this line.');
+  await other.locator('.sov #bl-webinars-remove-go').click();
+  await expect(other.locator('.toast').filter({hasText:'“Webinars” is removed.'})).toBeVisible();
+  await add(other,'Webinars','Live sessions, again.','“Webinars” is added.');
+  const made=linesOf(skill('business-lines')!).find(line=>line.slug==='webinars')!;
+  expect(made).toMatchObject({name:'Webinars',description:'Live sessions, again.'});
+  expect(made.instance).toBeTruthy(); expect(made.instance).not.toBe(old.instance);
+  const list=skill('business-lines'); const own=skill('line-webinars');
+
+  await editRow.locator('#bl-webinars-save').click();
+  await expect(editing.locator('.toast').filter({hasText:'This line isn’t there any more.'})).toBeVisible();
+  await removing.locator('.sov #bl-webinars-remove-go').click();
+  await expect(removing.locator('.toast').filter({hasText:'This line isn’t there any more.'})).toBeVisible();
+  expect(skill('business-lines')).toBe(list);
+  expect(skill('line-webinars')).toBe(own);
+  expect(removed().filter(entry=>(entry.details as {slug:string}).slug==='webinars')).toHaveLength(1);
+  // The edit's tab reads the list again: the new line is its own row, closed.
+  await expect(editRow.locator('#bl-webinars-form')).toHaveCount(0);
+  await expect(editRow).toContainText('Live sessions, again.');
+ } finally {
+  // The tests below read the list as it was before this one.
+  await removing.close(); await other.close();
+  skills.set('business-lines',before); skills.delete(lineSkillName(old.slug));
+ }
+});
+
 test('in Arabic the removal tells the count and the refusal in Egyptian Arabic',async({page})=>{
  const open=fake.settings.kanban.create({title:'ورشة مايو',tenant:'line',assignee:profile});
  query(`update public.people set language='ar' where id=${omar}`);
@@ -317,7 +367,9 @@ test('in Arabic the removal tells the count and the refusal in Egyptian Arabic',
   await expect(row.locator('#bl-line-remove')).toHaveText('شيل');
   await openRemoval(page,'line','فيه مهمة واحدة مفتوحة تحت الخط ده، فمينفعش يتشال. انقلها لخط تاني أو أرشفها الأول.');
   await expect(row.locator('#bl-line-remove-go')).toHaveCount(0);
-  const refused=await page.request.post(removeAction.url,{headers:removeAction.headers,data:JSON.stringify([rsLearning,'line'])});
+  // Sent as the confirmation would be, naming the line's instance (#3482).
+  const instance=linesOf(skill('business-lines')!).find(line=>line.slug==='line')?.instance;
+  const refused=await page.request.post(removeAction.url,{headers:removeAction.headers,data:JSON.stringify([rsLearning,'line',instance])});
   expect(await refused.text()).toContain('businessLineInUse');
   expect(linesOf(skill('business-lines')!).map(line=>line.slug)).toEqual(['rs-learning','line']);
  } finally { open.status='archived'; query(`update public.people set language='en' where id=${omar}`); }
