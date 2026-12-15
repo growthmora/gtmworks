@@ -8,7 +8,7 @@ const shown=new Map<string,Set<string>>();
 // The sidebar's Agents grid (app/shell.tsx). A tile that was not in it before during this visit, as when Lead has just
 // made its Agent, flashes once (#134; design-reference: makeAgentFrom and the made card's end, is-flash removed after
 // 1500ms). Nothing flashes when the page loads, nor in a Company the visit had not shown yet.
-export default function AgentGrid({company,agents,children}:{company:string,agents:string[],children:ReactNode}) {
+export default function AgentGrid({company,agents,id,children}:{company:string,agents:string[],id?:string,children:ReactNode}) {
  const grid=useRef<HTMLUListElement>(null);
  const listed=agents.join(' ');
  useLayoutEffect(()=>{
@@ -26,5 +26,5 @@ export default function AgentGrid({company,agents,children}:{company:string,agen
    window.setTimeout(()=>tile.classList.remove('is-flash'),1500);
   }
  },[company,listed]);
- return <ul className="agent-grid" ref={grid}>{children}</ul>;
+ return <ul className="agent-grid" id={id} ref={grid}>{children}</ul>;
 }

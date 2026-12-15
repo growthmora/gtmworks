@@ -5,7 +5,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { useShellPlace } from './shell-place';
 import { useSidebarChats, useSidebarRefresh } from './sidebar-live';
 import { localeFor } from '@/lib/i18n.mjs';
-import { groupRecents, recentDay } from '@/lib/sidebar.mjs';
+import { arrangeConversations, conversationsFiltered, recentDay } from '@/lib/sidebar.mjs';
 import { ShellIcon } from '@/components/shell-icon';
 import { toast } from './toast';
 import { markConversations } from './conversation-archive-actions';
@@ -13,12 +13,14 @@ import { publishUnread } from './unread-count';
 import { ChatRowLink, ChatRowMenu } from './conversation/linked-chat-row';
 import { useConversationArchive } from './conversation-archive';
 import { useConversationRename } from './conversation-rename';
-import { useGroupedConversations } from './projects';
+import { useGroupedConversations, useProjects } from './projects';
+import { FilterOn, FoldButton, ViewMenu, agentChoices, useSectionFold, useSidebarView, useViewActs } from './sidebar-view';
 import { useConversationAddress } from './conversation-address';
 
 // `tasksDone` (#1508, B12): its Agent finished its whole to-do list while it was unread; the row says so in its time's place.
-export type Chat={id:string,title:string,at:string,pinned?:boolean,unread?:boolean,tasksDone?:boolean};
-const labels={pinned:'conversationsPinned',today:'today',yesterday:'yesterday',earlier:'earlier'} as const;
+// `agent` and `created` (#3426): whose it is and when it was started, for the person's own view of the list.
+export type Chat={id:string,title:string,at:string,created?:string,agent?:string,pinned?:boolean,unread?:boolean,tasksDone?:boolean};
+const labels:Record<string,string>={pinned:'conversationsPinned',today:'today',yesterday:'yesterday',earlier:'earlier'};
 // A pin or mark the reader just changed is drawn so at once, while the list it was made over is the one shown: the
 // sidebar's poll, asked again after each change, brings the next list, which holds it.
 type Marked={pinned?:boolean,unread?:boolean,over:Chat[]|null};
@@ -27,6 +29,11 @@ type Marked={pinned?:boolean,unread?:boolean,over:Chat[]|null};
 // in the browser's time zone, never the server's); the one search box finds any of them by its title (#1476). Each row's menu archives it (#674;
 // design-reference-card: .thread-row, .thread-more) and renames it (#881); an archived one leaves the list, which holds
 // current ones only.
+// The person's own view (#3426, app/sidebar-view): the head's view options sort the list by last activity, when each was
+// started or its name; group it by day, by Agent, by project or not at all; and filter it to the unread ones or to some
+// Agents, Pinned staying on top in every view (lib/sidebar.mjs arrangeConversations). A filter that hides rows says so in
+// the head, with one press to clear it; the unread count still counts every unread Conversation. The head's chevron folds
+// the list, which stays folded.
 // Pinned and unread (#1479; design-reference-conversation/7-conversations-list.html): a pinned one sits in Pinned above the
 // days; an unread one has its title in semibold and the accent dot, and the head counts them with "Mark all as read". The
 // row's menu pins and unpins it and marks it read or unread, each with Undo. The open Conversation is never unread:
@@ -79,25 +86,50 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
  const browser=useHydrated();
  // A Conversation in a project the sidebar shows is listed under it (app/sidebar-projects.tsx), not here (#1497).
  const grouped=useGroupedConversations();
+ const {view,change:changeView,agents}=useSidebarView(); const acts=useViewActs(); const {folded}=useSectionFold('conversations');
+ const projects=useProjects();
  const readAll=async()=>{ const done=await change(unread.map(chat=>chat.id),'read',true); if(done) toast(t('conversationsMarkedReadToast',done.length),{icon:'readAll',action:undo(done,'read',false)}); };
  if(!chats) return <p className="sb-empty">{t('sidebarNotRead')}</p>;
  if(!chats.length) return <p className="sb-empty">{t('noChatsYet',lead)}</p>;
+ const conversations=view.conversations;
+ const setConversations=(part:Partial<typeof conversations>)=>changeView(was=>({...was,conversations:{...was.conversations,...part}}));
+ // Grouped by project, the list holds every Conversation under its project; otherwise one a project the sidebar shows
+ // holds is listed under it (app/sidebar-projects.tsx), not here (#1497).
+ const placed=projects?.read?projects.read.agents.flatMap(agent=>agent.projects.filter(project=>!project.hidden).map(project=>({key:`${agent.agent} ${project.id}`,name:project.name,conversations:project.conversations}))):[];
+ const inList=conversations.group==='project'?chats:chats.filter(chat=>!grouped.has(chat.id));
+ const now=new Date();
+ const arranged=arrangeConversations(inList,view,{now,agents,projects:placed,projectOf:(id:string)=>placed.find(project=>project.conversations.includes(id))??null});
+ const filtered=conversationsFiltered(view);
+ const sortWords={activity:'sbViewSortActivity',created:'sbViewSortCreated',name:'sbViewSortName'} as const;
+ const groupWords={day:'sbViewGroupDay',agent:'sbViewGroupAgent',project:'sbViewGroupProject',none:'sbViewGroupNone'} as const;
+ const menu=<ViewMenu label={t('sbViewConversations')} on={filtered||conversations.sort!=='activity'||conversations.group!=='day'} acts={acts} groups={[
+  {key:'sort',label:t('sbViewSort'),kind:'radio',choices:(['activity','created','name'] as const).map(sort=>({key:sort,label:t(sortWords[sort]),checked:conversations.sort===sort,run:()=>setConversations({sort})}))},
+  // By project only where the reader has projects (app/projects.tsx): a Viewer's list has none to group under.
+  {key:'group',label:t('sbViewGroup'),kind:'radio',choices:(projects?['day','agent','project','none'] as const:['day','agent','none'] as const).map(group=>({key:group,label:t(groupWords[group]),checked:conversations.group===group,run:()=>setConversations({group})}))},
+  {key:'filter',label:t('sbViewFilter'),kind:'check',choices:[{key:'unread',label:t('sbViewUnread'),checked:conversations.unread,run:()=>setConversations({unread:!conversations.unread})},
+   ...agentChoices(agents,conversations.agents,chosen=>setConversations({agents:chosen}))]},
+ ]}/>;
  const head=<div className="lhead">
   <h2 className="lhead__t" id="lbl-conversations">{t('conversations')}</h2>
+  <FoldButton section="conversations" name={t('conversations')} controls="sb-conversations"/>
   {!!unread.length&&<span className="lcount" title={t('conversationsUnread',unread.length)}><span className="sb-unread--dot" aria-hidden="true"/><span aria-hidden="true">{unread.length}</span><span className="sr-only">{t('conversationsUnread',unread.length)}</span></span>}
   <span className="od-fill"/>
   {!!unread.length&&<button type="button" className="link-btn" aria-label={t('conversationsMarkAllReadNamed',unread.length)} onClick={()=>void readAll()}>{t('conversationsMarkAllRead')}</button>}
+  {menu}
  </div>;
- if(!browser) return <>{head}{dialogs}</>;
- const now=new Date();
- // As the reference writes it: "9:00 ص" today and yesterday, the day and month before that. A pinned one is timed by
- // its own day.
- const time=(value:string,day:string)=>{ const shownDay=day==='pinned'?recentDay(value,now):day; return new Date(value).toLocaleString(localeFor(language),shownDay==='earlier'?{day:'numeric',month:'short'}:{hour:'numeric',minute:'2-digit'}); };
- return <>{head}{groupRecents(chats.filter(chat=>!grouped.has(chat.id)),now).map(group=><div key={group.day} className={`thread-group${group.day==='pinned'?' thread-group--pin':''}`}>
-  <h2 className="sb-label" id={`lbl-day-${group.day}`}>{group.day==='pinned'&&<ShellIcon name="pin"/>}{t(labels[group.day])}</h2>
-  <ul aria-labelledby={`lbl-day-${group.day}`}>{group.items.map(chat=><li key={chat.id} className="thread-row">
-   {row(chat,<time className="thread-item__time" dateTime={chat.at}>{time(chat.at,group.day)}</time>)}</li>)}</ul>
- </div>)}{dialogs}</>;
+ // A filter that hides rows says so under the head, with one press to clear it (folded, the head alone shows).
+ const notice=filtered&&!folded?<div className="sb-filterline"><FilterOn hidden={arranged.hidden} clear={()=>setConversations({unread:false,agents:[]})}/></div>:null;
+ if(!browser||folded) return <>{head}{notice}{dialogs}</>;
+ // As the reference writes it: "9:00 ص" today and yesterday, the day and month before that. A row outside a day's group
+ // is timed by its own day.
+ const time=(value:string,key:string)=>{ const shownDay=key==='today'||key==='yesterday'||key==='earlier'?key:recentDay(value,now); return new Date(value).toLocaleString(localeFor(language),shownDay==='earlier'?{day:'numeric',month:'short'}:{hour:'numeric',minute:'2-digit'}); };
+ const named=(group:{key:string,name?:string})=>labels[group.key]?t(labels[group.key]):group.key==='project:'?t('sbViewNoProject'):group.name||'';
+ return <>{head}{notice}<div id="sb-conversations">{arranged.groups.map((group,index)=>{ const id=group.key in labels?`lbl-day-${group.key}`:`lbl-group-${index}`; const all=group.key==='all'; return <div key={group.key} className={`thread-group${group.key==='pinned'?' thread-group--pin':''}`} data-group={group.key}>
+  {!all&&<h2 className="sb-label" id={id}>{group.key==='pinned'&&<ShellIcon name="pin"/>}<bdi>{named(group)}</bdi></h2>}
+  <ul aria-labelledby={all?'lbl-conversations':id}>{group.items.map(chat=><li key={chat.id} className="thread-row">
+   {row(chat,<time className="thread-item__time" dateTime={chat.at}>{time(chat.at,group.key)}</time>)}</li>)}</ul>
+ </div>; })}
+ {!arranged.groups.length&&<p className="sb-empty">{t('sbViewNoMatch')}</p>}</div>{dialogs}</>;
 }
 
 /**

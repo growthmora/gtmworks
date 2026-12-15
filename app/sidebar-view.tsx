@@ -1,0 +1,196 @@
+'use client';
+import { createContext, Fragment, useCallback, useContext, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
+import { useI18n } from '@/lib/i18n-client';
+import { counted } from '@/lib/i18n.mjs';
+import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
+import { defaultSidebarView, moveBy, moveTo, sidebarView, type SidebarSection, type SidebarView } from '@/lib/sidebar.mjs';
+import { useMoreMenu } from './more-menu';
+import { toast } from './toast';
+import './archive-confirm.css';
+import './sidebar-view.css';
+
+// The person's own view of the sidebar (#3426; decision 0208): how their Conversations and projects are sorted, grouped
+// and filtered, and which sections show, in which order, folded or not. The Shell reads it with the sidebar's own reads
+// (public.sidebar_view), so the first draw is already theirs, and every change is drawn at once and kept for them on the
+// server (app/api/sidebar/view), so the same person on the laptop and the phone sees the same view. As Hermes Desktop's
+// own sidebar view, over gtmworks's lists: an Agent here is Desktop's profile.
+
+export type ViewAgent={id:string,name:string};
+type Place={view:SidebarView,change:(next:(view:SidebarView)=>SidebarView)=>void,reset:()=>void,customize:()=>void,agents:ViewAgent[]};
+const ViewContext=createContext<Place|null>(null);
+/** The person's sidebar view; outside a Company's Shell (no provider) the default, which changes nothing. */
+export function useSidebarView():Place {
+ return useContext(ViewContext)??{view:defaultSidebarView,change:()=>{},reset:()=>{},customize:()=>{},agents:[]};
+}
+
+export function SidebarViewProvider({company,initial,agents,children}:{company:string,initial:unknown,agents:ViewAgent[],children:ReactNode}) {
+ const {t}=useI18n();
+ const [view,setView]=useState(()=>sidebarView(initial));
+ const [customizing,setCustomizing]=useState(false);
+ // Saves go one at a time, each the newest view: a later change never lands before an earlier one, and a run of quick
+ // changes sends only the last. `undefined` is nothing to send; null is Reset view.
+ const next=useRef<SidebarView|null|undefined>(undefined); const sending=useRef(false);
+ const send=useCallback(async()=>{
+  if(sending.current) return; sending.current=true;
+  while(next.current!==undefined) {
+   const body=next.current; next.current=undefined;
+   const saved=await fetch('/api/sidebar/view',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,view:body})}).then(answer=>answer.ok,()=>false);
+   if(!saved&&next.current===undefined) toast(t('sbViewNotSaved'),{icon:'x'});
+  }
+  sending.current=false;
+ },[company,t]);
+ // The view drawn now, for a change made from it: the next change builds on the last, not on a render's stale copy.
+ const current=useRef(view);
+ const change=useCallback((make:(view:SidebarView)=>SidebarView)=>{
+  const made=sidebarView(make(current.current)); current.current=made; setView(made);
+  next.current=made; void send();
+ },[send]);
+ const reset=useCallback(()=>{
+  current.current=sidebarView(null); setView(current.current);
+  next.current=null; void send();
+  toast(t('sbViewResetDone'),{icon:'restore'});
+ },[send,t]);
+ const value=useMemo(()=>({view,change,reset,customize:()=>setCustomizing(true),agents}),[view,change,reset,agents]);
+ return <ViewContext.Provider value={value}>{children}{customizing&&<CustomizeSidebar close={()=>setCustomizing(false)}/>}</ViewContext.Provider>;
+}
+
+/** The sidebar's sections in the person's order, the hidden ones left out. More is not here: it stays in the foot. */
+export function SidebarSections({parts}:{parts:Partial<Record<SidebarSection,ReactNode>>}) {
+ const {view}=useSidebarView();
+ return <>{view.sections.order.filter(key=>!view.sections.hidden.includes(key)).map(key=><Fragment key={key}>{parts[key]}</Fragment>)}</>;
+}
+
+/** A part drawn only while the person shows its section (More, in the foot). */
+export function SidebarShown({section,children}:{section:SidebarSection,children:ReactNode}) {
+ const {view}=useSidebarView();
+ return view.sections.hidden.includes(section)?null:<>{children}</>;
+}
+
+/** Whether a section is folded, and the press that folds or opens it; kept with the view, so it stays after a reload. */
+export function useSectionFold(section:SidebarSection) {
+ const {view,change}=useSidebarView();
+ const folded=view.sections.folded.includes(section);
+ const toggle=()=>change(was=>({...was,sections:{...was.sections,folded:folded?was.sections.folded.filter(key=>key!==section):[...was.sections.folded,section]}}));
+ return {folded,toggle};
+}
+
+/** The button beside a section's head that folds and opens it (`controls`: its body's id), named for its section. */
+export function FoldButton({section,name,controls}:{section:SidebarSection,name:string,controls:string}) {
+ const {t}=useI18n(); const {folded,toggle}=useSectionFold(section);
+ return <button type="button" className="ibtn sb-fold" aria-label={t('sbViewSectionNamed',name)} aria-expanded={!folded} aria-controls={folded?undefined:controls}
+  title={t(folded?'sbViewUnfold':'sbViewFold',name)} data-section={section} onClick={toggle}><ShellIcon name="chevronDown"/></button>;
+}
+
+/** How a filter that hides rows says so in its section's head: one press clears it. */
+export function FilterOn({hidden,clear}:{hidden:number,clear:()=>void}) {
+ const {t}=useI18n();
+ const said=hidden?t(...counted('sbViewFiltered',hidden)):t('sbViewFilteredNone');
+ return <button type="button" className="sb-filtered" aria-label={t('sbViewClearFilter',said)} title={t('sbViewClearFilter',said)} onClick={clear}>
+  <ShellIcon name="filter"/><span aria-hidden="true">{said}</span><ShellIcon name="x"/>
+ </button>;
+}
+
+export type ViewChoice={key:string,label:string,note?:string,checked:boolean,run:()=>void};
+export type ViewGroup={key:string,label:string,kind:'radio'|'check',choices:ViewChoice[]};
+type ViewAct={key:string,label:string,icon:ShellIconName,run:()=>void};
+
+/**
+ * A section's view options (#3426): a named button opening a menu of groups (Sort, Group, Filter), each choice a radio or
+ * a checkbox item, then its acts (Customize, Reset view). A choice changes the list at once and leaves the menu open, so
+ * several can be made; an act closes it. The keys are every "More" menu's (app/more-menu.tsx): the arrows, Home and End
+ * move through the items, Escape gives the keyboard back to the button, a press outside closes it.
+ */
+export function ViewMenu({label,groups,acts,on}:{label:string,groups:ViewGroup[],acts:ViewAct[],on:boolean}) {
+ const id=useId();
+ const {open,box,button,pop,close,keys,toggle,under}=useMoreMenu();
+ return <div ref={box} className="more-menu sb-viewmenu">
+  <button ref={button} type="button" className={`ibtn sb-viewbtn${on?' is-on':''}`} aria-label={label} title={label} aria-haspopup="menu" aria-expanded={under} aria-controls={open?id:undefined} onClick={toggle}><ShellIcon name="sort"/></button>
+  {open&&<div ref={pop} className="menu more-menu__pop sb-viewpop" id={id} role="menu" aria-label={label} onKeyDown={keys}>
+   {groups.map((group,index)=><Fragment key={group.key}>{index>0&&<div className="menu__sep" role="separator"/>}
+    <div role="group" aria-labelledby={`${id}-${group.key}`}>
+     <div className="menu__label" id={`${id}-${group.key}`}>{group.label}</div>
+     {group.choices.map(choice=><button key={choice.key} type="button" className="menu__item" role={group.kind==='radio'?'menuitemradio':'menuitemcheckbox'} aria-checked={choice.checked} onClick={choice.run}>
+      <span className="menu__t">{choice.note?<><span>{choice.label}</span><span className="menu__d">{choice.note}</span></>:choice.label}</span>
+      <span className="sb-viewpop__mark" aria-hidden="true">{choice.checked&&<ShellIcon name="check"/>}</span>
+     </button>)}
+    </div></Fragment>)}
+   {acts.map((act,index)=><Fragment key={act.key}>{index===0&&<div className="menu__sep" role="separator"/>}
+    <button type="button" className="menu__item" role="menuitem" onClick={()=>{ close(); act.run(); }}><ShellIcon name={act.icon}/><span className="menu__t">{act.label}</span></button></Fragment>)}
+  </div>}
+ </div>;
+}
+
+/** The acts every view menu ends with: Customize the sidebar and Reset view. */
+export function useViewActs():ViewAct[] {
+ const {t}=useI18n(); const {customize,reset}=useSidebarView();
+ return [{key:'customize',label:t('sbViewCustomizeOpen'),icon:'gear',run:customize},{key:'reset',label:t('sbViewReset'),icon:'restore',run:reset}];
+}
+
+/** The Agents a view menu filters by, each a checkbox. */
+export function agentChoices(agents:ViewAgent[],chosen:readonly string[],set:(agents:string[])=>void):ViewChoice[] {
+ return agents.map(agent=>({key:agent.id,label:agent.name,checked:chosen.includes(agent.id),run:()=>set(chosen.includes(agent.id)?chosen.filter(id=>id!==agent.id):[...chosen,agent.id])}));
+}
+
+const sectionWords:Record<SidebarSection,string>={agents:'agents',projects:'projects',conversations:'conversations',addons:'settingsAddons',more:'shellMore'};
+
+/** One move said aloud, for the keyboard and screen readers (a list reordered by a key is otherwise silent). */
+export function useMoveSaid() {
+ const [said,setSaid]=useState('');
+ return {said,say:setSaid,live:<p className="sr-only" role="status" aria-live="polite">{said}</p>};
+}
+
+/**
+ * Customize the sidebar (#3426): each section shown or hidden by its checkbox, and ordered by dragging its row or by its
+ * Move up and Move down buttons; More stays at the foot, where #3418 put it, and shows or hides only. More and
+ * Conversations both open this window, so one of them always shows (lib/sidebar.mjs). Reset view puts every choice back.
+ */
+function CustomizeSidebar({close}:{close:()=>void}) {
+ const {t}=useI18n(); const {view,change,reset}=useSidebarView();
+ const box=useRef<HTMLDialogElement>(null);
+ useLayoutEffect(()=>{ const dialog=box.current; if(dialog&&!dialog.open) dialog.showModal(); },[]);
+ const {say,live}=useMoveSaid();
+ const [dragged,setDragged]=useState<SidebarSection|null>(null);
+ const order=view.sections.order.filter(key=>key!=='more') as SidebarSection[];
+ const name=(key:SidebarSection)=>t(sectionWords[key]);
+ const place=(key:SidebarSection,to:SidebarSection[])=>{
+  // More keeps its place at the end: it is drawn in the foot whatever the order.
+  change(was=>({...was,sections:{...was.sections,order:[...to,'more']}}));
+  say(t('sbViewMoved',name(key),to.indexOf(key)+1,to.length));
+ };
+ const shown=(key:SidebarSection)=>!view.sections.hidden.includes(key);
+ // Hiding the last of More and Conversations would hide this window's doors: that checkbox is held.
+ const held=(key:SidebarSection)=>shown(key)&&(key==='more'||key==='conversations')&&!shown(key==='more'?'conversations':'more');
+ const show=(key:SidebarSection,on:boolean)=>change(was=>({...was,sections:{...was.sections,hidden:on?was.sections.hidden.filter(one=>one!==key):[...was.sections.hidden,key]}}));
+ const drop=(event:DragEvent,key:SidebarSection)=>{ event.preventDefault(); if(dragged&&dragged!==key) place(dragged,moveTo(order,dragged,order.indexOf(key))); setDragged(null); };
+ const row=(key:SidebarSection,index:number|null)=>{
+  const keep=held(key);
+  return <li key={key} className={`sbc-row${dragged===key?' is-dragged':''}`} draggable={index!==null} data-section={key}
+   onDragStart={event=>{ if(index===null) return; event.dataTransfer.effectAllowed='move'; event.dataTransfer.setData('text/plain',key); setDragged(key); }}
+   onDragOver={event=>{ if(dragged&&index!==null) event.preventDefault(); }} onDrop={event=>drop(event,key)} onDragEnd={()=>setDragged(null)}>
+   {index!==null?<span className="sbc-grip" title={t('sbViewDragHint')} aria-hidden="true"><ShellIcon name="grip"/></span>:<span className="sbc-grip"/>}
+   <label className="sbc-show"><input type="checkbox" checked={shown(key)} aria-disabled={keep||undefined} aria-describedby={keep?`sbc-keep-${key}`:index===null?'sbc-foot':undefined}
+    aria-label={t('sbViewShowSection',name(key))} onChange={event=>{ if(keep) return; show(key,event.target.checked); }}/>
+    <span className="sbc-name">{name(key)}</span></label>
+   {keep&&<span className="sbc-note" id={`sbc-keep-${key}`}>{t('sbViewKeepOne')}</span>}
+   {index===null?<span className="sbc-note" id="sbc-foot">{t('sbViewAtFoot')}</span>:<span className="sbc-moves">
+    <button type="button" className="ibtn" aria-label={t('sbViewMoveUp',name(key))} title={t('sbViewMoveUp',name(key))} disabled={index===0} onClick={()=>place(key,moveBy(order,key,-1))}><ShellIcon name="up"/></button>
+    <button type="button" className="ibtn" aria-label={t('sbViewMoveDown',name(key))} title={t('sbViewMoveDown',name(key))} disabled={index===order.length-1} onClick={()=>place(key,moveBy(order,key,1))}><ShellIcon name="arrowDown"/></button>
+   </span>}
+  </li>;
+ };
+ return <dialog ref={box} className="gw modal modal--sm cf-dlg sbc-dlg" aria-labelledby="sbc-t" aria-describedby="sbc-d" onClose={close}>
+  <div className="modal__inner">
+   <header className="modal__head"><div className="modal__titles"><h2 className="modal__title" id="sbc-t">{t('sbViewCustomize')}</h2><p className="modal__sub" id="sbc-d">{t('sbViewCustomizeSay')}</p></div>
+    <button type="button" className="ibtn" aria-label={t('close')} onClick={()=>box.current?.close()}><ShellIcon name="x"/></button></header>
+   <div className="modal__body">
+    <ol className="sbc-list" aria-label={t('sbViewSections')}>{order.map((key,index)=>row(key,index))}{row('more',null)}</ol>
+    {live}
+   </div>
+   <footer className="modal__foot">
+    <button type="button" className="btn btn--secondary" onClick={()=>{ reset(); }}><ShellIcon name="restore"/>{t('sbViewReset')}</button>
+    <span className="od-fill"/>
+    <button type="button" className="btn btn--primary" autoFocus onClick={()=>box.current?.close()}>{t('sbViewDone')}</button>
+   </footer>
+  </div>
+ </dialog>;
+}

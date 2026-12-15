@@ -1,0 +1,100 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { runInNewContext } from 'node:vm';
+import ts from 'typescript';
+import { defaultSidebarView, sidebarView } from '../lib/sidebar.mjs';
+
+// #3426: the person's sidebar view is kept for them on the server, so the same person on a second browser reads the view
+// the first one kept. The real route runs with only its I/O replaced (as account-delete.test.mjs does): the database is
+// a map of rows by person and Company, as public.sidebar_views keeps them, and each browser is its own request.
+const company='c3426000-0000-4000-8000-000000000001';
+const other='c3426000-0000-4000-8000-000000000002';
+const require=createRequire(import.meta.url);
+function load(file,imports) {
+ const exports={};
+ const {outputText}=ts.transpileModule(readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ESNext,esModuleInterop:true}});
+ runInNewContext(outputText,{exports,require:name=>imports[name]??require(name.replace(/^@\//,'../')),URL,URLSearchParams,Error,Response,Request,Headers,process});
+ return exports;
+}
+
+// The server: rows by person and Company; `members` the Companies each person is a Member of; `failing` an RPC that errs.
+function server({members={omar:[company]},failing=null}={}) {
+ const rows=new Map(); const calls=[];
+ const client=person=>({auth:{getUser:async()=>({data:{user:person?{id:person}:null}})},
+  rpc:async(name,args)=>{
+   calls.push([name,args]);
+   if(failing===name) return {data:null,error:{message:'down'}};
+   const member=(members[person]??[]).includes(args.c);
+   if(name==='sidebar_view') return {data:member?rows.get(`${person} ${args.c}`)??null:null,error:null};
+   assert.equal(name,'set_sidebar_view');
+   if(!member) return {data:false,error:null};
+   if(args.chosen===null) rows.delete(`${person} ${args.c}`); else rows.set(`${person} ${args.c}`,structuredClone(args.chosen));
+   return {data:true,error:null};
+  }});
+ // One browser: the routes as the signed-in person reaches them.
+ const browser=person=>{
+  const {NextRequest}=require('next/server');
+  const route=load('app/api/sidebar/view/route.ts',{
+   '@/lib/supabase':{supabase:async()=>client(person)},
+   '@/lib/route-permissions.mjs':{routePermission:async(db,file,method,asked,who)=>{
+    assert.equal(file,'app/api/sidebar/view/route.ts');
+    return (members[who]??[]).includes(asked)?'allowed':'refused';
+   }},
+  });
+  return {
+   read:async(at=company)=>{ const answer=await route.GET(new NextRequest(`http://app.test/api/sidebar/view?company=${at}`)); return {status:answer.status,body:await answer.json()}; },
+   keep:async(view,at=company)=>{ const answer=await route.PUT(new NextRequest('http://app.test/api/sidebar/view',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({company:at,view})})); return {status:answer.status,body:await answer.json()}; },
+  };
+ };
+ return {browser,rows,calls};
+}
+
+test('the view one browser keeps is the view the same person reads on a second browser (#3426)', async () => {
+ const {browser}=server();
+ const laptop=browser('omar'), phone=browser('omar');
+ assert.deepEqual((await phone.read()).body,{view:defaultSidebarView},'nothing kept yet: the default');
+ const chosen={conversations:{sort:'name',group:'agent',unread:true,agents:['lead']},projects:{sort:'manual',order:['ads p1'],agents:[]},
+  sections:{order:['conversations','agents','projects','addons','more'],hidden:['more'],folded:['agents']}};
+ const kept=await laptop.keep(chosen);
+ assert.equal(kept.status,200);
+ assert.deepEqual(kept.body.view,sidebarView(chosen));
+ const read=await phone.read();
+ assert.equal(read.status,200);
+ assert.deepEqual(read.body.view,sidebarView(chosen),'the phone shows the laptop\'s view');
+ assert.equal(read.body.view.conversations.group,'agent');
+ assert.deepEqual(read.body.view.sections.order,['conversations','agents','projects','addons','more']);
+});
+
+test('a view is kept whole and only with choices the sidebar knows; Reset view puts the default back (#3426)', async () => {
+ const {browser,rows}=server();
+ const laptop=browser('omar');
+ await laptop.keep({conversations:{sort:'size',group:'agent'},sections:{hidden:['agents','bogus']},extra:'<script>'});
+ const stored=rows.get(`omar ${company}`);
+ assert.deepEqual(stored,sidebarView({conversations:{group:'agent'},sections:{hidden:['agents']}}),'unknown choices are dropped before they are kept');
+ assert.equal('extra' in stored,false);
+ const reset=await laptop.keep(null);
+ assert.equal(reset.status,200);
+ assert.deepEqual(reset.body.view,defaultSidebarView);
+ assert.equal(rows.has(`omar ${company}`),false,'Reset view keeps nothing');
+ assert.deepEqual((await browser('omar').read()).body.view,defaultSidebarView);
+});
+
+test('each person keeps their own view, and nobody keeps or reads one in a Company they are not a Member of (#3426)', async () => {
+ const {browser,calls}=server({members:{omar:[company],sara:[company],nour:[other]}});
+ await browser('omar').keep({conversations:{sort:'name'}});
+ assert.deepEqual((await browser('sara').read()).body.view,defaultSidebarView,'another Member has their own view');
+ const outsider=browser('nour');
+ assert.equal((await outsider.read()).status,404);
+ const refused=await outsider.keep({conversations:{sort:'created'}});
+ assert.equal(refused.status,404);
+ assert.equal(calls.filter(([name,args])=>name==='set_sidebar_view'&&args.c===company).length,1,'the outsider\'s write never reached the database');
+ assert.equal((await browser(null).read()).status,401,'signed out');
+ assert.equal((await browser('omar').keep({},'not-a-company')).status,400);
+});
+
+test('a read or a save the database cannot answer says so, and the sidebar keeps what it shows (#3426)', async () => {
+ assert.deepEqual((await server({failing:'sidebar_view'}).browser('omar').read()),{status:503,body:{error:'sidebarUnavailable'}});
+ assert.deepEqual((await server({failing:'set_sidebar_view'}).browser('omar').keep({})),{status:503,body:{error:'sidebarViewNotSaved'}});
+});
