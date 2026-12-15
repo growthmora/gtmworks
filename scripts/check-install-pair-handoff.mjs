@@ -56,7 +56,13 @@ const now=()=>Math.round((performance.now()-started)*10)/10;
 const sleep=(/** @type {number} */ ms)=>new Promise(resolve=>setTimeout(resolve,ms));
 
 /** @type {any} */
-const evidence={issue:3502,seed,cadenceMs:cadence,blindLimitMs:blindLimit,holdSeconds,origin,phases:[],identities:{},journeys:{},observations:{},notes:[],errors:[]};
+const evidence={issue:3502,seed,cadenceMs:cadence,blindLimitMs:blindLimit,holdSeconds,origin,phases:[],identities:{},journeys:{},observations:{},notes:[],errors:[],commands:{count:0,kept:[]}};
+/** Every command the run makes (a Docker call, a command in a container), redacted: its words cut at 100 characters, a
+ * long token (a key, a token, a hash) replaced, never an environment value; the first 600 kept, all counted (#3523). */
+const command=(/** @type {string} */ where,/** @type {string[]} */ words)=>{
+ evidence.commands.count++;
+ if(evidence.commands.kept.length<600) evidence.commands.kept.push({at:now(),where,command:words.map(word=>String(word).replace(/[A-Za-z0-9_\-.+/=]{32,}/g,'<redacted>').replace(/\s+/g,' ').slice(0,100)).join(' ')});
+};
 const phase=(/** @type {string} */ name)=>{ evidence.phases.push({name,at:now()}); console.log(`[${(now()/1000).toFixed(1)}s] ${name}`); };
 const note=(/** @type {string} */ text)=>{ evidence.notes.push({at:now(),text}); console.log(`[${(now()/1000).toFixed(1)}s]   ${text}`); };
 /** One invariant's observations and the check that judges them. */
@@ -68,6 +74,7 @@ const save=()=>{ evidence.verdicts=judgeAgain(evidence); evidence.overall=overal
 // ---- Docker, through the Engine API on the machine's socket --------------------------------------------------------
 /** @returns {Promise<any>} */
 function docker(method,path,body,{raw=false,timeout=120000}={}) {
+ command('docker',[method,path.split('?')[0]]);
  return new Promise((resolve,reject)=>{
   const asked=httpRequest({socketPath:'/var/run/docker.sock',method,path,headers:body?{'content-type':'application/json'}:{}},answer=>{
    const chunks=[]; answer.on('data',chunk=>chunks.push(chunk));
@@ -107,6 +114,7 @@ function demultiplexed(/** @type {Buffer} */ raw) {
 }
 /** A command in a container: its exit code and its output (stdout and stderr together). */
 async function inside(container,cmd,{env=[],timeout=120000}={}) {
+ command(`in ${String(container).slice(0,12)}`,cmd);
  const {Id}=await docker('POST',`/containers/${container}/exec`,{Cmd:cmd,Env:env,AttachStdout:true,AttachStderr:true,Tty:false});
  const out=await execOutput(Id,timeout);
  const {ExitCode}=await docker('GET',`/exec/${Id}/json`);
@@ -578,10 +586,14 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  /** A candidate's start, audited until `settleMs` after it is healthy: every connection it opens or accepts but the
   * gateway's, every request it makes through the gateway (the database API, the Add-on), every database session from
   * its address, every process beside its web server, and a Turn resumed in its log. What falls inside one of the
-  * run's own private checks (`windows`, with 3 s of grace) is kept apart as a read it asked for (#3523). */
+  * run's own private checks (`windows`, with 3 s of grace) is kept apart as a read it asked for (#3523). A connection
+  * with the gateway is not judged by itself: every request it carried is in the gateway's own log, judged one by one,
+  * except one the candidate holds open over 20 s (a socket, whose log line is written only when it closes). */
  const auditStart=async(/** @type {string} */ container,/** @type {string} */ label,{settleMs=20000,during=null,windows=[]}={})=>{
   const startedAt=now();
   const seen=[]; let sampled=0, ready=null, duringDone=null;
+  /** @type {Map<number,{from:number,to:number}>} each outbound connection to the gateway, by its local port */
+  const held=new Map();
   const ips=await ipsOf(container);
   const inWindow=(/** @type {number} */ at)=>windows.some(window=>at>=window.from&&at<=window.to+3000);
   while(now()-startedAt<180000) {
@@ -591,7 +603,7 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
     for(const found of list) {
      const inbound=found.local.port===3000;
      const peer=names.get(found.remote.ip)??found.remote.ip;
-     if(inbound&&peer==='gateway') continue;
+     if(peer==='gateway') { if(!inbound) held.set(found.local.port,{from:held.get(found.local.port)?.from??now(),to:now()}); continue; }
      if(ips.includes(found.remote.ip)||found.remote.ip==='127.0.0.1'||found.remote.ip==='::1') continue;
      seen.push({at:now(),kind:'connection',what:`${inbound?'in':'out'} ${peer}:${inbound?found.local.port:found.remote.port}`});
     }
@@ -609,18 +621,22 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
   const extra=processes.filter(line=>!/scripts\/web-server\.mjs|fetch\('http:\/\/127\.0\.0\.1:3000\/api\/health'\)|^sh -c |\/proc\/\[0-9\]|^tr |^node lib\/install-env\.mjs/.test(line));
   const log=(await docker('GET',`/containers/${container}/logs?stdout=true&stderr=true&tail=200`,undefined,{raw:true}).catch(()=>'')).replace(/[^\x20-\x7e\n]/g,'');
   const resumed=log.split('\n').filter(line=>/resum|Turns not resumed/i.test(line)).map(line=>line.trim().slice(0,160));
+  for(const [port,{from,to}] of held) if(to-from>20000) seen.push({at:from,kind:'connection',what:`out gateway, held ${Math.round((to-from)/1000)} s from port ${port}`});
   const effects=[...seen.filter(item=>!inWindow(item.at)),...extra.map(line=>({at:now(),kind:'process',what:line.slice(0,120)})),...resumed.map(line=>({at:now(),kind:'resume',what:line}))];
   const privateReads=seen.filter(item=>inWindow(item.at)).map(item=>({at:item.at,what:item.what,method:'connection'}));
   return {sampled,ready,effects,privateReads,requests,processes,resumed};
  };
  // Requests through the gateway are read from its own log once a start is over, by the time of each line: one inside
- // a private window is a read the run asked for (a write fails the check), one outside is a start-up effect.
+ // a private window is a read the run asked for (a write fails the check), and so is the container's own health check,
+ // which reads one Company id as the public key every few seconds (lib/health.mjs); any other is a start-up effect.
+ const healthRead=(/** @type {{what:string}} */ request)=>request.what==='GET /rest/v1/companies';
  const withRequests=(audit,windows,{from,to})=>{
   const inside=(/** @type {number} */ stamp)=>windows.some(window=>stamp>=window.wallFrom&&stamp<=window.wallTo+3000);
   const own=audit.requests.filter(request=>request.stamp>=from&&request.stamp<=to);
+  const asked=own.filter(request=>inside(request.stamp)||healthRead(request));
   return {sampled:audit.sampled,
-   effects:[...audit.effects,...own.filter(request=>!inside(request.stamp)).map(({at,kind,what})=>({at,kind,what}))],
-   privateReads:[...audit.privateReads.filter(read=>read.method!=='connection'),...own.filter(request=>inside(request.stamp)).map(({at,what,method})=>({at,what,method}))]};
+   effects:[...audit.effects,...own.filter(request=>!asked.includes(request)).map(({at,kind,what})=>({at,kind,what}))],
+   privateReads:[...audit.privateReads.filter(read=>read.method!=='connection'),...asked.map(({at,what,method})=>({at,what,method}))]};
  };
  const wall=()=>Date.now();
  const warmStart=now(), warmWall=wall();
