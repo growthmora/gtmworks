@@ -1961,13 +1961,15 @@ addons_again() {
       && addon_version_line "$running"; then
       printf '%s\n' "$output" | sed '$d'
       if [ -n "$waiting" ]; then
-        # Done only while the row still waits or failed: an updater's run under way keeps its own outcome.
+        # Done while the row waits, failed, or is an updater's run this one took over by its pin (its outcome is then
+        # dropped, so the row would stay working).
         addon_sql "/* installed addons */ update public.install_addons set version=:'version' where addon=:'addon' and pinned is not distinct from nullif(:'pinned','');
-          update public.install_addons set state='done', changed_at=now() where addon=:'addon' and state in ('requested','failed')
+          update public.install_addons set state='done', changed_at=now() where addon=:'addon' and state in ('requested','working','failed')
             and pinned is not distinct from nullif(:'pinned','');" "$addon" "$running" "$addon_pinned" > /dev/null || true
       else
-        addon_sql "/* installed addons */ update public.install_addons set version=:'version' where addon=:'addon' and pinned is not distinct from nullif(:'pinned','');" \
-          "$addon" "$running" "$addon_pinned" > /dev/null || true
+        addon_sql "/* installed addons */ update public.install_addons set version=:'version' where addon=:'addon' and pinned is not distinct from nullif(:'pinned','');
+          update public.install_addons set state='done', changed_at=now() where addon=:'addon' and state='working'
+            and pinned is not distinct from nullif(:'pinned','');" "$addon" "$running" "$addon_pinned" > /dev/null || true
       fi
       echo "The $addon Add-on runs, version $running."
     else
@@ -2796,6 +2798,14 @@ elif [ "$operation" = addon ]; then
   test -f .env.install || { echo 'Install first.' >&2; exit 1; }
   addon_migrations_applied "${2:-}" || exit 1
   complete_env "$PWD/.env.install"
+  # The image this run starts, read under the lock (#3474): a person's update may have put other files in place since the
+  # updater marked the row working, so the row names this one, and the updater writes its outcome for the one printed.
+  if addon_known "${2:-}"; then
+    addon_pinned=$(addon_image_tag "$2")
+    addon_sql "/* installed addons */ update public.install_addons set pinned=nullif(:'pinned','') where addon=:'addon' and state='working';" \
+      "$2" '' "$addon_pinned" > /dev/null || true
+    echo "Pinned: $addon_pinned"
+  fi
   addon_up "${2:-}"
   return
 elif [ "$operation" = disks ]; then

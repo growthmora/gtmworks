@@ -1763,7 +1763,7 @@ case "$*" in
   *'moved main agents'*) echo 0;; *'moved main companies'*) echo;;
   # ADDON_RACE is another run's image, which pinned the row and asked again while this one started (#3474).
   *'exec -T plan-board node'*) [ -z "\${ADDON_RACE:-}" ] || printf 'requested %s\n' "$ADDON_RACE" > "$ADDON_ROW"; printf '%s\n' "\${ADDON_RUNS:-0.1.0}";;
-  *' -v addon='*) sql=$(cat); case "$sql" in *"'waiting'"*) printf '%s\n' "$sql" >> "$ADDON_SQL.asked"; printf '%s' "$WAITING";;
+  *' -v addon='*) sql=$(cat); case "$sql" in *'coalesce(version'*) printf '%s' "\${INSTALLED:-}";; *"'waiting'"*) printf '%s\n' "$sql" >> "$ADDON_SQL.asked"; printf '%s' "$WAITING";;
    *update*) printf '%s\n' "$sql" >> "$ADDON_SQL"
     # ADDON_ROW holds the row as "state pinned": each statement whose where clause names the pin changes it only while
     # the row names that pin, as the database would.
@@ -1778,11 +1778,11 @@ case "$*" in
 esac
 `,{mode:0o755});
  const row=join(directory,'addon-row');
- const run=(waiting,runs='',race='')=>{
+ const run=(waiting,runs='',race='',before='requested ',installed='')=>{
   for(const file of ['commands','addon.sql','addon.sql.asked']) rmSync(join(directory,file),{force:true});
-  writeFileSync(row,'requested \n');
+  writeFileSync(row,`${before}\n`);
   const result=spawnSync('sh',['scripts/install.sh'],{cwd:directory,encoding:'utf8',env:{...process.env,PATH:`${directory}/bin:${process.env.PATH}`,
-   COMMANDS:join(directory,'commands'),ADDON_SQL:join(directory,'addon.sql'),WAITING:waiting,ENGINE_KEY:'a1'.repeat(32),ADDON_RUNS:runs,ADDON_ROW:row,ADDON_RACE:race}});
+   COMMANDS:join(directory,'commands'),ADDON_SQL:join(directory,'addon.sql'),WAITING:waiting,ENGINE_KEY:'a1'.repeat(32),ADDON_RUNS:runs,ADDON_ROW:row,ADDON_RACE:race,INSTALLED:installed}});
   assert.equal(result.status,0,result.stderr);
   return {result,row:readFileSync(row,'utf8'),commands:readFileSync(join(directory,'commands'),'utf8'),sql:existsSync(join(directory,'addon.sql'))?readFileSync(join(directory,'addon.sql'),'utf8'):''};
  };
@@ -1794,13 +1794,17 @@ esac
  const waited=run('waiting');
  assert.match(waited.commands,/build plan-board/);
  assert.match(waited.commands,/up -d --no-deps --wait --wait-timeout 300 plan-board/);
- assert.match(waited.sql,/set version=:'version' where[\s\S]*set state='done', changed_at=now\(\) where addon=:'addon' and state in \('requested','failed'\)/,'the request, or a failed one, is marked done with the version that runs');
+ assert.match(waited.sql,/set version=:'version' where[\s\S]*set state='done', changed_at=now\(\) where addon=:'addon' and state in \('requested','working','failed'\)/,'the request, or a failed one, is marked done with the version that runs');
  assert.match(waited.result.stdout,/The plan-board Add-on runs, version 0\.1\.0\./);
  assert.equal(waited.row,`done ${pin}\n`,'the row names the image this run started');
  // #3474: another run pinned the row to its own image while this one started: this run's done, or its failure, is
  // written over nothing, and the other run keeps its own request.
  assert.equal(run('waiting','','gtmworks-plan-board:other').row,'requested gtmworks-plan-board:other\n');
  assert.equal(run('waiting','0.1.0 (main a1b2c3d); drop','gtmworks-plan-board:other').row,'requested gtmworks-plan-board:other\n');
+ // A row an updater's run left working, whose installer waits for this run's lock: this run takes it over by its pin,
+ // so it is this run that finishes it, waiting or not.
+ for(const waiting of ['waiting',''])
+  assert.equal(run(waiting,'','','working gtmworks-plan-board:other','0.1.0').row,`done ${pin}\n`,waiting||'not waiting');
  // A main build's Add-on names its build after the version (#3410), which its row holds as printed.
  const main=run('waiting','0.1.0 (main a1b2c3d)');
  assert.match(main.result.stdout,/The plan-board Add-on runs, version 0\.1\.0 \(main a1b2c3d\)\./);
@@ -1984,6 +1988,10 @@ esac
  assert.doesNotMatch(prebuilt.commands,/build plan-board/,'the loaded image is used, not built');
  assert.match(prebuilt.result.stdout,/^Using the prebuilt plan-board image \(GTMWORKS_IMAGE_PREBUILT=true\); not building it\.$/m);
  assert.equal(prebuilt.result.stdout.trim().split('\n').pop(),'0.1.0','its last line is the version that runs');
+ // The image it starts, read under its lock and written on the updater's working row, for the updater's outcome (#3474).
+ const pin=/^  plan-board:\n(?: {4}.*\n)*? {4}image: (\S+)$/m.exec(readFileSync('docker-compose.install.yml','utf8'))[1];
+ assert.match(prebuilt.result.stdout,new RegExp(`^Pinned: ${pin.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}$`,'m'));
+ assert.match(prebuilt.commands,/exec -T db psql .*-v addon=plan-board -v version= -v pinned=\S+$/m);
  // The flag with no image there (CI's install jobs load the app image alone), and no flag at all: the Add-on is built.
  for(const extra of [{GTMWORKS_IMAGE_PREBUILT:'true',IMAGE_MISSING:'1'},{}]){
   const built=run(extra);

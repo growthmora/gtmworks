@@ -1371,6 +1371,10 @@ addon_requests() {
       say "Another install step holds the install lock: the $addon Add-on waits for the next run of the updater."
       return 0
     fi
+    # The image the installer started, read under its lock (scripts/install.sh, Pinned:): the outcome is that run's. An
+    # installer from before #3474 prints none, and the one read before it ran stands.
+    started=$(sed -n 's/^Pinned: //p' "$log" | tail -n 1)
+    [ -z "$started" ] || request_pin=$started
     # The version that runs: X.Y.Z, and for a main build the build after it (scripts/install.sh addon_up, #3410).
     if [ "$status" -eq 0 ] && now=$(tail -n 1 "$log") && printf '%s\n' "$now" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+( \(main [0-9a-f]{7}\))?$'; then
       if [ "$now" = "$was" ]; then outcome=current; else outcome=done; fi
