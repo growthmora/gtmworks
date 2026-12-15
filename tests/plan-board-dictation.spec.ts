@@ -73,7 +73,8 @@ test('a Member dictates a comment with Ctrl+Shift+Space and a description with t
   await inside.locator('.add-description').click();
   const description=inside.locator('.description-input');
   const mic=inside.locator('.description-editor .dictation-mic');
-  await expect(mic).toHaveAttribute('aria-label',en.dictationStart);
+  await expect(mic).toHaveAttribute('aria-label',en.dictationName);
+  await expect(mic).toHaveAttribute('title',en.dictationStart);
   await mic.click();
   await expect(inside.locator('.description-editor .dictation-rec')).toContainText('0:01');
   await mic.click();

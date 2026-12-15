@@ -1,4 +1,5 @@
 {
+  "dictationName": "Dictate",
   "dictationStart": "Dictate: click and speak · Ctrl+Shift+Space starts and stops · Esc cancels",
   "dictationStop": "Finish dictating",
   "dictationWriting": "Writing your words…",

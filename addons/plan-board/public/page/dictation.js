@@ -44,7 +44,8 @@ function drawMic(area) {
   if (!mic) return;
   const on = recording?.area === area;
   mic.button.setAttribute('aria-pressed', String(on));
-  mic.button.setAttribute('aria-label', t(on ? 'dictationStop' : 'dictationStart'));
+  // Its name says what it is; its title, the keys too (aria-keyshortcuts names them to a screen reader).
+  mic.button.setAttribute('aria-label', t(on ? 'dictationStop' : 'dictationName'));
   mic.button.title = t(on ? 'dictationStop' : 'dictationStart');
   mic.rec.hidden = !on;
   mic.clock.textContent = clock(on ? recording.seconds : 0);
@@ -115,7 +116,7 @@ export async function stopDictation(keep) {
 export function micFor(area, box) {
   area.dataset.dictation = box;
   const rec = el('span', { class: 'dictation-rec', hidden: true }, el('span', { class: 'rec-dot', 'aria-hidden': 'true' }), el('span', { class: 'num', text: '0:00' }));
-  const button = el('button', { type: 'button', class: 'dictation-mic', 'aria-pressed': 'false', 'aria-label': t('dictationStart'), title: t('dictationStart'),
+  const button = el('button', { type: 'button', class: 'dictation-mic', 'aria-pressed': 'false', 'aria-label': t('dictationName'), title: t('dictationStart'),
     'aria-keyshortcuts': isMac() ? 'Meta+Shift+Space' : 'Control+Shift+Space',
     onpointerdown: event => event.preventDefault(),
     onclick: () => recording?.area === area ? stopDictation(true) : startDictation(area) }, icon('mic'));

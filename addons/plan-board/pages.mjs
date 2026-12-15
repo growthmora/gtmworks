@@ -138,7 +138,7 @@ export const accountIcons={
  * a person's own pages' (`me`, #1395) or the import's (#1398) @param {{layout:unknown}|null} [split]
  * @param {boolean} [shortcuts] whether the person's keyboard shortcuts are on (#1841), read by the shortcuts list and the board
  */
-export function page(at,title,body,canChange=writes(at.role),script='',split=null,shortcuts=true,reads=[]) {
+export function page(at,title,body,canChange=writes(at.role),script='',split=null,shortcuts=true) {
  const t=wordsOf(at.language);
  const scheme=at.theme==='device'?'light dark':at.theme;
  // The words the page's script draws the board with, in the person's language.
@@ -152,10 +152,6 @@ export function page(at,title,body,canChange=writes(at.role),script='',split=nul
   // The page's look as one stylesheet (#2801, assets.mjs sheetsOf), the split screen's and the bell's in it when it shows them.
   +`<link rel="stylesheet" href="${assetsPath}/${sheetsOf({split:Boolean(split),bell:at.role!==visitor})}">`
   +preloadsOf(modules)
-  // The page's first reads (#3419), started by the browser beside its modules rather than once they have all run: the
-  // page's own fetch of the same address (shared.js api, same-origin credentials) takes the answer. A read older than the
-  // board's socket's hello is read again, as any is (#3081).
-  +reads.map(path=>`<link rel="preload" as="fetch" crossorigin="anonymous" fetchpriority="high" href="api/${escape(path)}">`).join('')
   +`<script src="${assetsPath}/markdown.js" defer></script>${modules.map(named=>`<script type="module" src="${assetsPath}${named}"></script>`).join('')}</head>`
   +`<body data-plan-board-version="${escape(version)}" data-role="${escape(at.role)}" data-can-change="${canChange}"${at.role===visitor?'':` data-shortcuts="${shortcuts?'on':'off'}"`}${split?` data-drawer="${hasDrawer(at.role)}"`:''}>${at.role===visitor?'':bellOf(t)}${body}`
   +`<script type="application/json" id="words">${said}</script>`
@@ -344,7 +340,7 @@ export function boardPage(at,board,card,settings) {
   // A Drawer (#1810) is its owner's alone: no role, Share, Join board or visibility in its head.
   +`<h1 id="board-name"><bdi>${escape(name)}</bdi></h1>${board.drawer?'':`<p class="role" id="your-role">${escape(role)}</p>`}<div class="board-tools" id="board-tools"></div>`
   +`<p class="live" id="live" data-live="${at.role===visitor?'off':'opening'}" data-open="${escape(t('live'))}" data-reconnecting="${escape(t('liveReconnecting'))}" data-closed="${escape(t('liveClosed'))}" aria-live="polite"></p></header>`
-  +`<div class="canvas" id="canvas" aria-busy="true"></div></main>`,!board.closed&&(board.role==='admin'||board.role==='member'),'start',at.role===visitor?null:{layout:settings.layout??null},settings.shortcuts,[`boards/${board.id}`]);
+  +`<div class="canvas" id="canvas" aria-busy="true"></div></main>`,!board.closed&&(board.role==='admin'||board.role==='member'),'start',at.role===visitor?null:{layout:settings.layout??null},settings.shortcuts);
 }
 /** The Markdown of a description drawn as elements, as page/description.js draws it, for a page with no scripts. @param {string} markdown */
 function markdownOf(markdown) {
