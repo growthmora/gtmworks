@@ -221,7 +221,9 @@ const actionKeyOf=async(/** @type {string} */ container)=>{ try { return JSON.pa
 async function identityOfImage(image,name) {
  await docker('DELETE',`/containers/${name}?force=true`).catch(()=>null);
  const {Id}=await docker('POST',`/containers/create?name=${name}`,{Image:image,Entrypoint:['sleep','600'],Cmd:[],Labels:{'gtmworks.pair-proof':'identity'},HostConfig:{NetworkMode:'none'}});
- try { await docker('POST',`/containers/${Id}/start`); return await buildOf(Id); }
+ // The build's Server Actions key comes back beside its identity, for the exposure scan alone: kept in memory, never
+ // in the evidence.
+ try { await docker('POST',`/containers/${Id}/start`); return {...await buildOf(Id),key:await actionKeyOf(Id)}; }
  finally { await docker('DELETE',`/containers/${Id}?force=true`).catch(()=>null); }
 }
 
@@ -347,6 +349,8 @@ async function route(conf,why,identities=null) {
 const browser=await chromium.launch();
 /** @type {any[]} */ const probes=[];
 let candidate=null, model=null;
+/** The repeat build's Server Actions key, read with its identity, for the exposure scan only (never in the evidence). */
+let repeatKey=null;
 /** Every container the run made and removes however it ends. */
 const made=new Set([candidateName,`${candidateName}-unready`,`${candidateName}-owner`,`${candidateName}-repeat`,modelName,sinkName]);
 // Recorded first and set true only after the last observation, so a run an error cuts short is never judged go.
@@ -373,7 +377,9 @@ try {
  const remember=async(/** @type {string} */ container,/** @type {string} */ name)=>{ for(const network of Object.values((await inspect(container))?.NetworkSettings?.Networks??{})) if(network.IPAddress) names.set(network.IPAddress,name); };
  /** The gateway's own log of the run (see `logged`): each line with its addresses named. */
  const gatewayLog=async()=>{
-  const read=await inside(gateway,['sh','-c',`cat ${pairLogFile} 2>/dev/null; true`],{timeout:30000});
+  // A log that cannot be read throws: it is never read as one with no requests in it.
+  const read=await inside(gateway,['cat',pairLogFile],{timeout:30000});
+  assert.equal(read.code,0,`the gateway's log is read: ${read.out.slice(0,200)}`);
   return read.out.split('\n').map(line=>line.split('|')).filter(parts=>parts.length>=11).map(([msec,from,method,uri,pair,upstream,status,header,dpl,action,upgrade])=>({
    at:Math.round(Number(msec)*1000),from:names.get(from)??from,method,uri:uri.replace(/\/c\/[a-z0-9-]+\//,'/c/<slug>/'),pair,
    to:upstream==='-'?null:upstream.split(/[ ,]+/).map(address=>names.get(address.split(':')[0])??address.split(':')[0]),status:Number(status),identity:header!=='-'&&header?header:dpl!=='-'?dpl:'',action:action!=='-'&&Boolean(action),upgrade:upgrade!=='-'&&Boolean(upgrade)}));
@@ -395,6 +401,7 @@ try {
  const runningAddon=evidence.identities.addon.image;
  // A second build of A's own source (scripts/pair-handoff-candidate.sh, unchanged): repeat builds are compared too.
  const again=await identityOfImage(repeatImage,`${candidateName}-repeat`);
+ repeatKey=again.key;
  evidence.identities.repeat={image:repeatImage,identity:again.identity,build:again.buildId,actions:again.actions.length,actionKeyHash:again.actionKeyHash,statics:again.statics.length,compared:compareBuilds(a,again)};
 
  const admin=await sessionOf('proxy-owner@example.com','proxy-owner-password');
@@ -774,13 +781,15 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  await sleep(1000);
  // A late answer: a comment whose request is half sent on A's routing and finished after the switch's commit.
  const lateComment=token('comment');
+ // The switch's commit: the time B was confirmed serving new visits, or 0 when it never was (then nothing is scored as
+ // crossing it).
  let committed=0;
- const lateStatus=await handWritten('POST',`${addonPath}/api/cards/${card}/comments`,member.cookie,{body:lateComment},{between:async()=>{ await attemptSwitch('page parts to B','accepted',candidate,pairB,switched(),{identities:['B']}); committed=now(); }});
+ const lateStatus=await handWritten('POST',`${addonPath}/api/cards/${card}/comments`,member.cookie,{body:lateComment},{between:async()=>{ const routed=await attemptSwitch('page parts to B','accepted',candidate,pairB,switched(),{identities:['B']}); if(routed&&routings.at(-1)?.confirmed===true) committed=now(); }});
  note(`a comment half sent before the switch and finished after it (the switch committed at ${committed} ms): ${lateStatus}`);
  const [delayedFile,delayedRsc]=await Promise.all([delayedReplies,delayedRead]);
  const delayed=[
-  {key:`A's file of ${slowSize} bytes, asked at ${Math.round(delayedFrom)} ms, answered at ${Math.round(delayedFile.at)} ms`,count:delayedFile.file?.status===200&&delayedFile.file.digest===slowDigest&&delayedFile.at>committed?1:0},
-  {key:`an RSC read of the old tab's page, answered at ${Math.round(delayedRsc.at)} ms`,count:delayedRsc.status===200&&/text\/x-component/.test(delayedRsc.type??'')&&delayedRsc.at>committed?1:0},
+  {key:`A's file of ${slowSize} bytes, asked at ${Math.round(delayedFrom)} ms, answered at ${Math.round(delayedFile.at)} ms`,count:!committed?null:delayedFile.file?.status===200&&delayedFile.file.digest===slowDigest&&delayedFile.at>committed?1:0},
+  {key:`an RSC read of the old tab's page, answered at ${Math.round(delayedRsc.at)} ms`,count:!committed?null:delayedRsc.status===200&&/text\/x-component/.test(delayedRsc.type??'')&&delayedRsc.at>committed?1:0},
  ];
  note(`delayed replies to the old tab across the switch (${sent.file} and ${sent.read} bytes sent): file ${delayedFile.file?.status??delayedFile.error} ${delayedFile.file?.digest===slowDigest?'A\'s own':'other'}, RSC ${delayedRsc.status??delayedRsc.error}, both after the commit: ${delayedFile.at>committed&&delayedRsc.at>committed}`);
  // New visits after the commit: a new tab, then a candidate-era Settings tab of the Member, with a marker and a draft.
@@ -1220,7 +1229,7 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
   {place:'pages of A and B',found:holdsKey(await pagesText())},
   {place:'A\'s image metadata',found:holdsKey(await imageText(evidence.identities.A.image))},
   {place:'B\'s image metadata',found:holdsKey(await imageText(candidateImage))},
-  {place:'the repeat build\'s image metadata',found:holdsKey(await imageText(repeatImage))},
+  {place:'the repeat build\'s image metadata',found:holdsKey(await imageText(repeatImage),[keys.A,keys.B,repeatKey])},
   {place:'A\'s log',found:holdsKey(await logText(webA))},
   {place:'B\'s log',found:holdsKey(await logText(candidate))},
   {place:'the gateway\'s log',found:holdsKey(await logText(gateway))},

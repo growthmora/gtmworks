@@ -25,7 +25,7 @@ test('a web process is the owner unless it is told it is a page process; any oth
   assert.throws(() => checkSettings({ ...production, GTMWORKS_WEB_ROLE: 'worker' }), /GTMWORKS_WEB_ROLE must be owner or page/);
 });
 
-test('a page process refuses every upgrade, the Screen\'s and the board\'s included, and calls no handler', () => {
+test('a page process refuses every upgrade, the Screen\'s and the board\'s included, calls no handler and closes each refused connection', async () => {
   const taken = [];
   const socket = () => { const written = []; const duplex = new Duplex({ read() {}, write(chunk, _encoding, done) { written.push(String(chunk)); done(); } }); return { duplex, written }; };
   const asked = path => new URL(path, 'http://gtmworks');
@@ -36,8 +36,10 @@ test('a page process refuses every upgrade, the Screen\'s and the board\'s inclu
   for (const path of [`${screenStreamPath}?agent=a`, `${boardStreamPath}?company=c`, '/c/rs-learning/hermes/api/ws', '/c/rs-learning/plan/addon/live?board=b', '/_next/webpack-hmr']) {
     const { duplex, written } = socket();
     assert.equal(route(asked(path), /** @type {any} */ ({}), duplex, Buffer.alloc(0)), true, path);
+    // The client may keep its sending side open: the refused connection is still destroyed once the answer is written.
+    await new Promise(resolve => setImmediate(resolve));
     assert.match(written.join(''), /^HTTP\/1\.1 421 Misdirected Request\r\n/, path);
-    assert.equal(duplex.destroyed || duplex.writableEnded, true, path);
+    assert.equal(duplex.destroyed, true, path);
   }
   assert.deepEqual(taken, []);
 });

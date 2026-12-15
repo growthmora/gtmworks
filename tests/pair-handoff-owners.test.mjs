@@ -21,6 +21,7 @@ test('one owner per identifier passes; a dual delivery, a misrouted one, a dupli
   assert.equal(oneOwner([...control, { id: 'callback-1', owner: 'web', destinations: ['web', 'second owner'], effects: 1 }]).verdict, 'fail', 'dual delivery');
   assert.equal(oneOwner([...control, { id: 'callback-2', owner: 'web', destinations: ['page'], effects: 0 }]).verdict, 'fail', 'routed to the page process');
   assert.equal(oneOwner([...control, { id: 'mail-1', owner: 'plan-board', destinations: ['plan-board'], effects: 2 }]).verdict, 'fail', 'dual effect');
+  assert.equal(oneOwner([...control, { id: 'job-2', owner: 'worker', destinations: ['worker'], effects: 0 }]).verdict, 'fail', 'reached its owner, its effect lost');
   assert.equal(oneOwner([...control, { id: 'timer-1', owner: 'worker', destinations: [], effects: null }]).verdict, 'inconclusive', 'missing observation');
   assert.equal(oneOwner([]).verdict, 'inconclusive');
   assert.equal(oneOwner([...control, { id: 'callback-3', owner: 'web', destinations: ['web'], effects: NaN }]).verdict, 'inconclusive', 'a count that failed to read');
