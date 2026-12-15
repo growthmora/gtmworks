@@ -167,6 +167,8 @@ const edit=async(page:Page,slug:string,name:string,description:string,answer:str
 
 test('an Administrator edits a line: business-lines is rewritten, the slug stays, the line\'s own Skill keeps Lead\'s detail, and the log names the rename',async({page})=>{
  putBackLinesAbove();
+ // The line keeps its instance through every edit (#3482).
+ const made=linesOf(skill('business-lines')!)[0].instance;
  const detail='\n## Prices\n\nEvery course is 1,500 EGP.\n';
  fake.settings.skills.get(space)!.set('line-rs-learning',`${skill('line-rs-learning')}${detail}`);
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=lines');
@@ -184,7 +186,7 @@ test('an Administrator edits a line: business-lines is rewritten, the slug stays
  const line={slug:'rs-learning',name:'RS Platform',description:'Courses on demand, for working accountants.'};
  const lines=linesOf(skill('business-lines')!);
  expect(lines.map(one=>one.slug)).toEqual(['rs-learning','rs-learning-2','line']);
- expect(lines[0]).toMatchObject(line);
+ expect(lines[0]).toEqual({...line,...(made?{instance:made}:{})});
  expect(skill('line-rs-learning')).toBe(`${lineSkill(line)}${detail}`);
  expect(fake.settings.skills.get(space)!.has('line-rs-platform')).toBe(false);
  expect(fake.settings.skillLocks.has(`${space}:line-rs-learning`)).toBe(false);
@@ -196,7 +198,7 @@ test('an Administrator edits a line: business-lines is rewritten, the slug stays
  await edit(page,'rs-learning','RS Platform','Our key sk-proj-abcdefghijklmnopqrstuvwxyz0123456789','This looks like a password, key or token. Every agent reads the lines, so keep secrets out of them.');
  await edit(page,'rs-learning','rs-learning!','Platform.','A line with this name already exists.');
  await edit(page,'rs-learning','RS Platform','Courses on demand, for working accountants.','Nothing changed.');
- expect(linesOf(skill('business-lines')!)[0]).toMatchObject(line);
+ expect(linesOf(skill('business-lines')!)[0]).toEqual({...line,...(made?{instance:made}:{})});
 
  // Another Administrator changes the line while this form is open (#1437): the save is refused, the words stay in the
  // fields, the line as it is now shows under them, and nothing is written or logged. Sent again, it lands over it.
@@ -335,9 +337,10 @@ test('an edit and a removal opened on a line made again at its slug in another t
   await openRemoval(other,'webinars','No task carries this line.');
   await other.locator('.sov #bl-webinars-remove-go').click();
   await expect(other.locator('.toast').filter({hasText:'“Webinars” is removed.'})).toBeVisible();
-  await add(other,'Webinars','Live sessions, again.','“Webinars” is added.');
+  // Made again with the same name and description, so the old edit's opened text matches the new line.
+  await add(other,'Webinars','Live sessions.','“Webinars” is added.');
   const made=linesOf(skill('business-lines')!).find(line=>line.slug==='webinars')!;
-  expect(made).toMatchObject({name:'Webinars',description:'Live sessions, again.'});
+  expect(made).toMatchObject({name:'Webinars',description:'Live sessions.'});
   expect(made.instance).toBeTruthy(); expect(made.instance).not.toBe(old.instance);
   const list=skill('business-lines'); const own=skill('line-webinars');
 
@@ -350,7 +353,7 @@ test('an edit and a removal opened on a line made again at its slug in another t
   expect(removed().filter(entry=>(entry.details as {slug:string}).slug==='webinars')).toHaveLength(1);
   // The edit's tab reads the list again: the new line is its own row, closed.
   await expect(editRow.locator('#bl-webinars-form')).toHaveCount(0);
-  await expect(editRow).toContainText('Live sessions, again.');
+  await expect(editRow).toContainText('Live sessions.');
  } finally {
   // The tests below read the list as it was before this one.
   await removing.close(); await other.close();
