@@ -3021,8 +3021,13 @@ db -c "insert into public.company_addons(company_id,addon,turned_on) values('000
   on conflict (company_id,addon) do update set turned_on=true;" > /dev/null || fail 'the Plan board on for the Company before an update it does not start on'
 public_board=$(admin_db -c "insert into plan_board.boards(company_id,name,made_by,visibility) values('00000000-0000-4000-8000-000000000238','Public board',gen_random_uuid(),'public') returning id;" | head -n 1) \
   && [[ -n $public_board ]] || fail 'a public board of the Plan board Add-on'
-board_page() { docker run --rm --network host "$curl_image" -sS -o "$RUNNER_TEMP/board-page.html" -w '%{http_code}' -H 'Accept: text/html' -H 'Sec-Fetch-Dest: document' \
-  "http://127.0.0.1:3000/c/one-line-probe/plan/addon/b/$public_board"; }
+# The page's body comes out of the curl container on its stdout, into a host file, its status on the line after it.
+board_page() {
+  docker run --rm --network host "$curl_image" -sS -w '\n%{http_code}' -H 'Accept: text/html' -H 'Sec-Fetch-Dest: document' \
+    "http://127.0.0.1:3000/c/one-line-probe/plan/addon/b/$public_board" > "$RUNNER_TEMP/board-page.out" || return 1
+  sed '$d' "$RUNNER_TEMP/board-page.out" > "$RUNNER_TEMP/board-page.html"
+  tail -n 1 "$RUNNER_TEMP/board-page.out"
+}
 pin_plan_board() { sed "/^  plan-board:\$/,/^  [a-z]/s#^    image: .*#    image: $1#" "$RUNNER_TEMP/docker-compose.install.yml" > docker-compose.install.yml; }
 [[ $(board_page) == 200 ]] || fail 'the public board page answers before the update'
 other_hash=$(printf '%064d' 0)
