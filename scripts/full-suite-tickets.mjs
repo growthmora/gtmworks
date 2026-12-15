@@ -180,12 +180,13 @@ export function fixPulls(events, timeline, repository) {
   return [...new Set(merged.map(pull => pull.number))];
 }
 
-/** Whether a pull request's body closes the issue with one of GitHub's closing keywords (`Closes #3484`, `fixes
- * owner/repo#3484`): a pull request that only mentions the ticket and merged as a person closed it is no fix (#3509's
- * review). */
-export function closesIssue(body, number) {
-  const keyword = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+(?:[\w.-]+\/[\w.-]+)?#(\d+)\b/gi;
-  return [...String(body ?? '').matchAll(keyword)].some(match => Number(match[1]) === Number(number));
+/** Whether a pull request's body in `repository` closes its issue with one of GitHub's closing keywords (`Closes #3484`,
+ * `fixes owner/repo#3484` naming this repository): a pull request that only mentions the ticket, or closes another
+ * repository's issue of that number, and merged as a person closed it is no fix (#3509's review). */
+export function closesIssue(body, number, repository) {
+  const keyword = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+([\w.-]+\/[\w.-]+)?#(\d+)\b/gi;
+  return [...String(body ?? '').matchAll(keyword)].some(([, repo, issue]) => Number(issue) === Number(number)
+    && (repo === undefined || repo.toLowerCase() === String(repository).toLowerCase()));
 }
 
 /** Does a run lack the fix? GitHub's compare of the fix with the run's commit (`compare/<fix>...<sha>`) says `behind` when
@@ -239,7 +240,7 @@ export function fileTickets({ repository, sha, items, gh, log = console.log }) {
         for (const pull of pulls) {
           try {
             const read = JSON.parse(gh(['api', `repos/${repository}/pulls/${pull}`]));
-            if (closesIssue(read.body, held)) fix = read.merge_commit_sha;
+            if (closesIssue(read.body, held, repository)) fix = read.merge_commit_sha;
           }
           catch (error) { log(`::warning::could not read pull request #${pull} that closed #${held} (${firstLineOf(error)})`); }
           if (fix) break;
