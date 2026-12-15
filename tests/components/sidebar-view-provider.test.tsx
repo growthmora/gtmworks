@@ -31,7 +31,7 @@ function Filter() {
   <output>{view.conversations.agents.join(',')}</output></>;
 }
 const drawn = (failed: boolean) => render(<LanguageProvider language="en">
- <SidebarViewProvider company={company} person={person} initial={failed ? { known: false, view: null } : { known: true, view: null }} agents={agents} drawn={['agents', 'conversations']}><Filter/></SidebarViewProvider>
+ <SidebarViewProvider company={company} person={person} initial={failed ? { known: false, view: null, revision: 0 } : { known: true, view: null, revision: 0 }} agents={agents} drawn={['agents', 'conversations']}><Filter/></SidebarViewProvider>
 </LanguageProvider>);
 
 test('after a failed read, an Agent ticked is added to the Agents the kept view filters by, which stay', async () => {
@@ -89,7 +89,7 @@ test('a working section hidden and shown again is the same part, and keeps what 
   return <button type="button" onClick={() => change(was => ({ ...was, sections: { ...was.sections, hidden: hidden ? was.sections.hidden.filter(key => key !== 'addons') : [...was.sections.hidden, 'addons'] } }))}>{hidden ? 'Show' : 'Hide'}</button>;
  }
  const screen = await render(<LanguageProvider language="en">
-  <SidebarViewProvider company={company} person={person} initial={{ known: true, view: null }} agents={agents} drawn={['agents', 'conversations']}>
+  <SidebarViewProvider company={company} person={person} initial={{ known: true, view: null, revision: 0 }} agents={agents} drawn={['agents', 'conversations']}>
    <Hide/><SidebarSections parts={{ addons: <Held/>, projects: <p>Projects</p> }} working={['addons']}/>
   </SidebarViewProvider>
  </LanguageProvider>);

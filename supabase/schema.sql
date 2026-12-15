@@ -12153,16 +12153,36 @@ CREATE FUNCTION public.set_sidebar_view(c uuid, chosen jsonb) RETURNS boolean
     AS $$
 begin
  if auth.uid() is null or not public.is_member(c) then return false; end if;
- if chosen is null then
-  delete from public.sidebar_views where company_id=c and person_id=auth.uid();
- else
-  insert into public.sidebar_views(company_id, person_id, view, changed_at) values (c, auth.uid(), chosen, now())
-   on conflict (person_id, company_id) do update set view=excluded.view, changed_at=excluded.changed_at;
- end if;
+ insert into public.sidebar_views as v (company_id, person_id, view, revision, changed_at) values (c, auth.uid(), coalesce(chosen,'{}'), 1, now())
+  on conflict (person_id, company_id) do update set view=excluded.view, revision=v.revision+1, changed_at=excluded.changed_at;
  return true;
 end $$;
 
 ALTER FUNCTION public.set_sidebar_view(c uuid, chosen jsonb) OWNER TO postgres;
+
+--
+-- Name: set_sidebar_view(uuid, jsonb, bigint); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.set_sidebar_view(c uuid, chosen jsonb, revision bigint) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+ kept bigint;
+begin
+ if auth.uid() is null or not public.is_member(c) then return null; end if;
+ -- A first write has a row to compare with: none kept is the revision 0.
+ insert into public.sidebar_views (company_id, person_id) values (c, auth.uid()) on conflict (person_id, company_id) do nothing;
+ -- Two writes over one revision: the row's lock makes the second wait, and it then finds the revision raised.
+ update public.sidebar_views v set view=coalesce(chosen,'{}'), revision=v.revision+1, changed_at=now()
+  where v.company_id=c and v.person_id=auth.uid() and v.revision=set_sidebar_view.revision
+  returning v.revision into kept;
+ if kept is not null then return jsonb_build_object('kept',true,'revision',kept); end if;
+ return (select jsonb_build_object('kept',false,'view',v.view,'revision',v.revision) from public.sidebar_views v where v.company_id=c and v.person_id=auth.uid());
+end $$;
+
+ALTER FUNCTION public.set_sidebar_view(c uuid, chosen jsonb, revision bigint) OWNER TO postgres;
 
 --
 -- Name: set_theme(text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -12426,10 +12446,63 @@ CREATE FUNCTION public.sidebar_view(c uuid) RETURNS jsonb
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
- select v.view from public.sidebar_views v where v.company_id=c and v.person_id=auth.uid() and public.is_member(c);
+ select nullif(v.view,'{}') from public.sidebar_views v where v.company_id=c and v.person_id=auth.uid() and public.is_member(c);
 $$;
 
 ALTER FUNCTION public.sidebar_view(c uuid) OWNER TO postgres;
+
+--
+-- Name: sidebar_view_fits(jsonb); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.sidebar_view_fits(view jsonb) RETURNS boolean
+    LANGUAGE plpgsql IMMUTABLE
+    SET search_path TO ''
+    AS $$
+declare
+ fields constant jsonb := '{"conversations":["sort","group","unread","agents"],"projects":["sort","agents","order"],"sections":["order","hidden","folded"]}';
+ choices constant jsonb := '{"conversations":{"sort":["activity","created","name"],"group":["day","agent","project","none"]},"projects":{"sort":["activity","name","manual"]}}';
+ lists constant jsonb := '{"conversations":{"agents":null},"projects":{"agents":null,"order":null},"sections":{"order":["agents","projects","conversations","addons","more"],"hidden":["agents","projects","conversations","addons","more"],"folded":["agents","projects","conversations"]}}';
+ part text; field text; value jsonb; item jsonb;
+begin
+ if view is null or jsonb_typeof(view)<>'object' then return false; end if;
+ for part, value in select * from jsonb_each(view) loop
+  if not fields ? part or jsonb_typeof(value)<>'object' then return false; end if;
+  for field in select jsonb_object_keys(value) loop
+   if not fields->part ? field then return false; end if;
+  end loop;
+  for field in select jsonb_object_keys(coalesce(choices->part,'{}')) loop
+   if value ? field and not choices->part->field @> jsonb_build_array(value->field) then return false; end if;
+  end loop;
+  if part='conversations' and value ? 'unread' and jsonb_typeof(value->'unread')<>'boolean' then return false; end if;
+  for field in select jsonb_object_keys(lists->part) loop
+   continue when not value ? field;
+   if jsonb_typeof(value->field)<>'array' or jsonb_array_length(value->field)>200 then return false; end if;
+   for item in select jsonb_array_elements(value->field) loop
+    if jsonb_typeof(item)<>'string' or char_length(item#>>'{}') not between 1 and 200 then return false; end if;
+    if jsonb_typeof(lists->part->field)='array' and not lists->part->field @> jsonb_build_array(item) then return false; end if;
+   end loop;
+  end loop;
+ end loop;
+ return true;
+end $$;
+
+ALTER FUNCTION public.sidebar_view_fits(view jsonb) OWNER TO postgres;
+
+--
+-- Name: sidebar_view_kept(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.sidebar_view_kept(c uuid) RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select case when auth.uid() is not null and public.is_member(c) then coalesce(
+  (select jsonb_build_object('view',v.view,'revision',v.revision) from public.sidebar_views v where v.company_id=c and v.person_id=auth.uid()),
+  jsonb_build_object('view','{}'::jsonb,'revision',0)) end;
+$$;
+
+ALTER FUNCTION public.sidebar_view_kept(c uuid) OWNER TO postgres;
 
 --
 -- Name: start_app_sign_in(uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -15531,6 +15604,7 @@ CREATE TABLE public.sidebar_views (
     person_id uuid NOT NULL,
     view jsonb DEFAULT '{}'::jsonb NOT NULL,
     changed_at timestamp with time zone DEFAULT now() NOT NULL,
+    revision bigint DEFAULT 0 NOT NULL,
     CONSTRAINT sidebar_views_view_check CHECK (((jsonb_typeof(view) = 'object'::text) AND (octet_length((view)::text) <= 65536)))
 );
 
@@ -16627,6 +16701,13 @@ ALTER TABLE ONLY public.setup_claim
 
 ALTER TABLE ONLY public.sidebar_views
     ADD CONSTRAINT sidebar_views_pkey PRIMARY KEY (person_id, company_id);
+
+--
+-- Name: sidebar_views sidebar_views_view_fits; Type: CHECK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.sidebar_views
+    ADD CONSTRAINT sidebar_views_view_fits CHECK (public.sidebar_view_fits(view)) NOT VALID;
 
 --
 -- Name: stopped_runs stopped_runs_once; Type: CONSTRAINT; Schema: public; Owner: postgres
@@ -23791,6 +23872,13 @@ REVOKE ALL ON FUNCTION public.set_sidebar_view(c uuid, chosen jsonb) FROM PUBLIC
 GRANT ALL ON FUNCTION public.set_sidebar_view(c uuid, chosen jsonb) TO authenticated;
 
 --
+-- Name: FUNCTION set_sidebar_view(c uuid, chosen jsonb, revision bigint); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.set_sidebar_view(c uuid, chosen jsonb, revision bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.set_sidebar_view(c uuid, chosen jsonb, revision bigint) TO authenticated;
+
+--
 -- Name: FUNCTION set_theme(chosen_theme text); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -23871,6 +23959,19 @@ REVOKE ALL ON FUNCTION public.shared_space_profile(c uuid) FROM PUBLIC;
 
 REVOKE ALL ON FUNCTION public.sidebar_view(c uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.sidebar_view(c uuid) TO authenticated;
+
+--
+-- Name: FUNCTION sidebar_view_fits(view jsonb); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.sidebar_view_fits(view jsonb) FROM PUBLIC;
+
+--
+-- Name: FUNCTION sidebar_view_kept(c uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.sidebar_view_kept(c uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.sidebar_view_kept(c uuid) TO authenticated;
 
 --
 -- Name: FUNCTION start_app_sign_in(c uuid, app_key text, flow text); Type: ACL; Schema: public; Owner: postgres

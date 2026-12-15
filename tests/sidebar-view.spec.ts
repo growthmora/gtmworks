@@ -215,7 +215,7 @@ test('sections are hidden, reordered by the keyboard and by dragging, and folded
  await expect(sidebar(page).getByRole('button',{name:'More sections'})).toBeVisible();
  await expect(sidebar(page).getByRole('button',{name:'Projects section'})).toHaveAttribute('aria-expanded','true');
  await expect.poll(()=>groupsShown(page)).not.toContain(`agent:${lead}`);
- await expect.poll(async()=>(await laneRowsAsync<{n:number}>(`select count(*)::int as n from public.sidebar_views where person_id='${omar}'`))[0]?.n).toBe(0);
+ await expect.poll(async()=>(await laneRowsAsync<{view:unknown}>(`select view from public.sidebar_views where person_id='${omar}'`)).map(row=>row.view)).toEqual([{}]);
  // Customize from More: Conversations hidden still count what is unread, for the page's title; Escape closes the window
  // and gives the focus back to More.
  await expect(page).toHaveTitle(/^\(2\) /);

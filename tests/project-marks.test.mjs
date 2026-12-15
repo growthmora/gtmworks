@@ -43,7 +43,7 @@ function service({agentsFail=false}={}) {
 }
 /** A Member's own session, who writes Conversations and sees the lead Agent. */
 function member() {
- /** @type {any} */ const chain={select:()=>chain,eq:()=>chain,order:()=>chain,
+ /** @type {any} */ const chain={select:()=>chain,eq:()=>chain,order:()=>chain,gt:()=>chain,limit:()=>chain,
   maybeSingle:async()=>({data:null,error:null}),then:(/** @type {any} */ done)=>done({data:[],error:null})};
  return {from:()=>chain,rpc:async(/** @type {string} */ name)=>{
   if(name==='conversation_can_write') return {data:true,error:null};

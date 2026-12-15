@@ -11,7 +11,7 @@ import './sidebar-view.css';
 
 // The person's own view of the sidebar (#3426; decision 0208): how their Conversations and projects are sorted, grouped
 // and filtered, and which sections show, in which order, folded or not. The Shell reads it with the sidebar's own reads
-// (public.sidebar_view), so the first draw is already theirs, and every change is drawn at once and kept for them on the
+// (public.sidebar_view_kept), so the first draw is already theirs, and every change is drawn at once and kept for them on the
 // server (app/api/sidebar/view), so the same person on the laptop and the phone sees the same view. As Hermes Desktop's
 // own sidebar view, over gtmworks's lists: an Agent here is Desktop's profile.
 
@@ -26,56 +26,74 @@ export function useSidebarView():SidebarViewPlace {
 }
 
 type Make=(view:SidebarView)=>SidebarView;
+type Kept={view:unknown,revision:number};
+// How many times running one save is answered that another browser kept a view since, before it says it was not kept.
+const rebaseMost=3;
 /**
- * `initial`: the Shell's read of the view kept for `person`; `known` false when that read failed, and the default is drawn.
- * Every save names `person`, the one this sidebar was drawn for: after another tab signed in as someone else, the route
- * keeps nothing of this one (app/api/sidebar/view), so it never changes another person's view.
+ * `initial`: the Shell's read of the view kept for `person`, with its revision; `known` false when that read failed, and
+ * the default is drawn. Every save names `person`, the one this sidebar was drawn for: after another tab signed in as
+ * someone else, the route keeps nothing of this one (app/api/sidebar/view), so it never changes another person's view.
  */
-export function SidebarViewProvider({company,person,initial,agents,drawn,children}:{company:string,person:string,initial:{known:boolean,view:unknown},agents:ViewAgent[],drawn:readonly SidebarSection[],children:ReactNode}) {
+export function SidebarViewProvider({company,person,initial,agents,drawn,children}:{company:string,person:string,initial:{known:boolean,view:unknown,revision:number},agents:ViewAgent[],drawn:readonly SidebarSection[],children:ReactNode}) {
  const {t}=useI18n();
  const [view,setView]=useState(()=>sidebarView(initial.view));
  const [customizing,setCustomizing]=useState(false); const back=useRef<HTMLElement|null>(null);
  // Saves go one at a time, each the newest view: a later change never lands before an earlier one, and a run of quick
  // changes sends only the last. `undefined` is nothing to send; null is Reset view, said done only once it is kept.
  const next=useRef<SidebarView|null|undefined>(undefined); const sending=useRef(false);
- // Whether the view this sidebar builds on is the one kept for the person. Until it is (the Shell's read failed), the
- // changes made are drawn and held, and the kept view is read first: they are made again on it and only then sent, so a
- // default drawn for a failed read never replaces the person's own choices.
- const known=useRef(initial.known); const held=useRef<Make[]>([]);
+ // The revision of the view kept for the person that this sidebar builds on, which each save names (#3489), and the
+ // changes made since it, not yet kept. A save over an older revision is answered the view another browser of theirs
+ // kept since: the changes held are made again on it and sent, so neither browser puts back the other's older choices.
+ // Until the view is known (the Shell's read failed), it is read first the same way, so a default drawn for a failed
+ // read never replaces the person's own choices.
+ const known=useRef(initial.known); const revision=useRef(initial.revision); const held=useRef<Make[]>([]);
  // The view drawn now, for a change made from it: the next change builds on the last, not on a render's stale copy.
  const current=useRef(view);
+ const rebased=(kept:Kept)=>{
+  if(Number.isSafeInteger(kept.revision)) revision.current=kept.revision; known.current=true;
+  let made=sidebarView(kept.view); for(const make of held.current) made=sidebarView(make(made));
+  current.current=made; setView(made);
+ };
  const send=async()=>{
   if(sending.current) return; sending.current=true;
   if(!known.current) {
    // A body that cannot be read is a failed read too: the lock is let go either way.
-   const kept=await fetch(`/api/sidebar/view?company=${company}&person=${person}`,{cache:'no-store'}).then(answer=>answer.ok?answer.json() as Promise<{view:unknown}>:null).catch(()=>null);
-   // A Reset view made meanwhile replaced the whole view: what was read is not needed.
-   if(!known.current) {
-    if(!kept) { sending.current=false; toast(t('sbViewNotSaved'),{icon:'x'}); return; }
-    known.current=true;
-    let made=sidebarView(kept.view); for(const make of held.current) made=sidebarView(make(made));
-    held.current=[]; current.current=made; setView(made); next.current=made;
-   }
+   const kept=await fetch(`/api/sidebar/view?company=${company}&person=${person}`,{cache:'no-store'}).then(answer=>answer.ok?answer.json() as Promise<Kept>:null).catch(()=>null);
+   if(!kept) { sending.current=false; toast(t('sbViewNotSaved'),{icon:'x'}); return; }
+   rebased(kept);
+   // A Reset view held stays a Reset view; any other change is sent as the view it is now made on.
+   if(next.current!==null) next.current=current.current;
   }
+  let rebases=0;
   while(next.current!==undefined) {
-   const body=next.current; next.current=undefined;
-   const saved=await fetch('/api/sidebar/view',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,person,view:body})}).then(answer=>answer.ok,()=>false);
-   if(next.current!==undefined) continue;
-   if(!saved) toast(t('sbViewNotSaved'),{icon:'x'});
-   else if(body===null) toast(t('sbViewResetDone'),{icon:'restore'});
+   const body=next.current; next.current=undefined; const sent=held.current.length;
+   const answer=await fetch('/api/sidebar/view',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,person,view:body,revision:revision.current})})
+    .then(async answer=>({status:answer.status,body:await answer.json().catch(()=>null) as (Kept&{error?:string})|null}),()=>null);
+   if(answer?.status===200&&answer.body) {
+    if(Number.isSafeInteger(answer.body.revision)) revision.current=answer.body.revision;
+    held.current.splice(0,sent);
+    if(next.current===undefined&&body===null) toast(t('sbViewResetDone'),{icon:'restore'});
+    continue;
+   }
+   if(answer?.status===409&&answer.body?.error==='sidebarViewChanged'&&rebases++<rebaseMost) {
+    rebased(answer.body);
+    next.current=(next.current===undefined?body:next.current)===null?null:current.current;
+    continue;
+   }
+   // Still changed by another browser after that many: the view kept is read again before the next change is sent.
+   if(answer?.status===409&&answer.body?.error==='sidebarViewChanged') known.current=false;
+   if(next.current===undefined) toast(t('sbViewNotSaved'),{icon:'x'});
   }
   sending.current=false;
  };
  const change=(make:Make)=>{
   const made=sidebarView(make(current.current)); current.current=made; setView(made);
-  if(!known.current) held.current.push(make);
-  next.current=made; void send();
+  held.current.push(make); next.current=made; void send();
  };
- // Reset view replaces the whole view, whatever is kept: nothing held needs the kept one read first.
+ // Reset view replaces the whole view, whatever is kept: made again on a view another browser kept, it is still the default.
  const reset=()=>{
-  current.current=sidebarView(null); setView(current.current);
-  known.current=true; held.current=[];
-  next.current=null; void send();
+  const made=sidebarView(null); current.current=made; setView(made);
+  held.current.push(()=>sidebarView(null)); next.current=null; void send();
  };
  const customize=(to?:HTMLElement|null)=>{ back.current=to??(document.activeElement instanceof HTMLElement?document.activeElement:null); setCustomizing(true); };
  // Closed, the focus goes back to what opened it; if Customize hid that (More, or the Conversations and their menu), to
@@ -201,18 +219,20 @@ function CustomizeSidebar({close}:{close:()=>void}) {
  const {say,live}=useMoveSaid();
  const [dragged,setDragged]=useState<SidebarSection|null>(null);
  // The sections this sidebar draws, in the person's order; More, in the foot, last and apart.
- const order=view.sections.order.filter(key=>key!=='more'&&drawn.includes(key)) as SidebarSection[];
  const name=(key:SidebarSection)=>t(sectionWords[key]);
- const place=(key:SidebarSection,to:SidebarSection[])=>{
-  // A section this sidebar does not draw keeps its place after them, and More its place at the end, in the foot.
-  change(was=>({...was,sections:{...was.sections,order:[...to,...was.sections.order.filter(one=>!to.includes(one)&&one!=='more'),'more']}}));
-  say(t('sbViewMoved',name(key),to.indexOf(key)+1,to.length));
+ // A move is made on the order kept, so made again on a view another browser kept since (#3489) it moves this section
+ // only. A section this sidebar does not draw keeps its place after them, and More its place at the end, in the foot.
+ const drawnOrder=(of:SidebarView)=>of.sections.order.filter(key=>key!=='more'&&drawn.includes(key)) as SidebarSection[];
+ const place=(key:SidebarSection,move:(order:SidebarSection[])=>SidebarSection[])=>{
+  change(was=>{ const to=move(drawnOrder(was)); return {...was,sections:{...was.sections,order:[...to,...was.sections.order.filter(one=>!to.includes(one)&&one!=='more'),'more']}}; });
+  const to=move(order); say(t('sbViewMoved',name(key),to.indexOf(key)+1,to.length));
  };
+ const order=drawnOrder(view);
  const shown=(key:SidebarSection)=>!view.sections.hidden.includes(key);
  // Hiding the last of More and Conversations would hide this window's doors: that checkbox is held.
  const held=(key:SidebarSection)=>shown(key)&&(key==='more'||key==='conversations')&&!shown(key==='more'?'conversations':'more');
  const show=(key:SidebarSection,on:boolean)=>change(was=>({...was,sections:{...was.sections,hidden:on?was.sections.hidden.filter(one=>one!==key):[...was.sections.hidden,key]}}));
- const drop=(event:DragEvent,key:SidebarSection)=>{ event.preventDefault(); if(dragged&&dragged!==key) place(dragged,moveTo(order,dragged,order.indexOf(key))); setDragged(null); };
+ const drop=(event:DragEvent,key:SidebarSection)=>{ event.preventDefault(); if(dragged&&dragged!==key) place(dragged,list=>moveTo(list,dragged,list.indexOf(key))); setDragged(null); };
  const row=(key:SidebarSection,index:number|null)=>{
   const keep=held(key);
   return <li key={key} className={`sbc-row${dragged===key?' is-dragged':''}`} draggable={index!==null} data-section={key}
@@ -224,8 +244,8 @@ function CustomizeSidebar({close}:{close:()=>void}) {
     <span className="sbc-name">{name(key)}</span></label>
    {keep&&<span className="sbc-note" id={`sbc-keep-${key}`}>{t('sbViewKeepOne')}</span>}
    {index===null?<span className="sbc-note" id="sbc-foot">{t('sbViewAtFoot')}</span>:<span className="sbc-moves">
-    <button type="button" className="ibtn" aria-label={t('sbViewMoveUp',name(key))} title={t('sbViewMoveUp',name(key))} disabled={index===0} onClick={()=>place(key,moveBy(order,key,-1))}><ShellIcon name="up"/></button>
-    <button type="button" className="ibtn" aria-label={t('sbViewMoveDown',name(key))} title={t('sbViewMoveDown',name(key))} disabled={index===order.length-1} onClick={()=>place(key,moveBy(order,key,1))}><ShellIcon name="arrowDown"/></button>
+    <button type="button" className="ibtn" aria-label={t('sbViewMoveUp',name(key))} title={t('sbViewMoveUp',name(key))} disabled={index===0} onClick={()=>place(key,list=>moveBy(list,key,-1))}><ShellIcon name="up"/></button>
+    <button type="button" className="ibtn" aria-label={t('sbViewMoveDown',name(key))} title={t('sbViewMoveDown',name(key))} disabled={index===order.length-1} onClick={()=>place(key,list=>moveBy(list,key,1))}><ShellIcon name="arrowDown"/></button>
    </span>}
   </li>;
  };

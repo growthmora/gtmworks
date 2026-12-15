@@ -28,11 +28,21 @@ function server({members={[omar]:[company]},failing=null}={}) {
    calls.push([name,args]);
    if(failing===name) return {data:null,error:{message:'down'}};
    const member=(members[person]??[]).includes(args.c);
-   if(name==='sidebar_view') return {data:member?rows.get(`${person} ${args.c}`)??null:null,error:null};
+   const key=`${person} ${args.c}`, kept=rows.get(key)??{view:{},revision:0};
+   // As public.sidebar_view_kept and public.set_sidebar_view(c, chosen, revision) (#3489): a view with its revision, and
+   // a write only over the revision kept now; Reset view empties the view and raises the revision.
+   if(name==='sidebar_view_kept') return {data:member?structuredClone(kept):null,error:null};
    assert.equal(name,'set_sidebar_view');
-   if(!member) return {data:false,error:null};
-   if(args.chosen===null) rows.delete(`${person} ${args.c}`); else rows.set(`${person} ${args.c}`,structuredClone(args.chosen));
-   return {data:true,error:null};
+   // The previous release's set_sidebar_view(c, chosen): kept over whatever is kept, the revision raised too.
+   if(!('revision' in args)) {
+    if(!member) return {data:false,error:null};
+    rows.set(key,{view:structuredClone(args.chosen??{}),revision:kept.revision+1});
+    return {data:true,error:null};
+   }
+   if(!member) return {data:null,error:null};
+   if(args.revision!==kept.revision) return {data:{kept:false,...structuredClone(kept)},error:null};
+   rows.set(key,{view:structuredClone(args.chosen??{}),revision:kept.revision+1});
+   return {data:{kept:true,revision:kept.revision+1},error:null};
   }});
  // One browser: the routes as the signed-in person reaches them, from a page drawn for `drawnFor` (the same person,
  // unless another tab has signed in as someone else since).
@@ -45,9 +55,12 @@ function server({members={[omar]:[company]},failing=null}={}) {
     return (members[who]??[]).includes(asked)?'allowed':'refused';
    }},
   });
+  // The revision this browser last read or kept, sent with its next save, as app/sidebar-view.tsx does.
+  let revision=0;
+  const answered=async answer=>{ const body=await answer.json(); if(typeof body.revision==='number') revision=body.revision; return {status:answer.status,body}; };
   return {
-   read:async(at=company)=>{ const answer=await route.GET(new NextRequest(`http://app.test/api/sidebar/view?company=${at}&person=${drawnFor}`)); return {status:answer.status,body:await answer.json()}; },
-   keep:async(view,at=company)=>{ const answer=await route.PUT(new NextRequest('http://app.test/api/sidebar/view',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({company:at,person:drawnFor,view})})); return {status:answer.status,body:await answer.json()}; },
+   read:async(at=company)=>answered(await route.GET(new NextRequest(`http://app.test/api/sidebar/view?company=${at}&person=${drawnFor}`))),
+   keep:async(view,at=company,given={})=>answered(await route.PUT(new NextRequest('http://app.test/api/sidebar/view',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({company:at,person:drawnFor,view,revision:'sent' in given?given.sent:revision})}))),
   };
  };
  return {browser,rows,calls};
@@ -56,7 +69,7 @@ function server({members={[omar]:[company]},failing=null}={}) {
 test('the view one browser keeps is the view the same person reads on a second browser (#3426)', async () => {
  const {browser}=server();
  const laptop=browser(omar), phone=browser(omar);
- assert.deepEqual((await phone.read()).body,{view:defaultSidebarView},'nothing kept yet: the default');
+ assert.deepEqual((await phone.read()).body,{view:defaultSidebarView,revision:0},'nothing kept yet: the default');
  const chosen={conversations:{sort:'name',group:'agent',unread:true,agents:['lead']},projects:{sort:'manual',order:['ads p1'],agents:[]},
   sections:{order:['conversations','agents','projects','addons','more'],hidden:['more'],folded:['agents']}};
  const kept=await laptop.keep(chosen);
@@ -73,13 +86,13 @@ test('a view is kept whole and only with choices the sidebar knows; Reset view p
  const {browser,rows}=server();
  const laptop=browser(omar);
  await laptop.keep({conversations:{sort:'size',group:'agent'},sections:{hidden:['agents','bogus']},extra:'<script>'});
- const stored=rows.get(`${omar} ${company}`);
+ const stored=rows.get(`${omar} ${company}`).view;
  assert.deepEqual(stored,sidebarView({conversations:{group:'agent'},sections:{hidden:['agents']}}),'unknown choices are dropped before they are kept');
  assert.equal('extra' in stored,false);
  const reset=await laptop.keep(null);
  assert.equal(reset.status,200);
  assert.deepEqual(reset.body.view,defaultSidebarView);
- assert.equal(rows.has(`${omar} ${company}`),false,'Reset view keeps nothing');
+ assert.deepEqual(rows.get(`${omar} ${company}`),{view:{},revision:2},'Reset view keeps nothing of the view, at a new revision');
  assert.deepEqual((await browser(omar).read()).body.view,defaultSidebarView);
 });
 
@@ -97,7 +110,7 @@ test('each person keeps their own view, and nobody keeps or reads one in a Compa
 });
 
 test('a read or a save the database cannot answer says so, and the sidebar keeps what it shows (#3426)', async () => {
- assert.deepEqual((await server({failing:'sidebar_view'}).browser(omar).read()),{status:503,body:{error:'sidebarUnavailable'}});
+ assert.deepEqual((await server({failing:'sidebar_view_kept'}).browser(omar).read()),{status:503,body:{error:'sidebarUnavailable'}});
  assert.deepEqual((await server({failing:'set_sidebar_view'}).browser(omar).keep({})),{status:503,body:{error:'sidebarViewNotSaved'}});
 });
 
@@ -109,8 +122,45 @@ test('a page drawn for one person keeps and reads nothing once another has signe
  assert.deepEqual(await stale.keep({conversations:{sort:'created'}}),{status:409,body:{error:'readerChanged'}});
  assert.deepEqual(await stale.keep(null),{status:409,body:{error:'readerChanged'}});
  assert.deepEqual(await stale.read(),{status:409,body:{error:'readerChanged'}});
- assert.equal(rows.get(`${sara} ${company}`).conversations.sort,'name');
+ assert.equal(rows.get(`${sara} ${company}`).view.conversations.sort,'name');
  assert.equal(calls.filter(([name])=>name==='set_sidebar_view').length,1,'only Sara\'s own save reached the database');
  // A request that names no person is refused too.
  assert.equal((await browser(sara,null).keep({})).status,400);
+});
+
+test('two browsers of one person never put back each other\'s older choices: a save over an older revision is answered the view kept now (#3489)', async () => {
+ const {browser,rows}=server();
+ const laptop=browser(omar), phone=browser(omar);
+ await laptop.read(); await phone.read();
+ // The laptop keeps a change first.
+ const first=await laptop.keep(sidebarView({conversations:{sort:'name'}}));
+ assert.deepEqual(first,{status:200,body:{view:sidebarView({conversations:{sort:'name'}}),revision:1}});
+ // The phone, from the view it read before, keeps a different change: refused, and told the laptop's view.
+ const stale=await phone.keep(sidebarView({conversations:{group:'agent'}}));
+ assert.deepEqual(stale,{status:409,body:{error:'sidebarViewChanged',view:sidebarView({conversations:{sort:'name'}}),revision:1}});
+ assert.deepEqual(rows.get(`${omar} ${company}`).view,sidebarView({conversations:{sort:'name'}}),'the laptop\'s change stays');
+ // It makes its change again on that view and keeps both together.
+ const both=await phone.keep({...stale.body.view,conversations:{...stale.body.view.conversations,group:'agent'}});
+ assert.equal(both.status,200);
+ assert.deepEqual(rows.get(`${omar} ${company}`),{view:sidebarView({conversations:{sort:'name',group:'agent'}}),revision:2});
+ // A Reset view from the laptop's older revision is refused the same way, and one the laptop then sends again is kept.
+ const reset=await laptop.keep(null);
+ assert.equal(reset.status,409);
+ assert.deepEqual(await laptop.keep(null),{status:200,body:{view:defaultSidebarView,revision:3}});
+ // The phone, which read before the reset, cannot bring its view back.
+ assert.equal((await phone.keep(sidebarView({conversations:{sort:'created'}}))).status,409);
+ assert.deepEqual(rows.get(`${omar} ${company}`).view,{});
+});
+
+test('a save names the revision it was built on; a page of the previous release, which names none, is kept as that release kept it (#3489)', async () => {
+ const {browser,calls,rows}=server();
+ for(const sent of [-1,1.5,'1',null]) assert.deepEqual(await browser(omar).keep({},company,{sent}),{status:400,body:{error:'sidebarInvalid'}},String(sent));
+ assert.equal(calls.length,0);
+ await browser(omar).keep({conversations:{sort:'name'}});
+ // A tab left open over the update sends no revision: its save is kept, and the revision still rises.
+ const earlier=await browser(omar).keep({conversations:{group:'agent'}},company,{sent:undefined});
+ assert.deepEqual(earlier,{status:200,body:{view:sidebarView({conversations:{group:'agent'}})}});
+ assert.deepEqual(rows.get(`${omar} ${company}`),{view:sidebarView({conversations:{group:'agent'}}),revision:2});
+ assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1))),['set_sidebar_view',{c:company,chosen:sidebarView({conversations:{group:'agent'}})}],'the previous release\'s function');
+ assert.equal((await browser(nour).keep({},company,{sent:undefined})).status,404,'not a Member: refused before the database');
 });
