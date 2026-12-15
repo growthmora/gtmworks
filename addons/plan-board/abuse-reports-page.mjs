@@ -49,7 +49,7 @@ export function abuseReportsPage(at,{reports,feedback,feedbackFailed=false,befor
   +`${reports.length===reportsAtOnce?`<p><a id="abuse-reports-older" href="${escape(pageAt(reports[reports.length-1].id,feedbackBefore))}">${escape(t('reportsOlder'))}</a></p>`:''}`
   +`${later?`<p><a id="abuse-reports-first" href="${escape(pageAt(null,feedbackBefore))}">${escape(t('reportsFirst'))}</a></p>`:''}`
   +feedbackSection(t,when,someone,feedback,{failed:feedbackFailed,older:feedback.length===feedbackAtOnce?pageAt(before,feedback[feedback.length-1].id):null,first:feedbackBefore?pageAt(before,null):null})
-  +`</main>`,undefined,'',null,shortcuts);
+  +`</main>`,undefined,'',shortcuts);
 }
 
 /**

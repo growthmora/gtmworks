@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { ADR, PAGE, REGISTER, adrExceptionLoops, readRegister, registerCounts, registerAgentKeys, registerFaults, registerPage, repeatedKeys, addonTables, addonMigrationReasons, addonMigrationTables, snapshotAgentKeys, snapshotColumns, snapshotTables, workerLoops } from '../scripts/register.mjs';
+import { ADR, PAGE, REGISTER, adrExceptionLoops, readRegister, registerCounts, registerAgentKeys, registerFaults, registerPage, repeatedKeys, addonTables, addonMigrationDrops, addonMigrationReasons, addonMigrationTables, snapshotAgentKeys, snapshotColumns, snapshotTables, workerLoops } from '../scripts/register.mjs';
 import { storedChoiceNames, storedChoiceTables, switchedOffColumns, switchedOffTables } from './switched-off.mjs';
 
 // #1033 (spec #1032, ADR 0036 item 3): every table of the schema snapshot and every loop the worker starts is on one
@@ -202,7 +202,9 @@ test('the register\'s page names what removing an Agent reaches in switched-off 
 test('an Add-on\'s tables, made by its own migrations, each have their reason there as the table\'s comment (#1367, #1821)', () => {
  const planBoard = tree().addons.get('plan-board');
  assert.ok(planBoard?.tables.includes('boards') && planBoard.tables.includes('migrations'), 'the Plan board\'s migrations and runner are read');
- assert.match(planBoard?.reasons.get('focus_blocks') ?? '', /focus time/);
+ // A table a later migration drops leaves the register, its reason with it (#3420).
+ assert.ok(!planBoard?.tables.includes('focus_blocks') && !planBoard?.reasons.has('focus_blocks'), 'the Planner\'s focus time is gone');
+ assert.deepEqual(addonMigrationDrops('drop table plan_board.focus_blocks;\nDROP TABLE IF EXISTS plan_board.old ;'), ['focus_blocks', 'old']);
  // A card's description images are the files table's alone; its attachments are another table's, in the storage (#1719).
  assert.match(planBoard?.reasons.get('files') ?? '', /description's editor.*install's storage under the Company/);
  assert.doesNotMatch(planBoard?.reasons.get('files') ?? '', /attachments/);

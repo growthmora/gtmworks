@@ -433,11 +433,19 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   # itself, so a build failure stays in the area that needs the image.
   images="$images $sandbox_tag $web_tag"
   case "${1:-}" in
-    '' | backup | proxy)
+    '' | backup | proxy | pair-handoff)
       addon_tag=$(sed -n '/^  plan-board:$/,/^  [a-z]/s/^    image: //p' "$work/src/docker-compose.install.yml" | head -n 1)
       bash scripts/docker-build.sh -q -t "$addon_tag" "$work/src/addons/plan-board" > /dev/null
       images="$images $addon_tag" ;;
   esac
+  # The isolated pair handoff proof's candidate B (#3502): the same commit with one presentation-only change, built here
+  # as the app image is, and loaded under its own tag; nothing publishes it.
+  if [[ ${1:-} == pair-handoff ]]; then
+    bash scripts/pair-handoff-candidate.sh "$work/src" gtmworks-pair-candidate:b "$work"
+    images="$images gtmworks-pair-candidate:b"
+    # Its evidence file outlives the work folder: copied into the checkout this was run from.
+    export PAIR_EVIDENCE_OUT=$here
+  fi
   export GTMWORKS_IMAGE_PREBUILT=true
   # Behind an HTTPS proxy (a cloud session) Node reaches GitHub through it, as curl and git do.
   [[ -z ${HTTPS_PROXY:-}${https_proxy:-} ]] || export NODE_USE_ENV_PROXY=1
@@ -455,5 +463,5 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   export INSTALL_LANE_FOREIGN_OWNER=1
   DOCKER_HOST=$machine bash scripts/ci-install-check.sh "$@"
   ;;
-  *) echo 'usage: ./ci.sh check | fast | static | components | database | images | integration | smoke | boot | specs | flaky-repeat | disorder <seed> | chat-open | cloud-verify | budgets | install [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | measure]' >&2; exit 2;;
+  *) echo 'usage: ./ci.sh check | fast | static | components | database | images | integration | smoke | boot | specs | flaky-repeat | disorder <seed> | chat-open | cloud-verify | budgets | install [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | measure | pair-handoff]' >&2; exit 2;;
 esac

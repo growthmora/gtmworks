@@ -379,49 +379,76 @@ test('an edit saved before others\' earlier changes reach the page stays on it, 
 
 test('Move all cards of three cards, and of none, leaves the page\'s count of its own changes on their way at zero (#1816)',async({browser})=>{
  const one=await signedIn(browser,'reviewer@example.com');
+ const other=await signedIn(browser,'manager@example.com');
  try {
-  const {board,lists}=await boardWith(one.page.request,'Move all counted',['Ideas','Done']);
-  for(const name of ['Two','Three']) await call(one.page.request,'POST',`lists/${lists.Ideas}/cards`,{name});
-  // What this page's own socket says came back from its own writes.
+  const {board,lists}=await boardWith(one.page.request,'Move all counted',['Ideas','Done','Later']);
+  const two=(await call(one.page.request,'POST',`lists/${lists.Ideas}/cards`,{name:'Two'})).body.id as string;
+  await call(one.page.request,'POST',`lists/${lists.Ideas}/cards`,{name:'Three'});
+  await call(one.page.request,'POST',`lists/${lists.Later}/cards`,{name:'Solo'});
+  // What this page's own socket says came back from its own writes, each of which can be held on its way.
   const own:number[]=[];
-  one.page.on('websocket',socket=>{
-   if(!socket.url().includes(`${addon}/live?board=${board}`)) return;
-   socket.on('framereceived',({payload})=>{
+  let holdingOwn=false;
+  const heldOwn:Array<()=>void>=[];
+  await one.context.routeWebSocket(/\/plan\/addon\/live\?board=/,socket=>{
+   const server=socket.connectToServer();
+   server.onMessage(payload=>{
     const message=JSON.parse(String(payload));
-    if(message.kind==='change'&&message.own) own.push(message.id);
+    if(message.kind==='change'&&message.own) {
+     own.push(message.id);
+     if(holdingOwn) { heldOwn.push(()=>socket.send(payload)); return; }
+    }
+    socket.send(payload);
    });
   });
   await one.page.goto(`${frame}/b/${board}`);
   const boardFrame=inside(one.page);
   await expect(boardFrame.locator('#live')).toHaveText(en.live);
   await expect.poll(()=>cardNames(boardFrame,'Ideas')).toEqual(['One','Two','Three']);
-  // The page's count of its own changes still on their way, as its own module holds it (page/state.js, read beside start.js).
-  const onTheirWay=()=>boardFrame.locator('body').evaluate(async()=>{
-   const start=[...document.querySelectorAll('script[type="module"]')].map(script=>(script as HTMLScriptElement).src).find(src=>/\/page\/start\.js$/.test(src));
-   if(!start) throw new Error('the board page has no start script');
-   const {held}=await import(new URL('state.js',start).href) as {held:{ownOnItsWay:number}};
-   return held.ownOnItsWay;
-  });
-  const moveAllTo=async(to:string)=>{
-   await boardFrame.getByRole('button',{name:fill(en.listActions,'Ideas'),exact:true}).click();
+  // The page's count of its own changes still on their way is held inside its bundled script (#3452), so it is read by what
+  // it decides: while it is above zero, another person's change makes the page read the whole board again (page/changes.js);
+  // at zero, that change is drawn as it came on the socket, with no read of the board.
+  const reads=boardReads(one.page,board);
+  const othersRenameDrawnAsItCame=async(name:string)=>{
+   const before=reads.length;
+   expect((await call(other.page.request,'PATCH',`cards/${two}`,{name})).status).toBe(200);
+   await expect.poll(()=>cardNames(boardFrame,'Done')).toContain(name);
+   expect(reads.length,'another person\'s change is drawn as it came, not by reading the board again').toBe(before);
+  };
+  const moveAll=async(from:string,to:string)=>{
+   await boardFrame.getByRole('button',{name:fill(en.listActions,from),exact:true}).click();
    await boardFrame.getByRole('menuitem',{name:en.moveAllCards}).click();
    await boardFrame.getByRole('dialog',{name:en.moveAllCards.replace(/…$/,'')}).getByRole('button',{name:to,exact:true}).click();
   };
   // Three cards moved: three changes come back on the socket, and the count is zero once all three arrived.
   let answer=saved(one.page,'POST','lists/');
-  await moveAllTo('Done');
+  await moveAll('Ideas','Done');
   await answer;
   await expect.poll(()=>own.length,{timeout:5000}).toBe(3);
-  await expect.poll(onTheirWay).toBe(0);
   expect(await cardNames(boardFrame,'Done')).toEqual(['One','Two','Three']);
+  await othersRenameDrawnAsItCame('Second');
   // None moved: no change comes back, and the one write counted is taken away at once.
   answer=saved(one.page,'POST','lists/');
-  await moveAllTo('Done');
-  await answer;
-  await expect.poll(onTheirWay).toBe(0);
+  await moveAll('Ideas','Done');
+  await (await answer).finished();
+  await othersRenameDrawnAsItCame('Two');
   expect(own).toHaveLength(3);
   expect(await cardNames(boardFrame,'Done')).toEqual(['One','Two','Three']);
- } finally { await one.context.close(); }
+  // Nor below zero: one card moved is one change of its own on its way, held here, so the count is one only if it was zero
+  // before; another person's change that comes before it makes the page read the board again, never drawn on a board
+  // that lacks it.
+  holdingOwn=true;
+  answer=saved(one.page,'POST','lists/');
+  await moveAll('Later','Ideas');
+  await (await answer).finished();
+  const before=reads.length;
+  expect((await call(other.page.request,'PATCH',`cards/${two}`,{name:'Again'})).status).toBe(200);
+  await expect.poll(()=>reads.length,{message:'own changes on their way make another person\'s change a read of the board'}).toBeGreaterThan(before);
+  holdingOwn=false;
+  for(const send of heldOwn.splice(0)) send();
+  await expect.poll(()=>cardNames(boardFrame,'Ideas')).toEqual(['Solo']);
+  expect(await cardNames(boardFrame,'Done')).toEqual(['One','Again','Three']);
+  expect(own).toHaveLength(4);
+ } finally { await one.context.close(); await other.context.close(); }
 });
 
 test('the open card\'s changes by one person, its members, labels, dates and a mark of done, appear on another\'s open card within a second, without a reload (#1372)',async({browser})=>{

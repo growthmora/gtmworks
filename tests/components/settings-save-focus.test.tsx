@@ -65,7 +65,7 @@ async function pressedWhileSaving(control: Locator, key: string, sent: () => num
 test('Your account: a Plan board switch keeps the focus while its choice is saved and after', async () => {
  const board = { colourBlind: false, shortcuts: true, aiActs: false, aiAgent: null };
  const page = server((url, init) => init.method === 'PUT', url => url.endsWith('me/settings') ? board : url.endsWith('email') ? { sending: true, frequency: 'instantly', events: [] } : []);
- const screen = await render(en(<PlanBoardChoices slug="rs-learning"/>));
+ const screen = await render(en(<PlanBoardChoices slug="rs-learning" person="p-1"/>));
  const toggle = screen.getByRole('switch', { name: 'Colour-blind friendly mode' });
  await expect.element(toggle).toBeVisible();
  await pressedWhileSaving(toggle, ' ', () => page.saves.mock.calls.length);

@@ -7,6 +7,19 @@ import { saveSettings, shortcutsOn, showShortcuts, toggleShortcuts } from './pag
 // page in its own file under page/. addons/plan-board/README.md says which area lives where; a change of one area edits
 // its file alone.
 
+// ---------- a choice made in gtmworks's Settings while the page is open (#3462) ----------
+// Settings › Your account saves the person's colour-blind mode and keyboard shortcuts beside the open page, and the
+// frame passes what it saved on to this window (plan-frame.tsx). The page takes them at once, as a reload would: its
+// colour-blind class on the page's main part (a board, a person's own page, Company views), and its shortcuts.
+addEventListener('planboard:settings', event => {
+  const chosen = event.detail ?? {};
+  if (typeof chosen.colourBlind === 'boolean') {
+    for (const main of document.querySelectorAll('main#board, main#mine, main#company-views')) main.classList.toggle('colour-blind', chosen.colourBlind);
+    for (const box of document.querySelectorAll('[data-setting="colour-blind"]')) box.checked = chosen.colourBlind;
+  }
+  if (typeof chosen.shortcuts === 'boolean') showShortcuts(chosen.shortcuts);
+});
+
 // ---------- keyboard shortcuts ----------
 // The list is Trello's dialog (#2362): a blanket over the page, the shortcuts at its head, a press outside or Escape
 // closes it, and the keyboard goes back where it was.

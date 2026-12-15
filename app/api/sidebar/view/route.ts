@@ -43,19 +43,13 @@ export async function PUT(request:NextRequest) {
  try {
   const body=await request.json().catch(()=>null) as {company?:unknown,person?:unknown,view?:unknown,revision?:unknown}|null;
   if(!body||typeof body!=='object'||!('view' in body)) return reply({error:'sidebarInvalid'},400);
-  // A page drawn by the previous release, left open over the update, names no revision: its save is kept as that
-  // release kept it, over whatever is kept, until it is reloaded (ADR 0023). Any other revision is a whole number.
-  const earlier=!('revision' in body);
-  if(!earlier&&(!Number.isSafeInteger(body.revision)||(body.revision as number)<0)) return reply({error:'sidebarInvalid'},400);
+  // Every save names the revision it was built on, a whole number. A page drawn by the release before #3489, left open
+  // over the update, names none: since the cutover (#3500, ADR 0023) its save is refused, as any write without a
+  // revision is in the database, and that page says the view was not saved until it is reloaded.
+  if(!Number.isSafeInteger(body.revision)||(body.revision as number)<0) return reply({error:'sidebarInvalid'},400);
   const checked=await allowed('PUT',body.company,body.person);
   if('refused' in checked) return checked.refused;
   const view=body.view===null?null:sidebarView(body.view);
-  if(earlier) {
-   const {data,error}=await checked.db.rpc('set_sidebar_view',{c:checked.company,chosen:view});
-   if(error) return reply({error:'sidebarViewNotSaved'},503);
-   if(data!==true) return reply({error:'sidebarRefused'},404);
-   return reply({view:view??sidebarView(null)});
-  }
   const {data,error}=await checked.db.rpc('set_sidebar_view',{c:checked.company,chosen:view,revision:body.revision});
   if(error) return reply({error:'sidebarViewNotSaved'},503);
   const saved=data as {kept:true,revision:number}|{kept:false,view:unknown,revision:number}|null;

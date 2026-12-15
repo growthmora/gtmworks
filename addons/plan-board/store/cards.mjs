@@ -112,7 +112,7 @@ export async function changeOne(db,by,cardId,body) {
   if(askedElsewhere(body.onBoard,found.board)) throw new Refused(409,'cardMoved');
   if(to!==found.board) {
    for(const one of [found.board,to].sort()) {
-    try { await lockedBoard(db,by,one,{cards:one===to}); }
+    try { await lockedBoard(db,by,one); }
     catch(error) { throw one===to&&error instanceof Refused&&error.status===404?new Refused(400,'boardInvalid'):error; }
    }
   } else await lockedBoard(db,by,found.board);
@@ -241,7 +241,7 @@ export async function changeOne(db,by,cardId,body) {
  * @param {{emailed?:boolean,onBoard?:string}} [how] `onBoard`: the board the list must still be on once it is locked (a report, #1393)
  */
 export async function addOne(db,by,listId,body,{emailed=false,onBoard}={}) {
- const list=await lockedList(db,by,listId,onBoard,{cards:'added'});
+ const list=await lockedList(db,by,listId,onBoard);
  if(list.archivedAt) throw notFound();
  const name=nameOf(body.name,16384);
  if(body.at!==undefined&&body.at!=='top'&&body.at!=='end') throw new Refused(400,'atInvalid');

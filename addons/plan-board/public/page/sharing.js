@@ -1,6 +1,6 @@
-import { api, boardPage, drawerBoard, el, say, t } from './shared.js';
+import { api, boardPage, el, say, t } from './shared.js';
 import { boardId, refresh } from './board.js';
-import { agentFace, initials } from './faces.js';
+import { agentFace, initials, withPhoto } from './faces.js';
 import { isAdmin, me, visiting } from './who.js';
 import { drawBoardMenu } from './board-menu.js';
 import { held } from './state.js';
@@ -101,7 +101,7 @@ let returnTo = null;
  * @param {HTMLElement} [from]
  */
 export function showShare(from) {
-  if (visiting || drawerBoard || shareOpen) return;
+  if (visiting || shareOpen) return;
   returnTo = from ?? null;
   blanket.classList.toggle('over-card', Boolean(from));
   // Over the open card, Share is not part of the board the card makes inert (card.js boardInert).
@@ -244,7 +244,7 @@ function drawShare() {
       const mine = one.id === people.you.id;
       const name = el('bdi', { class: 'who', text: one.name });
       // An Agent on the board (#3421) has its own face and is marked as one.
-      const row = el('li', { 'data-member': one.id, ...one.agent ? { 'data-agent': '' } : {} }, one.agent ? agentFace(one) : el('span', { class: 'face', 'aria-hidden': 'true', text: initials(one.name) }), el('span', {}, mine ? el('bdi', { class: 'who', text: t('you', one.name) }) : name,
+      const row = el('li', { 'data-member': one.id, ...one.agent ? { 'data-agent': '' } : {} }, one.agent ? agentFace(one) : withPhoto(el('span', { class: 'face', 'aria-hidden': 'true', text: initials(one.name) }), one), el('span', {}, mine ? el('bdi', { class: 'who', text: t('you', one.name) }) : name,
         one.companyRole === 'owner' ? el('span', { class: 'note', text: ` · ${t('companyAdmin')}` }) : one.companyRole === 'guest' ? el('span', { class: 'note', text: ` · ${t('guest')}` })
           : one.agent ? el('span', { class: 'note', text: ` · ${t('memberAgent')}` }) : null));
       if (isAdmin) {
@@ -279,7 +279,7 @@ function drawShare() {
 
 /** What this area sets going once every area of the page is read: its listeners and its first drawing. */
 export function start() {
-  if (!visiting && !drawerBoard) {
+  if (!visiting) {
     tools.append(isAdmin ? visibilityButton : visibilityText, visibilityMenu, shareButton);
     if (!me.member) tools.append(askButton);
     boardPage.append(blanket);
@@ -305,5 +305,5 @@ export function start() {
     if (visibilityOpen) { event.preventDefault(); visibilityOpen = false; drawVisibility(); visibilityButton.focus(); }
     else if (shareOpen && share.contains(document.activeElement) && document.activeElement?.tagName !== 'SELECT') { event.preventDefault(); closeShare(); }
   });
-  if (!visiting && !me.member && !drawerBoard) readPeople();
+  if (!visiting && !me.member) readPeople();
 }

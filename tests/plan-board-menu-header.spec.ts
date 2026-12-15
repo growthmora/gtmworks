@@ -318,22 +318,25 @@ for(const language of ['en','ar'] as const) {
    const entries=await member.request.get('/api/whats-new').then(answer=>answer.json()) as {entries:Array<{date:string,issue:number,en:{title:string},ar:{title:string}}>};
    const newest=[...entries.entries].sort((a,b)=>b.date.localeCompare(a.date)||b.issue-a.issue)[0];
    await expect(inner.locator('#news-list .menu-news-title').first()).toHaveText(newest[language].title);
-   // The information menu: a tip, another one, and its Help, Privacy and More pages.
+   // The information menu: a tip, another one, and its More page; its Help and Privacy pages left the Plan board (#3420).
    await inner.locator('#tb-info').click();
    await expect(inner.locator('#menu-tip')).toHaveText(t.tip1);
    await inner.locator('#menu-new-tip').click();
    await expect(inner.locator('#menu-tip')).toHaveText(t.tip2);
-   await expect(inner.locator('#menu-help')).toHaveAttribute('href','help');
-   await expect(inner.locator('#menu-privacy')).toHaveAttribute('href','privacy');
+   await expect(inner.locator('#menu-more')).toHaveAttribute('href','/support');
+   await expect(inner.locator('#menu-help, #menu-privacy')).toHaveCount(0);
    if(language==='en') await member.page.screenshot({path:test.info().outputPath('plan-board-info-menu-en.png')});
-   // The account menu: the person's name, and each entry a real page.
+   // The account menu: the person's name, their own pages, and gtmworks's Settings (#3420): Your profile and Your account,
+   // in the whole window; no Personal Settings page of the Plan board's.
    await inner.locator('#tb-account').click();
    await expect(inner.locator('#menu-person-name')).toHaveText((await query(`select name from public.people where id='${people.manager}'`)));
-   for(const [href,word] of [['switch','switchAccounts'],['profile','profileVis'],['help','helpItem']]) await expect(inner.locator(`#menu-pop a[href="${href}"]`)).toHaveText(t[word]);
-   await expect(inner.locator('#menu-pop a[target="_top"]').filter({hasText:t.manageAccount})).toHaveAttribute('href',/\/c\/rs-learning\/settings\?section=account$/);
+   for(const [href,word] of [['cards','myCards'],['activity','myActivity']] as const) await expect(inner.locator(`#menu-pop a[href="${href}"]`)).toHaveText(t[word]);
+   await expect(inner.locator('#menu-pop a[target="_top"]').filter({hasText:t.yourProfile})).toHaveAttribute('href',/\/c\/rs-learning\/settings\?section=profile$/);
+   await expect(inner.locator('#menu-pop a[target="_top"]').filter({hasText:t.yourAccount})).toHaveAttribute('href',/\/c\/rs-learning\/settings\?section=account$/);
+   await expect(inner.locator('#menu-pop a[href="switch"], #menu-pop a[href="profile"], #menu-pop a[href="help"], #menu-pop a[href="settings"]')).toHaveCount(0);
    await expect(inner.locator('#menu-pop').getByText(/Create Workspace|اعمل مساحة عمل/)).toHaveCount(0);
-   await inner.locator('#menu-pop a[href="switch"]').click();
-   await expect(inner.locator('#switch-companies')).toBeVisible();
+   await inner.locator('#menu-pop a[target="_top"]').filter({hasText:t.yourAccount}).click();
+   await expect(member.page).toHaveURL(/\/c\/rs-learning\/settings\?section=account$/);
    await member.page.goto(`${frame}/b/${board}`);
 
    // Search: the cards the person opened lately, newest first.

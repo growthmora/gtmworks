@@ -25,7 +25,7 @@ A person's place in one company, carrying the role they hold there. One person c
 _Avoid_: user, seat, staff
 
 **Account removal / مسح الحساب**:
-A Person's own removal of themselves, from the Plan board's Personal Settings › Account › Delete account, behind a confirmation (#2583). It is a Member's removal run for every Company the Person is in, in one go: each place is kept as removed, their username and bio are let go, every session of theirs ends and their sign-in is closed for good. What they wrote stays with its Company under their name. It is refused, with the Companies named, while the Person is the only Administrator of any of them. Switch accounts, beside it, lists the Companies a Person belongs to and signs them out of this browser (Add another account) or of every device (Log out of all accounts).
+A Person's own removal of themselves, from Settings › Your account › Delete account, behind a confirmation (#2583, #3420). It is a Member's removal run for every Company the Person is in, in one go: each place is kept as removed, their username and bio are let go, every session of theirs ends and their sign-in is closed for good. What they wrote stays with its Company under their name. It is refused, with the Companies named, while the Person is the only Administrator of any of them. Log out of all devices, beside it, signs them out of every device.
 _Avoid_: deleting a user
 
 **Your profile / ملفك**:
@@ -157,7 +157,7 @@ A company's link to an outside account or tool, such as Facebook, Google Ads, Od
 _Avoid_: integration, account, credential, token
 
 **Outside assistant / مساعد من بره**:
-Claude, Hermes, ChatGPT or any other MCP client that a person signs in to gtmworks so it acts as them. It is the other direction from a Connection. It does what that person's Role does in the browser, in every Company they are a Member of, and nothing more. What it sends carries a small mark with its name, and the Activity log names it on every act. The person sees and revokes their Outside assistants on their account page, and on the Plan board's Applications page, which also lists the one token each holds under API tokens (#2584); an Administrator sees and revokes those of their Company's Members (ADR 0051). "MCP server" is the docs' word for the door it uses and never appears on a screen.
+Claude, Hermes, ChatGPT or any other MCP client that a person signs in to gtmworks so it acts as them. It is the other direction from a Connection. It does what that person's Role does in the browser, in every Company they are a Member of, and nothing more. What it sends carries a small mark with its name, and the Activity log names it on every act. The person sees and revokes their Outside assistants on their account page (#2584); an Administrator sees and revokes those of their Company's Members (ADR 0051). "MCP server" is the docs' word for the door it uses and never appears on a screen.
 _Avoid_: client, عميل, integration, API key, connection
 
 ### What a company sells, and to whom
@@ -240,22 +240,6 @@ _Avoid_: archived board, deleted board
 A built-in part of a Plan board that its Admin turns on or off for that board, such as Custom Fields, Voting or the Map.
 _Avoid_: Power-Up, Add-on, plugin
 
-**Drawer / الدرج**:
-A person's own private place on the Plan board for Plan cards that have no board yet: they put a card in it, filter it, and move a card from it to a board and a List. Nobody but its owner sees it, a Company Administrator included, and it is never among the Company's boards. A Member of the Company has one; a Company Viewer and a Guest have none. It is not the Inbox, which is what waits for a person across gtmworks (#1394).
-_Avoid_: inbox, personal board, backlog
-
-**Planner / الأجندة**:
-A person's own day on the Plan board: the Plan cards they are a member of and their Drawer's, and the checklist items given to them, due that day, with their Focus time. Plan my day lays Focus time for each thing due that has none (#1394).
-_Avoid_: calendar (a board's Calendar view), schedule, agenda view
-
-**Focus time / وقت التركيز**:
-A block of a person's own time on their Planner, from and to, for one Plan card, one checklist item or under a title of its own. Nobody else sees it, and it is in no board's activity.
-_Avoid_: event, meeting, time block
-
-**Split screen / الشاشة المقسومة**:
-The Drawer, the Planner and a Plan board (or the Company's Plan boards) side by side, each opened and closed from the bar at the foot of the page and made wider or narrower by its edge; the layout a person leaves is kept for them.
-_Avoid_: panes, workspace, dashboard
-
 **Plan board Home / الرئيسية**:
 A person's first page of the Plan board: the boards they opened lately and those they starred, with the Company's boards (a Guest's: the boards they are a guest on) (#1395).
 _Avoid_: dashboard, start page
@@ -311,7 +295,7 @@ A setting the install holds once for every Company, such as the address people r
 _Avoid_: global, system-wide, default
 
 **Inbox / الوارد**:
-What waits for one person: the Tasks of the Kanban board that wait on them (a question, a Review they may decide), agents' questions and requests, and what they were mentioned in. Includes notifications and My work. It is not a person's Drawer on the Plan board.
+What waits for one person: the Tasks of the Kanban board that wait on them (a question, a Review they may decide), agents' questions and requests, and what they were mentioned in. Includes notifications and My work.
 
 **Pillar / ركيزة محتوى**:
 A kind of content a company publishes, with a target share of its posts (RS: promotional, educational, interactive). Each company keeps its own list.

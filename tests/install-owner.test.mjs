@@ -142,9 +142,9 @@ test('the runtime image carries the command, and the threat model names it as a 
  assert.match(readFileSync('scripts/install-owner.mjs','utf8'),/from '\.\.\/lib\/person-email\.mjs'/);
 });
 
-test('the Account page\'s refusal names the command, in English and in Egyptian Arabic', () => {
+test('Settings › Your account\'s refusal names the command, in English and in Egyptian Arabic (#3420)', () => {
  for(const language of ['en','ar']) {
-  const words=JSON.parse(readFileSync(`addons/plan-board/messages/account.${language}.json`,'utf8'));
-  assert.match(words.deleteAccountInstallOwner,/gtmworks install-owner --email /,language);
+  const words=JSON.parse(readFileSync(`lib/messages/areas/settings-account.${language}.json`,'utf8'));
+  assert.match(words.accountDeleteInstallOwner,/gtmworks install-owner --email /,language);
  }
 });

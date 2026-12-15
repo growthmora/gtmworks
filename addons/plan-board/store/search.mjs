@@ -10,7 +10,7 @@ import { iso } from './rows.mjs';
 // ../search-query.mjs; each term is a condition here, its value always a parameter, and every text compared folded
 // (../public/folded.mjs), so Arabic is found however its marks were written. Cards are open ones on open boards unless
 // `is:archived` asks for the archived; a mirror is not found itself, the card it shows is. Boards are found by their name
-// when the search is words alone (with `board:` and `is:starred`), open and not a Drawer.
+// when the search is words alone (with `board:` and `is:starred`), open.
 /** @typedef {import('./frame.mjs').Asker} Asker */
 /** @typedef {ReturnType<typeof import('./frame.mjs').storeFrame>} StoreFrame */
 /** @typedef {import('../search-query.mjs').Term} Term */
@@ -108,7 +108,7 @@ export const searchStore=({inCompany})=>({
     ...page.closed||archived?[]:['c.archived_at is null and l.archived_at is null'],...page.closed?[]:['b.closed_at is null']];
    const order={created:'c.created_at desc',edited:`${touched} desc`,due:'c.due_at nulls last'}[page.sort??search.sort];
    const cards=await db.query(`select c.id,c.name,c.start_at as start,c.due_at as due,c.complete,(c.archived_at is not null or l.archived_at is not null) as archived,
-    json_build_object('id',b.id,'name',b.name,'drawer',b.drawer_of is not null,'closed',b.closed_at is not null) as board,json_build_object('id',l.id,'name',l.name) as list,
+    json_build_object('id',b.id,'name',b.name,'closed',b.closed_at is not null) as board,json_build_object('id',l.id,'name',l.name) as list,
     coalesce((select json_agg(json_build_object('name',g.name,'colour',g.colour) order by g.created_at,g.id) from plan_board.card_labels x
      join plan_board.labels g on g.id=x.label_id where x.card_id=c.id),'[]') as labels
     from plan_board.cards c join plan_board.lists l on l.id=c.list_id join plan_board.boards b on b.id=c.board_id
@@ -130,7 +130,7 @@ export const searchStore=({inCompany})=>({
     if(!page.closed) where.push('o.closed_at is null');
     boards=(await db.query(`select o.id,o.name,${starredBoard} as starred,o.closed_at is not null as closed,
      greatest(o.made_at,(select max(a.at) from plan_board.activity a where a.board_id=o.id)) as updated from plan_board.boards o
-     where o.company_id=$1 and o.drawer_of is null and ${askerReads('o.id')} and ${where.join(' and ')}
+     where o.company_id=$1 and ${askerReads('o.id')} and ${where.join(' and ')}
      order by o.name,o.id limit ${at(mostBoards)}`,asked)).map(board=>({...board,updated:iso(board.updated)}));
    }
    return {search,cards:cards.map(card=>({...card,start:iso(card.start),due:iso(card.due)})),boards,most:mostCards};

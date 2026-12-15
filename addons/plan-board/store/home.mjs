@@ -7,7 +7,7 @@ import { iso } from './rows.mjs';
 
 // A person's own pages (#1395, spec #1365): their Home's recently viewed boards, My cards and My activity. Each shows only
 // what the person may still see: the boards they read now, as store/access.mjs says, a Guest's only those they are on.
-// - Recently viewed: the boards they opened lately, the latest first, open and not their Drawer (which has its own place).
+// - Recently viewed: the boards they opened lately, the latest first, open.
 // - My cards: every open Plan card they are a member of, on an open board they read, sorted by its due date (the soonest
 //   first, the undated last) or by its board, filtered by a keyword of its name, its board, whether it is marked complete,
 //   its dates and when it was last active, as the reading records them (#1395).
@@ -68,20 +68,20 @@ export const homeStore=({inCompany})=>({
   viewed:(by,board)=>inCompany(by,async db=>{
    if(!by.person||by.role===visitor||!uuid.test(board)) return;
    await db.query(`insert into plan_board.board_views(company_id,board_id,person_id) select $1,b.id,$2 from plan_board.boards b
-    where b.id=$3 and b.company_id=$1 and b.drawer_of is null and ${askerReads('$3::uuid')}
+    where b.id=$3 and b.company_id=$1 and ${askerReads('$3::uuid')}
     on conflict (board_id,person_id) do update set viewed_at=greatest(plan_board.board_views.viewed_at,excluded.viewed_at)`,[by.company,by.person,board.toLowerCase()]);
   }),
 
   /**
    * The boards the person viewed lately that they still read, the latest first, at most `limit` (Home's four, the search
-   * page's five, #1866): open, not a Drawer; each with its background, for its tile. @param {Asker} by @param {{limit?:number}} [options]
+   * page's five, #1866): open; each with its background, for its tile. @param {Asker} by @param {{limit?:number}} [options]
    * @returns {Promise<Array<{id:string,name:string,template:boolean,starred:boolean,viewedAt:string,background:import('./backgrounds.mjs').Background}>>}
    */
   recent:(by,{limit=recentCount}={})=>inCompany(by,async db=>{
    if(!by.person||by.role===visitor) return [];
    const rows=await db.query(`select b.id,b.name,b.template,v.viewed_at as "viewedAt",b.background_colour as colour,b.background_file as file,b.background_photo as photo,exists(select 1 from plan_board.board_stars s where s.board_id=b.id and s.person_id=$2) as starred
     from plan_board.board_views v join plan_board.boards b on b.id=v.board_id
-    where v.company_id=$1 and v.person_id=$2 and b.closed_at is null and b.drawer_of is null and ${askerReads('v.board_id')}
+    where v.company_id=$1 and v.person_id=$2 and b.closed_at is null and ${askerReads('v.board_id')}
     order by v.viewed_at desc,b.id limit $3`,[by.company,by.person,limit]);
    return rows.map(({colour,file,photo,...row})=>({...row,viewedAt:iso(row.viewedAt),background:backgroundOf({colour,file,photo})}));
   },{snapshot:true}),
@@ -98,12 +98,12 @@ export const homeStore=({inCompany})=>({
    const mine=`from plan_board.cards c join plan_board.lists l on l.id=c.list_id join plan_board.boards b on b.id=c.board_id
     where c.company_id=$1 and c.archived_at is null and l.archived_at is null and b.closed_at is null and c.mirror_of is null
     and exists(select 1 from plan_board.card_members m where m.card_id=c.id and m.person_id=$2) and ${askerReads('c.board_id')}`;
-   const boards=await db.query(`select distinct b.id,b.name,b.drawer_of is not null as drawer ${mine} order by b.name,b.id`,values);
+   const boards=await db.query(`select distinct b.id,b.name ${mine} order by b.name,b.id`,values);
    const where=[filters.q?`and c.name ilike $${values.push(anywhere(filters.q))}`:'',filters.board?`and b.id=$${values.push(filters.board)}`:'',
     filters.due?`and ${dueSql[filters.due]}`:'',filters.complete?`and c.complete=${filters.complete==='complete'}`:'',
     filters.active?`and ${touched}>=now()-interval '1 ${filters.active}'`:''].join(' ');
    const cards=await db.query(`select c.id,c.name,c.start_at as start,c.due_at as due,c.complete,
-    json_build_object('id',b.id,'name',b.name,'drawer',b.drawer_of is not null) as board,json_build_object('id',l.id,'name',l.name) as list,
+    json_build_object('id',b.id,'name',b.name) as board,json_build_object('id',l.id,'name',l.name) as list,
     coalesce((select json_agg(json_build_object('name',x.name,'colour',x.colour) order by x.created_at,x.id) from plan_board.card_labels k
      join plan_board.labels x on x.id=k.label_id where k.card_id=c.id),'[]') as labels
     ${mine} ${where} order by ${filters.sort==='board'?'b.name,b.id,':''}c.due_at nulls last,b.name,c.position,c.id`,values);
@@ -115,7 +115,7 @@ export const homeStore=({inCompany})=>({
    * before the entry `before`; each with its board, and the names its list, Plan card and the person it was about have
    * now, as a board's own activity names them. @param {Asker} by @param {{before?:number}} [page]
    */
-  myActivity:(by,{before}={})=>inCompany(by,async db=>db.query(`select ${entryColumns},json_build_object('id',b.id,'name',b.name,'drawer',b.drawer_of is not null) as board,${entryNames}
+  myActivity:(by,{before}={})=>inCompany(by,async db=>db.query(`select ${entryColumns},json_build_object('id',b.id,'name',b.name) as board,${entryNames}
     from plan_board.activity a join plan_board.boards b on b.id=a.board_id
     where a.company_id=$1 and a.person_id=$2 and ($3::bigint is null or a.id<$3) and ${askerReads('a.board_id')}
     and (a.kind<>all($5::text[]) or exists(select 1 from plan_board.people p where p.company_id=$1 and p.person_id=$2 and (p.role='owner'
@@ -124,13 +124,13 @@ export const homeStore=({inCompany})=>({
    [by.company,person(by),before??null,activityPage,adminsAlone]),{snapshot:true}),
 
   /**
-   * The person's own name, username and bio (#2362, #2582), for Profile and Visibility: gtmworks's people view keeps them,
-   * and nothing else of their account is read here. What the view does not have is '' (the name) or null. Their username and
-   * bio are saved through gtmworks's account route, never here. @param {Asker} by
-   * @returns {Promise<{name:string,username:string|null,bio:string|null}>}
+   * The person's own name, username and whether they have a photo (#2362, #3420), for the account menu: gtmworks's people
+   * view keeps them, and nothing else of their account is read here. What the view does not have is '' (the name) or
+   * null. Their name, username and photo are changed in gtmworks's Settings › Your profile, never here. @param {Asker} by
+   * @returns {Promise<{id:string,name:string,username:string|null,photo:boolean}>}
    */
   myProfile:(by)=>inCompany(by,async db=>{
-   const [row]=await db.query('select name,username,bio from plan_board.people where person_id=$1',[person(by)]);
-   return {name:row?.name??'',username:row?.username??null,bio:row?.bio??null};
+   const [row]=await db.query('select name,username,photo is not null as photo from plan_board.people where person_id=$1',[person(by)]);
+   return {id:person(by),name:row?.name??'',username:row?.username??null,photo:row?.photo===true};
   },{snapshot:true}),
 });

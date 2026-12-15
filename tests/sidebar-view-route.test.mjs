@@ -33,12 +33,8 @@ function server({members={[omar]:[company]},failing=null}={}) {
    // a write only over the revision kept now; Reset view empties the view and raises the revision.
    if(name==='sidebar_view_kept') return {data:member?structuredClone(kept):null,error:null};
    assert.equal(name,'set_sidebar_view');
-   // The previous release's set_sidebar_view(c, chosen): kept over whatever is kept, the revision raised too.
-   if(!('revision' in args)) {
-    if(!member) return {data:false,error:null};
-    rows.set(key,{view:structuredClone(args.chosen??{}),revision:kept.revision+1});
-    return {data:true,error:null};
-   }
+   // The previous release's set_sidebar_view(c, chosen) is gone since the cutover (#3500): every write names a revision.
+   assert.ok(Number.isSafeInteger(args.revision),'set_sidebar_view is called with the revision');
    if(!member) return {data:null,error:null};
    if(args.revision!==kept.revision) return {data:{kept:false,...structuredClone(kept)},error:null};
    rows.set(key,{view:structuredClone(args.chosen??{}),revision:kept.revision+1});
@@ -152,15 +148,15 @@ test('two browsers of one person never put back each other\'s older choices: a s
  assert.deepEqual(rows.get(`${omar} ${company}`).view,{});
 });
 
-test('a save names the revision it was built on; a page of the previous release, which names none, is kept as that release kept it (#3489)', async () => {
+test('a save names the revision it was built on; a page of the previous release, which names none, is refused since the cutover (#3489, #3500)', async () => {
  const {browser,calls,rows}=server();
  for(const sent of [-1,1.5,'1',null]) assert.deepEqual(await browser(omar).keep({},company,{sent}),{status:400,body:{error:'sidebarInvalid'}},String(sent));
  assert.equal(calls.length,0);
  await browser(omar).keep({conversations:{sort:'name'}});
- // A tab left open over the update sends no revision: its save is kept, and the revision still rises.
+ // A tab left open over the update sends no revision: its save is refused before the database, and the view kept stays.
  const earlier=await browser(omar).keep({conversations:{group:'agent'}},company,{sent:undefined});
- assert.deepEqual(earlier,{status:200,body:{view:sidebarView({conversations:{group:'agent'}})}});
- assert.deepEqual(rows.get(`${omar} ${company}`),{view:sidebarView({conversations:{group:'agent'}}),revision:2});
- assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1))),['set_sidebar_view',{c:company,chosen:sidebarView({conversations:{group:'agent'}})}],'the previous release\'s function');
- assert.equal((await browser(nour).keep({},company,{sent:undefined})).status,404,'not a Member: refused before the database');
+ assert.deepEqual(earlier,{status:400,body:{error:'sidebarInvalid'}});
+ assert.deepEqual(rows.get(`${omar} ${company}`),{view:sidebarView({conversations:{sort:'name'}}),revision:1});
+ assert.equal(calls.length,1,'only the save with its revision reached the database');
+ assert.equal((await browser(nour).keep({},company,{sent:undefined})).status,400,'not a Member: refused all the same');
 });

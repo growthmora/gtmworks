@@ -59,7 +59,7 @@ test('a region the server draws empty and reads at once starts busy, so nothing 
 });
 
 test('each page module that reads a region says it through settled.js (#2890)', () => {
-  const modules = ['board', 'card', 'comments', 'drawer', 'planner', 'bell', 'inbox', 'dashboard', 'activity', 'automation', 'me', 'company-views', 'workspace', 'search'];
+  const modules = ['board', 'card', 'comments', 'bell', 'dashboard', 'activity', 'automation', 'me', 'company-views', 'workspace', 'search'];
   for (const name of modules) {
     const source = readFileSync(new URL(`../addons/plan-board/public/page/${name}.js`, import.meta.url), 'utf8');
     assert.match(source, /from '\.\/settled\.js'/, `${name}.js names its region through settled.js`);

@@ -1,7 +1,5 @@
-import { test, expect, freshSeed } from './fresh-seed';
+import { test, expect, freshSeed, laneRunAsync } from './fresh-seed';
 import type { APIRequestContext, Browser, FrameLocator, Page } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
-import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { shortcuts as shortcutRows } from '../addons/plan-board/shortcuts.mjs';
@@ -15,9 +13,9 @@ const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const catalogues=cataloguesOf('addons/plan-board/messages');
 const en=catalogues.en;
 const ar=catalogues.ar;
-const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
+const query=(sql:string)=>laneRunAsync(sql);
 /** One value read from the lane's database. */
-const cell=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-Atc',sql],{encoding:'utf8'}).trim();
+const cell=(sql:string)=>laneRunAsync(sql);
 
 test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{ freshSeed(testInfo); });
@@ -155,13 +153,13 @@ test('through the gate, Z undoes a person\'s last act, Shift+Z makes it again an
   await call(request,'PATCH',`cards/${three}`,{dates:{start:null,due:'2027-05-03T09:00:00.000Z',repeat:'weekly',reminder:null,zone:'America/New_York'}});
   await call(request,'PATCH',`cards/${three}`,{dates:{start:null,due:'2027-05-03T09:00:00.000Z',repeat:null,reminder:null}});
   expect((await undo()).body.act).toBe('undo');
-  expect(cell(`select repeat||' '||repeat_zone from plan_board.cards where id='${three}'`)).toBe('weekly America/New_York');
+  expect(await cell(`select repeat||' '||repeat_zone from plan_board.cards where id='${three}'`)).toBe('weekly America/New_York');
   // R gives another card a repeat in the zone it was set in, as its entry recorded it, though someone has taken it off
   // the first card since.
   await call(request,'PATCH',`cards/${one}`,{dates:{start:null,due:'2027-05-10T09:00:00.000Z',repeat:'weekly',reminder:null,zone:'America/New_York'}});
   await call(other.page.request,'PATCH',`cards/${one}`,{dates:{start:null,due:'2027-05-10T09:00:00.000Z',repeat:null,reminder:null}});
   expect((await call(request,'POST',`boards/${board}/repeat`,{since,card:two})).status).toBe(200);
-  expect(cell(`select repeat||' '||repeat_zone from plan_board.cards where id='${two}'`)).toBe('weekly America/New_York');
+  expect(await cell(`select repeat||' '||repeat_zone from plan_board.cards where id='${two}'`)).toBe('weekly America/New_York');
   await call(request,'PATCH',`cards/${three}`,{dates:{start:null,due:'2027-05-03T09:00:00.000Z',repeat:null,reminder:null}});
   await call(request,'PATCH',`cards/${three}`,{complete:true,due:'2027-05-03T09:00:00.000Z'});
   await call(request,'PATCH',`cards/${three}`,{dates:{start:null,due:'2027-06-01T09:00:00.000Z',repeat:null,reminder:null}});
@@ -177,24 +175,24 @@ test('through the gate, Z undoes a person\'s last act, Shift+Z makes it again an
   const item=(await call(request,'POST',`checklists/${steps}/items`,{name:'Draft'})).body.made.id as string;
   expect((await call(request,'PATCH',`items/${item}`,{member:manager})).status).toBe(200);
   await call(request,'PATCH',`cards/${three}`,{board:hidden,list:hiddenList,position:1});
-  expect(cell(`select count(*) from plan_board.card_members where card_id='${three}' and person_id='${manager}'`)).toBe('0');
+  expect(await cell(`select count(*) from plan_board.card_members where card_id='${three}' and person_id='${manager}'`)).toBe('0');
   expect((await undo()).body.act).toBe('undo');
   expect(cardIn(await contents(request,board),three)?.members).toEqual([manager]);
-  expect(cell(`select person_id from plan_board.checklist_items where id='${item}'`)).toBe(manager);
+  expect(await cell(`select person_id from plan_board.checklist_items where id='${item}'`)).toBe(manager);
   // Made again, the move takes them off once more; undone again, they are back once more.
   expect((await redo()).body.act).toBe('redo');
-  expect(cell(`select count(*) from plan_board.card_members where card_id='${three}' and person_id='${manager}'`)).toBe('0');
-  expect(cell(`select coalesce(person_id::text,'none') from plan_board.checklist_items where id='${item}'`)).toBe('none');
+  expect(await cell(`select count(*) from plan_board.card_members where card_id='${three}' and person_id='${manager}'`)).toBe('0');
+  expect(await cell(`select coalesce(person_id::text,'none') from plan_board.checklist_items where id='${item}'`)).toBe('none');
   expect((await undo()).body.act).toBe('undo');
   expect(cardIn(await contents(request,board),three)?.members).toEqual([manager]);
-  expect(cell(`select person_id from plan_board.checklist_items where id='${item}'`)).toBe(manager);
+  expect(await cell(`select person_id from plan_board.checklist_items where id='${item}'`)).toBe(manager);
   // Someone who no longer reads the board when the move is undone is not put back, on the card or its items.
   expect((await redo()).body.act).toBe('redo');
   expect((await call(request,'PATCH',`boards/${board}`,{visibility:'private'})).status).toBe(200);
   expect((await call(request,'DELETE',`boards/${board}/members/${manager}`)).status).toBe(200);
   expect((await undo()).body.act).toBe('undo');
   expect(cardIn(await contents(request,board),three)?.members).toEqual([]);
-  expect(cell(`select coalesce(person_id::text,'none') from plan_board.checklist_items where id='${item}'`)).toBe('none');
+  expect(await cell(`select coalesce(person_id::text,'none') from plan_board.checklist_items where id='${item}'`)).toBe('none');
   expect((await call(request,'PATCH',`boards/${board}`,{visibility:'company'})).status).toBe(200);
   expect((await call(request,'POST',`boards/${board}/members`,{person:manager,role:'member'})).status).toBe(201);
   // Acts made before the page's first read are not the page's to undo.
@@ -202,7 +200,7 @@ test('through the gate, Z undoes a person\'s last act, Shift+Z makes it again an
   expect(await call(request,'POST',`boards/${board}/undo`,{since:later})).toEqual({status:409,body:{error:'nothingToUndo'}});
   // A cover of an image deleted since is not put back: the act is passed over, never an error.
   await call(request,'PUT',`cards/${two}/cover`,{colour:'teal'});
-  query(`update plan_board.activity set before='{"cover":{"attachment":"70000000-0000-4000-8000-00000000dead","colour":null,"size":"half"}}' where id=(select max(id) from plan_board.activity where card_id='${two}' and kind='card.cover_changed')`);
+  await query(`update plan_board.activity set before='{"cover":{"attachment":"70000000-0000-4000-8000-00000000dead","colour":null,"size":"half"}}' where id=(select max(id) from plan_board.activity where card_id='${two}' and kind='card.cover_changed')`);
   expect(await call(request,'POST',`boards/${board}/undo`,{since:later})).toEqual({status:409,body:{error:'nothingToUndo'}});
  } finally { await Promise.all([context.close(),other.context.close(),viewer.context.close()]); }
 });
@@ -260,7 +258,7 @@ const frontOf=(board:FrameLocator,id:string)=>board.locator(`#canvas li.card[dat
 for(const [language,t] of [['en',en],['ar',ar]] as const) {
  test(`a Member uses every keyboard shortcut of a board, undoes, makes again and repeats with Z, Shift+Z and R, and opens the shortcuts list with ?, in ${language==='en'?'English':'Arabic'} (#1391)`,async({browser})=>{
   test.setTimeout(300_000);
-  query(`update public.people set language='${language}' where id in ('${reviewer}','${manager}')`);
+  await query(`update public.people set language='${language}' where id in ('${reviewer}','${manager}')`);
   const {context,page}=await signedIn(browser,'reviewer@example.com');
   const request=page.request;
   try {
@@ -637,9 +635,9 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
 }
 
 for(const [language,t] of [['en',en],['ar',ar]] as const) {
- test(`a Member turns the board's keyboard shortcuts off in Settings and on from the shortcuts list, and the setting follows them to every board, in ${language==='en'?'English':'Arabic'} (#1841)`,async({browser})=>{
+ test(`a Member turns the board's keyboard shortcuts off and on from the shortcuts list, and the setting follows them to every board, in ${language==='en'?'English':'Arabic'} (#1841)`,async({browser})=>{
   test.setTimeout(240_000);
-  query(`update public.people set language='${language}' where id in ('${reviewer}','${manager}')`);
+  await query(`update public.people set language='${language}' where id in ('${reviewer}','${manager}')`);
   const {context,page}=await signedIn(browser,'reviewer@example.com');
   const request=page.request;
   const other=await signedIn(browser,'manager@example.com');
@@ -654,18 +652,19 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    const myInner=inside(page);
    const myList=myInner.getByRole('dialog',{name:t.shortcutsTitle});
    const myEnabled=myList.getByRole('checkbox',{name:t.shortcutsEnabled});
-   // The person's own setting: on by default, turned off from the shortcuts list the Settings page opens, and saved for
-   // them alone.
-   await page.goto(`${frame}/settings`);
+   // The person's own setting: on by default, turned off from the shortcuts list the information menu opens on their
+   // cards (the Plan board's own Settings page left it, #3420), and saved for them alone.
+   await page.goto(`${frame}/cards`);
    const mine=inside(page);
+   await mine.locator('#tb-info').click();
    await mine.getByRole('button',{name:t.shortcutsTitle}).click();
    await expect(myList).toBeVisible();
    await expect(myEnabled).toBeChecked();
    await myEnabled.uncheck();
    await expect(mine.locator('#status')).toHaveText(t.settingSaved);
-   expect(cell(`select shortcuts from plan_board.person_settings where person_id='${reviewer}'`)).toBe('f');
+   expect(await cell(`select shortcuts from plan_board.person_settings where person_id='${reviewer}'`)).toBe('f');
    // The first setting of the person's row keeps the other at its own default, colour-blind mode off.
-   expect(cell(`select colour_blind from plan_board.person_settings where person_id='${reviewer}'`)).toBe('f');
+   expect(await cell(`select colour_blind from plan_board.person_settings where person_id='${reviewer}'`)).toBe('f');
    await mine.locator('#shortcuts-close').click();
    await expect(myList).toBeHidden();
    // On a board, Z, N, E and the other keys answer nothing: no composer, no quick editor, no label, no archive.
@@ -702,7 +701,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(enabled).not.toBeChecked();
    await enabled.check();
    await expect(inner.locator('#status')).toHaveText(t.settingSaved);
-   expect(cell(`select shortcuts from plan_board.person_settings where person_id='${reviewer}'`)).toBe('t');
+   expect(await cell(`select shortcuts from plan_board.person_settings where person_id='${reviewer}'`)).toBe('t');
    await inner.locator('#shortcuts-close').click();
    await expect(list).toBeHidden();
    await front.focus();
@@ -740,9 +739,10 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await other.page.keyboard.press('e');
    await expect(theirs.locator('.quick-editor')).toBeVisible();
    await other.page.keyboard.press('Escape');
-   // Kept for the person: the settings page opens again with the shortcuts still off, in the list its button opens.
-   await page.goto(`${frame}/settings`);
+   // Kept for the person: their cards open again with the shortcuts still off, in the list the information menu opens.
+   await page.goto(`${frame}/cards`);
    const again=inside(page);
+   await again.locator('#tb-info').click();
    await again.getByRole('button',{name:t.shortcutsTitle}).click();
    await expect(again.getByRole('dialog',{name:t.shortcutsTitle}).getByRole('checkbox',{name:t.shortcutsEnabled})).not.toBeChecked();
   } finally {
@@ -754,7 +754,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
 // #1908: `.` moves a card to the end of the list beside it. A card typed in that list's composer is there at once, and
 // the moved card takes it as its neighbour; its add refused, the card stands among the saved cards in the order made.
 test('a card moved by `.` beside a card whose add is then refused is saved among the saved cards, in the order the person made (#1908)',async({browser})=>{
- query(`update public.people set language='en' where id='${reviewer}'`);
+ await query(`update public.people set language='en' where id='${reviewer}'`);
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const request=page.request;
  try {
