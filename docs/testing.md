@@ -182,6 +182,9 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   A port a server from an earlier run still holds stops that lane's stack at start (#2555): `scripts/web.sh` waits a few
   seconds (`GTMWORKS_START_WAIT_SECONDS`, 10 by default) for the Plan board Add-on to answer and the worker to be alive, and otherwise
   exits with `the Plan board Add-on did not start on <address> (held by PID <n>)`; stop that process (`kill <n>`) and run again.
+  A local run on a lane database that lacks a migration of the tree (a branch that merged `main` with new migrations)
+  stops before the build and its first spec (#3459): `scripts/lane-migrations.mjs` names each missing version and the
+  command that rebuilds that lane, `LANE=<n> scripts/local-db.sh`. CI builds a fresh database for each run and skips it.
   Each functional spec file starts from the seed (`tests/fresh-seed.ts`); tests inside one file still run in order.
   The order is functional, then first run; the chat's open time, a sent message's draw and the faces' frame rate and the Settings sections' read time (project `alone`,
   `chat-steps.spec.ts`, `message-drawn.spec.ts`, `face-frames.spec.ts` and `settings-engine-fanout.spec.ts`, one worker and no other browser beside it, #346, #697) and the navigation time budgets (project `measured`) are empty here: they run in

@@ -20,7 +20,7 @@ import { DashPlace, NumbersPlaceholder } from './numbers-client';
 import { AgentsFigures, AgentsWeek, WaitingPanel } from './numbers-board';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { PersonFace } from '@/app/person-face';
-import { visibleSections } from '@/lib/settings-overlay.mjs';
+import { pageReadAt, visibleSections } from '@/lib/settings-overlay.mjs';
 
 // The Numbers page (#35, design-reference: renderDashboard). The four figures, the leads chart and the channel table
 // are read only from the Company's connected apps. "The Agents' work" (#3369) is the Agents' own: the Tasks they finished
@@ -89,7 +89,7 @@ async function Figures({db,company,slug,period,writer,role,queue,t,language}:{db
     {/* No app reports a channel yet (#30), so no table is drawn: its seven columns would be wider than a phone and cut the
         empty state across them (#3284). The table arrives with the first app. */}
     {noApp}</section>
-   <AgentsWeek company={company} slug={slug} role={role} logged={feed.map(row=>({id:row.id,at:row.created_at,node:<><WhoFace who={whoOf(row,people,t)}/><div className="feed__body"><span className="feed__t"><FeedText row={row} people={people} t={t} language={language} slug={slug} role={role}/></span><FeedWhen value={row.created_at}/></div></>}))}/>
+   <AgentsWeek company={company} slug={slug} role={role} asked={pageReadAt()} logged={feed.map(row=>({id:row.id,at:row.created_at,node:<><WhoFace who={whoOf(row,people,t)}/><div className="feed__body"><span className="feed__t"><FeedText row={row} people={people} t={t} language={language} slug={slug} role={role}/></span><FeedWhen value={row.created_at}/></div></>}))}/>
   </div>
  </div>;
 }

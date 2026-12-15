@@ -92,18 +92,23 @@ const weekLineKey={finished:'numbersAgentFinished',failed:'numbersAgentGaveUp',a
 
 // What every Agent's Routines the reader sees did in the last seven days (#3402), read from the Engine through the
 // Routines route once the page is drawn, and kept nowhere: a Routine run makes no Task and no log row, so neither the
-// board's read nor the log has it. Undefined while it is read; a read that failed adds nothing, so the week says less,
-// never that an Agent did nothing it did.
-function useRoutineWeek(company:string) {
- const [read,setRead]=useState<{company:string,agents:RoutineWeek[]|null}>();
+// board's read nor the log has it. Undefined while it is read. A read that failed, or one the Engine answered in part
+// (`partial`), says the week may show less, never that an Agent did nothing it did (#3449 review). `asked` is when the
+// server drew the page: a refresh (a Routine run from Settings over this page, #3449 review) draws it anew and reads the
+// week again.
+type RoutineRead={agents:RoutineWeek[],partial:boolean}|null;
+function useRoutineWeek(company:string,asked:number) {
+ const [read,setRead]=useState<{key:string,week:RoutineRead}>();
+ const key=`${company}:${asked}`;
  useEffect(()=>{
   let gone=false;
   fetch(`/api/agent-routines?company=${encodeURIComponent(company)}&week=7`,{cache:'no-store'})
-   .then(async answer=>{ const body=answer.ok?await answer.json():null; return Array.isArray(body?.agents)?body.agents as RoutineWeek[]:null; })
-   .catch(()=>null).then(agents=>{ if(!gone) setRead({company,agents}); });
+   .then(async answer=>{ const body=answer.ok?await answer.json():null; return Array.isArray(body?.agents)?{agents:body.agents as RoutineWeek[],partial:body.partial===true}:null; })
+   .catch(()=>null).then(week=>{ if(!gone) setRead(previous=>({key,week:week??(previous?.week?{...previous.week,partial:true}:null)})); });
   return ()=>{ gone=true; };
- },[company]);
- return read?.company===company?read.agents:undefined;
+ },[company,key]);
+ // The last answer stays on screen while a refresh reads the week again.
+ return read===undefined||!read.key.startsWith(`${company}:`)?undefined:read.week;
 }
 
 // "What the agents did this week": the Tasks an Agent finished or stopped on in the last seven days on every board of the
@@ -114,7 +119,7 @@ function useRoutineWeek(company:string) {
 // since archived, so the week's cleanup takes none of them out. A done Task says its Agent's task is done, not who
 // finished it: a person may have moved it to Done while the Agent stays assigned. The week is seven days whatever
 // period the page shows.
-export function AgentsWeek({company,slug,role,logged}:{company:string,slug:string,role:string,logged:{id:number,at:string,node:ReactNode}[]}) {
+export function AgentsWeek({company,slug,role,asked=0,logged}:{company:string,slug:string,role:string,asked?:number,logged:{id:number,at:string,node:ReactNode}[]}) {
  const {t,language}=useI18n();
  // The week's own read of every board: only this part asks for each stop's time and the archived finished Tasks.
  const every=useEveryBoardCards(company,true);
@@ -122,13 +127,15 @@ export function AgentsWeek({company,slug,role,logged}:{company:string,slug:strin
  // One line a Task: an archive landing between the read's own lists never draws it twice, a live Card's newer data wins,
  // and two boards may hold Cards with one id (an import keeps them), so the key is the board's and the id's.
  const weekCards=new Map([...(every.archivedDone??[]),...(every.cards??[])].map(card=>[`${card.board?.slug??''}:${card.id}`,card]));
- const routines=useRoutineWeek(company);
- const tasks=agentsWeek([...weekCards.values()],undefined,routines??[]).map(line=>{ const at=new Date(line.at*1000).toISOString();
+ const routines=useRoutineWeek(company,asked);
+ // A Routine read that failed or answered in part: the week may show less than the Agents did.
+ const routinesUnread=routines===null||routines?.partial===true;
+ const tasks=agentsWeek([...weekCards.values()],undefined,routines?.agents??[]).map(line=>{ const at=new Date(line.at*1000).toISOString();
   // A Routine that ran this week (#3402): its Agent, the Routine (opening its row in Settings › Routines for a Role that
   // has the section), how many times, and whether its last run failed.
   if(line.kind==='routine') { const href=activityLogHref(slug,role,{kind:'routine',agent:line.agent.id,id:line.id}); const name=<bdi>{quote(line.title)}</bdi>;
    return {key:`routine:${line.agent.id}:${line.id}`,at,node:<>
-    {face(line.agent)}<div className="feed__body"><span className="feed__t">{t('numbersAgentRan',line.agent.name)} {href?<Link href={href} data-routine={line.id}>{name}</Link>:name} {t(...counted('numbersRoutineTimes',line.runs??0))}</span>
+    {face(line.agent)}<div className="feed__body"><span className="feed__t">{t('numbersAgentRan',line.agent.name)} {href?<Link href={href} data-routine={line.id}>{name}</Link>:name} {line.capped?t('numbersRoutineTimesAtLeast',line.runs??0):t(...counted('numbersRoutineTimes',line.runs??0))}</span>
      {line.failed&&<span className="feed__m feed__m--failed">{t('numbersRoutineFailed')}</span>}<FeedWhen value={at}/></div></>}; }
   const card=weekCards.get(`${line.board??''}:${line.id}`); return {key:`card:${line.board??''}:${line.id}`,at,node:<>
   {face(line.agent)}<div className="feed__body"><span className="feed__t">{t(weekLineKey[line.kind],line.agent.name)} <Link href={cardAddress(slug,line.id,line.board??undefined)} data-card={line.id}><bdi>{quote(line.title)}</bdi></Link></span>
@@ -137,8 +144,9 @@ export function AgentsWeek({company,slug,role,logged}:{company:string,slug:strin
  const lines=[...tasks,...logged.map(row=>({key:`log:${row.id}`,at:row.at,node:row.node}))].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)).slice(0,weekShown);
  return <section className="panel" aria-labelledby="h-feed"><div className="panel__h"><h2 id="h-feed">{t('numbersAgentsDid')}</h2></div>
   {!every.cards&&every.state==='failed'&&<p className="wait-empty" role="status"><span>{t('numbersBoardUnread')}</span></p>}
+  {routinesUnread&&<p className="wait-empty" role="status" data-routines-unread=""><span>{t('numbersRoutinesUnread')}</span></p>}
   {lines.length?<ul className="feed">{lines.map(line=><li key={line.key}>{line.node}</li>)}</ul>
-   :!every.cards&&every.state==='failed'?null:(!every.cards&&every.state==='reading')||routines===undefined?<div className="wait-empty" role="status"><span>{t('boardReading')}</span></div>
+   :(!every.cards&&every.state==='failed')||routinesUnread?null:(!every.cards&&every.state==='reading')||routines===undefined?<div className="wait-empty" role="status"><span>{t('boardReading')}</span></div>
    :<div className="wait-empty"><span>{t('numbersAgentsNone')}</span></div>}
  </section>;
 }

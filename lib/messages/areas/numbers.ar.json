@@ -50,5 +50,7 @@
   "numbersRoutineTimesTwo": "مرتين",
   "numbersRoutineTimesFew": "{0} مرات",
   "numbersRoutineTimesMany": "{0} مرة",
-  "numbersRoutineFailed": "آخر مرة فشلت"
+  "numbersRoutineFailed": "آخر مرة فشلت",
+  "numbersRoutineTimesAtLeast": "{0} مرة على الأقل",
+  "numbersRoutinesUnread": "فيه روتينات مقدرناش نقراها، فالأسبوع ده ممكن يبان أقل من اللي الوكلاء عملوه."
 }
