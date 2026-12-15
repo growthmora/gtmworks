@@ -42,12 +42,16 @@ test('a page process refuses every upgrade, the Screen\'s and the board\'s inclu
   assert.deepEqual(taken, []);
 });
 
-test('a page process opens no Engine socket; the owner does', () => {
+test('a page process holds no Engine socket, yet makes a call of one answer as the owner does', () => {
   const connection = { address: 'http://127.0.0.1:9', key: 'engine-key' };
   const before = process.env.GTMWORKS_WEB_ROLE;
   try {
     process.env.GTMWORKS_WEB_ROLE = 'page';
     assert.throws(() => engineSocket(connection, { path: '/api/ws' }), error => error.cause === 'notAllowed' && error.sent === false);
+    // One call and its answer (the Screen's state, a Bot's marking) is the request's own work, not the install's state.
+    const call = engineSocket(connection, { path: '/api/ws', call: true });
+    call.addEventListener('error', () => {});
+    call.close();
     delete process.env.GTMWORKS_WEB_ROLE;
     const socket = engineSocket(connection, { path: '/api/ws' });
     socket.addEventListener('error', () => {});
