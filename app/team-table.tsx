@@ -47,8 +47,10 @@ const initial=(name:string)=>name.trim().slice(0,1).toUpperCase()||'?';
 // so and the table is read again by the change its wrapper binds.
 // The controls keep the keyboard focus while a change is saved (whileSaving, #3485). A saved Role puts it on the row's
 // Role select; the table read again then draws the row's controls anew for the new Role (their key), which drops the
-// focus to the page, and the new select takes it back.
-let selectAfterSave:string|null=null;
+// focus to the page, and the new select takes it back. Kept a short while only: a read that never comes leaves no later
+// drawing of the row taking the focus.
+let focusRoleOf:string|null=null;
+const focusRoleAfterRedraw=(person:string)=>{ focusRoleOf=person; setTimeout(()=>{ if(focusRoleOf===person) focusRoleOf=null; },10000); };
 function MemberControls({member,name,owner,change}:{member:TeamMember,name:string,owner:boolean,change:ChangeMember}) {
  const {t}=useI18n(); const stale=useStaleRow();
  const [role,setRole]=useState(member.role as Role); const [confirming,setConfirming]=useState(false);
@@ -56,8 +58,8 @@ function MemberControls({member,name,owner,change}:{member:TeamMember,name:strin
  const removeButton=useRef<HTMLButtonElement>(null); const cancelButton=useRef<HTMLButtonElement>(null); const roleSelect=useRef<HTMLSelectElement>(null);
  const focusNext=useRef<'remove'|'cancel'|'select'|null>(null);
  useEffect(()=>{
-  if(selectAfterSave!==member.person_id) return;
-  selectAfterSave=null;
+  if(focusRoleOf!==member.person_id) return;
+  focusRoleOf=null;
   if(!document.activeElement||document.activeElement===document.body) roleSelect.current?.focus();
  },[member.person_id]);
  useEffect(()=>{ const next=focusNext.current; focusNext.current=null; (next==='cancel'?cancelButton:next==='remove'?removeButton:next==='select'?roleSelect:null)?.current?.focus(); });
@@ -69,7 +71,7 @@ function MemberControls({member,name,owner,change}:{member:TeamMember,name:strin
   if(confirming) focusNext.current='remove';
   setConfirming(false);
   if(failure) { if(!stale(failure,name)) setError(failure); return; }
-  if(asked.op==='update') { focusNext.current='select'; selectAfterSave=member.person_id; }
+  if(asked.op==='update') { focusNext.current='select'; focusRoleAfterRedraw(member.person_id); }
   toast(done,{icon:asked.op==='remove'?'x':'check'});
  });
  const label=`${t('role')} · ${name}`;

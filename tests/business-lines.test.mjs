@@ -363,6 +363,11 @@ test('a line whose business-lines write is refused leaves no own Skill of its ow
   fake.settings.skillTextRefusals.set('business-lines',size);
   assert.deepEqual(await makeBusinessLine(db,{company:rs,name:'RS Learning',description:'The online platform.'}),{outcome:'businessLineTooLongTogether'});
   assert.equal(skillOf(fake,'line-rs-learning'),undefined);
+  // A space with no business-lines Skill at all reads as no line, and a refused first write leaves no own Skill either.
+  const listed=skillOf(fake,'business-lines'); fake.settings.skills.get(space).delete('business-lines');
+  assert.deepEqual(await makeBusinessLine(db,{company:rs,name:'RS Learning',description:'The online platform.'}),{outcome:'businessLineTooLongTogether'});
+  assert.equal(skillOf(fake,'line-rs-learning'),undefined);
+  fake.settings.skills.get(space).set('business-lines',listed);
   fake.settings.skillTextRefusals.delete('business-lines');
   await makeBusinessLine(db,{company:rs,name:'RS Learning',description:'The online platform.'});
   const all=skillOf(fake,'business-lines'); db.logged.length=0;
