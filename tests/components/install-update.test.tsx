@@ -65,3 +65,23 @@ test('a request that found nothing newer offers no Update now until its result i
  const closed = await render(shown('en', { initial: current }));
  await expect.element(closed.getByRole('button', { name: 'Update now' })).toBeVisible();
 });
+
+// The window passes each state it follows (CodeRabbit, #3434): a later one replaces the one Update now was drawn with, save
+// a request it recorded that the state passed has not caught up with.
+test('Update now follows each state the window passes, and a request it recorded waits for the state to catch up', async () => {
+ vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => Response.json(init?.method === 'POST' ? { state: 'requested', attempt: 5 } : idle)));
+ const screen = await render(shown('en', { initial: idle }));
+ await expect.element(screen.getByRole('button', { name: 'Update now' })).toBeVisible();
+ // An update another tab asked for runs: nothing is offered.
+ await screen.rerender(shown('en', { initial: { ...idle, state: 'updating', attempt: 5 } }));
+ await expect.element(screen.getByRole('button', { name: 'Update now' })).not.toBeInTheDocument();
+ // It failed: Update now is offered again, from the state passed, not the one it was drawn with.
+ await screen.rerender(shown('en', { initial: { ...idle, state: 'failed', attempt: 5, changedAt: '2026-11-20T11:00:00Z' } }));
+ await expect.element(screen.getByRole('button', { name: 'Update now' })).toBeVisible();
+ // A request recorded here is kept while the state passed still says the earlier attempt.
+ await screen.getByRole('button', { name: 'Update now' }).click();
+ await screen.getByRole('group').getByRole('button', { name: 'Update now' }).click();
+ await expect.element(screen.getByRole('button', { name: 'Update now' })).not.toBeInTheDocument();
+ await screen.rerender(shown('en', { initial: { ...idle, state: 'idle', attempt: 4 } }));
+ await expect.element(screen.getByRole('button', { name: 'Update now' })).not.toBeInTheDocument();
+});

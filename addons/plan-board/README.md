@@ -99,7 +99,8 @@ new area named by the rule adds no row.
   items stand; `store/rows.mjs` how rows are read for the page; `store/activity.mjs` the activity every write records;
   `store/copies.mjs` a card's parts as they are copied or moved; `store/migrations.mjs` the migrations under
   `migrations/`.
-- **The server** (`app.mjs`): the gate's headers (`contract.mjs`), the page routes and the routing of the API;
+- **The server** (`app.mjs`): the gate's headers (`contract.mjs`, its hash in `contract-hash.mjs`, written by
+  `node scripts/plan-board-contract-hash.mjs write` and said to the gate at `/contract`, #3429), the page routes and the routing of the API;
   `pages.mjs` the HTML pages; `assets.mjs` the page's own files and the name a page links them under, kept by the
   browser (#1887); `routes/requests.mjs` what a route reads a request by; `live.mjs` the board's socket; `disorder.mjs`
   the test stack's seeded disorder (`PLAN_BOARD_DISORDER`, #3082): its API's answers held a moment, the page that wrote

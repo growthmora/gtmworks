@@ -14821,7 +14821,9 @@ CREATE TABLE public.install_addons (
     state text DEFAULT 'idle'::text NOT NULL,
     requested_by uuid,
     changed_at timestamp with time zone DEFAULT now() NOT NULL,
+    pinned text,
     CONSTRAINT install_addons_addon_check CHECK ((addon = 'plan-board'::text)),
+    CONSTRAINT install_addons_pinned_check CHECK ((pinned ~ '^[^[:space:]]+$'::text)),
     CONSTRAINT install_addons_state_check CHECK ((state = ANY (ARRAY['idle'::text, 'requested'::text, 'working'::text, 'done'::text, 'current'::text, 'failed'::text]))),
     CONSTRAINT install_addons_version_check CHECK ((version ~ '^[0-9]+\.[0-9]+\.[0-9]+( \(main [0-9a-f]{7}\))?$'::text))
 );
@@ -14833,6 +14835,12 @@ ALTER TABLE public.install_addons OWNER TO postgres;
 --
 
 COMMENT ON TABLE public.install_addons IS 'Each Add-on of the official catalogue on this install: its version running and the updater''s last outcome (#1367, ADR 0045).';
+
+--
+-- Name: COLUMN install_addons.pinned; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.install_addons.pinned IS 'The image the last run that started this Add-on pinned: its outcome is written only while this is it (#3474).';
 
 --
 -- Name: install_owner; Type: TABLE; Schema: public; Owner: postgres
@@ -14871,7 +14879,7 @@ CREATE TABLE public.install_updates (
     generation integer DEFAULT 0 NOT NULL,
     CONSTRAINT install_updates_attempt_check CHECK ((attempt >= 0)),
     CONSTRAINT install_updates_generation_check CHECK ((generation >= 0)),
-    CONSTRAINT install_updates_reason_check CHECK ((reason = ANY (ARRAY['space'::text, 'interrupted'::text]))),
+    CONSTRAINT install_updates_reason_check CHECK ((reason = ANY (ARRAY['space'::text, 'interrupted'::text, 'unfinished'::text]))),
     CONSTRAINT install_updates_recovery_check CHECK ((recovery = ANY (ARRAY['kept'::text, 'restored'::text, 'unconfirmed'::text]))),
     CONSTRAINT install_updates_singleton_check CHECK (singleton),
     CONSTRAINT install_updates_stage_check CHECK ((stage = ANY (ARRAY['download'::text, 'backup'::text, 'install'::text, 'start'::text, 'check'::text]))),

@@ -145,6 +145,5 @@
  "tests/team-chat-team.spec.ts",
  "tests/team-work.spec.ts",
  "tests/unsent-draft.spec.ts",
- "tests/update-ready.spec.ts",
  "tests/work-sandbox-down.spec.ts"
 ]

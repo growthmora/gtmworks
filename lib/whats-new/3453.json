@@ -1,0 +1,6 @@
+{
+ "issue": 3453,
+ "date": "2026-12-15",
+ "en": { "title": "A new chat takes its first words in the sidebar even when a read of your agent’s chats failed", "body": "A chat you start while the sidebar is reading your agent’s chats is now read again at the sidebar’s next check if that read fails, so it shows its first words within seconds instead of your agent’s name for up to 15 seconds." },
+ "ar": { "title": "الشات الجديد بياخد أول كلامه في القايمة الجانبية حتى لو قراية شاتات وكيلك فشلت", "body": "الشات اللي بتبدأه والقايمة الجانبية بتقرا شاتات وكيلك بقى بيتقري تاني مع المراجعة الجاية للقايمة لو القراية دي فشلت، فبيبان بأول كلامه في ثواني بدل اسم وكيلك لحد 15 ثانية." }
+}

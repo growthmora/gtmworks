@@ -1761,26 +1761,56 @@ case "$*" in
   *engine-key*) printf '%s\n' "$ENGINE_KEY";;
   *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
   *'moved main agents'*) echo 0;; *'moved main companies'*) echo;;
-  *'exec -T plan-board node'*) printf '%s\n' "\${ADDON_RUNS:-0.1.0}";;
-  *' -v addon='*) sql=$(cat); case "$sql" in *"'waiting'"*) printf '%s\n' "$sql" >> "$ADDON_SQL.asked"; printf '%s' "$WAITING";; *update*) printf '%s\n' "$sql" >> "$ADDON_SQL";; esac;;
+  # ADDON_RACE is another run's image, which pinned the row and asked again while this one started (#3474).
+  *'exec -T plan-board node'*) [ -z "\${ADDON_RACE:-}" ] || printf 'requested %s\n' "$ADDON_RACE" > "$ADDON_ROW"; printf '%s\n' "\${ADDON_RUNS:-0.1.0}";;
+  *' -v addon='*) sql=$(cat); case "$sql" in *'coalesce(version'*) printf '%s' "\${INSTALLED:-}";; *"'waiting'"*) printf '%s\n' "$sql" >> "$ADDON_SQL.asked"; printf '%s' "$WAITING";;
+   *update*) printf '%s\n' "$sql" >> "$ADDON_SQL"
+    # PIN_WRITE_FAILS: the write of the pin alone does not reach the database.
+    case "$sql" in *'set pinned=nullif'*) [ -z "\${PIN_WRITE_FAILS:-}" ] || exit 1;; esac
+    # ADDON_ROW holds the row as "state pinned": each statement whose where clause names the pin changes it only while
+    # the row names that pin, as the database would.
+    pinned=; for arg; do case "$arg" in pinned=*) pinned=\${arg#pinned=};; esac; done
+    read -r row_state row_pin < "$ADDON_ROW" || true
+    case "$sql" in *"pinned is not distinct from"*) [ "$row_pin" = "$pinned" ] || exit 0;; esac
+    case "$sql" in *"set state='"*) row_state=$(printf '%s' "$sql" | sed -n "s/.*set state='\\([a-z]*\\)'.*/\\1/p" | head -n 1);; esac
+    case "$sql" in *"pinned=nullif"*) row_pin=$pinned;; esac
+    printf '%s %s\n' "$row_state" "$row_pin" > "$ADDON_ROW";;
+   esac;;
   *'exec -T db psql'*) cat > /dev/null;;
 esac
 `,{mode:0o755});
- const run=(waiting,runs='')=>{
+ const row=join(directory,'addon-row');
+ const run=(waiting,runs='',race='',before='requested ',installed='',pinFails='')=>{
   for(const file of ['commands','addon.sql','addon.sql.asked']) rmSync(join(directory,file),{force:true});
+  writeFileSync(row,`${before}\n`);
   const result=spawnSync('sh',['scripts/install.sh'],{cwd:directory,encoding:'utf8',env:{...process.env,PATH:`${directory}/bin:${process.env.PATH}`,
-   COMMANDS:join(directory,'commands'),ADDON_SQL:join(directory,'addon.sql'),WAITING:waiting,ENGINE_KEY:'a1'.repeat(32),ADDON_RUNS:runs}});
+   COMMANDS:join(directory,'commands'),ADDON_SQL:join(directory,'addon.sql'),WAITING:waiting,ENGINE_KEY:'a1'.repeat(32),ADDON_RUNS:runs,ADDON_ROW:row,ADDON_RACE:race,INSTALLED:installed,PIN_WRITE_FAILS:pinFails}});
   assert.equal(result.status,0,result.stderr);
-  return {result,commands:readFileSync(join(directory,'commands'),'utf8'),sql:existsSync(join(directory,'addon.sql'))?readFileSync(join(directory,'addon.sql'),'utf8'):''};
+  return {result,row:readFileSync(row,'utf8'),commands:readFileSync(join(directory,'commands'),'utf8'),sql:existsSync(join(directory,'addon.sql'))?readFileSync(join(directory,'addon.sql'),'utf8'):''};
  };
+ // The image the install's files pin for the Add-on, which its row names from the start (#3474).
+ const pin=/^  plan-board:\n(?: {4}.*\n)*? {4}image: (\S+)$/m.exec(readFileSync('docker-compose.install.yml','utf8'))[1];
  const none=run('');
  assert.doesNotMatch(none.commands,/up -d --no-deps --wait --wait-timeout 300 plan-board/,'nothing waits and nothing is installed: no Add-on starts');
  assert.equal(none.sql,'');
  const waited=run('waiting');
  assert.match(waited.commands,/build plan-board/);
  assert.match(waited.commands,/up -d --no-deps --wait --wait-timeout 300 plan-board/);
- assert.match(waited.sql,/set version=:'version' where[\s\S]*set state='done', changed_at=now\(\) where addon=:'addon' and state in \('requested','failed'\)/,'the request, or a failed one, is marked done with the version that runs');
+ assert.match(waited.sql,/set version=:'version', pinned=nullif\(:'pinned',''\) where[\s\S]*set state='done', changed_at=now\(\) where addon=:'addon' and state in \('requested','working','failed'\)/,'the request, or a failed one, is marked done with the version that runs');
  assert.match(waited.result.stdout,/The plan-board Add-on runs, version 0\.1\.0\./);
+ assert.equal(waited.row,`done ${pin}\n`,'the row names the image this run started');
+ // #3474: another run pinned the row to its own image while this one started: this run's done, or its failure, is
+ // written over nothing, and the other run keeps its own request.
+ assert.equal(run('waiting','','gtmworks-plan-board:other').row,'requested gtmworks-plan-board:other\n');
+ assert.equal(run('waiting','0.1.0 (main a1b2c3d); drop','gtmworks-plan-board:other').row,'requested gtmworks-plan-board:other\n');
+ // A row an updater's run left working, whose installer waits for this run's lock: this run takes it over by its pin,
+ // so it is this run that finishes it, waiting or not.
+ for(const waiting of ['waiting',''])
+  assert.equal(run(waiting,'','','working gtmworks-plan-board:other','0.1.0').row,`done ${pin}\n`,waiting||'not waiting');
+ // The pin could not be written: the outcome is written by the Add-on's name and takes the pin, so a failure of this
+ // run's is never lost (the updater asks failed rows again) and a success is recorded.
+ assert.equal(run('waiting','0.1.0 (main a1b2c3d); drop','','done gtmworks-plan-board:other','','1').row,`failed ${pin}\n`);
+ assert.equal(run('waiting','','','failed gtmworks-plan-board:other','','1').row,`done ${pin}\n`);
  // A main build's Add-on names its build after the version (#3410), which its row holds as printed.
  const main=run('waiting','0.1.0 (main a1b2c3d)');
  assert.match(main.result.stdout,/The plan-board Add-on runs, version 0\.1\.0 \(main a1b2c3d\)\./);
@@ -1964,6 +1994,10 @@ esac
  assert.doesNotMatch(prebuilt.commands,/build plan-board/,'the loaded image is used, not built');
  assert.match(prebuilt.result.stdout,/^Using the prebuilt plan-board image \(GTMWORKS_IMAGE_PREBUILT=true\); not building it\.$/m);
  assert.equal(prebuilt.result.stdout.trim().split('\n').pop(),'0.1.0','its last line is the version that runs');
+ // The image it starts, read under its lock and written on the updater's working row, for the updater's outcome (#3474).
+ const pin=/^  plan-board:\n(?: {4}.*\n)*? {4}image: (\S+)$/m.exec(readFileSync('docker-compose.install.yml','utf8'))[1];
+ assert.match(prebuilt.result.stdout,new RegExp(`^Pinned: ${pin.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}$`,'m'));
+ assert.match(prebuilt.commands,/exec -T db psql .*-v addon=plan-board -v version= -v pinned=\S+$/m);
  // The flag with no image there (CI's install jobs load the app image alone), and no flag at all: the Add-on is built.
  for(const extra of [{GTMWORKS_IMAGE_PREBUILT:'true',IMAGE_MISSING:'1'},{}]){
   const built=run(extra);
@@ -2583,6 +2617,65 @@ esac
  assert.match(commands,/gtmworks-engine-second-company --env-file \.engines\/second-company\/\.env -f scripts\/engine-template\.yml up/);
  joined=readFileSync(join(directory,'joined'),'utf8');
  assert.match(joined,/network connect --alias web gtmworks-engine-second-company web-id/);
+});
+
+// #3411: Docker answered a stop it asked during an Engine's start with "did not receive an exit event", a passing fault
+// that failed a whole automatic update. The start is tried once more when the container has stopped; twice still fails.
+test('an Engine start whose stop got no exit event is tried again once, and the same answer twice still fails', t => {
+ const directory=mkdtempSync(join(tmpdir(),'gtmworks-engine-stop-'));
+ t.after(()=>rmSync(directory,{recursive:true,force:true}));
+ mkdirSync(join(directory,'.engines/first'),{recursive:true});
+ writeFileSync(join(directory,'.engines/first/.env'),`ENGINE_NAME=gtmworks-engine-first\nENGINE_KEY=${'a1'.repeat(32)}\nENGINE_VOLUME=gtmworks-engine-first\nENGINE_NETWORK=gtmworks-engine-first\n`,{mode:0o600});
+ for(const folder of ['scripts','bin']) mkdirSync(join(directory,folder),{recursive:true});
+ copyFileSync('scripts/install.sh',join(directory,'scripts/install.sh')); copyRepository(directory);
+ copyFileSync('scripts/install-gateway-real-ip.sh',join(directory,'scripts/install-gateway-real-ip.sh'));
+ copyFileSync('scripts/install-nginx.conf',join(directory,'scripts/install-nginx.conf'));
+ writeFileSync(join(directory,'.env.install'),`KEYS=kept\n`);
+ writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
+printf '%s\\n' "$*" >> "$COMMANDS"
+case "$*" in
+ *' ps -q --status running worker') echo worker-id;;
+ *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
+ *'.State.Health.Status'*) echo healthy;;
+ 'inspect -f {{.State.Running}} 3f2a9c81d0e4') echo "\${STILL_RUNNING:-false}";;
+ *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
+ *'engine-template.yml up -d --wait'*)
+  # Docker's own answer, as it came on 2026-12-14, for as many starts as STOP_FAILS says.
+  tried=$(cat "$TRIED" 2> /dev/null || echo 0); echo $((tried+1)) > "$TRIED"
+  [ "$tried" -ge "\${STOP_FAILS:-0}" ] || { echo 'Error response from daemon: cannot stop container: 3f2a9c81d0e4: tried to kill container, but did not receive an exit event' >&2; exit 1; };;
+ *' ps -q web'*) echo web-id;;
+ *' ps -q worker'*) echo worker-id;;
+ *'network inspect '*) grep -qx "$*" "$JOINED" 2> /dev/null;;
+ *'network connect '*) echo "$*" >> "$JOINED";;
+ *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
+ *'moved main agents'*) echo 0;; *'moved main companies'*) echo;;
+ *'exec -T db psql'*) echo t;;
+esac
+`,{mode:0o755});
+ const env={...process.env,PATH:`${directory}/bin:${process.env.PATH}`,COMMANDS:join(directory,'commands'),JOINED:join(directory,'joined'),TRIED:join(directory,'tried'),GH_TOKEN:'',GTMWORKS_STOP_AGAIN_WAIT:'0'};
+ const run=extra=>{ for(const name of ['commands','joined','tried']) rmSync(join(directory,name),{force:true}); return spawnSync('sh',['scripts/install.sh'],{cwd:directory,env:{...env,...extra},encoding:'utf8'}); };
+ const starts=()=>readFileSync(join(directory,'commands'),'utf8').split('\n').filter(line=>/gtmworks-engine-first .*engine-template\.yml up -d --wait/.test(line)).length;
+ // Once: the container has stopped, so the start is tried again and goes on.
+ const once=run({STOP_FAILS:'1'});
+ assert.equal(starts(),2,once.stderr);
+ assert.match(once.stderr,/Docker did not confirm a container of gtmworks-engine-first stopped; it has stopped now, so its start is tried again\./);
+ assert.doesNotMatch(once.stderr,/The Engine gtmworks-engine-first did not start\./);
+ assert.match(readFileSync(join(directory,'commands'),'utf8'),/^inspect -f \{\{\.State\.Running\}\} 3f2a9c81d0e4$/m);
+ // Twice: today's failure, after one more try only.
+ const twice=run({STOP_FAILS:'2'});
+ assert.equal(twice.status,1);
+ assert.equal(starts(),2);
+ assert.match(twice.stderr,/The Engine gtmworks-engine-first did not start\./);
+ // A container Docker still runs is not started over: it fails at once.
+ const running=run({STOP_FAILS:'1',STILL_RUNNING:'true'});
+ assert.equal(running.status,1);
+ assert.equal(starts(),1);
+ assert.match(running.stderr,/Docker did not stop the container 3f2a9c81d0e4 of gtmworks-engine-first, and it was not seen stopped since\./);
+ // One Docker cannot say has stopped is not started over either: only a stop Docker confirms is (CodeRabbit, #3434).
+ const unknown=run({STOP_FAILS:'1',STILL_RUNNING:'no such container'});
+ assert.equal(unknown.status,1);
+ assert.equal(starts(),1);
+ assert.match(unknown.stderr,/and it was not seen stopped since\./);
 });
 
 // Where Docker cannot pause a container (#3079), a backup stops what it holds instead, and reads each Engine's volume a

@@ -69,6 +69,9 @@ test('a language changed while the member note waits for its code, and brought b
   const note=page.locator('#ac-note');
   await expect(note).toHaveAttribute('readonly','');
   await expect.poll(()=>heldBack,{message:'the member note\'s chunk is held back'}).toBe(true);
+  await expect(page.locator('#ac-h-note')).toContainText(noteEn.memberNote);
+  // The server's note as first drawn: drawn again in place, it is the same node, never one a reload drew anew.
+  const first=await note.elementHandle();
   await laneRunAsync(`update public.people set language='ar' where id='${omar}'`);
   const redraws:Promise<unknown>[]=[];
   page.on('request',request=>{ if(/[?&]_rsc=/.test(request.url())&&!request.headers()['next-router-prefetch']) redraws.push(request.response().then(answer=>answer?.finished())); });
@@ -78,6 +81,8 @@ test('a language changed while the member note waits for its code, and brought b
   await expect(page.locator('html')).toHaveAttribute('lang','ar');
   // Drawn again in place, the note waiting for its code is still the server's copy.
   await expect(note).toHaveAttribute('readonly','');
+  expect(await first!.evaluate(node=>node.isConnected),'the note drawn first is still on the page').toBe(true);
+  await expect(page.locator('#ac-h-note')).toContainText(noteEn.memberNote);
   release();
   await expect(note).not.toHaveAttribute('readonly');
   await expect(page.locator('#ac-h-note')).toContainText(noteAr.memberNote);

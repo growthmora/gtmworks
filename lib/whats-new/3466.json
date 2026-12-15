@@ -1,0 +1,6 @@
+{
+ "issue": 3466,
+ "date": "2026-12-15",
+ "en": { "title": "Joining keeps your name and email after a mistake", "body": "When the join page sends you back, because the email already has an account or the password is too short or doesn't match, your name and email are still filled in." },
+ "ar": { "title": "الانضمام بيحتفظ باسمك وإيميلك لو حصل غلط", "body": "لما صفحة الانضمام ترجّعك، عشان الإيميل عليه حساب أو الباسورد قصير أو مش متطابق، اسمك وإيميلك بيفضلوا مكتوبين." }
+}

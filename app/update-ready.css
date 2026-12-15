@@ -1,9 +1,15 @@
-/* Update ready and What's new (#442): the sidebar item sits with Connect apps at the foot, and its dialog is the shell's
-   modal (app/shell.css .gw.modal) at a reading width, as tall as its lines. */
+/* The updates item and window (#442, #3409): the item sits with Connect apps at the foot, its dot the accent green, and
+   its window is the shell's modal (app/shell.css .gw.modal) at a reading width, as tall as its sections. */
 .gw .sb-update { flex: 1 0 100%; }
 .gw .sb-update__dot { flex: none; width: 8px; height: 8px; border-radius: var(--gw-r-full); background: var(--gw-accent); }
 .gw.modal.modal--upd { display: flex; flex-direction: column; width: min(480px, calc(100vw - 32px)); height: fit-content; max-height: calc(100dvh - 48px); }
 .gw .upd-body { display: grid; gap: 12px; padding: 0 24px 20px; overflow-y: auto; min-height: 0; font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-2); }
+.gw .upd-sec { display: grid; gap: 8px; }
+.gw .upd-sec + .upd-sec, .gw .upd-sec + .update-progress, .gw .update-progress + .upd-sec { padding-top: 12px; border-top: 1px solid var(--gw-border-1); }
+.gw .upd-sec__title { margin: 0; font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
+.gw .upd-out { margin: 0; color: var(--gw-text-2); }
+.gw .upd-older summary { cursor: pointer; color: var(--gw-text-2); }
+.gw .upd-older .upd-lines { margin-top: 10px; }
 .gw .upd-lines { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .gw .upd-lines b { color: var(--gw-text-1); font-weight: var(--gw-fw-semibold); }
 .gw .upd-more { color: var(--gw-text-3); }

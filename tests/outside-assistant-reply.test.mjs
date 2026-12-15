@@ -82,3 +82,12 @@ test('a sub-agent that ran past ten minutes is still awaited once it ends: the t
  // Ended after one: eleven minutes since, no longer awaited.
  assert.equal(replyOfTurn([asked('1',{run:'a'}),replied('1',{created_at:twelveAgo,subagents:[{id:'sa-1',state:'done',seconds:60}]})],{run:'a'}).awaiting,undefined);
 });
+
+test('the ten minutes count from when the Engine stored the result, not the reply\'s time and its seconds (#3400)', () => {
+ const twentyAgo=new Date(Date.now()-20*60*1000).toISOString();
+ const elevenAgo=new Date(Date.now()-11*60*1000).toISOString();
+ const oneAgo=new Date(Date.now()-60*1000).toISOString();
+ // The interim line written long after the sub-agent began: its seconds would count twice, the stored time does not.
+ assert.equal(replyOfTurn([asked('1',{run:'a'}),replied('1',{created_at:oneAgo,subagents:[{id:'sa-1',state:'done',seconds:1200,endedAt:elevenAgo}]})],{run:'a'}).awaiting,undefined);
+ assert.equal(replyOfTurn([asked('1',{run:'a'}),replied('1',{created_at:twentyAgo,subagents:[{id:'sa-1',state:'done',seconds:1,endedAt:oneAgo}]})],{run:'a'}).awaiting,true);
+});

@@ -36,8 +36,6 @@
   "updateUnmeasured": "السيرفر مش بيقول الخطوة دي فيها كام، فمفيش نسبة.",
   "updateNoStages": "السيرفر ده مش بيقول خطوات التحديث. الشباك ده هيفضل متابعه لحد ما يخلص.",
   "updateReconnecting": "بنحاول نتصل تاني… gtmworks ممكن يكون بيشتغل من الأول. آخر خطوة السيرفر أكّدها فاضلة ظاهرة.",
-  "updateMinimize": "صغّر",
-  "updateRestore": "اعرض",
   "updateDoneTitle": "gtmworks اتحدّث",
   "updateRunningVersion": "gtmworks {0} شغّال.",
   "updateCurrentTitle": "إنت على أحدث نسخة",
@@ -59,7 +57,14 @@
   "updateRecoveryUnconfirmedUnknown": "مقدرناش نتأكد إن النسخة اللي قبل كده رجعت اشتغلت.",
   "updateNextRetry": "تقدر تجرّب «حدّث دلوقتي» تاني بعد ساعة. وللتفاصيل، اطلب من اللي مثبّت gtmworks يشغّل: gtmworks status",
   "updateNextRepair": "اطلب من اللي مثبّت gtmworks يشغّل: gtmworks status، وبعدين gtmworks install لو gtmworks مش بيرد.",
-  "updateStripWaiting": "التحديث: مستنيين السيرفر",
-  "updateStripStage": "بنحدّث: {0}",
-  "updateStripReconnecting": "بنحاول نتصل تاني…"
+  "updatesTitle": "التحديثات",
+  "updatesSub": "الجديد في gtmworks، وتحديثاته ماشية إزاي.",
+  "updateDotNew": "(جديد)",
+  "updateNothingNew": "مفيش جديد: gtmworks على أحدث نسخة.",
+  "updateToastStarted": "gtmworks بيتحدّث",
+  "updateToastUpdated": "gtmworks اتحدّث",
+  "updateToastFailed": "التحديث مخلصش",
+  "updateToastOpen": "التفاصيل",
+  "updateReasonUnfinished": "النسخة الجديدة اتثبّتت نُص تثبيت: ملفاتها موجودة، والنسخة اللي قبلها لسه شغالة.",
+  "updateNextFinish": "gtmworks هيكمّل التحديث ده لوحده في أول ساعة هادية والتحديثات التلقائية شغالة، أو بـ«حدّث دلوقتي» بعد ساعة من وقت ما وقف. محدش محتاج يشغّل أمر على السيرفر."
 }

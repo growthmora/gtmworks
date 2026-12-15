@@ -324,6 +324,29 @@ test('a message\'s files are stored in the Company it would be written in, hande
  } finally { server.closeAllConnections(); server.close(); }
 });
 
+// #3429: a message emailed in is handed to no Add-on built with another contract, one an update left running: the mail
+// service is answered 503 `planBoardUpdating`, so it sends the message again later, and no file of it is stored.
+test('a message is handed to no Add-on built with another contract, and the mail service is told to send it again (#3429)',async()=>{
+ const key=randomBytes(32).toString('hex'), secret=randomBytes(32).toString('hex');
+ const { forgetContractAnswer }=await import('../lib/plan-board-contract.mjs');
+ const env={PLAN_BOARD_RECEIVING_DOMAIN:'in.example.com',PLAN_BOARD_RECEIVING_SECRET:secret,PLAN_BOARD_ADDRESS:'http://plan-board-email.test',PLAN_BOARD_KEY:key};
+ /** @type {string[]} */
+ const fetched=[];
+ let stored=0;
+ const fetching=async(/** @type {any} */ url)=>{ fetched.push(new URL(url).pathname); return new Response('0'.repeat(64)); };
+ const raw=['From: sara@example.com','To: bbbbbbbbbbbbbbbbbbbbbbbb@in.example.com','Subject: Files','Content-Type: multipart/mixed; boundary="b"','',
+  '--b','Content-Type: text/plain','','x','--b','Content-Type: text/plain; name="one.txt"','Content-Disposition: attachment; filename="one.txt"','','file','--b--',''].join('\r\n');
+ try {
+  forgetContractAnswer();
+  const answer=await planBoardEmailIn(new Request('http://install/api/plan-board-email',{method:'POST',headers:{authorization:`Bearer ${secret}`,'content-type':'message/rfc822'},body:raw}),
+   {env,fetching,store:async()=>{ stored+=1; return null; }});
+  assert.equal(answer.status,503);
+  assert.deepEqual(await answer.json(),{error:'planBoardUpdating'});
+  assert.deepEqual(fetched,['/contract']);
+  assert.equal(stored,0);
+ } finally { forgetContractAnswer(); }
+});
+
 test('each person\'s due notifications are one email in their language, grouped by board with links; one refused for good is not sent again',async()=>{
  const card={id:'71000000-0000-4000-8000-000000000001',name:'Brief',number:3};
  const note=(id,kind,boardName='Content plan')=>({id,kind,at:'2026-12-06T10:00:00.000Z',read:false,board:{id:boardName==='Ads'?'70000000-0000-4000-8000-000000000002':'70000000-0000-4000-8000-000000000001',name:boardName},card,

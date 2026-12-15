@@ -56,8 +56,11 @@ export async function POST(request:NextRequest) {
   return NextResponse.json({company:link.company,role:link.role,member});
  }
  const landing=(slug:string)=>link.role==='guest'?`/c/${slug}/plan`:`/c/${slug}/home`;
- // Back to the form with the secret in the fragment, as the link carries it, so the next request does not.
- const again=(problem:string)=>appUrl(`/join?invalid=${problem}&language=${language}#code=${secret}`);
+ // Back to the form with the secret in the fragment, as the link carries it, so the next request does not. The name and
+ // email the person typed go back in the fragment too, so the form shows them again after a refusal (#3466); no request
+ // or log carries a fragment. The password never goes back.
+ const typed=new URLSearchParams({code:secret,name:String(form.get('name')??'').slice(0,120),email:String(form.get('email')??'').slice(0,254)});
+ const again=(problem:string)=>appUrl(`/join?invalid=${problem}&language=${language}#${typed}`);
  // A Person with an account signed in on the page, so the browser sent the form with their session and no password.
  if(form.get('mode')==='signin') {
   const db=await supabase();
