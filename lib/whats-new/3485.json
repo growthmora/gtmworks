@@ -1,0 +1,6 @@
+{
+ "issue": 3485,
+ "date": "2026-12-15",
+ "en": { "title": "Members fits a phone and keeps your place", "body": "On a phone, a Member's Role, Save and Remove stay in their own column instead of covering the Agent switches, and an Agent switch or a Role's Save pressed with the keyboard keeps your place while it saves." },
+ "ar": { "title": "الأعضاء بقت مظبوطة على الموبايل ومش بتضيّع مكانك", "body": "على الموبايل، دور العضو وحفظ وشيل بقوا في عمودهم بدل ما يغطّوا مفاتيح الـ Agents، ولما تدوس من الكيبورد على مفتاح Agent أو حفظ الدور بتفضل في مكانك وهو بيحفظ." }
+}

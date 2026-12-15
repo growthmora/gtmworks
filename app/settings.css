@@ -222,11 +222,19 @@
 /* A name with a password link: the row is as wide as both up to the column's cap, so a column with room never folds
    it, and past the cap the link wraps under the name at any width rather than squeezing it away. */
 .gw .sov .ta-table tbody .ta-names .ta-link { flex-wrap: wrap; width: max-content; min-width: 100%; }
-/* A Member's Role and removal (#1351): under the name, the Role select with Save and Remove, or the line that asks first. */
-.gw .sov .ta-change { display: grid; gap: var(--s1); margin-top: var(--s2); padding-inline-start: calc(28px + var(--s2)); }
-.gw .sov .ta-change__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
-.gw .sov .ta-change select.set-input { appearance: auto; width: auto; height: 30px; padding-block: 0; padding-inline-end: 6px; }
-.gw .sov .ta-confirm { display: grid; gap: var(--s2); max-width: 40ch; }
+/* A Member's Role and removal (#1351): under the name, the Role select with Save and Remove, or the line that asks first.
+   They live in the names column at any width (#3485): the select shrinks to it, Save and Remove wrap under it, and the
+   question's words and its buttons wrap inside it, so nothing is drawn over the Agent switches beside the column. In a
+   narrow table the inset under the avatar goes, so the controls get its room. */
+.gw .sov .ta-change { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s1); margin-top: var(--s2); padding-inline-start: calc(28px + var(--s2)); white-space: normal; }
+@container (max-width: 639px) { .gw .sov .ta-table .ta-change { padding-inline-start: 0; } }
+/* A switch, select or link waiting for its save keeps the focus (whileSaving, #3485) and a disabled control's dimmed look. */
+.gw .sov .ta-table :is(.switch, select, .link-btn)[aria-disabled="true"] { opacity: .5; }
+.gw .sov .ta-table :is(.btn--primary, .btn--secondary)[aria-disabled="true"] { background: var(--gw-primary-disabled); color: var(--gw-text-4); box-shadow: none; }
+.gw .sov .ta-change__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); min-width: 0; }
+.gw .sov .ta-change select.set-input { appearance: auto; width: auto; max-width: 100%; min-width: 0; height: 30px; padding-block: 0; padding-inline-end: 6px; }
+.gw .sov .ta-change .btn { max-width: 100%; height: auto; min-height: 30px; white-space: normal; text-align: start; }
+.gw .sov .ta-confirm { display: grid; gap: var(--s2); max-width: min(40ch, 100%); min-width: 0; }
 .gw .sov .ta-confirm__p { font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-1); font-weight: var(--gw-fw-regular); white-space: normal; }
 /* The invitation form: the button lines up with the fields under their labels. */
 .gw .sov .inv { display: grid; gap: var(--s2); }

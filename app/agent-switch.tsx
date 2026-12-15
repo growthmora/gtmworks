@@ -4,6 +4,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { toast } from './toast';
 import { useSettingsRedraw } from './settings-redraw';
 import { useStaleRow } from './member-row-answer';
+import { whileSaving } from './while-saving';
 
 export type SaveSwitch=(company:string,target:string,agent:string,visible:boolean)=>Promise<string>;
 
@@ -23,12 +24,12 @@ export function AgentSwitch({company,target,agent,agentName,personName,on,label,
   if(!waiting.current) return;
   waiting.current=false; setChecked(on);
  },[on,pending]);
- return <><button type="button" className="switch" role="switch" aria-checked={checked} aria-label={label} disabled={pending} onClick={()=>startTransition(async()=>{
+ return <><button type="button" className="switch" role="switch" aria-checked={checked} aria-label={label} {...whileSaving(pending)} onClick={()=>{ if(!pending) startTransition(async()=>{
   const next=!checked; setChecked(next); setError('');
   // A save that throws, rather than answers, turns back here and says so instead of leaving the transition for the
   // app's error page (#1406): one the browser could not send (fetch's TypeError) as no connection, any other as refused.
   const failure=await save(company,target,agent,next).catch((thrown:unknown)=>thrown instanceof TypeError?'agentVisibilityNotSent':'agentVisibilityFailed');
   if(failure) { setChecked(!next); if(!stale(failure,personName)) setError(failure); }
   else { toast(t(next?'settingsAgentShown':'settingsAgentHidden',agentName,personName),{icon:next?'check':'x'}); saved?.(next); redraw.inPlace(); }
- })}/>{error&&<span className="set-err" role="alert">{t(error)}</span>}</>;
+ }); }}/>{error&&<span className="set-err" role="alert">{t(error)}</span>}</>;
 }

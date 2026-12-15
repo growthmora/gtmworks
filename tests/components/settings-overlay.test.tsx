@@ -211,6 +211,29 @@ test('the place it was opened from is used once: the next close with none stored
  expect(sessionStorage.getItem('gw-return-focus')).toBeNull();
 });
 
+// #3485: an opener Close did not use up (Settings left by the browser's Back) goes with the overlay: a later visit that
+// records none closes to the chat.
+test('Settings left by Back forget where they were opened from: the next visit with none stored closes to the chat', async () => {
+ sessionStorage.setItem('gw-settings-from', JSON.stringify({ from: '/c/rs-learning/conversations/cv-1', focus: 'dp-settings' }));
+ const screen = await agentPage();
+ await screen.rerender(<div/>);
+ await twoFrames();
+ expect(sessionStorage.getItem('gw-settings-from')).toBeNull();
+ await screen.rerender(agentFrame(1));
+ await screen.getByRole('button', { name: 'Close settings and go back' }).click();
+ await expect.poll(() => push.mock.calls).toEqual([['/c/rs-learning/chat', { scroll: false }]]);
+});
+
+test('moving from one place of the overlay to the other keeps where it was opened from', async () => {
+ sessionStorage.setItem('gw-settings-from', JSON.stringify({ from: '/c/rs-learning/conversations/cv-1', focus: 'dp-settings' }));
+ const screen = await agentPage();
+ await screen.rerender(<>{agentFrame(0)}{agentFrame(1)}</>);
+ await screen.rerender(agentFrame(1));
+ await twoFrames();
+ await screen.getByRole('button', { name: 'Close settings and go back' }).click();
+ await expect.poll(() => push.mock.calls).toEqual([['/c/rs-learning/conversations/cv-1', { scroll: false }]]);
+});
+
 for (const [from, why] of [['/c/aleem/conversations/cv-9', 'another Company'], ['/c/rs-learning/settings?section=agents', 'the settings themselves']] as const) test(`closing to the chat instead of ${why} leaves no gear focus to take there`, async () => {
  sessionStorage.setItem('gw-settings-from', JSON.stringify({ from, focus: 'dp-settings' }));
  const screen = await agentPage();
