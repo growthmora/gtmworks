@@ -1,0 +1,6 @@
+{
+ "issue": 3429,
+ "date": "2026-12-15",
+ "en": { "title": "The Plan board waits for its update instead of breaking", "body": "When an update's Plan board doesn't start, the board says it is being updated and opens on its own once the server starts it again, within about ten minutes." },
+ "ar": { "title": "بورد الخطة بيستنى تحديثه بدل ما يبوظ", "body": "لو بورد الخطة ما اشتغلش بعد تحديث، البورد بيقول إنه بيتحدّث وبيفتح لوحده أول ما السيرفر يشغّله تاني، في حوالي عشر دقايق." }
+}

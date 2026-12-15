@@ -13,5 +13,7 @@
   "planRunNotStarted": "التشغيل ده لسه مبدأش.",
   "planRunEmpty": "لسه مفيش حاجة في التشغيل ده.",
   "planRunAsked": "المطلوب",
-  "planRunTool": "استخدم"
+  "planRunTool": "استخدم",
+  "planBoardUpdatingTitle": "بورد الخطة بيتحدّث",
+  "planBoardUpdatingBody": "هيفتح هنا لوحده أول ما يخلص. لو فضل بيتحدّث كام دقيقة، الأدمن يقدر يحدّثه من الإعدادات، الإضافات."
 }

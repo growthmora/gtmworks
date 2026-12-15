@@ -428,6 +428,18 @@ function mailFilesOf(said) {
 const sameKey=(a,b)=>timingSafeEqual(createHash('sha256').update(a).digest(),createHash('sha256').update(b).digest());
 
 /**
+ * The path the Add-on says which contract it was built with at (#3429): this file's hash (contract-hash.mjs), asked by the
+ * gate with its key alone. The gate passes nothing on to an Add-on built with another contract, the Add-on an update left
+ * running when the one its files pin did not start, and answers that its Plan board is being updated.
+ */
+export const contractPath='/contract';
+/** Whether a request carries the install's gate key (`contractPath`'s ask, which names nobody). @param {Record<string,string|string[]|undefined>} headers @param {string} key */
+export function cameWithKey(headers,key) {
+ const said=headers[gateHeaders.key];
+ return isGateKey(key)&&typeof said==='string'&&sameKey(said,key);
+}
+
+/**
  * The person a request came through the gate for, or null when it did not come through the gate: no key or another
  * key, or any of the gate's values missing or malformed.
  * @param {Record<string,string|string[]|undefined>} headers Node's request headers @param {string} key the install's gate key
@@ -442,7 +454,7 @@ const sameKey=(a,b)=>timingSafeEqual(createHash('sha256').update(a).digest(),cre
  */
 export function cameThroughGate(headers,key) {
  const read=(/** @type {string} */ name)=>{ const value=headers[name]; return typeof value==='string'?value:''; };
- if(!isGateKey(key)||!sameKey(read(gateHeaders.key),key)) return null;
+ if(!cameWithKey(headers,key)) return null;
  const person=read(gateHeaders.person), company=read(gateHeaders.company), role=read(gateHeaders.role);
  const language=read(gateHeaders.language), theme=read(gateHeaders.theme), prefix=read(gateHeaders.prefix), onSince=read(gateHeaders.onSince);
  if(!uuid.test(company)) return null;

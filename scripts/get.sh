@@ -1315,12 +1315,36 @@ running_version() {
 addon_sql() {
   printf '%s\n' "$1" | compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -v "addon=${2:-}" -v "version=${3:-}"
 }
+# An Add-on an update left behind (#3429): the update started the new app, then the Add-on its files pin did not start
+# (install.sh addons_again marked its row failed), so the one before it still runs, or none does, and the gate tells its
+# Companies the Plan board is being updated (lib/plan-board-gate.mjs). Its row is asked again, as a request is, while the
+# image the install's files pin is not the image of a healthy container that runs (another image, none running, or the
+# pinned one started but not healthy, as the start that failed may have left it); at most once every ten minutes, so an
+# image that will not start never holds every run of the updater. A row no Company wants is left as it is.
+addons_behind() {
+  # Its own names: sh has no local variables, and the updater reads image and running after it.
+  for behind_addon in plan-board; do
+    behind_pin=$(sed -n "/^  $behind_addon:\$/,/^  [^ ]/s/^    image: //p" docker-compose.install.yml | head -n 1)
+    [ -n "$behind_pin" ] || continue
+    behind_container=$(docker ps -q --filter label=com.docker.compose.project=gtmworks-install --filter "label=com.docker.compose.service=$behind_addon") || continue
+    # Its image and its health, healthy or empty for an image with no health check.
+    behind_state=
+    if [ -n "$behind_container" ]; then
+      # shellcheck disable=SC2086 # one container ID per word
+      behind_state=$(docker inspect --format '{{.Config.Image}} {{if .State.Health}}{{.State.Health.Status}}{{end}}' $behind_container | head -n 1) || continue
+    fi
+    case "$behind_state" in "$behind_pin "|"$behind_pin healthy") continue;; esac
+    addon_sql "update public.install_addons set state='requested', changed_at=now() where addon=:'addon' and state='failed'
+      and changed_at < now() - interval '10 minutes' and exists(select 1 from public.company_addons c where c.addon=:'addon' and c.turned_on);" "$behind_addon" > /dev/null 2>&1 || true
+  done
+}
 addon_requests() {
   # A person's own update or install holds the update lock: every request waits for the next run, as an update does.
   flock -n "$update_lock" true || return 0
   # A request no Company wants any more (each removed it while it waited) is dropped, not carried out.
   addon_sql "update public.install_addons i set state='idle', changed_at=now() where state in ('requested','working')
     and not exists(select 1 from public.company_addons c where c.addon=i.addon and c.turned_on);" > /dev/null 2>&1 || return 0
+  addons_behind
   # The keys alone, one word each: a main build's version holds spaces (0.4.0 (main a1b2c3d), #3410), so it is read apart.
   waiting=$(addon_sql "select addon from public.install_addons where state in ('requested','working') order by addon;" 2> /dev/null) || return 0
   for addon in $waiting; do

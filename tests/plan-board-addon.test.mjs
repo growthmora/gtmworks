@@ -14,12 +14,13 @@ import { reactions, mentionsIn, longestComment } from '../addons/plan-board/comm
 import '../addons/plan-board/public/markdown.js';
 import { imageType } from '../addons/plan-board/files.mjs';
 import { assetsPath, fileAt, modulesOf, sheetsIn } from '../addons/plan-board/assets.mjs';
-import { activityKinds, boardSettings, cameThroughGate, companyNameOf, photoHeaders, visitorPath } from '../addons/plan-board/contract.mjs';
+import { activityKinds, boardSettings, cameThroughGate, companyNameOf, contractPath, photoHeaders, visitorPath } from '../addons/plan-board/contract.mjs';
 import { mayAdd, mayComment } from '../addons/plan-board/db.mjs';
 import { boardMenuStore } from '../addons/plan-board/store/board-menu.mjs';
 import { mirrorsOfBoard } from '../addons/plan-board/store/activity.mjs';
 import { cardRead, mirrored } from '../addons/plan-board/store/rows.mjs';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
+import { contractHash } from '../addons/plan-board/contract-hash.mjs';
 
 const catalogues=cataloguesOf('addons/plan-board/messages');
 
@@ -152,6 +153,20 @@ test('a request that skips the gate gets the missing page, on a page, an API rou
    assert.equal(await answer.text(),'Not found');
   }
   assert.deepEqual(await upgrade(headers),{status:404},`${how}: the socket`);
+ }
+});
+
+// #3429: the Add-on says the contract it was built with, the hash of contract.mjs, to the gate's key alone, so the gate
+// can tell an Add-on an update left running from the one its files pin.
+test('the Add-on says the contract it was built with to the gate\'s key, and the missing page to anything else (#3429)',async()=>{
+ const said=await ask(contractPath,{'x-gtmworks-gate':key});
+ assert.equal(said.status,200);
+ assert.equal(await said.text(),contractHash);
+ assert.equal(contractHash,createHash('sha256').update(readFileSync('addons/plan-board/contract.mjs')).digest('hex'));
+ for(const headers of [{},{'x-gtmworks-gate':randomBytes(32).toString('hex')}]) {
+  const refused=await ask(contractPath,headers);
+  assert.equal(refused.status,404);
+  assert.equal(await refused.text(),'Not found');
  }
 });
 
