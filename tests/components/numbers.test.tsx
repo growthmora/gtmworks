@@ -90,11 +90,20 @@ test('a refresh of the page reads the Routines\' week again', async () => {
  const now = Math.floor(Date.now() / 1000), meta = { id: '3a000000-0000-0000-0000-000000000011', name: 'Meta ads manager' };
  let runs = [{ at: now - 120 }];
  const asked: string[] = [];
+ // The first answer comes at once; the refresh's is held until the test lets it go, so the earlier line is seen to stay.
+ let release = () => {};
+ const held = new Promise<void>(resolve => { release = resolve; });
  vi.stubGlobal('WebSocket', Socket);
  vi.stubGlobal('fetch', async (url: string) => {
-  const body = url.startsWith('/api/board/every?') ? { cards: [], archivedDone: [], boards: [{ slug: 'default', name: 'Default' }] }
-   : url.startsWith('/api/agent-routines?') ? (asked.push(url), { agents: [{ agent: meta, routines: [{ id: 'abc123def', name: 'Daily', runs, failed: false }] }], partial: false }) : null;
-  return body ? new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } }) : new Response('{}', { status: 404 });
+  if (url.startsWith('/api/agent-routines?')) {
+   asked.push(url);
+   const answer = { agents: [{ agent: meta, routines: [{ id: 'abc123def', name: 'Daily', runs, failed: false }] }], partial: false };
+   if (asked.length > 1) await held;
+   return new Response(JSON.stringify(answer), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  }
+  return url.startsWith('/api/board/every?')
+   ? new Response(JSON.stringify({ cards: [], archivedDone: [], boards: [{ slug: 'default', name: 'Default' }] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+   : new Response('{}', { status: 404 });
  });
  const drawn = (at: number) => <LanguageProvider language="en"><div className="gw"><main className="numbers-page"><div className="dash"><div className="dash__inner">
   <AgentsWeek company={company} slug="rs-learning" role="owner" asked={at} logged={[]}/>
@@ -103,7 +112,9 @@ test('a refresh of the page reads the Routines\' week again', async () => {
  await expect.poll(() => document.querySelector('.feed li .feed__t')?.textContent).toBe('Meta ads manager ran “Daily” once');
  runs = [{ at: now - 10 }, { at: now - 120 }];
  await screen.rerender(drawn(2));
+ await expect.poll(() => asked.length).toBe(2);
  expect(document.querySelector('.feed li .feed__t')?.textContent).toBe('Meta ads manager ran “Daily” once');
+ release();
  await expect.poll(() => document.querySelector('.feed li .feed__t')?.textContent).toBe('Meta ads manager ran “Daily” twice');
  expect(asked).toHaveLength(2);
 });
