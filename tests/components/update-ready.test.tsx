@@ -173,7 +173,8 @@ test('the window offers Update now beside the command, and a request is followed
  const posted = vi.fn();
  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
   if (url === '/api/install-update' && init?.method === 'POST') { posted(); return Response.json({ state: 'requested' }); }
-  if (url === '/api/install-update') return Response.json({ button: true, state: 'idle', version: null, changedAt: '2026-11-20T10:00:00Z' });
+  // The server answers what it recorded: idle until the request, then the request, as /api/install-update does.
+  if (url === '/api/install-update') return Response.json({ button: true, state: posted.mock.calls.length ? 'requested' : 'idle', version: null, changedAt: '2026-11-20T10:00:00Z' });
   return Response.json({ joined: '2026-01-01T00:00:00Z', update, shipped: whatsNew });
  });
  const screen = await shown(true);

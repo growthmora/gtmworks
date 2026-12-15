@@ -98,6 +98,9 @@ const toastShows=async(page:import('@playwright/test').Page,text:string,step=250
  },{timeout:90000,intervals:[20]}).toContain(text);
  return moved;
 };
+// The page's first read of the update: what it reads first is no turn (lib/update-progress.mjs, turnOf), so the update
+// changes only after it, as it does on a host, never before the page has seen the install idle.
+const pageRead=(page:import('@playwright/test').Page)=>page.waitForResponse(response=>new URL(response.url()).pathname==='/api/install-update'&&response.request().method()==='GET');
 // The install owner comes back to the tab: the page reads the update at once, as it does then, instead of the minute's beat.
 const cameBack=(page:import('@playwright/test').Page)=>page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
 const leavesAfterEight=async(page:import('@playwright/test').Page,text:string)=>{
@@ -143,10 +146,12 @@ test('with a Conversation open, an update that starts, runs and ends never moves
   insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${agent}','${company}',true);
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${agent}','${company}','${connection}','Zein',false,'${profile}');
   insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Zein','${session}')`);
+ const firstRead=pageRead(page);
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  const composer=page.getByRole('textbox',{name:'Message'});
  await expect(composer).toBeVisible({timeout:30000});
  const before=await composer.boundingBox();
+ await firstRead;
  // An automatic update starts on the host: the page reads it within the minute, or at once when the owner comes back to
  // the tab, and says so in a toast.
  await row(`state='updating', attempt=attempt+1, stage='start', stage_done=1, stage_total=3, stage_unit='engines', stage_at=now(), recovery=null, reason=null`);
@@ -170,8 +175,10 @@ test('a failed update: its toast leaves, its dot stays until the window was open
  test.setTimeout(120000);
  await row(`state='idle', stage=null, recovery=null, reason=null`);
  await page.clock.install();
+ const firstRead=pageRead(page);
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  await expect(page.locator('#btn-apps')).toBeVisible();
+ await firstRead;
  await row(`state='updating', attempt=attempt+1, stage='install', stage_done=null, stage_total=null, stage_unit=null, stage_at=now(), recovery=null, reason=null`);
  // Here nobody comes back to the tab: the page's own read, once a minute while idle, finds the update within that minute.
  expect(await toastShows(page,'gtmworks is updating',1000)).toBeLessThanOrEqual(61000);
