@@ -59,11 +59,14 @@ export default function SidebarProjects({slug,chats:drawn}:{slug:string,chats:Ch
  if(!projects) return null;
  // Until the Engine's projects are read, the section's place is held (#3028): its heading at once and one line where its
  // rows come, the line a person with no project reads (kept unseen), or the height it last had in this browser, so the
- // Conversations under it do not move when the read lands under the pointer.
- if(!projects.read) return <section className="sb-sec prj-sec" aria-labelledby="lbl-projects" aria-busy="true" style={held?{minHeight:held}:undefined}>
+ // Conversations under it do not move when the read lands under the pointer. Folded, it holds only its head.
+ if(!projects.read) return <section className="sb-sec prj-sec" aria-labelledby="lbl-projects" aria-busy="true" style={held&&!sectionFolded?{minHeight:held}:undefined}>
+  {/* The head the read draws, its buttons waiting: the same height, so nothing under it moves when the read lands. */}
   <div className="prj-head"><h2 className="sb-label" id="lbl-projects">{t('projects')}</h2>
-   <button type="button" className="ibtn prj-add" aria-label={t('projectOpenFolder')} title={t('projectOpenFolder')} aria-haspopup="dialog" disabled><ShellIcon name="plus"/></button></div>
-  {!sectionFolded&&<ul className="prj-list" aria-labelledby="lbl-projects"><li className="prj-zero prj-wait" aria-hidden="true">{t('projectsNone')}</li></ul>}
+   <FoldButton section="projects" name={t('projects')} controls="sb-projects"/>
+   <button type="button" className="ibtn prj-add" aria-label={t('projectOpenFolder')} title={t('projectOpenFolder')} aria-haspopup="dialog" disabled><ShellIcon name="plus"/></button>
+   <button type="button" className="ibtn sb-viewbtn" aria-label={t('sbViewProjects')} title={t('sbViewProjects')} aria-haspopup="menu" disabled><ShellIcon name="sort"/></button></div>
+  {!sectionFolded&&<ul className="prj-list" id="sb-projects" aria-labelledby="lbl-projects"><li className="prj-zero prj-wait" aria-hidden="true">{t('projectsNone')}</li></ul>}
  </section>;
  const {act,refresh}=projects;
  const key=projectKey;
@@ -92,7 +95,7 @@ export default function SidebarProjects({slug,chats:drawn}:{slug:string,chats:Ch
  const agentsOf=projects.read.agents.map(agent=>({id:agent.agent,name:agent.name}));
  const menu=<ViewMenu label={t('sbViewProjects')} on={filtered||view.projects.sort!=='activity'} acts={acts} groups={[
   {key:'sort',label:t('sbViewSort'),kind:'radio',choices:(['activity','name','manual'] as const).map(sort=>({key:sort,label:t(sortWords[sort]),note:sort==='manual'?t('sbViewSortManualNote'):undefined,checked:view.projects.sort===sort,run:()=>chooseSort(sort)}))},
-  {key:'filter',label:t('sbViewFilter'),kind:'check',choices:agentChoices(agentsOf,view.projects.agents,chosen=>setProjects({agents:chosen}))},
+  {key:'filter',label:t('sbViewFilter'),kind:'check',choices:agentChoices(agentsOf,view.projects.agents,toggle=>changeView(was=>({...was,projects:{...was.projects,agents:toggle(was.projects.agents)}})))},
  ]}/>;
  const failed=(error:string)=>toast(t(error),{icon:'x'});
  const change=async(project:Placed,body:Record<string,unknown>)=>{
