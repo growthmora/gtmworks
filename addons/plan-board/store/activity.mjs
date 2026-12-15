@@ -16,10 +16,12 @@ import { notifyOf } from './notifications.mjs';
  */
 export const entryNames=`(select l.name from plan_board.lists l where l.id=a.list_id and l.board_id=a.board_id) as "listName",
     (select c.name from plan_board.cards c where c.id=a.card_id and c.board_id=a.board_id) as "cardName",
-    (select p.name from plan_board.people p where p.company_id=a.company_id and p.person_id::text=coalesce(a.after->>'person',a.before->>'person')) as "subjectName"`;
+    coalesce((select p.name from plan_board.people p where p.company_id=a.company_id and p.person_id::text=coalesce(a.after->>'person',a.before->>'person')),
+     (select g.name from plan_board.agents g where g.company_id=a.company_id and g.agent_id::text=coalesce(a.after->>'person',a.before->>'person'))) as "subjectName"`;
 export const entryColumns=`a.id,a.kind,a.at,a.list_id as list,a.card_id as card,a.before,
  case when a.kind='card.created' and jsonb_typeof(a.after->'mirrorOf')='string' then jsonb_set(a.after,'{mirrorOf}','true'::jsonb) else a.after end as after,a.undo,a.reverses,
- json_build_object('id',a.person_id,'name',(select p.name from plan_board.people p where p.person_id=a.person_id and p.company_id=a.company_id)) as person,
+ json_build_object('id',a.person_id,'name',coalesce((select p.name from plan_board.people p where p.person_id=a.person_id and p.company_id=a.company_id),
+  (select g.name from plan_board.agents g where g.agent_id=a.person_id and g.company_id=a.company_id))) as person,
  case when a.agent_id is null then null else json_build_object('id',a.agent_id,'name',(select g.name from plan_board.agents g where g.agent_id=a.agent_id and g.company_id=a.company_id),
   'colour',(select g.colour from plan_board.agents g where g.agent_id=a.agent_id and g.company_id=a.company_id)) end as agent,
  case when a.rule_id is null then null else json_build_object('id',a.rule_id,'name',(select r.name from plan_board.rules r where r.id=a.rule_id)) end as rule`;
@@ -57,6 +59,23 @@ export async function mirrorsOfBoard(db,board) {
   join plan_board.cards m on m.mirror_of=c.id where c.board_id=$1`,[board])) db.mirrors.add(there);
 }
 /**
+ * Whether the Agent asking acts in the Run that a rule's "mention an Agent" started (ADR 0068 item 5, #3421): the mention
+ * its grant names, or its member tool's Engine session (contract.mjs gateHeaders.session), is a mention of this Agent
+ * whose comment a rule wrote. Such an act sets no rule's "mention an Agent" going (store/rule-runs.mjs). Read once per request.
+ * @param {Connection} db @param {Asker} by @returns {Promise<boolean>}
+ */
+export async function inRuleRun(db,by) {
+ if(!by.agent||by.act||(!by.session&&!by.mention)) return false;
+ if(by.inRuleRun!==undefined) return by.inRuleRun;
+ // By the mention its grant names, or else by the Engine session its member tool runs in.
+ const [found]=await db.query(`select 1 from public.plan_board_mentions n join plan_board.activity a on a.company_id=n.company_id
+  and a.kind='comment.added' and a.after->>'comment'=n.comment_id::text and a.rule_id is not null
+  where n.company_id=$1 and n.agent_id=$2 and (case when $4::uuid is not null then n.id=$4::uuid else n.session=$3 end) limit 1`,
+  [by.company,by.agent,by.session??null,by.mention??null]);
+ by.inRuleRun=Boolean(found);
+ return by.inRuleRun;
+}
+/**
  * One change, written to the activity in the transaction that made it, and kept to be sent once that transaction has
  * committed, with the notifications it makes (notifications.mjs, #1377). A change an Agent made for a person (#1384) names
  * the Agent beside them; one a rule made as its maker (#1392), the rule. @returns {Promise<Change>}
@@ -64,9 +83,9 @@ export async function mirrorsOfBoard(db,board) {
  * @param {{board:string,kind:string,list?:string|null,card?:string|null,before?:object|null,after?:object|null}} entry
  */
 export async function recordActivity(db,by,{board,kind,list=null,card=null,before=null,after=null}) {
- const [entry]=await db.query(`with a as (insert into plan_board.activity(company_id,board_id,list_id,card_id,person_id,kind,before,after,agent_id,rule_id)
-  values ($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9,$10) returning *) select ${entryColumns},a.board_id as board from a`,
- [by.company,board,list,card,by.person,kind,before,after,by.agent??null,by.rule??null]);
+ const [entry]=await db.query(`with a as (insert into plan_board.activity(company_id,board_id,list_id,card_id,person_id,kind,before,after,agent_id,rule_id,in_rule_run)
+  values ($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9,$10,$11) returning *) select ${entryColumns},a.board_id as board,a.in_rule_run as "inRuleRun" from a`,
+ [by.company,board,list,card,by.person,kind,before,after,by.agent??null,by.rule??null,await inRuleRun(db,by)]);
  const change={entry:{...entry,at:new Date(entry.at).toISOString()},page:by.page??null};
  db.changes.push(change);
  // The boards with a mirror of the card (#1379) are told once this commits, so the mirror shows the card as it is now.

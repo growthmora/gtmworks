@@ -92,7 +92,7 @@ export async function api(method, path, body, own = false, headers = {}) {
       if (stop?.signal.aborted) throw error;
       return {};
     });
-    if (!answer.ok) throw Object.assign(new Error(read.error || String(answer.status)), { status: answer.status, reason: read.error });
+    if (!answer.ok) throw Object.assign(new Error(read.error || String(answer.status)), { status: answer.status, reason: read.error, answered: read });
     return read;
   } catch (error) {
     // A write the limit let go may still have been saved, so its caller reads the board again, as after a refusal.

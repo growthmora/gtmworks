@@ -1,0 +1,133 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { planBoardServer } from '../addons/plan-board/app.mjs';
+import { agentRole, cameThroughGate } from '../addons/plan-board/contract.mjs';
+import { heard, triggerOf } from '../addons/plan-board/rules.mjs';
+import { timingLine } from '../addons/plan-board/timings.mjs';
+import { memberAgentOf, memberPath, planBoardMemberAnswer } from '../lib/plan-board-member-agent.mjs';
+
+// #3421 (spec #3414, ADR 0068): an Agent added to a Plan board as a member works it as itself. Without a database: who the
+// gate says a member Agent's request is, which routes such a request reaches (a board Member's card routes and its own,
+// nothing of a board's settings, members or rules), how gtmworks's route maps the plugin's key and profile to the Agent,
+// and the automation's "by <member>" and "by anyone except <member>". tests/plan-board-member-agents.spec.ts walks the
+// whole through the gate with the store. And #3419's timing lines, as the Add-on writes them.
+const key=randomBytes(32).toString('hex');
+let port;
+const company='10000000-0000-0000-0000-000000000001', agent='30000000-0000-4000-8000-000000000001';
+const board='70000000-0000-4000-8000-000000000001', card='71000000-0000-4000-8000-000000000001';
+const asAgent=(over={})=>Object.fromEntries(Object.entries({'x-gtmworks-gate':key,'x-gtmworks-person':agent,'x-gtmworks-company':company,'x-gtmworks-role':agentRole,
+ 'x-gtmworks-agent':agent,'x-gtmworks-session':'s1','x-gtmworks-language':'en','x-gtmworks-theme':'device','x-forwarded-prefix':'/c/rs-learning/plan/addon',...over})
+ .filter(([,value])=>value!==undefined));
+
+const asked=[];
+const answer=name=>async(by,...rest)=>{ asked.push([name,by,...rest]); return {id:'x'}; };
+const store=new Proxy({watch:()=>()=>{}},{get:(target,name)=>name in target?target[name]:typeof name==='string'?answer(name):undefined});
+let addon;
+before(async()=>{ addon=planBoardServer({key,store}); await new Promise(resolve=>addon.listen(0,'127.0.0.1',resolve)); port=addon.address().port; });
+after(()=>{ addon?.closeAllConnections(); addon?.close(); });
+const ask=(method,path,headers=asAgent())=>fetch(`http://127.0.0.1:${port}${path}`,{method,headers:{...headers,...method==='GET'||method==='DELETE'?{}:{'content-type':'application/json'}},
+ body:method==='GET'||method==='DELETE'?undefined:'{"name":"x"}'});
+
+test('the gate passes a member Agent as itself, its person its own id, with its tool\'s session, never with a mention or an act',()=>{
+ const at=cameThroughGate(asAgent({'x-gtmworks-person':agent.toUpperCase(),'x-gtmworks-agent':agent.toUpperCase()}),key);
+ assert.deepEqual([at?.person,at?.agent,at?.role,at?.session,at?.mention??null],[agent,agent,agentRole,'s1',null]);
+ for(const [how,headers] of Object.entries({
+  'a person who is not the Agent':asAgent({'x-gtmworks-person':'20000000-0000-0000-0000-000000000003'}),
+  'no Agent':asAgent({'x-gtmworks-agent':undefined}),
+  'a mention':asAgent({'x-gtmworks-mention':'31000000-0000-4000-8000-000000000001'}),
+  'an act':asAgent({'x-gtmworks-act':'31000000-0000-4000-8000-000000000001'}),
+ })) assert.equal(cameThroughGate(headers,key),null,how);
+ assert.equal(cameThroughGate(asAgent({'x-gtmworks-session':'no spaces allowed'}),key)?.session,null);
+});
+
+test('a member Agent reaches a board Member\'s card routes and its own; a board\'s settings, members, rules, lists and pages are the missing page',async()=>{
+ asked.length=0;
+ for(const [method,path] of [['GET','/api/agent/boards'],['GET',`/api/boards/${board}`],['GET',`/api/agent/cards/${card}`],['POST',`/api/agent/lists/${board}/cards`],
+  ['PATCH',`/api/cards/${card}`],['POST',`/api/agent/cards/${card}/move`],['POST',`/api/cards/${card}/members`],['DELETE',`/api/cards/${card}/members/${agent}`],
+  ['POST',`/api/cards/${card}/labels`],['PUT',`/api/cards/${card}/fields/${board}`],['PUT',`/api/cards/${card}/cover`],['POST',`/api/cards/${card}/checklists`],
+  ['POST',`/api/checklists/${board}/items`],['PATCH',`/api/items/${board}`],['DELETE',`/api/items/${board}`],['POST',`/api/cards/${card}/comments`]]) {
+  const got=await ask(method,path);
+  assert.ok(got.status<300,`${method} ${path}: ${got.status}`);
+ }
+ // Each as the Agent itself, with its session, for nobody.
+ for(const [,by] of asked) assert.deepEqual([by.person,by.agent,by.role,by.session,by.mention??null],[agent,agent,agentRole,'s1',null]);
+ asked.length=0;
+ for(const [method,path] of [['GET','/'],['GET',`/b/${board}`],['GET','/api/boards'],['POST','/api/boards'],['PATCH',`/api/boards/${board}`],
+  ['POST',`/api/boards/${board}/members`],['DELETE',`/api/boards/${board}/members/${agent}`],['GET',`/api/boards/${board}/rules`],['POST',`/api/boards/${board}/rules`],
+  ['POST',`/api/boards/${board}/lists`],['POST',`/api/boards/${board}/labels`],['DELETE',`/api/labels/${board}`],['DELETE',`/api/comments/${board}`],
+  ['GET','/api/agent/card'],['POST','/api/agent/comments'],['GET','/api/me/agents']]) {
+  assert.equal((await ask(method,path)).status,404,`${method} ${path}`);
+ }
+ assert.deepEqual(asked,[]);
+});
+
+test('gtmworks\'s route maps a tool\'s path to the Add-on\'s, and nothing else',()=>{
+ assert.equal(memberPath('GET',['boards']),'/api/agent/boards');
+ assert.equal(memberPath('POST',['lists',board.toUpperCase(),'cards']),`/api/agent/lists/${board}/cards`);
+ assert.equal(memberPath('DELETE',['cards',card,'members',agent]),`/api/cards/${card}/members/${agent}`);
+ for(const [method,tool] of [['GET',['boards','x']],['PATCH',['boards',board]],['POST',['boards',board,'members']],['GET',['cards',card,'history']],['POST',['cards',card]]])
+  assert.equal(memberPath(method,tool),null,`${method} ${tool.join('/')}`);
+});
+
+/** A database whose one function says which Agent a profile is. */
+const dbWith=rows=>({rpc:async(name,{asked:profile})=>name==='plan_board_agent_member'?{data:rows.filter(row=>row.profile===profile),error:null}:{data:null,error:{message:'no'}}});
+const lead={profile:'ag-'+'a'.repeat(32),agent_id:agent,company_id:company,slug:'rs-learning',turned_on:'2026-12-01T00:00:00Z'};
+const engines={[company]:{key:'the-company-key'}};
+const engine=async company=>engines[company]??null;
+const headers=(over={})=>new Headers({authorization:'Bearer the-company-key','x-gtmworks-profile':lead.profile,...over});
+
+test('a profile is its Agent only with its own Company\'s Engine key: another key, another profile, or a Plan board off is no Agent',async()=>{
+ assert.equal((await memberAgentOf(dbWith([lead]),headers(),engine))?.agent_id,agent);
+ assert.equal(await memberAgentOf(dbWith([lead]),headers({authorization:'Bearer another-company-key'}),engine),null);
+ assert.equal(await memberAgentOf(dbWith([lead]),headers({'x-gtmworks-profile':'ag-'+'b'.repeat(32)}),engine),null);
+ assert.equal(await memberAgentOf(dbWith([lead]),headers({'x-gtmworks-profile':'../co-x'}),engine),null);
+ // The database's function answers no row while the Company's Plan board is off, or once the Agent is deleted.
+ assert.equal(await memberAgentOf(dbWith([]),headers(),engine),null);
+ assert.equal(await memberAgentOf({rpc:async()=>({data:null,error:{message:'down'}})},headers(),engine),'unavailable');
+});
+
+test('the route passes the Agent on as itself, its session and key with it, and refuses a request with no key or the wrong one',async()=>{
+ const was={PLAN_BOARD_ADDRESS:process.env.PLAN_BOARD_ADDRESS,PLAN_BOARD_KEY:process.env.PLAN_BOARD_KEY};
+ Object.assign(process.env,{PLAN_BOARD_ADDRESS:'http://127.0.0.1:9/',PLAN_BOARD_KEY:key});
+ try {
+  const sent=[];
+  const fetching=async(url,init)=>{ sent.push({url:String(url),...init}); return new Response('{"id":"made"}',{status:201,headers:{'content-type':'application/json'}}); };
+  const request=(over={},method='POST')=>new Request(`http://app/api/plan-board/member/lists/${board}/cards`,{method,headers:headers({'content-type':'application/json','x-gtmworks-session':'s9','x-plan-board-key':'k-12345678',...over}),body:method==='GET'?undefined:'{"name":"Brief"}'});
+  const made=await planBoardMemberAnswer(request(),{tool:['lists',board,'cards'],db:dbWith([lead]),engine,fetching});
+  assert.equal(made.status,201);
+  assert.equal(sent.length,1);
+  const passed=new Headers(sent[0].headers);
+  assert.deepEqual([sent[0].url,passed.get('x-gtmworks-role'),passed.get('x-gtmworks-person'),passed.get('x-gtmworks-agent'),passed.get('x-gtmworks-session'),passed.get('x-plan-board-key'),sent[0].body],
+   [`http://127.0.0.1:9/api/agent/lists/${board}/cards`,agentRole,agent,agent,'s9','k-12345678','{"name":"Brief"}']);
+  assert.equal((await planBoardMemberAnswer(request({authorization:''}),{tool:['lists',board,'cards'],db:dbWith([lead]),engine,fetching})).status,401);
+  assert.equal((await planBoardMemberAnswer(request({authorization:'Bearer wrong'}),{tool:['lists',board,'cards'],db:dbWith([lead]),engine,fetching})).status,403);
+  assert.equal((await planBoardMemberAnswer(request(),{tool:['boards',board,'members'],db:dbWith([lead]),engine,fetching})).status,404);
+  assert.equal(sent.length,1);
+ } finally { for(const [name,value] of Object.entries(was)) if(value===undefined) delete process.env[name]; else process.env[name]=value; }
+});
+
+test('a trigger listens to anyone, one member, or anyone but one; "me" from before is its maker',()=>{
+ const omar='20000000-0000-0000-0000-000000000001';
+ const moved=person=>({kind:'card.moved',card,list:board,person,before:{list:card},after:{list:board},rule:null});
+ const trigger=by=>triggerOf({kind:'card',event:'moved',list:board,by});
+ assert.equal(trigger(`except:${omar.toUpperCase()}`).by,`except:${omar}`);
+ assert.throws(()=>trigger('somebody'),/triggerInvalid/);
+ assert.equal(heard(trigger(agent),moved(agent),omar),true);
+ assert.equal(heard(trigger(agent),moved(omar),omar),false);
+ assert.equal(heard(trigger(`except:${omar}`),moved(agent),omar),true);
+ assert.equal(heard(trigger(`except:${omar}`),moved(omar),omar),false);
+ assert.equal(heard(trigger('me'),moved(omar),omar),true);
+ assert.equal(heard(trigger('anyone'),moved(agent),omar),true);
+});
+
+test('a timing line is one act in the shape of chat_opened: ids, known words and whole numbers alone (#3419)',()=>{
+ const now=new Date('2026-12-15T10:00:00Z');
+ assert.deepEqual(JSON.parse(timingLine({company},{event:'plan_opened',board,open:'cold',requests:12.4,ms:{firstCard:812.6,read:401.2,other:5}},{now})),
+  {event:'plan_opened',at:now.toISOString(),company,board,open:'cold',requests:12,ms:{firstCard:813,read:401}});
+ assert.deepEqual(JSON.parse(timingLine({company},{event:'plan_wrote',board,act:'tick',outcome:'failed',ms:{drawn:9,saved:320}},{now})),
+  {event:'plan_wrote',at:now.toISOString(),company,board,act:'tick',outcome:'failed',ms:{drawn:9,saved:320}});
+ assert.equal(JSON.parse(timingLine({company},{event:'card_opened',board:'not an id',ms:{description:40}},{now})).board,null);
+ for(const act of [{event:'chat_opened',ms:{done:1}},{event:'plan_wrote',act:'rename',ms:{drawn:1}},{event:'card_opened',ms:{description:-1}},{event:'card_opened',ms:{}}])
+  assert.equal(timingLine({company},act,{now}),null,JSON.stringify(act));
+});

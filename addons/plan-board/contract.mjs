@@ -33,6 +33,9 @@ export const gateHeaders=Object.freeze({
  // Or the AI act its Run does instead of a mention (#1385, a row of public.plan_board_acts), with the Agent: the
  // Company's main Agent, acting for the person who asked. With it the Add-on answers its act routes alone (routes/acts.mjs).
  act:'x-gtmworks-act',
+ // A member Agent's (#3421): the Engine session its tool runs in, so an act done in the Run a rule's "mention an Agent"
+ // started is known as such and sets no rule's "mention an Agent" going (ADR 0068 item 5, store/rule-runs.mjs).
+ session:'x-gtmworks-session',
  // Whether the install's photo library is set (#1382): 'on' when the install owner gave gtmworks its key. The Add-on offers
  // photos only then; the key itself stays with the gate.
  photos:'x-gtmworks-photos',
@@ -81,10 +84,16 @@ export const guest='guest';
  */
 export const visitor='visitor';
 /**
+ * A member Agent's standing (#3421, ADR 0068): one of the Company's Agents working a Plan board it is a member of, as
+ * itself. The gate passes it with its own id as the person and as the Agent, and no mention or act; its reach is its
+ * member row and Board role alone (store/access.mjs), never the Company's editing or a board's visibility.
+ */
+export const agentRole='agent';
+/**
  * Whether a person of this standing has a Drawer of their own (#1394): a Member or an Administrator of the Company; a
  * Company Viewer, a visitor and a Guest have none. @param {string} role
  */
-export const hasDrawer=role=>role!=='viewer'&&role!==visitor&&role!==guest;
+export const hasDrawer=role=>role!=='viewer'&&role!==visitor&&role!==guest&&role!==agentRole;
 /**
  * The activity a board's Admins alone are told of (#1370): its invite links, the requests to join it, and the Guests
  * invited to it by email (#1371). Its other readers read the rest of its activity, on its socket and in its activity read
@@ -180,6 +189,13 @@ export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards|api/files|files
 export const uploadHeader='x-plan-board-upload';
 /** The header of the gate's ask whether a file may be sent where a page sends it, before the gate reads it (#1674). */
 export const uploadAskHeader='x-plan-board-upload-ask';
+/**
+ * Dictation (#3421): the gate's own path, under a board, where a page sends a recording (POST) or reads the listening
+ * language (GET) for one of its boxes (`?box=comment` or `?box=card`). The gate asks the Add-on whether the person may
+ * write in that box (`GET /api/boards/<id>/writes?box=`, 204 when they may) and turns the recording into words on the
+ * Company's Engine (lib/plan-board-dictation.mjs); the Add-on never receives a recording.
+ */
+export const dictationPath=/^\/api\/boards\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/dictation$/i;
 /**
  * The paths a file is sent to: a card's attachments, an image of its description (#1719), a person's own stickers, a
  * board's background, and the image a Plan card is made from in a list (#1385). The gate stores a file sent anywhere
@@ -438,7 +454,7 @@ const sameKey=(a,b)=>timingSafeEqual(createHash('sha256').update(a).digest(),cre
  * receives email at, or '' while its owner set none (#1396). `agent` and `mention` name an Agent acting for the person in
  * a mention's Run (#1384), or `agent` and `act` the main Agent in an AI act's Run (#1385): the Agent with exactly one of
  * them, or none of the three, and never for a Guest or a visitor, who ask no Agent.
- * @returns {{person:string,company:string,companyName:string,role:typeof roles[number]|typeof visitor,language:'en'|'ar',theme:string,prefix:string,onSince:string|null,photos:boolean,makesCompanies:boolean,map:ReturnType<typeof mapLayersOf>,importHosts:string[],origin:string,docs:string,receiving:string,agent:string|null,mention:string|null,act:string|null}|null}
+ * @returns {{person:string,company:string,companyName:string,role:typeof roles[number]|typeof visitor|typeof agentRole,language:'en'|'ar',theme:string,prefix:string,onSince:string|null,photos:boolean,makesCompanies:boolean,map:ReturnType<typeof mapLayersOf>,importHosts:string[],origin:string,docs:string,receiving:string,agent:string|null,mention:string|null,act:string|null,session:string|null}|null}
  */
 export function cameThroughGate(headers,key) {
  const read=(/** @type {string} */ name)=>{ const value=headers[name]; return typeof value==='string'?value:''; };
@@ -447,15 +463,18 @@ export function cameThroughGate(headers,key) {
  const language=read(gateHeaders.language), theme=read(gateHeaders.theme), prefix=read(gateHeaders.prefix), onSince=read(gateHeaders.onSince);
  if(!uuid.test(company)) return null;
  if(onSince&&!isInstant(onSince)) return null;
- if(role===visitor?person!=='':!uuid.test(person)||!roles.includes(/** @type {any} */(role))) return null;
+ const agent=read(gateHeaders.agent), mention=read(gateHeaders.mention), act=read(gateHeaders.act);
+ // A member Agent (#3421) is its own person, with no mention and no act.
+ if(role===agentRole) { if(!uuid.test(agent)||person.toLowerCase()!==agent.toLowerCase()||mention||act) return null; }
+ else if(role===visitor?person!=='':!uuid.test(person)||!roles.includes(/** @type {any} */(role))) return null;
  if(language!=='en'&&language!=='ar') return null;
  if(!themes.has(theme)||!prefixPattern.test(prefix)) return null;
- const agent=read(gateHeaders.agent), mention=read(gateHeaders.mention), act=read(gateHeaders.act);
- if(agent||mention||act) { if(!uuid.test(agent)||(mention?!uuid.test(mention)||act:!uuid.test(act))||role===guest||role===visitor) return null; }
+ if((agent||mention||act)&&role!==agentRole) { if(!uuid.test(agent)||(mention?!uuid.test(mention)||act:!uuid.test(act))||role===guest||role===visitor) return null; }
  const receiving=read(gateHeaders.receiving).toLowerCase();
- return {person,company,companyName:companyNameOf(read(gateHeaders.companyName)),role:/** @type {typeof roles[number]|typeof visitor} */(role),language,theme,prefix,onSince:onSince||null,
+ return {person:role===agentRole?person.toLowerCase():person,company,companyName:companyNameOf(read(gateHeaders.companyName)),role:/** @type {typeof roles[number]|typeof visitor|typeof agentRole} */(role),language,theme,prefix,onSince:onSince||null,
   photos:read(gateHeaders.photos)==='on',makesCompanies:read(gateHeaders.makesCompanies)==='on',map:mapLayersOf(read(gateHeaders.map)),importHosts:hostsOf(read(gateHeaders.importHosts)),origin:originOf(read(gateHeaders.origin)),docs:addressOf(read(gateHeaders.docs)),
-  receiving:mailDomain.test(receiving)?receiving:'',agent:agent?agent.toLowerCase():null,mention:mention?mention.toLowerCase():null,act:act?act.toLowerCase():null};
+  receiving:mailDomain.test(receiving)?receiving:'',agent:agent?agent.toLowerCase():null,mention:mention?mention.toLowerCase():null,act:act?act.toLowerCase():null,
+  session:role===agentRole&&/^[A-Za-z0-9_.:-]{1,200}$/.test(read(gateHeaders.session))?read(gateHeaders.session):null};
 }
 /**
  * Who a request that came through the gate is for: what cameThroughGate read, never null, as app.mjs and pages.mjs take it.

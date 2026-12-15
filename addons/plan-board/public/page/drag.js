@@ -5,6 +5,7 @@ import { draw, warnPast } from './lists.js';
 import { closeOpenMenu, placeListAt } from './list-menu.js';
 import { held } from './state.js';
 import { scrollNearEdges, whenHeld } from './touch-drag.js';
+import { writeTimer } from './timings.js';
 
 /** When this area starts among the board page's (../../areas.mjs pageAreas). */
 export const starts = { when: 'board' };
@@ -129,6 +130,8 @@ export function moveCardTo(card, target, index) {
   const from = held.board.lists.find(list => list.cards.includes(card));
   const was = from.cards.indexOf(card);
   if (from === target && was === index) { draw(); return false; }
+  // Timed from the drop to the card drawn in its place, and to its save (#3419).
+  const timed = writeTimer('move');
   from.cards.splice(was, 1);
   card.list = target.id;
   target.cards.splice(index, 0, card);
@@ -144,6 +147,7 @@ export function moveCardTo(card, target, index) {
       const now = current(card);
       if (made) now.position = made.position;
       else if (owns()) { putBack(now, currentList(from).cards, currentList(target).cards); now.list = from.id; draw(); }
+      timed(made);
     });
   return true;
 }

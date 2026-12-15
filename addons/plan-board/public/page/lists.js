@@ -4,6 +4,7 @@ import { locationBadge } from './map.js';
 import { current, currentList, holdUntilDrawn, idle, openedHere, write } from './board.js';
 import { drawAddList, drawComposer, drawMenu, openComposer, placeMenu, setList } from './list-menu.js';
 import { cardOf, initials, openCard, personOf, redraw, saveCard, votesHiddenFrom } from './card.js';
+import { agentClass } from './faces.js';
 import { labelText } from './activity-words.js';
 import { roleOf } from '../card-role.mjs';
 import { drawBar, isSelected, selectFront } from './bulk.js';
@@ -419,7 +420,7 @@ function badgesOf(card, mirror = null) {
   const shown = card.members?.length > 3 ? card.members.slice(0, 2) : card.members ?? [];
   const more = (card.members?.length ?? 0) - shown.length;
   const faces = !mirror && card.members?.length ? el('ul', { class: 'faces front-faces', 'aria-label': t('members') },
-    shown.map(id => { const person = personOf(id); return el('li', {}, el('span', { class: 'face small', role: 'img', title: person.name, 'aria-label': person.name, 'data-initials': initials(person.name) })); }),
+    shown.map(id => { const person = personOf(id); return el('li', {}, el('span', { class: `face small${agentClass(person)}`, role: 'img', title: person.name, 'aria-label': person.name, 'data-initials': initials(person.name) })); }),
     more > 0 && el('li', {}, el('span', { class: 'face small more', role: 'img', 'aria-label': t('moreMembers', more), title: t('moreMembers', more), 'data-initials': `+${more}` }))) : null;
   return badges.length || faces ? el('div', { class: 'badges' }, badges, faces) : null;
 }

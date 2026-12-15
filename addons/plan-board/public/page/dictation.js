@@ -1,0 +1,137 @@
+import { api, boardPage, el, t } from './shared.js';
+import { icon } from './plan-icons.js';
+import { boardId } from './board.js';
+
+// Dictation in a board's text boxes (#3421, spec #3414 "Dictation"): the Add-on's own microphone, drawn and pressed as the
+// Conversation's is (app/composer-mic.tsx: a click starts and a second click finishes, Escape cancels, Ctrl+Shift+Space
+// or ⌘+Shift+Space in the box that holds the focus does both, a breathing dot and a clock while it records). The
+// recording goes through gtmworks's gate to the Company's Engine, which turns it into words on the main Agent's profile
+// in its listening language (lib/plan-board-dictation.mjs); the gate first asks the Add-on whether the person may write
+// in that box on this board. The words go in at the caret, as typing them would. Nothing keeps the recording.
+const isMac = () => /Mac|iPhone|iPad|iPod/.test(navigator.userAgent || '');
+const isShortcut = event => event.code === 'Space' && event.shiftKey && !event.altKey && (isMac() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey);
+const clock = seconds => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+/** The one recording at a time: its box, its recorder and what it heard so far. */
+let recording = null;
+/** The longest recording the profile takes, read with its listening language; the Engine's default until then. */
+let limit = 120;
+
+/** The box a text box is for the gate: a comment's, or a card's or list's. @param {HTMLElement} area */
+const boxOf = area => area.dataset.dictation ?? (area.closest('.comment-input, .comment-editor') ? 'comment' : 'card');
+const dataUrl = async blob => {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let binary = ''; for (const byte of bytes) binary += String.fromCharCode(byte);
+  return `data:${blob.type || 'audio/webm'};base64,${btoa(binary)}`;
+};
+/** A line under the box: why there are no words, or that the Owner sets the speech provider. */
+function sayUnder(area, words) {
+  const place = area.closest('.dictating-box') ?? area.parentElement;
+  place?.querySelector(':scope > .dictation-said')?.remove();
+  if (words) place?.append(el('p', { class: 'hint dictation-said', role: 'status', text: words }));
+}
+/** The words heard, put in at the caret as typing them would be, so Undo takes them back. */
+function insert(area, text) {
+  if (!text) return;
+  area.focus();
+  const before = area.value.slice(0, area.selectionStart);
+  const spaced = before && !/\s$/.test(before) ? ` ${text}` : text;
+  if (!document.execCommand('insertText', false, spaced)) { area.setRangeText(spaced, area.selectionStart, area.selectionEnd, 'end'); area.dispatchEvent(new Event('input', { bubbles: true })); }
+}
+/** Each microphone of a box, drawn as it records or not. */
+const mics = new Map();
+function drawMic(area) {
+  const mic = mics.get(area);
+  if (!mic) return;
+  const on = recording?.area === area;
+  mic.button.setAttribute('aria-pressed', String(on));
+  mic.button.setAttribute('aria-label', t(on ? 'dictationStop' : 'dictationStart'));
+  mic.button.title = t(on ? 'dictationStop' : 'dictationStart');
+  mic.rec.hidden = !on;
+  mic.clock.textContent = clock(on ? recording.seconds : 0);
+}
+
+/** Start recording into a box. @param {HTMLTextAreaElement|HTMLInputElement} area */
+export async function startDictation(area) {
+  if (recording) return;
+  const box = boxOf(area);
+  sayUnder(area, '');
+  recording = { area, box, chunks: [], seconds: 0, cancelled: false, recorder: null, stream: null, timer: 0 };
+  drawMic(area);
+  api('GET', `boards/${boardId}/dictation?box=${box}`).then(read => { if (Number.isFinite(read?.limit)) limit = read.limit; if (read?.state === 'unavailable') unavailable(area, read); }, () => {});
+  try {
+    if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) throw new Error('no microphone');
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (!recording || recording.area !== area) { stream.getTracks().forEach(track => track.stop()); return; }
+    const recorder = new MediaRecorder(stream);
+    Object.assign(recording, { stream, recorder });
+    recorder.addEventListener('dataavailable', event => { if (event.data.size) recording?.chunks.push(event.data); });
+    recorder.start();
+    recording.timer = setInterval(() => {
+      if (!recording) return;
+      recording.seconds++;
+      drawMic(area);
+      if (recording.seconds >= limit) stopDictation(true);
+    }, 1000);
+  } catch {
+    recording = null;
+    drawMic(area);
+    sayUnder(area, t('dictationNoMicrophone'));
+  }
+}
+/** The Owner is told where to set a speech provider, anyone else that the Owner sets it. */
+function unavailable(area, read) { sayUnder(area, t(read.owner ? 'dictationNoProviderOwner' : 'dictationNoProvider')); }
+
+/** Finish the recording: kept, its words go in; cancelled, nothing does. @param {boolean} keep */
+export async function stopDictation(keep) {
+  const held = recording;
+  if (!held) return;
+  recording = null;
+  clearInterval(held.timer);
+  const { area, box, recorder, stream } = held;
+  drawMic(area);
+  if (!recorder) return;
+  const stopped = new Promise(resolve => recorder.addEventListener('stop', resolve, { once: true }));
+  recorder.stop();
+  await stopped;
+  stream.getTracks().forEach(track => track.stop());
+  if (!keep || !held.chunks.length) return;
+  const blob = new Blob(held.chunks, { type: recorder.mimeType || 'audio/webm' });
+  sayUnder(area, t('dictationWriting'));
+  try {
+    const heard = await api('POST', `boards/${boardId}/dictation?box=${box}`, { dataUrl: await dataUrl(blob), mimeType: blob.type || 'audio/webm' });
+    if (heard.state === 'unavailable') return unavailable(area, heard);
+    sayUnder(area, '');
+    insert(area, heard.text ?? '');
+  } catch (error) {
+    sayUnder(area, t(error.status === 403 ? 'dictationNotAllowed' : 'dictationFailed'));
+  }
+}
+
+/**
+ * A box's microphone: a button beside it, and the dot and clock it shows while it records.
+ * @param {HTMLTextAreaElement|HTMLInputElement} area @param {'comment'|'card'} box
+ */
+export function micFor(area, box) {
+  area.dataset.dictation = box;
+  const rec = el('span', { class: 'dictation-rec', hidden: true }, el('span', { class: 'rec-dot', 'aria-hidden': 'true' }), el('span', { class: 'num', text: '0:00' }));
+  const button = el('button', { type: 'button', class: 'dictation-mic', 'aria-pressed': 'false', 'aria-label': t('dictationStart'), title: t('dictationStart'),
+    'aria-keyshortcuts': isMac() ? 'Meta+Shift+Space' : 'Control+Shift+Space',
+    onpointerdown: event => event.preventDefault(),
+    onclick: () => recording?.area === area ? stopDictation(true) : startDictation(area) }, icon('mic'));
+  mics.set(area, { button, rec, clock: rec.querySelector('.num') });
+  return el('span', { class: 'dictation' }, rec, button);
+}
+
+// The shortcut, in any text box of the page that holds the focus; Escape cancels a recording.
+document.addEventListener('keydown', event => {
+  if (isShortcut(event)) {
+    const area = recording?.area ?? document.activeElement;
+    if (!(area instanceof HTMLTextAreaElement || (area instanceof HTMLInputElement && ['text', 'search', ''].includes(area.type)))) return;
+    if (!boardPage?.contains(area) && !recording) return;
+    event.preventDefault();
+    if (recording) stopDictation(true); else startDictation(area);
+  } else if (event.key === 'Escape' && recording) {
+    event.preventDefault();
+    stopDictation(false);
+  }
+}, true);

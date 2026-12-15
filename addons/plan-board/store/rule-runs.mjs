@@ -168,7 +168,7 @@ export const ruleRunner=({inCompany,words})=>{
   * @param {{card?:string|null,list?:string|null,calendar?:boolean,stopOnly?:boolean,pressed?:string|null,onSince?:string|null,link?:(card:string)=>string,still?:(db:Connection,rule:Rule)=>Promise<boolean>|boolean,after:(db:Connection,rule:Rule)=>Promise<void>}} run
   * @returns {Promise<{outcome:'done'|'failed'|'stopped',why:string|null,did:string[]}|undefined>}
   */
- const runRule=(company,asked,{card=null,list:heardList=null,calendar=false,stopOnly=false,pressed=null,onSince=null,link=()=>'',still=()=>true,after})=>inCompany({company,onSince},async db=>{
+ const runRule=(company,asked,{card=null,list:heardList=null,calendar=false,stopOnly=false,pressed=null,onSince=null,link=()=>'',still=()=>true,quiet=false,after})=>inCompany({company,onSince},async db=>{
   // Taken before any other lock, and only here, so it orders nothing against a person's change.
   const runKey=[`${asked.id}:${card??heardList??''}`];
   if(pressed) { const [free]=await db.query("select pg_try_advisory_xact_lock(hashtext('plan_board.rule_run'),hashtext($1)) as free",runKey); if(!free.free) throw new Refused(409,'buttonRunning'); }
@@ -235,7 +235,9 @@ export const ruleRunner=({inCompany,words})=>{
    } else if(card) {
     const [there]=await db.query('select 1 from plan_board.cards where id=$1 and board_id=$2 and archived_at is null',[card,rule.board]);
     if(!there) throw new Refused(404,'cardGone');
-    for(const action of rule.actions) did.push(didOf(action,await actOn(db,by,card,action,agentNames,rule.board,who)));
+    // An act in a Run a rule's "mention an Agent" started sets no rule's mention going (#3421, ADR 0068): no loop of
+    // Runs. The rule's other actions still run.
+    for(const action of rule.actions) if(!(quiet&&action.do==='mention')) did.push(didOf(action,await actOn(db,by,card,action,agentNames,rule.board,who)));
    }
    await db.query('release savepoint rule_run');
   } catch(error) {
@@ -313,13 +315,13 @@ export const ruleRunsStore=frame=>{
     const live=(/** @type {string} */ kind)=>rules.filter(rule=>!stopped.has(rule.id)&&rule.trigger.kind===kind);
     for(const rule of [...live('card'),...live('list')]) {
      try {
-      const entries=await inCompany({company},db=>db.query(`select id,kind,list_id as list,card_id as card,person_id as person,before,after,rule_id as rule from plan_board.activity
+      const entries=await inCompany({company},db=>db.query(`select id,kind,list_id as list,card_id as card,person_id as person,before,after,rule_id as rule,in_rule_run as "inRuleRun" from plan_board.activity
        where board_id=$1 and id>$2 and kind=any($3::text[]) order by id limit ${pageOfEntries}`,[rule.board,rule.seen,heardKinds(rule.trigger)]),{snapshot:true});
       const last=entries.at(-1)?.id;
       for(const entry of entries) if(heard(rule.trigger,entry,rule.maker)) {
        // Unread still, and read with the rule as it now stands: a page read before a change is read again after it, so
        // an entry the old trigger passed over is not left behind by one that both triggers hear.
-       await runRule(company,rule,{card:entry.card,list:entry.card?null:entry.list,still:(_db,now)=>now.changed===rule.changed&&Number(now.seen)<Number(entry.id)&&heard(now.trigger,entry,now.maker),after:async db=>{ await db.query('update plan_board.rules set seen=greatest(seen,$2) where id=$1',[rule.id,entry.id]); }});
+       await runRule(company,rule,{card:entry.card,list:entry.card?null:entry.list,quiet:Boolean(entry.inRuleRun),still:(_db,now)=>now.changed===rule.changed&&Number(now.seen)<Number(entry.id)&&heard(now.trigger,entry,now.maker),after:async db=>{ await db.query('update plan_board.rules set seen=greatest(seen,$2) where id=$1',[rule.id,entry.id]); }});
        runs++;
       }
       // The page is read past only by the rule as it was read: one changed meanwhile reads it again as it now stands.

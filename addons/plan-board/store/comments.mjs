@@ -1,5 +1,5 @@
 import { agentMentionsIn, longestComment, mentionsIn, reactions } from '../comments.mjs';
-import { guest } from '../contract.mjs';
+import { agentRole, guest } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
 import { idOf, lockedCard, notFound, readBoard } from './access.mjs';
 import { entryColumns, recordActivity, voterShown } from './activity.mjs';
@@ -11,7 +11,9 @@ import { linksChecked } from './mention-links.mjs';
 /** @typedef {import('./frame.mjs').Connection} Connection */
 /** @typedef {ReturnType<typeof import('./frame.mjs').storeFrame>} StoreFrame */
 /** A person as a comment names them: their id and their name as gtmworks has it now (null once they left the Company). @param {string} person */
-const personNamed=person=>`json_build_object('id',${person},'name',(select p.name from plan_board.people p where p.person_id=${person} and p.company_id=c.company_id))`;
+// A member Agent (#3421) is named by its own name, as a person is.
+const personNamed=person=>`json_build_object('id',${person},'name',coalesce((select p.name from plan_board.people p where p.person_id=${person} and p.company_id=c.company_id),
+ (select g.name from plan_board.agents g where g.agent_id=${person} and g.company_id=c.company_id)))`;
 /** An Agent as a comment names it (#1384): its id, and its name and face's colour as gtmworks has them now (null once removed). @param {string} agent */
 const agentNamed=agent=>`(select json_build_object('id',${agent},'name',a.name,'colour',a.colour) from (select null) x
  left join plan_board.agents a on a.agent_id=${agent} and a.company_id=c.company_id)`;
@@ -110,7 +112,8 @@ export const commentBody=async(db,by,board,value,kept={},writer=by)=>{
  const mentions=mentionsIn(body);
  const onBoard=new Set((await db.query('select person_id from plan_board.members where board_id=$1 and person_id=any($2::uuid[])',[board,mentions])).map(row=>row.person_id));
  if(mentions.some(person=>!onBoard.has(person)&&!(kept.people??[]).includes(person))) throw new Refused(400,'mentionInvalid');
- const agents=by&&by.role!==guest?agentMentionsIn(body):[];
+ // An Agent's comment mentions no Agent (#3421, ADR 0068 item 5): its text keeps the name, and starts no Run.
+ const agents=by&&by.role!==guest&&by.role!==agentRole?agentMentionsIn(body):[];
  const picked=new Set(agents.length?(await db.query('select agent_id from plan_board.agent_picks where person_id=$1 and agent_id=any($2::uuid[])',[by?.person,agents])).map(row=>row.agent_id):[]);
  if(agents.some(agent=>!picked.has(agent)&&!(kept.agents??[]).includes(agent))) throw new Refused(400,'mentionInvalid');
  return {body,mentions,agents};
@@ -143,8 +146,9 @@ export const withdrawMentions=async(db,of,id)=>{
 export async function commentOne(db,by,cardId,body) {
  const card=await lockedCard(db,by,cardId,{may:'comment'});
  const said=await commentBody(db,by,card.board,body.body);
- const [made]=await db.query(`insert into plan_board.comments(company_id,board_id,card_id,person_id,body,mentions,agents) values ($1,$2,$3,$4,$5,$6,$7) returning id`,
-  [by.company,card.board,card.id,by.person,said.body,said.mentions,said.agents]);
+ // A member Agent's comment (#3421) is the Agent's own: its author, and the Agent that wrote it, are both the Agent.
+ const [made]=await db.query(`insert into plan_board.comments(company_id,board_id,card_id,person_id,body,mentions,agents,agent_id) values ($1,$2,$3,$4,$5,$6,$7,$8) returning id`,
+  [by.company,card.board,card.id,by.person,said.body,said.mentions,said.agents,by.role===agentRole?by.agent:null]);
  await askAgents(db,by,card,made.id,said.agents);
  await recordActivity(db,by,{...aboutCard(card),kind:'comment.added',after:{comment:made.id}});
  return commentRead(db,made.id);

@@ -4,6 +4,7 @@ import { write } from './board.js';
 import { draw } from './lists.js';
 import { cardOf, cardWindow, drawCard, initials, saveCard } from './card.js';
 import { held } from './state.js';
+import { micFor } from './dictation.js';
 import { linkMention, linkOption, linksFound } from './mention-links.js';
 
 // A Plan card's description (#1373, #1701): its Markdown drawn as elements, and its editor, with the list `/`, `@` and
@@ -22,6 +23,10 @@ const startedOn = new Map();
 // those the person leaves without saving are discarded once every one on its way has come back.
 const sending = new Map();
 const draftImages = new Map();
+// The text each card's draft was opened on, as the Add-on last answered it (#3421): its save names it, and one over a newer
+// text is refused with that text, which the editor then shows above the person's own, kept to save again.
+const openedOn = new Map();
+const newerShown = new Map();
 let uploaded = 0;
 /** The open card's description editor while it is open: kept whole across the card being drawn again. */
 Object.assign(held, { describing: null });
@@ -90,7 +95,7 @@ export function drawDescription(card, editable) {
   return section;
 }
 function startDescribing(card) {
-  if (!drafts.has(card.id)) { drafts.set(card.id, card.description); startedOn.set(card.id, held.board?.id ?? null); }
+  if (!drafts.has(card.id)) { drafts.set(card.id, card.description); startedOn.set(card.id, held.board?.id ?? null); openedOn.set(card.id, card.description); }
   drawCard();
   const area = held.describing?.area;
   if (area) { area.focus(); area.setSelectionRange(area.value.length, area.value.length); }
@@ -103,6 +108,9 @@ function stopDescribing(save) {
   drafts.delete(id);
   const onBoard = startedOn.get(id) ?? undefined;
   startedOn.delete(id);
+  const opened = openedOn.get(id);
+  openedOn.delete(id);
+  newerShown.delete(id);
   held.describing = null;
   const found = cardOf(id);
   const description = area.value.trim() ? area.value.replace(/\r\n?/g, '\n') : '';
@@ -118,9 +126,29 @@ function stopDescribing(save) {
       // started meanwhile.
       const mine = (sent.get(id) ?? 0) + 1;
       sent.set(id, mine);
-      saveCard(found.card, '', 'PATCH', { description, ...onBoard ? { onBoard } : {} }, { draw: false }).then(made => {
+      let newer = null;
+      // A description changed since the draft was opened is not saved over (#3421): the newer text is drawn, and the
+      // person's own kept in the editor to save again.
+      const answered = error => {
+        if (error?.reason !== 'descriptionChanged' || typeof error.answered?.description !== 'string') return false;
+        newer = error.answered.description;
+        say(t('descriptionChangedSince'));
+        return true;
+      };
+      saveCard(found.card, '', 'PATCH', { description, opened: opened ?? before, ...onBoard ? { onBoard } : {} }, { draw: false, answered }).then(made => {
         // Saved: an image put on the card and taken out of the text before the save goes too.
         if (made) { discardImages(id); return; }
+        if (newer !== null && !drafts.has(id)) {
+          const now = cardOf(id)?.card;
+          if (now) now.description = newer;
+          drafts.set(id, area.value);
+          startedOn.set(id, onBoard ?? null);
+          openedOn.set(id, newer);
+          newerShown.set(id, newer);
+          draw();
+          if (held.opened === id) drawCard();
+          return;
+        }
         if (sent.get(id) !== mine || drafts.has(id)) return;
         // The card as the board holds it now (#3082): a read since the save was sent may hold a new one.
         const now = cardOf(id)?.card;
@@ -186,8 +214,10 @@ function editorFor(card) {
     tool('commandImage', '🖼', () => run('image')));
   const root = el('div', { class: 'description-editor' }, toolbar, el('div', { class: 'suggest-at' }, area, suggestions), chooser,
     restored ? el('p', { class: 'hint draft', text: t('draftKept') }) : null,
+    newerShown.has(id) ? el('div', { class: 'hint newer-description', role: 'status' }, el('p', { text: t('descriptionNewer') }),
+      el('div', { class: 'markdown' }, drawMarkdown(newerShown.get(id)))) : null,
     el('p', { class: 'hint', text: t('descriptionHint') }),
-    el('div', { class: 'row' }, save, el('button', { type: 'button', text: t('cancel'), onclick: () => stopDescribing(false) })));
+    el('div', { class: 'row' }, save, el('button', { type: 'button', text: t('cancel'), onclick: () => stopDescribing(false) }), micFor(area, 'card')));
   const editor = { card: id, area, root, suggest: null, settle: null };
   save.disabled = uploading.get(id) > 0;
   held.describing = editor;

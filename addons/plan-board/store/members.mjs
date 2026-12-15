@@ -1,4 +1,4 @@
-import { guest, uuid } from '../contract.mjs';
+import { agentRole, guest, uuid } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
 import { accessOf, actingRole, boardFor, cappedRole, guestLock, idOf, mayAdd, notFound, readBoard, roleOf, roleRefused } from './access.mjs';
 import { recordActivity, mirrorsOfBoard } from './activity.mjs';
@@ -24,6 +24,14 @@ const adderBoard=async(db,by,id,{lock=true}={})=>{
  * @param {Connection} db @param {Asker} by @param {{person?:unknown,email?:unknown}} body @returns {Promise<{id:string,name:string,companyRole:string}>}
  */
 async function personOf(db,by,body) {
+ // One of the Company's Agents shown to the person adding it (#3421, ADR 0068 item 1): it joins as itself, its standing
+ // `agent`, never a Guest and never a Company Member.
+ if(typeof body.agent==='string'&&uuid.test(body.agent)) {
+  const [agent]=await db.query(`select a.agent_id as id,a.name,'agent' as "companyRole" from plan_board.agents a
+   join plan_board.agent_picks k on k.agent_id=a.agent_id and k.person_id=$3 where a.agent_id=$1 and a.company_id=$2`,[body.agent.toLowerCase(),by.company,by.person]);
+  if(!agent) throw new Refused(404,'noSuchAgent');
+  return agent;
+ }
  const [found]=typeof body.person==='string'&&uuid.test(body.person)
   ?await db.query('select person_id as id,name,role as "companyRole" from plan_board.people where person_id=$1 and company_id=$2',[body.person.toLowerCase(),by.company])
   :typeof body.email==='string'&&body.email.trim()
@@ -43,6 +51,12 @@ const lastAdmin=async(db,by,board,person)=>{
  return admins.length===1&&admins[0]===person;
 };
 
+/**
+ * A member's standing, in SQL, for a row `m` of plan_board.members with `p` its row of plan_board.people and `g` of
+ * plan_board.agents, both left joined: their Role in the Company, or `agent` for an Agent (#3421).
+ */
+const memberStanding=`coalesce(p.role,case when g.agent_id is not null then '${agentRole}' end)`;
+
 /** @param {StoreFrame} frame */
 export const membersStore=({inCompany})=>({
 
@@ -55,9 +69,13 @@ export const membersStore=({inCompany})=>({
    */
   members:(by,boardId)=>inCompany(by,async db=>{
    const access=await readBoard(db,by,boardId);
-   const members=(await db.query(`select m.person_id as id,coalesce(p.name,'') as name,m.role,p.role as "companyRole" from plan_board.members m
-    left join plan_board.people p on p.person_id=m.person_id and p.company_id=$2 where m.board_id=$1 order by m.added_at,m.person_id`,[access.id,by.company]))
-    .map(row=>({...row,role:actingRole(row.companyRole,row.role)}));
+   // An Agent on the board (#3421) is listed beside its people, with its own name and its face's colour.
+   const members=(await db.query(`select m.person_id as id,coalesce(p.name,g.name,'') as name,m.role,${memberStanding} as "companyRole",
+    case when g.agent_id is null then null else g.colour end as colour from plan_board.members m
+    left join plan_board.people p on p.person_id=m.person_id and p.company_id=$2 left join plan_board.agents g on g.agent_id=m.person_id and g.company_id=$2
+    where m.board_id=$1
+    order by m.added_at,m.person_id`,[access.id,by.company]))
+    .map(({colour,...row})=>({...row,role:actingRole(row.companyRole,row.role),...row.companyRole===agentRole?{agent:true,colour}:{}}));
    const [asked]=by.person?await db.query('select 1 from plan_board.join_requests where board_id=$1 and person_id=$2',[access.id,by.person]):[];
    const answer={visibility:access.visibility,members,you:{id:by.person||null,role:access.role,member:access.member,asked:Boolean(asked),mayAdd:mayAdd(access)}};
    if(access.role!=='admin') return answer;
@@ -76,9 +94,16 @@ export const membersStore=({inCompany})=>({
    const access=await adderBoard(db,by,boardId);
    const said=typed.replace(/\s+/g,' ').trim();
    if(!said) return [];
-   return db.query(`select p.person_id as id,p.name,p.role as "companyRole" from plan_board.people p where p.company_id=$2
+   const people=await db.query(`select p.person_id as id,p.name,p.role as "companyRole" from plan_board.people p where p.company_id=$2
     and not exists(select 1 from plan_board.members m where m.board_id=$1 and m.person_id=p.person_id)
     and (strpos(lower(p.name),lower($3))>0 or p.email=lower($3)) order by p.name,p.person_id limit 10`,[access.id,by.company,said]);
+   // And the Company's Agents shown to the person adding (#3421, ADR 0033 item 5), whose name holds what was typed: an
+   // Agent joins as a Member or an Observer, never an Admin.
+   const agents=await db.query(`select a.agent_id as id,a.name,'${agentRole}' as "companyRole",true as agent,a.colour from plan_board.agent_picks k
+    join plan_board.agents a on a.agent_id=k.agent_id and a.company_id=$2 where k.person_id=$4
+    and not exists(select 1 from plan_board.members m where m.board_id=$1 and m.person_id=a.agent_id)
+    and strpos(lower(a.name),lower($3))>0 order by a.name,a.agent_id limit 10`,[access.id,by.company,said,by.person]);
+   return [...people,...agents];
   }),
 
   /**
@@ -112,8 +137,9 @@ export const membersStore=({inCompany})=>({
   changeMember:(by,boardId,personId,body)=>inCompany(by,async db=>{
    const access=await boardFor(db,by,boardId,'admin');
    const role=roleOf(body.role);
-   const [member]=await db.query(`select m.person_id as id,m.role,p.role as "companyRole" from plan_board.members m
-    left join plan_board.people p on p.person_id=m.person_id and p.company_id=$3 where m.board_id=$1 and m.person_id=$2`,[access.id,idOf(personId),by.company]);
+   const [member]=await db.query(`select m.person_id as id,m.role,${memberStanding} as "companyRole" from plan_board.members m
+    left join plan_board.people p on p.person_id=m.person_id and p.company_id=$3
+    left join plan_board.agents g on g.agent_id=m.person_id and g.company_id=$3 where m.board_id=$1 and m.person_id=$2`,[access.id,idOf(personId),by.company]);
    if(!member) throw notFound();
    if(cappedRole(member.companyRole,role)!==role) throw roleRefused(member.companyRole);
    if(member.role===role) return {id:member.id,role};
@@ -133,8 +159,9 @@ export const membersStore=({inCompany})=>({
    if(leaving&&!access.member) throw notFound();
    // Nobody leaves a closed board either: it is kept as it was closed until it is reopened.
    if(leaving&&access.closed) throw new Refused(409,'boardClosed');
-   const [member]=await db.query(`select m.person_id as id,m.role,p.role as "companyRole" from plan_board.members m
-    left join plan_board.people p on p.person_id=m.person_id and p.company_id=$3 where m.board_id=$1 and m.person_id=$2`,[access.id,idOf(personId),by.company]);
+   const [member]=await db.query(`select m.person_id as id,m.role,${memberStanding} as "companyRole" from plan_board.members m
+    left join plan_board.people p on p.person_id=m.person_id and p.company_id=$3
+    left join plan_board.agents g on g.agent_id=m.person_id and g.company_id=$3 where m.board_id=$1 and m.person_id=$2`,[access.id,idOf(personId),by.company]);
    if(!member) throw notFound();
    // A Member who may remove members (#1381) removes no one who acts as Admin.
    if(!leaving&&access.role!=='admin'&&actingRole(member.companyRole,member.role)==='admin') throw new Refused(403,'adminOnly');

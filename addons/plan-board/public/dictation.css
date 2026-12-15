@@ -1,0 +1,12 @@
+/* Dictation in a board's text boxes (#3421): the Conversation's microphone (app/conversation/composer.css .composer__mic,
+   .composer__rec, .rec-dot), drawn with the Plan board's own tokens. */
+.dictation { display: inline-flex; align-items: center; gap: 6px; }
+.dictation-mic { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: var(--pb-text-2); cursor: pointer; }
+.dictation-mic[aria-pressed="true"] { background: var(--pb-hover); color: var(--pb-text-1); }
+@media (hover: hover) { .dictation-mic:hover { background: var(--pb-hover); } }
+.dictation-rec { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--pb-text-2); white-space: nowrap; }
+.dictation-rec[hidden] { display: none; }
+.dictation-rec .rec-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: dictation-breathe 1.4s ease-in-out infinite; }
+@keyframes dictation-breathe { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .dictation-rec .rec-dot { animation: none; } }

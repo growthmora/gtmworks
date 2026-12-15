@@ -27,7 +27,8 @@ export function noteSaid(note, t) {
   const about = note.about ?? {};
   // An Agent is named with the Member it acted for, as its comment shows it (#1846); to that Member, by its name alone.
   const actorName = note.actor ? note.actor.name || (note.actor.agent ? t('anAgent') : t('noteSomeone')) : '';
-  const who = note.actor?.agent && note.kind !== 'agentAnswered' ? t('noteAgentFor', actorName, note.actor.for || t('noteSomeone')) : actorName;
+  // A member Agent acting as itself (#3421) did it for nobody: its name alone.
+  const who = note.actor?.agent && !note.actor.itself && note.kind !== 'agentAnswered' ? t('noteAgentFor', actorName, note.actor.for || t('noteSomeone')) : actorName;
   // A mirror has no name of its own: it is said as one, whatever card it shows.
   const card = note.card ? note.card.name || t('mirrorOf') : note.board.name;
   const more = {

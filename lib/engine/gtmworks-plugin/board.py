@@ -1,0 +1,368 @@
+"""A Company Agent added to a Plan board as a member (#3421, spec #3414, ADR 0068): a board Member's acts as its tools, on
+every Agent's profile, in any Run.
+
+Each tool calls gtmworks's route for member Agents (app/api/plan-board/member, lib/plan-board-member-agent.mjs) with the
+Company's one key (the Engine's own ``API_SERVER_KEY``, kept in the Engine's environment, never in a prompt) and the name
+of the profile it runs in; gtmworks maps the profile to its Agent, and the Add-on answers as that Agent from its member
+rows alone, by the board's own rules: an Observer is refused every change, and a board the Agent is not a member of,
+Company-visible or public, is refused like a missing one. The tools are the Add-on's own routes, not a second copy of its
+rules. Names and shapes follow Trello's MCP server where they map, so instructions written for it carry over.
+
+- ``plan_list_boards``: the boards the Agent is a member of, with its Board role on each;
+- ``plan_get_board``: a board's lists, cards, labels, Custom Fields and people;
+- ``plan_get_card``: a card, its description, dates, labels, people, checklists and comments;
+- ``plan_add_card_to_list``: a card made in a list, once for its key;
+- ``plan_update_card_details``: a card's name, description (naming the text it read), dates, labels, members, Custom
+  Fields and cover;
+- ``plan_move_card``, ``plan_archive_card``, ``plan_restore_card``;
+- ``plan_add_checklist_item``, ``plan_update_checklist_item``, ``plan_delete_checklist_item``;
+- ``plan_attach_file_to_card``: a file of the Company's work folder attached, once for its key;
+- ``plan_add_comment``: a comment under the Agent's own name.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import mimetypes
+import os
+import pathlib
+import re
+import urllib.error
+import urllib.parse
+import urllib.request
+
+from . import plan
+
+ID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+KEY = re.compile(r"^[A-Za-z0-9_.:-]{8,128}$")
+SESSION = re.compile(r"^[A-Za-z0-9_.:-]{1,200}$")
+UNREACHABLE = plan.UNREACHABLE
+NOT_A_MEMBER = ("You are not a member of that Plan board, or it is not there. An Admin of the board adds you as a Member "
+                "or an Observer; until then, ask in a comment where you were mentioned, or answer here.")
+# What a refusal the Add-on gives means, said so the Agent can say it.
+REASONS = {
+    "notAMember": NOT_A_MEMBER,
+    "notAnAgent": "gtmworks does not know this profile as an Agent of a Company whose Plan board is on.",
+    "notFound": NOT_A_MEMBER,
+    "viewerOnly": "You are an Observer on this board: you read it, and change nothing on it.",
+    "descriptionChanged": ("The description changed since you read it. Read the card again, fold your change into the "
+                           "newer text, and save that, naming the text you read."),
+    "keyUsed": "That key was used for another act. Use a new key.",
+    "boardInvalid": "That board is not one of yours, or it is closed.",
+    "listInvalid": "That list is not on the board.",
+}
+
+
+def _profile() -> str:
+    """The profile the tool runs in: the Engine's home, set per profile as the plugin loads."""
+    from hermes_constants import get_hermes_home
+    return pathlib.Path(str(get_hermes_home())).name
+
+
+def _answer(success: bool, **fields) -> str:
+    return json.dumps({"success": success, **fields}, ensure_ascii=False)
+
+
+def _ask(method: str, path: str, session: str, body=None, headers: dict | None = None):
+    """One call of gtmworks's route for member Agents: its status and its JSON."""
+    data = body if isinstance(body, (bytes, type(None))) else json.dumps(body).encode()
+    sent = {"Authorization": f"Bearer {os.environ.get('API_SERVER_KEY', '')}", "X-Gtmworks-Profile": _profile(),
+            **({"X-Gtmworks-Session": session} if SESSION.match(session or "") else {}),
+            **({"Content-Type": "application/json"} if data is not None and not isinstance(body, bytes) else {}),
+            **(headers or {})}
+    request = urllib.request.Request(f"{plan.ADDRESS}/api/plan-board/member/{path}", data=data, method=method, headers=sent)
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return response.status, json.loads(response.read() or b"null")
+    except urllib.error.HTTPError as error:
+        try:
+            return error.code, json.loads(error.read() or b"null")
+        except ValueError:
+            return error.code, None
+    except (urllib.error.URLError, OSError, ValueError):
+        return None, None
+
+
+def _refusal(status, read) -> str:
+    if status is None or status >= 500:
+        return _answer(False, error=UNREACHABLE)
+    reason = read.get("error") if isinstance(read, dict) else None
+    said = REASONS.get(reason) or (NOT_A_MEMBER if status == 404 else f"gtmworks refused this ({reason or status}).")
+    extra = {"description": read["description"]} if reason == "descriptionChanged" and isinstance(read, dict) else {}
+    return _answer(False, error=said, reason=reason or status, **extra)
+
+
+def _id(value) -> str | None:
+    found = str(value or "").strip().lower()
+    return found if ID.match(found) else None
+
+
+def _session(kwargs) -> str:
+    return str(kwargs.get("session_id") or "")
+
+
+def _key(args: dict, session: str, *parts) -> str | None:
+    """The idempotency key of a make-card or an attach: the one the Agent gave, or one made from its session and what it
+    asked, so the same call retried in its Run answers the first result."""
+    given = args.get("key")
+    if given not in (None, ""):
+        return str(given) if KEY.match(str(given)) else None
+    return "auto:" + hashlib.sha256(json.dumps([session, *parts], ensure_ascii=False).encode()).hexdigest()[:48]
+
+
+def list_boards(args: dict, **kwargs) -> str:
+    status, read = _ask("GET", "boards", _session(kwargs))
+    return _answer(True, boards=read) if status == 200 else _refusal(status, read)
+
+
+def get_board(args: dict, **kwargs) -> str:
+    board = _id(args.get("boardId"))
+    if not board:
+        return _answer(False, error="Name the board by its id (plan_list_boards gives them).")
+    status, read = _ask("GET", f"boards/{board}", _session(kwargs))
+    return _answer(True, board=read) if status == 200 else _refusal(status, read)
+
+
+def get_card(args: dict, **kwargs) -> str:
+    card = _id(args.get("cardId"))
+    if not card:
+        return _answer(False, error="Name the card by its id.")
+    status, read = _ask("GET", f"cards/{card}", _session(kwargs))
+    return _answer(True, **read) if status == 200 and isinstance(read, dict) else _refusal(status, read)
+
+
+def add_card_to_list(args: dict, **kwargs) -> str:
+    session = _session(kwargs)
+    listed = _id(args.get("listId"))
+    name = str(args.get("name") or "").strip()
+    if not listed or not name:
+        return _answer(False, error="Give the list's id and the card's name.")
+    description = args.get("description")
+    key = _key(args, session, "card", listed, name, description)
+    if not key:
+        return _answer(False, error="A key is 8 to 128 letters, digits, dots, colons, dashes or underscores.")
+    body = {"name": name, "key": key, **({"description": str(description)} if description else {})}
+    status, read = _ask("POST", f"lists/{listed}/cards", session, body)
+    if status in (200, 201) and isinstance(read, dict):
+        return _answer(True, card=read.get("id"), repeated=bool(read.get("repeated")), key=key)
+    return _refusal(status, read)
+
+
+def update_card_details(args: dict, **kwargs) -> str:
+    """Each change asked, one at a time over the Add-on's own routes; what was done and what was refused."""
+    session = _session(kwargs)
+    card = _id(args.get("cardId"))
+    if not card:
+        return _answer(False, error="Name the card by its id.")
+    calls = []
+    if args.get("name") not in (None, ""):
+        calls.append(("name", "PATCH", f"cards/{card}", {"name": str(args["name"])}))
+    if args.get("description") is not None:
+        if args.get("opened") is None:
+            return _answer(False, error=("Name the description you read (`opened`, as plan_get_card gave it), so a newer "
+                                         "one is never saved over."))
+        calls.append(("description", "PATCH", f"cards/{card}", {"description": str(args["description"]), "opened": str(args["opened"])}))
+    if "start" in args or "due" in args:
+        calls.append(("dates", "PATCH", f"cards/{card}", {"dates": {"start": args.get("start"), "due": args.get("due"),
+                                                                   "repeat": None, "reminder": None}}))
+    if isinstance(args.get("dueComplete"), bool):
+        calls.append(("dueComplete", "PATCH", f"cards/{card}", {"complete": args["dueComplete"]}))
+    for label in args.get("addLabels") or []:
+        calls.append((f"label {label}", "POST", f"cards/{card}/labels", {"label": str(label)}))
+    for label in args.get("removeLabels") or []:
+        if _id(label):
+            calls.append((f"label {label}", "DELETE", f"cards/{card}/labels/{_id(label)}", None))
+    for member in args.get("addMembers") or []:
+        calls.append((f"member {member}", "POST", f"cards/{card}/members", {"person": str(member)}))
+    for member in args.get("removeMembers") or []:
+        if _id(member):
+            calls.append((f"member {member}", "DELETE", f"cards/{card}/members/{_id(member)}", None))
+    fields = args.get("customFields") or {}
+    if isinstance(fields, dict):
+        for field, value in fields.items():
+            if _id(field):
+                calls.append((f"field {field}", "PUT", f"cards/{card}/fields/{_id(field)}", {"value": value}))
+    if "cover" in args:
+        cover = args.get("cover")
+        calls.append(("cover", "DELETE", f"cards/{card}/cover", None) if cover in (None, "") else
+                     ("cover", "PUT", f"cards/{card}/cover", {"attachment": str(cover)} if _id(cover) else {"colour": str(cover)}))
+    if not calls:
+        return _answer(False, error="Say what to change.")
+    done, refused = [], []
+    for what, method, path, body in calls:
+        status, read = _ask(method, path, session, body)
+        if status is not None and status < 300:
+            done.append(what)
+        else:
+            refused.append({"change": what, **json.loads(_refusal(status, read))})
+    return _answer(not refused, changed=done, **({"refused": refused} if refused else {}))
+
+
+def move_card(args: dict, **kwargs) -> str:
+    card, listed = _id(args.get("cardId")), _id(args.get("listId"))
+    if not card or not listed:
+        return _answer(False, error="Give the card's id and the list's id.")
+    body = {"list": listed, "at": "top" if args.get("position") == "top" else "end"}
+    board = _id(args.get("boardId"))
+    if board:
+        body["board"] = board
+    status, read = _ask("POST", f"cards/{card}/move", _session(kwargs), body)
+    return _answer(True, card=card, list=listed) if status == 200 else _refusal(status, read)
+
+
+def archive_card(args: dict, **kwargs) -> str:
+    return _archived(args, kwargs, True)
+
+
+def restore_card(args: dict, **kwargs) -> str:
+    return _archived(args, kwargs, False)
+
+
+def _archived(args: dict, kwargs: dict, archived: bool) -> str:
+    card = _id(args.get("cardId"))
+    if not card:
+        return _answer(False, error="Name the card by its id.")
+    status, read = _ask("PATCH", f"cards/{card}", _session(kwargs), {"archived": archived})
+    return _answer(True, card=card, archived=archived) if status == 200 else _refusal(status, read)
+
+
+def add_checklist_item(args: dict, **kwargs) -> str:
+    session = _session(kwargs)
+    text = str(args.get("text") or "").strip()
+    if not text:
+        return _answer(False, error="Give the item's text.")
+    checklist = _id(args.get("checklistId"))
+    if not checklist:
+        card = _id(args.get("cardId"))
+        if not card:
+            return _answer(False, error="Give the checklist's id, or the card's id and a checklist name to make.")
+        status, made = _ask("POST", f"cards/{card}/checklists", session, {"name": str(args.get("checklistName") or "Checklist")})
+        if status != 201 or not isinstance(made, dict):
+            return _refusal(status, made)
+        checklist = _id(_made(made))
+        if not checklist:
+            return _answer(False, error=UNREACHABLE)
+    status, read = _ask("POST", f"checklists/{checklist}/items", session, {"name": text})
+    return _answer(True, checklist=checklist, item=_made(read)) if status == 201 else _refusal(status, read)
+
+
+def _made(read):
+    """The id of what a checklist's route made: the card it answers names it (`made`)."""
+    made = read.get("made") if isinstance(read, dict) else None
+    return made.get("id") if isinstance(made, dict) else None
+
+
+def update_checklist_item(args: dict, **kwargs) -> str:
+    item = _id(args.get("checkItemId"))
+    if not item:
+        return _answer(False, error="Name the item by its id.")
+    if isinstance(args.get("checked"), bool):
+        body = {"checked": args["checked"]}
+    elif args.get("text"):
+        body = {"name": str(args["text"])}
+    else:
+        return _answer(False, error="Say `checked` (true or false) or the item's new `text`.")
+    status, read = _ask("PATCH", f"items/{item}", _session(kwargs), body)
+    return _answer(True, item=item) if status == 200 else _refusal(status, read)
+
+
+def delete_checklist_item(args: dict, **kwargs) -> str:
+    item = _id(args.get("checkItemId"))
+    if not item:
+        return _answer(False, error="Name the item by its id.")
+    status, read = _ask("DELETE", f"items/{item}", _session(kwargs))
+    return _answer(True, item=item) if status == 200 else _refusal(status, read)
+
+
+def attach_file_to_card(args: dict, **kwargs) -> str:
+    session = _session(kwargs)
+    card = _id(args.get("cardId"))
+    if not card:
+        return _answer(False, error="Name the card by its id.")
+    found = plan._work_file(args.get("path"))
+    if not found:
+        return _answer(False, error=f"{args.get('path')} is not a file of the work folder of at most 10 MB.")
+    name, data = found
+    key = _key(args, session, "attachment", card, name, hashlib.sha256(data).hexdigest())
+    if not key:
+        return _answer(False, error="A key is 8 to 128 letters, digits, dots, colons, dashes or underscores.")
+    kind = mimetypes.guess_type(name)[0] or "application/octet-stream"
+    status, read = _ask("POST", f"cards/{card}/attachments", session, data,
+                        {"Content-Type": kind, "X-Plan-Board-Upload": urllib.parse.quote(name), "X-Plan-Board-Key": key})
+    if status in (200, 201) and isinstance(read, dict):
+        return _answer(True, attachment=read.get("attachment"), repeated=bool(read.get("repeated")), key=key)
+    return _refusal(status, read)
+
+
+def add_comment(args: dict, **kwargs) -> str:
+    card = _id(args.get("cardId"))
+    text = str(args.get("text") or "").strip()
+    if not card or not text:
+        return _answer(False, error="Give the card's id and the comment's text.")
+    status, read = _ask("POST", f"cards/{card}/comments", _session(kwargs), {"body": text})
+    return _answer(True, comment=read.get("id")) if status == 201 and isinstance(read, dict) else _refusal(status, read)
+
+
+ID_FIELD = {"type": "string", "description": "An id, as plan_list_boards, plan_get_board or plan_get_card give it."}
+KEY_FIELD = {"type": "string", "description": ("Optional. The same key on a retry answers the first result instead of "
+                                               "doing it twice; one is made for you from the call when you give none.")}
+SCHEMAS = {
+    "plan_list_boards": ("List the Plan boards you are a member of, with your Board role on each (member or observer).", {}, []),
+    "plan_get_board": ("Read a Plan board you are a member of: its lists and cards, labels, Custom Fields and people.",
+                       {"boardId": ID_FIELD}, ["boardId"]),
+    "plan_get_card": ("Read a Plan card on a board you are a member of: its list, description, dates, labels, people, "
+                      "checklists and comments.", {"cardId": ID_FIELD}, ["cardId"]),
+    "plan_add_card_to_list": ("Make a card in a list of a board you are a Member of, with its description if you give one.",
+                              {"listId": ID_FIELD, "name": {"type": "string"},
+                               "description": {"type": "string", "description": "In Markdown."}, "key": KEY_FIELD},
+                              ["listId", "name"]),
+    "plan_update_card_details": ("Change a card: its name, description, dates, labels, members, Custom Fields or cover. "
+                                 "A description change names the description you read (`opened`), and is refused if it "
+                                 "changed since; read the card again then.",
+                                 {"cardId": ID_FIELD, "name": {"type": "string"},
+                                  "description": {"type": "string", "description": "The whole new description, in Markdown."},
+                                  "opened": {"type": "string", "description": "The description as you read it."},
+                                  "start": {"type": ["string", "null"], "description": "ISO date and time, or null."},
+                                  "due": {"type": ["string", "null"], "description": "ISO date and time, or null."},
+                                  "dueComplete": {"type": "boolean"},
+                                  "addLabels": {"type": "array", "items": {"type": "string"}},
+                                  "removeLabels": {"type": "array", "items": {"type": "string"}},
+                                  "addMembers": {"type": "array", "items": {"type": "string"}, "description": "People's or Agents' ids."},
+                                  "removeMembers": {"type": "array", "items": {"type": "string"}},
+                                  "customFields": {"type": "object", "description": "Field id to its value."},
+                                  "cover": {"type": ["string", "null"], "description": "An attachment's id or a colour; null takes it off."}},
+                                 ["cardId"]),
+    "plan_move_card": ("Move a card to a list's bottom (or top), on its board or another board you are a Member of.",
+                       {"cardId": ID_FIELD, "listId": ID_FIELD, "boardId": ID_FIELD,
+                        "position": {"type": "string", "enum": ["top", "bottom"]}}, ["cardId", "listId"]),
+    "plan_archive_card": ("Archive a card.", {"cardId": ID_FIELD}, ["cardId"]),
+    "plan_restore_card": ("Restore an archived card to its list.", {"cardId": ID_FIELD}, ["cardId"]),
+    "plan_add_checklist_item": ("Add an item to a card's checklist, or to a new checklist on the card.",
+                                {"checklistId": ID_FIELD, "cardId": ID_FIELD, "checklistName": {"type": "string"},
+                                 "text": {"type": "string"}}, ["text"]),
+    "plan_update_checklist_item": ("Tick or untick a checklist item, or change its text.",
+                                   {"checkItemId": ID_FIELD, "checked": {"type": "boolean"}, "text": {"type": "string"}},
+                                   ["checkItemId"]),
+    "plan_delete_checklist_item": ("Remove a checklist item.", {"checkItemId": ID_FIELD}, ["checkItemId"]),
+    "plan_attach_file_to_card": ("Attach a file of the Company's work folder (under /work, at most 10 MB) to a card.",
+                                 {"cardId": ID_FIELD, "path": {"type": "string"}, "key": KEY_FIELD}, ["cardId", "path"]),
+    "plan_add_comment": ("Comment on a card under your own name. Markdown is kept.",
+                         {"cardId": ID_FIELD, "text": {"type": "string"}}, ["cardId", "text"]),
+}
+HANDLERS = {
+    "plan_list_boards": list_boards, "plan_get_board": get_board, "plan_get_card": get_card,
+    "plan_add_card_to_list": add_card_to_list, "plan_update_card_details": update_card_details,
+    "plan_move_card": move_card, "plan_archive_card": archive_card, "plan_restore_card": restore_card,
+    "plan_add_checklist_item": add_checklist_item, "plan_update_checklist_item": update_checklist_item,
+    "plan_delete_checklist_item": delete_checklist_item, "plan_attach_file_to_card": attach_file_to_card,
+    "plan_add_comment": add_comment,
+}
+TOOLS = tuple(SCHEMAS)
+
+
+def register(ctx) -> None:
+    """The member tools, on every Agent's profile: any Agent may be added to a Plan board."""
+    for name, (description, properties, required) in SCHEMAS.items():
+        schema = {"name": name, "description": description,
+                  "parameters": {"type": "object", "properties": properties, "required": required}}
+        ctx.register_tool(name=name, toolset="gtmworks", schema=schema, handler=HANDLERS[name], description=description)

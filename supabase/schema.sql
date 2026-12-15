@@ -8889,6 +8889,24 @@ $$;
 ALTER FUNCTION public.plan_board_act_work(after uuid) OWNER TO postgres;
 
 --
+-- Name: plan_board_agent_member(text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.plan_board_agent_member(asked text) RETURNS TABLE(agent_id uuid, company_id uuid, slug text, turned_on timestamp with time zone)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+ select a.id, a.company_id, c.slug, o.changed_at
+ from public.hermes_agents a
+ join public.companies c on c.id=a.company_id
+ join public.company_addons o on o.company_id=a.company_id and o.addon='plan-board' and o.turned_on
+ join public.install_addons i on i.addon=o.addon and i.version is not null
+ where asked ~ '^[a-zA-Z0-9_-]{1,100}$' and a.profile=asked;
+$_$;
+
+ALTER FUNCTION public.plan_board_agent_member(asked text) OWNER TO postgres;
+
+--
 -- Name: plan_board_end_guest(uuid, uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -22646,6 +22664,13 @@ GRANT ALL ON FUNCTION public.plan_board_act_granted(asked text) TO service_role;
 
 REVOKE ALL ON FUNCTION public.plan_board_act_work(after uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.plan_board_act_work(after uuid) TO service_role;
+
+--
+-- Name: FUNCTION plan_board_agent_member(asked text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.plan_board_agent_member(asked text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.plan_board_agent_member(asked text) TO service_role;
 
 --
 -- Name: FUNCTION plan_board_end_guest(c uuid, guest uuid, administrator uuid); Type: ACL; Schema: public; Owner: postgres

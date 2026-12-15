@@ -1,7 +1,7 @@
 import { api, el, failedWith, locale, say, t } from './shared.js';
 import { boardId } from './board.js';
 import { closeBoardMenu, closed, heads, morePanels } from './board-menu.js';
-import { choose, drawEditor, freshTrigger, redraw } from './rule-editor.js';
+import { bySaid, choose, drawEditor, freshTrigger, redraw } from './rule-editor.js';
 import { isAdmin } from './who.js';
 import { held } from './state.js';
 import { busyOf, hold, region } from './settled.js';
@@ -98,7 +98,7 @@ function otherCardSaid(trigger) {
     const label = held.board.labels.find(one => one.id === named), person = held.board.people.find(one => one.id === named), field = held.board.fields?.find(one => one.id === named);
     said = t({ label: 'ruleEventOfLabel', person: 'ruleEventOfPerson', field: 'ruleEventOfField' }[only], said, only === 'label' ? (label ? labelText(label) : '…') : only === 'person' ? person?.name ?? '…' : field?.name ?? '…');
   }
-  return trigger.by === 'me' ? t('ruleByMaker', said) : said;
+  return bySaid(trigger.by, said);
 }
 /** A rule's trigger as a sentence. */
 export function triggerSaid(trigger) {
@@ -108,7 +108,7 @@ export function triggerSaid(trigger) {
   if (trigger.kind === 'card') {
     const said = trigger.list ? t({ added: 'ruleWhenAdded', created: 'ruleWhenCreated', moved: 'ruleWhenMoved' }[trigger.event], listName(trigger.list))
       : t({ added: 'ruleWhenAddedAny', created: 'ruleWhenCreatedAny', moved: 'ruleWhenMovedAny' }[trigger.event]);
-    return trigger.by === 'me' ? t('ruleByMaker', said) : said;
+    return bySaid(trigger.by, said);
   }
   if (trigger.kind === 'due') return t('ruleWhenDue', amountSaid(trigger.amount, trigger.unit));
   const when = trigger.every === 'once' ? t('ruleOnDate', new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${trigger.date}T00:00:00Z`)), trigger.time)
