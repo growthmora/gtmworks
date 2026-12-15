@@ -305,7 +305,8 @@ def add_comment(args: dict, **kwargs) -> str:
 
 ID_FIELD = {"type": "string", "description": "An id, as plan_list_boards, plan_get_board or plan_get_card give it."}
 KEY_FIELD = {"type": "string", "description": ("Optional. The same key on a retry answers the first result instead of "
-                                               "doing it twice; one is made for you from the call when you give none.")}
+                                               "doing it twice; one is made for you from the call when you give none, so give each its own key "
+                                               "to make two of the same in one Run.")}
 SCHEMAS = {
     "plan_list_boards": ("List the Plan boards you are a member of, with your Board role on each (member or observer).", {}, []),
     "plan_get_board": ("Read a Plan board you are a member of: its lists and cards, labels, Custom Fields and people.",
