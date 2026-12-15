@@ -299,7 +299,6 @@ test('a Turn that hands work to a background sub-agent is waited for to the Agen
   // The Engine answers the sub-agent's result in a Turn of its own: that answer is the reply of the person's Turn. The sub-agent
   // goes on while the wait is under way, so the one wait follows that Turn to its end.
   const waiting = call(client, 'wait_for_reply', { conversation, seconds: 30 });
-  await new Promise(resolve => setTimeout(resolve, 1500));
   chat.release(sub);
   const done = await waiting;
   expect(done).toMatchObject({ state: 'ended', outcome: 'done' });
