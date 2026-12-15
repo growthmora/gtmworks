@@ -7,7 +7,9 @@ import { useCallback, useEffect, useRef } from 'react';
 // open the same one; a page that changes its address in place (an open Plan card, #1372) fires `planboard:address` on its
 // window, and the address bar follows it the same way; a fragment in the frame's address (a comment's link) is passed to the
 // page inside once it has loaded. Keyboard focus goes into the page once it has loaded, unless the person had put it elsewhere in
-// gtmworks's frame, so a key pressed reaches the Add-on; Tab reaches it from the frame as any control.
+// gtmworks's frame, so a key pressed reaches the Add-on; Tab reaches it from the frame as any control. A choice saved in
+// Settings › Your account while the page is open (`planboard:settings`, #3462) is passed on to the page inside, which
+// takes it at once (the Add-on's app.js).
 // The frame is same-origin with no sandbox: an official Add-on is trusted in the browser as gtmworks's own code (ADR 0045 item 6, #1402).
 export function PlanBoardFrame({title,frame,addon,page}:{title:string,frame:string,addon:string,page:string}) {
  const inside=useRef<HTMLIFrameElement>(null);
@@ -37,6 +39,14 @@ export function PlanBoardFrame({title,frame,addon,page}:{title:string,frame:stri
   const focused=document.activeElement;
   if(!focused||focused===document.body||focused===inside.current) at.focus();
  },[frame,addon]);
+ useEffect(()=>{
+  const pass=(event:Event)=>{
+   const at=inside.current?.contentWindow as (Window&typeof globalThis)|null|undefined;
+   try { at?.dispatchEvent(new at.CustomEvent('planboard:settings',{detail:(event as CustomEvent).detail})); } catch { /* not readable */ }
+  };
+  window.addEventListener('planboard:settings',pass);
+  return ()=>window.removeEventListener('planboard:settings',pass);
+ },[]);
  // A page that finished loading before this frame was hydrated fired its load unheard: it is read once now.
  useEffect(()=>{
   try { if(inside.current?.contentDocument?.readyState==='complete'&&inside.current.contentWindow?.location.href!=='about:blank') loaded(); } catch { /* not readable */ }

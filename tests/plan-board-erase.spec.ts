@@ -159,7 +159,7 @@ test('writes the gate let through before the Plan board was turned off, reaching
   early.letGo();
   for(const write of await Promise.all(earlyWrites)) expect(write).toMatchObject({status:404,reason:'notFound'});
   expect((await held())).toEqual({boards:0,settings:0,activity:0});
-  // Installed again, the Plan board starts empty: no board, and no colour-blind setting and no layout (the store's defaults).
+  // Installed again, the Plan board starts empty: no board, and no colour-blind setting (the store's defaults).
   await turnOn();
   expect(await (await at.request.get(`${addon}/`)).text()).toContain('No Plan boards yet.');
   // The others reach it only now, with the Plan board on again: they were let through under the turn-on before, so
@@ -167,7 +167,7 @@ test('writes the gate let through before the Plan board was turned off, reaching
   late.letGo();
   for(const write of await Promise.all(lateWrites)) expect(write).toMatchObject({status:404,reason:'notFound'});
   expect((await held())).toEqual({boards:0,settings:0,activity:0});
-  expect(await lateStore.settings({...by,onSince:null})).toEqual({colourBlind:false,shortcuts:true,layout:null,aiActs:true,aiAgent:null});
+  expect(await lateStore.settings({...by,onSince:null})).toEqual({colourBlind:false,shortcuts:true,aiActs:true,aiAgent:null});
  } finally {
   for(const way of [early,late]) way.letGo();
   await Promise.all([earlyStore.end(),lateStore.end()]);
@@ -225,16 +225,16 @@ test('a mention of an Agent whose board was deleted before is erased with the re
 });
 
 test('a person\'s choices made before the request are erased one by one, and one made after it stays with its row (#2893)',async()=>{
- // One row of choices: colour-blind mode and the Planner's weekends chosen before the request, the weekends chosen again
+ // One row of choices: colour-blind mode and the card's AI acts chosen before the request, the AI acts chosen again
  // after it, which renews the row's own time. Before #2893 the whole row stayed, colour-blind mode with it.
  await query(`delete from plan_board.person_settings where company_id='${rsLearning}' and person_id='${omar}';
-  insert into plan_board.person_settings(company_id,person_id,colour_blind,colour_blind_at,shortcuts,shortcuts_at,planner_weekends,planner_weekends_at,set_at)
+  insert into plan_board.person_settings(company_id,person_id,colour_blind,colour_blind_at,shortcuts,shortcuts_at,ai_acts,ai_acts_at,set_at)
   values('${rsLearning}','${omar}',true,now()-interval '1 minute',false,now()-interval '1 minute',false,now()+interval '1 hour',now()+interval '1 hour')`);
  try {
   await turnOffAndDelete();
   await expect.poll(erased,{timeout:15000}).toBe(true);
-  expect((await laneRowsAsync(`select colour_blind as "colourBlind",colour_blind_at is null as "colourBlindGone",shortcuts,planner_weekends as weekends,planner_weekends_at>now() as "weekendsKept"
-   from plan_board.person_settings where company_id='${rsLearning}' and person_id='${omar}'`))).toEqual([{colourBlind:false,colourBlindGone:true,shortcuts:true,weekends:false,weekendsKept:true}]);
+  expect((await laneRowsAsync(`select colour_blind as "colourBlind",colour_blind_at is null as "colourBlindGone",shortcuts,ai_acts as "aiActs",ai_acts_at>now() as "aiActsKept"
+   from plan_board.person_settings where company_id='${rsLearning}' and person_id='${omar}'`))).toEqual([{colourBlind:false,colourBlindGone:true,shortcuts:true,aiActs:false,aiActsKept:true}]);
  } finally {
   await query(`delete from plan_board.person_settings where company_id='${rsLearning}' and person_id='${omar}'`);
   await turnOn();

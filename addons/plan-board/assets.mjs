@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { rolldown } from 'rolldown';
 import { pageAreasModule } from './areas.mjs';
 import { ownStickers } from './stickers.mjs';
 
@@ -24,12 +25,14 @@ const files=Object.fromEntries([
 // And page/areas.js, which no file holds: a board's page areas imported in the order they start (areas.mjs, #1829). An
 // area that says its start wrongly leaves it missing, so a board's page does not start, and says why; the Add-on's
 // other pages, its API and its worker go on (tests/plan-board-areas.test.mjs fails such an area before it ships).
-try { files['/page/areas.js']={type:types.js,body:Buffer.from(pageAreasModule())}; } catch(error) { console.error(error); }
+/** @type {unknown} */
+let areasRefused=null;
+try { files['/page/areas.js']={type:types.js,body:Buffer.from(pageAreasModule())}; } catch(error) { areasRefused=error; console.error(error); }
 
 /**
  * The page's stylesheets, every one of public/ (#1821): gtmworks's values and the Add-on's own look first, then each
- * area's own in name order, so a new area's look is a file of its own and no line here. The split screen's own (#1394) is
- * in a page drawn in it alone, and the bell's (#1377) last, on a person's page alone, as each was linked before.
+ * area's own in name order, so a new area's look is a file of its own and no line here. The bell's (#1377) is last, on a
+ * person's page alone, as it was linked before.
  * The board's own look is one part per area under public/styles/ (#2402), in the order app.css held them, so its cascade
  * is unchanged.
  */
@@ -40,20 +43,91 @@ const sheets=[...boardLook,...readdirSync(join(here,'public')).filter(name=>/^[a
  * The stylesheets a page links, as one file each (#2801): a page opened cold asked the gate for 45 of them, each admitting
  * the person again, before its modules. Each is the files it holds joined in the order they were linked, so the cascade
  * is the one the separate files made; it is served under the assets name like them, and named so the gate passes it to a
- * visitor as one of the page's files (contract.mjs visitorPath). A board's page (`sheets`, with the split screen's and the
- * bell's look as its page needs them) and a card's embed view (`sheets-embed`, its front alone).
+ * visitor as one of the page's files (contract.mjs visitorPath). A board's page (`sheets`, with the bell's look as its
+ * page needs it) and a card's embed view (`sheets-embed`, its front alone).
  */
-const sheetsFiles=Object.fromEntries([false,true].flatMap(split=>[false,true].map(bell=>[sheetsOf({split,bell}),
- [...sheets.filter(name=>split||name!=='split.css'),...bell?['bell.css']:[]]])));
+const sheetsFiles=Object.fromEntries([false,true].map(bell=>[sheetsOf({bell}),[...sheets,...bell?['bell.css']:[]]]));
 sheetsFiles[sheetsOf({embed:true})]=[...boardLook,'fronts.css','card-embed.css'];
 for(const [name,held] of Object.entries(sheetsFiles)) {
  if(files[`/${name}`]) throw new Error(`public/${name} would be hidden by the page's own stylesheet of that name.`);
  files[`/${name}`]={type:types.css,body:Buffer.concat(held.flatMap(file=>[Buffer.from(`/* ${file} */\n`),files[`/${file}`].body,Buffer.from('\n')]))};
 }
-/** The one stylesheet a page links, by what it shows. @param {{split?:boolean,bell?:boolean,embed?:boolean}} page */
-export function sheetsOf({split=false,bell=false,embed=false}) { return embed?'sheets-embed.css':`sheets${split?'-split':''}${bell?'-bell':''}.css`; }
+/** The one stylesheet a page links, by what it shows. @param {{bell?:boolean,embed?:boolean}} page */
+export function sheetsOf({bell=false,embed=false}) { return embed?'sheets-embed.css':`sheets${bell?'-bell':''}.css`; }
 /** The files a page's stylesheet holds, in their order (sheetsOf). @param {string} name */
 export const sheetsIn=name=>sheetsFiles[name]??[];
+
+/**
+ * The scripts a page runs, bundled once as the Add-on starts (#3452, ADR 0056 item 1): a page opened cold asked the gate
+ * for about 95 modules, six at a time, and its first Plan card waited for the last of them, the board's modules being one
+ * knot of static imports. Each kind of page has one script, `built/<kind>.js` (pageScript below), which imports the
+ * scripts the page ran one after another before (markdown.js, which reads a description and a comment (#1373), its own
+ * module, app.js, on a person's page the bell, the search box and the menus, and page/wired.js last) in that order; rolldown keeps each module's body running in that order
+ * (`strictExecutionOrder`), whatever chunk it is written into. Their code is written into a few chunks under `built/`:
+ * `common` holds every module the app and a person's top bar import, `board` every module a board's page imports beside
+ * them, and a module imported only when it is needed (`import()`) its own, loaded then. A board's page so asks for its
+ * script and three chunks, each named under the assets name like every file, so a browser keeps them all.
+ */
+const pageKinds=/** @type {const} */(['','start','home','me','board-import','company-views']);
+/** The modules a page of this kind runs, in their order. @param {string} script @param {boolean} visitor */
+export const modulesRun=(script,visitor)=>['/markdown.js',...script?[`/page/${script}.js`]:[],'/app.js',...visitor?[]:['/page/bell.js','/page/search.js','/page/menus.js'],'/page/wired.js'];
+/** A kind's script's name under built/: its own module's, and `-visitor` for a visitor's. @param {string} script @param {boolean} visitor */
+export const kindOf=(script,visitor)=>`${script||'page'}${visitor?'-visitor':''}`;
+// A visitor reads a public board alone (contract.mjs visitorPath): its page and the page that says a board is not theirs.
+const kinds=pageKinds.flatMap(script=>(script===''||script==='start'?[false,true]:[false]).map(visitor=>({name:kindOf(script,visitor),modules:modulesRun(script,visitor)})));
+const entries=Object.fromEntries(kinds.map(kind=>[`/built/${kind.name}.entry.js`,kind.modules.map(path=>`import '..${path}';\n`).join('')]));
+const common=new Set(modulesOf(['/markdown.js','/app.js','/page/bell.js','/page/search.js','/page/menus.js','/page/wired.js']));
+const board=new Set(modulesOf(['/page/start.js']));
+const bundle=await rolldown({
+ input:Object.fromEntries(kinds.map(kind=>[kind.name,`/built/${kind.name}.entry.js`])),
+ platform:'browser',
+ // Each module's path is written beside its code from the Add-on's public/ as root, wherever the Add-on runs from, so the
+ // bundle (and the assets name made from it) is the same for the same files.
+ cwd:'/',
+ logLevel:'warn',
+ plugins:[{
+  name:'plan-board-public',
+  // Every module is read from the files above, by its path under public/: nothing else is bundled.
+  resolveId:(source,importer)=>importer?new URL(source,`http://plan-board${importer}`).pathname:source,
+  load:id=>{
+   if(entries[id]) return entries[id];
+   // An area that says its start wrongly leaves page/areas.js missing: a board's page then does not start, and says why.
+   if(id==='/page/areas.js'&&!files[id]) return `throw new Error(${JSON.stringify(String(areasRefused))});\nexport const areas = [];\n`;
+   const file=files[id];
+   if(!file) throw new Error(`public${id} is imported and is no file of the Add-on.`);
+   return file.body.toString('utf8');
+  },
+ }],
+});
+const {output}=await bundle.generate({format:'es',entryFileNames:'built/[name].js',chunkFileNames:'built/[name].js',strictExecutionOrder:true,
+ codeSplitting:{groups:[{name:'common',priority:2,test:id=>common.has(id)},{name:'board',priority:1,test:id=>board.has(id)}]}});
+await bundle.close();
+/** @type {Record<string,string[]>} each built file's static imports, by its path */
+const builtImports={};
+for(const chunk of output) {
+ if(chunk.type!=='chunk') continue;
+ if(files[`/${chunk.fileName}`]) throw new Error(`public/${chunk.fileName} would be hidden by the page's bundled script of that name.`);
+ files[`/${chunk.fileName}`]={type:types.js,body:Buffer.from(chunk.code)};
+ builtImports[`/${chunk.fileName}`]=chunk.imports.map(name=>`/${name}`);
+}
+/**
+ * A page's one script and every chunk it imports, by their paths under the Add-on, the script first: the page names the
+ * script and its chunks in its head (`modulepreload`), so a browser opening it cold asks for them all at once.
+ * @param {string} script the page's own module under page/, or '' @param {boolean} visitor
+ */
+export function pageScript(script,visitor) {
+ const own=`/built/${kindOf(script,visitor)}.js`;
+ if(!builtImports[own]) throw new Error(`No page script is bundled for ${own}: name its page in assets.mjs pageKinds.`);
+ const found=new Set();
+ const waiting=[own];
+ while(waiting.length) {
+  const path=/** @type {string} */(waiting.shift());
+  if(found.has(path)) continue;
+  found.add(path);
+  waiting.push(...builtImports[path]??[]);
+ }
+ return [...found];
+}
 
 /**
  * Where a page links the files (#1887): under a name made from all of them, `assets/<16 hex>/`, so a browser keeps them
@@ -68,12 +142,11 @@ export const assetsPath=`assets/${assetsName}`;
 /** A file under the assets name kept for a year, by this browser alone (it came through a person's sign-in). */
 export const keptHeaders={'Cache-Control':'private, max-age=31536000, immutable'};
 /**
- * Every module the page's scripts import, themselves first, each once, by its path under the Add-on (`/page/start.js`):
- * a page names them all in its head (`<link rel="modulepreload">`, #2801), so a browser opening it cold asks for every one
- * at once instead of in waves, a module's imports asked for only once it arrived. A module imported only when it is
- * needed (`import()`) is left to then. @param {string[]} entries paths such as `/app.js`
+ * Every module the given modules import, themselves first, each once, by its path under the Add-on (`/page/start.js`). A
+ * module imported only when it is needed (`import()`) is left out. The bundle's chunks are drawn by it (#3452).
+ * @param {string[]} entries paths such as `/app.js`
  */
-export function modulesOf(entries) {
+function modulesOf(entries) {
  const found=new Set();
  const waiting=[...entries].reverse();
  while(waiting.length) {

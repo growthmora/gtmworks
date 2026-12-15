@@ -118,8 +118,8 @@ async function openCardAdd(page: Page) { await page.locator('.card-actrow [data-
 async function openCardActions(page: Page) { await page.locator('.card-tools [data-focus="actions"]').click(); await page.locator('.card-menu-popover').waitFor({ state: 'visible' }); }
 /** The board menu (#2354): opened from the board's ⋯ before its popover, header and rows are read. */
 async function openBoardMenu(page: Page) { await page.locator('#board-menu-button').click(); await page.locator('#board-menu').waitFor({ state: 'visible' }); }
-// The account pages (#2362) are the Add-on's own, signed in as the same Member.
-const planBoardAccount = '/c/rs-learning/plan/addon/settings';
+// The person's own pages (#2362) are the Add-on's own, signed in as the same Member: their cards in the settings frame.
+const planBoardAccount = '/c/rs-learning/plan/addon/cards';
 // The boards' views (#2358) have a board of their own, so the view a placement opens is saved there and never changes
 // the board the components above are measured on.
 const planBoardViews = '/c/rs-learning/plan/addon/b/70000000-0000-4000-8000-000000002358';
@@ -156,7 +156,6 @@ export const placements: Record<string, Placement> = {
   } },
   'plan-board-badge': { path: planBoard, selector: '.card .checklist-badge' },
   'plan-board-add-card': { path: planBoard, selector: '.add-card' },
-  'plan-board-bottom-bar': { path: planBoard, selector: '.split-bar' },
   // The boards home and the workspace Table and Calendar (#2360): the left navigation's item, a board's tile, Create new
   // board's tile and the popover it opens, a section's title, the table's head and a calendar card.
   'plan-board-home-nav-item': { path: planBoardHome, selector: '.hm-nav a:not([aria-current])' },

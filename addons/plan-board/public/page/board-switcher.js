@@ -40,12 +40,11 @@ export async function toggleStar() {
 async function toggleSwitcher() {
   const open = switcher.hidden;
   if (!open) { closeSwitcher(); return; }
-  const fromBar = switcherButton.dataset.openFrom === 'bar';
-  switcherOpener = fromBar ? document.querySelector('.split-switch') : switcherButton;
+  switcherOpener = switcherButton;
   switcher.hidden = false;
   switcherButton.setAttribute('aria-expanded', 'true');
   switcher.replaceChildren(el('p', { class: 'empty', text: '…' }));
-  positionSwitcher(fromBar);
+  positionSwitcher();
   try {
     await starSave;
     const [boards, recent] = await Promise.all([api('GET', 'boards'), api('GET', 'me/recent-boards').catch(() => ({ company: '', boards: [] }))]);
@@ -53,9 +52,9 @@ async function toggleSwitcher() {
     switcherRecent = recent.boards.map(one => one.id);
     switcherCompany = recent.company;
     drawSwitcher();
-    positionSwitcher(fromBar);
+    positionSwitcher();
     switcher.querySelector('.switch-search input')?.focus();
-  } catch { switcher.replaceChildren(el('p', { class: 'empty', text: t('loadFailed') })); positionSwitcher(fromBar); }
+  } catch { switcher.replaceChildren(el('p', { class: 'empty', text: t('loadFailed') })); positionSwitcher(); }
 }
 /** Closes the switcher, its button saying so; Escape puts the keyboard back on the control that opened it. */
 export function closeSwitcher({ focus = false } = {}) {
@@ -73,8 +72,8 @@ function drawSwitcher() {
   const starred = found.filter(one => one.starred);
   // Recent boards in the order they were viewed, each of them a board the list read now holds (so its star is current).
   const recent = switcherRecent.map(id => found.find(one => one.id === id)).filter(Boolean);
-  // Your Workspaces: the Company's boards, its templates and no one's Drawer.
-  const workspace = found.filter(one => !one.drawer);
+  // Your Workspaces: the Company's boards and its templates.
+  const workspace = found;
   const row = one => el('div', { class: 'switch-row' },
     el('a', { href: `b/${one.id}`, class: 'switch-board', 'aria-current': one.id === boardId ? 'page' : undefined,
       'aria-label': t(one.starred ? 'openStarredBoard' : 'openBoard', one.name) },
@@ -139,15 +138,12 @@ async function toggleSwitcherStar(board) {
   drawSwitcher();
   switcher.querySelector(`.switch-star[data-board="${board.id}"]`)?.focus();
 }
-/** The switcher above the bar that opened it, or under the board's head, with room for its own height there. */
-function positionSwitcher(fromBar) {
-  const anchor = fromBar ? document.querySelector('.split-switch') : switcherButton;
-  if (!anchor) return;
-  const at = anchor.getBoundingClientRect();
+/** The switcher under the board's head, with room for its own height there. */
+function positionSwitcher() {
+  const at = switcherButton.getBoundingClientRect();
   switcher.style.insetBlockStart = switcher.style.insetBlockEnd = '';
   switcher.style.left = `${Math.max(8, Math.min(window.innerWidth - switcher.offsetWidth - 8, rtl ? at.right - switcher.offsetWidth : at.left))}px`;
-  const room = fromBar ? at.top - 16 : window.innerHeight - at.bottom - 12;
+  const room = window.innerHeight - at.bottom - 12;
   switcher.style.maxHeight = `${Math.max(120, room)}px`;
-  if (fromBar) switcher.style.insetBlockEnd = `${Math.max(8, window.innerHeight - at.top + 8)}px`;
-  else switcher.style.insetBlockStart = `${at.bottom + 4}px`;
+  switcher.style.insetBlockStart = `${at.bottom + 4}px`;
 }

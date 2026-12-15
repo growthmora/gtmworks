@@ -1,5 +1,4 @@
 import { companyLock } from './frame.mjs';
-import { dropBoard } from './board-menu.mjs';
 import { listDropped } from './copies.mjs';
 
 /**
@@ -7,7 +6,7 @@ import { listDropped } from './copies.mjs';
  * browsers, addresses and calendar links that reach them. What they wrote on shared boards (cards, comments, votes,
  * reactions, a board's members, the activity) is not here: it stays, as core keeps what a deleted account wrote.
  */
-export const ownTables=Object.freeze(['person_settings','saved_searches','company_views','focus_blocks','push_subscriptions','email_settings',
+export const ownTables=Object.freeze(['person_settings','saved_searches','company_views','push_subscriptions','email_settings',
  'board_emails','notifications','board_stars','board_views','card_views','calendar_links','list_watchers','board_watchers','card_watchers',
  'join_requests','copy_requests']);
 
@@ -16,8 +15,7 @@ export const ownTables=Object.freeze(['person_settings','saved_searches','compan
  * default), and its time `<column>_at` (#2893): an erasure takes each one made before its request on its own. A new choice
  * is added here with its column, or tests/plan-board-erase-choices.test.mjs fails.
  */
-export const choices=Object.freeze([['colour_blind','false'],['shortcuts','true'],['ai_acts','true'],['ai_agent','null'],['layout','null'],
- ['planner_weekends','true'],['templates_dismissed','false']]);
+export const choices=Object.freeze([['colour_blind','false'],['shortcuts','true'],['ai_acts','true'],['ai_agent','null'],['templates_dismissed','false']]);
 
 // Erasing a Company's boards (#1628, #1701), once an Administrator asked for its data to be deleted.
 /** @typedef {ReturnType<typeof import('./frame.mjs').storeFrame>} StoreFrame */
@@ -92,9 +90,6 @@ export const eraseStore=({pool})=>{
      await client.query(`with gone as (delete from plan_board.sticker_uploads s using public.addon_erasures e
       where e.id=$1 and s.company_id=e.company_id and s.created_at<=e.requested_at returning s.company_id,s.file)
       insert into public.plan_board_file_drops(company_id,file) select company_id,file from gone on conflict do nothing`,[id]);
-     // A person's focus time laid before the request goes too, by the same cutoff (#1394); their Drawer is a board, gone above.
-     await client.query(`delete from plan_board.focus_blocks f using public.addon_erasures e
-      where e.id=$1 and f.company_id=e.company_id and f.created_at<=e.requested_at`,[id]);
      // The people's own choices made before the request go with them, by the same cutoff (#1372); one set after it stays.
      // Each choice keeps its own time (#2893): a row changed after the request keeps only the choices made after it, and
      // every older one goes back to what a person who never chose has, as if it had never been made.
@@ -150,8 +145,7 @@ export const eraseStore=({pool})=>{
 
   /**
    * Erases the Plan board rows of each person who deleted their account (#2086, public.addon_person_erasures), in every
-   * Company: the rows of `ownTables`, and their Drawer (#1394), a board nobody else reads, with its files listed for
-   * gtmworks's worker to delete from storage as a deleted board's are. Everything they wrote on shared boards stays.
+   * Company: the rows of `ownTables`. Everything they wrote on shared boards stays.
    * Each Company is erased in a transaction of its own, under its lock alone, so a write of theirs the gate let through
    * before the deletion is done first; none comes after, as the deletion ended their membership of every Company. The
    * deletes find nothing a second time, so a request stopped half-way is done again whole. @returns {Promise<number>} requests done
@@ -177,9 +171,6 @@ export const eraseStore=({pool})=>{
    await client.query(`select pg_advisory_xact_lock(${companyLock})`,[company]);
    await client.query("select set_config('plan_board.company',$1::text,true)",[company]);
    for(const table of ownTables) await client.query(`delete from plan_board.${table} where company_id=$1 and person_id=$2`,[company,person]);
-   // Their Drawer, as a board deleted for good goes, its files with it (board-menu.mjs dropBoard).
-   const [drawer]=(await client.query('select id from plan_board.boards where company_id=$1 and drawer_of=$2',[company,person])).rows;
-   if(drawer) await dropBoard({query:async(text,values)=>(await client.query(text,values)).rows},company,drawer.id);
    // Their sticker uploads no card holds go, their files listed; one placed on a card stays, as what they put there does.
    const unplaced=(await client.query(`delete from plan_board.sticker_uploads u where u.company_id=$1 and u.person_id=$2
     and not exists(select 1 from plan_board.card_stickers s where s.upload=u.id) returning u.file`,[company,person])).rows;

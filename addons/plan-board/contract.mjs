@@ -84,16 +84,28 @@ export const guest='guest';
  */
 export const visitor='visitor';
 /**
+ * The addresses of the Plan board's pages that left it (#3420), by their one path segment, and where each leads now: the
+ * Personal Settings pages to a section of gtmworks's Settings (`profile` or `account`), the Drawer, the Planner and the
+ * split screen to the board's Home (`home`). The gate's frame and the Add-on both send an old link there, so it never
+ * shows an error. @type {Readonly<Record<string,'profile'|'account'|'home'>>}
+ */
+export const goneAddresses=Object.freeze({profile:'profile',settings:'account',apps:'account',ai:'account',labs:'account',help:'account',
+ privacy:'account',account:'account',switch:'account',drawer:'home',planner:'home',inbox:'home',split:'home'});
+/**
+ * Where a gone page's address leads (#3420): gtmworks's Settings at its section, or the Plan board's Home; null for an
+ * address that is no gone page. A Guest has no Settings of gtmworks's, so every gone page leads them to the board's Home.
+ * @param {string} slug the Company's address @param {string} segment @param {{guest?:boolean}} [who]
+ */
+export function goneAddressTo(slug,segment,{guest:isGuest=false}={}) {
+ const to=Object.hasOwn(goneAddresses,segment)?goneAddresses[segment]:null;
+ return to===null?null:to==='home'||isGuest?`/c/${slug}/plan`:`/c/${slug}/settings?section=${to}`;
+}
+/**
  * A member Agent's standing (#3421, ADR 0068): one of the Company's Agents working a Plan board it is a member of, as
  * itself. The gate passes it with its own id as the person and as the Agent, and no mention or act; its reach is its
  * member row and Board role alone (store/access.mjs), never the Company's editing or a board's visibility.
  */
 export const agentRole='agent';
-/**
- * Whether a person of this standing has a Drawer of their own (#1394): a Member or an Administrator of the Company; a
- * Company Viewer, a visitor and a Guest have none. @param {string} role
- */
-export const hasDrawer=role=>role!=='viewer'&&role!==visitor&&role!==guest&&role!==agentRole;
 /**
  * The activity a board's Admins alone are told of (#1370): its invite links, the requests to join it, and the Guests
  * invited to it by email (#1371). Its other readers read the rest of its activity, on its socket and in its activity read
@@ -158,14 +170,15 @@ export const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
  * gtmworks's own stickers (#1375), and a file of a public board (an attachment, a cover or a person's sticker on it,
  * #1375), which the Add-on serves a visitor for a public board alone. The page's own files are named by the rule app.mjs
  * serves them and pages.mjs links them by, with no list of names (#1829): any `[a-z-]+.css`, `.js` or `.mjs` at the top
- * of public/, the board's look split by area under styles/ (#2402) and the modules of its areas under page/ (#1701); each
+ * of public/, the board's look split by area under styles/ (#2402), the modules of its areas under page/ (#1701) and the page's
+ * bundled scripts and their chunks under built/ (assets.mjs, #3452); each
  * ships in public/ and holds no data, and a path of
  * that shape that is no such file is the missing page. Each at its own address or under the name of this release's
  * files (assets.mjs, #1887). And
  * a person's calendar link to a board (#1383): a calendar asks for it with no sign-in, and the Add-on answers it only
  * when its mark is the gate key's for its id and its person still reads the board (routes/calendar.mjs).
  */
-export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards|api/files|files)/${id}|api/boards/${id}/dashboard|calendar/${id}/[0-9a-f]{64}\\.ics|(?:assets/[0-9a-f]{16}/)?(?:[a-z-]+\\.(?:css|js|mjs)|styles/[a-z-]+\\.css|page/[a-z-]+\\.js|stickers/[a-z-]+\\.svg))$`,'i'))(uuid.source.slice(1,-1));
+export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards|api/files|files)/${id}|api/boards/${id}/dashboard|calendar/${id}/[0-9a-f]{64}\\.ics|(?:assets/[0-9a-f]{16}/)?(?:[a-z-]+\\.(?:css|js|mjs)|styles/[a-z-]+\\.css|page/[a-z-]+\\.js|built/[a-z0-9-]+\\.js|stickers/[a-z-]+\\.svg))$`,'i'))(uuid.source.slice(1,-1));
 
 // The Plan board's files (#1375, spec #1365 stories 45 to 47): attachments, uploaded covers, uploaded stickers and the
 // images of a card's description (#1719), kept in the install's storage under their Company, never in the Engine. gtmworks's gate holds the storage key and does every

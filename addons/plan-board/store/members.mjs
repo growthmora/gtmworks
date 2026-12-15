@@ -70,12 +70,13 @@ export const membersStore=({inCompany})=>({
   members:(by,boardId)=>inCompany(by,async db=>{
    const access=await readBoard(db,by,boardId);
    // An Agent on the board (#3421) is listed beside its people, with its own name and its face's colour.
+   // A person with a photo is marked so (#3420).
    const members=(await db.query(`select m.person_id as id,coalesce(p.name,g.name,'') as name,m.role,${memberStanding} as "companyRole",
-    case when g.agent_id is null then null else g.colour end as colour from plan_board.members m
+    case when g.agent_id is null then null else g.colour end as colour,p.photo is not null as photo from plan_board.members m
     left join plan_board.people p on p.person_id=m.person_id and p.company_id=$2 left join plan_board.agents g on g.agent_id=m.person_id and g.company_id=$2
     where m.board_id=$1
     order by m.added_at,m.person_id`,[access.id,by.company]))
-    .map(({colour,...row})=>({...row,role:actingRole(row.companyRole,row.role),...row.companyRole===agentRole?{agent:true,colour}:{}}));
+    .map(({colour,photo,...row})=>({...row,role:actingRole(row.companyRole,row.role),...row.companyRole===agentRole?{agent:true,colour}:photo?{photo:true}:{}}));
    const [asked]=by.person?await db.query('select 1 from plan_board.join_requests where board_id=$1 and person_id=$2',[access.id,by.person]):[];
    const answer={visibility:access.visibility,members,you:{id:by.person||null,role:access.role,member:access.member,asked:Boolean(asked),mayAdd:mayAdd(access)}};
    if(access.role!=='admin') return answer;

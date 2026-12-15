@@ -1,6 +1,6 @@
 /* The Plan board's Trello look (#2351, spec #2350): the 48 px top bar, the board header's 56 px band, lists 272 px wide
    at 12 px radius, card fronts 246 px with Trello's padding, radius, shadow and label strips, "Add a card", "Add another
-   list", the floating bottom bar and the narrow layout under 750 px. Values are tokens.css's, written by
+   list" and the narrow layout under 750 px. Values are tokens.css's, written by
    scripts/plan-board-tokens.mjs from DESIGN.md's `pb-` set (#808); logical properties keep the page mirrored in Arabic. */
 body { font: var(--pb-fw-400) var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); }
 /* Shadows cannot be `light-dark()`: a shadow list has commas of its own, so the theme picks the whole value (#2351). */
@@ -13,14 +13,11 @@ body { font: var(--pb-fw-400) var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); }
 body:not(:has(#board)) { padding: var(--pb-space-lg); background: var(--pb-pane); color: var(--pb-text-1); }
 body:has(#board):not([data-ground]) { padding: 0; min-height: 100dvh; background: var(--pb-board-bg); color: var(--pb-list-fg); }
 body:has(#board) { padding: 0; min-height: 100dvh; color: var(--pb-list-fg); }
-body:has(#board) > .split { height: calc(100dvh - var(--pb-topbar-h)); min-height: 0; }
 body:has(#board) > main#board { height: calc(100dvh - var(--pb-topbar-h)); }
 /* A visitor has no top bar: the board is the page. */
 body:has(#board):not(:has(> .top-bar)) > main#board { height: 100dvh; }
 /* The status line and the shortcut hint keep their words for the page and a screen reader, but take no room of the board. */
 body:has(#board) > .status, body:has(#board) > .hint { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.split-main { min-height: 0; }
-.split-main > #board { height: 100%; min-height: 0; }
 
 /* ───────── the top bar: 48 px, padding 8, gap 8 ───────── */
 .top-bar { height: var(--pb-topbar-h); padding: 8px; margin: 0; display: flex; align-items: center; gap: 8px; flex: none;
@@ -252,21 +249,6 @@ body:has(#board) > .status, body:has(#board) > .hint { position: absolute; width
 .ghost { border-radius: var(--pb-r-8); box-shadow: var(--pb-shadow-overlay), 0 12px 24px #0000002E; transform-origin: 30% 30%; }
 .is-drag-src { opacity: .35; box-shadow: inset 0 0 0 1px var(--pb-border-1); }
 
-/* ───────── the bottom bar: Inbox-like panels · Board · Switch boards ───────── */
-.split-bar { position: fixed; inset-block-end: 17px; left: 50%; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 6px;
-  padding: 6px; border-radius: var(--pb-r-12); background: var(--pb-nav-bg); color: var(--pb-list-fg); box-shadow: var(--pb-shadow-overlay); }
-.split-toggle { height: 32px; padding: 6px 12px; border: 0; border-radius: var(--pb-r-8); background: none; color: var(--pb-list-fg);
-  font: 500 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); white-space: nowrap; position: relative; cursor: pointer; }
-.split-toggle:hover { background: var(--pb-hover); }
-.split-toggle[aria-pressed="true"] { background: var(--pb-nav-active-bg); color: var(--pb-nav-active-fg); }
-.split-toggle[aria-pressed="true"]::after { content: ""; position: absolute; bottom: 2px; left: 50%; width: 16px; height: 2px; margin-left: -8px; border-radius: 1px; background: currentColor; }
-.split-bar .vsep { width: 1px; height: 20px; background: var(--pb-divider); margin: 0 1px; }
-/* The panels beside the board make the top bar Trello's light one (#2359), as the approved split screen draws it. */
-body.split-on .top-bar { --pb-topbar-bg: var(--pb-surface); --pb-topbar-fg: var(--pb-list-fg-subtle);
-  --pb-topbar-hover: var(--pb-hover); --pb-topbar-pressed: var(--pb-pressed);
-  --pb-search-bg: var(--pb-input-bg); --pb-search-border: var(--pb-input-border); --pb-search-fg: var(--pb-text-3);
-  --pb-create-bg: var(--pb-brand-bg); --pb-create-hover: var(--pb-brand-hover); --pb-create-fg: var(--pb-brand-fg); --pb-logo-fg: var(--pb-text-1); }
-
 /* ───────── under 750 px: Trello's narrow board ───────── */
 @media (max-width: 749px) {
   .tb-start .tb-word { display: none; }
@@ -278,8 +260,5 @@ body.split-on .top-bar { --pb-topbar-bg: var(--pb-surface); --pb-topbar-fg: var(
   .board-head #board-tools { flex-wrap: wrap; }
   .board-head .facepile, .board-head .live { display: none; }
   .board-head .role { max-width: 18ch; }
-  .panel-nav { inset-block-end: 12px; gap: 2px; padding: 4px; }
-  .panel-nav .split-toggle { padding: 6px 10px; }
-  .panel-nav .split-toggle .lbl { display: none; }
   .board .list { max-width: 85vw; }
 }

@@ -1,4 +1,4 @@
-import { api, between, boardPage, drawerBoard, el, failedWith, moveOf, putBack, qrCode, say, t } from './shared.js';
+import { api, boardPage, el, moveOf, putBack, qrCode, say, t } from './shared.js';
 import { drawLocationPopover } from './map.js';
 import { current, currentList, listOf, write } from './board.js';
 import { draw } from './lists.js';
@@ -17,15 +17,13 @@ import { fromMenu, menuPanels } from './popover-place.js';
 import { icon } from '../card-icons.js';
 import { drawCardAutomation, drawCardPowerUps } from './card-bar.js';
 
-// Whether the person has a Drawer (#1394): a Member of the Company with a Role that writes; a Company Viewer and a Guest have none.
-const hasDrawer = document.body.dataset.drawer === 'true';
 const fieldKinds = { text: 'fieldText', number: 'fieldNumber', date: 'fieldDate', checkbox: 'fieldCheckbox', dropdown: 'fieldDropdown' };
 // The open card's popovers (#1372, #1379, #1701): its members, labels, dates and custom fields, moving, copying, mirroring and making a
 // card from a template, merging another into it, deleting it, and sharing it.
 export function drawPopover(card, list) {
   const close = () => {
     const was = held.popover, about = held.popoverFor;
-    held.popover = null; held.popoverFor = null; held.editing = null; held.moveTab = 'board'; drawCard();
+    held.popover = null; held.popoverFor = null; held.editing = null; drawCard();
     // Delete asked from the archived card's banner gives its focus back to that button (#2357).
     const banner = was === 'delete' && !held.fromMenu ? '[data-focus="delete-banner"], ' : '';
     // A panel the menu opened leaves the menu closed, so focus goes back to the ⋯ that opened it.
@@ -138,41 +136,8 @@ export function drawPopover(card, list) {
         });
       cardWindow.querySelector('.card-list, [data-focus="move-action"]')?.focus();
     };
-    // Trello's Move has a tab for its Inbox (#2940), here the person's own Drawer, which a Company Viewer and a Guest do not have,
-    // offered on any board but the Drawer itself. It moves the card to its top; a card moved into the private Drawer
-    // loses the members who cannot read it, as any move to another board does (store/cards.mjs).
-    const drawerTab = hasDrawer && !drawerBoard;
-    const tab = drawerTab && held.moveTab === 'drawer' ? 'drawer' : 'board';
-    const tabs = drawerTab && el('div', { class: 'tabs', role: 'tablist', 'aria-label': t('moveCard') }, ['drawer', 'board'].map(one => el('button', { type: 'button', role: 'tab',
-      id: `move-tab-${one}`, 'data-focus': `move-tab-${one}`, 'aria-selected': String(tab === one), 'aria-controls': 'move-panel', text: t(one === 'drawer' ? 'drawer' : 'boardLabel'),
-      onclick: () => { if (tab === one) return; held.moveTab = one; drawCard(); cardWindow.querySelector(`[data-focus="move-tab-${one}"]`)?.focus(); } })));
-    if (tab === 'drawer') {
-      let sending = false;
-      const toDrawer = async () => {
-        if (sending) return;
-        sending = true;
-        let drawer;
-        try { drawer = await api('GET', 'me/drawer'); } catch (error) { sending = false; say(failedWith(error)); return; }
-        // The card may have been closed, and another opened, while the Drawer was read: only its own window is closed.
-        const ownsWindow = held.opened === card.id;
-        const found = cardOf(card.id);
-        if (!found) { if (ownsWindow) close(); return; }
-        const { card: moving, list: from } = found;
-        from.cards.splice(from.cards.indexOf(moving), 1);
-        moveOf(moving);
-        if (ownsWindow) { held.popover = null; held.moveTab = 'board'; closeCard(); }
-        const onBoard = held.board.id;
-        draw();
-        // An open Drawer panel beside the board shows the card once it is there. Made from this board, as the board form's (#3074).
-        write('PATCH', () => `cards/${moving.id}`, () => ({ board: drawer.board, list: drawer.list, position: between(undefined, drawer.cards[0]?.position), onBoard }))
-          .then(made => { if (made) { say(t('movedToDrawer')); held.drawerChanged?.(); } });
-      };
-      return shell(t('moveCard'), tabs, el('div', { id: 'move-panel', role: 'tabpanel', 'aria-labelledby': 'move-tab-drawer' },
-        el('p', { class: 'pop-note', text: t('drawerOnlyYou') }),
-        el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', 'data-focus': 'move-to-drawer', text: t('move'), onclick: toDrawer }))));
-    }
     const form = [el('h4', { text: t('selectDestination') }), ...place.fields, el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: t('move'), onclick: move }))];
-    return shell(t('moveCard'), ...(tabs ? [tabs, el('div', { id: 'move-panel', role: 'tabpanel', 'aria-labelledby': 'move-tab-board' }, ...form)] : form));
+    return shell(t('moveCard'), ...form);
   }
   if (held.popover === 'copy' || held.popover === 'fromTemplate') {
     // A copy, or a card made from a template: its name, the parts it keeps, and where it goes. A copy keeps one request

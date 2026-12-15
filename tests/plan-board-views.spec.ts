@@ -267,7 +267,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await calendar.getByRole('button',{name:t.previousMonth}).click();
    await calendar.getByRole('button',{name:t.previousMonth}).click();
    await expect(title).not.toHaveText(monthTitle);
-   await calendar.getByRole('button',{name:t.plannerToday}).click();
+   await calendar.getByRole('button',{name:t.today}).click();
    await expect(title).toHaveText(monthTitle);
    // The week: seven days, today's among them.
    await calendar.getByLabel(t.calendarShows).selectOption('week');
@@ -295,7 +295,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(dayCell(targetDay).locator('.cal-card')).toHaveText(['Reel']);
    await expect.poll(()=>cairo(reel)).toBe(`${targetDay} ${reelTime}`);
    // Added on a day: named, in the list chosen, due that day at noon.
-   await calendar.getByRole('button',{name:t.plannerToday}).click();
+   await calendar.getByRole('button',{name:t.today}).click();
    await dayCell(today).getByRole('button',{name:new RegExp(fill(t.addOnDay,'').trim())}).click();
    const nameBox=dayCell(today).getByRole('textbox',{name:t.cardName});
    await expect(nameBox).toBeFocused();

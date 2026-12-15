@@ -637,7 +637,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
 }
 
 for(const [language,t] of [['en',en],['ar',ar]] as const) {
- test(`a Member turns the board's keyboard shortcuts off in Settings and on from the shortcuts list, and the setting follows them to every board, in ${language==='en'?'English':'Arabic'} (#1841)`,async({browser})=>{
+ test(`a Member turns the board's keyboard shortcuts off and on from the shortcuts list, and the setting follows them to every board, in ${language==='en'?'English':'Arabic'} (#1841)`,async({browser})=>{
   test.setTimeout(240_000);
   query(`update public.people set language='${language}' where id in ('${reviewer}','${manager}')`);
   const {context,page}=await signedIn(browser,'reviewer@example.com');
@@ -654,10 +654,11 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    const myInner=inside(page);
    const myList=myInner.getByRole('dialog',{name:t.shortcutsTitle});
    const myEnabled=myList.getByRole('checkbox',{name:t.shortcutsEnabled});
-   // The person's own setting: on by default, turned off from the shortcuts list the Settings page opens, and saved for
-   // them alone.
-   await page.goto(`${frame}/settings`);
+   // The person's own setting: on by default, turned off from the shortcuts list the information menu opens on their
+   // cards (the Plan board's own Settings page left it, #3420), and saved for them alone.
+   await page.goto(`${frame}/cards`);
    const mine=inside(page);
+   await mine.locator('#tb-info').click();
    await mine.getByRole('button',{name:t.shortcutsTitle}).click();
    await expect(myList).toBeVisible();
    await expect(myEnabled).toBeChecked();
@@ -740,9 +741,10 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await other.page.keyboard.press('e');
    await expect(theirs.locator('.quick-editor')).toBeVisible();
    await other.page.keyboard.press('Escape');
-   // Kept for the person: the settings page opens again with the shortcuts still off, in the list its button opens.
-   await page.goto(`${frame}/settings`);
+   // Kept for the person: their cards open again with the shortcuts still off, in the list the information menu opens.
+   await page.goto(`${frame}/cards`);
    const again=inside(page);
+   await again.locator('#tb-info').click();
    await again.getByRole('button',{name:t.shortcutsTitle}).click();
    await expect(again.getByRole('dialog',{name:t.shortcutsTitle}).getByRole('checkbox',{name:t.shortcutsEnabled})).not.toBeChecked();
   } finally {

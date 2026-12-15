@@ -30,6 +30,7 @@
   "boardDescriptionPlaceholder": "Add a description to tell your team what this board is for.",
   "descriptionSaved": "Description saved.",
   "settingSaved": "Setting saved.",
+  "settingsOtherPerson": "Someone else signed in on this browser since. Open the board again.",
   "permissions": "Permissions",
   "cardFronts": "Cards and lists",
   "settingCommenting": "Who can comment",
@@ -75,5 +76,6 @@
   "closeBoardButton": "Close",
   "deleteBoardSaid": "All its lists, cards and activity will be deleted, and you can't reopen the board. There is no undo.",
   "deleteBoardButton": "Delete for good",
-  "switchRecent": "Recent boards"
+  "switchRecent": "Recent boards",
+  "switchBoards": "Switch boards"
 }

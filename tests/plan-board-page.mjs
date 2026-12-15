@@ -1,4 +1,5 @@
 import { pageAreas } from '../addons/plan-board/areas.mjs';
+import { modulesRun } from '../addons/plan-board/assets.mjs';
 
 // The Plan board's page in node (#3082): the Add-on's own HTML for a page (pages.mjs, account-pages.mjs) read into a small
 // DOM of its own, and the page's modules imported in the order the page reads them, with the Add-on's API answered by the
@@ -211,7 +212,10 @@ export async function pageInNode(html, { address = '', clock = false } = {}) {
   });
   // The Markdown reader is a plain script the page loads before its modules (pages.mjs).
   await import(new URL('public/markdown.js', root).href);
-  const named = [...html.matchAll(/<script type="module" src="[^"]*?\/page\/([a-z-]+)\.js"/g)].map(match => match[1]);
+  // The page's one script (#3452) runs its modules in order; here each module under page/ is imported as it was written.
+  const kind = /<script type="module" src="[^"]*?\/built\/([a-z-]+)\.js"/.exec(html)?.[1] ?? '';
+  const [script, visitor] = [kind.replace(/-visitor$/, ''), kind.endsWith('-visitor')];
+  const named = modulesRun(script === 'page' ? '' : script, visitor).filter(path => path.startsWith('/page/')).map(path => path.slice(6, -3));
   for (const name of named.flatMap(name => name === 'start' ? pageAreas().map(area => area.name) : [name])) await import(new URL(`public/page/${name}.js`, root).href);
   return {
     document,

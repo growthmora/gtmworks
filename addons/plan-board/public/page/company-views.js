@@ -160,7 +160,7 @@ function drawCalendar() {
     el('div', { class: 'wv-bar' },
       el('h2', { id: 'company-calendar-title', class: 'wv-month', 'aria-live': 'polite', text: title }),
       el('button', { type: 'button', class: 'btn-line sq', id: 'calendar-previous', 'aria-label': t(calendar.mode === 'month' ? 'previousMonth' : 'previousWeek'), onclick: () => step(-1) }, chevronIcon('prev')),
-      el('button', { type: 'button', class: 'btn-line', id: 'calendar-today', text: t('plannerToday'), onclick: () => step(0) }),
+      el('button', { type: 'button', class: 'btn-line', id: 'calendar-today', text: t('today'), onclick: () => step(0) }),
       el('button', { type: 'button', class: 'btn-line sq', id: 'calendar-next', 'aria-label': t(calendar.mode === 'month' ? 'nextMonth' : 'nextWeek'), onclick: () => step(1) }, chevronIcon('next')),
       el('span', { class: 'vsep' }),
       el('div', { class: 'calendar-modes', role: 'group', 'aria-label': t('calendarShows') }, ['month', 'week'].map(mode => el('button', { type: 'button', class: 'btn-line', id: `calendar-${mode}`,

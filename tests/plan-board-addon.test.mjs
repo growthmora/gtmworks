@@ -13,7 +13,7 @@ import { Refused } from '../addons/plan-board/refused.mjs';
 import { reactions, mentionsIn, longestComment } from '../addons/plan-board/comments.mjs';
 import '../addons/plan-board/public/markdown.js';
 import { imageType } from '../addons/plan-board/files.mjs';
-import { assetsPath, fileAt, modulesOf, sheetsIn } from '../addons/plan-board/assets.mjs';
+import { assetsPath, fileAt, modulesRun, pageScript, sheetsIn } from '../addons/plan-board/assets.mjs';
 import { activityKinds, boardSettings, cameThroughGate, companyNameOf, contractPath, photoHeaders, visitorPath } from '../addons/plan-board/contract.mjs';
 import { mayAdd, mayComment } from '../addons/plan-board/db.mjs';
 import { boardMenuStore } from '../addons/plan-board/store/board-menu.mjs';
@@ -39,8 +39,6 @@ const otherCompany='10000000-0000-0000-0000-000000000003';
 const plan={id:'70000000-0000-4000-8000-000000000001',name:'Content plan',madeAt:'2026-12-05T00:00:00.000Z'};
 const open={id:'70000000-0000-4000-8000-000000000003',name:'Open plan',madeAt:'2026-12-05T00:00:00.000Z',visibility:'public'};
 const boards=[{company,...plan},{company:otherCompany,id:'70000000-0000-4000-8000-000000000002',name:'Aleem plan',madeAt:'2026-12-05T00:00:00.000Z'},{company,...open}];
-// A person's Drawer (#1394) as its own board: its owner's alone, named in their own words (#1810).
-const ownDrawer={id:'70000000-0000-4000-8000-000000000004',name:'Private',madeAt:'2026-12-05T00:00:00.000Z',drawer:true};
 const shown=({company:_,...board})=>board;
 /** The board each card is on. */
 const openCard='71000000-0000-4000-8000-000000000003', planCard='71000000-0000-4000-8000-000000000001';
@@ -52,8 +50,9 @@ const watching=new Map(), groundsSet=new Map();
 const store={
  watch:(board,watcher)=>{ watching.set(board,watcher); return ()=>watching.delete(board); },
  boards:async by=>boards.filter(board=>board.company===by.company).map(shown),
+ // A person's own cards (#1395): the page reads them from the API; here it is only drawn.
+ myCards:async()=>({boards:[],cards:[]}),
  board:async(by,id)=>{
-  if(id===ownDrawer.id) return {...shown(ownDrawer),visibility:'private',role:'member',member:false,reads:true};
   const found=boards.find(board=>board.company===by.company&&board.id===id);
   const visibility=found?.visibility??'company';
   return found?{...shown(found),visibility,role:by.role==='owner'?'admin':null,member:false,reads:by.role!=='visitor'||visibility==='public'}:null;
@@ -122,15 +121,10 @@ test('through the gate the Add-on serves its page in the person\'s language, its
  // A Company Administrator is Admin of every board (#1370).
  assert.match(arabic,/دورك في البورد ده: أدمن/);
  assert.match(arabic,/data-can-change="true"/);
- // A Drawer's own board page (#1810): named in the person's words, and no role, Share, Join board or visibility of a
- // shared board; one that is not a Drawer keeps them.
- const drawerPage=await (await ask(`/b/${ownDrawer.id}`,gate({'x-gtmworks-role':'contributor'}))).text();
- assert.match(drawerPage,/<h1 id="board-name"><bdi>Drawer<\/bdi><\/h1>/);
- assert.match(drawerPage,/<main[^>]*id="board"[^>]*data-drawer="true"/);
- assert.doesNotMatch(drawerPage,/id="your-role"/);
+ // Every board's page says the person's role on it: no board is anyone's Drawer (#3420).
  const sharedPage=await (await ask(`/b/${plan.id}`,gate({'x-gtmworks-role':'contributor'}))).text();
  assert.match(sharedPage,/<p class="role" id="your-role">[^<]+<\/p>/);
- assert.doesNotMatch(sharedPage,/<main[^>]*data-drawer="true"/);
+ assert.doesNotMatch(sharedPage,/data-drawer/);
  const me=await ask('/api/me',gate({'x-gtmworks-role':'contributor'}));
  assert.deepEqual({...await me.json(),version:undefined},{person,company,role:'contributor',language:'en',version:undefined});
  // It says the Add-on's version, which a page drawn by another reloads for (#3074).
@@ -340,11 +334,11 @@ test('a Viewer\'s write to the board or a Plan card is refused before the board 
  const page=await (await ask(`/b/${plan.id}`,gate())).text();
  assert.match(page,new RegExp(`data-board="${plan.id}"`));
  assert.match(page,/<script type="application\/json" id="words">/);
- // The script that reads a card's description, served beside the page's own (#1373); the split screen's after the
- // board's own, which it places in the split (#1394), with the layout the person left.
- // Each under the name of this release's files, which a browser keeps (#1887).
- assert.ok(page.includes(['markdown.js" defer>','page/start.js">','page/split.js">','app.js">'].map((file,at)=>`<script ${at?'type="module" ':''}src="${assetsPath}/${file}</script>`).join('')));
- assert.match(page,/<script type="application\/json" id="layout">null<\/script>/);
+ // The script that reads a card's description, bundled first into the page's one script (#1373, #3452), and no split screen's (#3420).
+ // Each under the name of this release's files, which a browser keeps (#1887); the page's modules are one bundled script (#3452).
+ assert.ok(page.includes(`<script type="module" src="${assetsPath}/built/start.js"></script>`));
+ assert.ok(modulesRun('start',false)[0]==='/markdown.js','the bundled script reads the Markdown reader first, as the page read it before its modules');
+ assert.doesNotMatch(page,/id="layout"|split\.js/);
  const reader=await ask('/markdown.js',gate());
  assert.equal(reader.status,200);
  assert.match(await reader.text(),/globalThis\.planBoardMarkdown/);
@@ -716,7 +710,7 @@ test('a board\'s socket tells its page when a card a mirror on the board shows w
 test('a hidden mirror names no card, in the board read, a card read and its card.created entry, and a source board\'s change of who reads it wakes the boards holding its mirrors (#1688)',async()=>{
  const source='71000000-0000-4000-8000-0000000000a1', mirror='71000000-0000-4000-8000-0000000000a2';
  const sourceBoard='70000000-0000-4000-8000-0000000000a1', mirrorBoard='70000000-0000-4000-8000-0000000000a2';
- const boardRow={id:sourceBoard,name:'Ours',visibility:'private',description:'',template:false,drawerOf:null,closedAt:null,
+ const boardRow={id:sourceBoard,name:'Ours',visibility:'private',description:'',template:false,closedAt:null,
   madeAt:'2026-12-05T00:00:00.000Z',madeBy:person,commenting:'members',addingMembers:'admins',companyEditing:false,showComplete:true,covers:true,cardCounts:false,cardAging:'off'};
  /** The store's statements, answered as the database answers them for a person on the mirror's board, not on its source's. */
  const reader=(/** @type {string|null} */ on)=>{
@@ -1025,38 +1019,47 @@ test('a visitor of a public board is served every file its page links and every 
    for(const found of code.matchAll(/(?:from |import\()\s*['"`](\.{1,2}\/[^'"`$]+)['"`]/g)) waiting.push(new URL(found[1],`http://plan-board${path}`).pathname);
   } else await answer.arrayBuffer();
  }
- for(const path of ['/app.js','/page/start.js','/page/areas.js','/page/board-menu.js','/page/live.js','/card-filter.mjs','/qr.mjs','/sheets.css']) assert.ok(served.has(`/${assetsPath}${path}`),path);
+ // Its one script and the chunks it imports (#3452), which hold every module of a visitor's board page.
+ for(const path of ['/built/start-visitor.js','/built/common.js','/built/board.js','/sheets.css']) assert.ok(served.has(`/${assetsPath}${path}`),path);
  // A path of the page's files' shape that is no file of public/ is the missing page; one of no such shape the gate refuses.
  for(const path of ['/pages.mjs','/contract.mjs','/page/nothing.js','/nothing.css']) assert.equal((await ask(path,visitor)).status,404,path);
  for(const path of ['/pages.mjs','/contract.mjs']) assert.equal((await ask(path,gate())).status,404,`${path}: the Add-on's server code is nobody's`);
 });
 
-test('a page opened cold asks for one stylesheet, and names every module its scripts import at once (#2801)',async()=>{
- for(const [path,headers,sheet] of [[`/b/${plan.id}`,gate(),'sheets-split-bell.css'],[`/b/${open.id}`,gate({'x-gtmworks-person':'','x-gtmworks-role':'visitor'}),'sheets.css']]) {
+test('a page opened cold asks for one stylesheet and one bundled script, and names every chunk it imports at once (#2801, #3452)',async()=>{
+ for(const [path,headers,sheet] of [[`/b/${plan.id}`,gate(),'sheets-bell.css'],[`/b/${open.id}`,gate({'x-gtmworks-person':'','x-gtmworks-role':'visitor'}),'sheets.css']]) {
   const html=await (await ask(path,headers)).text();
   // One stylesheet: the files the page linked one by one before, joined in their order, so the cascade is theirs.
   const linked=[...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map(found=>found[1]);
   assert.deepEqual(linked,[`${assetsPath}/${sheet}`],path);
   const held=sheetsIn(sheet);
   assert.deepEqual(held.slice(0,2),['tokens.css','styles/base.css']);
-  assert.equal(held.includes('split.css'),sheet.includes('split'));
   assert.equal(held.at(-1)==='bell.css',sheet.includes('bell'));
   const body=(await (await ask(`/${assetsPath}/${sheet}`,headers)).text());
   assert.equal(body,held.map(file=>`/* ${file} */\n${fileAt(`/${file}`)?.file.body.toString('utf8')}\n`).join(''));
-  // Every module its scripts import, each named once in the head, so none waits for the module that imports it.
+  // One script, the page's bundle (#3452), and it and every chunk it imports named once in the head, so none waits for
+  // the file that imports it: a handful of files where the page asked for about 95 modules.
   const preloaded=[...html.matchAll(/<link rel="modulepreload" href="([^"]+)">/g)].map(found=>found[1]);
   const scripts=[...html.matchAll(/<script type="module" src="([^"]+)"><\/script>/g)].map(found=>/** @type {string} */(found[1]).slice(assetsPath.length));
-  assert.deepEqual(preloaded,modulesOf(scripts).map(named=>`${assetsPath}${named}`),path);
-  for(const named of ['/page/areas.js','/page/lists.js','/page/shared.js','/card-filter.mjs']) assert.ok(preloaded.includes(`${assetsPath}${named}`),`${path} ${named}`);
+  const own=headers['x-gtmworks-role']==='visitor'?'/built/start-visitor.js':'/built/start.js';
+  assert.deepEqual(scripts,[own],path);
+  assert.deepEqual(preloaded,pageScript('start',own.includes('visitor')).map(named=>`${assetsPath}${named}`),path);
+  for(const named of [own,'/built/common.js','/built/board.js']) assert.ok(preloaded.includes(`${assetsPath}${named}`),`${path} ${named}`);
+  assert.ok(preloaded.length<=5,`${path}: ${preloaded.length} files`);
   assert.equal(new Set(preloaded).size,preloaded.length);
-  assert.ok(!preloaded.includes(`${assetsPath}/page/saved-searches.js`),'a module imported only when needed waits until then');
+  assert.ok(!preloaded.some(named=>named.includes('saved-searches')),'a module imported only when needed waits until then');
  }
- // Every module a module imports is in the set, read from the files themselves.
- const modules=modulesOf(['/app.js','/page/start.js']);
- for(const named of modules) {
-  const code=/** @type {any} */(fileAt(named)).file.body.toString('utf8');
-  for(const found of code.matchAll(/^import [^'"]*?from '(\.{1,2}\/[^']+)';$/gm)) assert.ok(modules.includes(new URL(found[1],`http://plan-board${named}`).pathname),`${named} imports ${found[1]}`);
+ // Every page's script holds its modules, in their order, and imports nothing but another of the bundle's chunks.
+ for(const [script,visitor] of [['',false],['',true],['start',false],['start',true],['home',false],['me',false],['board-import',false],['company-views',false]]) {
+  for(const named of pageScript(/** @type {string} */(script),/** @type {boolean} */(visitor))) {
+   const code=/** @type {any} */(fileAt(named)).file.body.toString('utf8');
+   for(const found of code.matchAll(/(?:^import .*? from |import\()"(\.{1,2}\/[^"]+)"/gm)) assert.match(new URL(found[1],`http://plan-board${named}`).pathname,/^\/built\/[a-z0-9-]+\.js$/,`${named} imports ${found[1]}`);
+  }
  }
+ const board=/** @type {any} */(fileAt('/built/board.js')).file.body.toString('utf8');
+ for(const named of ['page/areas.js','page/lists.js','page/board-menu.js','card-filter.mjs']) assert.ok(board.includes(`// ${named}\n`),`the board's chunk holds ${named}`);
+ const common=/** @type {any} */(fileAt('/built/common.js')).file.body.toString('utf8');
+ for(const named of ['markdown.js','app.js','page/shared.js','page/bell.js','page/menus.js','page/wired.js']) assert.ok(common.includes(`// ${named}\n`),`the common chunk holds ${named}`);
 });
 
 test('a visitor opens a public board\'s Plan card at its own address, and gets the missing page for any other board\'s (#1644)',async()=>{
@@ -1146,7 +1149,7 @@ test('a Guest who reads a board makes no copy of it, and a Member\'s copy is mad
   const db={changes:[],mirrors:new Set(),took:()=>{},query:async(/** @type {string} */ sql,/** @type {unknown[]} */ params=[])=>{
    asked.push([sql,params]);
    if(/^select b\.id from plan_board\.boards b where b\.id=\$1 and b\.company_id=\$2/.test(sql)) return [{id:source}];
-   if(/^select b\.id,b\.name,b\.visibility/.test(sql)) return [{id:source,name:'Content plan',visibility:'company',description:'',template:false,drawerOf:null,closedAt:null,
+   if(/^select b\.id,b\.name,b\.visibility/.test(sql)) return [{id:source,name:'Content plan',visibility:'company',description:'',template:false,closedAt:null,
     madeAt:'2026-12-05T00:00:00.000Z',madeBy:company,commenting:'members',addingMembers:'admins',companyEditing:false,showComplete:true,covers:true,cardCounts:false,cardAging:'off'}];
    if(/^select background_file as file,background_type as type/.test(sql)) return [{file:ground,type:ground?'image/png':null}];
    if(/^select role from plan_board\.members/.test(sql)) return on?[{role:on}]:[];
@@ -1202,4 +1205,35 @@ test('Create new board offers library photos only while the install\'s photo key
  assert.doesNotMatch(viewing,/id="create-board"/);
  assert.doesNotMatch(homePage(at,[]),/id="create-workspace"/);
  assert.match(homePage({...at,role:'owner',makesCompanies:true},[]),/id="create-workspace"[^]*gtmworks company add/);
+});
+
+// #3420: the Plan board's Personal Settings pages, the Drawer, the Planner and the split screen left it. An old address
+// of one leads to gtmworks's Settings (Your profile or Your account) or to the board's Home, never to an error; the
+// person's cards and activity stay.
+test('a page that left the Plan board leads to gtmworks\'s Settings or the board\'s Home, and Your cards and Your activity stay (#3420)',async()=>{
+ const expected={profile:'/c/rs-learning/settings?section=profile',settings:'/c/rs-learning/settings?section=account',apps:'/c/rs-learning/settings?section=account',
+  ai:'/c/rs-learning/settings?section=account',labs:'/c/rs-learning/settings?section=account',help:'/c/rs-learning/settings?section=account',
+  privacy:'/c/rs-learning/settings?section=account',account:'/c/rs-learning/settings?section=account',switch:'/c/rs-learning/settings?section=account',
+  drawer:'/c/rs-learning/plan',planner:'/c/rs-learning/plan',inbox:'/c/rs-learning/plan',split:'/c/rs-learning/plan'};
+ for(const [page,to] of Object.entries(expected)) {
+  const answer=await fetch(`http://127.0.0.1:${port}/${page}`,{headers:gate({'x-gtmworks-role':'contributor'}),redirect:'manual'});
+  assert.deepEqual([answer.status,answer.headers.get('location')],[303,to],page);
+ }
+ for(const page of ['cards','activity']) {
+  const answer=await ask(`/${page}`,gate({'x-gtmworks-role':'contributor'}));
+  assert.equal(answer.status,200,page);
+  const html=await answer.text();
+  assert.match(html,/id="mine-body"/,page);
+  // The frame's sidebar has the person's own pages alone: none of the pages that left.
+  for(const gone of Object.keys(expected)) assert.doesNotMatch(html,new RegExp(`id="nav-${gone}"`),`${page} ${gone}`);
+ }
+ // An address that is no page and was none is still the missing page.
+ assert.equal((await ask('/nothing',gate({'x-gtmworks-role':'contributor'}))).status,404);
+});
+
+test('a Guest, who has no Settings of gtmworks\'s, is led from every page that left the Plan board to its Home (#3420)',async()=>{
+ for(const page of ['profile','settings','account','drawer','planner']) {
+  const answer=await fetch(`http://127.0.0.1:${port}/${page}`,{headers:gate({'x-gtmworks-role':'guest'}),redirect:'manual'});
+  assert.deepEqual([answer.status,answer.headers.get('location')],[303,'/c/rs-learning/plan'],page);
+ }
 });

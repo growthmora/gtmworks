@@ -46,7 +46,7 @@ const pad = number => String(number).padStart(2, '0');
 export const localDate = at => `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`;
 export const localTime = at => `${pad(at.getHours())}:${pad(at.getMinutes())}`;
 export const personOf = id => (held.board?.people ?? []).find(person => person.id === id) ?? { id, name: '?' };
-import { agentClass, initials } from './faces.js';
+import { agentClass, initials, withPhoto } from './faces.js';
 // A person's face colour, one of the label accents, the same for the same person (never an Agent's own colour).
 const faceColours = ['green', 'yellow', 'orange', 'red', 'purple', 'blue', 'sky', 'lime', 'pink', 'black'];
 export const faceColour = person => `var(--pb-acc-${faceColours[[...String(person?.id ?? person?.name ?? '')].reduce((sum, char) => sum + char.codePointAt(0), 0) % faceColours.length]}-3)`;
@@ -322,8 +322,8 @@ export function drawCard() {
   const members = el('section', { class: 'card-field card-data-item', 'aria-labelledby': 'card-members' }, el('h3', { id: 'card-members', class: 'card-data-title', text: t('members') }),
     el('ul', { class: 'faces' }, card.members.map(id => { const person = personOf(id);
       return el('li', {}, live
-        ? el('button', { type: 'button', class: `face${agentClass(person)}`, title: person.name, 'aria-label': t('removeCardMember', person.name), onclick: () => toggleMember(card, id) }, initials(person.name))
-        : el('span', { class: `face${agentClass(person)}`, title: person.name, 'aria-label': person.name, role: 'img' }, initials(person.name))); }),
+        ? withPhoto(el('button', { type: 'button', class: `face${agentClass(person)}`, title: person.name, 'aria-label': t('removeCardMember', person.name), onclick: () => toggleMember(card, id) }, initials(person.name)), person)
+        : withPhoto(el('span', { class: `face${agentClass(person)}`, title: person.name, 'aria-label': person.name, role: 'img' }, initials(person.name)), person)); }),
       live && el('li', {}, el('button', { type: 'button', class: 'face add', 'data-focus': 'members', 'aria-label': t('addMembers'), text: '+', onclick: () => openPopover('members') }))));
   const labels = el('section', { class: 'card-field card-data-item', 'aria-labelledby': 'card-labels' }, el('h3', { id: 'card-labels', class: 'card-data-title', text: t('labels') }),
     el('ul', { class: 'chips' }, held.board.labels.filter(label => card.labels.includes(label.id)).map(label => el('li', {}, chip(label))),

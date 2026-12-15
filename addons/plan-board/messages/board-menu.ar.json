@@ -30,6 +30,7 @@
   "boardDescriptionPlaceholder": "اكتب وصف يقول لفريقك البورد ده معمول لإيه.",
   "descriptionSaved": "الوصف اتحفظ.",
   "settingSaved": "الإعداد اتحفظ.",
+  "settingsOtherPerson": "حد تاني دخل على المتصفح ده من ساعتها. افتح البورد تاني.",
   "permissions": "الصلاحيات",
   "cardFronts": "الكروت والقوايم",
   "settingCommenting": "مين يقدر يعلّق",
@@ -75,5 +76,6 @@
   "closeBoardButton": "اقفل",
   "deleteBoardSaid": "كل القوايم والكروت والنشاط بتوعه هيتمسحوا، ومش هتقدر تفتح البورد تاني. مفيش رجوع.",
   "deleteBoardButton": "امسح خالص",
-  "switchRecent": "بوردات فتحتها قريب"
+  "switchRecent": "بوردات فتحتها قريب",
+  "switchBoards": "غيّر البورد"
 }

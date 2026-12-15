@@ -10,10 +10,14 @@ import { linksChecked } from './mention-links.mjs';
 /** @typedef {import('./frame.mjs').Asker} Asker */
 /** @typedef {import('./frame.mjs').Connection} Connection */
 /** @typedef {ReturnType<typeof import('./frame.mjs').storeFrame>} StoreFrame */
-/** A person as a comment names them: their id and their name as gtmworks has it now (null once they left the Company). @param {string} person */
+/**
+ * A person as a comment names them: their id, their name as gtmworks has it now (null once they left the Company), and
+ * whether they have a photo, which the page draws for their initial (#3420). @param {string} person
+ */
 // A member Agent (#3421) is named by its own name, as a person is.
 const personNamed=person=>`json_build_object('id',${person},'name',coalesce((select p.name from plan_board.people p where p.person_id=${person} and p.company_id=c.company_id),
- (select g.name from plan_board.agents g where g.agent_id=${person} and g.company_id=c.company_id)))`;
+ (select g.name from plan_board.agents g where g.agent_id=${person} and g.company_id=c.company_id)),
+ 'photo',coalesce((select p.photo is not null from plan_board.people p where p.person_id=${person} and p.company_id=c.company_id),false))`;
 /** An Agent as a comment names it (#1384): its id, and its name and face's colour as gtmworks has them now (null once removed). @param {string} agent */
 const agentNamed=agent=>`(select json_build_object('id',${agent},'name',a.name,'colour',a.colour) from (select null) x
  left join plan_board.agents a on a.agent_id=${agent} and a.company_id=c.company_id)`;

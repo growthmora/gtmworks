@@ -3,6 +3,7 @@ import { getI18n } from '@/lib/i18n-server';
 import { companyReader } from '@/lib/company-reader';
 import { companyByAddress, planBoardGuestReads, planBoardOn, planBoardPrefix, planBoardPublic, planBoardRuns } from '@/lib/plan-board-gate.mjs';
 import { supabase } from '@/lib/supabase';
+import { goneAddressTo } from '@/addons/plan-board/contract.mjs';
 import Page from '@/app/page-frame';
 import { PlanBoardFrame } from './plan-frame';
 import type { Metadata } from 'next';
@@ -26,8 +27,8 @@ export async function generateMetadata({params}:{params:Promise<{slug:string}>})
 // card's address goes to sign-in or the missing page as before.
 // A Guest of the Company (#1371) has no Role there, so no Shell: no Conversations, no Agents, no settings. Every address of
 // the Plan board is the Add-on's page alone for them, which shows them the boards they are on and their cards, and nothing else.
-/** The pages of the Plan board's root a Guest opens through the frame, one path segment each (#1390, #1389, #1395, #1867), and the rest of their Personal Settings sidebar: Profile and Visibility, Help and Privacy (#2582), Account and Switch accounts (#2583), Applications, AI Settings and Labs (#2584). */
-const guestPages=new Set(['search','views','cards','activity','settings','apps','ai','labs','profile','help','privacy','account','switch']);
+/** The pages of the Plan board's root a Guest opens through the frame, one path segment each (#1390, #1389, #1395, #1867). */
+const guestPages=new Set(['search','views','cards','activity']);
 export default async function PlanBoardPage({params,searchParams}:{params:Promise<{slug:string,path?:string[]}>,searchParams:Promise<Record<string,string|string[]|undefined>>}) {
  const {slug,path=[]}=await params;
  const query=new URLSearchParams(Object.entries(await searchParams).flatMap(([name,value])=>(Array.isArray(value)?value:value===undefined?[]:[value]).map(one=>[name,one]))).toString();
@@ -43,14 +44,20 @@ export default async function PlanBoardPage({params,searchParams}:{params:Promis
   const guestOf=await companyByAddress(db,slug);
   if(guestOf?.guest&&await planBoardOn(db,guestOf.id)) {
    // Their boards' list, their search (#1390), which finds only what is on their boards, their Company views (#1389),
-   // which show only their boards, their own pages (#1395, #1867): Your cards, Your activity and Settings, each of only
+   // which show only their boards, their own pages (#1395, #1867): Your cards and Your activity, each of only
    // the boards they are on, as the Add-on judges, and a board they are on or a Plan card of one; any other address is
    // the missing page, as inside.
+   // A page that left the Plan board (#3420) leads a Guest, who has no Settings, to the board's Home.
+   if(path.length===1&&goneAddressTo(slug,path[0],{guest:true})) redirect(goneAddressTo(slug,path[0],{guest:true})!);
    const theirs=path.length===0||(path.length===1&&guestPages.has(path[0]))||(path.length===2&&(path[0]==='b'||path[0]==='c')&&await planBoardGuestReads(db,slug,reader.user.id,`${path[0]}/${path[1]}`));
    if(!theirs) notFound();
    return alone();
   }
  }
+ // A page that left the Plan board (#3420), the Drawer, the Planner or a Personal Settings page, leads to the board's Home
+ // or to gtmworks's Settings, so an old link never shows an error (addons/plan-board/contract.mjs goneAddresses).
+ const goneTo=path.length===1?goneAddressTo(slug,path[0]):null;
+ if(goneTo&&reader?.company) redirect(goneTo);
  if(!reader?.company&&path.length===2&&(path[0]==='b'||path[0]==='c')&&await planBoardPublic(await supabase(),slug,`${path[0]}/${path[1]}`)) return alone();
  if(!reader) redirect(`/sign-in?next=${encodeURIComponent(`/c/${slug}/plan${page}`)}`);
  if(!reader.company||!planBoardRuns()||!await planBoardOn(await supabase(),reader.company.id)) notFound();

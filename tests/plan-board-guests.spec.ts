@@ -460,7 +460,7 @@ test('an Admin invites a Guest from the Share dialog, who joins and works on tha
 
 // #1867: a Guest's own pages (#1395) through gtmworks's frame: Your cards, Your activity and Settings open, each showing
 // only the boards they are on; any other address under the Plan board that is not theirs is still the missing page.
-test('a Guest opens Your cards, Your activity and Settings through the frame, each of only the boards they are on, and every tab of theirs opens',async({browser})=>{
+test('a Guest opens Your cards and Your activity through the frame, each of only the boards they are on, the old Settings address leads them Home, and every tab of theirs opens',async({browser})=>{
  const admin=await signedIn(browser,'reviewer@example.com');
  const contexts=[admin.context];
  try {
@@ -510,25 +510,17 @@ test('a Guest opens Your cards, Your activity and Settings through the frame, ea
   await expect(inside.locator('#my-activity').getByText('Not the guest plan')).toHaveCount(0);
   await expect(inside.locator('#my-activity').getByText('Guest list elsewhere')).toHaveCount(0);
   await page.screenshot({path:test.info().outputPath('plan-board-guest-activity.png')});
-  // Settings: their own, not the Admin's, who turned colour-blind mode on for themself; saved for them and kept on a reload.
-  expect((await call(admin.request,'PUT','me/settings',{colourBlind:true})).status).toBe(200);
+  // The old Settings address leads them to the board's Home (#3420): a Guest has no Settings of gtmworks's.
   await page.goto(`${frame}/settings`);
-  await expect(inside.getByRole('heading',{name:en.settingsTab,exact:true})).toBeVisible();
-  const box=inside.getByRole('checkbox',{name:en.colourBlind});
-  await expect(box).not.toBeChecked();
-  await box.check();
-  await expect(inside.locator('#mine')).toHaveClass(/colour-blind/);
-  await expect.poll(async ()=>(await laneRowsAsync(`select colour_blind from plan_board.person_settings where person_id='${guestId}'`))).toEqual([{colour_blind:true}]);
-  await page.reload();
-  await expect(inside.getByRole('checkbox',{name:en.colourBlind})).toBeChecked();
-  await page.screenshot({path:test.info().outputPath('plan-board-guest-settings.png')});
+  await expect(page).toHaveURL(new RegExp(`${frame}$`));
+  await expect(inside.getByRole('heading',{name:en.planBoards,exact:true})).toBeVisible();
 
   // Each tab of theirs leads to a page that opens, at its own address in the frame, which opens again on a reload. Home and
-  // the Company views are reached from Home's own way; the account pages (#2362) are drawn in Trello's settings frame, so
-  // they lead to one another through its Personal Settings sidebar, and its close leads back Home.
+  // the Company views are reached from Home's own way; their own pages (#2362) are drawn in Trello's settings frame, so
+  // they lead to one another through its sidebar, and its close leads back Home.
   await page.goto(frame);
-  const tabs=async(nav:'home'|'personal',tab:keyof typeof en,path:string,heading:keyof typeof en)=>{
-   const way=nav==='home'?inside.getByRole('navigation',{name:en.yourPages}):inside.getByRole('navigation',{name:en.personalSettings});
+  const tabs=async(tab:keyof typeof en,path:string,heading:keyof typeof en)=>{
+   const way=inside.getByRole('navigation',{name:en.yourPages});
    await way.getByRole('link',{name:en[tab],exact:true}).click();
    await expect(page).toHaveURL(new RegExp(`${frame}${path}$`));
    if(path==='') await expect(inside.getByRole('link',{name:en.navBoards,exact:true}).first()).toHaveAttribute('aria-current','page');
@@ -536,13 +528,12 @@ test('a Guest opens Your cards, Your activity and Settings through the frame, ea
    expect((await page.reload())?.status(),path).toBe(200);
    await expect(inside.getByRole('heading',{name:en[heading],exact:true})).toBeVisible();
   };
-  await tabs('home','companyViews','/views','viewTable');
+  await tabs('companyViews','/views','viewTable');
   // The workspace's Table and Calendar (#2360) are drawn on their own page, whose way back is Home's.
   await page.goto(frame);
-  await tabs('home','myCards','/cards','myCards');
-  await tabs('personal','myActivity','/activity','myActivity');
-  await tabs('personal','settingsTab','/settings','settingsTab');
-  await tabs('personal','myCards','/cards','myCards');
+  await tabs('myCards','/cards','myCards');
+  await tabs('myActivity','/activity','myActivity');
+  await tabs('myCards','/cards','myCards');
   await inside.getByRole('link',{name:en.close,exact:true}).click();
   await expect(page).toHaveURL(new RegExp(`${frame}$`));
   await expect(inside.getByRole('heading',{name:en.planBoards,exact:true})).toBeVisible();

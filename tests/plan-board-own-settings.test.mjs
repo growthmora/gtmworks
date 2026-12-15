@@ -45,3 +45,17 @@ test('the same address writes a choice with the Add-on\'s own PUT (#3418)',async
  assert.equal(saved.status,200);
  assert.deepEqual(asked,[['changeSettings',person,{colourBlind:false}]]);
 });
+
+// #3462: a write names the person its page was drawn for. A tab left open while someone else signed in on the browser
+// sends the earlier person: the Add-on refuses it (409) and keeps nobody's choice; the person signed in keeps theirs.
+test('a choice sent for another person than the one signed in is refused and nothing is kept (#3462)',async()=>{
+ asked.length=0;
+ const other='20000000-0000-0000-0000-000000000009';
+ const refused=await ask('/api/me/settings',{...gate(),'content-type':'application/json'},{method:'PUT',body:JSON.stringify({person:other,colourBlind:true})});
+ assert.equal(refused.status,409);
+ assert.deepEqual(await refused.json(),{error:'settingsOtherPerson'});
+ assert.deepEqual(asked,[]);
+ const kept=await ask('/api/me/settings',{...gate(),'content-type':'application/json'},{method:'PUT',body:JSON.stringify({person,colourBlind:true})});
+ assert.equal(kept.status,200);
+ assert.deepEqual(asked,[['changeSettings',person,{colourBlind:true}]]);
+});

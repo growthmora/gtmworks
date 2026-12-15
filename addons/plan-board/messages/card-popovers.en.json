@@ -23,8 +23,6 @@
   "cardCopied": "Card copied.",
   "copiedTo": "Card copied to {0}.",
   "movedTo": "Card moved to {0}.",
-  "movedToDrawer": "Card moved to your Drawer.",
-  "drawerOnlyYou": "Only you can see your Drawer.",
   "mirrorSaid": "A mirror shows this card on another list or board, as it changes. Only people who can see this card’s board see it there.",
   "mirrorButton": "Mirror",
   "mirroredTo": "Card mirrored on {0}.",
