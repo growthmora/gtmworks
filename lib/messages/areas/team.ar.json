@@ -34,5 +34,15 @@
   "memberRemoveConfirm": "تشيل {0} من التيم؟ هيبطل يشوف الشركة دي ووكلاءها على طول، وسجل النشاط هيفضل فيه اسمه.",
   "memberRemoveGo": "شيل {0}",
   "memberRemoved": "{0} اتشال من التيم",
-  "memberRoleChanged": "{0} بقى {1}"
+  "memberRoleChanged": "{0} بقى {1}",
+  "memberGone": "{0} مبقاش في التيم. القايمة بقت بتوري التيم زي ما هو دلوقتي.",
+  "memberNotAllowedNow": "دورك مبقاش بيسمحلك تغيّر {0}. اسأل أدمن.",
+  "memberRowChanged": "{0} اتغيّر في الوقت ده. القايمة بقت بتوريه زي ما هو دلوقتي.",
+  "memberChangeFailed": "مقدرناش نحفظ التغيير لـ{0}. جرّب تاني.",
+  "memberNotSent": "ما اتحفظش: مفيش اتصال. جرّب تاني.",
+  "settingsAgentShownHere": "ظاهر",
+  "settingsAgentHiddenHere": "مخفي",
+  "membersSearch": "دوّر على عضو",
+  "membersSortName": "الاسم",
+  "membersSortRole": "الدور"
 }

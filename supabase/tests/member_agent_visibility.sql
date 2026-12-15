@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(35);
+select plan(38);
 -- RS Learning with four Agents: Lead (main), Ads, SEO and Coder; Aleem's Lead is another Company's. The Contributor
 -- (…03) has a Conversation with each, a message in two, and every Agent has a row in the log.
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values('a1500000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'f1500000-0000-0000-0000-000000000001', 'Lead', true, 'co-10000000000000000000000000000001'),
@@ -38,6 +38,11 @@ select lives_ok($$select public.set_agent_visible('10000000-0000-0000-0000-00000
 select is((select count(*)::int from public.member_agent_access where company_id='10000000-0000-0000-0000-000000000001'),4,'a Manager reads every Member''s switches');
 select is((select string_agg(name,',' order by name) from public.hermes_agents),'Ads,Lead','a Manager sees the main Agent and the Agents allowed to them');
 select throws_ok($$select public.set_agent_visible('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000005','a1500000-0000-0000-0000-000000000004',true)$$,'P0002','agentNotFound','an Agent hidden from the Manager is not found for them to show');
+-- #3465: never on their own row, as guard_member refuses a Manager their own Role: one tap no longer hides an Agent from
+-- themselves, called directly either.
+select throws_ok($$select public.set_agent_visible('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','a1500000-0000-0000-0000-000000000002',false)$$,'42501','ownAgentsUnchangeable','a Manager cannot hide an Agent from themselves');
+select is((select count(*)::int from public.member_agent_access where person_id='20000000-0000-0000-0000-000000000002' and agent_id='a1500000-0000-0000-0000-000000000002'),1,'and the Manager still sees it');
+select is((select count(*)::int from public.member_audit where person_id='20000000-0000-0000-0000-000000000002' and action='HIDE_AGENT'),0,'with no line written');
 
 -- The Contributor: two of four Agents allowed, and Lead.
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);

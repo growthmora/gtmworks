@@ -1,0 +1,6 @@
+{
+ "issue": 3427,
+ "date": "2026-12-15",
+ "en": { "title": "Settings lists can be searched, sorted and filtered", "body": "Members, Agents, Apps, models, Skills, Routines and Business lines each have one bar to search, sort and filter, and a Member's row now says why a change was refused." },
+ "ar": { "title": "قوايم الإعدادات بقى ليها بحث وترتيب وفلتر", "body": "الأعضاء والوكلا والتطبيقات والموديلات والمهارات والروتين وخطوط البيزنس كل واحدة بقى ليها شريط واحد للبحث والترتيب والفلتر، وصف العضو بقى بيقول ليه التغيير اترفض." }
+}

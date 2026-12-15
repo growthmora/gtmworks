@@ -128,5 +128,8 @@
   "settingsSideJob_moa_reference": "Asking other models for their answer",
   "settingsSideJob_moa_aggregator": "Putting the models' answers together",
   "settingsSideJobsMixed": "Different on some agents: choose one for all",
-  "settingsSectionNotYours": "{0} isn’t open to your Role, so Settings opened this page instead."
+  "settingsSectionNotYours": "{0} isn’t open to your Role, so Settings opened this page instead.",
+  "agentsSearch": "Search agents",
+  "agentsSortMain": "Main agent first",
+  "agentsSortName": "Name"
 }

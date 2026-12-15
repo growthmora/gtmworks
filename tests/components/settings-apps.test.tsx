@@ -92,6 +92,30 @@ test('the list groups connected apps, apps waiting for the Owner and the rest ap
   expect(screen.getByRole('heading', { level: 5 }).elements().map(element => element.textContent)).toEqual(['Amplitude', 'Better Stack', 'Datadog', 'Grafana', 'Mixpanel', 'Plaid', 'Sentry', 'Twelve Data', 'Semrush', 'Ahrefs', 'Supermetrics', 'Similarweb', 'Hootsuite listening', 'Google Analytics']);
 });
 
+// #3427: the shared search, sort and filter bar: the apps connected first in their groups or by name in one list, and
+// filtered to the apps connected or not; nothing left says so with one way back.
+test('the Apps list sorts by name or connected first, and filters to the apps connected or not', async () => {
+  const screen = await render(<AppsList company={company} place={settings} owner items={items} text={text}/>);
+  const names = () => screen.getByRole('heading', { level: 5 }).elements().map(element => element.textContent);
+  await expect.element(screen.getByRole('button', { name: 'Sort: Connected first' })).toBeVisible();
+  expect(names().slice(0, 2)).toEqual(['Klaviyo', 'Notion']);
+  await screen.getByRole('button', { name: 'Filter: All' }).click();
+  await screen.getByRole('menuitemradio', { name: 'Connected', exact: true }).click();
+  await expect.poll(names).toEqual(['Klaviyo']);
+  await expect.element(screen.getByRole('status').filter({ hasText: 'shown' })).toHaveTextContent(`1 of ${items.length} shown`);
+  await screen.getByRole('button', { name: 'Filter: Connected' }).click();
+  await screen.getByRole('menuitemradio', { name: 'Not connected' }).click();
+  await expect.poll(() => names().includes('Klaviyo')).toBe(false);
+  expect(names()).toContain('Notion');
+  await screen.getByRole('button', { name: 'Sort: Connected first' }).click();
+  await screen.getByRole('menuitemradio', { name: 'Name' }).click();
+  await expect.poll(names).toEqual(items.filter(entry => entry.key !== 'klaviyo').map(entry => entry.name).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true })));
+  await screen.getByRole('searchbox', { name: 'Search apps' }).fill('klaviyo');
+  await expect.element(screen.getByText('No app matches “klaviyo”')).toBeVisible();
+  await screen.getByRole('button', { name: 'Clear search' }).click();
+  await expect.poll(() => names().length).toBe(items.length);
+});
+
 // #2515: a search no App answers says what else reaches the service. The Skills come from GET /api/settings-parts
 // (appSkills), asked only once the search is empty, and nothing of them is kept by the screen.
 const workspace = 'Gmail, Calendar, Drive, Docs, Sheets via gws CLI or Python';

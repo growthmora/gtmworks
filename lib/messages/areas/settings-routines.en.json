@@ -120,5 +120,9 @@
   "routineExample": "Send me a summary of what you did every Thursday at 4 in the afternoon",
   "agentRoutineAskTime": "When should it run? Each run uses the Company’s subscription.",
   "agentRoutineUnread": "This agent’s routines can’t be read right now.",
-  "agentRoutineNewName": "New routine"
+  "agentRoutineNewName": "New routine",
+  "routinesSearch": "Search routines",
+  "routinesSortGiven": "As listed",
+  "routinesSortName": "Name",
+  "routinesSortNext": "Next run"
 }

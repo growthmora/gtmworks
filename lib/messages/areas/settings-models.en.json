@@ -109,7 +109,6 @@
   "settingsUndone": "Change undone.",
   "settingsModelsSearch": "Search {0} models",
   "settingsModelsSearchLabel": "Search the models for {0}",
-  "settingsModelsSearchNone": "No model matches.",
   "settingsThinkingRow": "Thinking before answering",
   "settingsEffortEachAgent": "A new agent starts at this level. Each agent’s own level is on its page in Settings › Agents.",
   "settingsVoiceRow": "Voice",
@@ -124,5 +123,7 @@
   "settingsModelsEachValueTwo": "Two agents",
   "settingsModelsEachValueFew": "{0} agents",
   "settingsModelsEachValueMany": "{0} agents",
-  "settingsUndoneKept": "Change undone. Kept as changed since: {0}."
+  "settingsUndoneKept": "Change undone. Kept as changed since: {0}.",
+  "settingsModelsSortServed": "As served",
+  "settingsModelsSortName": "Name"
 }

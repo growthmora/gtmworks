@@ -20,6 +20,8 @@ const recent=10*60*1000;
 
 // `bySource`: the install runs from its source files, where no updater carries a request out and a run of the installer
 // does (#1367).
+// No search, sort or filter bar (#3427): the catalogue is gtmworks's own Add-ons (lib/addons.mjs), one today, shorter
+// than one screen; the bar of Settings' long lists (app/settings-list-bar.tsx) is added once the catalogue outgrows it.
 export function AddonsSection({company,companyName,initial,available,bySource=false}:{company:string,companyName:string,initial:AddonRow[]|null,available:boolean,bySource?:boolean}) {
  const {t}=useI18n();
  const redraw=useSettingsRedraw();

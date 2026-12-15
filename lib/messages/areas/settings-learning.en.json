@@ -18,5 +18,8 @@
   "settingsLearnInstructions": "Its core instructions",
   "settingsLearnOwnerHint": "The agent proposes the change in the chat as a card, and it reaches the Administrators in “Waiting on you”. Nothing changes before that.",
   "settingsLearnMixedName": "One of each",
-  "settingsROManagers": "Administrators and Managers change this. You see it read only."
+  "settingsROManagers": "Administrators and Managers change this. You see it read only.",
+  "settingsLearnSearch": "Search skills",
+  "settingsLearnSortAgent": "By agent",
+  "settingsLearnSortName": "Name"
 }
