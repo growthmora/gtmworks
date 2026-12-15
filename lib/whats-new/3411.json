@@ -1,0 +1,6 @@
+{
+ "issue": 3411,
+ "date": "2026-12-15",
+ "en": { "title": "A stuck update finishes itself", "body": "When an automatic update stops halfway on a passing server fault, gtmworks finishes it by itself in the next quiet hour, or when you press Update now, instead of turning updates off until someone runs a command on the server; the updates window and gtmworks status say it is waiting to finish." },
+ "ar": { "title": "التحديث اللي بيقف في النُص بيكمّل لوحده", "body": "لما تحديث تلقائي يقف في النُص بسبب عطل عابر في السيرفر، gtmworks بيكمّله لوحده في أول ساعة هادية، أو لما تدوس «حدّث دلوقتي»، بدل ما التحديثات تقف لحد ما حد يشغّل أمر على السيرفر؛ وشباك التحديثات و gtmworks status بيقولوا إنه مستني يكمّل." }
+}

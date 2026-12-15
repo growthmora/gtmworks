@@ -1,6 +1,6 @@
 {
  "issue": 3098,
  "date": "2026-12-13",
- "en": { "title": "Follow Update now to its end", "body": "After you confirm Update now, a window under the page shows what the server is doing, with a bar that fills only from steps the server counts; minimize it to a strip and keep working, and it stays open with how the update ended, including whether the version from before is running, until you close it." },
- "ar": { "title": "تابع «حدّث دلوقتي» لحد ما يخلص", "body": "بعد ما تأكد «حدّث دلوقتي»، شباك تحت الصفحة بيوريك السيرفر بيعمل إيه، وشريط بيتملى بس من الخطوات اللي السيرفر بيعدّها؛ صغّره لشريط صغير وكمّل شغلك، وهيفضل مفتوح بنتيجة التحديث، ومنها إذا كانت النسخة اللي قبل كده شغّالة، لحد ما تقفله." }
+ "en": { "title": "Follow Update now to its end", "body": "After you confirm Update now, the updates window the sidebar item opens shows what the server is doing, with a bar that fills only from steps the server counts, and how the update ended, including whether the version from before is running." },
+ "ar": { "title": "تابع «حدّث دلوقتي» لحد ما يخلص", "body": "بعد ما تأكد «حدّث دلوقتي»، شباك التحديثات اللي بيفتح من زرار الشريط الجانبي بيوريك السيرفر بيعمل إيه، وشريط بيتملى بس من الخطوات اللي السيرفر بيعدّها، والتحديث خلص إزاي، ومنها إذا كانت النسخة اللي قبل كده شغّالة." }
 }

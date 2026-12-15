@@ -29,9 +29,7 @@ const frameAfter=100;
 const drawerClosers=new Set<()=>void>();
 export const closeDrawer=()=>{ for(const close of drawerClosers) close(); };
 
-// `foot` sits under the page, in the page's own column, so it takes room from the page and covers none of it: Update
-// now's progress window (#3098).
-export function Frame({sidebar,chat,foot,children}:{sidebar:ReactNode,chat?:boolean,foot?:ReactNode,children:ReactNode}) {
+export function Frame({sidebar,chat,children}:{sidebar:ReactNode,chat?:boolean,children:ReactNode}) {
  const {t}=useI18n();
  // A chat page (a chat, a Conversation) lays the frame out for its thread; the place says which page is shown.
  const place=useShellPlace(); const isChat=chat??place.chat;
@@ -107,7 +105,7 @@ export function Frame({sidebar,chat,foot,children}:{sidebar:ReactNode,chat?:bool
   <UnreadTitle/>
   <aside ref={drawer} id="sidebar" className={`sidebar${open?' is-open':''}`} aria-label={t('mainMenu')} role={covered?'dialog':undefined} aria-modal={covered||undefined} onClick={closeOnLinkPress}>{sidebar}</aside>
   <div className="scrim" hidden={!open} onClick={()=>setOpen(false)}/>
-  <div ref={shell} className="shell"><DrawerContext value={value}>{children}</DrawerContext>{foot&&<div className="contents" inert={covered}>{foot}</div>}</div>
+  <div ref={shell} className="shell"><DrawerContext value={value}>{children}</DrawerContext></div>
  </div>;
 }
 

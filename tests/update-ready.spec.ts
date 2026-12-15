@@ -1,4 +1,4 @@
-import { test, expect } from './fresh-seed';
+import { test, expect, laneRunAsync } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { createServer, type Server } from 'node:http';
 import { updateHostOf } from './lane.mjs';
@@ -32,9 +32,9 @@ test('the install owner on an older version sees Update ready with what it bring
  const source=await fakeSource();
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/home');
-  const item=page.getByRole('button',{name:'Update ready',exact:true});
+  const item=page.getByRole('button',{name:'Update ready (new)',exact:true});
   await item.click();
-  const dialog=page.getByRole('dialog',{name:'Update ready'});
+  const dialog=page.getByRole('dialog',{name:'Updates'});
   await expect(dialog).toContainText('gtmworks v9.9.9 came out 2 days ago.');
   await expect(dialog).toContainText('Faster boards The board opens at once, however many cards it holds.');
   await expect(dialog.locator('code')).toHaveText('gtmworks update');
@@ -58,22 +58,113 @@ test('the install owner on an older version sees Update ready with what it bring
   await page.context().clearCookies();
   await page.evaluate(()=>localStorage.clear());
   await signIn(page,'omar@example.com','/c/aleem/settings');
-  await expect(page.getByRole('button',{name:'Update ready',exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Update ready (new)',exact:true})).toBeVisible();
   await expect(page.locator('#sov-nav').getByRole('link',{name:'Backup'})).toBeVisible();
   expect((await page.request.get('/api/update')).status()).toBe(200);
 
   await page.context().clearCookies();
   await signIn(page,'manager@example.com','/c/rs-learning/home');
   await expect(page.locator('#btn-apps')).toBeVisible();
-  await expect(page.getByRole('button',{name:'Update ready',exact:true})).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Update ready (new)',exact:true})).toHaveCount(0);
 
   // An Administrator of another Company who is not the install owner sees neither, and the server refuses both (#917).
   await page.context().clearCookies();
   await signIn(page,'multi@example.com','/c/aleem/settings');
   await expect(page.locator('#sov-nav')).toBeVisible();
   await expect(page.locator('#sov-nav').getByRole('link',{name:'Backup'})).toHaveCount(0);
-  await expect(page.getByRole('button',{name:'Update ready',exact:true})).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Update ready (new)',exact:true})).toHaveCount(0);
   expect((await page.request.get('/api/install-update')).status()).toBe(401);
   expect((await page.request.get('/api/update')).status()).toBe(403);
  } finally { await new Promise(resolve=>source.close(resolve)); }
+});
+
+// #3409: an update tells the install owner with a dot on the sidebar item and a toast that leaves; nothing opens by
+// itself and nothing takes room from the page. The update's state is written on the row the updater writes, as the host
+// would, and the page's clock is the test's, so 8 seconds pass at once and by no machine's speed.
+const omar='20000000-0000-0000-0000-000000000001';
+const row=(set:string)=>laneRunAsync(`insert into public.install_updates(singleton) values(true) on conflict (singleton) do nothing; update public.install_updates set ${set}, changed_at=now()`);
+const toastOf=(page:import('@playwright/test').Page)=>page.locator('.toast');
+// A toast is shown for 8 seconds from the first frame drawn after it, then leaves (app/toast.tsx).
+const leavesAfterEight=async(page:import('@playwright/test').Page,text:string)=>{
+ await expect(toastOf(page)).toContainText(text);
+ await page.clock.runFor(7000);
+ await expect(toastOf(page)).toContainText(text);
+ await page.clock.runFor(1500);
+ await expect(toastOf(page)).toHaveCount(0);
+};
+
+test('after a build with entries not seen, no dialog opens: the item\'s dot says What\'s new, it lists them, and a second visit has no dot',async({page})=>{
+ await signIn(page,'omar@example.com','/c/rs-learning/home');
+ const shipped=(await (await page.request.get('/api/update')).json()).shipped as {issue:number,en:{title:string}}[];
+ // Every entry seen but the newest, as a browser that saw the build before it.
+ await page.evaluate(([key,seen])=>localStorage.setItem(key,seen),[`gtmworks.whatsNew.seen:${omar}`,JSON.stringify(shipped.slice(1).map(entry=>entry.issue))]);
+ await page.reload();
+ const item=page.getByRole('button',{name:'What’s new (new)',exact:true});
+ await expect(item).toBeVisible();
+ await expect(page.getByRole('dialog')).toHaveCount(0);
+ await item.click();
+ const window=page.getByRole('dialog',{name:'Updates'});
+ await expect(window.getByRole('heading',{name:'What’s new'})).toBeVisible();
+ await expect(window).toContainText(shipped[0].en.title);
+ await window.getByRole('button',{name:'Close'}).click();
+ await page.reload();
+ await expect(page.locator('#btn-apps')).toBeVisible();
+ await expect(page.getByRole('button',{name:/^What’s new/})).toHaveCount(0);
+ await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('with a Conversation open, an update that starts, runs and ends never moves the composer, and each toast leaves after 8 seconds',async({page})=>{
+ test.setTimeout(120000);
+ await row(`state='idle', stage=null, recovery=null, reason=null`);
+ await page.clock.install();
+ await signIn(page,'omar@example.com','/c/rs-learning/chat');
+ const composer=page.locator('.composer');
+ await expect(composer).toBeVisible();
+ const before=await composer.boundingBox();
+ // An automatic update starts on the host: the page reads it within the minute and says so in a toast.
+ await row(`state='updating', attempt=attempt+1, stage='start', stage_done=1, stage_total=3, stage_unit='engines', stage_at=now(), recovery=null, reason=null`);
+ await page.clock.runFor(61000);
+ await expect(toastOf(page)).toContainText('gtmworks is updating');
+ expect(await composer.boundingBox()).toEqual(before);
+ await expect(page.getByRole('button',{name:'Updating gtmworks (new)',exact:true})).toBeAttached();
+ await leavesAfterEight(page,'gtmworks is updating');
+ expect(await composer.boundingBox()).toEqual(before);
+ // It ends: one more toast, which leaves too; nothing stays on the page.
+ await row(`state='updated', version='main@sha256:57a47be5', stage=null, stage_done=null, stage_total=null, stage_unit=null`);
+ await page.clock.runFor(4000);
+ await leavesAfterEight(page,'gtmworks was updated');
+ expect(await composer.boundingBox()).toEqual(before);
+ await expect(page.getByRole('dialog')).toHaveCount(0);
+ await row(`state='idle'`);
+});
+
+test('a failed update: its toast leaves, its dot stays until the window was opened, and the window names the reason',async({page})=>{
+ test.setTimeout(120000);
+ await row(`state='idle', stage=null, recovery=null, reason=null`);
+ await page.clock.install();
+ await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await expect(page.locator('#btn-apps')).toBeVisible();
+ await row(`state='updating', attempt=attempt+1, stage='install', stage_done=null, stage_total=null, stage_unit=null, stage_at=now(), recovery=null, reason=null`);
+ await page.clock.runFor(61000);
+ await expect(toastOf(page)).toContainText('gtmworks is updating');
+ // It fails, and stays on its new release's files for the updater to finish (#3411).
+ await row(`state='failed', recovery='unconfirmed', reason='unfinished'`);
+ await page.clock.runFor(4000);
+ await leavesAfterEight(page,'The update did not finish');
+ const item=page.getByRole('button',{name:'The update failed (new)',exact:true});
+ await expect(item).toBeVisible();
+ // A reload keeps the dot: the window was not opened yet.
+ await page.reload();
+ await expect(item).toBeVisible();
+ await item.click();
+ const window=page.getByRole('dialog',{name:'Updates'});
+ await expect(window.getByRole('alert')).toContainText('It stopped at: Installing.');
+ await expect(window.getByRole('alert')).toContainText('The new version stayed half installed');
+ await expect(window.getByRole('alert')).toContainText('gtmworks finishes this update by itself in the next quiet hour');
+ await window.getByRole('button',{name:'Close'}).click();
+ await expect(item).toHaveCount(0);
+ await page.reload();
+ await expect(page.locator('#btn-apps')).toBeVisible();
+ await expect(page.getByRole('button',{name:/^The update failed/})).toHaveCount(0);
+ await row(`state='idle', stage=null, recovery=null, reason=null`);
 });
