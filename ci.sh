@@ -442,7 +442,9 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   # as the app image is, and loaded under its own tag; nothing publishes it.
   if [[ ${1:-} == pair-handoff ]]; then
     bash scripts/pair-handoff-candidate.sh "$work/src" gtmworks-pair-candidate:b "$work"
-    images="$images gtmworks-pair-candidate:b"
+    # And A's own source built once more, unchanged (#3525): a repeat build, whose identity must be its own.
+    PAIR_CANDIDATE_KIND=repeat bash scripts/pair-handoff-candidate.sh "$work/src" gtmworks-pair-candidate:repeat "$work"
+    images="$images gtmworks-pair-candidate:b gtmworks-pair-candidate:repeat"
     # Its evidence file outlives the work folder: copied into the checkout this was run from.
     export PAIR_EVIDENCE_OUT=$here
   fi

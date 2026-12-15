@@ -27,12 +27,26 @@ const passing = {
   accessUnchanged: [[{ what: 'private board', before: 404, after: 404 }]],
   routingGate: [[{ what: 'ready, pinned', expected: 'accepted', routed: true }]],
   ranToEnd: [true],
+  quietStartup: [{ sampled: 40, effects: [], privateReads: [{ at: 1, what: 'home', method: 'GET' }] }],
+  oneOwner: [[{ id: 'callback-1', owner: 'web', destinations: ['web'], effects: 1 }]],
+  exclusiveControl: [{ holders: ['Owner'], secondClaim: 'refused', lease: 'human' }],
+  distinctBuilds: [[{ name: 'A', identity: 'ga' }, { name: 'B', identity: 'gb' }]],
+  noExposure: [[{ place: 'client files', found: false }]],
+  refusedRequests: [[{ what: 'unknown identity', status: 421 }]],
 };
 const broken = {
   continuity: [[0, 100, 200].map(at => ({ at, end: at + 10, ok: false, status: 502 })), { from: 0, to: 200 }, { cadence: 100, blindLimit: 1000 }],
   coherentPairs: [[{ at: 0, identity: 'A' }], [{ from: 0, identities: ['B'] }]],
   exactlyOnce: [[{ key: 'twice', count: 2 }]],
   liveEvents: [['a'], []],
+  quietStartup: [{ sampled: 40, effects: [{ at: 1, what: 'engine:9119', kind: 'connection' }] }],
+  oneOwner: [[{ id: 'callback-1', owner: 'web', destinations: ['web', 'second owner'], effects: 1 }]],
+  exclusiveControl: [{ holders: ['Owner', 'Member'], secondClaim: 'granted', lease: 'human' }],
+  distinctBuilds: [[{ name: 'A', identity: 'ga' }, { name: 'B', identity: 'ga' }]],
+  noExposure: [[{ place: 'server manifest', found: true }]],
+  refusedRequests: [[{ what: 'unknown identity', status: 200 }]],
+  noForcedNavigation: [{ opened: 'm', now: '' }],
+  accessUnchanged: [[{ what: 'private board', before: 404, after: 200 }]],
 };
 /** Every observation a run records, each passing (a broken fixture caught); `exercised` is the same list without the
  * invariants an isolated run cannot exercise, the only way a run could be go. */
@@ -186,7 +200,9 @@ test('a seen failure is never hidden, and what was not exercised is never a pass
 // isolation.
 test('replay requires every observation a run records, each by name and check', () => {
   assert.equal(overall(judgeAgain(complete(), exercised)), 'go');
-  assert.equal(overall(judgeAgain(complete(expectedObservations))), 'inconclusive', 'an unexercised invariant is never go');
+  // #3523: the Screen, the callback and the job, timer and mail owners are exercised now, so no invariant a run records
+  // is left unexercised.
+  assert.deepEqual(expectedObservations.filter(({ check }) => check === 'unexercised'), []);
   for (const { name } of expectedObservations) {
     const evidence = complete(expectedObservations);
     delete evidence.observations[name];
@@ -211,7 +227,8 @@ test('the expected observations are exactly the ones the run records', () => {
   const driver = readFileSync(new URL('../scripts/check-install-pair-handoff.mjs', import.meta.url), 'utf8');
   const probed = [...driver.matchAll(/probes\.push\(probe\('([^']+)'/g)].map(([, name]) => name);
   assert.deepEqual(probed, journeys);
-  const literal = (call, prefix = '') => [...driver.matchAll(new RegExp(`\\b${call}\\('((?:[^'\\\\]|\\\\.)*)'`, 'g'))].map(([, name]) => prefix + name);
+  // A name as the string it is: an escaped quote (`tab\'s`) read as the quote.
+  const literal = (call, prefix = '') => [...driver.matchAll(new RegExp(`\\b${call}\\('((?:[^'\\\\]|\\\\.)*)'`, 'g'))].map(([, name]) => prefix + name.replace(/\\(.)/g, '$1'));
   const perJourney = (call, prefix = '') => [...driver.matchAll(new RegExp(`\\b${call}\\(\`([^\`]*)\``, 'g'))].flatMap(([, name]) => journeys.map(journey => prefix + name.replace('${name}', journey)));
   const recorded = new Set([...literal('observe'), ...perJourney('observe'), ...literal('brokenFixture', 'broken fixture: '), ...perJourney('brokenFixture', 'broken fixture: ')]);
   assert.deepEqual([...recorded].sort(), expectedObservations.map(({ name }) => name).sort());

@@ -11,9 +11,13 @@ export async function register() {
       process.exit(1);
     }
     // The Turns of private Conversations that ran on an Engine's socket go on there while this process starts again
-    // (#1486): they are found and followed from here, with no page open.
-    const { resumeTurnsAtStart } = await import('./lib/conversation-turns-resume.mjs');
-    resumeTurnsAtStart();
+    // (#1486): they are found and followed from here, with no page open. Only the owner does: a page process holds no
+    // state and resumes nothing (#3523, lib/web-role.mjs).
+    const { holdsState } = await import('./lib/web-role.mjs');
+    if (holdsState()) {
+      const { resumeTurnsAtStart } = await import('./lib/conversation-turns-resume.mjs');
+      resumeTurnsAtStart();
+    }
   }
 }
 

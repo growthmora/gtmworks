@@ -5,7 +5,8 @@
 // answer alone, or missing evidence, proves nothing (#3502).
 //
 // The served pair's marker (pinned here, as the ticket asks): `<app build id>+<Add-on image id>`, where the app build id
-// is the Next build's own BUILD_ID (read from the HTML a visit is served, which names it) and the Add-on image id is the
+// is the build's own identity, Next's deploymentId (lib/build-identity.mjs, #3525; the build's BUILD_ID before it),
+// read from the HTML a visit is served, which names it, and the Add-on image id is the
 // running Plan board container's image (`sha256:…`, first 12 hex characters). A page answer names one app build alone;
 // an answer that names two, or none it should, is no pair (`mixed` or `unknown`).
 //
@@ -13,7 +14,11 @@
 // Screen control, board and Conversation streams, callbacks, the worker's jobs and timers, the Add-on's mail): it is
 // generation A's web process, the install's worker and the Add-on, and it never moves during a switch. `page` is the
 // presentation a visit is served (HTML, its scripts and stylesheets, the RSC answers and Server Actions of a page): it is
-// the only part that may move to generation B, and only when every invariant below passes.
+// the only part that may move to generation B, and only when every invariant below passes. A page process runs with
+// GTMWORKS_WEB_ROLE=page (lib/web-role.mjs, #3523): it resumes nothing at its start, opens no Engine socket and takes no
+// WebSocket. The gateway keeps every API route, stream and socket on the owner, and sends a page part to the build
+// that drew the document asking (its identity, Next's deploymentId, in `x-deployment-id` or `?dpl=`; #3525), a
+// request naming none to the current page build, and one naming a build no generation serves nowhere (421).
 
 /** @typedef {'pass'|'fail'|'inconclusive'} Verdict */
 /** @typedef {{verdict:Verdict,reason:string,[detail:string]:unknown}} Judged */
@@ -147,6 +152,76 @@ export function routingGate(attempts) {
  return wrong.length?fail(`${wrong.length} of ${attempts.length} attempts were not decided as they should be`,{wrong:wrong.map(attempt=>attempt.what)}):pass(`${attempts.length} attempts each accepted or refused as they should be`);
 }
 
+/** A page candidate's start (#3523): with no traffic routed to it, before it is ready, while it warms and on each start
+ * again, it makes no effect: no connection to an Engine, the Add-on or the database, no request through the gateway, no
+ * database session, no process beside its web server, no Turn resumed. The run's own private signed-in checks are
+ * reads it asked for, kept apart (`privateReads`, each in a window of the run's own): a write among them fails too (a
+ * database function's call, `CALL`, is how the database API reads, and is kept with the reads).
+ * @param {{sampled:number,effects:{at:number,what:string,kind:string}[],privateReads?:{at:number,what:string,method:string}[]}} observed */
+export function quietStartup(observed) {
+ if(!observed?.sampled) return unknown('the candidate\'s start was not sampled');
+ const effects=observed.effects??[];
+ const writes=(observed.privateReads??[]).filter(read=>!['GET','HEAD','CALL'].includes(read.method));
+ if(effects.length) return fail(`${effects.length} start-up effects with no traffic routed to the candidate`,{effects:effects.slice(0,10)});
+ if(writes.length) return fail(`${writes.length} private checks wrote`,{writes:writes.slice(0,10)});
+ return pass(`no start-up effect in ${observed.sampled} samples; ${(observed.privateReads??[]).length} private reads, all reads`);
+}
+
+/** One owner and one effect per synthetic identifier (#3523): each delivery (a Turn's send, a stream, a Screen
+ * socket, a queued job, a timer, a callback, a mail) reached exactly one process, the one that owns it, and had its
+ * effect exactly once. A second destination is a dual delivery; none, or an effect not read, decides nothing.
+ * @param {{id:string,owner:string,destinations:string[],effects:number|null}[]} deliveries */
+export function oneOwner(deliveries) {
+ if(!deliveries.length) return unknown('no delivery recorded');
+ const wrong=deliveries.filter(found=>found.destinations.some(to=>to!==found.owner)||found.destinations.length>1||found.effects===0||(found.effects??0)>1);
+ if(wrong.length) return fail(`${wrong.length} of ${deliveries.length} deliveries did not reach one owner once`,{wrong:wrong.slice(0,10)});
+ const unread=deliveries.filter(found=>!found.destinations.length||found.effects===null);
+ if(unread.length) return unknown(`${unread.length} deliveries were not observed`,{unread:unread.map(found=>found.id)});
+ return pass(`${deliveries.length} deliveries each reached their one owner, once`);
+}
+
+/** Exclusive Screen control (ADR 0060) across generations against a second claim: one person holds control, the
+ * second claim is refused, and the Engine's lease is a person's. Two holders at once, or a second claim granted, is a
+ * dual claim. @param {{holders:string[],secondClaim:'refused'|'granted'|null,lease:string|null}} control */
+export function exclusiveControl(control) {
+ if(control.holders.length>1||control.secondClaim==='granted') return fail(`${control.holders.length} holders at once, second claim ${control.secondClaim}`,control);
+ if(control.holders.length!==1||control.secondClaim!=='refused'||control.lease!=='human') return unknown('the Screen\'s control was not observed whole',control);
+ return pass('one holder; the second claim was refused; the Engine\'s lease is that person\'s',control);
+}
+
+/** Builds are told apart by their own identity (#3525): every build compared, repeat builds of one source included,
+ * has one, and no two share it. @param {{name:string,identity:string|null,actions?:number}[]} builds */
+export function distinctBuilds(builds) {
+ if(builds.length<2) return unknown('fewer than two builds compared');
+ const missing=builds.filter(build=>!build.identity);
+ if(missing.length) return fail(`${missing.length} builds have no identity`,{missing:missing.map(build=>build.name)});
+ const seen=new Map(); const shared=[];
+ for(const build of builds) { if(seen.has(build.identity)) shared.push([seen.get(build.identity),build.name]); seen.set(build.identity,build.name); }
+ if(shared.length) return fail(`${shared.length} pairs of builds share an identity`,{shared});
+ return pass(`${builds.length} builds, each with an identity of its own`);
+}
+
+/** No key in any place it must never be (#3525): each place was read, and none holds it. @param {{place:string,found:boolean|null}[]} places */
+export function noExposure(places) {
+ if(!places.length) return unknown('no place was read');
+ const found=places.filter(place=>place.found===true).map(place=>place.place);
+ if(found.length) return fail(`the key is in ${found.join(', ')}`,{found});
+ const unread=places.filter(place=>typeof place.found!=='boolean').map(place=>place.place);
+ if(unread.length) return unknown(`${unread.length} places were not read`,{unread});
+ return pass(`${places.length} places read, none holds the key`);
+}
+
+/** Fail closed (#3525): a request naming a build no generation serves (an unknown identity, a build retired) is
+ * refused (421) by the gateway, never answered by another build. @param {{what:string,status:number|string}[]} requests */
+export function refusedRequests(requests) {
+ if(!requests.length) return unknown('no request recorded');
+ const served=requests.filter(request=>typeof request.status==='number'&&request.status<400);
+ if(served.length) return fail(`${served.length} were answered by another build`,{served});
+ const other=requests.filter(request=>request.status!==421);
+ if(other.length) return unknown(`${other.length} were not refused as misdirected`,{other});
+ return pass(`${requests.length} requests refused, none answered by another build`);
+}
+
 /** A deliberately broken fixture judged by an ordinary check: it passes when the check caught it (judged it fail) and
  * fails when the check let it through, so a run is no-go when a negative is missed, never because one was caught.
  * @param {Judged} judged */
@@ -176,7 +251,7 @@ export function overall(verdicts) {
  return 'go';
 }
 
-const checks={continuity,coherentPairs,exactlyOnce,liveEvents,noForcedNavigation,sameOwners,noCandidateEffects,accessUnchanged,routingGate,ranToEnd,unexercised};
+const checks={continuity,coherentPairs,exactlyOnce,liveEvents,noForcedNavigation,sameOwners,noCandidateEffects,accessUnchanged,routingGate,ranToEnd,unexercised,quietStartup,oneOwner,exclusiveControl,distinctBuilds,noExposure,refusedRequests};
 /** The journeys a run probes throughout, every 100 ms. */
 export const journeys=['signed-out page','member page','Add-on API','health'];
 const continuityWindows=['warm-up to recovery','an unready candidate and a broken pin','failure after an acknowledged write','failure around the commit','failure after an acknowledged write, with failover'];
@@ -184,14 +259,36 @@ const continuityWindows=['warm-up to recovery','an unready candidate and a broke
  * judges it and, for a deliberately broken fixture, `fixture: true`; replay requires each one. */
 export const expectedObservations=[
  ...journeys.flatMap(journey=>[...continuityWindows.map(window=>({name:`continuity: ${journey}, ${window}`,check:'continuity'})),{name:`broken fixture: service gap (${journey})`,check:'continuity',fixture:true}]),
- {name:'candidate warms with no side effects',check:'noCandidateEffects'},
+ // The page candidate's start (#3523).
+ {name:'candidate start-up: first start, before traffic and while warming',check:'quietStartup'},
+ {name:'candidate start-up: repeated starts',check:'quietStartup'},
+ {name:'candidate start-up: private signed-in checks',check:'quietStartup'},
+ {name:'broken fixture: a candidate started as a second owner',check:'quietStartup',fixture:true},
  {name:'coherent pairs: probes, new tab and voluntary refresh',check:'coherentPairs'},
  {name:'broken fixture: mixed pair',check:'coherentPairs',fixture:true},
+ // Open tabs across builds (#3525).
+ {name:'build identities: repeat and changed builds each distinct',check:'distinctBuilds'},
+ {name:'broken fixture: two builds under one identity',check:'distinctBuilds',fixture:true},
+ {name:'old tab: delayed replies across the switch, of its own build',check:'exactlyOnce'},
  {name:'old tab: lazily loaded files of its own build',check:'exactlyOnce'},
  {name:'old tab: API after the switch',check:'exactlyOnce'},
  {name:'old tab: Server Action saved exactly once after the switch',check:'exactlyOnce'},
+ {name:'old tab: Server Action saved exactly once after rollback',check:'exactlyOnce'},
  {name:'old tab: no forced navigation after its Server Action',check:'noForcedNavigation'},
  {name:'old tab: no forced navigation on an in-app move after the switch',check:'noForcedNavigation'},
+ {name:'old tab: draft kept across the switch, its Server Action and rollback',check:'noForcedNavigation'},
+ {name:'old tab: every request served by the build that drew it, its API by the owner',check:'oneOwner'},
+ {name:'candidate-era tab after rollback: files, RSC read and Server Action on its own build',check:'exactlyOnce'},
+ {name:'candidate-era tab after rollback: no forced navigation',check:'noForcedNavigation'},
+ {name:'fail closed: an unknown identity and a retired build are refused',check:'refusedRequests'},
+ {name:'no Server Action key exposed: client files, pages, image metadata, logs and evidence',check:'noExposure'},
+ {name:'broken fixture: old tab routed to the other build, its files',check:'exactlyOnce',fixture:true},
+ {name:'broken fixture: misdirected Server Action',check:'exactlyOnce',fixture:true},
+ {name:'broken fixture: unintended navigation, an old tab\'s RSC read on the other build',check:'noForcedNavigation',fixture:true},
+ {name:'broken fixture: lost draft, an old tab reloaded',check:'noForcedNavigation',fixture:true},
+ {name:'broken fixture: API skew, an old tab\'s API answered off the owner',check:'oneOwner',fixture:true},
+ {name:'broken fixture: unknown identity served by the current build',check:'refusedRequests',fixture:true},
+ {name:'broken fixture: the key in the server manifest that holds it',check:'noExposure',fixture:true},
  {name:'writes during the overlap, read back after rollback',check:'exactlyOnce'},
  {name:'lost acknowledgement and retry: comment exactly once',check:'exactlyOnce'},
  {name:'Agent events exactly once',check:'exactlyOnce'},
@@ -200,9 +297,12 @@ export const expectedObservations=[
  {name:'acknowledged write before B failed, with failover',check:'exactlyOnce'},
  {name:'in-flight work when B failed, with failover',check:'exactlyOnce'},
  {name:'competing same-key writes from A and B, serialized by the one owner',check:'exactlyOnce'},
- {name:'Screen control stays exclusive across generations against a second claim',check:'unexercised'},
- {name:'one callback destination',check:'unexercised'},
- {name:'one job, timer and mail owner',check:'unexercised'},
+ // One owner for every stateful piece (#3523).
+ {name:'Screen control stays exclusive across generations against a second claim',check:'exclusiveControl'},
+ {name:'broken fixture: dual Screen claim through a second owner',check:'exclusiveControl',fixture:true},
+ {name:'one owner and one effect per synthetic identifier',check:'oneOwner'},
+ {name:'broken fixture: dual delivery to a second owner',check:'oneOwner',fixture:true},
+ {name:'broken fixture: a delivery routed to the page process',check:'oneOwner',fixture:true},
  {name:'broken fixture: duplicate effect',check:'exactlyOnce',fixture:true},
  {name:'broken fixture: lost write (a rewind)',check:'exactlyOnce',fixture:true},
  {name:'board stream on A: every move once, in order, across generations',check:'liveEvents'},
@@ -212,6 +312,7 @@ export const expectedObservations=[
  {name:'one worker, never a second',check:'sameOwners'},
  {name:'one Turn socket owner while B warms',check:'sameOwners'},
  {name:'access: the private board stays refused',check:'accessUnchanged'},
+ {name:'broken fixture: widened access',check:'accessUnchanged',fixture:true},
  {name:'routing gate: a ready, pinned candidate accepted; an unready one and a broken pin refused',check:'routingGate'},
  {name:'the run reached its end',check:'ranToEnd'},
 ];
