@@ -29,3 +29,42 @@ test('a bio longer than 500 characters is refused, and 500 is kept; it is counte
 test('a bio that is not text is refused',()=>{
  assert.deepEqual(profileOf({username:'a',bio:{}}),{ok:false,error:'bioInvalid'});
 });
+
+// #3418: Your profile's name and photo. A name is trimmed, never empty and at most 80 characters (the database's
+// set_name says the same); a photo is a PNG, JPEG or WebP image of at most 2 MB, told by its own bytes, never by a name
+// or a type the browser sent.
+import { nameOf, photoOf, longestPhoto, photoHref } from '../lib/person-profile.mjs';
+test('a name is trimmed and kept; an empty or blank one is refused as required',()=>{
+ assert.deepEqual(nameOf('  Salma Adel \n'),{ok:true,name:'Salma Adel'});
+ assert.deepEqual(nameOf('سلمى'),{ok:true,name:'سلمى'});
+ for(const name of [undefined,null,'','   ',5,{}]) assert.deepEqual(nameOf(name),{ok:false,error:'nameRequired'},String(name));
+});
+test('a name longer than 80 characters is refused, and 80 is kept, counted in characters',()=>{
+ assert.deepEqual(nameOf('ع'.repeat(81)),{ok:false,error:'nameTooLong'});
+ assert.equal(nameOf('ع'.repeat(80)).ok,true);
+});
+const png=Uint8Array.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a,0,0,0,13]);
+const jpeg=Uint8Array.from([0xff,0xd8,0xff,0xe0,0,16]);
+const webp=Uint8Array.from([...Buffer.from('RIFF'),0,0,0,0,...Buffer.from('WEBPVP8 ')]);
+test('a PNG, a JPEG and a WebP are photos, each told by its bytes',()=>{
+ assert.deepEqual(photoOf(png),{ok:true,type:'image/png',ext:'png'});
+ assert.deepEqual(photoOf(jpeg),{ok:true,type:'image/jpeg',ext:'jpg'});
+ assert.deepEqual(photoOf(webp),{ok:true,type:'image/webp',ext:'webp'});
+});
+test('a file that is not an image is refused as not an image, whatever it is called',()=>{
+ for(const bytes of [Buffer.from('%PDF-1.7'),Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'),Buffer.from('GIF89a'),new Uint8Array(0)]) assert.deepEqual(photoOf(bytes),{ok:false,error:'photoNotImage'});
+});
+test('a photo over 2 MB is refused as too large; 2 MB is kept',()=>{
+ assert.equal(longestPhoto,2*1024*1024);
+ const big=new Uint8Array(longestPhoto+1); big.set(png);
+ assert.deepEqual(photoOf(big),{ok:false,error:'photoTooLarge'});
+ const most=new Uint8Array(longestPhoto); most.set(png);
+ assert.equal(photoOf(most).ok,true);
+});
+test('a photo\'s address names its person and changes when the photo does; no photo has none',()=>{
+ const person='3a000000-0000-0000-0000-000000000011';
+ assert.equal(photoHref(person,null),null);
+ const one=photoHref(person,`${person}/${'a'.repeat(32)}.png`), two=photoHref(person,`${person}/${'b'.repeat(32)}.webp`);
+ assert.match(one,new RegExp(`^/api/profile/photo/${person}\\?v=`));
+ assert.notEqual(one,two);
+});

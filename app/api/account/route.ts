@@ -87,6 +87,16 @@ export async function DELETE(request: NextRequest) {
     if (forgotten.state !== 'forgotten') logActionFailure('deleteAccount', new Error(`Owner marks not taken off the Agents' plugins: ${forgotten.state}`));
    } catch (cleanupError) { logActionFailure('deleteAccount', cleanupError); }
   }
+  // Their photo goes too (#3418), as their username and bio did: no Company draws it any more, and its file leaves the
+  // bucket. The account is closed by now, so a failure is logged and the deletion still stands.
+  try {
+   const { data: photo, error: photoError } = await db.rpc('set_photo', { chosen_photo: null });
+   if (photoError) logActionFailure('deleteAccount', photoError);
+   else if (typeof photo === 'string' && photo) {
+    const { error: removeError } = await db.storage.from('profile-photos').remove([photo]);
+    if (removeError) logActionFailure('deleteAccount', removeError);
+   }
+  } catch (photoError) { logActionFailure('deleteAccount', photoError); }
   // Every session of theirs ends (this browser's included). The sign-in is closed by now, so a failed end is logged and
   // every refresh of a session is refused anyway.
   const ended = await db.auth.signOut({ scope: 'global' });

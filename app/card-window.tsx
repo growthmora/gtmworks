@@ -1,4 +1,5 @@
 'use client';
+import { PersonFace } from './person-face';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
@@ -144,7 +145,9 @@ function CardLog({company,board=boardChoice(company),card,c}:{company:string;boa
 }
 
 // A person's face where the reference draws one: their first letter.
-const Letter=({name,size}:{name:string,size:number})=><span className="me__av" style={{'--av':`${size}px`} as CSSProperties} aria-hidden="true">{Array.from(name.trim())[0]||'?'}</span>;
+// A person known here by the name the Engine keeps with what they did: their photo when one person the reader sees has
+// that name, else its first letter (app/person-face.tsx, #3418).
+const Letter=({name,size}:{name:string,size:number})=><PersonFace name={name} size={size}/>;
 const NoOne=({size}:{size:number})=><span className="cw-noone" style={{'--av':`${size}px`} as CSSProperties} aria-hidden="true"/>;
 
 const moves:Record<string,(index:number,count:number)=>number>={ArrowDown:(i,n)=>(i+1)%n,ArrowUp:(i,n)=>(i-1+n)%n,Home:()=>0,End:(_,n)=>n-1};

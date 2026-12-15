@@ -135,7 +135,7 @@ test('the Manager opens Usage, the Contributor and the Viewer cannot, and the se
   // One Company's rows name no Company (#3284): the column would repeat it on every row.
   const lead=manager.getByRole('row').filter({has:manager.getByRole('cell',{name:'Lead',exact:true})});
   await expect(lead.getByRole('cell')).toHaveText(['Lead','2,000','40','2']);
-  await expect(manager.locator('.usage-table').first().getByRole('columnheader')).toHaveText(['Agent','Input tokens','Output tokens','Conversations']);
+  await expect(manager.locator('.usage-table').first().getByRole('columnheader')).toHaveText(['Agent','Input tokens','Output tokens','Runs and chats']);
   await expect(manager.getByRole('row').filter({has:manager.getByRole('cell',{name:'Writer',exact:true})})).toHaveCount(0);
   await expect(manager.getByRole('row').filter({hasText:'Aleem'})).toHaveCount(0);
   // The standalone address the account menu links to opens Settings › Usage for them too, on its last 30 days (#900).

@@ -1,7 +1,7 @@
 {
   "settingsLearning": "Learning",
   "settingsLearningSub": "Agents learn by themselves: they save notes and write or improve their skills from the work. Every save is in the Activity log.",
-  "settingsRO": "This is changed by an Administrator only. You see it read only.",
+  "settingsRO": "Administrators change this. You see it read only.",
   "settingsLearnRecent": "What they learned recently",
   "settingsLearnRules": "What an agent changes about itself",
   "settingsLearnOnItsOwn": "Learns on its own",
@@ -17,5 +17,6 @@
   "settingsLearnTools": "Its tools and connected apps",
   "settingsLearnInstructions": "Its core instructions",
   "settingsLearnOwnerHint": "The agent proposes the change in the chat as a card, and it reaches the Administrators in “Waiting on you”. Nothing changes before that.",
-  "settingsLearnMixedName": "One of each"
+  "settingsLearnMixedName": "One of each",
+  "settingsROManagers": "Administrators and Managers change this. You see it read only."
 }

@@ -2,7 +2,7 @@ import { test, expect, freshSeed, laneRowsAsync, type Page, laneRunAsync as quer
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createHash } from 'node:crypto';
-import { signIn, openNavigation, seededPassword } from './sign-in';
+import { signIn, seededPassword } from './sign-in';
 import { createClient } from '@supabase/supabase-js';
 import { totp, wrongCode, codeAfter } from './totp';
 
@@ -29,12 +29,12 @@ test.afterAll(async ()=>{
  await query(`update auth.users set encrypted_password=extensions.crypt('${seededPassword}',extensions.gen_salt('bf')) where email='viewer@example.com'`);
 });
 
+// Team is in Settings › Members (#3418: the account menu's Team dialog is gone), opened at its address for the Company
+// of the page the person is on, read afresh each time.
 async function openTeam(page:Page) {
- await openNavigation(page);
- const item=page.getByRole('menu').getByRole('menuitem').filter({hasText:/^Team/});
- await expect(async()=>{ if(!await item.isVisible()) await page.locator('.sidebar #btn-me').click(); await expect(item).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
- await item.click();
- const dialog=page.getByRole('dialog',{name:'Team'});
+ const slug=new URL(page.url()).pathname.split('/')[2];
+ await page.goto(`/c/${slug}/settings?section=members`);
+ const dialog=page.getByRole('dialog',{name:'Settings'});
  await expect(dialog).toBeVisible();
  await expect(dialog.getByRole('row').first()).toBeVisible();
  return dialog;

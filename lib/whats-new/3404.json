@@ -1,0 +1,6 @@
+{
+ "issue": 3404,
+ "date": "2026-12-15",
+ "en": { "title": "Settings say who can change a section, and Usage counts runs and chats", "body": "A Settings section you can read but not change now says who changes it, Administrators alone or Administrators and Managers too. Usage now calls its count Runs and chats, since it counts every Task run, Routine and chat, not only conversations." },
+ "ar": { "title": "الإعدادات بتقول مين يقدر يغيّر كل جزء، والاستخدام بيعدّ التشغيلات والمحادثات", "body": "أي جزء في الإعدادات تقدر تقراه ومتقدرش تغيّره بقى بيقول مين اللي بيغيّره، الأدمنز بس ولا الأدمنز والمديرين كمان. والاستخدام بقى بيسمّي العدد بتاعه التشغيلات والمحادثات، لإنه بيعدّ كل تشغيل لمهمة وكل روتين وكل محادثة، مش المحادثات بس." }
+}

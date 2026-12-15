@@ -7,7 +7,6 @@ import type { Language } from '@/lib/i18n.mjs';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/settings.css';
-import '@/app/team-dialog.css';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/' }));
 
@@ -23,17 +22,16 @@ const members: TeamMember[] = [
 const save = vi.fn<SaveSwitch>(async () => '');
 afterEach(async () => { delete document.documentElement.dataset.theme; await page.viewport(414, 896); });
 
-// The Settings overlay's panel (`.sov .sov-ta`) at a phone's 357 px, or the account menu's Team dialog.
-const show = (language: Language, { agents = nine, width = 357, where = 'settings', members: rows = members, links = false }: { agents?: TeamAgent[], width?: number, where?: 'settings' | 'dialog', members?: TeamMember[], links?: boolean } = {}) => {
+// The Settings overlay's panel (`.sov .sov-ta`) at a phone's 357 px: Settings › Members is the Team table's one place
+// since the account menu's Team dialog went (#3418).
+const show = (language: Language, { agents = nine, width = 357, members: rows = members, links = false }: { agents?: TeamAgent[], width?: number, members?: TeamMember[], links?: boolean } = {}) => {
  // With links, the Administrator's password link stands beside each name (#954).
  const table = <TeamTable company="co-1" members={rows} ended={[]} agents={agents} allowed={new Set()} userId="p-9" owner={links} save={save}
   makePasswordLink={links ? async () => ({ link: 'https://example.test/l' }) : undefined}/>;
  const dir = language === 'ar' ? 'rtl' : 'ltr';
- return render(<LanguageProvider language={language}>{where === 'settings'
-  // The overlay's own root, drawn in place rather than over the page: it holds the overlay's spacing steps.
-  ? <div className="gw sov-root" dir={dir} style={{ position: 'static', display: 'block', padding: 0, width }}><div className="sov" style={{ display: 'block', height: 'auto', animation: 'none' }}><div className="sov-main"><div className="ta sov-ta">{table}</div></div></div></div>
-  // The dialog's own element, drawn in place rather than over the page, inside the app's own `.gw`.
-  : <div className="gw"><dialog open className="gw modal team-dlg" dir={dir} style={{ position: "static", width, height: "auto", animation: "none" }}><div className="modal__body ta sov-ta">{table}</div></dialog></div>}
+ // The overlay's own root, drawn in place rather than over the page: it holds the overlay's spacing steps.
+ return render(<LanguageProvider language={language}>
+  <div className="gw sov-root" dir={dir} style={{ position: 'static', display: 'block', padding: 0, width }}><div className="sov" style={{ display: 'block', height: 'auto', animation: 'none' }}><div className="sov-main"><div className="ta sov-ta">{table}</div></div></div></div>
  </LanguageProvider>);
 };
 const wrap = () => document.querySelector<HTMLElement>('.table-wrap')!;
@@ -48,9 +46,9 @@ const inside = (inner: DOMRect, outer: DOMRect) => inner.left >= outer.left - 1 
 // The element painted at a point, the topmost one.
 const at = (x: number, y: number) => document.elementFromPoint(x, y);
 
-for (const language of ['en', 'ar'] as const) for (const where of ['settings', 'dialog'] as const) {
- test(`in ${language}, scrolled to the last Agent in the ${where} table, every Member's name stays beside its switches`, async () => {
-  await show(language, { where });
+for (const language of ['en', 'ar'] as const) {
+ test(`in ${language}, scrolled to the last Agent in the settings table, every Member's name stays beside its switches`, async () => {
+  await show(language);
   expect(wrap().scrollWidth).toBeGreaterThan(wrap().clientWidth);
   await toEnd(language);
   const box = rect(wrap());

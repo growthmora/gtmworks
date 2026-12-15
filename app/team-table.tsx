@@ -1,4 +1,5 @@
 'use client';
+import { PersonFace } from './person-face';
 import { useEffect, useRef, useState, useTransition, type FocusEvent, type UIEvent } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentFace } from '@/components/agent-face';
@@ -24,7 +25,6 @@ export type TeamLink={id:string,label:string,role:string,made_by_name:string|nul
 // A Person the Administrator may add from another Company they administer (#952): the Company they come from is shown
 // beside their name, as two People may share one.
 export type TeamCandidate={person_id:string,name:string,company:string};
-export type TeamData={members:TeamMember[],ended:TeamEndedInvitation[],links:TeamLink[],agents:TeamAgent[],allowed:string[],candidates:TeamCandidate[]};
 export type CancelLink=(link:string)=>Promise<CancelAnswer>;
 // A Member's Role changed, or the Member removed (#1351): '' when saved, else the catalogue key of why not
 // (app/member-actions.ts). The database stays the only judge of who may.
@@ -105,7 +105,7 @@ function InviteLinkRow({link,cancelLink,cols}:{link:TeamLink,cancelLink:CancelLi
  </span></th></tr>;
 }
 
-// The email invitations ended by #953, where no Team table is drawn (a Company worked alone and its short Team dialog):
+// The email invitations ended by #953, where no Team table is drawn (a Company worked alone):
 // the name made from each email, its Role and that it is done, so the Administrator makes that Person an Invite link.
 export function EndedInvitations({ended}:{ended:TeamEndedInvitation[]}) {
  const {t}=useI18n();
@@ -163,7 +163,7 @@ export function TeamTable({company,members,ended,links=[],agents,allowed,userId,
  // row, their own too (the last Administrator stays, and the database says so); a Manager on no Administrator's row and
  // not on their own.
  const changeFor=(member:TeamMember)=>change&&(owner||(member.role!=='owner'&&member.person_id!==userId))?change:undefined;
- const who=(member:TeamMember)=>{const label=member.people?.name||t('member'); return <span className="ta-who"><span className="me__av pp-av" aria-hidden="true">{initial(label)}</span><span className="od-field"><span className="ta-name" title={label}><bdi>{label}</bdi>{member.person_id===userId&&<> <span className="ch-you">{t('settingsYouMark')}</span></>}</span><span className="ta-role">{t(member.role)}</span></span></span>;};
+ const who=(member:TeamMember)=>{const label=member.people?.name||t('member'); return <span className="ta-who"><PersonFace person={member.person_id} name={label} className="me__av pp-av"/><span className="od-field"><span className="ta-name" title={label}><bdi>{label}</bdi>{member.person_id===userId&&<> <span className="ch-you">{t('settingsYouMark')}</span></>}</span><span className="ta-role">{t(member.role)}</span></span></span>;};
  const others=agents.filter(agent=>!agent.is_default);
  return <><div className="table-wrap" data-scrolled={scrolled||undefined} onScroll={event=>setScrolled(scrolledAway(event))} onFocus={clearOfNames}><table className="table ta-table">
   <thead><tr><th scope="col" className="ta-names">{t('settingsMember')}</th>{agents.map(agent=><th scope="col" key={agent.id}><span className="ta-ag"><AgentFace agent={agent.id} size={24}/><bdi>{agent.name}</bdi></span></th>)}</tr></thead>

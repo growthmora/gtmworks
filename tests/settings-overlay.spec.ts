@@ -5,7 +5,7 @@ import { laneHermes } from './lane-hermes';
 import { dialogExit, recordDialogExit, dialogRecords, type DialogExitRecord } from './dialog-exit';
 import { tabUntil } from './keyboard';
 
-// The settings overlay (#26): opened from the account menu over the page, closed back to it, one address per state,
+// The settings overlay (#26): opened from the sidebar's gear (#3418) over the page, closed back to it, one address per state,
 // the company's real Agents (the main one first), and the Owner's agent controls checked again on the server.
 const company='10000000-0000-0000-0000-000000000003';
 const owner='20000000-0000-0000-0000-000000000001';
@@ -17,17 +17,16 @@ const dashboardRow='Engine logs and system (advanced)';
 const toolKeysRow='Tools\' keys';
 const sections=[
  'Company', 'Members', 'Company knowledge', 'Business lines', 'Add-ons', 'Agents', 'Learning', 'Routines', 'Apps', 'Providers', 'Voice',
- toolKeysRow, 'Usage', dashboardRow, 'Backups', 'Your account', 'Your voice', 'About',
+ toolKeysRow, 'Usage', dashboardRow, 'Backups', 'Your profile', 'Your account', 'Your voice', 'About',
 ];
 const staffSections=sections.filter(section=>section!=='Backups'&&section!=='Add-ons'&&section!==dashboardRow&&section!==toolKeysRow);
 
-test('the account menu opens Settings over the page, Escape and the close button return to it',async({page})=>{
+test('the gear opens Settings over the page, Escape and the close button return to it',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
  for(const close of ['button','Escape']) {
   await openNavigation(page);
-  const settings=page.getByRole('menu').getByRole('menuitem').filter({hasText:/^Settings/});
-  // A click that lands while the page is still being swapped in is repeated until the menu opens.
-  await expect(async()=>{ if(!await settings.isVisible()) await page.locator('.sidebar #btn-me').click(); await expect(settings).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
+  const settings=page.locator('.sidebar #btn-settings');
+  await expect(settings).toBeVisible();
   await settings.click();
   const overlay=page.getByRole('dialog',{name:'Settings'});
   await expect(overlay).toBeVisible();
@@ -51,16 +50,16 @@ test('the account menu opens Settings over the page, Escape and the close button
 
 // #612: Settings open over the page the person is on. On a wide screen a floating dialog with its breadcrumb leaves that
 // page in view behind it, out of reach; on a phone it covers the window. Closing finds the page as it was left: the same
-// drawing of it, not one drawn again, with the focus back on the account button that opened Settings.
-test('Settings open over the board, which stays as it was left, and closing gives the focus back to the account button',async({page})=>{
+// drawing of it, not one drawn again, with the focus back on the gear that opened Settings.
+test('Settings open over the board, which stays as it was left, and closing gives the focus back to the gear',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
  const board=page.locator('.work-root');
  await expect(board).toBeVisible();
  // A mark only this drawing of the board carries: a board drawn again would not have it.
  await board.evaluate(node=>node.setAttribute('data-kept','yes'));
  await openNavigation(page);
- const settings=page.getByRole('menu').getByRole('menuitem').filter({hasText:/^Settings/});
- await expect(async()=>{ if(!await settings.isVisible()) await page.locator('.sidebar #btn-me').click(); await expect(settings).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
+ const settings=page.locator('.sidebar #btn-settings');
+ await expect(settings).toBeVisible();
  await settings.click();
  const overlay=page.getByRole('dialog',{name:'Settings'});
  await expect(overlay).toBeVisible();
@@ -84,15 +83,15 @@ test('Settings open over the board, which stays as it was left, and closing give
  await expect(overlay).toHaveCount(0);
  await expect(board).toHaveAttribute('data-kept','yes');
  await expect(page.locator('[data-workspace]')).not.toHaveAttribute('inert');
- await expect(page.locator('#btn-me')).toBeFocused();
+ await expect(page.locator('#btn-settings')).toBeFocused();
 });
 
 // #612: a session that ran out while the board stayed open. Settings opened over it go to sign in, and back to Settings.
 test('Settings opened over a page after the session ran out go to sign in, then back to Settings',async({page,context})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
  await openNavigation(page);
- const settings=page.getByRole('menu').getByRole('menuitem').filter({hasText:/^Settings/});
- await expect(async()=>{ if(!await settings.isVisible()) await page.locator('.sidebar #btn-me').click(); await expect(settings).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
+ const settings=page.locator('.sidebar #btn-settings');
+ await expect(settings).toBeVisible();
  await context.clearCookies();
  await settings.click();
  await expect(page).toHaveURL(/\/sign-in\?next=%2Fc%2Frs-learning%2Fsettings$/);
@@ -103,16 +102,14 @@ test('Settings opened over a page after the session ran out go to sign in, then 
  await expect(page.getByRole('dialog',{name:'Settings'})).toBeVisible();
 });
 
-// #612: on a phone the account button sits in the navigation drawer, which is closed again once Settings are open, so
+// #612: on a phone the gear sits in the navigation drawer, which is closed again once Settings are open, so
 // closing them gives the focus to the button that opens the drawer.
-test('on a phone, closing Settings opened from the account menu gives the focus to the menu button',async({page})=>{
+test('on a phone, closing Settings opened from the gear gives the focus to the menu button',async({page})=>{
  await page.setViewportSize({width:390,height:844});
  await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
- // openNavigation waits for the phone's drawer; the account button is pressed once the drawer is open and hydrated.
+ // openNavigation waits for the phone's drawer; the gear is pressed once the drawer is open and hydrated.
  await openNavigation(page);
- const menu=page.locator('.sidebar #btn-me');
- await menu.click();
- const settings=page.getByRole('menu').getByRole('menuitem').filter({hasText:/^Settings/});
+ const settings=page.locator('.sidebar #btn-settings');
  await expect(settings).toBeVisible();
  await settings.click();
  const overlay=page.getByRole('dialog',{name:'Settings'});
@@ -141,7 +138,7 @@ test('on a phone Settings cover the whole window, and the open page is the bread
 });
 
 // #342: the bundled Hermes is the only Hermes. No Settings section, menu entry or address connects another one.
-test('Settings offer no way to connect an outside Hermes, in any section, the account menu or the old address',async({page})=>{
+test('Settings offer no way to connect an outside Hermes, in any section, the sidebar or the old address',async({page})=>{
  await laneRunAsync(`update public.people set language='en' where id='${owner}'`);
  await signIn(page,'omar@example.com','/c/rs-learning/settings');
  const overlay=page.getByRole('dialog',{name:'Settings'});
@@ -159,20 +156,17 @@ test('Settings offer no way to connect an outside Hermes, in any section, the ac
  }
  await page.goto('/c/rs-learning/home');
  await openNavigation(page);
- await expect(page.getByRole('menuitem',{name:/Agent keys|Hermes connection/i})).toHaveCount(0);
+ await expect(page.locator('.sidebar').getByRole('link',{name:/Agent keys|Hermes connection/i})).toHaveCount(0);
  expect((await page.goto('/c/rs-learning/settings/agents'))?.status()).toBe(404);
  expect((await page.request.post('/api/hermes-connections',{data:{company:'10000000-0000-0000-0000-000000000001',intent:'save'}})).status()).toBe(404);
 });
 
-test('the keyboard alone opens Settings from the account menu, moves between sections and closes it with Escape',async({page})=>{
+test('the keyboard alone opens Settings from the gear, moves between sections and closes it with Escape',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
  await openNavigation(page);
- const settings=page.getByRole('menu').getByRole('menuitem').filter({hasText:/^Settings/});
- // Opening the menu puts focus on the chosen language, as the reference does (#173), and Home moves it to the first item,
- // Settings. A key press that lands while the page is still being swapped in is repeated until the menu opens.
- const chosen=page.getByRole('menu').getByRole('menuitemradio',{name:/^English/});
- await expect(async()=>{ if(!await settings.isVisible()) await page.locator('.sidebar #btn-me').press('Enter'); await expect(chosen).toBeFocused({timeout:2000}); }).toPass({timeout:30000});
- await page.keyboard.press('Home');
+ const settings=page.locator('.sidebar #btn-settings');
+ // The gear is a link reached by the keyboard (#3418); Enter follows it.
+ await settings.focus();
  await expect(settings).toBeFocused();
  await page.keyboard.press('Enter');
  const overlay=page.getByRole('dialog',{name:'Settings'});
@@ -343,7 +337,7 @@ test('a Viewer sees only the Members, the Business lines, the Agents and their a
  await signIn(page,'viewer@example.com','/c/rs-learning/home');
  await page.goto('/c/rs-learning/settings?section=company');
  const overlay=page.getByRole('dialog',{name:'Settings'});
- await expect(overlay.locator('.sov-nav .sb-item')).toHaveText(['Members','Business lines','Agents','Your account','About']);
+ await expect(overlay.locator('.sov-nav .sb-item')).toHaveText(['Members','Business lines','Agents','Your profile','Your account','About']);
  // Asking for the Company section falls back to the Viewer's first one, the Agents (#1157), and says so above it (#3402).
  await expect(overlay.getByRole('heading',{name:'Agents',exact:true})).toBeVisible();
  await expect(overlay.locator('#sov-refused')).toHaveText('Company isn’t open to your Role, so Settings opened this page instead.');
@@ -375,7 +369,7 @@ const roleViews=[
  {role:'Owner',email:'omar@example.com',sections,readOnly:false,company:['#co-name'],members:['.sov-ta table','.inv-sec .inv-open','[aria-labelledby=co-h-log] .panel-row'],agents:['a[href$="/chat?new=agent"]','.talk-tip a'],agent:['#danger-pause','#danger-delete','.talk-tip a']},
  {role:'Manager',email:'manager@example.com',sections:staffSections,readOnly:false,company:['.ro-text'],members:['.sov-ta table','[aria-labelledby=co-h-log] .panel-row'],agents:['.talk-tip a'],agent:['.talk-tip a']},
  {role:'Contributor',email:'reviewer@example.com',sections:staffSections.filter(section=>section!=='Usage'&&section!=='Voice'),readOnly:true,company:['.ro-text','.ro-note:not(.sov-warn)'],members:['.ro-note:not(.sov-warn)','[aria-labelledby=co-h-mem] .panel-row','[aria-labelledby=co-h-log] .panel-row'],agents:['.ro-note','.talk-tip a'],agent:['.ro-note','.talk-tip a']},
- {role:'Viewer',email:'viewer@example.com',sections:['Members','Business lines','Agents','Your account','About'],readOnly:true,company:null,members:['.ro-note:not(.sov-warn)','[aria-labelledby=co-h-mem] .panel-row','[aria-labelledby=co-h-log] .panel-row'],agents:['.ro-note'],agent:['.ro-note']},
+ {role:'Viewer',email:'viewer@example.com',sections:['Members','Business lines','Agents','Your profile','Your account','About'],readOnly:true,company:null,members:['.ro-note:not(.sov-warn)','[aria-labelledby=co-h-mem] .panel-row','[aria-labelledby=co-h-log] .panel-row'],agents:['.ro-note'],agent:['.ro-note']},
 ];
 
 for(const view of roleViews) test(`${view.role}: Settings shows only what the Role allows, and only an Owner removes another Agent`,async({page})=>{
@@ -554,8 +548,8 @@ for(const who of [{role:'Owner',email:'omar@example.com',sections:['account','ag
  });
  const seen=()=>dialogRecords(page);
  await openNavigation(page);
- const settings=page.getByRole('menu').getByRole('menuitem').filter({hasText:/^Settings/});
- await expect(async()=>{ if(!await settings.isVisible()) await page.locator('.sidebar #btn-me').click(); await expect(settings).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
+ const settings=page.locator('.sidebar #btn-settings');
+ await expect(settings).toBeVisible();
  await settings.click();
  const overlay=page.getByRole('dialog',{name:'Settings'});
  await expect(overlay).toBeVisible();
@@ -576,8 +570,8 @@ test('with reduced motion Settings leave at once, with no exit, by Escape',async
  await page.emulateMedia({reducedMotion:'reduce'});
  await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
  await openNavigation(page);
- const settings=page.getByRole('menu').getByRole('menuitem').filter({hasText:/^Settings/});
- await expect(async()=>{ if(!await settings.isVisible()) await page.locator('.sidebar #btn-me').click(); await expect(settings).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
+ const settings=page.locator('.sidebar #btn-settings');
+ await expect(settings).toBeVisible();
  await settings.click();
  const overlay=page.getByRole('dialog',{name:'Settings'});
  await expect(overlay).toBeVisible();
@@ -633,7 +627,7 @@ test('in Arabic a Viewer finds their sections by their Arabic names and never on
   const overlay=page.getByRole('dialog',{name:'الإعدادات'});
   const find=overlay.getByRole('searchbox',{name:'دوّر على إعداد'});
   const shown=overlay.locator('.sov-nav .sb-item');
-  await expect(shown).toHaveText(['الأعضاء','خطوط العمل','الوكلاء','حسابك','عن gtmworks']);
+  await expect(shown).toHaveText(['الأعضاء','خطوط العمل','الوكلاء','ملفك','حسابك','عن gtmworks']);
   await expect(async()=>{ await overlay.locator('.sov__title').click(); await page.keyboard.press('/'); await expect(find).toBeFocused({timeout:2000}); }).toPass({timeout:30000});
   await page.keyboard.type('الوكلا');
   await expect(shown).toHaveText(['الوكلاء']);
@@ -649,6 +643,6 @@ test('in Arabic a Viewer finds their sections by their Arabic names and never on
    await expect(shown).toHaveCount(0);
   }
   await overlay.getByRole('button',{name:'امسح البحث'}).click();
-  await expect(shown).toHaveText(['الأعضاء','خطوط العمل','الوكلاء','حسابك','عن gtmworks']);
+  await expect(shown).toHaveText(['الأعضاء','خطوط العمل','الوكلاء','ملفك','حسابك','عن gtmworks']);
  } finally { await laneRunAsync(`update public.people set language='en' where id=${viewer}`); }
 });

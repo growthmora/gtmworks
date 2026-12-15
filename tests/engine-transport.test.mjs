@@ -130,6 +130,40 @@ test('a Run\'s start and what a person tells a Run are sent at their turn withou
  } finally { logged.mock.restore(); await engine.close(); }
 });
 
+// #3266: an app's connection test waits on the app's own server (15 to 25 s on production), and the plugin's batch of
+// read routes waits on the plugin's own gate: neither says the listener stopped answering. Asked `apart`, such a call
+// holds none of the listener's places, waits on no slow wait, and its timeout leaves the listener answering, so a Settings
+// part's reads beside it are never held to one at a time and never run out at their 5 s deadline waiting for a turn.
+test('a call asked apart (an app\'s test, the batch of reads) that times out leaves the listener answering, and holds none of its places', async()=>{
+ const engine=await slowListener();
+ const logged=mock.method(console,'log',()=>{});
+ try {
+  const at={address:engine.address,key:'k'};
+  engine.state.delay=5000;
+  const test=await failureOf(engineRequest(at,{listener:'api',path:'/test',method:'POST',deadline:reachesListener,apart:true}));
+  assert.equal(test.cause,'timedOut');
+  assert.deepEqual(listenerHealth(at,'api'),{state:'answering',cause:null},'a test that ran out of time says nothing of the listener');
+  assert.deepEqual(stateLines(logged),[],'no state line');
+  // While callLimit calls apart are open and waiting on their apps, a read is still sent at once and answered.
+  const arrived=engine.state.arrivals.length;
+  const tests=Array.from({length:callLimit},()=>engineRequest(at,{path:'/test',method:'POST',deadline:1500,apart:true}).catch(error=>error));
+  // The read is sent once every call apart has reached the Engine and is waiting there, so it is sent beside them all.
+  for(const until=Date.now()+1000; engine.state.arrivals.length<arrived+callLimit;) {
+   assert.ok(Date.now()<until,`every call apart reached the Engine (${engine.state.arrivals.length-arrived} of ${callLimit})`);
+   await new Promise(resolve=>setTimeout(resolve,5));
+  }
+  const sentBefore=engine.state.arrivals.length;
+  engine.state.delay=0;
+  const began=Date.now();
+  const read=await engineRequest(at,{path:'/api/config',deadline:1000});
+  assert.equal(read.status,200);
+  assert.ok(Date.now()-began<300,`the read waited on no test (${Date.now()-began} ms)`);
+  assert.equal(engine.state.arrivals.length,sentBefore+1);
+  await Promise.all(tests);
+  assert.deepEqual(listenerHealth(at,'api'),{state:'answering',cause:null});
+ } finally { logged.mock.restore(); await engine.close(); }
+});
+
 test('a listener nothing connects to is down, asked one call at a time by every caller, and back the moment it answers', async()=>{
  const engine=await listener();
  const logged=mock.method(console,'log',()=>{});

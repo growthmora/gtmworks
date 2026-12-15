@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { signIn } from './sign-in';
 import { drawnWithoutReload } from './drawn-without-reload';
 import { i18n, type Language } from '../lib/i18n.mjs';
@@ -10,7 +9,8 @@ import { i18n, type Language } from '../lib/i18n.mjs';
 // page draws them itself (useRedrawnSave, app/settings-redraw.ts), Settings take the language and look they were drawn in
 // (app/settings-drawn-in.tsx), and the layout (the sidebar) is read once Settings close. Opened over a page, and at the
 // address before any move, the layout is read at once, as before.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const query=(sql:string)=>laneRunAsync(sql);
+const rows=(sql:string)=>laneRowsAsync(sql);
 const omar='20000000-0000-0000-0000-000000000001';
 const sidebar=(page:Page)=>page.locator('.sidebar');
 const html=(page:Page)=>page.locator('html');
@@ -20,7 +20,7 @@ const putBack=()=>query(`update public.people set language='en',theme='device',v
 
 test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{ freshSeed(testInfo); });
-test.afterEach(()=>{ putBack(); });
+test.afterEach(async()=>{ await putBack(); });
 
 // Settings loaded at their own address on Company, then moved inside to `section`.
 async function movedAtAddress(page:Page,section:string,language:Language='en') {
@@ -34,7 +34,7 @@ async function movedAtAddress(page:Page,section:string,language:Language='en') {
 
 for(const [from,to] of [['en','ar'],['ar','en']] as const) {
  test(`a language chosen in Your account at Settings' address, ${from} to ${to}, changes the page's language and direction with no reload`,async({page})=>{
-  query(`update public.people set language='${from}' where id='${omar}'`);
+  await query(`update public.people set language='${from}' where id='${omar}'`);
   await signIn(page,'omar@example.com','/c/aleem/home');
   const overlay=await movedAtAddress(page,'account',from);
   await expect(html(page)).toHaveAttribute('lang',from);
@@ -74,8 +74,7 @@ test('a look chosen in Your account at Settings\' address is the page\'s look at
   await overlay.locator('#sov-close').click();
   await expect(overlay).toHaveCount(0);
  });
- // The sidebar's own theme button, read with the layout, knows the look.
- await expect(page.locator('#btn-theme')).toHaveAttribute('aria-pressed','true');
+ // The page left under Settings keeps the look: the sidebar has no theme button of its own any more (#3418).
  await expect(html(page)).toHaveAttribute('data-theme','dark');
 });
 
@@ -87,7 +86,7 @@ test('a Your voice choice at Settings\' address is kept, shown again when the se
   await limit.selectOption('120');
   await expect(page.locator('.toast')).toBeVisible();
  });
- expect(JSON.parse(query(`select voice_longest_recording from public.people where id='${omar}'`))[0].voice_longest_recording).toBe(120);
+ expect((await rows(`select voice_longest_recording from public.people where id='${omar}'`))[0].voice_longest_recording).toBe(120);
  // The section the router kept from before the change is read afresh when reached again.
  await drawnWithoutReload(page,async()=>{
   await overlay.locator('#sov-nav-account').click();
@@ -101,7 +100,7 @@ test('a Your voice choice at Settings\' address is kept, shown again when the se
 
 test('opened over a page, and at Settings\' address before any move, a language, a look and a voice choice still show, with no reload',async({page})=>{
  await signIn(page,'omar@example.com','/c/aleem/home');
- // Over a page: the account menu's Settings, then Your account. The sidebar follows at once.
+ // Over a page: a Settings link of the sidebar, then Your account. The sidebar follows at once.
  await expect(async()=>{ await sidebar(page).getByRole('link',{name:'Company knowledge'}).click(); await expect(overlayOf(page)).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
  const overlay=overlayOf(page);
  await overlay.locator('#sov-nav-account').click();
@@ -116,14 +115,13 @@ test('opened over a page, and at Settings\' address before any move, a language,
   await arabic.locator('#ac-th-dark').click();
   await expect(html(page)).toHaveAttribute('data-theme','dark');
  });
- await expect(page.locator('#btn-theme')).toHaveAttribute('aria-pressed','true');
  await arabic.locator('#sov-nav-your-voice').click();
  await expect(page).toHaveURL(/section=your-voice$/);
  await drawnWithoutReload(page,async()=>{
   await arabic.locator('#yv-pause').selectOption('2.5');
   await expect(page.locator('.toast')).toBeVisible();
  });
- expect(Number(JSON.parse(query(`select voice_turn_end from public.people where id='${omar}'`))[0].voice_turn_end)).toBe(2.5);
+ expect(Number((await rows(`select voice_turn_end from public.people where id='${omar}'`))[0].voice_turn_end)).toBe(2.5);
  // At the address, before any move: each choice is drawn there too.
  await page.goto('/c/aleem/settings?section=account');
  await drawnWithoutReload(page,async()=>{

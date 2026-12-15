@@ -9,6 +9,7 @@ import { inviteRoles } from '@/lib/member-roles.mjs';
 import { AgentFace } from '@/components/agent-face';
 import { ShellIcon } from '@/components/shell-icon';
 import { SettingsIcon } from './settings-icons';
+import { PersonFace } from './person-face';
 import { writeClipboard } from '@/lib/clipboard';
 import { toast } from './toast';
 import type { FirstRunFinish, FirstRunLink } from '@/lib/first-run-choice';
@@ -40,7 +41,7 @@ export function FirstRunGate({question,children}:{question:ReactNode|null,childr
 // answer is kept on the Company only when the second step ends; once it is saved the question leaves with the dialog's
 // exit and the workspace opens on the Owner's Conversation with the main Agent (#130; design-reference: closeDlg). A save
 // that fails keeps the question with its error. The action comes as a prop, so its component test needs no server.
-export default function FirstRunChoice({slug,company,companyName,personName,lead,brand,mark,finish}:{slug:string,company:string,companyName:string,personName:string,lead:{id:string,name:string}|null,brand:ReactNode,mark:ReactNode,finish:FirstRunFinish}) {
+export default function FirstRunChoice({slug,company,companyName,person,personName,lead,brand,mark,finish}:{slug:string,company:string,companyName:string,person?:string,personName:string,lead:{id:string,name:string}|null,brand:ReactNode,mark:ReactNode,finish:FirstRunFinish}) {
  const {t,language}=useI18n();
  const [mode,setMode]=useState<Mode|null>(null);
  const [step,setStep]=useState<'mode'|'invite'>('mode');
@@ -77,9 +78,8 @@ export default function FirstRunChoice({slug,company,companyName,personName,lead
  },[]);
  // A step that changes or a row added or removed says where the focus goes next.
  useEffect(()=>{ if(focusTo.current) { document.getElementById(focusTo.current)?.focus(); focusTo.current=null; } });
- const initial=(personName.trim()[0]||'·').toUpperCase();
  const art=(choice:Mode)=><span className="fr-art" aria-hidden="true">
-  <span className="fr-ppl"><span className="me__av">{initial}</span>{choice==='team'&&<><span className="me__av fr-ppl__more"/><span className="me__av fr-ppl__more"/></>}</span>
+  <span className="fr-ppl"><PersonFace person={person} name={personName}/>{choice==='team'&&<><span className="me__av fr-ppl__more"/><span className="me__av fr-ppl__more"/></>}</span>
   <span className="fr-art__plus"><ShellIcon name="plus"/></span>
   {lead?<AgentFace agent={lead.id} size={32}/>:<span className="me__av"/>}
  </span>;

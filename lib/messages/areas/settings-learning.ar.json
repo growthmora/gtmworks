@@ -1,7 +1,7 @@
 {
   "settingsLearning": "التعلّم",
   "settingsLearningSub": "الوكلاء بيتعلّموا لوحدهم: بيحفظوا ملاحظات، وبيكتبوا ويحسّنوا مهاراتهم من الشغل. وكل حفظة بتتكتب في سجل النشاط.",
-  "settingsRO": "ده بيغيّره الأدمن بس. انت شايفه قراءة بس.",
+  "settingsRO": "ده بيغيّره الأدمنز بس. انت شايفه قراءة بس.",
   "settingsLearnRecent": "اتعلّموا إيه مؤخراً",
   "settingsLearnRules": "الوكيل بيغيّر إيه في نفسه",
   "settingsLearnOnItsOwn": "يتعلّم لوحده",
@@ -17,5 +17,6 @@
   "settingsLearnTools": "أدواته والتطبيقات المتوصلة",
   "settingsLearnInstructions": "تعليماته الأساسية",
   "settingsLearnOwnerHint": "الوكيل بيقترح التغيير في المحادثة بطاقة، وبيوصل للأدمنز في «مستنيك». مفيش حاجة بتتغيّر قبلها.",
-  "settingsLearnMixedName": "واحدة من كل نوع"
+  "settingsLearnMixedName": "واحدة من كل نوع",
+  "settingsROManagers": "ده بيغيّره الأدمنز والمديرين بس. انت شايفه قراءة بس."
 }

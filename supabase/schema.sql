@@ -12061,6 +12061,47 @@ end $$;
 ALTER FUNCTION public.set_language(chosen_language text) OWNER TO postgres;
 
 --
+-- Name: set_name(text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.set_name(chosen_name text) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare said text:=regexp_replace(coalesce(chosen_name,''),
+ '^[\u0009-\u000d\u0020\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+|[\u0009-\u000d\u0020\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+$','','g');
+begin
+ if auth.uid() is null then raise exception 'authentication required'; end if;
+ if said='' then raise exception 'nameRequired' using errcode='22023'; end if;
+ if char_length(said)>80 then raise exception 'nameTooLong' using errcode='22023'; end if;
+ update public.people set name=said where id=auth.uid();
+ if not found then raise exception 'person not found'; end if;
+ return said;
+end $_$;
+
+ALTER FUNCTION public.set_name(chosen_name text) OWNER TO postgres;
+
+--
+-- Name: set_photo(text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.set_photo(chosen_photo text) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare before text;
+begin
+ if auth.uid() is null then raise exception 'authentication required'; end if;
+ if chosen_photo is not null and split_part(chosen_photo,'/',1)<>auth.uid()::text then raise exception 'photoNotYours' using errcode='42501'; end if;
+ select photo into before from public.people where id=auth.uid() for update;
+ if not found then raise exception 'person not found'; end if;
+ update public.people set photo=chosen_photo where id=auth.uid();
+ return before;
+end $$;
+
+ALTER FUNCTION public.set_photo(chosen_photo text) OWNER TO postgres;
+
+--
 -- Name: set_provider_model(uuid, text, text, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -13433,8 +13474,10 @@ CREATE TABLE public.people (
     voice_thinking_sound text,
     username text,
     bio text,
+    photo text,
     CONSTRAINT people_bio_check CHECK (((char_length(bio) >= 1) AND (char_length(bio) <= 500))),
     CONSTRAINT people_language_check CHECK ((language = ANY (ARRAY['en'::text, 'ar'::text]))),
+    CONSTRAINT people_photo_check CHECK (((photo ~ '^[0-9a-f-]{36}/[0-9a-f]{32}\.(png|jpg|webp)$'::text) AND (split_part(photo, '/'::text, 1) = (id)::text))),
     CONSTRAINT people_theme_check CHECK ((theme = ANY (ARRAY['light'::text, 'dark'::text, 'device'::text]))),
     CONSTRAINT people_username_check CHECK ((username ~ '^[a-z0-9_]{1,30}$'::text)),
     CONSTRAINT people_voice_longest_recording_check CHECK ((voice_longest_recording = ANY (ARRAY[30, 60, 120, 300]))),
@@ -23605,6 +23648,20 @@ GRANT ALL ON FUNCTION public.set_language(chosen_language text) TO authenticated
 GRANT ALL ON FUNCTION public.set_language(chosen_language text) TO service_role;
 
 --
+-- Name: FUNCTION set_name(chosen_name text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.set_name(chosen_name text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.set_name(chosen_name text) TO authenticated;
+
+--
+-- Name: FUNCTION set_photo(chosen_photo text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.set_photo(chosen_photo text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.set_photo(chosen_photo text) TO authenticated;
+
+--
 -- Name: FUNCTION set_provider_model(c uuid, provider_entry text, provider_model text, turned_on boolean); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -24748,6 +24805,12 @@ CASE
 END)));
 CREATE POLICY old_board_files_closed ON storage.objects AS RESTRICTIVE FOR SELECT TO authenticated USING (((bucket_id <> 'creatives'::text) OR ((storage.foldername(name))[2] IS NULL) OR ((storage.foldername(name))[2] = ANY (ARRAY['conversations'::text, 'channels'::text]))));
 CREATE POLICY old_board_files_closed_write ON storage.objects AS RESTRICTIVE FOR INSERT TO authenticated WITH CHECK (((bucket_id <> 'creatives'::text) OR ((storage.foldername(name))[2] IS NULL) OR ((storage.foldername(name))[2] = ANY (ARRAY['conversations'::text, 'channels'::text]))));
+CREATE POLICY profile_photo_read ON storage.objects AS PERMISSIVE FOR SELECT TO authenticated USING (((bucket_id = 'profile-photos'::text) AND (((storage.foldername(name))[1] = (( SELECT uid() AS uid))::text) OR (EXISTS ( SELECT 1
+   FROM people p
+  WHERE (p.photo = objects.name))))));
+CREATE POLICY profile_photo_remove ON storage.objects AS PERMISSIVE FOR DELETE TO authenticated USING (((bucket_id = 'profile-photos'::text) AND ((storage.foldername(name))[1] = (( SELECT uid() AS uid))::text)));
+CREATE POLICY profile_photo_write ON storage.objects AS PERMISSIVE FOR INSERT TO authenticated WITH CHECK (((bucket_id = 'profile-photos'::text) AND ((storage.foldername(name))[1] = (( SELECT uid() AS uid))::text)));
 -- Storage buckets
 -- bucket creatives: public f, file size limit none, types any
 -- bucket plan-board: public f, file size limit 10485760, types any
+-- bucket profile-photos: public f, file size limit 2097152, types image/png, image/jpeg, image/webp

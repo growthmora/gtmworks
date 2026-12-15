@@ -2,7 +2,7 @@ import './tokens.css';
 import './shell.css';
 import { getI18n } from '@/lib/i18n-server';
 import { supabase } from '@/lib/supabase';
-import AccountMenu, { ThemeToggle } from './account-menu';
+import { SidebarPerson, SettingsGear, SidebarMore } from './sidebar-foot';
 import Link from '@/lib/link';
 import { shellNav } from '@/lib/navigation';
 import { recentChats } from '@/lib/sidebar-chats';
@@ -69,16 +69,17 @@ type Company = {id:string,slug:string,name:string};
 // The frame every screen sits in (design-reference: #sidebar), drawn once by the Company's layout (#789): moving between
 // its pages draws only the page, and the sidebar stays as it is, read once; its poll (app/sidebar-live) keeps the counts,
 // the chats and the Agents' faces fresh. From the top: the Company, search and a new chat with Lead; the entries; the
-// Agents with Lead first; this person's recent chats and cards; Connect apps, which opens the apps as a sheet over the page (#201), the
-// account and theme. The install owner also sees the updates item above Connect apps when there is something to say of
-// gtmworks's updates (#442, #917, #3409).
+// Agents with Lead first; this person's recent chats and cards; More (#3418); Connect apps, which opens the apps as a sheet
+// over the page (#201); the person row, which opens Your profile, and the gear, which opens Settings (#3418). The install
+// owner also sees the updates item above Connect apps when there is something to say of gtmworks's updates (#442, #917,
+// #3409).
 // Which entry, Agent and Conversation are open follows the page shown under it (app/shell-place). `personId` is
 // the signed-in person, for whom an Agent Lead made at their request is marked new until they open it (#13).
 // `role` is the Role's name as shown, `memberRole` the Role itself (lib/member-roles.mjs), for the search box.
-// `manage` and `canWrite` are what the reader's Role lets them do (lib/company-reader): who can write a chat gets "N" for a
+// `canWrite` is what the reader's Role lets them do (lib/company-reader): who can write a chat gets "N" for a
 // new one (app/new-chat-key); only the Owner gets the "New agent" tile (#1012). `installOwner` is whether they are also
 // the install owner (#915, #917): Update ready, Update now and Backup are theirs alone.
-export default async function Shell({company,companies,personId,personName,role,memberRole='',owner=false,installOwner=false,manage=false,canWrite=false,children}:{company?:Company,companies:Company[],personId:string,personName:string,role:string,owner?:boolean,installOwner?:boolean,manage?:boolean,canWrite?:boolean,children:ReactNode,memberRole?:string}) { const {t,theme,language}=await getI18n();
+export default async function Shell({company,companies,personId,personName,role,memberRole='',owner=false,installOwner=false,canWrite=false,children}:{company?:Company,companies:Company[],personId:string,personName:string,role:string,owner?:boolean,installOwner?:boolean,canWrite?:boolean,children:ReactNode,memberRole?:string}) { const {t,language}=await getI18n();
  const slug=company?.slug;
  const id=company?.id;
  const [[[agents,states],chats,workMode,looks,team,{on:addonsOn,at:addonsReadAt}],approvalCount]=await Promise.all([sidebarReads(id),waitingCount(id,personId)]);
@@ -88,7 +89,8 @@ export default async function Shell({company,companies,personId,personName,role,
  // listed Conversation.
  const lead=(agents.find(agent=>agent.is_default)??agents[0])?.id;
  const chatAgents=Object.fromEntries((chats||[]).flatMap(chat=>chat.agent?[[chat.id,chat.agent]]:[]));
- const account=<><AccountMenu slug={slug} company={company?.id} personId={personId} canManage={manage} owner={owner} alone={workMode==='alone'} personName={personName} role={role} theme={theme} companyName={company?.name} settingsHref={slug?`/c/${slug}/settings`:undefined} voiceHref={slug&&(owner||canWrite)?`/c/${slug}/settings?section=your-voice`:undefined}/><ThemeToggle theme={theme}/></>;
+ // The person row opens Your profile and the gear Settings (#3418): the one door into Settings, with no menu above them.
+ const account=slug&&<><SidebarPerson slug={slug} person={personId} name={personName} role={role}/><SettingsGear slug={slug}/></>;
  const sidebar=<>
   <div className="sb-top">
    <div className="ws">
@@ -122,14 +124,14 @@ export default async function Shell({company,companies,personId,personName,role,
    </SidebarRegion>
   </>}</nav>
   {/* The apps are read by the browser (app/company-apps-read.ts): the page is drawn with no Engine read and the count lands after. */}
-  <div className="sb-foot sidebar-bottom">{company?<><UpdateReady person={personId} installOwner={installOwner}/><AppsButton/>{account}</>:account}</div>
+  <div className="sb-foot sidebar-bottom">{company&&slug?<><UpdateReady person={personId} installOwner={installOwner}/><SidebarMore slug={slug}/><AppsButton/>{account}</>:account}</div>
  </>;
  // First run's one question (#9): while the Company has no answer, its Owner is asked before anything else, over an
  // inert workspace.
  const asking=!!company?.id&&owner&&workMode===null;
  const mark=<svg className="ws__mark" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--gw-accent)"/><path d="M21.5 11.5a7 7 0 1 0 1 7.5h-6.5" fill="none" stroke="#FFFFFF" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"/></svg>;
  const main=agents.find(agent=>agent.is_default);
- const question=asking&&company?<FirstRunChoice slug={company.slug} company={company.id} companyName={company.name} personName={personName} lead={main?{id:main.id,name:main.name}:null} mark={mark} brand={<>gtm<span>works</span></>} finish={chooseWorkMode}/>:null;
+ const question=asking&&company?<FirstRunChoice slug={company.slug} company={company.id} companyName={company.name} person={personId} personName={personName} lead={main?{id:main.id,name:main.name}:null} mark={mark} brand={<>gtm<span>works</span></>} finish={chooseWorkMode}/>:null;
  // The one search box (#1476): Ctrl K or the sidebar's search button, over any page of the Company; what it offers is
  // the reader's Role's (lib/command-search.mjs).
  const search=company?.id?<CommandSearch slug={company.slug} company={company.id} person={personId} role={memberRole} writer={writer} installOwner={installOwner} agents={agents.map(agent=>({id:agent.id,name:agent.name,main:!!agent.is_default}))} roles={owner?readyRoleNames(language):undefined} conversations={searchBoxConversations} messages={searchBoxMessages}/>:null;
@@ -137,7 +139,7 @@ export default async function Shell({company,companies,personId,personName,role,
  const framedPage=<><Frame sidebar={sidebar}>{children}</Frame>{search}</>;
  // A writer's projects are read once for the sidebar, the open Conversation's head and the idea (app/projects.tsx).
  const frame=company?.id&&writer?<ProjectsProvider company={company.id} slug={company.slug}>{framedPage}</ProjectsProvider>:framedPage;
- // The apps sheet sits around the whole frame, so the sidebar, the account menu and every composer's "+" open it (#202).
+ // The apps sheet sits around the whole frame, so the sidebar and every composer's "+" open it (#202).
  const framed=company?.id?<AppsSheetProvider company={company.id} slug={company.slug} person={personId} owner={owner} rtl={language==='ar'}>{frame}</AppsSheetProvider>:frame;
  const shown=<FirstRunGate question={question}>{framed}</FirstRunGate>;
  // The composer's "+" menu calls the Agents this Member sees, as the sidebar lists them (#153); the "@" list offers the
