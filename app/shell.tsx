@@ -42,6 +42,9 @@ import { addonCatalogue } from '@/lib/addons.mjs';
 import { SidebarAddon } from './sidebar-addons';
 import { SidebarSections, SidebarShown, SidebarViewProvider } from './sidebar-view';
 
+// The view the Shell draws when its read failed: the default, not known, so the kept one is read before a change is kept.
+const unknownView={known:false,view:null,revision:0};
+
 // The sidebar's reads, once per request: they go out together, as a page's own do, each one round trip (decision 0042).
 // Every Agent's state for this reader (#699) is read in one call beside the Agents themselves; a failed read leaves them
 // idle, and the sidebar's poll (app/sidebar-live) follows it from there. The Company's looks are read here once for every face under the Shell (#697). The Company's layout starts them
@@ -58,10 +61,11 @@ export const sidebarReads=cache(async(id:string|undefined)=>{
   // The Add-ons on for this Company (#1367): each has its navigation entry while it is on, and none otherwise. `at` is when
   // they were read, null when the read failed: what the Add-ons page told the sidebar gives way only to a read (app/sidebar-addons, #3141).
   id?db.rpc('addons_on',{c:id}).then(({data,error})=>!error&&Array.isArray(data)?{on:data as string[],at:Date.now() as number|null}:{on:[] as string[],at:null}):{on:[] as string[],at:null},
-  // The reader's own view of the sidebar (#3426): how they sort, group and filter it and which sections show. A read that
-  // failed draws the default but is not known: before their first change is kept, the view kept for them is read again,
-  // so a default drawn for a failed read never replaces the choices they keep (app/sidebar-view).
-  id?Promise.resolve(db.rpc('sidebar_view',{c:id})).then(({data,error})=>error?{known:false,view:null}:{known:true,view:data as unknown},()=>({known:false,view:null})):{known:false,view:null},
+  // The reader's own view of the sidebar (#3426): how they sort, group and filter it and which sections show, with its
+  // revision (#3489), which each save names. A read that failed draws the default but is not known: before their first
+  // change is kept, the view kept for them is read again, so a default drawn for a failed read never replaces the
+  // choices they keep (app/sidebar-view).
+  id?Promise.resolve(db.rpc('sidebar_view_kept',{c:id})).then(({data,error})=>{ const kept=data as {view:unknown,revision:number}|null; return error||!kept?unknownView:{known:true,view:kept.view,revision:kept.revision}; },()=>unknownView):unknownView,
  ]);
 });
 // The count of what waits on the reader (#841), read beside the sidebar's reads so it never holds the frame, and kept as

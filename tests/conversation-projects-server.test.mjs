@@ -27,12 +27,17 @@ beforeEach(()=>{
  fake.settings.sandboxDown=false;
 });
 
-/** The person's own session: a writer (unless `writer` is false), who sees `agent` alone, and whose own Conversations are `rows`. */
-function database({writer=true,rows=/** @type {any[]} */([])}={}) {
+/** The person's own session: a writer (unless `writer` is false), who sees `agent` alone, and whose own Conversations are
+ * `rows`, answered as PostgREST does: at most 1,000 rows a read (supabase/config.toml, max_rows), a `range` choosing which;
+ * `failing` the row a page starting there fails at. */
+function database({writer=true,rows=/** @type {any[]} */([]),failing=/** @type {number|null} */(null)}={}) {
  const chain=(/** @type {string} */ table)=>{
+  let from=0, to=Infinity;
   const at={select:()=>at,eq:()=>at,order:()=>at,
+   range:(/** @type {number} */ first,/** @type {number} */ last)=>{ from=first; to=last; return at; },
    maybeSingle:async()=>({data:null,error:null}),
-   then:(/** @type {any} */ done)=>done({data:table==='conversations'?rows:[],error:null})};
+   then:(/** @type {any} */ done)=>done(table!=='conversations'?{data:[],error:null}:from===failing?{data:null,error:{message:'down'}}
+    :{data:rows.slice(from,Math.min(to+1,from+1000)),error:null})};
   return at;
  };
  return {from:chain,rpc:async(/** @type {string} */ name,/** @type {any} */ given)=>{
@@ -67,6 +72,24 @@ test('a folder of the Agent\'s work folder opened as a project is in the sidebar
  assert.deepEqual(names(read),[`launch tidewater/launch indigo [${mine}]`]);
  // Its last activity is its newest Conversation's, of all the person's, not only those the sidebar lists (#3426).
  assert.equal(/** @type {any} */(read).agents[0].projects[0].at,'2026-12-14T09:00:00Z');
+});
+
+test('a project lists the person\'s Conversations past the first 1,000 rows, and a page that fails reads no projects (#3489)',async()=>{
+ const db=database();
+ const made=/** @type {any} */(await actOnProject(db,{company,agent,act:'make',folder:'tidewater/launch'}));
+ const connection={address:fake.address,managementAddress:fake.managementAddress,key:fake.settings.key,profile};
+ const late=randomUUID();
+ const opened=/** @type {any} */(await openTurns(connection,{conversation:late,session:null,project:made.project}));
+ await sendTurn({conversation:late,text:'REPLY ok'});
+ for(const ends=Date.now()+5000;!turnEvents(late,0).some(event=>event.kind==='end');) { if(Date.now()>ends) assert.fail('the Turn did not end'); await new Promise(resolve=>setTimeout(resolve,5)); }
+ // 1,000 older Conversations of the person's in no project, then the one in it, on the second page.
+ const rows=[...Array.from({length:1000},(_,index)=>({id:randomUUID(),agent_id:agent,hermes_session_id:`other-${index}`,created_at:'2026-11-01T09:00:00Z',last_message_at:null})),
+  {id:late,agent_id:agent,hermes_session_id:opened.session,created_at:'2026-12-02T09:00:00Z',last_message_at:'2026-12-15T08:00:00Z'}];
+ const read=/** @type {any} */(await sidebarProjects(database({rows}),{company}));
+ assert.deepEqual(read.agents[0].projects[0].conversations,[late]);
+ assert.equal(read.agents[0].projects[0].at,'2026-12-15T08:00:00Z','its last activity is the second page\'s Conversation');
+ // A page that fails answers no projects at all, never ones built from part of the rows.
+ assert.deepEqual(await sidebarProjects(database({rows,failing:1000}),{company}),{error:'projectUnavailable',status:503});
 });
 
 test('a folder outside the Company\'s Work sandbox, or one that is not there, cannot be opened',async()=>{
