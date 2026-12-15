@@ -38,8 +38,8 @@ update isolation_matrix m set fixed = v.fixed::jsonb from (values
  ('plan_board_file_drops', $${"file": "gen_random_uuid()"}$$),
  -- A Plan board file waiting to be written to storage (#1719) names the file and the one it is copied from.
  ('plan_board_file_writes', $${"file": "gen_random_uuid()", "source": "gen_random_uuid()"}$$),
- -- An AI act on a Plan card (#1385) is a summary asked on a card.
- ('plan_board_acts', $${"act": "'summary'", "card_id": "gen_random_uuid()", "list_id": "null"}$$),
+ -- An AI act on a Plan card (#1385) is a summary asked on a card, on its board (named: a board act names none since #3420).
+ ('plan_board_acts', $${"act": "'summary'", "board_id": "gen_random_uuid()", "card_id": "gen_random_uuid()", "list_id": "null"}$$),
  -- An Invite link (#950) is an invite with its label, a Role that is not Administrator, its hash and its end.
  ('company_links', $${"kind": "'invite'", "secret_hash": "repeat('ab', 32)", "label": "'Isolation'", "role": "'viewer'", "ends_at": "now() + interval '7 days'"}$$),
  -- A Run Stop found open (#478) sits in one place too; this row names a Conversation.
