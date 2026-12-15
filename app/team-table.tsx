@@ -16,6 +16,7 @@ import { roleOrder, type Role } from '@/lib/member-roles.mjs';
 import type { MemberRefusal } from '@/lib/member-refusal.mjs';
 import { useStaleRow } from './member-row-answer';
 import { useMembersList } from './settings-members-list';
+import { whileSaving } from './while-saving';
 
 // The Team table (#15, #185, #187; design-reference: teamTableHTML): one row per Member, the main Agent shown to all,
 // and a switch per Agent beside it. Settings, Company and the Team dialog in the account menu draw the same table, so it
@@ -44,13 +45,22 @@ const initial=(name:string)=>name.trim().slice(0,1).toUpperCase()||'?';
 // stale (the Member gone, the reader's Role lowered, the Role changed in another tab: #3465) is told in a toast naming
 // the Member while the table is drawn again, and a save that could not be sent says there is no connection. A save says
 // so and the table is read again by the change its wrapper binds.
+// The controls keep the keyboard focus while a change is saved (whileSaving, #3485). A saved Role puts it on the row's
+// Role select; the table read again then draws the row's controls anew for the new Role (their key), which drops the
+// focus to the page, and the new select takes it back.
+let selectAfterSave:string|null=null;
 function MemberControls({member,name,owner,change}:{member:TeamMember,name:string,owner:boolean,change:ChangeMember}) {
  const {t}=useI18n(); const stale=useStaleRow();
  const [role,setRole]=useState(member.role as Role); const [confirming,setConfirming]=useState(false);
  const [pending,startTransition]=useTransition(); const [error,setError]=useState('');
- const removeButton=useRef<HTMLButtonElement>(null); const cancelButton=useRef<HTMLButtonElement>(null);
- const focusNext=useRef<'remove'|'cancel'|null>(null);
- useEffect(()=>{ const next=focusNext.current; focusNext.current=null; (next==='cancel'?cancelButton:next==='remove'?removeButton:null)?.current?.focus(); });
+ const removeButton=useRef<HTMLButtonElement>(null); const cancelButton=useRef<HTMLButtonElement>(null); const roleSelect=useRef<HTMLSelectElement>(null);
+ const focusNext=useRef<'remove'|'cancel'|'select'|null>(null);
+ useEffect(()=>{
+  if(selectAfterSave!==member.person_id) return;
+  selectAfterSave=null;
+  if(!document.activeElement||document.activeElement===document.body) roleSelect.current?.focus();
+ },[member.person_id]);
+ useEffect(()=>{ const next=focusNext.current; focusNext.current=null; (next==='cancel'?cancelButton:next==='remove'?removeButton:next==='select'?roleSelect:null)?.current?.focus(); });
  const roles=[...roleOrder].reverse().filter(key=>key!=='owner'||owner||member.role==='owner');
  const run=(asked:MemberChange,done:string)=>startTransition(async()=>{
   setError('');
@@ -59,19 +69,21 @@ function MemberControls({member,name,owner,change}:{member:TeamMember,name:strin
   if(confirming) focusNext.current='remove';
   setConfirming(false);
   if(failure) { if(!stale(failure,name)) setError(failure); return; }
+  if(asked.op==='update') { focusNext.current='select'; selectAfterSave=member.person_id; }
   toast(done,{icon:asked.op==='remove'?'x':'check'});
  });
  const label=`${t('role')} · ${name}`;
  return <span className="ta-change">
   {confirming?<span className="ta-confirm" role="group" aria-label={t('memberRemoveTitle',name)}>
    <span className="ta-confirm__p">{t('memberRemoveConfirm',name)}</span>
-   <span className="ta-change__row"><button type="button" className="btn btn--secondary btn--sm" ref={cancelButton} disabled={pending} onClick={()=>{ focusNext.current='remove'; setConfirming(false); setError(''); }}>{t('cancel')}</button>
-    <button type="button" className="btn btn--primary btn--sm" disabled={pending} onClick={()=>run({op:'remove'},t('memberRemoved',name))}>{t('memberRemoveGo',name)}</button></span>
+   <span className="ta-change__row"><button type="button" className="btn btn--secondary btn--sm" ref={cancelButton} {...whileSaving(pending)} onClick={()=>{ if(pending) return; focusNext.current='remove'; setConfirming(false); setError(''); }}>{t('cancel')}</button>
+    <button type="button" className="btn btn--primary btn--sm" {...whileSaving(pending)} onClick={()=>{ if(!pending) run({op:'remove'},t('memberRemoved',name)); }}>{t('memberRemoveGo',name)}</button></span>
   </span>
   :<span className="ta-change__row">
-   <select className="set-input" aria-label={label} value={role} disabled={pending} onChange={event=>{ setRole(event.target.value as Role); setError(''); }}>{roles.map(key=><option key={key} value={key}>{t(key)}</option>)}</select>
-   <button type="button" className="btn btn--secondary btn--sm" aria-label={`${t('save')} · ${name}`} disabled={pending||role===member.role} onClick={()=>run({op:'update',role,from:member.role as Role},t('memberRoleChanged',name,t(role)))}>{t('save')}</button>
-   <button type="button" className="link-btn" ref={removeButton} aria-label={`${t('remove')} · ${name}`} disabled={pending} onClick={()=>{ focusNext.current='cancel'; setConfirming(true); setError(''); }}>{t('remove')}</button>
+   <select className="set-input" ref={roleSelect} aria-label={label} value={role} {...whileSaving(pending)} onChange={event=>{ if(pending) return; setRole(event.target.value as Role); setError(''); }}>{roles.map(key=><option key={key} value={key}>{t(key)}</option>)}</select>
+   {/* Disabled only while there is no change to save: Save is the control pressed, and keeps the focus while it saves. */}
+   <button type="button" className="btn btn--secondary btn--sm" aria-label={`${t('save')} · ${name}`} disabled={!pending&&role===member.role} {...whileSaving(pending)} onClick={()=>{ if(!pending) run({op:'update',role,from:member.role as Role},t('memberRoleChanged',name,t(role))); }}>{t('save')}</button>
+   <button type="button" className="link-btn" ref={removeButton} aria-label={`${t('remove')} · ${name}`} {...whileSaving(pending)} onClick={()=>{ if(pending) return; focusNext.current='cancel'; setConfirming(true); setError(''); }}>{t('remove')}</button>
   </span>}
   {error&&<span className="set-err" role="alert">{t(error,name)}</span>}
  </span>;

@@ -353,6 +353,57 @@ test('an edit whose business-lines write fails puts the line\'s own Skill back, 
  } finally { await fake.close(); }
 });
 
+// #3485: a line whose business-lines write is refused, by its size or a failure, leaves no own Skill listed by none; a
+// write the Engine kept but answered as failed is the line made.
+test('a line whose business-lines write is refused leaves no own Skill of its own in the shared space', async () => {
+ const fake=await withSpace();
+ try {
+  const db=session();
+  const size='SKILL.md content is 100123 characters (limit: 100,000). Consider splitting into a smaller SKILL.md with supporting files in references/ or templates.';
+  fake.settings.skillTextRefusals.set('business-lines',size);
+  assert.deepEqual(await makeBusinessLine(db,{company:rs,name:'RS Learning',description:'The online platform.'}),{outcome:'businessLineTooLongTogether'});
+  assert.equal(skillOf(fake,'line-rs-learning'),undefined);
+  fake.settings.skillTextRefusals.delete('business-lines');
+  await makeBusinessLine(db,{company:rs,name:'RS Learning',description:'The online platform.'});
+  const all=skillOf(fake,'business-lines'); db.logged.length=0;
+  fake.settings.skillWriteFail.add('business-lines');
+  assert.deepEqual(await makeBusinessLine(db,{company:rs,name:'Courses',description:'Offline and live.'}),{outcome:'businessLineFailed'});
+  assert.equal(skillOf(fake,'line-courses'),undefined);
+  assert.equal(skillOf(fake,'business-lines'),all);
+  assert.ok(skillOf(fake,'line-rs-learning'),'another line\'s own Skill stays');
+  assert.deepEqual(db.logged,[]);
+  fake.settings.skillWriteFail.delete('business-lines');
+  fake.settings.skillWriteLost.add('business-lines');
+  assert.deepEqual(await makeBusinessLine(db,{company:rs,name:'Courses',description:'Offline and live.'}),{outcome:'businessLineMade',slug:'courses'});
+  assert.ok(skillOf(fake,'line-courses'));
+  assert.deepEqual(db.logged,[{c:rs,slug:'courses',name:'Courses'}]);
+ } finally { await fake.close(); }
+});
+
+// #3485: the line's own Skill is unlocked and Lead writes its detail into it. An edit refused by the Engine puts the own
+// Skill back only while it holds what the edit wrote; Lead's part written meanwhile stays.
+test('an edit refused by the Engine leaves what Lead wrote into the line\'s own Skill meanwhile', async () => {
+ const fake=await withSpace();
+ try {
+  const db=session();
+  await makeBusinessLine(db,{company:rs,name:'RS Learning',description:'The online platform.'});
+  const fail=fake.settings.skillWriteFail; const has=fail.has.bind(fail);
+  let lead;
+  // Lead saves a part between the edit's own write and its business-lines write's answer.
+  fail.has=name=>{ if(name==='business-lines'&&lead) { const set=fake.settings.skills.get(space); set.set('line-rs-learning',`${set.get('line-rs-learning')}${lead}`); lead=undefined; } return has(name); };
+  fail.add('business-lines');
+  lead='\n## Prices\n\nEvery course is 1,500 EGP.\n';
+  const written=lead;
+  assert.deepEqual(await editBusinessLine(db,{company:rs,slug:'rs-learning',opened:{name:'RS Learning',description:'The online platform.'},name:'RS Platform',description:'Courses on demand.'}),{outcome:'businessLineFailed'});
+  assert.ok(skillOf(fake,'line-rs-learning').endsWith(written),'Lead\'s part stays');
+  // A line whose own Skill was gone: the Skill the edit made, with Lead's part in it, is not removed.
+  fake.settings.skills.get(space).delete('line-rs-learning');
+  lead='\n## Audience\n\nWorking parents.\n';
+  assert.deepEqual(await editBusinessLine(db,{company:rs,slug:'rs-learning',opened:{name:'RS Learning',description:'The online platform.'},name:'RS Platform',description:'Courses on demand.'}),{outcome:'businessLineFailed'});
+  assert.ok(skillOf(fake,'line-rs-learning')?.endsWith('\n## Audience\n\nWorking parents.\n'),'Lead\'s part stays');
+ } finally { await fake.close(); }
+});
+
 // #2182: the Engine refuses a SKILL.md over 100,000 characters (v0.23.0 tools/skill_manager_tool.py, through
 // lib/engine/skills.mjs's tooLong). The whole list refused for its size says all the lines together are too long; a
 // line's own Skill refused for its size says that line's details are, and asks Lead to shorten them. Neither is written
