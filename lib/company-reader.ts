@@ -32,12 +32,13 @@ export const companyReader=cache(async(slug:string)=>{
   db.rpc('can_manage_company',{target:company.id}).then(({data})=>!!data),
   db.rpc('conversation_can_write',{c:company.id}).then(({data})=>data===true),
   db.rpc('is_install_owner').then(({data,error})=>!error&&data===true),
-  // The photos of the people the reader may see (#3418: public.people's own policies), drawn wherever their initial was
-  // (app/person-face.tsx). A read that fails draws every initial, as before photos.
-  db.from('people').select('id,name,photo').not('photo','is',null).then(({data})=>data||[]),
+  // The Company's Members with their photos (#3418), drawn wherever their initial was (app/person-face.tsx). Every Member
+  // is read, a photo or not, so a face found by a name alone is found only when no other Member of this Company has it.
+  // A read that fails draws every initial, as before photos.
+  db.from('members').select('people(id,name,photo)').eq('company_id',company.id).is('removed_at',null).then(({data})=>data||[]),
  ]);
  const role=String(mustRead(membershipRead,'membership')?.role||'');
  const own=person as {name:string,photo:string|null}|null;
- const faces=(photosRead as {id:string,name:string,photo:string}[]).map(row=>({id:row.id,name:row.name,photo:photoHref(row.id,row.photo)!}));
+ const faces=(photosRead as unknown as {people:{id:string,name:string,photo:string|null}|null}[]).flatMap(({people:row})=>row?[{id:row.id,name:row.name,photo:photoHref(row.id,row.photo)}]:[]);
  return {...of,person:own?{name:own.name,photo:photoHref(user.id,own.photo)}:null,role,manage,canWrite,installOwner:installOwnerRead,faces};
 });

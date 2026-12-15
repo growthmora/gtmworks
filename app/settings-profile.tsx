@@ -72,7 +72,9 @@ export function YourProfile({profile}:{profile:OwnProfile}) {
    setCrop({image,zoom:1,x:(shownSide-width)/2,y:(shownSide-height)/2});
   } catch { setPhotoError('photoNotImage'); }
  };
- const move=(dx:number,dy:number)=>setCrop(now=>{ if(!now) return now; const {clampX,clampY}=placed(now.image,shownSide,now.zoom); return {...now,x:clampX(now.x+dx),y:clampY(now.y+dy)}; });
+ // The photo placed at x, y in the square, kept covering it.
+ const placeAt=(at:(now:Crop)=>{x:number,y:number})=>setCrop(now=>{ if(!now) return now; const {clampX,clampY}=placed(now.image,shownSide,now.zoom); const {x,y}=at(now); return {...now,x:clampX(x),y:clampY(y)}; });
+ const move=(dx:number,dy:number)=>placeAt(now=>({x:now.x+dx,y:now.y+dy}));
  // A new zoom keeps the middle of the square where it was.
  const zoomTo=(zoom:number)=>setCrop(now=>{
   if(!now) return now;
@@ -122,7 +124,7 @@ export function YourProfile({profile}:{profile:OwnProfile}) {
      onKeyDown={(event:KeyboardEvent)=>{ const step=keys[event.key]; if(!step) return; event.preventDefault(); move(-step[0],-step[1]); }}
      onPointerDown={(event:PointerEvent<HTMLCanvasElement>)=>{ event.currentTarget.setPointerCapture(event.pointerId); drag.current={x:event.clientX,y:event.clientY,at:{x:crop.x,y:crop.y}}; }}
      onPointerMove={(event:PointerEvent<HTMLCanvasElement>)=>{ const from=drag.current; if(!from) return; const scale=shownSide/event.currentTarget.getBoundingClientRect().width;
-      setCrop(now=>{ if(!now) return now; const {clampX,clampY}=placed(now.image,shownSide,now.zoom); return {...now,x:clampX(from.at.x+(event.clientX-from.x)*scale),y:clampY(from.at.y+(event.clientY-from.y)*scale)}; }); }}
+      placeAt(()=>({x:from.at.x+(event.clientX-from.x)*scale,y:from.at.y+(event.clientY-from.y)*scale})); }}
      onPointerUp={()=>{ drag.current=null; }} onPointerCancel={()=>{ drag.current=null; }}/>
     <label className="pf-crop__zoom"><span className="set-label">{t('profileCropZoom')}</span><input type="range" min={1} max={4} step={0.05} value={crop.zoom} onChange={event=>zoomTo(Number(event.target.value))}/></label>
     <div className="pf-crop__acts">

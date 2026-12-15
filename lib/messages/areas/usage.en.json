@@ -15,5 +15,5 @@
   "usagePerDay": "Per day",
   "usageDay": "Day",
   "usageModelSum": "This table’s estimate is above the total: the Engine counts its auxiliary work here too, like reading an image or compressing a conversation.",
-  "usageSessionsNote": "Runs and chats counts every run of a Task or a Routine and every chat with an Agent, private or in the team chat."
+  "usageSessionsNote": "Runs and chats counts every run of a Task or a Routine, every Conversation and the Team chat."
 }

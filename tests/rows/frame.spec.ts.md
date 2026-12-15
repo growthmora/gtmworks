@@ -10,7 +10,6 @@ also guarded by, components/new-chat-key.test.tsx (the key)
 decision: keep 11 of its 15 cases and add four
 decision; 4 moved (#218, case by case above; #128; #173)
 decision, extended (#2786)
-decision, extended (#3418): its five account menu cases removed with the menu
 
 ## Cases
 

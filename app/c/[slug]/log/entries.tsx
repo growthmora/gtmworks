@@ -6,11 +6,13 @@ import Link from '@/lib/link';
 import { activityLogHref, learningSkillHref } from '@/lib/settings-overlay.mjs';
 import { ReaderTime } from '@/app/agent-made';
 import { PageIcon, SystemMark } from './icons';
+import { PersonFace } from '@/app/person-face';
 
 export function WhoFace({who,size=28}:{who:Who,size?:number}) {
  if(who.kind==='system') return <SystemMark size={size}/>;
  if(who.face) return <span className="lg-face" aria-hidden="true"><AgentFace agent={who.face} name={who.name} size={size}/></span>;
- return <span className="lg-av" style={{'--av':`${size}px`} as React.CSSProperties} aria-hidden="true">{Array.from(who.name.trim())[0]||'?'}</span>;
+ // A person's photo where they set one (#3418), else their initial.
+ return <PersonFace person={who.id} name={who.name} size={size} className="lg-av"/>;
 }
 
 export const quoteIn=(language:Language)=>(text:string)=>language==='ar'?`«${text}»`:`“${text}”`;
