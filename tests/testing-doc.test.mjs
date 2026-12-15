@@ -498,6 +498,12 @@ test('an extension that is orphaned, malformed, repeated or clashing is named, a
   assert.deepEqual(named({ 'a.spec.ts.extensions/4.md': 'case "the page draws": New (#1): the page.\ndecision, extended (#4)\n' }), [
     'tests/rows/a.spec.ts.extensions/4.md: evidence already written in the case\'s reason: case "the page draws": New (#1): the page.',
   ]);
+  // The same evidence under another mark or with trailing spaces in the row is still evidence written twice.
+  assert.deepEqual(named({ 'a.spec.ts.extensions/4.md': 'promise, The page draws (#1).\ndecision, extended (#4)\n' }), [
+    'tests/rows/a.spec.ts.extensions/4.md: evidence already written in the row or another extension: promise, The page draws (#1).',
+  ]);
+  // Text the case's title holds is still new to its reason.
+  assert.deepEqual(named({ 'a.spec.ts.extensions/4.md': 'case "the page draws": the page draws (#4).\n' }), []);
   // A guard the row has as — is replaced in the row file, never continued; a cell the row lacks begins with a colon.
   assert.deepEqual(named({ 'a.spec.ts.extensions/4.md': 'also guarded by: b.test.mjs (#4)\n' }), [
     'tests/rows/a.spec.ts.extensions/4.md: the row\'s also guarded by is —; write it in the row file in its place: also guarded by: b.test.mjs (#4)',
@@ -507,6 +513,11 @@ test('an extension that is orphaned, malformed, repeated or clashing is named, a
   const odd = read({ 'a.spec.ts.extensions/4.md': 'case "the page says ": hi": Changed (#4): odd.   \n' });
   assert.deepEqual(odd.problems, []);
   assert.deepEqual(odd.entry.cases, ['| `a.spec.ts` "the page says ": hi" | stays | New (#1): the page. Changed (#4): odd. |']);
+  // A line two case titles fit is refused, never read into the longer one's reason.
+  writeFileSync(join(rows, 'a.spec.ts.md'), extensionRow.replace('"the page draws"', '"the page says ": hi"').replace(/\n$/, '\n| `a.spec.ts` "the page says ": hi": x" | stays | New (#1): longer. |\n'));
+  assert.deepEqual(named({ 'a.spec.ts.extensions/4.md': 'case "the page says ": hi": x": Changed (#4).\n' }).map(line => line.replace(/: case .*/, '')), [
+    'tests/rows/a.spec.ts.extensions/4.md: adds to one of 2 cases whose titles it fits; write that case\'s reason in the row file',
+  ]);
   // A row file with only case rows, or a row still one table line, takes no cell line; the conversion then reads it in.
   writeFileSync(join(rows, 'a.spec.ts.md'), '| `a.spec.ts` "the page draws" | moved | Moved (#1). |\n');
   assert.ok(named({ 'a.spec.ts.extensions/4.md': 'decision, extended (#4)\n' })
