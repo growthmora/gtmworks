@@ -6,10 +6,11 @@ import type { SignInProvider } from './engine/providers.mjs';
 export type SubscriptionState='connected'|'mainAgentOnly'|'someAgentsOnly'|'notConnected';
 // One subscription account of the root's (#618): the Engine's id for it, never a credential or the Engine's label.
 export type SubscriptionAccount={provider:SignInProvider,account:string,exhausted:boolean};
-export type CompanySignIns={profile:string|null,profiles:string[]|null,signIns:Record<SignInProvider,{state:SubscriptionState,flow:'device_code'|'external'}>|null,accounts?:SubscriptionAccount[]|null,keysOut?:string[]|null,agentsOut?:AgentsOut,noEngine?:boolean,unread?:boolean};
+export type CompanySignIns={profile:string|null,profiles:string[]|null,signIns:Record<SignInProvider,{state:SubscriptionState,flow:'device_code'|'external'}>|null,accounts?:SubscriptionAccount[]|null,keysOut?:string[]|null,agentsOut?:AgentsOut,agentsUnread?:true,noEngine?:boolean,unread?:boolean};
 export function readCompanySignIns(db:SupabaseClient,request:{company:string,keysOut?:boolean}):Promise<CompanySignIns>;
-// By Agent id: each provider out for that Agent with its reset time, or null when its pool was not read (#3406).
+// By Agent id: each provider out for that Agent with its reset time, and each model the Engine cooled for it as
+// `provider/model` (#3430), or null when its pool was not read (#3406). `agentsUnread`: some Agent's entry is null.
 export type AgentsOut=Record<string,Record<string,string|null>|null>|null;
-export type CompanyKeysOut={keysOut:string[]|null,agentsOut?:AgentsOut,noEngine?:true};
+export type CompanyKeysOut={keysOut:string[]|null,agentsOut?:AgentsOut,agentsUnread?:true,noEngine?:true};
 export function readCompanyKeysOut(db:SupabaseClient,request:{company:string}):Promise<CompanyKeysOut>;
 export function changeCompanySignIn(db:SupabaseClient,request:{company:string,provider:unknown,intent:unknown,session?:unknown,account?:unknown}):Promise<{status:number,body:Record<string,unknown>}>;

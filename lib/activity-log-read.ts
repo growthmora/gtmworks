@@ -44,26 +44,36 @@ export function whoOf(row: LogRow, people: LogPeople, t: I18n['t']): Who {
  return { kind: 'person', id: row.actor_id, name };
 }
 
-// A thing the reader no longer sees is gone from their log's links too: a removed Member, or an Agent that is gone.
-function livingLink(link: LogLink | undefined, people: LogPeople): LogLink | undefined {
+// The Engine's Routine ids for each Agent whose Routines it answered (#3384): a Routine line links only to one of them,
+// so a Routine gone from the Engine keeps its words and no link, and a same-named one is never opened in its place. An
+// Agent the Engine did not answer is left out, and its lines keep their links: no read cannot say a thing is gone.
+export type LiveRoutines = ReadonlyMap<string, ReadonlySet<string>>;
+
+// A thing the reader no longer sees is gone from their log's links too: a removed Member, an Agent that is gone, or a
+// Routine the Engine no longer holds. A read of the Engine that failed keeps the link: it cannot say the thing is gone.
+function livingLink(link: LogLink | undefined, people: LogPeople, routines?: LiveRoutines): LogLink | undefined {
  if (!link) return undefined;
  if (link.kind === 'app') return link;
+ if (link.kind === 'routine') {
+  // An Agent gone for good takes its Routines with it, whatever the Engine's read said.
+  if (!people.agents.some(each => each.id === link.agent)) return undefined;
+  const held = routines?.get(link.agent); return !held || held.has(link.id) ? link : undefined;
+ }
  if (link.kind === 'member') return people.members.some(member => member.person_id === link.id && !member.removed_at) ? link : undefined;
- const agent = link.kind === 'agent' ? link.id : link.agent;
- return people.agents.some(each => each.id === agent) ? link : undefined;
+ return people.agents.some(each => each.id === link.id) ? link : undefined;
 }
 
 // What one row says (design-reference: entryHTML): the act, the object it names, the change from → to, a note, and — for
 // an automatic line — the plain words that say whether the reader must act (#3370). A link is kept only while the thing
 // the reader would open still exists for them. The page draws these as a line; the Outside assistant's tool joins them.
-export function entryLine(row: LogRow, people: LogPeople, t: I18n['t'], language: Language) {
+export function entryLine(row: LogRow, people: LogPeople, t: I18n['t'], language: Language, routines?: LiveRoutines) {
  const nameOf = (id: string) => people.members.find(member => member.person_id === id)?.people?.name;
  const agentName = (id: string) => people.agents.find(agent => agent.id === id)?.name;
  const line = describeEntry(row, { name: nameOf, agentName, withheld: t('logWithheld') });
  const value = (v: LogValue): string => 'text' in v ? v.text : t(v.key, ...(v.values || []).map(arg => typeof arg === 'string' ? arg : value(arg)));
  const [key, ...args] = line.act;
  const act = t(key, ...args.map(arg => { const text = value(arg); return language === 'en' && 'key' in arg && !arg.proper ? text.toLowerCase() : text; }));
- return { ...line, link: livingLink(line.link, people), act, from: line.from && value(line.from), to: line.to && value(line.to),
+ return { ...line, link: livingLink(line.link, people, routines), act, from: line.from && value(line.from), to: line.to && value(line.to),
   auto: row.actor_kind === 'system' ? automaticLineKey(row.action) : undefined };
 }
 

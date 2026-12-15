@@ -1,0 +1,6 @@
+{
+ "issue": 3430,
+ "date": "2026-12-15",
+ "en": { "title": "Providers tells you when an agent’s model is paused", "body": "When a provider pauses one model for an agent until a set time, Settings › Providers now says that agent is stopped until then, or answering on its fallback model, instead of saying it answers. The model it suggests to continue on is one whose key still works for the stopped agents themselves." },
+ "ar": { "title": "صفحة المزودين بتقولك لما موديل الوكيل يقف مؤقتًا", "body": "لما المزود يوقف موديل واحد لوكيل لحد وقت معين، الإعدادات › المزودين بقت تقول إن الوكيل ده واقف لحد الوقت ده، أو بيرد على الموديل الاحتياطي، بدل ما تقول إنه بيرد. والموديل اللي بتقترح تكمل عليه بقى موديل مفتاحه لسه شغال عند الوكلاء الواقفين نفسهم." }
+}

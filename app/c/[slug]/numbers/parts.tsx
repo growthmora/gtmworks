@@ -29,7 +29,7 @@ export function NumbersFigures({t,language,locale,period,connected,tiles}:{t:T,l
 }
 
 export function NoApp({t,slug}:{t:T,slug:string}) {
- return <div className="wait-empty dash-empty"><b>{t('numbersNoApp')}</b><span>{t('numbersNoAppNote')}</span><Link className="btn btn--secondary btn--sm" href={overlayHref(slug,'apps')}><PageIcon name="plug"/>{t('numbersConnect')}</Link></div>;
+ return <div className="wait-empty dash-empty"><b>{t('numbersNoApp')}</b><span>{t('numbersNoAppNote')}</span><Link className="btn btn--secondary btn--sm" href={overlayHref(slug,'apps')}><PageIcon name="plug"/>{t('numbersSeeApps')}</Link></div>;
 }
 
 // One row of what waits on the reader: a chat's opens there, any other opens "Waiting on you". The old board's

@@ -16,7 +16,7 @@ import { logColumns, logPeople, whoOf } from '@/lib/activity-log-read';
 import { SystemMark } from '../log/icons';
 import { AgentFace } from '@/components/agent-face';
 import { NoApp, NumbersFigures, NumbersHead, WaitingRow } from './parts';
-import { NumbersPlaceholder } from './numbers-client';
+import { DashPlace, NumbersPlaceholder } from './numbers-client';
 import { AgentsFigures, AgentsWeek, WaitingPanel } from './numbers-board';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 
@@ -26,8 +26,9 @@ import { roleAtLeast } from '@/lib/member-roles.mjs';
 // read, with the link there. "Waiting on you" lists the reader's rows and the Cards of the Engine's
 // board that wait on them; "What the agents did this week" lists the Tasks an Agent finished or stopped on that week on
 // the board and an Agent's own acts in the log (#3284): the board's are read in the browser (numbers-board.tsx), as the
-// sidebar's count and Waiting on you read them. The app figures are read through readNumbers (lib/numbers.mjs); connecting apps arrives with
-// Settings: apps (#30), and until then no app is connected, so they show the empty state and no number.
+// sidebar's count and Waiting on you read them. The app figures are read through readNumbers (lib/numbers.mjs), which
+// reads no connected app yet (#3384), so the empty state says no app reports figures here and never that none is
+// connected.
 // The page, its title and its period switch are drawn first; the figures follow, with the reference's placeholder in
 // their place until they arrive (#172).
 
@@ -42,6 +43,7 @@ export default async function NumbersPage({params,searchParams}:{params:Promise<
  return <Page title={t('numbers')}>
   <main className="numbers-page">
    <div className="dash">
+    <DashPlace/>
     <NumbersHead t={t} slug={slug} period={period}/>
     <Suspense key={period} fallback={<NumbersPlaceholder/>}>
      <Figures db={db} company={company.id} slug={slug} period={period} writer={roleAtLeast(role,'contributor')} role={role} queue={queue} t={t} language={language}/>
