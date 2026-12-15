@@ -1,4 +1,4 @@
-# The features ADR 0033 item 6 removes (162)
+# The features ADR 0033 item 6 removes (166)
 
 Generated from `supabase/schema.sql`, `supabase/register.json` and `tests/database-offenders.json` by `node scripts/database-functions.mjs write`; never edit it by hand. Back to [the index](../database-functions.md).
 
@@ -8,13 +8,14 @@ Guarded by `tests/removed-off.test.mjs`.
 
 **Columns (8):** `members.grant_publishing`, `members.grant_money_figures`, `members.grant_customer_data`, `member_invitations.grant_publishing`, `member_invitations.grant_money_figures`, `member_invitations.grant_customer_data`, `conversations.good_morning`, `conversations.good_morning_day`
 
-**Functions (117):**
+**Functions (121):**
 
 - `agent_access_named`
 - `agent_access_waits`
 - `agent_ask_to_open`
 - `agent_change_listed`
 - `agent_change_value_valid`
+- `agent_fields_valid`
 - `agent_move_blocked`
 - `agent_propose_change`
 - `agent_rules_in_force`
@@ -90,6 +91,7 @@ Guarded by `tests/removed-off.test.mjs`.
 - `move_company_profile`
 - `note_runs_due`
 - `open_conversation_runs`
+- `permission_allows_valid`
 - `pin_handover_tools`
 - `pin_run`
 - `postpone_app_card`
@@ -103,6 +105,8 @@ Guarded by `tests/removed-off.test.mjs`.
 - `renew_morning_lease`
 - `reply_card_in_channel`
 - `reply_card_in_other_channel`
+- `reply_card_text`
+- `reply_card_valid`
 - `reserve_conversation_turn`
 - `restore_agent_rule`
 - `restore_written_conversation`
