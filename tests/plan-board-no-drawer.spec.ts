@@ -1,4 +1,4 @@
-import { test, expect, freshSeed, laneRunAsync } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync } from './fresh-seed';
 import type { APIRequestContext } from '@playwright/test';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { signIn } from './sign-in';
@@ -86,14 +86,22 @@ test('Create board with AI asked from several tabs at once waits as one act, wit
  test.setTimeout(120000);
  await signIn(page,'manager@example.com',`/c/${slug}/home`);
  // The Drawer's row was the lock a board act was asked under; with it gone, the person's own lock keeps one act waiting.
- // An act an earlier run of this test left waiting (the spec repeated in one lane) is withdrawn first: it may end while
- // the tabs ask, and the tabs then wait on a new one (#3492).
+ // An act an earlier run of this test left waiting (the spec repeated in one lane) is withdrawn first (#3492).
  const manager='20000000-0000-0000-0000-000000000002';
  await laneRunAsync(`update public.plan_board_acts n set withdrawn_at=now() from plan_board.agent_acts x
   where x.id=n.id and x.act='board' and x.decided_at is null and x.person_id='${manager}' and n.withdrawn_at is null`);
  const asked=await Promise.all(Array.from({length:6},(_,n)=>call(page.request,'POST','board-acts',{prompt:`A board for December, tab ${n}`})));
  expect(asked.map(one=>one.status)).toEqual(Array(6).fill(201));
- expect(new Set(asked.map(one=>one.body.id)).size,'every tab is answered with the one act waiting').toBe(1);
+ // Never two acts waiting at once: each tab is answered with the act waiting when it asked. The worker may end that act
+ // (a Run with no model ends at once) while the tabs still wait their turn, and a tab after it then waits on a new one:
+ // so of the acts the tabs were answered with, every one but the newest had ended (#3492).
+ const ids=[...new Set(asked.map(one=>one.body.id as string))];
+ const acts=await laneRowsAsync(`select x.id,n.ended_at from plan_board.agent_acts x join public.plan_board_acts n on n.id=x.id
+  where x.id in (${ids.map(id=>`'${id}'`).join(',')}) order by x.asked_at,x.id`) as {id:string,ended_at:string|null}[];
+ expect(acts.length,'every act a tab was answered with is the person\'s').toBe(ids.length);
+ // An act's time is its transaction's start, before it waited for the lock, so what holds is that each act but the last
+ // had ended: the person's lock gave the next tab a new one only then.
+ for(const before of acts.slice(0,-1)) expect(before.ended_at,'an act was made only once the one before it ended').not.toBeNull();
  expect(await laneRunAsync(`select count(*) from plan_board.agent_acts x join public.plan_board_acts n on n.id=x.id
-  where x.act='board' and x.decided_at is null and n.withdrawn_at is null and x.person_id='${manager}'`)).toBe('1');
+  where x.act='board' and x.decided_at is null and n.withdrawn_at is null and n.ended_at is null and x.person_id='${manager}'`),'one act waits at most').toMatch(/^[01]$/);
 });
