@@ -22,6 +22,7 @@ test('the images are the install\'s pinned images and the checks\' helpers, each
     'node:22.14.0-alpine3.21@sha256:9bef0ef1e268f60627da9ba7d7605e8831d5b56ad07487d24d1aa386336d1944',
     'curlimages/curl:8.12.1@sha256:94e9e444bcba979c2ea12e27ae39bee4cd10bc7041a472c4727a558e213744e6',
     'registry:2.8.3@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373',
+    'caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7',
     'mcr.microsoft.com/playwright:v1.64.1-noble',
   ]) assert.ok(images.includes(image), `${image} is listed`);
   for (const image of images) {
@@ -45,11 +46,11 @@ test('every Docker Hub image the proof lists is pinned by digest', () => {
   }
   const lib = readFileSync('scripts/ci-install-lib.sh', 'utf8');
   const helpers = [...lib.matchAll(/^([a-z]+_image)='([^']+)'$/gm)];
-  assert.deepEqual(helpers.map(([, name]) => name), ['node_image', 'alpine_image', 'curl_image', 'registry_image']);
+  assert.deepEqual(helpers.map(([, name]) => name), ['node_image', 'alpine_image', 'curl_image', 'registry_image', 'caddy_image']);
   for (const [, , image] of helpers) assert.ok(images.includes(image), `${image} is listed as the lib names it`);
   for (const file of ['scripts/ci-install-check.sh', 'scripts/ci-install-lib.sh']) {
     const code = readFileSync(file, 'utf8').split('\n').filter(line => !/^\s*#/.test(line) && !/^[a-z]+_image='/.test(line)).join('\n');
-    assert.doesNotMatch(code, /\b(alpine:3|node:22\.14|curlimages\/curl:|registry:2)/, `${file} runs each helper by its pinned name`);
+    assert.doesNotMatch(code, /\b(alpine:3|node:22\.14|curlimages\/curl:|registry:2|caddy:2)/, `${file} runs each helper by its pinned name`);
   }
 });
 
@@ -86,7 +87,7 @@ esac
 }
 
 const machineImage = 'docker:28.5.1-dind@sha256:ea9d20492ca1caaaba78e68453433895d256173c79281756e88b745647fcbcfd';
-const machineRun = image => new RegExp(`^run -d --privileged --name install-docker -e DOCKER_TLS_CERTDIR= -p 127\\.0\\.0\\.1:2375:2375 -v \\S+ ${image.replace(/[.]/g, '\\.')} --registry-mirror=https://mirror\\.gcr\\.io$`);
+const machineRun = image => new RegExp(`^run -d --privileged --name install-docker -e DOCKER_TLS_CERTDIR= -p 127\\.0\\.0\\.1:2375:2375 -v \\S+ ${image.replace(/[.]/g, '\\.')} --registry-mirror=https://mirror\\.gcr\\.io --debug$`);
 
 // The machine reads Docker Hub through Google's mirror of it, as CI's builders do (#2817): on run 49057692723 Docker
 // Hub answered 502 to the machine's pull of the pinned proxy image and `install-sandbox-rollback` failed on it (#3159).
@@ -171,8 +172,9 @@ test('pull fails naming the image no try got, after every try, and still fetches
   const out = call('pull');
   assert.notEqual(out.status, 0, 'an image the machine never got fails the step');
   assert.match(out.stderr, new RegExp(`install check failed: pull ${node.replace(/[.]/g, '\\.')}`));
-  const tries = calls().filter(line => line.endsWith(` pull -q ${node}`)).length;
-  assert.ok(tries >= 5, `it tried ${tries} times`);
+  assert.equal(calls().filter(line => line.endsWith(` pull -q ${node}`)).length, 6, 'the first try and five more');
+  // The daemon runs with --debug, so the machine's own lines about that image say what the mirror answered.
+  assert.ok(calls().includes('logs install-docker'), 'the machine\'s log is read for that image');
   // Minutes, so the try after the last wait falls after an incident like run 49889974857's.
   assert.ok(sleeps().map(Number).reduce((a, b) => a + b, 0) >= 180, 'its waits add up to three minutes or more');
   for (const image of fromDockerHub.filter(image => image !== node)) {

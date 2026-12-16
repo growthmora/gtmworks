@@ -51,7 +51,7 @@ start() {
   docker pull -q "$image" > /dev/null || image=$machine_image
   docker run -d --privileged --name install-docker \
     -e DOCKER_TLS_CERTDIR= -p 127.0.0.1:2375:2375 \
-    -v "$PWD:$PWD" "$image" --registry-mirror=https://mirror.gcr.io > /dev/null
+    -v "$PWD:$PWD" "$image" --registry-mirror=https://mirror.gcr.io --debug > /dev/null
   for _ in $(seq 1 60); do docker --host "$machine" info > /dev/null 2>&1 && break; sleep 1; done
   docker --host "$machine" info > /dev/null || { echo 'install check failed: DinD readiness' >&2; exit 1; }
 }
@@ -63,15 +63,19 @@ start() {
 # all at once, each tried again after waits that add up to four and a half minutes; an image no try got fails the step
 # by its name, once the others have ended. The time is the pulls the area made anyway: it pulls nothing again. The
 # browser image is not Docker Hub's and only one check runs it; it is pulled as before, when that check needs it.
+# The daemon runs with --debug (start), so a pull no try got prints what the machine itself was answered: the daemon
+# shows only Docker Hub's error, after the mirror's attempt, which on run 49889974857 ended within 340 ms unseen.
 pull_waits='10 20 40 80 120'
 pull_one() {
-  local wait
-  for wait in $pull_waits ''; do
+  local delay
+  for delay in $pull_waits ''; do
     docker --host "$machine" pull -q "$1" > /dev/null && return 0
-    [ -n "$wait" ] || break
-    echo "the pull of $1 was refused; trying again in ${wait}s" >&2
-    sleep "$wait"
+    [ -n "$delay" ] || break
+    echo "the pull of $1 was refused; trying again in ${delay}s" >&2
+    sleep "$delay"
   done
+  echo "the machine's registry lines for ${1%%[:@]*}:" >&2
+  docker logs install-docker 2>&1 | grep -F "${1%%[:@]*}" | grep -i -E 'mirror|registry|error|status' | tail -n 20 >&2 || true
   echo "install check failed: pull $1" >&2
   return 1
 }
