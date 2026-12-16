@@ -45,9 +45,6 @@ machine_image='docker:28.5.1-dind@sha256:ea9d20492ca1caaaba78e68453433895d256173
 # daemon falls back to Docker Hub for an image the mirror cannot serve.
 start() {
   stop
-  echo "DIAG config dir: ${DOCKER_CONFIG:-$HOME/.docker}"; ls -la "${DOCKER_CONFIG:-$HOME/.docker}" 2>&1 || true
-  jq -c '{keys: keys, auths: ((.auths // {}) | map_values(keys)), credsStore, credHelpers}' "${DOCKER_CONFIG:-$HOME/.docker}/config.json" 2>&1 || true
-  env | grep -i -E '^DOCKER' | sed 's/=.*/=<set>/' || true
   local image="mirror.gcr.io/library/$machine_image"
   docker pull -q "$image" > /dev/null || image=$machine_image
   docker run -d --privileged --name install-docker \
