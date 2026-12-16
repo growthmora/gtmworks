@@ -15,6 +15,7 @@ runs:
   steps:
     # One isolated Docker machine for this area alone: the area of scripts/ci-install-check.sh the job names runs on it,
     # and the job's last step removes it, also after a failure, on a runner that is reused.
+    # It and every later step of the job read registries with no account (#3585): scripts/ci-install-machine.sh start says why.
     - name: start the isolated Docker machine
       shell: bash
       run: bash scripts/ci-install-machine.sh start

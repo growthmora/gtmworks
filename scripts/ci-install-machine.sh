@@ -9,6 +9,7 @@ cd "$(dirname "$0")/.."
 #            mailbox, the app's build bases and the checks' helper images
 #   start    start the machine on 127.0.0.1:2375, removing what an earlier run on a reused runner left first; it reads
 #            Docker Hub through Google's mirror for availability, not speed (#3159), unlike the cache rejected above
+#            and every registry with no account, it and the job's later steps (#3585)
 #   load     load the run's app and work sandbox images, which the job downloaded into RUNNER_TEMP, into the machine
 #   stop     remove the machine, whatever of it is there
 machine=tcp://127.0.0.1:2375
@@ -43,7 +44,23 @@ machine_image='docker:28.5.1-dind@sha256:ea9d20492ca1caaaba78e68453433895d256173
 # The machine reads Docker Hub through Google's mirror of it, as CI's builders do (#2817): Docker Hub answered 502 to its
 # pull of the pinned proxy image on run 49057692723 (#3159). The mirror serves the same bytes by the same digest, and the
 # daemon falls back to Docker Hub for an image the mirror cannot serve.
+#
+# Every registry is read with no account (#3585): the Docker command hands its login to the daemon with each pull, and
+# the machine's daemon offers it to the mirror too. A Docker Hub login the runner held and the Hub refused failed every
+# install area: the mirror answered `unauthorized: authentication failed`, the daemon fell through to Docker Hub, which
+# answered `incorrect username or password` and then locked the runner's address out. The images are public, so start
+# points DOCKER_CONFIG at an empty folder for its own pulls and, through GITHUB_ENV, for the job's later steps, as
+# release.yml's public-image check does; the command plugins (compose) the login's folder held are kept by a link.
+no_account() {
+  local own=${DOCKER_CONFIG:-$HOME/.docker} config=$RUNNER_TEMP/docker-no-account
+  mkdir -p "$config"
+  [[ -e $config/cli-plugins || ! -d $own/cli-plugins ]] || ln -s "$own/cli-plugins" "$config/cli-plugins"
+  export DOCKER_CONFIG=$config
+  [[ -z ${GITHUB_ENV:-} ]] || printf 'DOCKER_CONFIG=%s\n' "$config" >> "$GITHUB_ENV"
+}
+
 start() {
+  no_account
   stop
   local image="mirror.gcr.io/library/$machine_image"
   docker pull -q "$image" > /dev/null || image=$machine_image

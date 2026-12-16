@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, chmodSync, readFileSync, rmSync, existsSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, chmodSync, readFileSync, realpathSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -59,6 +59,7 @@ function withDocker(body, { failMirror = false, failLoad = '' } = {}) {
   try {
     writeFileSync(join(dir, 'docker'), `#!/bin/sh
 printf '%s\\n' "$*" >> "${dir}/calls"
+printf '%s\\n' "\${DOCKER_CONFIG:-}" >> "${dir}/configs"
 case "$*" in *' info') grep -q -- '--name install-docker' "${dir}/calls";; ${failMirror ? "'pull -q mirror.gcr.io/'*) exit 1;;" : ''} ${failLoad ? `*' load --input '*/${failLoad}) touch "${dir}/load-$$"; echo 'unexpected EOF' >&2; exit 1;;` : ''} esac
 # A load ends only once both loads have started, so loads run one after the other never finish (#411).
 case "$*" in *' load --input '*)
@@ -68,11 +69,13 @@ case "$*" in *' load --input '*)
 esac
 `);
     chmodSync(join(dir, 'docker'), 0o755);
-    const call = (...args) => spawnSync('bash', ['scripts/ci-install-machine.sh', ...args], {
-      encoding: 'utf8', env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, RUNNER_TEMP: '/runner-temp' },
+    const temp = join(dir, 'runner-temp');
+    mkdirSync(temp);
+    const call = (args, env = {}) => spawnSync('bash', ['scripts/ci-install-machine.sh', args], {
+      encoding: 'utf8', env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, RUNNER_TEMP: temp, GITHUB_ENV: join(dir, 'github-env'), ...env },
     });
-    const calls = () => (existsSync(join(dir, 'calls')) ? readFileSync(join(dir, 'calls'), 'utf8').trim().split('\n') : []);
-    return body({ call, calls });
+    const lines = file => (existsSync(join(dir, file)) ? readFileSync(join(dir, file), 'utf8').trim().split('\n') : []);
+    return body({ call, calls: () => lines('calls'), configs: () => lines('configs'), dir, temp });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -102,6 +105,26 @@ test('start falls back to Docker Hub by the same digest when the mirror cannot a
   assert.match(machine, machineRun(machineImage));
 }, { failMirror: true }));
 
+// #3585: every install area failed when the runner's Docker CLI held a Docker Hub login the Hub refused. The CLI hands its
+// login to the daemon with each pull; the mirror answered `unauthorized: authentication failed` to it, the daemon fell
+// through to Docker Hub, which answered `incorrect username or password`, then locked the runner's address out. The
+// images are public, so the machine and everything the job asks of it read them with no account, as release.yml's
+// public-image check does; the Docker command plugins the login's folder held (compose) are kept.
+test('start reads every registry with no account, for its own pulls and for the rest of the job, keeping the command plugins', () => withDocker(({ call, configs, dir, temp }) => {
+  const home = join(dir, 'home');
+  mkdirSync(join(home, '.docker', 'cli-plugins'), { recursive: true });
+  writeFileSync(join(home, '.docker', 'config.json'), JSON.stringify({ auths: { 'https://index.docker.io/v1/': { auth: 'refused' } } }));
+  const out = call('start', { HOME: home, DOCKER_CONFIG: '' });
+  assert.equal(out.status, 0, out.stderr);
+  const config = join(temp, 'docker-no-account');
+  assert.ok(configs().length > 0 && configs().every(line => line === config), 'every call of start sends no account');
+  assert.equal(existsSync(join(config, 'config.json')), false, 'the folder holds no login');
+  assert.equal(realpathSync(join(config, 'cli-plugins')), realpathSync(join(home, '.docker', 'cli-plugins')), 'the command plugins are kept');
+  assert.deepEqual(readFileSync(join(dir, 'github-env'), 'utf8').split('\n'), [`DOCKER_CONFIG=${config}`, ''], 'the later steps send no account either');
+  // A second start on a reused runner finds the folder already made.
+  assert.equal(call('start', { HOME: home, DOCKER_CONFIG: '' }).status, 0);
+}));
+
 test('stop removes the machine and is no failure when there is none', () => withDocker(({ call, calls }) => {
   const out = call('stop');
   assert.equal(out.status, 0, out.stderr);
@@ -113,14 +136,14 @@ test('stop removes the machine and is no failure when there is none', () => with
 // fails, after both loads have ended and without the tag. Since #3305 the install machine action checks each archive's
 // digest before the load and downloads a cut-short one again, so the load sees a whole archive.
 const webImage = readFileSync('docker-compose.install.yml', 'utf8').match(/^  web:\n(?:    .*\n)*?    image: (\S+)$/m)[1];
-test('load loads both images into the machine at once and tags the app image as the compose file\'s web image', () => withDocker(({ call, calls }) => {
+test('load loads both images into the machine at once and tags the app image as the compose file\'s web image', () => withDocker(({ call, calls, temp }) => {
   const out = call('load');
   // The stand-in's loads each wait for the other to start: a load run after the other would fail here.
   assert.equal(out.status, 0, out.stderr);
   const lines = calls();
   assert.deepEqual(lines.slice(0, 2).sort(), [
-    '--host tcp://127.0.0.1:2375 load --input /runner-temp/gtmworks-image.tar',
-    '--host tcp://127.0.0.1:2375 load --input /runner-temp/gtmworks-sandbox-image.tar',
+    `--host tcp://127.0.0.1:2375 load --input ${temp}/gtmworks-image.tar`,
+    `--host tcp://127.0.0.1:2375 load --input ${temp}/gtmworks-sandbox-image.tar`,
   ]);
   assert.deepEqual(lines.slice(2), [`--host tcp://127.0.0.1:2375 tag gtmworks:ci ${webImage}`]);
 }));
