@@ -8,7 +8,7 @@ import { listDropped } from './copies.mjs';
  */
 export const ownTables=Object.freeze(['person_settings','saved_searches','company_views','push_subscriptions','email_settings',
  'board_emails','notifications','board_stars','board_views','card_views','calendar_links','list_watchers','board_watchers','card_watchers',
- 'join_requests','copy_requests']);
+ 'join_requests','copy_requests','comment_requests']);
 
 /**
  * A person's own choices (plan_board.person_settings), each with what a person who never chose it has (its column's
@@ -119,6 +119,9 @@ export const eraseStore=({pool})=>{
       where e.id=$1 and x.company_id=e.company_id and x.made_at<=e.requested_at`,[id]);
      // So do the copy request keys (#1814), by the same cutoff.
      await client.query(`delete from plan_board.copy_requests r using public.addon_erasures e
+      where e.id=$1 and r.company_id=e.company_id and r.made_at<=e.requested_at`,[id]);
+     // So do the comment request keys (#3522), by the same cutoff.
+     await client.query(`delete from plan_board.comment_requests r using public.addon_erasures e
       where e.id=$1 and r.company_id=e.company_id and r.made_at<=e.requested_at`,[id]);
      // So do the keys a member Agent's make-card and attach named (#3421), by the same cutoff.
      await client.query(`delete from plan_board.agent_requests r using public.addon_erasures e

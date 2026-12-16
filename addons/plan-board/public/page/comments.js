@@ -1,4 +1,4 @@
-import { api, el, say, t } from './shared.js';
+import { api, el, later, say, t } from './shared.js';
 import { write } from './board.js';
 import { draw, fileAddress } from './lists.js';
 import { cardOf, colourWords, day, initials, myself, personOf, redrawFront, reminderWords, repeatWords, when } from './card.js';
@@ -425,8 +425,19 @@ function countComments(id, by) {
 }
 let pendingComments = 0;
 /**
+ * The request key of each comment the person means to write (#3522), by its card and its words: made with its first
+ * attempt and sent with every attempt at it, so the store writes it once however many of them reach it. It is let go once
+ * the comment is saved or refused, so the same words written again on purpose are another comment; one whose answer never
+ * came keeps it, and Save pressed again on the same words is answered with the comment if the first was saved.
+ */
+const commentRequests = new Map();
+/** A write whose answer never came, or that the way to the Add-on refused while it was away: it may have been saved. */
+const mayHaveSaved = error => Boolean(error?.lost) || error?.status === undefined || [502, 503, 504].includes(error.status);
+/**
  * A new comment, drawn on the card's history at once (#3419, ADR 0064), under the person's name, before its request
- * goes: kept and put in its answer's place once saved; taken off again, and said failed, when the store refuses it.
+ * goes: kept and put in its answer's place once saved; taken off again, and said failed, when the store refuses it. A
+ * request whose answer was lost is sent again once, a second later, with the same key (#3522), before anything is said:
+ * the store answers it with the comment the first wrote, so the person never has to guess whether it stuck.
  */
 async function postComment(id, text) {
   const timed = writeTimer('comment');
@@ -438,10 +449,24 @@ async function postComment(id, text) {
   const shown = cardHistory?.card === id;
   if (shown) { cardHistory.comments.unshift(pending); drawHistory(); }
   countComments(id, 1);
-  const made = await write('POST', `cards/${id}/comments`, { body: text });
-  timed(made);
+  const meant = `${id}\n${text}`;
+  if (!commentRequests.has(meant)) commentRequests.set(meant, crypto.randomUUID());
+  const request = commentRequests.get(meant);
+  let failed = null;
+  const send = last => write('POST', `cards/${id}/comments`, { body: text, request }, { answered: error => { failed = error; return !last && mayHaveSaved(error); } });
+  let answer = await send(false);
+  if (!answer && mayHaveSaved(failed)) {
+    await new Promise(done => { setTimeout(done, later(1)); });
+    failed = null;
+    answer = await send(true);
+  }
+  timed(answer);
+  if (answer || !mayHaveSaved(failed)) commentRequests.delete(meant);
+  // An attempt answered with the comment an earlier one wrote says so (`entries` 0); the comment is drawn as it is.
+  const made = answer && { ...answer };
+  if (made) delete made.entries;
   const at = cardHistory?.card === id ? cardHistory.comments.indexOf(pending) : -1;
-  if (!made) {
+  if (!answer) {
     if (at >= 0) { cardHistory.comments.splice(at, 1); drawHistory(); }
     countComments(id, -1);
     return false;
