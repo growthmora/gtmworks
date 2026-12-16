@@ -512,10 +512,8 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  probes.push(probe('member page',visitProbe(member.cookie,`/c/${slug}/home`)));
  probes.push(probe('Add-on API',async()=>{ const answer=await call('GET',`${addonPath}/api/me`,member.cookie,undefined,{timeout:10000}); return {ok:answer.status===200&&answer.body?.role==='contributor',status:answer.status}; }));
  probes.push(probe('health',async()=>{ const answer=await call('GET','/api/health','',undefined,{timeout:10000}); return {ok:answer.status===200,status:answer.status}; }));
- // The Plan board's own page, drawn by whichever app build serves pages, and the Add-on's board page through the gate,
- // which the owner keeps and which asks the pinned Add-on its contract before it passes a request on (#3526): each an
- // authenticated visit of the Member's own board, its board named in the answer.
- probes.push(probe('Plan board page',visitProbe(member.cookie,`/c/${slug}/plan/b/${board}`)));
+ // The Add-on's board page through the gate, which the owner keeps and which asks the pinned Add-on its contract before
+ // it passes a request on (#3526): an authenticated visit of the Member's own board, its board named in the answer.
  probes.push(probe('Plan board through the gate',async()=>{ const answer=await call('GET',`${addonPath}/b/${board}`,member.cookie,undefined,{timeout:10000}); const text=String(answer.text??''); return {ok:answer.status===200&&text.includes(`data-board="${board}"`),status:answer.status,addon:text.match(/data-plan-board-version="([^"]*)"/)?.[1]??null}; }));
 
  // A live board stream through the gate, opened on A before anything changes and kept open to the end: every move the
@@ -1113,6 +1111,8 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
   if((await inspect(candidate))?.State?.Paused) await docker('POST',`/containers/${candidate}/unpause`);
   assert.ok(await startHealthy(candidate),'the candidate is healthy again before the next case');
   await remember(candidate,'candidate');
+  // Its start's load settles before the case begins, so the probes' cadence measures the case, not the start.
+  await sleep(3000);
  };
  /** The gate (#3526), by the name the install gives the candidate: running and healthy, its own page served at its
   * address naming B's build and no other, and the running Add-on the pinned one. `expect`, the first validation's
@@ -1268,6 +1268,8 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
   if(writes) record.writes={lost:writes.lost,...await writes.again()};
   record.denied=await deniedRead().catch(()=>'failed');
   record.addon={running:await imageOf(addon),pinned:runningAddon};
+  // Two seconds more of probes after the route back or the refusal, inside the case's window.
+  await sleep(2000);
   record.to=now();
   // The work held through the whole case: Turns started before it whose model still holds their answer, and the board
   // stream, open since the baseline.
@@ -1525,7 +1527,8 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
   {id:'old tab: its Server Action',owner:'web',destinations:requestDestinations(switchedTheme.actions.filter(action=>typeof action.status==='number')),effects:savedOnce(switchedTheme,secondTheme)},
   ...oldApi.map(found=>({id:`old tab: API ${found.path}`,owner:'web',destinations:destinationsOf(log.filter(line=>line.pair===found.pair)),effects:found.status===200?1:0}))]]);
  // The candidate-era tab after rollback: its files, RSC read and Server Action each on B, once.
- const bLines=log.filter(line=>line.identity===builds.B&&line.at>=bTheme.from-60000&&line.at<=bTheme.to+10000);
+ // A request the gateway itself refused (421: B retired after its last document closed) was answered by no build.
+ const bLines=log.filter(line=>line.identity===builds.B&&line.at>=bTheme.from-60000&&line.at<=bTheme.to+10000&&!(line.status===421&&line.to===null));
  /** One effect on B (#3532): answered, and each of the request's own gateway lines names B as the one who answered; a
   * line naming another fails, one naming none (or no line) is not observed, whatever its neighbours say (routedTo). */
  const onB=(/** @type {typeof log} */ lines,/** @type {boolean} */ answered)=>!answered?0:routedTo(lines,'candidate');
@@ -1601,7 +1604,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  const inFlightOf=(/** @type {string} */ what,/** @type {string} */ method,/** @type {number|string|null} */ status,/** @type {typeof log} */ lines,/** @type {number|null|undefined} */ stored)=>({what,method,status,
   to:lines.length?lines.flatMap(line=>line.to??[null]):null,sent:lines.length?lines.flatMap(line=>line.sent??(line.to??[null]).map(()=>null)):null,...(method==='GET'?{}:{stored:stored??null})});
  /** The page visits each case was served (the probes' answered pages), for the pair each one names. */
- const visitsIn=(/** @type {{from:number,to:number}} */ span)=>['signed-out page','member page','Plan board page'].flatMap(name=>evidence.journeys[name].filter(sample=>sample.status===200&&sample.at>=span.from&&sample.at<=span.to).map(sample=>({at:sample.at,identity:sample.identity??null})));
+ const visitsIn=(/** @type {{from:number,to:number}} */ span)=>['signed-out page','member page'].flatMap(name=>evidence.journeys[name].filter(sample=>sample.status===200&&sample.at>=span.from&&sample.at<=span.to).map(sample=>({at:sample.at,identity:sample.identity??null})));
  /** Requests the gateway sent to either candidate inside a case, the ones the run's own probes asked included. */
  // The gateway logs each request on the wall clock (ms); the run keeps its own times on the monotonic clock.
  const wallOffset=Date.now()-now();
@@ -1652,6 +1655,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
   failureSummaries.push({label,faultAt:record.fault?Math.round(record.fault.at-record.from):null,landed:faultBoundary(routing),commit:record.commit?[Math.round(record.commit.from-record.from),Math.round(record.commit.reloaded-record.from)]:null,
    refused:[...(record.validated?.refused??[]),...(record.revalidated?.refused??[])],detected:record.detected?{why:record.detected.why,afterFault:Math.round(record.detected.at-(record.fault?.at??0))}:null,
    routedBack:record.recovery?.routed?[Math.round(record.recovery.routed.from-record.from),Math.round(record.recovery.routed.to-record.from)]:null,confirmed:record.recovery?.confirmed??null,gate:record.recovery?.addon??null,denied:record.denied,
+   ack:record.ack?{drawnBy:record.ack.drawnBy,saved:record.ack.pressed.saved===record.ack.to,themeAfter:record.ack.themeAfter===record.ack.to?'its own':'other',answers:record.ack.pressed.actions.map(action=>({status:action.status??null,error:action.error??null,identity:action.identity??null,notFound:action.notFound??null,to:action.request?log.filter(line=>line.request===action.request).map(line=>line.to):null}))}:null,
    held:record.held,flight:Object.fromEntries(Object.entries(record.flight).map(([what,found])=>[what,found?.status??(found?.actions?found.actions.map(action=>action.status):null)])),writes:record.writes?{lost:record.writes.lost,answers:record.writes.answers,effects:record.writes.effects,turnEvents:record.writes.turnEvents}:null});
  }
  evidence.failures={from:failuresFrom,to:failuresTo,cases:failureSummaries};

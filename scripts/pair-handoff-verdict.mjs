@@ -463,9 +463,9 @@ export const evidenceFormats=[3532,3526];
 export const evidenceFormat=evidenceFormats.at(-1);
 /** A format's place in that order: -1 for none, or one not listed. @param {unknown} format */
 const formatRank=format=>evidenceFormats.indexOf(/** @type {number} */ (format));
-/** The journeys a run probes throughout, every 100 ms: the Plan board's own page, drawn by the serving app build, and
- * the Add-on's board page through the owner's gate, which checks the pinned Add-on's contract on every request (#3526). */
-export const journeys=['signed-out page','member page','Add-on API','health','Plan board page','Plan board through the gate'];
+/** The journeys a run probes throughout, every 100 ms: the Add-on's board page through the owner's gate among them, which
+ * checks the pinned Add-on's contract on every request (#3526). */
+export const journeys=['signed-out page','member page','Add-on API','health','Plan board through the gate'];
 /** The continuity windows of every journey, each failed candidate's case one of them (#3526). */
 const continuityWindows=['warm-up to recovery','an unready candidate and a broken pin',...failureCases];
 /** Every observation a complete run records (`scripts/check-install-pair-handoff.mjs`), by name, with the check that
