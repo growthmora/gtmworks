@@ -10,6 +10,8 @@ cd "$(dirname "$0")/.."
 #   start    start the machine on 127.0.0.1:2375, removing what an earlier run on a reused runner left first; it reads
 #            Docker Hub through Google's mirror for availability, not speed (#3159), unlike the cache rejected above
 #   load     load the run's app and work sandbox images, which the job downloaded into RUNNER_TEMP, into the machine
+#   pulls    print each pull the machine's daemon moved past an endpoint on, with that endpoint's own error: the daemon
+#            answers a failed pull with Docker Hub's error alone, hiding why the mirror did not serve it (#3576)
 #   stop     remove the machine, whatever of it is there
 machine=tcp://127.0.0.1:2375
 
@@ -30,6 +32,14 @@ images() {
     grep -o -h -E '(alpine|node):[0-9][0-9a-z.-]*(@sha256:[a-f0-9]{64})?' scripts/install.sh scripts/get.sh
     # The browser image (not Docker Hub's) one check runs.
     grep -o -h -E 'mcr\.microsoft\.com/playwright:[^ "]+' scripts/ci-install-check.sh || true; } | sort -u
+}
+
+# The daemon tries the mirror first and reports only the last endpoint's error, so a pull Docker Hub refused reads as
+# Docker Hub's fault even when the mirror failed first (#3576): its log keeps each endpoint's error. Printing nothing is
+# no failure, and neither is a machine that never started.
+pulls() {
+  docker logs install-docker 2>&1 \
+    | grep -E 'Attempting next endpoint|Not continuing with pull|Error getting v2 registry|images/create returned error' || true
 }
 
 # A removal of nothing is no failure.
@@ -75,6 +85,7 @@ case ${1:-} in
  images) images ;;
  start) start ;;
  load) load ;;
+ pulls) pulls ;;
  stop) stop ;;
- *) echo 'usage: scripts/ci-install-machine.sh images | start | load | stop' >&2; exit 2;;
+ *) echo 'usage: scripts/ci-install-machine.sh images | start | load | pulls | stop' >&2; exit 2;;
 esac

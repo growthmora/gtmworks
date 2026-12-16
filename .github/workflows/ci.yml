@@ -1510,6 +1510,10 @@ jobs:
           GTMWORKS_IMAGE_PREBUILT: "true"
           GTMWORKS_RELEASE_IMAGES: ${{ runner.temp }}/release-images
         run: bash scripts/ci-install-check.sh ${{ matrix.area }}
+      # A pull the machine's daemon failed names Docker Hub's error alone; its log keeps the mirror's own (#3576).
+      - name: the machine's failed pulls
+        if: ${{ failure() }}
+        run: bash scripts/ci-install-machine.sh pulls
       - name: remove the isolated Docker machine
         if: ${{ always() && runner.environment != 'github-hosted' }}
         run: bash scripts/ci-install-machine.sh stop
@@ -1542,6 +1546,10 @@ jobs:
           INSTALL_REF: ${{ github.sha }}
           GTMWORKS_IMAGE_PREBUILT: "true"
         run: bash scripts/ci-install-check.sh measure
+      # A pull the machine's daemon failed names Docker Hub's error alone; its log keeps the mirror's own (#3576).
+      - name: the machine's failed pulls
+        if: ${{ failure() }}
+        run: bash scripts/ci-install-machine.sh pulls
       - name: remove the isolated Docker machine
         if: ${{ always() && runner.environment != 'github-hosted' }}
         run: bash scripts/ci-install-machine.sh stop
