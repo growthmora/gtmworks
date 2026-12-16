@@ -10,6 +10,8 @@ node_image='node:22.14.0-alpine3.21@sha256:9bef0ef1e268f60627da9ba7d7605e8831d5b
 alpine_image='alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab'
 curl_image='curlimages/curl:8.12.1@sha256:94e9e444bcba979c2ea12e27ae39bee4cd10bc7041a472c4727a558e213744e6'
 registry_image='registry:2.8.3@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373'
+# The proxy area's HTTPS proxy, pinned too so the machine's pull list names it (#3572).
+caddy_image='caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7'
 #
 # A failure keeps the sentence and the prefix of the area that prints it: fail_prefix names the step the area ran in
 # before the move (#402).

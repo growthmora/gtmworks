@@ -22,6 +22,7 @@ test('the images are the install\'s pinned images and the checks\' helpers, each
     'node:22.14.0-alpine3.21@sha256:9bef0ef1e268f60627da9ba7d7605e8831d5b56ad07487d24d1aa386336d1944',
     'curlimages/curl:8.12.1@sha256:94e9e444bcba979c2ea12e27ae39bee4cd10bc7041a472c4727a558e213744e6',
     'registry:2.8.3@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373',
+    'caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7',
     'mcr.microsoft.com/playwright:v1.64.1-noble',
   ]) assert.ok(images.includes(image), `${image} is listed`);
   for (const image of images) {
@@ -45,11 +46,11 @@ test('every Docker Hub image the proof lists is pinned by digest', () => {
   }
   const lib = readFileSync('scripts/ci-install-lib.sh', 'utf8');
   const helpers = [...lib.matchAll(/^([a-z]+_image)='([^']+)'$/gm)];
-  assert.deepEqual(helpers.map(([, name]) => name), ['node_image', 'alpine_image', 'curl_image', 'registry_image']);
+  assert.deepEqual(helpers.map(([, name]) => name), ['node_image', 'alpine_image', 'curl_image', 'registry_image', 'caddy_image']);
   for (const [, , image] of helpers) assert.ok(images.includes(image), `${image} is listed as the lib names it`);
   for (const file of ['scripts/ci-install-check.sh', 'scripts/ci-install-lib.sh']) {
     const code = readFileSync(file, 'utf8').split('\n').filter(line => !/^\s*#/.test(line) && !/^[a-z]+_image='/.test(line)).join('\n');
-    assert.doesNotMatch(code, /\b(alpine:3|node:22\.14|curlimages\/curl:|registry:2)/, `${file} runs each helper by its pinned name`);
+    assert.doesNotMatch(code, /\b(alpine:3|node:22\.14|curlimages\/curl:|registry:2|caddy:2)/, `${file} runs each helper by its pinned name`);
   }
 });
 
@@ -144,16 +145,16 @@ for (const cut of ['gtmworks-image.tar', 'gtmworks-sandbox-image.tar']) {
 // On run 49889974857 Docker Hub refused every anonymous pull for a few minutes ('incorrect username or password', then
 // 'too many failed login attempts') and every install area failed on the first image it ran from Docker Hub, each pulled
 // once, mid-area (#3572). The machine now pulls each of them before any area starts, again after a pause when refused.
+const registry = 'registry:2.8.3@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373';
 const dockerHubImages = () => run('images').stdout.trim().split('\n').filter(image => !image.startsWith('mcr.microsoft.com/'));
 test('pull pulls every Docker Hub image the proof lists into the machine, each by its pinned name', () => withDocker(({ call, calls }) => {
   const out = call('pull');
   assert.equal(out.status, 0, out.stderr);
   const expected = dockerHubImages();
-  assert.ok(expected.includes('registry:2.8.3@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373'));
+  assert.ok(expected.includes(registry) && expected.some(image => image.startsWith('caddy:')), 'the local registry and the proxy are among them');
   assert.deepEqual(calls().sort(), expected.map(image => `--host tcp://127.0.0.1:2375 pull -q ${image}`).sort());
 }));
 
-const registry = 'registry:2.8.3@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373';
 test('pull tries an image Docker Hub refuses again, and passes once it is pulled', () => withDocker(({ call, calls }) => {
   const out = call('pull');
   assert.equal(out.status, 0, out.stderr);

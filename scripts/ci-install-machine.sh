@@ -2,9 +2,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # The isolated Docker machine an install area runs on, and the images it runs from a registry, listed once (#608):
-# `./ci.sh install` loads them into its machine from the host; CI's machine pulls them itself. Those pulls stay: on
-# run 45462476927 a pull-through mirror kept in the Actions cache served them in 103 s against 106 s from Docker Hub,
-# because the time is the machine unpacking the layers, not their download, and restoring the mirror cost 20–27 s more.
+# `./ci.sh install` loads them into its machine from the host; CI's machine pulls them itself, all of them before any
+# area runs (`pull`, #3572). Those pulls stay: on run 45462476927 a pull-through mirror kept in the Actions cache served
+# them in 103 s against 106 s from Docker Hub, because the time is the machine unpacking the layers, not their download,
+# and restoring the mirror cost 20–27 s more.
 #   images   every image the install proof pulls: the compose file, the Engine template, the fixed older releases' own
 #            mailbox, the app's build bases and the checks' helper images
 #   start    start the machine on 127.0.0.1:2375, removing what an earlier run on a reused runner left first; it reads
@@ -74,10 +75,12 @@ pull_one() {
   return 1
 }
 pull() {
-  local image pids=() status=0 pid
+  local list image pids=() status=0 pid
+  # The list read first, so a list that could not be read fails here rather than pulling nothing.
+  list=$(images | grep -v '^mcr\.microsoft\.com/') && [[ -n $list ]] || { echo 'install machine: no image to pull was listed' >&2; return 1; }
   while IFS= read -r image; do
     pull_one "$image" & pids+=("$!")
-  done < <(images | grep -v '^mcr\.microsoft\.com/')
+  done <<< "$list"
   for pid in "${pids[@]}"; do wait "$pid" || status=1; done
   return "$status"
 }
