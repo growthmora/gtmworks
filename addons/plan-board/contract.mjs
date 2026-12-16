@@ -215,13 +215,23 @@ export const dictationPath=/^\/api\/boards\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}
  * else for no one, so it refuses it before keeping anything.
  */
 export const uploadPath=new RegExp(`^/api/(?:cards/${uuid.source.slice(1,-1)}/(?:attachments|files)|me/stickers|boards/${uuid.source.slice(1,-1)}/background|lists/${uuid.source.slice(1,-1)}/acts)$`,'i');
-/** The gate's headers about files: on a request it passes on (`stored`, `size`, `type`), and on an answer (`send`). */
+/** The gate's headers about files: on a request it passes on (`stored`, `size`, `type`), and on an answer (`send`, `photo`). */
 export const fileHeaders=Object.freeze({
  stored:'x-gtmworks-file',
  size:'x-gtmworks-file-size',
  type:'x-gtmworks-file-type',
  send:'x-plan-board-send-file',
+ photo:'x-plan-board-send-photo',
 });
+// A face's photo (#3514): the Add-on answers a person's photo to the people who share a board with them, a Guest's to the
+// board's other people and a Member's to a Guest, which gtmworks's own photo route (Company-scoped, public.people's
+// policies) cannot. Its answer to `facePhotoPath` names the person's photo, as public.people.photo names it, in
+// `fileHeaders.photo`, and the gate sends that file from the install's `profile-photos` bucket in the answer's place: only
+// a name of `profilePhotoName`'s shape, in the folder of the person the path names.
+/** The path a page asks a face's photo at: the person's id. */
+export const facePhotoPath=new RegExp(`^/api/people/(${uuid.source.slice(1,-1)})/photo$`,'i');
+/** A profile photo's name in its bucket, as gtmworks's photo route writes it (app/api/profile/photo/route.ts): its person's folder, then the file. */
+export const profilePhotoName=new RegExp(`^(${uuid.source.slice(1,-1)})/[0-9a-f]{32}\\.(png|jpg|webp)$`,'i');
 
 // The install's photo library (#1382, spec #1365 stories 19 and 46): photos a board's background or a Plan card's cover
 // is chosen from, found with the install owner's key, which gtmworks's gate alone holds (lib/plan-board-photos.mjs). The

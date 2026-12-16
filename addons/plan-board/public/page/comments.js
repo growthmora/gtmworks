@@ -43,9 +43,17 @@ const linkedComment = () => /^#comment-([0-9a-f-]{36})$/i.exec(location.hash)?.[
 // An archived card (#1379) takes no comment: it is changed by nothing but being sent back or deleted.
 const mayComment = () => Boolean(held.board?.you?.mayComment) && Boolean(held.opened && cardOf(held.opened));
 const nameOf = person => person?.name ?? t('someone');
-/** The Agents picked for the person (#1384), which the @ list offers: read once, none for a Guest or a visitor. */
-let agentsOffered = [];
-if (!visiting) api('GET', 'me/agents').then(read => { agentsOffered = Array.isArray(read) ? read : []; }, () => {});
+/**
+ * The Agents picked for the person (#1384), which the @ list offers: read once, when a comment box is first opened
+ * (#3492), so a board's open sends nothing it does not draw; none for a visitor. A read that failed is asked again by the
+ * next box opened.
+ */
+let agentsOffered = [], agentsAsked = false;
+function offerAgents() {
+  if (visiting || agentsAsked) return;
+  agentsAsked = true;
+  api('GET', 'me/agents').then(read => { agentsOffered = Array.isArray(read) ? read : []; }, () => { agentsAsked = false; });
+}
 /** The page of gtmworks that opens a mention's Run (#1384), outside the Add-on's frame. */
 const runAddress = mention => new URL(`../runs/${mention}`, document.baseURI).href;
 /** How long to wait before reading again the history of a card whose Agent is still at work. */
@@ -290,6 +298,7 @@ function drawComment(comment) {
  * an edit, or closes the list of people.
  */
 function commentEditor({ body = '', label, save, saved, cancel }) {
+  offerAgents();
   const mentioned = mentionsBox(key => key.startsWith('agent:') ? agentsOffered.find(one => `agent:${one.id}` === key)?.name ?? t('anAgent')
     : /^(card|board):/.test(key) ? linkName(key) : personOf(key).name);
   const handle = mentioned.handle;

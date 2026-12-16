@@ -1,5 +1,5 @@
 import { api, el, failedWith, say, t, visitor } from './shared.js';
-import { boardId } from './board.js';
+import { afterBoardRead, boardId } from './board.js';
 import { redraw as redrawCard } from './card.js';
 import { draw } from './lists.js';
 import { held } from './state.js';
@@ -23,7 +23,9 @@ const actsAllowed = Boolean(role) && !['guest', 'viewer', 'visitor'].includes(ro
 /** Whether new acts are offered: the person has not turned the card's AI acts off in their AI Settings, which the board's page says. */
 export const actsOffered = actsAllowed && document.getElementById('board')?.dataset.aiActs !== 'false';
 /** The person's own acts on this board that they have not decided yet, and whether they are an Administrator. */
-const mine = { acts: [], administrator: false, read: '', timer: 0, reading: false, changed: 0 };
+// `read` is what is drawn, as its acts and whether the person is an Administrator: a read that holds the same draws nothing
+// again (#3492), so the board's first read of no acts, which comes once the board is drawn, never redraws an open card.
+const mine = { acts: [], administrator: false, read: JSON.stringify([[], false]), timer: 0, reading: false, changed: 0 };
 /** How often the person's acts are read while one is still working. */
 const poll = 2000;
 const working = act => act.state === 'waiting' || act.state === 'working';
@@ -45,7 +47,7 @@ export async function readActs() {
   let stale = false, failed = false;
   try {
     const read = await api('GET', `boards/${boardId}/acts`);
-    const said = JSON.stringify(read);
+    const said = JSON.stringify([read.acts, read.administrator]);
     if (since !== mine.changed) stale = true;
     else if (said !== mine.read) {
       mine.read = said;
@@ -183,4 +185,5 @@ export function drawListActs(list) {
   return asked.length ? el('ul', { class: 'acts list-acts', 'aria-label': t('actsHeading') }, asked.map(drawAct)) : null;
 }
 
-export function start() { if (actsAllowed) readActs(); }
+/** The person's acts are read once the board is (#3492): nothing of the first drawing waits for them. */
+export function start() { if (actsAllowed) afterBoardRead(readActs); }

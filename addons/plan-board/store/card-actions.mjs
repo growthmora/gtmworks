@@ -8,6 +8,7 @@ import { copyValues } from './custom-fields.mjs';
 import { featuresOf } from './features.mjs';
 import { copyAttachments, copyChecklists, copyFiles, copyStickers, labelsThere, listDropped, notErasing } from './copies.mjs';
 import { positionOf, spreadAfter } from './positions.mjs';
+import { claimKey, keptFor, sweepKeys } from './request-keys.mjs';
 import { aboutCard, cardColumns, cardOf, cardRead, cardRow, mirrored, nameOf, locationColumns, requestOf } from './rows.mjs';
 
 // The open card's actions (#1379, #1701): a copy or a mirror of it, deleting it from the archive, merging another into
@@ -29,10 +30,16 @@ const copyParts=Object.freeze(['checklists','labels','members','attachments','co
  * @returns {Promise<string[]|null>}
  */
 export async function claimCopyRequest(db,by,request) {
- const [held]=await db.query(`insert into plan_board.copy_requests(company_id,person_id,request_key) values ($1,$2,$3)
-  on conflict (company_id,person_id,request_key) do update set cards=plan_board.copy_requests.cards returning cards`,[by.company,by.person,request]);
- return held.cards.length?held.cards:null;
+ const {fresh,row}=await claimKey(db,copyKey(by,request));
+ return fresh||!row.cards.length?null:row.cards;
 }
+/** A copy's request key as request-keys.mjs names it. @param {Asker} by @param {string} request */
+export const copyKey=(by,request)=>({table:'copy_requests',company:by.company,owner:by.person,key:request});
+/**
+ * The copies a request key's send made, kept for its next send (#1814). @param {Connection} db @param {Asker} by
+ * @param {string} request @param {string[]} cards
+ */
+export const keepCopies=(db,by,request,cards)=>keptFor(db,copyKey(by,request),{cards});
 /**
  * The copies an earlier send of a request key made, as the page reads them (#1814); one deleted since is named by its id.
  * @param {Connection} db @param {Asker} by @param {string[]} cards
@@ -140,7 +147,7 @@ export async function copyOne(db,by,cardId,body) {
  if(keep.includes('fields')) await copyValues(db,source.id,made.id);
  const change=await recordActivity(db,by,{board,list,card:made.id,kind:'card.created',after:{name,list,position,copiedFrom:source.id,kept:keep}});
  const spreadOut=await spreadAfter(db,change,'cards',list);
- if(request) await db.query('update plan_board.copy_requests set cards=$4 where company_id=$1 and person_id=$2 and request_key=$3',[by.company,by.person,request,[made.id]]);
+ if(request) await keepCopies(db,by,request,[made.id]);
  const copy=await cardRead(db,made.id);
  return spreadOut?{...copy,spreadOut}:copy;
 }
@@ -167,16 +174,15 @@ export async function voteOn(db,by,cardId,on) {
 export const cardActionsStore=({inCompany,pool})=>({
 
   /**
-   * The copy (#1814) and comment (#3522) request keys older than a day, deleted by the Add-on's own pass, one Company at
-   * a time: a key is answered only for the day a retry may come.
+   * The request keys older than a day (request-keys.mjs: a copy's #1814, a member Agent's #3421, a comment's #3522),
+   * deleted by the Add-on's own hourly pass, one Company at a time: a key is answered only for the day a retry may come.
    */
   async sweepRequestKeys() {
    const companies=(await pool.query('select company_id from plan_board.companies')).rows.map(row=>row.company_id);
    let swept=0;
    for(const company of companies) {
     try {
-     swept+=(await inCompany({company},async db=>[...await db.query("delete from plan_board.copy_requests where made_at < now() - interval '1 day' returning 1"),
-      ...await db.query("delete from plan_board.comment_requests where made_at < now() - interval '1 day' returning 1")],{fenced:false})).length;
+     swept+=await inCompany({company},sweepKeys,{fenced:false});
     }
     catch(error) { console.error(`Deleting old request keys failed for a Company: ${/** @type {Error} */(error).message}`); }
    }

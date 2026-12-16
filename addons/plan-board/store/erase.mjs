@@ -1,5 +1,6 @@
 import { companyLock } from './frame.mjs';
 import { listDropped } from './copies.mjs';
+import { eraseKeys, personKeyTables } from './request-keys.mjs';
 
 /**
  * A person's own rows (#2086), keyed on them and theirs alone: what they chose, saved, follow and were told, and the
@@ -8,7 +9,7 @@ import { listDropped } from './copies.mjs';
  */
 export const ownTables=Object.freeze(['person_settings','saved_searches','company_views','push_subscriptions','email_settings',
  'board_emails','notifications','board_stars','board_views','card_views','calendar_links','list_watchers','board_watchers','card_watchers',
- 'join_requests','copy_requests','comment_requests']);
+ 'join_requests',...personKeyTables]);
 
 /**
  * A person's own choices (plan_board.person_settings), each with what a person who never chose it has (its column's
@@ -117,15 +118,8 @@ export const eraseStore=({pool})=>{
      // So does the list of the Company's workspace exports (#2458), by the same cutoff.
      await client.query(`delete from plan_board.workspace_exports x using public.addon_erasures e
       where e.id=$1 and x.company_id=e.company_id and x.made_at<=e.requested_at`,[id]);
-     // So do the copy request keys (#1814), by the same cutoff.
-     await client.query(`delete from plan_board.copy_requests r using public.addon_erasures e
-      where e.id=$1 and r.company_id=e.company_id and r.made_at<=e.requested_at`,[id]);
-     // So do the comment request keys (#3522), by the same cutoff.
-     await client.query(`delete from plan_board.comment_requests r using public.addon_erasures e
-      where e.id=$1 and r.company_id=e.company_id and r.made_at<=e.requested_at`,[id]);
-     // So do the keys a member Agent's make-card and attach named (#3421), by the same cutoff.
-     await client.query(`delete from plan_board.agent_requests r using public.addon_erasures e
-      where e.id=$1 and r.company_id=e.company_id and r.made_at<=e.requested_at`,[id]);
+     // So do the request keys (request-keys.mjs: a copy's #1814, a comment's #3522, a member Agent's #3421), by the same cutoff.
+     await eraseKeys(client,id);
      // So do its board collections (#1383), by the same cutoff; a board's place in one went with the board, and a
      // person's calendar link to it too.
      await client.query(`delete from plan_board.collections c using public.addon_erasures e

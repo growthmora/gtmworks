@@ -46,12 +46,14 @@ function connect() {
       // made while the socket was down, mirrors' included.
       if (held.socketFrom === null && Number.isInteger(message.lastChange)) heardFrom(message.lastChange);
       // A hello that says no change, or one after a drop, ends the wait for a hello too (board.js noHello, #3119).
-      else { noHello(); refresh(); }
+      else { noHello(); refresh(); if (held.rulesMissed) { held.rulesMissed = false; held.rulesChanged?.(); } }
     } else if (message.kind === 'change') received(message);
     // A card a mirror on this board shows was changed (#1379): the board is read again, the mirror with it.
     else if (message.kind === 'mirror') refresh();
   });
-  socket.addEventListener('close', () => { clearTimeout(silence); void dropped(); });
+  // A rule changed while no socket listens is not heard (#3492): the rules the buttons were read with are no longer the
+  // board's, and they are read again when the next socket says hello, the card's Automation popover reading its own meanwhile.
+  socket.addEventListener('close', () => { clearTimeout(silence); held.boardRules = null; held.rulesMissed = true; void dropped(); });
 }
 /**
  * The socket closed. The gate closes it when the person's Role, membership or session ends, and then says so when

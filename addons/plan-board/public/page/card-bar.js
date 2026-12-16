@@ -91,6 +91,15 @@ export function drawCardPowerUps(card, shell) {
 }
 
 // ---------- the card's Automation ----------
+/**
+ * The board's rules, for the popover: the ones the board's buttons were read with (buttons.js `held.boardRules`, read again
+ * whenever its rules change), or, for a person whose page reads no buttons, read when the popover opens (#3492).
+ */
+const rulesFor = card => {
+  if (held.boardRules) return held.boardRules;
+  if (held.cardRules?.for !== card.id) readCardRules(card);
+  return held.cardRules.rules;
+};
 /** The board's rules, read when the popover opens: the ones that act on this card are drawn. */
 function readCardRules(card) {
   held.cardRules = { for: card.id, rules: null };
@@ -104,9 +113,9 @@ function readCardRules(card) {
 const actsOn = (rule, card, list) => rule.enabled && !rule.stopped && ((rule.trigger.kind === 'card' && (!rule.trigger.list || rule.trigger.list === list?.id)) || (rule.trigger.kind === 'due' && Boolean(card.due)));
 /** The card's Automation popover. */
 export function drawCardAutomation(card, list, shell) {
-  if (held.cardRules?.for !== card.id) readCardRules(card);
+  const all = rulesFor(card);
   const buttons = held.buttons.filter(button => button.trigger.on === 'card');
-  const rules = (held.cardRules.rules ?? []).filter(rule => actsOn(rule, card, list));
+  const rules = (all ?? []).filter(rule => actsOn(rule, card, list));
   const toPages = () => { closeCard(); openAutomation('cardBtns'); };
   return shell(t('automation'),
     el('p', { class: 'hint', text: t('cardAutomationSaid') }),
@@ -114,7 +123,7 @@ export function drawCardAutomation(card, list, shell) {
     buttons.length ? el('div', { class: 'card-automation-buttons' }, buttons.map(button => { const shown = buttonOf(button, () => press(button, card)); shown.removeAttribute('id'); return shown; })) : el('p', { class: 'empty', text: t('cardAutomationNoButtons') }),
     mayChange() ? el('button', { type: 'button', class: 'wide', 'data-focus': 'auto-add-button', onclick: addButton }, icon('plus'), el('span', { text: t('buttonAdd') })) : null,
     el('h4', { text: t('cardAutomationRules') }),
-    held.cardRules.rules === null ? el('p', { class: 'empty', role: 'status', text: t('cardAutomationReading') })
+    all === null ? el('p', { class: 'empty', role: 'status', text: t('cardAutomationReading') })
       : rules.length ? el('ul', { class: 'picks card-rules' }, rules.map(rule => el('li', {}, mayChange()
         ? el('button', { type: 'button', class: 'card-rule', 'data-rule': rule.id, onclick: () => { closeCard(); editRule(structuredClone(rule)); } }, el('bdi', { class: 'card-rule-name', text: rule.name }), el('span', { class: 'card-rule-said', text: triggerSaid(rule.trigger) }))
         : el('div', { class: 'card-rule', 'data-rule': rule.id }, el('bdi', { class: 'card-rule-name', text: rule.name }), el('span', { class: 'card-rule-said', text: triggerSaid(rule.trigger) })))))

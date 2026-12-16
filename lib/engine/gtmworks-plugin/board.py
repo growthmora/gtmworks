@@ -14,6 +14,8 @@ rules. Names and shapes follow Trello's MCP server where they map, so instructio
 - ``plan_add_card_to_list``: a card made in a list, once for its key;
 - ``plan_update_card_details``: a card's name, description (naming the text it read), dates, labels, members, Custom
   Fields and cover;
+  either takes its description as text, or from a file of the Company's work folder (``descriptionFile``, #3492), so
+  text the Agent already holds in a file lands on the card exactly as it is, never retyped;
 - ``plan_move_card``, ``plan_archive_card``, ``plan_restore_card``;
 - ``plan_add_checklist_item``, ``plan_update_checklist_item``, ``plan_delete_checklist_item``;
 - ``plan_attach_file_to_card``: a file of the Company's work folder attached, once for its key;
@@ -53,6 +55,34 @@ REASONS = {
 }
 
 
+# The longest description the Add-on keeps, in characters (addons/plan-board/store/cards.mjs, `descriptionTooLong`).
+LONGEST_DESCRIPTION = 16384
+
+
+def _description(args: dict) -> tuple[str | None, str | None]:
+    """The description the Agent gave, as ``(text, error)``: its ``description`` as it typed it, or the text of a file of
+    the Company's work folder it named as ``descriptionFile`` (#3492), read as plan_attach_file_to_card reads its file
+    (``plan._work_file``) and taken whole, as UTF-8, so the card holds exactly the file's text, its line ends as ``\n``
+    as the Add-on keeps every description (store/cards.mjs ``descriptionOf``). Never both."""
+    named = args.get("descriptionFile")
+    typed = args.get("description")
+    if named in (None, ""):
+        return (None if typed is None else str(typed)), None
+    if typed is not None:
+        return None, "Give the description as text or as descriptionFile, not both."
+    found = plan._work_file(named)
+    if not found:
+        return None, f"{named} is not a file of the work folder of at most 10 MB."
+    try:
+        text = found[1].decode("utf-8")
+    except UnicodeDecodeError:
+        return None, f"{named} is not UTF-8 text."
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    if len(text) > LONGEST_DESCRIPTION:
+        return None, f"{named} is longer than a description's {LONGEST_DESCRIPTION} characters."
+    return text, None
+
+
 def _profile() -> str:
     """The profile the tool runs in: the Engine's home, set per profile as the plugin loads."""
     from hermes_constants import get_hermes_home
@@ -65,7 +95,8 @@ def _answer(success: bool, **fields) -> str:
 
 def _ask(method: str, path: str, session: str, body=None, headers: dict | None = None):
     """One call of gtmworks's route for member Agents: its status and its JSON."""
-    data = body if isinstance(body, (bytes, type(None))) else json.dumps(body).encode()
+    # UTF-8 as it is, not escaped (#3492): a description in Arabic or with emoji is sent at its own size.
+    data = body if isinstance(body, (bytes, type(None))) else json.dumps(body, ensure_ascii=False).encode()
     sent = {"Authorization": f"Bearer {os.environ.get('API_SERVER_KEY', '')}", "X-Gtmworks-Profile": _profile(),
             **({"X-Gtmworks-Session": session} if SESSION.match(session or "") else {}),
             **({"Content-Type": "application/json"} if data is not None and not isinstance(body, bytes) else {}),
@@ -137,8 +168,13 @@ def add_card_to_list(args: dict, **kwargs) -> str:
     name = str(args.get("name") or "").strip()
     if not listed or not name:
         return _answer(False, error="Give the list's id and the card's name.")
-    description = args.get("description")
-    key = _key(args, session, "card", listed, name, description)
+    description, error = _description(args)
+    if error:
+        return _answer(False, error=error)
+    # A description from a file is named in the key by its path, not its text (#3492): the same call retried after the
+    # file was changed answers the card it made, never makes a second.
+    named = args.get("descriptionFile")
+    key = _key(args, session, "card", listed, name, {"file": str(named)} if named not in (None, "") else description)
     if not key:
         return _answer(False, error="A key is 8 to 128 letters, digits, dots, colons, dashes or underscores.")
     body = {"name": name, "key": key, **({"description": str(description)} if description else {})}
@@ -157,11 +193,14 @@ def update_card_details(args: dict, **kwargs) -> str:
     calls = []
     if args.get("name") not in (None, ""):
         calls.append(("name", "PATCH", f"cards/{card}", {"name": str(args["name"])}))
-    if args.get("description") is not None:
+    description, error = _description(args)
+    if error:
+        return _answer(False, error=error)
+    if description is not None:
         if args.get("opened") is None:
             return _answer(False, error=("Name the description you read (`opened`, as plan_get_card gave it), so a newer "
                                          "one is never saved over."))
-        calls.append(("description", "PATCH", f"cards/{card}", {"description": str(args["description"]), "opened": str(args["opened"])}))
+        calls.append(("description", "PATCH", f"cards/{card}", {"description": description, "opened": str(args["opened"])}))
     marking = isinstance(args.get("dueComplete"), bool)
     if "start" in args or "due" in args or marking:
         # The card's dates as they are: the Add-on sets the four at once, and marks a due date done only for the one the
@@ -318,21 +357,28 @@ ID_FIELD = {"type": "string", "description": "An id, as plan_list_boards, plan_g
 KEY_FIELD = {"type": "string", "description": ("Optional. The same key on a retry answers the first result instead of "
                                                "doing it twice; one is made for you from the call when you give none, so give each its own key "
                                                "to make two of the same in one Run.")}
+DESCRIPTION_FILE_FIELD = {"type": "string", "description": (
+    "Instead of description: a UTF-8 text file of the Company's work folder (under /work), whose whole text becomes the "
+    "description exactly as the file holds it (line ends kept as \\n). Use it for text you already wrote or approved in a file: write it once, "
+    "check it there, and never retype it.")}
 SCHEMAS = {
     "plan_list_boards": ("List the Plan boards you are a member of, with your Board role on each (member or observer).", {}, []),
     "plan_get_board": ("Read a Plan board you are a member of: its lists and cards, labels, Custom Fields and people.",
                        {"boardId": ID_FIELD}, ["boardId"]),
     "plan_get_card": ("Read a Plan card on a board you are a member of: its list, description, dates, labels, people, "
                       "checklists and comments.", {"cardId": ID_FIELD}, ["cardId"]),
-    "plan_add_card_to_list": ("Make a card in a list of a board you are a Member of, with its description if you give one.",
+    "plan_add_card_to_list": ("Make a card in a list of a board you are a Member of, with its description if you give one: "
+                              "as text, or from a file of the work folder (descriptionFile), which keeps the file's text exactly (line ends as \\n).",
                               {"listId": ID_FIELD, "name": {"type": "string"},
-                               "description": {"type": "string", "description": "In Markdown."}, "key": KEY_FIELD},
+                               "description": {"type": "string", "description": "In Markdown."},
+                               "descriptionFile": DESCRIPTION_FILE_FIELD, "key": KEY_FIELD},
                               ["listId", "name"]),
     "plan_update_card_details": ("Change a card: its name, description, dates, labels, members, Custom Fields or cover. "
-                                 "A description change names the description you read (`opened`), and is refused if it "
-                                 "changed since; read the card again then.",
+                                 "A description change, as text or from a file of the work folder (descriptionFile), names "
+                                 "the description you read (`opened`), and is refused if it changed since; read the card again then.",
                                  {"cardId": ID_FIELD, "name": {"type": "string"},
                                   "description": {"type": "string", "description": "The whole new description, in Markdown."},
+                                  "descriptionFile": DESCRIPTION_FILE_FIELD,
                                   "opened": {"type": "string", "description": "The description as you read it."},
                                   "start": {"type": ["string", "null"], "description": "ISO date and time, or null."},
                                   "due": {"type": ["string", "null"], "description": "ISO date and time, or null."},

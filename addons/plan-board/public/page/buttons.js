@@ -1,5 +1,5 @@
 import { api, canChange, el, say, t, visitor } from './shared.js';
-import { boardId } from './board.js';
+import { afterBoardRead, boardId } from './board.js';
 import { closed, heads } from './board-menu.js';
 import { held } from './state.js';
 import { choose, editorHeads, editRule, listOptions, mayChange, moreTriggers, openAutomation, reasonSaid, reasons, redraw, ruleListeners, zone } from './automation.js';
@@ -62,15 +62,25 @@ function iconOf(name) {
   return svg;
 }
 
-/** The board's buttons that are on, read again whenever its rules change: only the latest read is kept. */
+/**
+ * The board's buttons that are on, read again whenever its rules change: only the latest read is kept. The rules read
+ * are kept too (`held.boardRules`, #3492), which the card's Automation popover draws (card-bar.js), so one read of the
+ * board's rules serves both.
+ */
+held.boardRules = null;
 let reading = 0;
 async function readButtons() {
   if (visitor) return;
   const mine = ++reading;
-  let buttons;
-  try { buttons = (await api('GET', `boards/${boardId}/rules`)).rules.filter(rule => rule.trigger.kind === 'button' && rule.enabled && !rule.stopped); }
-  catch { buttons = []; }
+  let rules;
+  try { rules = (await api('GET', `boards/${boardId}/rules`)).rules; }
+  catch { rules = null; }
   if (mine !== reading) return;
+  held.boardRules = rules;
+  const buttons = (rules ?? []).filter(rule => rule.trigger.kind === 'button' && rule.enabled && !rule.stopped);
+  // The same buttons as drawn draw nothing again (#3492): the first read, once the board is drawn, never redraws an open
+  // card. The card's Automation popover, which draws every rule, is drawn again all the same.
+  if (JSON.stringify(buttons) === JSON.stringify(held.buttons)) { if (held.opened && held.popover === 'cardAutomation') redrawCard(); return; }
   held.buttons = buttons;
   drawBoardButtons();
   if (held.opened) redrawCard();
@@ -197,4 +207,5 @@ function drawBoardButtons() {
 }
 heads.push(() => { const automation = document.getElementById('automation-button'); if (automation && !boardButtons.isConnected) automation.before(boardButtons); });
 
-export const start = () => { if (canChange) readButtons(); };
+/** The buttons are read once the board is (#3492): its first Plan card waits for none of them. */
+export const start = () => { if (canChange) afterBoardRead(readButtons); };
