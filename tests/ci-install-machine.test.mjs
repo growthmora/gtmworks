@@ -54,14 +54,12 @@ test('every Docker Hub image the proof lists is pinned by digest', () => {
 });
 
 // A stand-in `docker` that writes each call on a line of its own and answers `info` once the machine has been started.
-function withDocker(body, { failMirror = false, failLoad = '', helperMissing = false } = {}) {
+function withDocker(body, { failMirror = false, failLoad = '' } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'install-machine-'));
   try {
-    // A machine without the helpers, whose every pull is refused, and waits that take no time (#3577).
-    if (helperMissing) { writeFileSync(join(dir, 'sleep'), '#!/bin/sh\n'); chmodSync(join(dir, 'sleep'), 0o755); }
     writeFileSync(join(dir, 'docker'), `#!/bin/sh
 printf '%s\\n' "$*" >> "${dir}/calls"
-case "$*" in *' info') grep -q -- '--name install-docker' "${dir}/calls";; ${helperMissing ? "'image inspect '*|'pull -q '[!m]*) exit 1;;" : ''} ${failMirror ? "'pull -q mirror.gcr.io/'*) exit 1;;" : ''} ${failLoad ? `*' load --input '*/${failLoad}) touch "${dir}/load-$$"; echo 'unexpected EOF' >&2; exit 1;;` : ''} esac
+case "$*" in *' info') grep -q -- '--name install-docker' "${dir}/calls";; ${failMirror ? "'pull -q mirror.gcr.io/'*) exit 1;;" : ''} ${failLoad ? `*' load --input '*/${failLoad}) touch "${dir}/load-$$"; echo 'unexpected EOF' >&2; exit 1;;` : ''} esac
 # A load ends only once both loads have started, so loads run one after the other never finish (#411).
 case "$*" in *' load --input '*)
   touch "${dir}/load-$$"
@@ -80,7 +78,6 @@ esac
   }
 }
 
-const helpers = [...readFileSync('scripts/ci-install-lib.sh', 'utf8').matchAll(/^[a-z]+_image='([^']+)'$/gm)].map(([, image]) => image);
 const machineImage = 'docker:28.5.1-dind@sha256:ea9d20492ca1caaaba78e68453433895d256173c79281756e88b745647fcbcfd';
 const machineRun = image => new RegExp(`^run -d --privileged --name install-docker -e DOCKER_TLS_CERTDIR= -p 127\\.0\\.0\\.1:2375:2375 -v \\S+ ${image.replace(/[.]/g, '\\.')} --registry-mirror=https://mirror\\.gcr\\.io$`);
 
@@ -95,21 +92,8 @@ test('start removes what a reused runner kept, starts the machine from the mirro
   // Docker Hub's 502s and token-server outages fail no install area through this pull (#3164, #2817).
   assert.equal(pull, `pull -q mirror.gcr.io/library/${machineImage}`);
   assert.match(machine, machineRun(`mirror.gcr.io/library/${machineImage}`));
-  const ready = waits.filter(line => line === '--host tcp://127.0.0.1:2375 info');
-  assert.ok(ready.length > 0 && waits.slice(0, ready.length).every(line => line === ready[0]), 'it waits for the machine');
-  // Then the checks' helper images, each pinned in the lib, are on the machine before any area runs one (#3577).
-  assert.deepEqual(waits.slice(ready.length), helpers.map(image => `image inspect ${image}`));
+  assert.ok(waits.length > 0 && waits.every(line => line === '--host tcp://127.0.0.1:2375 info'), 'it waits for the machine');
 }));
-
-// #3577: an area ran the pinned registry image with a bare `docker run`, the machine's one pull of it met Docker Hub's
-// `unauthorized: incorrect username or password` after the mirror could not serve it, and release-update failed before
-// it began. `start` pulls every helper the lib names, each tried three times (`pull_helper`), and fails naming the image.
-test('start pulls each helper image three times before it fails, and names it', () => withDocker(({ call, calls }) => {
-  const out = call('start');
-  assert.notEqual(out.status, 0, 'a helper the machine cannot pull fails the start');
-  assert.match(out.stderr, new RegExp(`install check failed: pull ${helpers[0].replace(/[.]/g, '\\.')}`));
-  assert.deepEqual(calls().filter(line => line.startsWith('pull -q ') && !line.includes('mirror.gcr.io')), Array(3).fill(`pull -q ${helpers[0]}`), 'three tries, then no other helper');
-}, { helperMissing: true }));
 
 test('start falls back to Docker Hub by the same digest when the mirror cannot answer', () => withDocker(({ call, calls }) => {
   const out = call('start');

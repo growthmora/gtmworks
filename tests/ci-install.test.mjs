@@ -545,49 +545,21 @@ test('./ci.sh install loads the images the lib names too', () => {
   assert.match(lib, /docker run -d --name install-registry -p 127\.0\.0\.1:5000:5000 "\$registry_image"/);
 });
 
-// #3577: Docker Hub answered one anonymous pull of the pinned registry image `unauthorized: incorrect username or password`
-// after the mirror could not serve it (run 49889974857), and the release-update area failed before it began. Each helper
-// image an area starts is pulled before its first run, tried three times; a stand-in `docker` refuses the first pulls.
-test('start_registry pulls its pinned helper images with retries before it runs them', () => {
-  const dir = mkdtempSync(`${tmpdir()}/pull-helper-`);
-  try {
-    writeFileSync(`${dir}/docker`, [
-      '#!/bin/sh',
-      'echo "$*" >> "$DOCKER_LOG"',
-      'case "$1" in',
-      '  image) exit 1;;',
-      '  pull) n=$(cat "$COUNT" 2> /dev/null || echo 0); echo $((n+1)) > "$COUNT"; [ "$n" -ge "$REFUSE" ] || { echo "unauthorized: incorrect username or password" >&2; exit 1; };;',
-      'esac',
-      'exit 0',
-    ].join('\n'));
-    writeFileSync(`${dir}/sleep`, '#!/bin/sh\necho "sleep $*" >> "$DOCKER_LOG"\n');
-    chmodSync(`${dir}/docker`, 0o755);
-    chmodSync(`${dir}/sleep`, 0o755);
-    const run = refuse => {
-      rmSync(`${dir}/log`, { force: true });
-      rmSync(`${dir}/count`, { force: true });
-      const out = spawnSync('bash', ['-c', 'set -e; . scripts/ci-install-lib.sh; start_registry'], {
-        encoding: 'utf8', env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, DOCKER_LOG: `${dir}/log`, COUNT: `${dir}/count`, REFUSE: String(refuse) },
-      });
-      return { status: out.status, stderr: out.stderr, log: readFileSync(`${dir}/log`, 'utf8').trim().split('\n') };
-    };
-    const registry = lib.match(/^registry_image='([^']+)'$/m)[1];
-    const curl = lib.match(/^curl_image='([^']+)'$/m)[1];
-    const twice = run(2);
-    assert.equal(twice.status, 0, twice.stderr);
-    const pulls = twice.log.filter(line => line.startsWith('pull'));
-    assert.deepEqual(pulls, [`pull -q ${registry}`, `pull -q ${registry}`, `pull -q ${registry}`, `pull -q ${curl}`], 'the registry image is tried again after two refusals, then the curl image is pulled');
-    assert.equal(twice.log.filter(line => line.startsWith('sleep')).length, 2, 'with a wait before each new try');
-    const started = twice.log.findIndex(line => line.startsWith('run -d --name install-registry'));
-    assert.ok(started > twice.log.lastIndexOf(`pull -q ${curl}`), 'the registry starts only after its images are on the machine');
-    const never = run(99);
-    assert.notEqual(never.status, 0, 'three refusals fail the area');
-    assert.match(never.stderr, /pull the local registry's image/);
-    assert.equal(never.log.filter(line => line.startsWith('pull')).length, 3, 'after three tries, never more');
-    assert.ok(!never.log.some(line => line.startsWith('run ')), 'and no registry is started');
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
+// #3577: the runner's Docker client forwarded a Docker Hub credential that Docker Hub no longer took with every pull it
+// asked the install machine for. mirror.gcr.io refuses a pull that carries one (`unauthorized: authentication required`),
+// the machine fell back to Docker Hub, which answered `incorrect username or password` and, as pulls went on, `too many
+// failed login attempts for username or IP address` (runs 49889974857, 49897477171: every install area). Every step that
+// drives the machine reads a Docker config folder of its own that no step writes, as release.yml's anonymous check does,
+// so each pull is anonymous and the mirror serves it.
+test('every step on the install machine drives it with no Docker account', () => {
+  const ci = load(readFileSync(resolve('.github/workflows/ci.yml'), 'utf8'));
+  const machineSteps = Object.entries(ci.jobs).flatMap(([name, job]) => (job.steps ?? []).filter(step => step.env?.DOCKER_HOST === 'tcp://127.0.0.1:2375').map(step => ({ name, step })));
+  assert.ok(machineSteps.length >= 3, 'the release build, the proof and the measurement');
+  for (const { name, step } of machineSteps) {
+    assert.equal(step.env.DOCKER_CONFIG, '${{ runner.temp }}/no-docker-account', `${name}: ${step.name} reads no Docker account`);
   }
+  const workflows = ['.github/workflows/ci.yml', '.github/actions/install-machine/action.yml', 'scripts/ci-install-check.sh', 'scripts/ci-install-lib.sh', 'scripts/ci-install-machine.sh'];
+  for (const file of workflows) assert.doesNotMatch(readFileSync(resolve(file), 'utf8'), /docker(\/login-action| login)|no-docker-account\//, `${file} writes no account into that folder`);
 });
 
 // #504: an update of a sandbox-enabled release with two Companies that fails rolls back to that release's own sandboxes.

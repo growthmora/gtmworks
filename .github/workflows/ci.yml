@@ -1480,10 +1480,14 @@ jobs:
       # On a miss the fixed release's image is built in a step of its own, before the proof, and a run on main keeps it at
       # once (#1446): every pull request and queue group reads main's entry, and a proof that fails or is cut off at the
       # job's limit can no longer lose the build, as the cache's post step it once waited for never ran then.
+      # Every step that drives the machine does so with no Docker account (#3577): a Docker Hub credential the runner's
+      # client forwarded made mirror.gcr.io refuse each pull and Docker Hub answer `incorrect username or password`, then
+      # lock the runner out, and every area failed. A folder no step writes holds no account, so each pull is anonymous.
       - name: build the fixed release image
         if: ${{ steps.release.outputs.commit != '' && steps.release-cache.outputs.cache-hit != 'true' }}
         env:
           DOCKER_HOST: tcp://127.0.0.1:2375
+          DOCKER_CONFIG: ${{ runner.temp }}/no-docker-account
           GTMWORKS_RELEASE_IMAGES: ${{ runner.temp }}/release-images
         run: bash -c '. scripts/ci-install-lib.sh; keep_release_image "${{ matrix.area }}"'
       - name: keep the fixed release image
@@ -1505,6 +1509,7 @@ jobs:
       - name: the install proof
         env:
           DOCKER_HOST: tcp://127.0.0.1:2375
+          DOCKER_CONFIG: ${{ runner.temp }}/no-docker-account
           INSTALL_REF: ${{ github.sha }}
           GH_TOKEN: ${{ github.token }}
           GTMWORKS_IMAGE_PREBUILT: "true"
@@ -1539,6 +1544,7 @@ jobs:
       - name: the profile-size measurement
         env:
           DOCKER_HOST: tcp://127.0.0.1:2375
+          DOCKER_CONFIG: ${{ runner.temp }}/no-docker-account
           INSTALL_REF: ${{ github.sha }}
           GTMWORKS_IMAGE_PREBUILT: "true"
         run: bash scripts/ci-install-check.sh measure
