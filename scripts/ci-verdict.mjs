@@ -59,7 +59,15 @@ export function superseded({ runId, headSha, headRepo, prNumber, edit = false, r
 }
 
 function supersededStep() {
-  const { REPO, RUN_ID, HEAD_SHA, HEAD_REF, HEAD_REPO, PR_NUMBER, EDIT_RUN, GITHUB_OUTPUT } = process.env;
+  const { REPO, RUN_ID, HEAD_SHA, HEAD_REF, HEAD_REPO, PR_NUMBER, EDIT_RUN, EDIT_SUPERSEDED_BY, GITHUB_OUTPUT } = process.env;
+  // An edit whose commit the pull request moved past (#3540): its edit-code-result job read the newer head and ended
+  // green, so this run judges nothing; the newer head's run does.
+  if (EDIT_SUPERSEDED_BY) {
+    const by = `head ${EDIT_SUPERSEDED_BY.slice(0, 7)}`;
+    console.log(`This edit's commit was superseded by ${by}.`);
+    if (GITHUB_OUTPUT) appendFileSync(GITHUB_OUTPUT, `by=${by}\n`);
+    return;
+  }
   const read = spawnSync('gh', ['api', `repos/${REPO}/actions/workflows/ci.yml/runs?event=pull_request&branch=${encodeURIComponent(HEAD_REF ?? '')}&per_page=100`, '--jq', '.workflow_runs[] | {id, head_sha, head_repo: .head_repository.full_name, prs: [.pull_requests[]?.number]}'], { encoding: 'utf8', timeout: 120_000 });
   // A read that fails proves no newer run, so the verdict stays as strict as before.
   if (read.status !== 0) console.error(`Reading the branch's runs failed: ${(read.stderr || read.error?.message || '').trim()}`);
