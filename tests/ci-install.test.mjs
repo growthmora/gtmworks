@@ -202,13 +202,35 @@ test('the install job runs under today\'s install condition and a successful ima
 
 test('only the areas that update from a fixed release fetch the pull request\'s full history: they build an earlier release from its commit', () => {
   const checkout = job.steps.find(step => (step.uses ?? '').startsWith('actions/checkout@'));
-  assert.equal(checkout.with['fetch-depth'], "${{ (matrix.area == 'update' || matrix.area == 'previous-archive' || matrix.area == 'sandbox-update' || matrix.area == 'sandbox-update-failed' || matrix.area == 'staged-update' || matrix.area == 'staged-update-failed') && '0' || '1' }}");
+  assert.equal(checkout.with['fetch-depth'], '${{ env.CHECKOUT_DEPTH }}');
+  assert.equal(job.env.CHECKOUT_DEPTH, "${{ (matrix.area == 'update' || matrix.area == 'previous-archive' || matrix.area == 'sandbox-update' || matrix.area == 'sandbox-update-failed' || matrix.area == 'staged-update' || matrix.area == 'staged-update-failed') && '0' || '1' }}");
   // The same areas, and only they, name a fixed commit (area_release_commit).
-  const full = [...checkout.with['fetch-depth'].matchAll(/matrix\.area == '([\w-]+)'/g)].map(([, area]) => area);
+  const full = [...job.env.CHECKOUT_DEPTH.matchAll(/matrix\.area == '([\w-]+)'/g)].map(([, area]) => area);
   assert.deepEqual(full.sort(), Object.keys(fixedAreas).sort());
   assert.match(script, /git worktree add "\$RUNNER_TEMP\/previous-release"/);
   // #397: the release before the work sandbox, a fixed commit of main with an Engine per Company.
   assert.match(script, /git worktree add "\$RUNNER_TEMP\/sandbox-previous-release"/);
+});
+
+// #3579: on run 49889974857 the updater area's checkout failed all three of its own tries in 35 seconds (`curl 56 GnuTLS
+// recv error`, `early EOF`), a fault of GitHub's network, and the area ran nothing. The job checks the commit out again
+// after a wait of a minute or more, with the same options, and only then fails, as a cut-short image download is
+// downloaded again (#3305).
+test('the install job checks the commit out again after a wait when its first checkout fails', () => {
+  const checkouts = job.steps.filter(step => (step.uses ?? '').startsWith('actions/checkout@'));
+  assert.equal(checkouts.length, 2, 'a first checkout and one more');
+  const [first, again] = checkouts;
+  assert.equal(job.steps.indexOf(first), 0, 'the first checkout is the job\'s first step');
+  assert.equal(first.id, 'checkout');
+  assert.equal(first['continue-on-error'], true, 'a failed first checkout leaves the job to its second');
+  const wait = job.steps[1];
+  assert.equal(wait.if, "${{ steps.checkout.outcome == 'failure' }}");
+  assert.match(wait.run, /^sleep \$\(\( 60 \+ RANDOM % 60 \)\)$/m, 'a wait of a minute or more, with a random part, as every area checks out in the same minute');
+  assert.equal(job.steps[2], again, 'the second checkout follows the wait');
+  assert.equal(again.if, "${{ steps.checkout.outcome == 'failure' }}");
+  assert.equal(again['continue-on-error'], undefined, 'the second checkout\'s failure fails the job');
+  assert.deepEqual(again.with, first.with, 'the second checkout fetches what the first would have');
+  assert.equal(again.uses, first.uses);
 });
 
 test('only the proxy area installs the test packages: its browser check is the one host command that needs them', () => {
