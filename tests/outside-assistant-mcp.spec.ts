@@ -349,7 +349,7 @@ test('a Conversation whose sub-agent\'s row lost its mark is read as its own: it
  }
 });
 
-test('a Conversation whose read still lands in a sub-agent\'s session is never answered as that session (#3400)', async () => {
+test('a Conversation whose sub-agent\'s session the Engine reads in its place is never answered as that session (#3400)', async () => {
  test.setTimeout(150000);
  const client = await connectOutsideAssistant(current);
  const chat = fake.settings.chat as unknown as { markless: boolean };
