@@ -38,8 +38,12 @@ concurrency:
   group: release-${{ github.event.workflow_run.path == '.github/workflows/ci.yml' && (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' && 'main' || format('ci-{0}-{1}-{2}', github.event.workflow_run.event, github.event.workflow_run.head_branch, github.event.workflow_run.head_sha)) || github.event.workflow_run.head_branch }}
   cancel-in-progress: false
 
+# The runner image ships a Docker Hub account in ~/.docker/config.json, and Docker Hub and its mirror refused it from
+# 2026-12-16 (#3567): every `docker` here reads its registries with this empty config instead, as no one, and the login
+# to ghcr.io below writes into it.
 env:
   IMAGE: ghcr.io/${{ github.repository }}
+  DOCKER_CONFIG: /tmp/gtmworks-docker-config
 
 jobs:
   provenance:

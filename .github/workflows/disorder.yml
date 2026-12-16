@@ -34,6 +34,11 @@ concurrency:
   group: disorder-${{ github.ref }}
   cancel-in-progress: true
 
+# The runner image ships a Docker Hub account in ~/.docker/config.json, and Docker Hub and its mirror refused it from
+# 2026-12-16 (#3567): every `docker` here reads its registries with this empty config instead, as no one.
+env:
+  DOCKER_CONFIG: /tmp/gtmworks-docker-config
+
 jobs:
   seeds:
     runs-on: ubuntu-latest

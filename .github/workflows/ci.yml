@@ -60,6 +60,11 @@ concurrency:
   group: ci-${{ github.ref }}${{ inputs.full && '-full' || '' }}${{ github.event_name == 'pull_request' && github.event.action == 'edited' && github.event.changes.base == null && '-edit' || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# The runner image ships a Docker Hub account in ~/.docker/config.json, and Docker Hub and its mirror refused it from
+# 2026-12-16 (#3567): every `docker` here reads its registries with this empty config instead, as no one.
+env:
+  DOCKER_CONFIG: /tmp/gtmworks-docker-config
+
 jobs:
   changes:
     runs-on: ubuntu-latest
