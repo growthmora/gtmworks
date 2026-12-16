@@ -248,19 +248,23 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
     GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes npx playwright test "${functional[@]}" --repeat-each=10 --retries=0 || status=$?
   fi
   if (( ${#measured[@]} > 0 )); then
-    for ((n = 1; n < lanes; n++)); do npx --no-install supabase stop --project-id "repo-lane-$n" > /dev/null 2>&1 || true; done
-    # The functional repeats' report is kept beside the measured one's, which Playwright writes over the same folder.
-    functional_report=''
-    if (( ${#functional[@]} > 0 )) && [[ -d playwright-report/html ]]; then
-      functional_report=$(mktemp -d)
-      mv playwright-report/html "$functional_report/functional"
+    # A lane that does not stop leaves its stack beside the measured repeats, so their times are no verdict: the stage
+    # fails, saying so (#3609's review).
+    for ((n = 1; n < lanes; n++)); do
+      if ! npx --no-install supabase stop --project-id "repo-lane-$n" > "playwright-report/lane-$n-stop.log" 2>&1; then
+        echo "::error::browser test lane $n did not stop, so the measured specs did not have the machine to themselves (playwright-report/lane-$n-stop.log)" >&2
+        status=1
+      fi
+    done
+    # The functional repeats' report and lane 0's server log stay where the job uploads them (playwright-report/
+    # html-functional, playwright-report/*.log): the measured repeats write a report and a server log of their own over
+    # the same paths.
+    if (( ${#functional[@]} > 0 )); then
+      rm -rf playwright-report/html-functional
+      [[ ! -d playwright-report/html ]] || mv playwright-report/html playwright-report/html-functional
+      [[ ! -f playwright-report/server.log ]] || mv playwright-report/server.log playwright-report/server-functional.log
     fi
     GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=1 npx playwright test "${measured[@]}" --project=alone --project=measured --no-deps --repeat-each=10 --retries=0 || status=$?
-    if [[ -n $functional_report ]]; then
-      mkdir -p playwright-report/html
-      mv "$functional_report/functional" playwright-report/html/functional
-      rm -rf "$functional_report"
-    fi
   fi
   exit "$status"
   ;;
