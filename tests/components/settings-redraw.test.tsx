@@ -187,3 +187,39 @@ test('a part left as the person moves away reads the page reached, never the one
  frames();
  expect(refresh).toHaveBeenCalledTimes(1);
 });
+
+// #3529: a move the person makes inside Settings while the router's copies are behind is its own fresh read, one replace,
+// so no frame passes between the move and its read: two moves within a frame each read the section reached, and the read
+// of the section left is never sent after the person's next move, which Next would let pull them back.
+test('over their own frame, once a change is read afresh, a section\'s link moves with its fresh read, and two moves within a frame end where the person is', async () => {
+ at('/c/rs-learning/settings?section=your-voice', true);
+ await mount();
+ expect(redraw.move('/c/rs-learning/settings?section=account'), 'nothing is behind: the link moves as a link does').toBe(false);
+ redraw.inPlace();
+ shown(asked()[0]!);
+ frames();
+ // Two moves within a frame: Next draws only the second, and the address is still the one before them.
+ expect(redraw.move('/c/rs-learning/settings?section=account')).toBe(true);
+ expect(redraw.move('/c/rs-learning/settings?section=your-voice')).toBe(true);
+ expect(asked()).toHaveLength(3);
+ expect(asked()[1]).toBe(`/c/rs-learning/settings?section=account&${redrawMark}=${markOf(asked()[1]!)}`);
+ expect(asked()[2]).toBe(`/c/rs-learning/settings?section=your-voice&${redrawMark}=${markOf(asked()[2]!)}`);
+ frames();
+ expect(asked()).toHaveLength(3);
+ shown(asked()[2]!);
+ frames();
+ expect(here()).toBe('/c/rs-learning/settings?section=your-voice');
+ // A move drawn, then the next made before a frame passes: the section left is never read after it.
+ redraw.move('/c/rs-learning/settings?section=account');
+ shown(asked()[3]!);
+ redraw.move('/c/rs-learning/settings?section=your-voice');
+ frames();
+ expect(asked()).toHaveLength(5);
+ expect(markOf(asked()[4]!)).toBeTruthy();
+ shown(asked()[4]!);
+ frames();
+ expect(here()).toBe('/c/rs-learning/settings?section=your-voice');
+ vi.advanceTimersByTime(11000);
+ expect(asked()).toHaveLength(5);
+ expect(refresh).not.toHaveBeenCalled();
+});

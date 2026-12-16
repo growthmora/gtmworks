@@ -91,6 +91,11 @@ function redrawsOf(router:Router) {
    if(href===here()) { router.refresh(); return; }
    router.replace(href,{scroll:false}); whenAddress(at=>at===href,()=>router.refresh());
   },
+  // A move the person makes from a link inside Settings while the router's copies are behind, over the frame: the move is
+  // its own fresh read, one replace, so no frame passes between them. Followed a frame later, two moves within one frame
+  // read neither section reached, and the read of a section left could be sent after the next move, which Next lets pull
+  // the person back (#3529). False when the link moves as a link does.
+  move:(href:string)=>{ if(!behind||!refreshReloads()) return false; fresh(router,href); return true; },
   // The layouts over the page (the sidebar's Agents) read again: at once, or once Settings are left where a refresh
   // would load the whole page again.
   layouts:()=>{ if(refreshReloads()) layoutsOnceLeft(router); else router.refresh(); },
