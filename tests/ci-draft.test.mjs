@@ -5,6 +5,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { load } from 'js-yaml';
+import { specFileBudget } from '../scripts/ci-areas.mjs';
 
 // Which CI jobs an event starts (#405, replacing the draft rule of #333): a draft pull request runs what its files need,
 // exactly as a ready one does, and marking it ready starts nothing by itself. A pull request runs the light stage only
@@ -217,6 +218,24 @@ test('a changed area\'s spec main already has is run by the area specs stage, an
   assert.equal(onMain['area-specs'], 'tests/numbers-board.spec.ts tests/numbers.spec.ts');
 });
 
+// #3563: the plan leaves out the `specs` stage's list only when that stage repeats exactly it. Its answer comes from the
+// three-dot diff and the list from the merge commit, so a spec only the merge shows (a helper main renamed into a spec the
+// branch also edited) is repeated by neither when `specs=false`, and past the repeat's budget `ci.sh specs` repeats none.
+test('a spec the specs stage will not repeat stays in the area specs stage', () => {
+  const page = ['app/c/[slug]/numbers/page.tsx'];
+  const helper = [['tests/numbers-helper.ts', 'tests/numbers-extra.spec.ts']];
+  const unrepeated = classify('pull_request', page, '', '', {}, ['tests/numbers.spec.ts'], { mainRenames: helper });
+  assert.equal(unrepeated.specs, 'false');
+  assert.equal(unrepeated['area-specs'], 'tests/numbers-extra.spec.ts tests/numbers.spec.ts');
+  // The budget's count by the three-dot diff, one more by the merge: no shards are asked for, and the stage repeats none.
+  const atBudget = Array.from({ length: specFileBudget }, (_, n) => `tests/numbers-${n}.spec.ts`);
+  const over = classify('pull_request', [...page, ...atBudget], '', '', {}, atBudget, { mainRenames: helper });
+  assert.equal(over.specs, 'true');
+  assert.equal(over.integration, 'false');
+  const kept = [over['area-specs'], over['area-specs-left']].join(' ').split(' ').filter(Boolean).sort();
+  assert.deepEqual(kept, [...atBudget, 'tests/numbers-extra.spec.ts'].sort());
+});
+
 // #2800 (decision 0175): a push to main runs the queue's fast gate, so the CI workflow on main is red only when the gate
 // is; the whole suite runs in `Full suite after merge`.
 test('a push to main runs the fast gate for a code change, and none of the heavy ones for documents only', () => {
@@ -227,7 +246,7 @@ test('a push to main runs the fast gate for a code change, and none of the heavy
 // #1219, #1071: main takes pull requests through the merge queue, so the workflow runs for a group of it, by a push's
 // rule: every suite unless every file of the group's change is a document. The first job's real step is run here, over
 // a throwaway repository whose main is the group's base, with the event GitHub sends for a group.
-function classify(event, files, action = '', baseFrom = '', extra = {}, baseFiles = [], { mainFiles = [] } = {}) {
+function classify(event, files, action = '', baseFrom = '', extra = {}, baseFiles = [], { mainFiles = [], mainRenames = [] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'ci-group-'));
   try {
     const git = (...args) => execFileSync('git', ['-c', 'user.name=ci', '-c', 'user.email=ci@example.invalid', ...args], { cwd: dir, encoding: 'utf8' }).trim();
@@ -247,6 +266,13 @@ function classify(event, files, action = '', baseFrom = '', extra = {}, baseFile
       mkdirSync(join(dir, dirname(file)), { recursive: true });
       writeFileSync(join(dir, file), 'base\n');
     }
+    // #3563: a helper main renames into a spec after the branch was cut, which the branch also edits: the merge carries
+    // the edit into the spec, which only the merge commit's list shows as a spec.
+    const lines = Array.from({ length: 20 }, (_, n) => `line ${n}`).join('\n');
+    for (const [from] of mainRenames) {
+      mkdirSync(join(dir, dirname(from)), { recursive: true });
+      writeFileSync(join(dir, from), `${lines}\n`);
+    }
     git('add', '.');
     git('commit', '-q', '-m', 'base');
     let base = git('rev-parse', 'HEAD');
@@ -259,13 +285,16 @@ function classify(event, files, action = '', baseFrom = '', extra = {}, baseFile
     };
     // #3557: `mainFiles` are changes main made after the branch was cut. The pull request's checkout is then GitHub's merge
     // commit, "Merge <head> into <base>", whose first parent is main's tip, the event's base.
-    if (mainFiles.length) git('checkout', '-q', '-b', 'pr');
+    const merged = mainFiles.length > 0 || mainRenames.length > 0;
+    if (merged) git('checkout', '-q', '-b', 'pr');
+    for (const [from] of mainRenames) writeFileSync(join(dir, from), `${lines}\nedited\n`);
     write(files);
     git('commit', '-q', '-m', 'group');
     const head = git('rev-parse', 'HEAD');
-    if (mainFiles.length) {
+    if (merged) {
       git('checkout', '-q', 'main');
       write(mainFiles);
+      for (const [from, to] of mainRenames) git('mv', from, to);
       git('commit', '-q', '-m', 'main');
       base = git('rev-parse', 'HEAD');
       git('merge', '-q', '--no-ff', 'pr', '-m', `Merge ${head} into ${base}`);
