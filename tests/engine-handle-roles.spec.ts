@@ -46,7 +46,8 @@ for(const role of Object.keys(people) as (keyof typeof people)[]) {
   const steps=()=>page.request.get(`/api/conversations?company=${company}&conversation=${talk}&intent=read`);
   const usage=()=>page.request.get(`/api/conversations?company=${company}&conversation=${talk}&intent=usage`);
   const live=()=>page.request.get(`/api/conversation-live?company=${company}&conversation=${talk}`);
-  const sessionReads=()=>fake.settings.managementRequests.filter(request=>request.path?.startsWith(`/api/sessions/s-${talk}/messages`)).length;
+  // A Conversation's page is read with gtmworks's plugin (#3534).
+  const sessionReads=()=>fake.settings.managementRequests.filter(request=>request.path?.startsWith('/api/plugins/gtmworks/session-messages?')&&request.path.includes(`&session=s-${talk}&`)).length;
 
   const read=await steps();
   expect(read.status()).toBe(200);

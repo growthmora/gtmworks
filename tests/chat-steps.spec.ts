@@ -76,7 +76,7 @@ test('a reply\'s steps on screen are its Hermes session\'s, and the chat shows t
  expect(took,'the chat opens with its steps within one second').toBeLessThan(1000);
  await toggle.click();
  await expect(page.locator('.steps__list .step')).toHaveText(['web_search · accounting courses CairoDone','read_file · campaigns.csvFailednot found']);
- expect(fake.settings.managementRequests.some(request=>request.path?.startsWith(`/api/sessions/${session}/messages?profile=${profile}`)),'read from the Agent\'s own profile').toBe(true);
+ expect(fake.settings.managementRequests.some(request=>request.path?.startsWith(`/api/plugins/gtmworks/session-messages?profile=${profile}&session=${session}&`)),'read from the Agent\'s own profile, with gtmworks\'s plugin (#3534)').toBe(true);
 });
 
 // #766 (ADR 0030): the Conversation's page never waits on the Engine. With the session's read held five seconds, the
