@@ -23,4 +23,47 @@ for arg do
   esac
   mkdir -p -- "$folder" 2> /dev/null || true
 done
-exec /bin/bash "$@"
+
+# A command server gtmworks writes (lib/sandbox-command.mjs, lib/open-design.mjs) is one line,
+# `builtin cd -- /work/<profile> || exit 126; exec …`, and lives as long as its ssh session. When the Engine ends the
+# session, sshd signals nothing to a session with no terminal, and a server that never stops at the end of its input
+# kept running for ever: `npm exec @delorenj/mcp-server-trello` left about 220 processes and 1.7 GB behind in one
+# afternoon. For that one shape only, the server runs in a process group of its own and the group ends when the session's
+# sshd does: TERM first, KILL five seconds later (npm exec ignores TERM). A terminal command (several lines, `eval`) still
+# runs exactly as before, so whatever an Agent leaves running in the background on purpose keeps running.
+server_session=
+if [ "$#" -eq 2 ] && [ "$1" = -c ]; then
+  case $2 in
+    *'
+'*) ;;
+    'builtin cd -- /work/'*' || exit 126; exec '*) server_session=1 ;;
+  esac
+fi
+[ -n "$server_session" ] || exec /bin/bash "$@"
+
+# sshd made this shell the leader of the session's process group, so the server started below is no group leader and
+# setsid gives it a group of its own without forking: its pid is that group's id. The server keeps the session's input.
+sshd_pid=$PPID
+exec 3<&0
+setsid /bin/bash "$@" <&3 3<&- &
+server=$!
+exec 3<&-
+
+session_open() {
+  kill -0 "$sshd_pid" 2> /dev/null || return 1
+  parent=$(sed 's/.*) //' "/proc/$$/stat" 2> /dev/null | cut -d ' ' -f 2)
+  [ "$parent" = "$sshd_pid" ]
+}
+
+# The watcher holds none of the session's streams, so the session ends the moment the server does.
+(
+  while session_open; do sleep 5; done
+  kill -s TERM -- "-$server" 2> /dev/null || kill -s TERM "$server" 2> /dev/null
+  sleep 5
+  kill -s KILL -- "-$server" 2> /dev/null || kill -s KILL "$server" 2> /dev/null
+) < /dev/null > /dev/null 2>&1 &
+watcher=$!
+wait "$server"
+status=$?
+kill "$watcher" 2> /dev/null
+exit "$status"

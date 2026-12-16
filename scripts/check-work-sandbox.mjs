@@ -19,6 +19,8 @@ import { workSandboxBase } from '../lib/work-sandbox-image.mjs';
 //   - the only service that listens is the sshd the Engine's `ssh` backend needs, and it takes a key and no password;
 //   - a login the way the Engine opens one starts in the profile's own folder in the work folder, made before the
 //     Engine's command needs it (#393);
+//   - a command server whose ssh session ends is ended with it, child processes included, and a terminal command's
+//     background job keeps running (sandbox/work-shell);
 //   - the image's size on disk is printed, for the README's Install section.
 // The install job calls this after it builds the image. Nothing of the image's is left behind, unless --keep is given.
 //   node scripts/check-work-sandbox.mjs --image <name:tag>
@@ -227,6 +229,24 @@ echo "secrets=$found"
     throw new Failed(`an Agent's first command does not start in its own folder: ${(start.stderr || start.stdout).trim()}`);
   }
   say('start folder', '/work/ag-check-profile, made before the Engine\'s first command');
+
+  // Criterion: a command server ends with its ssh session (sandbox/work-shell). The Engine ends a server by ending its ssh
+  // client, and sshd signals nothing to a session with no terminal, so a server that never stops at the end of its input
+  // (`npm exec @delorenj/mcp-server-trello`) used to run for ever. The server here keeps a child of its own, as `npm exec`
+  // does. A terminal command's background job is the Agent's on purpose and keeps running.
+  inside('cat > /tmp/check/orphan.sh', { input: `#!/bin/sh
+s="ssh -T -i /tmp/check/id -p ${sshPort} -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR ${user}@127.0.0.1"
+timeout 3 $s "builtin cd -- /work/ag-check-profile || exit 126; exec sh -c 'sleep 901; :'"
+$s "bash -c 'builtin cd -- /work/ag-check-profile || exit 126
+nohup sleep 902 > /dev/null 2>&1 &'"
+sleep 15
+echo "server $(ps -eo args | grep -c '^sleep 901') background $(ps -eo args | grep -c '^sleep 902')"
+` });
+  const orphan = inside('sh /tmp/check/orphan.sh', { allowFailure: true }).stdout.trim();
+  if (orphan !== 'server 0 background 1') {
+    throw new Failed(`a command server outlives its ssh session, or a terminal command's background job does not: ${orphan}`);
+  }
+  say('ended session', 'its command server ends with it; a terminal command\'s background job keeps running');
 
   // Criterion: the size on disk, printed for the README.
   const bytes = Number(docker(['image', 'inspect', '--format', '{{.Size}}', image]).stdout.trim());
