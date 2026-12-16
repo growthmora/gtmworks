@@ -27,6 +27,8 @@ APPROVED = 'هيديهاله الشّغل كلّه\r\nمن غير ما يتغي�
 (work / 'ag-x' / 'approved.md').write_bytes(APPROVED.encode('utf-8'))
 (work / 'ag-x' / 'image.bin').write_bytes(b'\xff\xfe\x00binary')
 (work / 'ag-x' / 'long.md').write_text('x' * 16385, encoding='utf-8')
+# 18000 characters as written, 12000 once its line ends are the Add-on's \n: within a description.
+(work / 'ag-x' / 'lines.md').write_bytes(b'a\r\n' * 6000)
 (base / 'outside.md').write_text('not in the work folder', encoding='utf-8')
 os.environ['GTMWORKS_WORK_FOLDER'] = str(work)
 os.environ['API_SERVER_KEY'] = 'the-company-key'
@@ -144,7 +146,7 @@ said['outside'] = call(board.attach_file_to_card, {'cardId': CARD, 'path': '/wor
 said['comment'] = call(board.add_comment, {'cardId': CARD, 'text': 'Done.'})
 said['comment_body'] = asked[-1]['body']
 # #3492: a description taken from a file of the work folder, on a new card and over a card's description.
-said['approved_bytes'] = APPROVED
+said['approved_bytes'] = APPROVED.replace('\r\n', '\n')
 said['from_file'] = call(board.add_card_to_list, {'listId': LIST, 'name': 'Approved', 'descriptionFile': '/work/ag-x/approved.md'})
 said['from_file_body'] = asked[-1]['body']
 before = len(asked)
@@ -158,6 +160,12 @@ said['file_refused_asked'] = len(asked) - before
 said['file_stale'] = call(board.update_card_details, {'cardId': CARD, 'descriptionFile': 'ag-x/approved.md', 'opened': 'Older'})
 said['file_update'] = call(board.update_card_details, {'cardId': CARD, 'descriptionFile': 'ag-x/approved.md', 'opened': 'Old'})
 said['file_update_body'] = asked[-1]['body']
+said['file_lines'] = call(board.add_card_to_list, {'listId': LIST, 'name': 'Lines', 'descriptionFile': 'ag-x/lines.md'})
+said['file_lines_length'] = len(asked[-1]['body']['description'])
+# The same call retried after its file was changed answers the card the first made (its key names the path).
+said['edited_first'] = call(board.add_card_to_list, {'listId': LIST, 'name': 'Edited', 'descriptionFile': 'ag-x/approved.md'}, 'run-2')
+(work / 'ag-x' / 'approved.md').write_text('changed since', encoding='utf-8')
+said['edited_again'] = call(board.add_card_to_list, {'listId': LIST, 'name': 'Edited', 'descriptionFile': 'ag-x/approved.md'}, 'run-2')
 said['schemas'] = {name: sorted(board.SCHEMAS[name][1]) for name in ('plan_add_card_to_list', 'plan_update_card_details')}
 said['every_ask'] = sorted({(one['auth'], one['profile'], one['session'] in ('run-1', 'run-2')) for one in asked})
 saved = board._ask
@@ -253,12 +261,15 @@ test('the plugin loads the member tools on every profile, after the mention tool
  assert.ok(init.indexOf('board.register(ctx)')<init.indexOf('if MAIN_PROFILE.match(_profile()):')||!init.includes('if MAIN_PROFILE.match(_profile()):'));
 });
 
-test('a card\'s description is taken from a file of the work folder byte for byte, its combining marks kept, on a new card and over one read (#3492)',()=>{
+test('a card\'s description is taken from a file of the work folder exactly, its combining marks kept and its line ends as the Add-on keeps them, on a new card and over one read (#3492)',()=>{
  const said=run();
  assert.equal(said.from_file.success,true);
  assert.equal(said.from_file_body.description,said.approved_bytes,'the card holds the file\'s text exactly');
  assert.equal(Buffer.from(said.from_file_body.description,'utf8').compare(Buffer.from(said.approved_bytes,'utf8')),0);
  assert.ok(said.from_file_body.description.includes('\u0651'),'the shadda is kept');
+ assert.ok(!said.from_file_body.description.includes('\r'),'its line ends are sent as the Add-on keeps them');
+ assert.deepEqual([said.file_lines.success,said.file_lines_length],[true,12000],'a description is measured as the Add-on measures it');
+ assert.deepEqual([said.edited_again.card,said.edited_again.repeated],[said.edited_first.card,true],'a retry after the file changed makes no second card');
  assert.deepEqual(said.file_update,{success:true,changed:['description']});
  assert.deepEqual(said.file_update_body,{description:said.approved_bytes,opened:'Old'});
  assert.deepEqual([said.file_stale.success,said.file_stale.refused[0].reason,said.file_stale.refused[0].description],[false,'descriptionChanged','Newer'],

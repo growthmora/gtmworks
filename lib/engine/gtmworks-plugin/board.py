@@ -62,7 +62,8 @@ LONGEST_DESCRIPTION = 16384
 def _description(args: dict) -> tuple[str | None, str | None]:
     """The description the Agent gave, as ``(text, error)``: its ``description`` as it typed it, or the text of a file of
     the Company's work folder it named as ``descriptionFile`` (#3492), read as plan_attach_file_to_card reads its file
-    (``plan._work_file``) and taken whole, as UTF-8, so the card holds exactly what the file holds. Never both."""
+    (``plan._work_file``) and taken whole, as UTF-8, so the card holds exactly the file's text, its line ends as ``\n``
+    as the Add-on keeps every description (store/cards.mjs ``descriptionOf``). Never both."""
     named = args.get("descriptionFile")
     typed = args.get("description")
     if named in (None, ""):
@@ -76,6 +77,7 @@ def _description(args: dict) -> tuple[str | None, str | None]:
         text = found[1].decode("utf-8")
     except UnicodeDecodeError:
         return None, f"{named} is not UTF-8 text."
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
     if len(text) > LONGEST_DESCRIPTION:
         return None, f"{named} is longer than a description's {LONGEST_DESCRIPTION} characters."
     return text, None
@@ -93,7 +95,8 @@ def _answer(success: bool, **fields) -> str:
 
 def _ask(method: str, path: str, session: str, body=None, headers: dict | None = None):
     """One call of gtmworks's route for member Agents: its status and its JSON."""
-    data = body if isinstance(body, (bytes, type(None))) else json.dumps(body).encode()
+    # UTF-8 as it is, not escaped (#3492): a description in Arabic or with emoji is sent at its own size.
+    data = body if isinstance(body, (bytes, type(None))) else json.dumps(body, ensure_ascii=False).encode()
     sent = {"Authorization": f"Bearer {os.environ.get('API_SERVER_KEY', '')}", "X-Gtmworks-Profile": _profile(),
             **({"X-Gtmworks-Session": session} if SESSION.match(session or "") else {}),
             **({"Content-Type": "application/json"} if data is not None and not isinstance(body, bytes) else {}),
@@ -168,7 +171,10 @@ def add_card_to_list(args: dict, **kwargs) -> str:
     description, error = _description(args)
     if error:
         return _answer(False, error=error)
-    key = _key(args, session, "card", listed, name, description)
+    # A description from a file is named in the key by its path, not its text (#3492): the same call retried after the
+    # file was changed answers the card it made, never makes a second.
+    named = args.get("descriptionFile")
+    key = _key(args, session, "card", listed, name, {"file": str(named)} if named not in (None, "") else description)
     if not key:
         return _answer(False, error="A key is 8 to 128 letters, digits, dots, colons, dashes or underscores.")
     body = {"name": name, "key": key, **({"description": str(description)} if description else {})}
@@ -353,7 +359,7 @@ KEY_FIELD = {"type": "string", "description": ("Optional. The same key on a retr
                                                "to make two of the same in one Run.")}
 DESCRIPTION_FILE_FIELD = {"type": "string", "description": (
     "Instead of description: a UTF-8 text file of the Company's work folder (under /work), whose whole text becomes the "
-    "description exactly as the file holds it. Use it for text you already wrote or approved in a file: write it once, "
+    "description exactly as the file holds it (line ends kept as \\n). Use it for text you already wrote or approved in a file: write it once, "
     "check it there, and never retype it.")}
 SCHEMAS = {
     "plan_list_boards": ("List the Plan boards you are a member of, with your Board role on each (member or observer).", {}, []),
@@ -362,7 +368,7 @@ SCHEMAS = {
     "plan_get_card": ("Read a Plan card on a board you are a member of: its list, description, dates, labels, people, "
                       "checklists and comments.", {"cardId": ID_FIELD}, ["cardId"]),
     "plan_add_card_to_list": ("Make a card in a list of a board you are a Member of, with its description if you give one: "
-                              "as text, or from a file of the work folder (descriptionFile), which keeps the file's text exactly.",
+                              "as text, or from a file of the work folder (descriptionFile), which keeps the file's text exactly (line ends as \\n).",
                               {"listId": ID_FIELD, "name": {"type": "string"},
                                "description": {"type": "string", "description": "In Markdown."},
                                "descriptionFile": DESCRIPTION_FILE_FIELD, "key": KEY_FIELD},

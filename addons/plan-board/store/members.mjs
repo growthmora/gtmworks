@@ -90,8 +90,9 @@ export const membersStore=({inCompany})=>({
    * A face's photo (#3514): the name of a person's photo (public.people.photo, through plan_board.people), answered to a
    * reader who may see that person on the Plan board: themselves; a Member of the Company another Member of it, as
    * gtmworks's own photo route answers them; and anyone, a Guest included either way, who reads a board the person is a
-   * member of, a card's member on or wrote a comment on, so a Guest's face shows to the board's other people and a
-   * Member's to a Guest. Anyone else, a visitor, and a person with no photo, is the missing page.
+   * member of or wrote a comment on, or on which they are a card's member while they still read it (a Guest taken off a
+   * private board keeps their place on its cards, which no read shows, memberReads), so a Guest's face shows to the
+   * board's other people and a Member's to a Guest. Anyone else, a visitor, and a person with no photo, is the missing page.
    * @param {Asker} by @param {string} personId @returns {Promise<string>}
    */
   facePhoto:(by,personId)=>inCompany(by,async db=>{
@@ -101,7 +102,8 @@ export const membersStore=({inCompany})=>({
      or (p.role<>'guest' and o.role<>'guest')
      or exists(select 1 from plan_board.boards pb where pb.company_id=$1 and ${readsBoardOf('pb.id')} and (
       exists(select 1 from plan_board.members bm where bm.board_id=pb.id and bm.person_id=o.person_id)
-      or exists(select 1 from plan_board.card_members cm where cm.board_id=pb.id and cm.person_id=o.person_id)
+      or (exists(select 1 from plan_board.card_members cm where cm.board_id=pb.id and cm.person_id=o.person_id)
+       and (o.role='owner' or (o.role<>'guest' and pb.visibility<>'private')))
       or exists(select 1 from plan_board.comments c where c.board_id=pb.id and c.person_id=o.person_id)))))`,[by.company,reader,person]);
    if(typeof row?.photo!=='string') throw notFound();
    return row.photo;

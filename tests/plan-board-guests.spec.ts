@@ -608,6 +608,14 @@ test('a Guest\'s photo shows to a Member of their board and the Member\'s to the
   const signedOut=await browser.newContext();
   contexts.push(signedOut);
   expect((await photoOf(signedOut.request,guestId)).status()).toBe(404);
+  // A Guest taken off the private board keeps their place on its card, which no read of the board shows: that place is
+  // no grant of their photo. With their comment gone too, the board's Member is answered the missing page.
+  expect((await call(admin.request,'POST',`cards/${card}/members`,{person:guestId})).status).toBe(200);
+  expect((await call(admin.request,'DELETE',`boards/${board}/members/${guestId}`)).status).toBe(200);
+  expect((await photoOf(admin.request,guestId)).status(),'their comment still shows their face').toBe(200);
+  await query(`delete from plan_board.comments where card_id='${card}' and person_id='${guestId}'`);
+  expect(Number((await laneRowsAsync(`select count(*)::int as n from plan_board.card_members where card_id='${card}' and person_id='${guestId}'`))[0].n)).toBe(1);
+  expect((await photoOf(admin.request,guestId)).status()).toBe(404);
  } finally {
   const id=(await guestStanding('faces.guest@example.com'))?.id;
   if(id) await query(`update public.company_guests set removed_at=now() where person_id='${id}'`);
