@@ -718,6 +718,11 @@ test('the superseded step takes the newer head an edit read, without reading the
   assert.match(moved.output, /^by=head ccccccc$/m);
   assert.match(moved.stdout, /superseded by head ccccccc/);
   assert.equal(moved.args, '', 'no runs are read');
+  // The verdict step of such a run, the one step of `check` the superseded answer does not skip, passes naming the head;
+  // every other step that can fail is skipped on that answer (the test below).
+  const edit = { EDIT_ONLY: 'true', FAST_RESULT: 'skipped', FAST_STEPS: '', COMPONENTS_RUN: 'false', ...notAsked, ...skippedHeavy };
+  const passed = run({ ...edit, SUPERSEDED_BY: 'head ccccccc' });
+  assert.equal(passed.status, 0, passed.stderr);
 });
 
 test('check asks whether a newer run superseded it before any step can fail, and only when a stage was cancelled', async () => {

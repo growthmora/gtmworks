@@ -136,11 +136,13 @@ export async function waitFor(fetchChecks, { runId, headSha, fetchHead = () => '
     return head && headSha && head !== headSha ? head : null;
   };
   const supersededBy = by => ({ state: 'superseded', by, latest: new Map(), open: [], red: [], cancelled: [], unfinished: [] });
-  let by = movedTo();
-  if (by) return supersededBy(by);
-  let verdict = read();
   let shown = null;
-  while (verdict.state === 'open' || verdict.state === 'none' || verdict.state === 'cancelled') {
+  for (;;) {
+    // The head is read before each read of the checks: before the wait, and after every pause.
+    const by = movedTo();
+    if (by) return supersededBy(by);
+    const verdict = read();
+    if (!['open', 'none', 'cancelled'].includes(verdict.state)) return verdict;
     const running = verdict.open.map(check => check.name).sort().join(', ');
     const owing = verdict.unfinished.map(({ run }) => run).join(', ');
     const waitingOn = `${verdict.state} ${running} ${owing}`;
@@ -153,11 +155,7 @@ export async function waitFor(fetchChecks, { runId, headSha, fetchHead = () => '
     }
     if (now() >= deadline) return { ...verdict, state: 'red', red: verdict.open, waitedOut: true };
     await pause(Math.max(0, Math.min(every * 1000, deadline - now())));
-    by = movedTo();
-    if (by) return supersededBy(by);
-    verdict = read();
   }
-  return verdict;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
