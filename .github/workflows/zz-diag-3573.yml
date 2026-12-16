@@ -4,19 +4,23 @@ on:
     branches: [claude/full-suite-merge-failure-0a4u6l]
     paths: ['.github/workflows/zz-diag-3573.yml']
 permissions: {}
+env:
+  DOCKER_CONFIG: /tmp/gtmworks-docker-anonymous
 jobs:
   diag:
     runs-on: ubuntu-26.04
     steps:
       - run: |
-          set +e
-          env | grep -i docker
-          ls -la ~/.docker /root/.docker 2>&1
-          for f in ~/.docker/config.json; do [ -f $f ] && jq '{auths: ((.auths // {}) | keys), credsStore, credHelpers}' $f; done
-          docker info 2>&1 | grep -iE 'mirror|username|registry'
-          echo '--- default config'
-          docker pull caddy:2 2>&1 | tail -2
-          docker rmi caddy:2 >/dev/null 2>&1
-          echo '--- empty config'
-          mkdir -p "$RUNNER_TEMP/no-account"
-          DOCKER_CONFIG="$RUNNER_TEMP/no-account" docker pull caddy:2 2>&1 | tail -2
+          ls /usr/libexec/docker/cli-plugins ~/.docker/cli-plugins 2>&1
+          docker buildx version && docker compose version
+          docker pull caddy:2 2>&1 | tail -1
+      - uses: docker/setup-buildx-action@v3
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
+      - run: |
+          printf 'FROM alpine:3.20\nRUN echo ok\n' > Dockerfile.t
+          docker buildx build --load -t t:1 -f Dockerfile.t . 2>&1 | tail -3
+          ls -la "$DOCKER_CONFIG"
