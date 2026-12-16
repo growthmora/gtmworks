@@ -31,7 +31,7 @@ import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 const {companyProfile,isAgentProfile,forbiddenOf,fixedToolsets}=await import(`${process.cwd()}/lib/agent-toolsets.mjs`);
-const {planBoardTools}=await import(`${process.cwd()}/lib/engine/plan-board-tools.mjs`);
+const {everyAgentTools}=await import(`${process.cwd()}/lib/engine/plan-board-tools.mjs`);
 const {engineOf}=await import(`${process.cwd()}/lib/company-engine.mjs`);
 const {servedEnvs}=await import(`${process.cwd()}/lib/served-models.mjs`);
 const {releasePlugin,markOwnerSession,forgetOwnerSessions,readOwnerSessions,readOfferedPlugin,readProfilePluginState,readAgentActs,readMadeAgents}=await import(`${process.cwd()}/lib/engine/plugin.mjs`);
@@ -112,7 +112,7 @@ const offered=async()=>{
   if(name!==profile) {
    const set=await toolsetOf(name,'gtmworks');
    assert.ok(set,`${name} is offered the Plan card tools`);
-   if(Array.isArray(set.tools)) assert.deepEqual(set.tools.filter(tool=>!planBoardTools.includes(tool)),[],`${name} is offered no tool of the main Agent's own`);
+   if(Array.isArray(set.tools)) assert.deepEqual(set.tools.filter(tool=>!everyAgentTools.includes(tool)),[],`${name} is offered no tool of the main Agent's own`);
   }
  }
  const files=(await releasePlugin()).map(file=>file.path);
@@ -377,7 +377,7 @@ if(step==='make') {
   assert.deepEqual(forbiddenOf(tools),[],`${made.profile} offers no tool no Agent gets`);
   assert.deepEqual([...tools].filter(one=>one!=='gtmworks').sort(),[...fixedToolsets()].sort(),`${made.profile} offers exactly the fixed set`);
   const pluginSet=await toolsetOf(made.profile,'gtmworks');
-  if(pluginSet&&Array.isArray(pluginSet.tools)) assert.deepEqual(pluginSet.tools.filter(tool=>!planBoardTools.includes(tool)),[],`${made.profile} is offered no tool of the main Agent's own`);
+  if(pluginSet&&Array.isArray(pluginSet.tools)) assert.deepEqual(pluginSet.tools.filter(tool=>!everyAgentTools.includes(tool)),[],`${made.profile} is offered no tool of the main Agent's own`);
   // The new profile answers a Run at once, with no restart: it is pointed at the fake model as the check points each.
   assert.equal((await pointAtFakeModel(made.profile)).status,200);
   const asking=requests.length;

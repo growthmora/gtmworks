@@ -1,0 +1,5 @@
+file: `plugin-session-reads.test.mjs`
+promise: #3534: gtmworks's plugin reads a session's messages where its next Turn would be written (session_reads.py), over the plugin's own Python on a SQLite file with the Engine's sessions and messages columns: it walks the compression chain and the newest children as the Engine does, a tool's session passed over, but never into a child a sub-agent made, marked or not, holding rows or not, under the session, its continuation or two hops down, nor along the compression chain; it reads the landed session's page newest first with its compression ancestors, answers none for a session the store does not hold, refuses a malformed session, offset or limit, and refuses to read when the Engine's step is not the one it was written for.
+runtime: 0.1 s
+also guarded by: docs/engine-probes/session-read.md (the same module on the pinned Engine's own store, SQL and route), tests/hermes-session-messages.test.mjs (the read as gtmworks makes it)
+decision: new (#3534)

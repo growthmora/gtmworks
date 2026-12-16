@@ -142,3 +142,24 @@ test('a sub-agent working when the socket drops is followed again once it comes 
  const done=await until(()=>subOf(conversation,id)?.state==='done'&&subOf(conversation,id),'the sub-agent to end');
  assert.deepEqual(done.lines,[{tool:'skills_list',preview:null}]);
 });
+
+// #3534 review: the page reads a Conversation where gtmworks's plugin says its next Turn belongs, past any sub-agent's
+// session. A resume the Engine took to another session of the line (an empty, unmarked sub-agent's row newer than the
+// Conversation's continuation stops the Engine's walk at the parent) opens nothing, so no Turn is written where the page
+// does not read; once the Engine lands where the page reads, the Conversation opens there.
+test('a Conversation the Engine would resume short of where its page reads opens nothing, and opens on its continuation once they agree',async()=>{
+ const conversation=randomUUID(); const parent=`gtmworks-${randomUUID()}`; const continuation=`gtmworks-${randomUUID()}`; const late=`gtmworks-${randomUUID()}`;
+ const rows=name=>[{role:'user',content:`${name} question`,timestamp:1},{role:'assistant',content:`${name} answer`,timestamp:2}];
+ fake.settings.sessions.set(parent,{profile:connection.profile,started_at:1,messages:rows('parent')});
+ fake.settings.sessions.set(continuation,{profile:connection.profile,source:'api_server',parent_session_id:parent,started_at:2,messages:rows('continuation')});
+ const sibling={profile:connection.profile,source:'subagent',parent_session_id:parent,started_at:9,messages:[]};
+ fake.settings.sessions.set(late,sibling);
+ fake.settings.chat.resumeWalks=true;
+ try {
+  assert.deepEqual(await openTurns(connection,{conversation,session:parent}),{state:'unreachable'},'the Engine resumes the parent, the page reads the continuation');
+  sibling.delegate_from=parent;
+  const opened=await openTurns(connection,{conversation,session:parent});
+  assert.equal(opened.state,'open');
+  assert.equal(opened.state==='open'&&opened.session,continuation,'the Turn is written where the page reads');
+ } finally { fake.settings.chat.resumeWalks=false; }
+});

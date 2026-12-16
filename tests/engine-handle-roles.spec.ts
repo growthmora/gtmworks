@@ -1,5 +1,4 @@
-import { test, expect, freshSeed } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
@@ -8,7 +7,6 @@ import { signIn } from './sign-in';
 // may see it. For each Role, the reader an Agent is shown to reads their Conversation's messages and usage from its
 // session and asks for its live Run (#883: every Conversation is its Agent's Engine session); once the Agent is hidden from them, both answer "not found", and the Engine is not asked. The
 // Owner sees every Agent. The database side of who sees an Agent is proven in supabase/tests/member_agent_visibility.sql.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
 const lead=randomUUID(), quill=randomUUID();
@@ -25,7 +23,7 @@ test.beforeAll(async({},testInfo)=>{
  const at=Date.now()/1000;
  for(const [role,talk] of Object.entries(talks)) fake.settings.sessions.set(`s-${talk}`,{profile,input_tokens:40,output_tokens:4,messages:[
   {role:'user',content:`Plan the week (${role})`,timestamp:at-5},{role:'assistant',content:'Done.',timestamp:at}]});
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
    ('${lead}','${company}','${randomUUID()}','Lead',true,'${profile}'),
    ('${quill}','${company}','${randomUUID()}','Quill',false,'${profile}');
@@ -46,7 +44,8 @@ for(const role of Object.keys(people) as (keyof typeof people)[]) {
   const steps=()=>page.request.get(`/api/conversations?company=${company}&conversation=${talk}&intent=read`);
   const usage=()=>page.request.get(`/api/conversations?company=${company}&conversation=${talk}&intent=usage`);
   const live=()=>page.request.get(`/api/conversation-live?company=${company}&conversation=${talk}`);
-  const sessionReads=()=>fake.settings.managementRequests.filter(request=>request.path?.startsWith(`/api/sessions/s-${talk}/messages`)).length;
+  // A Conversation's page is read with gtmworks's plugin (#3534).
+  const sessionReads=()=>fake.settings.managementRequests.filter(request=>request.path?.startsWith('/api/plugins/gtmworks/session-messages?')&&request.path.includes(`&session=s-${talk}&`)).length;
 
   const read=await steps();
   expect(read.status()).toBe(200);
@@ -63,7 +62,7 @@ for(const role of Object.keys(people) as (keyof typeof people)[]) {
   expect(await open.text()).toBe('{"end":"none"}\n');
 
   // Hidden from them: the Owner still sees every Agent; anyone else is answered "not found", and the Engine is not asked.
-  query(`delete from public.member_agent_access where company_id='${company}' and person_id='${people[role][1]}' and agent_id='${quill}'`);
+  await laneRunAsync(`delete from public.member_agent_access where company_id='${company}' and person_id='${people[role][1]}' and agent_id='${quill}'`);
   const before=sessionReads();
   const hidden=[await steps(),await live()];
   if(role==='owner') expect(hidden.map(answer=>answer.status())).toEqual([200,200]);
