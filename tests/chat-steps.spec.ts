@@ -7,7 +7,6 @@ import { signIn } from './sign-in';
 import { readFile } from 'node:fs/promises';
 import { serverLogOf } from './lane.mjs';
 
-// CI's `specs` stage repeats this measured spec with the machine to itself, after the functional ones (#3598).
 // #346: a reply's steps are read from the Agent's Hermes session when the chat opens, never kept by gtmworks. RS Learning
 // runs on its own profile in a fake Engine whose management listener serves a session's messages as the pinned release
 // does; Lead keeps that profile. The Conversation is Lead's Engine session (#883): it holds Omar's message, the turn's
