@@ -118,6 +118,8 @@ function ticket({ title, what, detail, sha, runUrl, lines, perTest }) {
 /** The one open CI incident's title: every job-level failure of a run is a check of it (#3598). */
 export const INCIDENT_TITLE = ticketTitle('CI incident, jobs that named no failing test');
 /** A job's check on the incident: the words that find it again in the incident's body. */
+/** The incident's first closing check: a job's check added later goes before it. */
+const FAULT_CHECK = '- [ ] Each fault is fixed at its cause, never by skipping, quarantining or weakening a test or a check.';
 const jobCheck = name => `The job \`${name}\` passes again on \`main\``;
 const checkLine = (job, sha, runUrl) => `- [ ] ${jobCheck(job.name)} (${job.step ? `failed at the step \`${job.step}\`` : 'no failed step recorded'}, [job](${job.url}), at ${sha}, [run](${runUrl})).`;
 const causeOf = job => job.step ? `The step \`${job.step}\`` : 'No failed step recorded';
@@ -149,7 +151,7 @@ export function incidentTicket({ jobs, sha, runUrl }) {
     '## Acceptance',
     '',
     ...jobs.map(job => checkLine(job, sha, runUrl)),
-    '- [ ] Each fault is fixed at its cause, never by skipping, quarantining or weakening a test or a check.',
+    FAULT_CHECK,
     '- [ ] A test proves each fix where the fault was not a test\'s own.',
     '',
     charter,
@@ -169,7 +171,7 @@ function incidentComment({ jobs, sha, runUrl, fresh = [], building = false }) {
 /** The incident's body with a check added for each job it lacks, before its closing checks. */
 export function withChecks(body, jobs, sha, runUrl) {
   const lines = String(body ?? '').split('\n');
-  const at = lines.findIndex(line => line.startsWith('- [ ] Each fault is fixed at its cause'));
+  const at = lines.findIndex(line => line === FAULT_CHECK);
   const added = jobs.map(job => checkLine(job, sha, runUrl));
   if (at === -1) return [...lines, ...added].join('\n');
   return [...lines.slice(0, at), ...added, ...lines.slice(at)].join('\n');
@@ -199,7 +201,7 @@ export function tickets({ jobs, shards, sha, runUrl }) {
     const own = testsOf(job);
     if (perTest && own.length > 0) continue;
     const url = job.html_url ?? runUrl;
-    const step = job.step ?? undefined;
+    const step = job.step || undefined;
     const line = `- [${job.name}](${url}): ${job.conclusion === 'timed_out' ? 'timed out' : 'failed'}${step ? ` at the step \`${step}\`` : ''}${own.length > 0 ? `, ${own.length} tests failed:` : ', and named no failing test.'}`;
     const tests = own.map(test => `  - \`${test.name}\` (\`${test.where}\`): ${quote(test.failure)}`);
     // The comment its own ticket from before gets, while that ticket is open.

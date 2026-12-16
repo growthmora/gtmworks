@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { load } from 'js-yaml';
@@ -525,15 +525,22 @@ test('the fix of a queue-merged close is read from GraphQL, and a person\'s clos
 // any job of ci.yml asks for is granted by the full suite's call, at least as wide.
 test('the full suite\'s call grants every permission each job of CI asks for, so the run starts', () => {
   const rank = { none: 0, read: 1, write: 2 };
-  const granted = load(readFileSync('.github/workflows/full-suite.yml', 'utf8')).jobs.suite.permissions;
   const ci = load(readFileSync('.github/workflows/ci.yml', 'utf8'));
-  assert.ok(typeof granted === 'object', 'the call names its permissions');
-  for (const [name, job] of [['(the workflow)', ci], ...Object.entries(ci.jobs)]) {
-    for (const [scope, level] of Object.entries(job.permissions ?? {})) {
-      assert.ok(rank[granted[scope] ?? 'none'] >= rank[level], `${name} asks for ${scope}: ${level}, which the full suite's call grants`);
+  // Every call of ci.yml, in any workflow: today the full suite's alone.
+  const calls = readdirSync('.github/workflows').filter(name => /\.ya?ml$/.test(name))
+    .flatMap(name => Object.entries(load(readFileSync(`.github/workflows/${name}`, 'utf8')).jobs ?? {}).map(([job, entry]) => ({ at: `${name} ${job}`, entry })))
+    .filter(({ entry }) => entry.uses === './.github/workflows/ci.yml');
+  assert.ok(calls.some(({ at }) => at === 'full-suite.yml suite'), 'the full suite calls CI');
+  for (const { at, entry } of calls) {
+    const granted = entry.permissions;
+    assert.ok(typeof granted === 'object', `${at} names its permissions`);
+    for (const [name, job] of [['(the workflow)', ci], ...Object.entries(ci.jobs)]) {
+      for (const [scope, level] of Object.entries(job.permissions ?? {})) {
+        assert.ok(rank[granted[scope] ?? 'none'] >= rank[level], `${name} asks for ${scope}: ${level}, which ${at} grants`);
+      }
     }
   }
-  assert.equal(granted['pull-requests'], 'read', 'read only: the suite writes no pull request');
+  assert.equal(calls.find(({ at }) => at === 'full-suite.yml suite').entry.permissions['pull-requests'], 'read', 'read only: the suite writes no pull request');
 });
 
 // ---- the CI incident (#3598) ----
