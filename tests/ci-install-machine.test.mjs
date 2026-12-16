@@ -54,7 +54,7 @@ test('every Docker Hub image the proof lists is pinned by digest', () => {
 });
 
 // A stand-in `docker` that writes each call on a line of its own and answers `info` once the machine has been started.
-function withDocker(body, { failMirror = false, failLoad = '', extraEnv = () => ({}) } = {}) {
+function withDocker(body, { failMirror = false, failLoad = '' } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'install-machine-'));
   try {
     writeFileSync(join(dir, 'docker'), `#!/bin/sh
@@ -71,10 +71,10 @@ esac
     chmodSync(join(dir, 'docker'), 0o755);
     const { DOCKER_CONFIG, GITHUB_ENV, ...env } = process.env;
     const call = (...args) => spawnSync('bash', ['scripts/ci-install-machine.sh', ...args], {
-      encoding: 'utf8', env: { ...env, PATH: `${dir}:${process.env.PATH}`, RUNNER_TEMP: '/runner-temp', ...extraEnv(dir) },
+      encoding: 'utf8', env: { ...env, PATH: `${dir}:${process.env.PATH}`, RUNNER_TEMP: join(dir, 'runner-temp'), GITHUB_ENV: join(dir, 'github-env') },
     });
     const lines = file => (existsSync(join(dir, file)) ? readFileSync(join(dir, file), 'utf8').trim().split('\n') : []);
-    return body({ call, calls: () => lines('calls'), configs: () => lines('configs'), dir });
+    return body({ call, calls: () => lines('calls'), configs: () => lines('configs'), dir, runnerTemp: join(dir, 'runner-temp') });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -110,21 +110,14 @@ test('start falls back to Docker Hub by the same digest when the mirror cannot a
 // install area failed on its first pull (#3575; run 49900253984 proved both refusals and the same pull, with no
 // account, served by the mirror). The machine and every later step of the job therefore use Docker with no account:
 // each image the proof pulls is a public one.
-test('start uses Docker with no account, and so does every later step of the job', () => {
-  const runnerTemp = mkdtempSync(join(tmpdir(), 'runner-temp-'));
-  try {
-    withDocker(({ call, configs, dir }) => {
-      const out = call('start');
-      assert.equal(out.status, 0, out.stderr);
-      const noAccount = join(runnerTemp, 'no-account');
-      assert.ok(configs().length > 0 && configs().every(config => config === noAccount), 'each of start\'s own calls, the fallback pull included');
-      assert.ok(existsSync(noAccount), 'the empty Docker config exists');
-      assert.equal(readFileSync(join(dir, 'github-env'), 'utf8'), `DOCKER_CONFIG=${noAccount}\n`, 'the later steps read it from GITHUB_ENV');
-    }, { failMirror: true, extraEnv: dir => ({ RUNNER_TEMP: runnerTemp, GITHUB_ENV: join(dir, 'github-env') }) });
-  } finally {
-    rmSync(runnerTemp, { recursive: true, force: true });
-  }
-});
+test('start uses Docker with no account, and so does every later step of the job', () => withDocker(({ call, configs, dir, runnerTemp }) => {
+  const out = call('start');
+  assert.equal(out.status, 0, out.stderr);
+  const noAccount = join(runnerTemp, 'no-account');
+  assert.ok(configs().length > 0 && configs().every(config => config === noAccount), 'each of start\'s own calls, the fallback pull included');
+  assert.ok(existsSync(noAccount), 'the empty Docker config exists');
+  assert.equal(readFileSync(join(dir, 'github-env'), 'utf8'), `DOCKER_CONFIG=${noAccount}\n`, 'the later steps read it from GITHUB_ENV');
+}, { failMirror: true }));
 
 test('stop removes the machine and is no failure when there is none', () => withDocker(({ call, calls }) => {
   const out = call('stop');
@@ -137,14 +130,14 @@ test('stop removes the machine and is no failure when there is none', () => with
 // fails, after both loads have ended and without the tag. Since #3305 the install machine action checks each archive's
 // digest before the load and downloads a cut-short one again, so the load sees a whole archive.
 const webImage = readFileSync('docker-compose.install.yml', 'utf8').match(/^  web:\n(?:    .*\n)*?    image: (\S+)$/m)[1];
-test('load loads both images into the machine at once and tags the app image as the compose file\'s web image', () => withDocker(({ call, calls }) => {
+test('load loads both images into the machine at once and tags the app image as the compose file\'s web image', () => withDocker(({ call, calls, runnerTemp }) => {
   const out = call('load');
   // The stand-in's loads each wait for the other to start: a load run after the other would fail here.
   assert.equal(out.status, 0, out.stderr);
   const lines = calls();
   assert.deepEqual(lines.slice(0, 2).sort(), [
-    '--host tcp://127.0.0.1:2375 load --input /runner-temp/gtmworks-image.tar',
-    '--host tcp://127.0.0.1:2375 load --input /runner-temp/gtmworks-sandbox-image.tar',
+    `--host tcp://127.0.0.1:2375 load --input ${runnerTemp}/gtmworks-image.tar`,
+    `--host tcp://127.0.0.1:2375 load --input ${runnerTemp}/gtmworks-sandbox-image.tar`,
   ]);
   assert.deepEqual(lines.slice(2), [`--host tcp://127.0.0.1:2375 tag gtmworks:ci ${webImage}`]);
 }));
