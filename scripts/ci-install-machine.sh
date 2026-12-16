@@ -43,7 +43,23 @@ machine_image='docker:28.5.1-dind@sha256:ea9d20492ca1caaaba78e68453433895d256173
 # The machine reads Docker Hub through Google's mirror of it, as CI's builders do (#2817): Docker Hub answered 502 to its
 # pull of the pinned proxy image on run 49057692723 (#3159). The mirror serves the same bytes by the same digest, and the
 # daemon falls back to Docker Hub for an image the mirror cannot serve.
+#
+# The machine's pulls carry no registry login (#3578): the Docker client sends its login for docker.io with each pull it
+# asks the machine for, mirror.gcr.io refuses a pull that carries one ("unauthorized: authentication failed"), and the
+# daemon then falls back to Docker Hub. The runner's client held a Docker Hub login Docker Hub no longer took, so every
+# install area failed on its first image. Start's own pulls, and every later step of the job (through GITHUB_ENV), use a
+# client config with no login; the CLI plugins (compose, buildx) a user's config holds come along.
+anonymous_client() {
+  local dir="${RUNNER_TEMP:?}/install-docker-client"
+  mkdir -p "$dir"
+  printf '{}\n' > "$dir/config.json"
+  [ ! -d "$HOME/.docker/cli-plugins" ] || [ -e "$dir/cli-plugins" ] || ln -s "$HOME/.docker/cli-plugins" "$dir/cli-plugins"
+  export DOCKER_CONFIG=$dir
+  [ -z "${GITHUB_ENV:-}" ] || printf 'DOCKER_CONFIG=%s\n' "$dir" >> "$GITHUB_ENV"
+}
+
 start() {
+  anonymous_client
   stop
   local image="mirror.gcr.io/library/$machine_image"
   docker pull -q "$image" > /dev/null || image=$machine_image
