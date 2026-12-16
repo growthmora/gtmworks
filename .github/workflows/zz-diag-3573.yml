@@ -1,0 +1,22 @@
+name: diag 3573
+on:
+  push:
+    branches: [claude/full-suite-merge-failure-0a4u6l]
+    paths: ['.github/workflows/zz-diag-3573.yml']
+permissions: {}
+jobs:
+  diag:
+    runs-on: ubuntu-26.04
+    steps:
+      - run: |
+          set +e
+          env | grep -i docker
+          ls -la ~/.docker /root/.docker 2>&1
+          for f in ~/.docker/config.json; do [ -f $f ] && jq '{auths: ((.auths // {}) | keys), credsStore, credHelpers}' $f; done
+          docker info 2>&1 | grep -iE 'mirror|username|registry'
+          echo '--- default config'
+          docker pull caddy:2 2>&1 | tail -2
+          docker rmi caddy:2 >/dev/null 2>&1
+          echo '--- empty config'
+          mkdir -p "$RUNNER_TEMP/no-account"
+          DOCKER_CONFIG="$RUNNER_TEMP/no-account" docker pull caddy:2 2>&1 | tail -2
