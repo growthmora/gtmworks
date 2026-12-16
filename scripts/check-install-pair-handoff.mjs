@@ -815,7 +815,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  // A page drawn by B while the held Turn works (#3532): B holds no Turn, so it reads the Turns open now from the owner
  // (lib/open-turns-read.mjs) and draws the held Turn's Agent working. The owner is asked, through the gateway's `/api/`,
  // whether the held Turn is still open, so a Turn that ended first decides nothing.
- const heldOpen=async()=>{ const answer=await fetch(`${origin}${openTurnsPath}?company=${company}`,{headers:{[ownerKeyHeader]:/** @type {string} */ (ownerKey({SUPABASE_SERVICE_ROLE_KEY:service}))}}).catch(()=>null); const body=answer?.ok?await answer.json().catch(()=>null):null; return Array.isArray(body?.turns)?body.turns.some(turn=>turn.conversation===heldTurn.conversation):null; };
+ const heldOpen=async()=>{ const answer=await fetch(`${origin}${openTurnsPath}?company=${company}`,{headers:{[ownerKeyHeader]:/** @type {string} */ (await ownerKey({SUPABASE_SERVICE_ROLE_KEY:service}))}}).catch(()=>null); const body=answer?.ok?await answer.json().catch(()=>null):null; return Array.isArray(body?.turns)?body.turns.some(turn=>turn.conversation===heldTurn.conversation):null; };
  const openBefore=await heldOpen();
  const workingPage=await call('GET',`/c/${slug}/home`,admin.cookie).catch(()=>({status:'failed',text:''}));
  const openAfter=await heldOpen();

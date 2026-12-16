@@ -7,6 +7,6 @@ import { openTurnsAnswer, ownerKeyHeader } from '@/lib/open-turns-read.mjs';
 export const dynamic = 'force-dynamic';
 export async function GET(request: NextRequest) {
  const company = request.nextUrl.searchParams.get('company');
- const { status, body } = openTurnsAnswer({ key: request.headers.get(ownerKeyHeader), company: isUuid(company) ? company : null });
+ const { status, body } = await openTurnsAnswer({ key: request.headers.get(ownerKeyHeader), company: isUuid(company) ? company : null });
  return NextResponse.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 }

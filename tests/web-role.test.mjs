@@ -82,10 +82,10 @@ test('a page process draws an Agent mid-Turn as working, with its start and whos
   import { openTurnsAnswer, ownerKeyHeader } from './lib/open-turns-read.mjs';
   const hold=()=>{ held.chats.set(${JSON.stringify(conversation)},{turn:{},turnSince:${since},waiting:[],requests:new Map()}); held.of.set(${JSON.stringify(conversation)},{company:${JSON.stringify(company)},agent:${JSON.stringify(agent)}}); };
   hold();
-  createServer((request,response)=>{
+  createServer(async (request,response)=>{
    const url=new URL(request.url,'http://owner');
    if(request.method==='POST'&&url.pathname==='/end') { held.chats.delete(${JSON.stringify(conversation)}); response.end('ended'); return; }
-   const {status,body}=openTurnsAnswer({key:request.headers[ownerKeyHeader]??null,company:url.searchParams.get('company')});
+   const {status,body}=await openTurnsAnswer({key:request.headers[ownerKeyHeader]??null,company:url.searchParams.get('company')});
    response.writeHead(status,{'content-type':'application/json'}); response.end(JSON.stringify(body));
   }).listen(0,'127.0.0.1',function(){ console.log(this.address().port); });
  `], { cwd: process.cwd(), env: { PATH: process.env.PATH, SUPABASE_SERVICE_ROLE_KEY: service }, stdio: ['ignore', 'pipe', 'inherit'] });
@@ -118,12 +118,12 @@ test('a page process draws an Agent mid-Turn as working, with its start and whos
   assert.equal((await agentFaceStates(/** @type {any} */ (database), company, {})).of(agent).state, 'idle');
 
   // The route answers this install's web processes alone: a browser's request, with no key or another install's, is refused.
-  for (const key of [null, '', 'guess', ownerKey({ SUPABASE_SERVICE_ROLE_KEY: 'another install' })]) {
+  for (const key of [null, '', 'guess', await ownerKey({ SUPABASE_SERVICE_ROLE_KEY: 'another install' })]) {
    const answer = await fetched(`http://127.0.0.1:${port}/api/open-turns?company=${company}`, { headers: key === null ? {} : { [ownerKeyHeader]: /** @type {string} */ (key) } });
    assert.equal(answer.status, 403, String(key));
    assert.deepEqual(await answer.json(), { error: 'Not allowed' });
   }
-  assert.equal(openTurnsAnswer({ key: ownerKey(), company }).status, 421, 'a page process asked by a wrong route says it is not the owner');
+  assert.equal((await openTurnsAnswer({ key: await ownerKey(), company })).status, 421, 'a page process asked by a wrong route says it is not the owner');
   // An owner that does not answer, or answers malformed, is no Turn, never a crash of the render.
   globalThis.fetch = async () => { throw new Error('down'); };
   const errors = console.error; console.error = () => {};
