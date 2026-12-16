@@ -49,7 +49,6 @@
  "tests/conversation-turn-cards.spec.ts",
  "tests/conversation-turn-layout.spec.ts",
  "tests/conversation-wake-word.spec.ts",
- "tests/dictation.spec.ts",
  "tests/empty-chat-picker.spec.ts",
  "tests/engine-dashboard-sockets.spec.ts",
  "tests/engine-dashboard.spec.ts",

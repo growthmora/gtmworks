@@ -23,7 +23,8 @@ profile_reads.py), with the key and address of a provider that lists its own mod
 chat watched as the Engine's own viewer, its turn's Steps carried to gtmworks live (#2081, team_watch.py); and a Turn its
 person stopped marked as theirs on the bare boundary the Engine closed it with (#3194, stops.py); and a page of a
 Conversation's own messages, read where its next Turn would be written and never in a sub-agent's session (#3534,
-session_reads.py), which the Engine's own read takes for the session when the sub-agent's row lost its mark. Only the hub check
+session_reads.py), which the Engine's own read takes for the session when the sub-agent's row lost its mark, and that row's
+mark given back before a resume, so the Engine's resume lands on the Conversation's own session (#3558). Only the hub check
 reaches out of the Engine, to the hub's own sources, as the Engine's own hub routes do."""
 from __future__ import annotations
 
@@ -446,6 +447,26 @@ async def session_messages(profile: str = Query(min_length=1, max_length=64), se
                                     home=engine_sessions._history_profile_home(profile), inline_images=inline_images)
     return {"session_id": landed, "profile": engine_sessions._serving_profile(profile), "messages": shown,
             "pagination": {"limit": limit, "offset": offset, "order": "latest", "returned": len(shown)}}
+
+
+class SessionMarks(BaseModel):
+    profile: str = Field(min_length=1, max_length=64)
+    session: str = Field(min_length=1, max_length=200)
+
+
+# A Conversation's session made ready for the Engine's resume (#3558, session_reads.py restore_marks): each sub-agent's row
+# on its walk that lost the Engine's `_delegate_from` mark is given it back with the Engine's own write, so the resume lands
+# on the Conversation's own session. Answers that session and the rows marked; 404 for a session the store does not hold.
+@router.post("/session-marks")
+async def session_marks(asked: SessionMarks):
+    if not session_reads.PROFILE.match(asked.profile) or not session_reads.SESSION.match(asked.session):
+        raise HTTPException(status_code=422, detail="a profile and a stored session are named")
+    # The profile's state.db is written off the event loop, on the store the gateway shares (stops.py writes the same way).
+    done = await run_in_threadpool(session_reads.restore_profile_marks, asked.profile, asked.session)
+    if done is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    landed, marked = done
+    return {"ok": True, "session_id": landed, "marked": marked}
 
 
 class Reads(BaseModel):

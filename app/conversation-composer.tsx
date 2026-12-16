@@ -356,24 +356,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  const tooLong=messageTooLong(withPicked(text));
  const tooLongLine=attachAny?'conversationTooLongFile':'conversationTooLong';
  const canSend=(!!text.trim()||files.length>0||links.length>0||chips.length>0||references.length>0||linking.chats.length>0)&&!stillBlocked&&!clash&&!tooLong;
- // Recording takes the field's place, so the suggestion list and the "+" menu close as it starts (design-reference:
- // startMic calls closePlus and closePop).
- // Dictating stops a reply read aloud (#1482), so the microphone never hears the Agent's voice.
- const dictation=useComposerDictation({target:voice,insert:insertAtCaret,field:()=>field.current?.focus(),holds:node=>!!node&&!!box.current?.contains(node),usable:()=>!!box.current&&!box.current.closest('[inert]'),onStart:()=>{ setList(null); setPlusOpen(false); stopReading({quiet:true}); },sendKey:()=>sendPressed()});
- // Send with the words still to come (#3558, #3587): pressed while recording it finishes the recording, and pressed while
- // the words are being written it waits for them; either way the box goes once they are in it, words and files together.
- // A dictation that fails leaves the box unsent with its line. Send keeps the look of a send in flight meanwhile.
- const [awaitingWords,setAwaitingWords]=useState(false);
- const wordsComing=!!voice&&(dictation.recording||dictation.writing);
- const sendable=canSend||(wordsComing&&!stillBlocked&&!clash&&!tooLong);
  const sendButton=useRef<HTMLButtonElement>(null); const flights=useSendFlights(); const flying=useRef(false);
- // design-reference: syncComposer's is-morph. When the button turns between the send arrow and the stop square, the new
- // icon pops in, once; typing with the button unchanged, and the first draw, play nothing. The mark goes once it has
-// played, so the next change is the only thing that plays it again.
- const shape=stop&&!sendable?'stop':'send';
- const [shapeShown,setShapeShown]=useState(shape); const [morphed,setMorphed]=useState(false);
- if(shape!==shapeShown) { setShapeShown(shape); setMorphed(true); }
- const morph=morphed?'is-morph':'';
  // An Enter pressed before then (#1417, lib/early-enter) is the person's too: the words typed until it are sent now, once,
  // and those typed after it stay in the box as the next message's start. The box is marked as taken first, so from
  // here its Enter is this code's alone.
@@ -738,6 +721,23 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing) { event.preventDefault(); sendPressed(); }
  }
  useEffect(()=>{ const box=field.current; if(caret.current===null||!box) return; if(focusing.current) box.focus(); box.setSelectionRange(caret.current,caretEnd.current??caret.current); selected.current=caret.current; caret.current=null; caretEnd.current=null; },[text]);
+ // Recording takes the field's place, so the suggestion list and the "+" menu close as it starts (design-reference:
+ // startMic calls closePlus and closePop).
+ // Dictating stops a reply read aloud (#1482), so the microphone never hears the Agent's voice.
+ const dictation=useComposerDictation({target:voice,insert:insertAtCaret,field:()=>field.current?.focus(),holds:node=>!!node&&!!box.current?.contains(node),usable:()=>!!box.current&&!box.current.closest('[inert]'),onStart:()=>{ setList(null); setPlusOpen(false); stopReading({quiet:true}); },send:sendWords});
+ // Send with the words still to come (#3558, #3587): pressed while recording it finishes the recording, and pressed while
+ // the words are being written it waits for them (app/composer-mic.tsx); either way the box goes once they are in it,
+ // words and files together. A dictation that fails leaves the box unsent with its line. Send keeps the look of a send in
+ // flight meanwhile.
+ const wordsComing=!!voice&&(dictation.recording||dictation.writing);
+ const sendable=canSend||(wordsComing&&!stillBlocked&&!clash&&!tooLong);
+ // design-reference: syncComposer's is-morph. When the button turns between the send arrow and the stop square, the new
+ // icon pops in, once; typing with the button unchanged, and the first draw, play nothing. The mark goes once it has
+// played, so the next change is the only thing that plays it again.
+ const shape=stop&&!sendable?'stop':'send';
+ const [shapeShown,setShapeShown]=useState(shape); const [morphed,setMorphed]=useState(false);
+ if(shape!==shapeShown) { setShapeShown(shape); setMorphed(true); }
+ const morph=morphed?'is-morph':'';
  // Nor is a new reply read aloud while the microphone records.
  const finishDictation=useRef(dictation.finish); finishDictation.current=dictation.finish;
  useEffect(()=>{ if(!dictation.recording) return; dictating(()=>finishDictation.current(true)); return ()=>dictating(null); },[dictation.recording]);
@@ -860,24 +860,25 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // and so its send key.
  useEffect(()=>{ const take=()=>{ if(!field.current||field.current.closest('[inert]')) return; const words=takeComposerFocus(search?`${pathname}?${search}`:pathname); if(words===null) return; if(words&&!field.current.value) { caret.current=words.length; setText(words); } field.current.focus(); }; take(); return onComposerFocus(take); },[pathname,search]);
  function sendPressed() {
-  if(busy||flying.current||awaitingWords) return;
-  if(voice&&dictation.recording) { dictation.finish(true); setAwaitingWords(true); return; }
-  if(voice&&dictation.writing) { setAwaitingWords(true); return; }
+  if(busy||flying.current||dictation.sending) return;
+  if(voice&&dictation.recording) { dictation.finishAndSend(); return; }
+  if(voice&&dictation.writing) { dictation.sendWhenWritten(); return; }
   void submit();
  }
- // The words are in (or their line is shown): the box as it stands now goes, read in this draw so they are part of it.
- useEffect(()=>{
-  if(!awaitingWords||dictation.recording||dictation.writing) return;
-  setAwaitingWords(false);
-  if(!dictation.error) void submit();
- },[awaitingWords,dictation.recording,dictation.writing,dictation.error]); // eslint-disable-line react-hooks/exhaustive-deps -- submit reads this draw's box
- // Another Agent picked meanwhile takes the words away with the recording: nothing waits to be sent to it.
- useEffect(()=>{ setAwaitingWords(false); },[voice?.company,voice?.agent]);
- async function submit(said=text,carried=files,after='',linked=links) {
+ // The dictation's words are in: the box goes with them at the caret, as the box (its chips, references and linked
+ // Conversations with it).
+ function sendWords(words:string) {
+  const at=field.current?.selectionStart??text.length; const before=text.slice(0,at);
+  const added=words?(before&&!/\s$/.test(before)?' ':'')+words:'';
+  void submit(text,files,'',links,before+added+text.slice(at));
+ }
+ // `spoken`: the box's words with a dictation's put in (#3558, #3587), sent as the box.
+ async function submit(said=text,carried=files,after='',linked=links,spoken?:string) {
   if(dictation.recording) dictation.finish(false);
   // A second press before the first one's draw sends nothing more (#877): one press, one message.
   // The chosen Skill goes first, as the message's "/skill" (#1490).
-  const fromBox=said===text; const chip=fromBox?chips[0]:undefined;
+  const fromBox=spoken!==undefined||said===text;
+  if(spoken!==undefined) said=spoken; const chip=fromBox?chips[0]:undefined;
   // The Conversations linked in the box go with a message from the box (#1505), and stay in it should the send not go.
   const chats=fromBox?linking.chats:[];
   // The picked references go after it and before the words, as the Engine's own references (#1501).
@@ -1024,7 +1025,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
    {steerable&&stop&&<button type="button" className="composer__btn" aria-label={stop.label} title={stop.label} disabled={busy} onClick={()=>void halt(stop)}><ShellIcon name="stop"/></button>}
    {steerable&&steer&&<button type="button" className="composer__steer" aria-label={steer.label} title={steer.label} disabled={busy} onClick={()=>void steerWords()}><ShellIcon name="steer"/><span>{steer.name}</span></button>}
    {stop&&shape==='stop'?<button ref={sendButton} type="button" className="composer__send is-stop" aria-label={stop.label} title={stop.label} disabled={busy} onClick={()=>void halt(stop)} onAnimationEnd={()=>setMorphed(false)}><svg key="stop" className={`gw-icon ${morph}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></svg></button>
-   :<button ref={sendButton} type="button" className="composer__send" aria-label={voice&&dictation.recording&&!editing?t('chatDictationSend'):editing?.save??sendLabel??t('conversationSend')} title={voice&&dictation.recording&&!editing?t('chatDictationSend'):editing?.save??sendLabel} aria-busy={awaitingWords||undefined} disabled={!sendable||busy||readingFiles||awaitingWords} onClick={sendPressed} onAnimationEnd={()=>setMorphed(false)}>{editing?<ShellIcon key="save" name="check"/>:<ShellIcon key="send" name="send" className={morph}/>}</button>}
+   :<button ref={sendButton} type="button" className="composer__send" aria-label={voice&&dictation.recording&&!editing?t('chatDictationSend'):editing?.save??sendLabel??t('conversationSend')} title={voice&&dictation.recording&&!editing?t('chatDictationSend'):editing?.save??sendLabel} aria-busy={dictation.sending||undefined} disabled={!sendable||busy||readingFiles||dictation.sending} onClick={sendPressed} onAnimationEnd={()=>setMorphed(false)}>{editing?<ShellIcon key="save" name="check"/>:<ShellIcon key="send" name="send" className={morph}/>}</button>}
   </div>
   {/* A message the Engine could not take stays in the box (#877): the line says why it was not sent, and Try again
      sends it again with the same key, so a Run the Engine did start is the one it replays. */}

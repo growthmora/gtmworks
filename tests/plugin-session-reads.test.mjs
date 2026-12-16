@@ -88,3 +88,86 @@ test('the plugin\'s read lands where the Engine\'s would, but never in a child a
  for(const name of ['session','offset','limit','zero','flag']) assert.equal(out[name],'ValueError',name);
  assert.equal(out.two,'RuntimeError','an Engine step that is not the one the read was written for is refused');
 });
+
+// #3558: the Engine's resume walks as its read does, so a Conversation whose sub-agent's row lost its mark resumed into the
+// sub-agent's session and could not take a new message. The plugin gives each such row on the walk the mark the Engine
+// writes on every sub-agent's row it makes (`_delegate_from`, its parent) with the Engine's own write, and the Engine's
+// own walk (its SQL as written, no plugin condition) then lands where the plugin's read does.
+const marks=String.raw`
+import contextlib, importlib.util, json, pathlib, sqlite3, sys
+
+spec = importlib.util.spec_from_file_location('session_reads', pathlib.Path(sys.argv[1]) / 'session_reads.py')
+reads = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(reads)
+conn = sqlite3.connect(':memory:')
+conn.row_factory = sqlite3.Row
+conn.execute("CREATE TABLE sessions (id TEXT PRIMARY KEY, source TEXT, parent_session_id TEXT, model_config TEXT, started_at REAL, end_reason TEXT)")
+conn.execute("CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT, role TEXT, content TEXT)")
+clock = [0]
+def session(sid, source='tui', parent=None, config=None, rows=0, end=None):
+    clock[0] += 1
+    conn.execute("INSERT INTO sessions VALUES (?, ?, ?, ?, ?, ?)", (sid, source, parent, config, clock[0], end))
+    for n in range(rows):
+        conn.execute("INSERT INTO messages (session_id, role, content) VALUES (?, ?, ?)", (sid, 'user', f'{sid}-{n}'))
+mark = "json_extract(COALESCE(child.model_config, '{}'), '$._delegate_from') IS NULL"
+engine_chain = ("SELECT child.id FROM sessions parent JOIN sessions child ON child.parent_session_id = parent.id WHERE parent.id = ? "
+    f"AND parent.end_reason = 'compression' AND {mark} AND COALESCE(child.source, '') != 'tool' ORDER BY child.started_at DESC LIMIT 1")
+engine_child = (f"SELECT id FROM sessions AS child WHERE child.parent_session_id = ? AND {mark} AND COALESCE(child.source, '') != 'tool' "
+    "ORDER BY child.started_at DESC, child.id DESC LIMIT 1")
+sql = (reads._without_subagents(engine_chain), reads._without_subagents(engine_child), 1000)
+writes = []
+class Store:
+    def get_session(self, sid):
+        return conn.execute("SELECT * FROM sessions WHERE id = ?", (sid,)).fetchone()
+    @contextlib.contextmanager
+    def _read_ctx(self):
+        yield conn
+    def patch_session_model_config(self, sid, patch):
+        writes.append([sid, patch])
+        row = conn.execute("SELECT model_config FROM sessions WHERE id = ?", (sid,)).fetchone()
+        try:
+            config = json.loads(row[0]) if row[0] else {}
+        except ValueError:
+            config = {}
+        config.update(patch)
+        conn.execute("UPDATE sessions SET model_config = ? WHERE id = ?", (json.dumps(config), sid))
+db = Store()
+def engine_resume(sid):
+    return reads.tip(conn, sid, engine_chain, engine_child)
+
+session('c', rows=4); session('c-sub', 'subagent', 'c', config=json.dumps({'model': 'kept'}), rows=3)
+session('n', rows=4); session('n-k', 'api_server', 'n', rows=4); session('n-sub', 'subagent', 'n-k', rows=3);
+session('m', rows=4); session('m-sub', 'subagent', 'm', config=json.dumps({'_delegate_from': 'm'}), rows=3)
+session('o', rows=4); session('o-k', 'tui', 'o', rows=2)
+session('x', rows=4); session('x-other', 'tui', 'elsewhere'); session('x-far', 'subagent', 'x-other', rows=3)
+out = {'before': {name: engine_resume(name) for name in ('c', 'n', 'm', 'o')}}
+out['c'] = reads.restore_marks(db, 'c', sql=sql)
+out['n'] = reads.restore_marks(db, 'n', sql=sql)
+out['m'] = reads.restore_marks(db, 'm', sql=sql)
+out['o'] = reads.restore_marks(db, 'o', sql=sql)
+out['missing'] = reads.restore_marks(db, 'nobody', sql=sql)
+out['after'] = {name: engine_resume(name) for name in ('c', 'n', 'm', 'o')}
+out['configs'] = {sid: json.loads(conn.execute("SELECT model_config FROM sessions WHERE id = ?", (sid,)).fetchone()[0] or 'null') for sid in ('c-sub', 'n-sub', 'x-far')}
+out['writes'] = writes
+try:
+    reads.restore_marks(db, 'a b', sql=sql); out['named'] = 'accepted'
+except ValueError:
+    out['named'] = 'ValueError'
+print(json.dumps(out))
+`;
+
+test('a sub-agent\'s row that lost its mark is given it back, and the Engine\'s own resume then lands on the Conversation\'s session',()=>{
+ const run=spawnSync('python3',['-c',marks,plugin],{encoding:'utf8'});
+ assert.equal(run.status,0,run.stderr);
+ const out=JSON.parse(run.stdout);
+ assert.deepEqual(out.before,{c:'c-sub',n:'n-sub',m:'m',o:'o-k'},'the Engine\'s walk lands in an unmarked sub-agent\'s session');
+ assert.deepEqual(out.c,['c',['c-sub']]);
+ assert.deepEqual(out.n,['n-k',['n-sub']],'the sub-agent under a continuation');
+ assert.deepEqual(out.m,['m',[]],'a marked row is left as it is');
+ assert.deepEqual(out.o,['o-k',[]],'a session no sub-agent ran under is left as it is');
+ assert.equal(out.missing,null);
+ assert.deepEqual(out.after,{c:'c',n:'n-k',m:'m',o:'o-k'},'the Engine\'s own walk now lands where the plugin\'s read does');
+ assert.deepEqual(out.configs,{'c-sub':{model:'kept',_delegate_from:'c'},'n-sub':{_delegate_from:'n-k'},'x-far':null},'the mark names the parent, the rest of the config kept; a row off the walk is not touched');
+ assert.deepEqual(out.writes.map(([sid])=>sid),['c-sub','n-sub'],'only the Engine\'s own write is used, once a row');
+ assert.equal(out.named,'ValueError');
+});
