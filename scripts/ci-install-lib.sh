@@ -450,8 +450,22 @@ clear_release_fixture() {
   docker run --rm -v "$RUNNER_TEMP:/temp" -v "$root:/root-folder" "$alpine_image" rm -rf "/temp/$1" "/root-folder/$2" "/root-folder/$3"
   git worktree prune
 }
+# A helper image pulled before its first run unless the machine has it, tried three times (#3577): Docker Hub answered
+# one anonymous pull of the pinned registry image `unauthorized: incorrect username or password` after the mirror could
+# not serve it (run 49889974857), and the release-update area failed before it began. The digest makes each try the same
+# bytes, so a second try changes nothing but the luck of the registry.
+pull_helper() {
+  docker image inspect "$1" > /dev/null 2>&1 && return 0
+  local try
+  for try in 1 2 3; do
+    docker pull -q "$1" > /dev/null && return 0
+    if (( try < 3 )); then sleep $(( try * 10 )); fi
+  done
+  return 1
+}
 # The local registry a release area serves its test releases from: each area that needs one starts its own (#406).
 start_registry() {
+  pull_helper "$registry_image" && pull_helper "$curl_image" || fail "pull the local registry's image"
   docker rm -f install-registry > /dev/null 2>&1 || true
   docker run -d --name install-registry -p 127.0.0.1:5000:5000 "$registry_image" > /dev/null || fail 'local registry'
   for attempt in $(seq 1 30); do docker run --rm --network host "$curl_image" -sf http://127.0.0.1:5000/v2/ > /dev/null && break; sleep 1; done
@@ -497,7 +511,7 @@ DOCKERFILE
 # Hermes. The staged-update area updates the release before the work sandbox to it, and the update area the release
 # before the Engines (#502); publish_releases runs first.
 publish_broken_engine_release() {
-  docker image inspect "$alpine_image" > /dev/null 2>&1 || docker pull -q "$alpine_image" > /dev/null || fail 'pull the image the Engine that does not start is made of'
+  pull_helper "$alpine_image" || fail 'pull the image the Engine that does not start is made of'
   docker tag "$alpine_image" gtmworks-engine-broken:0.0.4 || fail 'tag an Engine image that does not start'
   docker build -q -t localhost:5000/gtmworks:0.0.4-broken-engine - > /dev/null <<'DOCKERFILE' || fail 'build the release whose Engine does not start'
 FROM localhost:5000/gtmworks:0.0.0-ci
