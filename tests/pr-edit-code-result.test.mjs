@@ -297,6 +297,19 @@ test('the code run\'s own text steps are no evidence, and neither are the jobs `
   assert.equal(decide([...green, job(18, 'flaky-repeat', 'in_progress', null)]).state, 'green');
 });
 
+// #3536: the area specs stage is a judged job, so a failure of it on the head stays red after a title or body edit, as
+// `specs` does, while a newer head's run of it is another commit's and never read here.
+test('a failed area-specs job on the head stays red after an edit, and a green or skipped one does not hold it (#3536)', () => {
+  assert.equal(decide([...green, job(18, 'area-specs', 'completed', 'failure')]).state, 'red');
+  assert.deepEqual(errors(decide([...green, job(18, 'area-specs', 'completed', 'failure')])), ["The commit's newest area-specs result is failure, not a green suite; an edit alone cannot pass over it."]);
+  assert.equal(decide([...green, job(18, 'area-specs', 'completed', 'cancelled')]).state, 'cancelled');
+  assert.equal(decide([...green, job(18, 'area-specs', 'in_progress', null)]).state, 'open');
+  assert.equal(decide([...green, job(18, 'area-specs', 'completed', 'success')]).state, 'green');
+  assert.equal(decide([...green, job(18, 'area-specs', 'completed', 'skipped')]).state, 'green');
+  // A re-run of the job that turned green is the newest result and answers.
+  assert.equal(decide([...green, job(18, 'area-specs', 'completed', 'failure'), job(19, 'area-specs', 'completed', 'success')]).state, 'green');
+});
+
 test('the command exits 0 on a green commit and 1 on a red or running one, naming it', () => {
   const ok = command(green);
   assert.equal(ok.status, 0, ok.stderr);

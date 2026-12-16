@@ -32,7 +32,7 @@ test('every Playwright HTML report a workflow uploads goes through the action, w
       }
     }
   }
-  assert.deepEqual(callers.sort(), ['ci/budgets', 'ci/chat-open', 'ci/flaky-repeat', 'ci/integration', 'ci/smoke', 'ci/specs', 'disorder/run']);
+  assert.deepEqual(callers.sort(), ['ci/area-specs', 'ci/budgets', 'ci/chat-open', 'ci/flaky-repeat', 'ci/integration', 'ci/smoke', 'ci/specs', 'disorder/run']);
 });
 
 test('the action deletes and replaces nothing, asks for no token, and only its last check can fail it', () => {

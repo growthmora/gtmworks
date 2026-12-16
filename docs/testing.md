@@ -22,7 +22,8 @@ In the merge queue and on a push to `main`, "yes" means unless every changed fil
 suite runs when its own files change, as the list below the table says.
 
 A pull request runs the light stage only (#2494): `changes`, `fast` (the static checks, the node tests and the component
-tests), `database` when the database changed, the repeated `specs` stage when a browser spec changed, and `flaky-repeat`
+tests), `database` when the database changed, the repeated `specs` stage when a browser spec changed, `area-specs` (the
+browser specs of the app areas it changes, once, #3536) when it changes an app area with browser specs, and `flaky-repeat`
 when the pull request closes an issue labelled `flaky`; `check` is still the one required status, and it reads those. No
 browser shard, image, chat's open time, cloud walk or install area runs on a pull request's head, whatever the change touches, a change to the CI definition, `ci.sh`, `scripts/`, the `Dockerfile`
 or the install path included: the merge queue tests the pull request on the newest `main`, so a head's own full run is
@@ -50,6 +51,7 @@ running full run holds such an edit.
 | `boot` | the app image builds, and the app and its worker start from it and answer their health check (`scripts/ci-image.sh`, #2800) | never | yes | yes | | |
 | `integration` | the whole-app browser suite: the proxy suite, the journeys, first run | never | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
 | `specs` | the browser specs a pull request adds or changes, each ten times with no retry | when a browser spec changes | never | never | | |
+| `area-specs` | the browser specs of the app areas a pull request changes, each once (#3536): each changed file under `app/c/[slug]/<area>/`, `app/api/<area>/` and `lib/<area>*` maps to that area's specs (`scripts/area-specs.mjs`, the one map, with the stage's time budget beside it); past the budget the first shard that fits runs and the job names the specs it left to `Full suite after merge` | when a changed file is in an app area with browser specs | never | never | | |
 | `flaky-repeat` | the tests of every `flaky` issue the pull request closes, each 50 times with no retry (#2545) | when the body closes a `flaky` issue, on every event of the pull request, an edit included | never | never | | |
 | `chat-open` | the chat opens within a second; sixteen moving faces keep their frame rate | never | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
 | `cloud-verify` | the main journey, walked on the dev server a cloud session uses | never | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |

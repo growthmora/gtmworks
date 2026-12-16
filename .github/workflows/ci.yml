@@ -3,7 +3,8 @@
 # numbers (the shard count, every job's time limit), which no document copies. A job of the full check has a ceiling for
 # a hang, at least 30 minutes and well clear of its slowest green run, never a limit near its own time (#1558, #1635).
 # A pull request runs the light stage only (#2494): `changes`, `fast` (the static checks, the node tests and the component
-# tests), `database` when the database changed, and the repeated specs stage when a browser spec changed. The merge queue
+# tests), `database` when the database changed, the repeated specs stage when a browser spec changed, and the area specs
+# stage, once, when an app area with browser specs changed (#3536). The merge queue
 # and a push to main run the fast gate (#2800, decision 0175, ADR 0055): the light stage with the database, the app's boot
 # proof and the browser smoke set (tests/smoke.json), so a group finishes in minutes and a flake elsewhere ejects no good
 # work. The whole suite (every browser shard, the chat's open time, the cloud walk, the image and every install area) runs
@@ -78,6 +79,9 @@ jobs:
       smoke: ${{ steps.classify.outputs.smoke }}
       boot: ${{ steps.classify.outputs.boot }}
       edit-only: ${{ steps.classify.outputs.edit-only }}
+      area-specs-run: ${{ steps.classify.outputs.area-specs-run }}
+      area-specs: ${{ steps.classify.outputs.area-specs }}
+      area-specs-left: ${{ steps.classify.outputs.area-specs-left }}
       flaky-repeat: ${{ steps.flaky.outputs.flaky-repeat }}
       flaky-tests: ${{ steps.flaky.outputs.flaky-tests }}
       repeat: ${{ steps.repeat.outputs.repeat }}
@@ -174,6 +178,11 @@ jobs:
             if git diff --no-ext-diff --no-renames --name-only -z "$range" -- > "$RUNNER_TEMP/changed-files"; then
               # An answer the script cannot give keeps the event's own default above.
               if answer=$(node scripts/ci-areas.mjs $main < "$RUNNER_TEMP/changed-files"); then areas=$answer; fi
+              # #3536: a pull request runs the browser specs of the app areas it changes, once (scripts/area-specs.mjs), unless
+              # it already runs the whole browser suite (over the specs budget, #2317). The queue and main never do (#2800).
+              if [[ "$EVENT_NAME" == pull_request && $(sed -n 's/^integration=//p' <<< "$areas") != true ]]; then
+                node scripts/area-specs.mjs plan < "$RUNNER_TEMP/changed-files"
+              fi
             fi
           fi
           echo "$areas" | tee -a "$GITHUB_OUTPUT"
@@ -992,6 +1001,107 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # The browser specs of the app areas a pull request changes, each run once (#3536): `changes` maps each changed file under
+  # `app/c/[slug]/<area>/`, `app/api/<area>/` and `lib/<area>*` to that area's specs (scripts/area-specs.mjs, the one map,
+  # with the stage's time budget beside it) and passes the list here. A fault in a spec the change breaks is caught on the
+  # pull request, never as a `Full suite after merge` p0. It runs on a pull request only: the merge queue stays the fast
+  # gate (#2800, ADR 0055). It starts no image: the app is built from the checkout, as `specs` builds it.
+  area-specs:
+    needs: [changes]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.changes.outputs.area-specs-run == 'true' }}
+    runs-on: ubuntu-latest
+    # The specs it runs are planned to 20 minutes of tests on four lanes (scripts/area-specs.mjs, beside the map), after a
+    # setup of about 8 (the images, four lanes, the build): 45 leaves half again for a slow runner.
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        id: node
+        with:
+          node-version: 22
+      # The dependencies and the browser the fast job already saved, exactly as the shards restore them (#404): a miss
+      # installs the browser alone, on the runner image's own system packages and fonts.
+      - name: restore dependencies
+        id: modules
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            node_modules
+            !node_modules/.vite
+            !node_modules/.cache
+          key: node-modules-${{ runner.os }}-node-${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}
+      - name: install dependencies
+        if: ${{ steps.modules.outputs.cache-hit != 'true' }}
+        run: npm ci
+      - name: save dependencies
+        if: ${{ steps.modules.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            node_modules
+            !node_modules/.vite
+            !node_modules/.cache
+          key: node-modules-${{ runner.os }}-node-${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}
+      - name: browser version
+        id: browser-version
+        run: echo "version=$(node -p "require('playwright-core/package.json').version")-$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+      - name: restore the browser
+        id: browser
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ steps.browser-version.outputs.version }}
+      - name: install the browser
+        if: ${{ steps.browser.outputs.cache-hit != 'true' }}
+        run: npx playwright install chromium
+      - name: save the browser
+        if: ${{ steps.browser.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ steps.browser-version.outputs.version }}
+      # The stack's images from the cache the supabase-images job keeps (#259).
+      - name: Supabase images cache key
+        id: images
+        run: echo "key=$(bash scripts/supabase-images.sh key)" >> "$GITHUB_OUTPUT"
+      - name: restore the Supabase images
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/supabase-images
+          key: ${{ steps.images.outputs.key }}
+      - name: area specs
+        env:
+          # The `changes` job's list (scripts/area-specs.mjs), passed through the environment, never into the script's text.
+          AREA_SPECS: ${{ needs.changes.outputs.area-specs }}
+          AREA_SPECS_LEFT: ${{ needs.changes.outputs.area-specs-left }}
+          # One browser test lane per worker, each on a whole stack of its own (tests/lane.mjs, #69).
+          GTMWORKS_TEST_LANES: "4"
+          SUPABASE_IMAGES_ARCHIVE: ${{ runner.temp }}/supabase-images/images.tar
+        run: |
+          if [[ -n $AREA_SPECS_LEFT ]]; then echo "::notice::Past the stage's budget, left to Full suite after merge: $AREA_SPECS_LEFT"; fi
+          read -ra specs <<< "$AREA_SPECS"
+          ./ci.sh area-specs "${specs[@]}"
+      # Recovered at the upload when the store loses its answer, never by running the tests again (#3211).
+      - name: upload Playwright report
+        if: always()
+        uses: ./.github/actions/upload-playwright-report
+        with:
+          name: playwright-report-area-specs
+          path: playwright-report/html/
+          retention-days: 30
+      # Each lane's app server and stack write their output to files, not the job log: a server that never answers its
+      # web-server check (Playwright's 240 s) says why only there. The stacks run on local test credentials only.
+      - name: upload the lanes' server logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lane-server-logs-area-specs
+          path: playwright-report/*.log
+          if-no-files-found: ignore
+          retention-days: 14
+
   # A pull request that closes an issue labelled `flaky` repeats that issue's tests 50 times with no retry (#2545), why and
   # how in docs/testing.md. The `changes` job reads the closed issues and answers `flaky-repeat`; a pull request that closes
   # no flaky issue skips this job. It runs on every event of the pull request, an edit included, so a closing line added
@@ -1464,7 +1574,7 @@ jobs:
         run: node scripts/pr-edit-code-result.mjs
 
   check:
-    needs: [changes, fast, image, database, smoke, boot, integration, chat-open, cloud-verify, specs, flaky-repeat, install, edit-code-result]
+    needs: [changes, fast, image, database, smoke, boot, integration, chat-open, cloud-verify, specs, area-specs, flaky-repeat, install, edit-code-result]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -1573,6 +1683,8 @@ jobs:
           INTEGRATION_RESULT: ${{ needs.integration.result }}
           SPECS_RUN: ${{ github.event_name == 'pull_request' && needs.changes.outputs.specs != 'false' }}
           SPECS_RESULT: ${{ needs.specs.result }}
+          AREA_SPECS_RUN: ${{ github.event_name == 'pull_request' && needs.changes.outputs.area-specs-run == 'true' }}
+          AREA_SPECS_RESULT: ${{ needs.area-specs.result }}
           FLAKY_REPEAT_RUN: ${{ needs.changes.outputs.flaky-repeat }}
           FLAKY_REPEAT_RESULT: ${{ needs.flaky-repeat.result }}
           CHAT_OPEN_RUN: ${{ (needs.changes.outputs.integration == 'true' && needs.changes.outputs.repeat != 'true') || needs.changes.result != 'success' }}
