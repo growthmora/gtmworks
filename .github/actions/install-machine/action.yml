@@ -14,9 +14,14 @@ runs:
   using: composite
   steps:
     # One isolated Docker machine for this area alone: the area of scripts/ci-install-check.sh the job names runs on it,
-    # and the job's last step removes it, also after a failure, on a runner that is reused.
+    # and the job's last step removes it, also after a failure, on a runner that is reused. Every step that pulls for
+    # the machine or on it reads an empty client config (#3568): the runner's own held Docker Hub credentials that
+    # stopped working, the CLI handed them to each pull, the mirror refused them and Docker Hub then answered "incorrect
+    # username or password" to every install area. A person's fresh install pulls with no account, and so does the proof.
     - name: start the isolated Docker machine
       shell: bash
+      env:
+        DOCKER_CONFIG: ${{ runner.temp }}/no-docker-account
       run: bash scripts/ci-install-machine.sh start
     # The image the run built once (#403), loaded under the tag the source install's compose file names. Each archive is
     # checked against the digest the image job wrote, and downloaded again when it was cut short (#3305).

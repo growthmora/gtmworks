@@ -1484,6 +1484,7 @@ jobs:
         if: ${{ steps.release.outputs.commit != '' && steps.release-cache.outputs.cache-hit != 'true' }}
         env:
           DOCKER_HOST: tcp://127.0.0.1:2375
+          DOCKER_CONFIG: ${{ runner.temp }}/no-docker-account
           GTMWORKS_RELEASE_IMAGES: ${{ runner.temp }}/release-images
         run: bash -c '. scripts/ci-install-lib.sh; keep_release_image "${{ matrix.area }}"'
       - name: keep the fixed release image
@@ -1501,10 +1502,12 @@ jobs:
       - name: test packages for the install browser check
         if: ${{ matrix.area == 'proxy' }}
         run: npm ci --ignore-scripts
-      # The update source is the commit the run checked out and built: a pull request's merge, not its head (#1181).
+      # The update source is the commit the run checked out and built: a pull request's merge, not its head (#1181). The
+      # machine pulls with no Docker account, as its start does (.github/actions/install-machine, #3568).
       - name: the install proof
         env:
           DOCKER_HOST: tcp://127.0.0.1:2375
+          DOCKER_CONFIG: ${{ runner.temp }}/no-docker-account
           INSTALL_REF: ${{ github.sha }}
           GH_TOKEN: ${{ github.token }}
           GTMWORKS_IMAGE_PREBUILT: "true"
@@ -1539,6 +1542,7 @@ jobs:
       - name: the profile-size measurement
         env:
           DOCKER_HOST: tcp://127.0.0.1:2375
+          DOCKER_CONFIG: ${{ runner.temp }}/no-docker-account
           INSTALL_REF: ${{ github.sha }}
           GTMWORKS_IMAGE_PREBUILT: "true"
         run: bash scripts/ci-install-check.sh measure

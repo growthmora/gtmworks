@@ -214,6 +214,25 @@ test('only the proxy area installs the test packages: its browser check is the o
   assert.equal(script.match(/npx --no-install playwright test/g).length, 1, 'the proxy area runs the browser alone');
 });
 
+// #3568: the runner's own Docker client config held Docker Hub credentials that stopped working. The CLI hands them to
+// the machine with each pull, the machine's mirror (mirror.gcr.io) refuses them ("authentication failed"), and Docker Hub
+// answered "incorrect username or password", then "too many failed login attempts": every install area failed on its
+// first pull. A person's fresh install pulls with no account, so every step that pulls for the machine, or on it, reads
+// an empty client config of its own, and nothing in the proof logs in to fill it.
+test('every step that pulls for the isolated machine or on it pulls with no Docker account', () => {
+  const noAccount = '${{ runner.temp }}/no-docker-account';
+  for (const name of ['install', measureJob]) {
+    const steps = jobSteps(ci.jobs[name]);
+    const pulling = steps.filter(step => step.env?.DOCKER_HOST === 'tcp://127.0.0.1:2375' || /ci-install-machine\.sh start/.test(step.run ?? ''));
+    assert.ok(pulling.some(step => step.name === 'start the isolated Docker machine'), `${name} starts its machine`);
+    assert.ok(pulling.some(step => /ci-install-check\.sh/.test(step.run)), `${name} runs its proof on the machine`);
+    for (const step of pulling) assert.equal(step.env?.DOCKER_CONFIG, noAccount, `${name}: ${step.name ?? step.run} pulls with no account`);
+  }
+  for (const file of ['scripts/ci-install-machine.sh', ...proof, 'scripts/install.sh', 'scripts/get.sh']) {
+    assert.doesNotMatch(readFileSync(file, 'utf8'), /docker(\s+--\S+(\s+\S+)?)*\s+login\b/, `${file} logs in to no registry`);
+  }
+});
+
 test('a job on a GitHub-hosted runner does not wait for its Docker machine to be removed', () => {
   const remove = job.steps.at(-1);
   assert.equal(remove.run, 'bash scripts/ci-install-machine.sh stop');
