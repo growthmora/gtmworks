@@ -12,6 +12,7 @@
   "edited": "اتعدّل",
   "commentLink": "لينك التعليق ده",
   "copyCommentLink": "انسخ اللينك",
+  "commentUnconfirmed": "ممكن تعليقك يكون اتحفظ: بنقرا سجل الكارت تاني. دوس «علّق» تاني عشان تتأكد، مش هيتنشر مرتين.",
   "commentLinkCopied": "اتنسخ لينك التعليق.",
   "copiedCommentBy": "نسخ تعليق {0}",
   "linkedCommentGone": "التعليق ده اتمسح.",

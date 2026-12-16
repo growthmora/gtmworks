@@ -27,7 +27,7 @@
 import assert from 'node:assert/strict';
 import { request as httpRequest } from 'node:http';
 import { connect } from 'node:net';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { chromium } from 'playwright';
@@ -51,6 +51,8 @@ const blindLimit=Number(process.env.PAIR_BLIND_LIMIT_MS||1000);
 // One seeded stream of numbers (mulberry32) for every choice the run makes, so a replay with the same seed makes the same.
 const random=(state=>()=>{ state|=0; state=state+0x6d2b79f5|0; let t=Math.imul(state^state>>>15,1|state); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; })(seed);
 const token=(/** @type {string} */ prefix)=>`${prefix}-${seed}-${Math.floor(random()*1e9).toString(36)}`;
+/** A comment's request key (#3522) made from its token, so the seed fixes it as it fixes the token: uuid-shaped. @param {string} of */
+const keyFrom=of=>createHash('sha256').update(of).digest('hex').replace(/^(.{8})(.{4})(.{3})(.{3})(.{12}).*$/,'$1-$2-4$3-8$4-$5');
 const started=performance.now();
 const now=()=>Math.round((performance.now()-started)*10)/10;
 const sleep=(/** @type {number} */ ms)=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -569,12 +571,13 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  const baselineComment=token('comment');
  const baselineCommented=await call('POST',`${addonPath}/api/cards/${card}/comments`,member.cookie,{body:baselineComment});
  note(`baseline move ${baselineMove.status}, comment ${baselineCommented.status}`);
- // A lost acknowledgement and a retry, on A alone: the comment's answer is cut off before it is read, and the person
- // sends the same comment again, as a page with no answer would.
- const lostAck=token('comment');
+ // A lost acknowledgement and a retry, on A alone: the comment's answer is cut off before it is read, and the page sends
+ // the same comment again with the same request key, as the Plan board's page does (#3522, the Add-on's comment request
+ // key: addons/plan-board/store/comments.mjs commentOnce, tests/plan-board-comment-retry.spec.ts).
+ const lostAck=token('comment'), lostKey=keyFrom(lostAck);
  // The whole request is sent and the connection is dropped 1.5 s later, its answer unread: the Add-on has committed it.
- const lostAnswer=await handWritten('POST',`${addonPath}/api/cards/${card}/comments`,member.cookie,{body:lostAck},{dropAfter:1500});
- const retried=await call('POST',`${addonPath}/api/cards/${card}/comments`,member.cookie,{body:lostAck});
+ const lostAnswer=await handWritten('POST',`${addonPath}/api/cards/${card}/comments`,member.cookie,{body:lostAck,request:lostKey},{dropAfter:1500});
+ const retried=await call('POST',`${addonPath}/api/cards/${card}/comments`,member.cookie,{body:lostAck,request:lostKey});
  note(`a comment whose answer was lost (${lostAnswer}), sent again: ${retried.status}`);
  // The baseline Agent event: one Turn answered on A with no switch, its answer counted in the Engine's own session.
  const baselineWord=token('pair-event');

@@ -1,0 +1,6 @@
+{
+ "issue": 3522,
+ "date": "2026-12-16",
+ "en": { "title": "A comment on a Plan board is saved once, even when the connection drops", "body": "When the answer to a comment you posted is lost on the way back, the Plan board sends it again by itself, and pressing Comment again on the same words is safe too: the comment, its history entry and the notifications it sends appear once, and the same words written again on purpose are a new comment." },
+ "ar": { "title": "التعليق على بورد الخطة بيتحفظ مرة واحدة حتى لو النت قطع", "body": "لو الرد على تعليق كتبته ضاع وهو راجع، بورد الخطة بيبعته تاني لوحده، ولو دوست «علّق» تاني على نفس الكلام مفيش مشكلة: التعليق وسطره في السجل والإشعارات اللي بيبعتها بيظهروا مرة واحدة، ولو كتبت نفس الكلام تاني بقصدك بيبقى تعليق جديد." }
+}

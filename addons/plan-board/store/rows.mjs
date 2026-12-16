@@ -1,5 +1,5 @@
 import { roleOf } from '../public/card-role.mjs';
-import { guest } from '../contract.mjs';
+import { guest, uuid } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
 import { accessOf, memberReads } from './access.mjs';
 
@@ -64,6 +64,12 @@ export const cardColumns=`c.id,c.list_id as "list",c.name,c.position,c.start_at 
 export const labelColumns='id,name,colour';
 /** A date as the API sends it: ISO 8601 or null. @param {Date|null} at */
 export const iso=at=>at?at.toISOString():null;
+/**
+ * A request key, as a write's body names it (a copy's, #1814; a comment's, #3522): a uuid, none when the body has none
+ * (an older page), or null when it is not a uuid.
+ * @param {unknown} value
+ */
+export const requestOf=value=>value===undefined||value===null?'':typeof value==='string'&&uuid.test(value)?value.toLowerCase():null;
 /** An attachment row as the API sends it. @param {any} row */
 export const attachmentOf=row=>({...row,size:row.size===null?null:Number(row.size),at:new Date(row.at).toISOString()});
 /** A card row with its dates as the API sends them. @param {any} card */

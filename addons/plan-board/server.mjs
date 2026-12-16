@@ -37,8 +37,8 @@ const erasing=setInterval(()=>{
  erasingPeople=true;
  void store.erasePeople().catch(error=>console.error(`Erasing a person's own rows failed: ${error.message}`)).finally(()=>{ erasingPeople=false; });
 },2000);
-// The copy request keys a retry may still name, older than a day, deleted by the Add-on's own pass (#1814).
-const sweeping=setInterval(()=>void store.sweepCopyRequests().catch(error=>console.error(`Deleting old copy requests failed: ${error.message}`)),60*60*1000);
+// The copy (#1814) and comment (#3522) request keys a retry may still name, older than a day, deleted by the Add-on's own pass.
+const sweeping=setInterval(()=>void store.sweepRequestKeys().catch(error=>console.error(`Deleting old request keys failed: ${error.message}`)),60*60*1000);
 // The Plan cards' reminders that came due, recorded within half a minute of their time (db.mjs remind, #1372); the local
 // stack looks every 2 seconds (scripts/web.sh), so its tests need not wait.
 const remindEvery=(Number.parseInt(process.env.PLAN_BOARD_REMIND_SECONDS??'',10)||30)*1000;
