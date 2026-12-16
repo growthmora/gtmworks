@@ -142,11 +142,12 @@ test('the proxy suite binds ports of the stacks\' range that no lane binds, neve
 
 // The stack, its Docker, Supabase and health checks stood in for, so its own steps run here (#2939): what the script
 // does once Caddy and the app answer is the tunnel's start, and that alone is real.
-function stackStandIns() {
+// Every docker call is written to `calls` in the stand-ins' folder; `failMirror` makes a pull from mirror.gcr.io fail.
+function stackStandIns({ failMirror = false } = {}) {
  const bin = mkdtempSync(join(tmpdir(), 'proxy-stack-'));
  const stub = (name, body) => { writeFileSync(join(bin, name), `#!/usr/bin/env bash\n${body}\n`); chmodSync(join(bin, name), 0o755); };
  // `docker image ls -q` names the image; `docker exec … cat root.crt` gives a certificate; `docker logs -f` ends at once.
- stub('docker', 'case "$1 $2" in "image ls") echo image;; "exec gtmworks-proxy-caddy") echo certificate;; esac; exit 0');
+ stub('docker', `echo "$*" >> '${join(bin, 'calls')}'; case "$*" in ${failMirror ? "'pull -q mirror.gcr.io/'*) exit 1;; " : ''}'image ls'*) echo image;; 'exec gtmworks-proxy-caddy'*) echo certificate;; esac; exit 0`);
  stub('npx', 'printf \'API_URL="http://127.0.0.1:1"\\nSERVICE_ROLE_KEY="service"\\nJWT_SECRET="secret-secret-secret-secret-secret"\\n\'');
  stub('curl', 'exit 0');
  return bin;
@@ -173,6 +174,27 @@ test('the proxy stack reports ready on the tunnel\'s own ready line (#2939)', as
   assert.match(out, /proxy tunnel: app\.gtmworks\.test:443 -> 127\.0\.0\.1:24999, on 127\.0\.0\.1:\d+\n[\s\S]*PROXY STACK READY/);
  } finally { rmSync(bin, { recursive: true, force: true }); }
 });
+
+// Docker Hub refused the stack's pull of `caddy:2` ("authentication required") on run 49889974857, and the whole
+// `integration (1)` shard failed before a test ran (#3565). Caddy is pinned by digest and read through Google's mirror of
+// Docker Hub first, as CI's builders and the install machine are (#2817, #3164); Docker Hub by the same digest, so the
+// same bytes, when the mirror cannot answer.
+const caddyRun = image => new RegExp(`^run -d --name gtmworks-proxy-caddy .* ${image.replaceAll('.', '\\.')}$`, 'm');
+for (const failMirror of [false, true]) {
+ test(`the proxy stack's Caddy is pinned by digest and comes from ${failMirror ? 'Docker Hub when the mirror cannot answer' : 'the mirror'} (#3565)`, async () => {
+  const bin = stackStandIns({ failMirror });
+  try {
+   const { status, out } = await runStack(bin, await freePort());
+   assert.equal(status, 0, out);
+   const calls = readFileSync(join(bin, 'calls'), 'utf8');
+   const [, caddy] = readFileSync('scripts/proxy-stack.sh', 'utf8').match(/^caddy_image='(caddy:[\d.]+@sha256:[a-f0-9]{64})'$/m) ?? [];
+   assert.ok(caddy, 'scripts/proxy-stack.sh pins caddy_image by version and digest');
+   assert.match(calls, new RegExp(`^pull -q mirror\\.gcr\\.io/library/${caddy.replaceAll('.', '\\.')}$`, 'm'));
+   assert.match(calls, caddyRun(failMirror ? caddy : `mirror.gcr.io/library/${caddy}`));
+   assert.doesNotMatch(calls, /caddy:2(\s|$)/m, 'no unpinned caddy:2 is run');
+  } finally { rmSync(bin, { recursive: true, force: true }); }
+ });
+}
 
 // Another process on the tunnel's port answered the old check, so the stack said ready while the browser's traffic went
 // to that process (late review of #2969): the tunnel exits on EADDRINUSE, and the stack does not start and names holders.

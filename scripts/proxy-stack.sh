@@ -40,7 +40,14 @@ $host:$port {
 	reverse_proxy 127.0.0.1:3000
 }
 CADDY
-docker run -d --name gtmworks-proxy-caddy --network host -v gtmworks-proxy-caddy-data:/data -v "$work/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2 >/dev/null
+# Caddy pinned by digest and read through Google's mirror of Docker Hub first, as CI's builders and the install machine
+# are (#2817, #3164): Docker Hub refused the pull of an unpinned `caddy:2` ("authentication required") on run 49889974857
+# and the whole shard failed before a test ran (#3565). Docker Hub by the same digest, so the same bytes, when the mirror
+# cannot answer.
+caddy_image='caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7'
+caddy="mirror.gcr.io/library/$caddy_image"
+docker pull -q "$caddy" >/dev/null || caddy=$caddy_image
+docker run -d --name gtmworks-proxy-caddy --network host -v gtmworks-proxy-caddy-data:/data -v "$work/Caddyfile:/etc/caddy/Caddyfile:ro" "$caddy" >/dev/null
 for attempt in $(seq 1 60); do
   docker exec gtmworks-proxy-caddy cat /data/caddy/pki/authorities/local/root.crt > "$work/root.crt" 2>/dev/null && [[ -s "$work/root.crt" ]] && break
   sleep 1
