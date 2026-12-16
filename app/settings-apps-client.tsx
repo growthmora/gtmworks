@@ -19,6 +19,8 @@ import { useSettingsRedraw } from './settings-redraw';
 import { pollHeader } from '@/lib/person-use.mjs';
 import { appsTally, appsGroups, appKey, serverKeyOf } from '@/lib/app-catalogue.mjs';
 import { useSaidWhen } from './agent-made';
+import { useSettingsList } from './settings-list-bar';
+import { byText } from '@/lib/settings-list.mjs';
 import type { AppAgent, AppCategory, CompanyApp } from '@/lib/app-catalogue.mjs';
 
 // Settings, Apps (#30; design-reference: appsHeadHTML, appsListHTML, appCardHTML, appDetailHTML, the app-agent and
@@ -83,10 +85,18 @@ function Tally({items,say}:{items:AppItem[],say:Say}) {
 // `busy`: the apps are still being read, or an app's test still waited for (#2752): the list's `aria-busy`, settled once the last answer is drawn.
 export function AppsList({place,company,owner,items:read,busy=false,text}:{place:AppsPlace,company:string,owner:boolean,items:AppItem[]|null|undefined,busy?:boolean,text:Text}) {
  const say=sayer(text); const items=read??[];
- const [query,setQuery]=useState(''); const [category,setCategory]=useState<AppCategory|'all'>('all');
- const search=useRef<HTMLInputElement>(null);
- const needle=searchFold(query); const ownCard=items.find(item=>item.key==='own');
- const shown=items.filter(item=>(category==='all'||item.category===category)&&startsWords(item.words,needle));
+ const [category,setCategory]=useState<AppCategory|'all'>('all');
+ const ownCard=items.find(item=>item.key==='own');
+ // The search, sort and filter of Settings' long lists (#3427, app/settings-list-bar.tsx), in Settings and in the Connect
+ // apps sheet alike: an app is found by its words (its name, its category and what it is for), as before (#3236); the
+ // list is connected first, in its groups, or by name in one; and filtered to the apps connected or not. An app still
+ // being checked counts as connected, as its group does. The category chips narrow what the bar is given.
+ const working=(item:AppItem)=>item.state==='connected'||item.state==='checking';
+ const {shown,bar,query,sort,clear}=useSettingsList(items.filter(item=>category==='all'||item.category===category),{id:'apps',label:say('search'),placeholder:say('searchHint'),
+  text:item=>item.words,
+  sorts:[{key:'connected',label:say('sortConnected'),compare:null},{key:'name',label:say('sortName'),compare:byText(item=>item.name)}],
+  filters:[{key:'connected',label:say('filterConnected'),keep:working},{key:'not',label:say('filterNotConnected'),keep:item=>!working(item)}]});
+ const needle=searchFold(query);
  // "Connected" holds the apps that work and those still being checked; an app that waits for its sign-in or needs
  // attention sits under "Waiting for you" (#2513, #3042).
  const groups=appsGroups(shown);
@@ -117,7 +127,7 @@ export function AppsList({place,company,owner,items:read,busy=false,text}:{place
    {place.kind==='sheet'&&<p className="apps-sub">{say(owner?'subOwner':'subOther')}</p>}
    {/* "Add your own tool" beside the search (#2706), as Hermes Desktop keeps "Add MCP server" in its toolbar: the form is
        one press away for an Administrator, however long the list. Its card stays at the list's end and in an empty search. */}
-   <div className="apps-find"><label className="tpl-search"><ShellIcon name="search"/><span className="sr-only">{say('search')}</span><input ref={search} id="apps-q" type="search" autoComplete="off" placeholder={say('searchHint')} value={query} onChange={event=>setQuery(event.target.value)}/></label>
+   <div className="apps-find">{bar}
     {owner&&ownCard&&<To place={place} step={{open:ownCard.key}} className="btn btn--secondary btn--sm apps-own-btn" id="apps-own">{say('reachOwnDo')}</To>}</div>
    {read!==undefined&&<div className="tpl-cats" role="group" aria-label={say('categories')}>{(['all',...order.filter(kind=>items.some(item=>item.category===kind))] as const).map(kind=>
     <button key={kind} type="button" className="chip" id={`apps-cat-${kind}`} aria-pressed={category===kind} onClick={()=>setCategory(kind)}>{say(`category.${kind}`)}<span className="chip__n num">{items.filter(item=>kind==='all'||item.category===kind).length}</span></button>)}</div>}
@@ -127,10 +137,11 @@ export function AppsList({place,company,owner,items:read,busy=false,text}:{place
    onBlur={event=>{ if(event.relatedTarget) focused.current=null; }}>{read===undefined?<div className="panel-card"><p className="panel-empty" role="status">{say('reading')}</p></div>
    :read===null?<div className="panel-card"><p className="panel-empty">{say('unreadable')}</p></div>
    :!read.length?<div className="panel-card"><p className="panel-empty">{say('noneOffered')}</p></div>
-   :shown.length?<>{group(say('groupOn'),groups.connected,'apps-h-on',appsTally(items).checking===0)}{group(say('groupWait'),groups.waiting,'apps-h-wait')}{group(say('groupOff'),groups.off,'apps-h-off')}</>
+   :shown.length?sort==='name'?group(say('sortName'),shown,'apps-h-all')
+    :<>{group(say('groupOn'),groups.connected,'apps-h-on',appsTally(items).checking===0)}{group(say('groupWait'),groups.waiting,'apps-h-wait')}{group(say('groupOff'),groups.off,'apps-h-off')}</>
    :<div className="tpl-empty"><b>{needle?say('noMatch',query.trim()):say('noneHere')}</b><span>{say('emptyHint')}</span>
     {needle&&!items.some(item=>startsWords(item.words,needle))&&<Reaching place={place} company={company} owner={owner} items={items} query={query.trim()} say={say}/>}
-    {needle&&<div className="tpl-empty__acts"><button type="button" className="btn btn--secondary btn--sm" onClick={()=>{setQuery('');search.current?.focus();}}>{say('clear')}</button></div>}</div>}</ReadRegion>
+    {(needle||shown.length<items.length)&&<div className="tpl-empty__acts"><button type="button" className="btn btn--secondary btn--sm" onClick={clear}>{say(needle?'clear':'clearFilter')}</button></div>}</div>}</ReadRegion>
  </>;
 }
 

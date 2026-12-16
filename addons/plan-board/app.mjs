@@ -2,7 +2,8 @@ import { createServer } from 'node:http';
 import { areaRoutes } from './areas.mjs';
 import { fileAt, keptHeaders, underAssets } from './assets.mjs';
 import { refuseForeignFrames } from './frame-ancestors.mjs';
-import { cameThroughGate, cameWithMail, emailInPath, guest, largestMessage, uploadAskHeader, uploadPath, visitor, visitorPath } from './contract.mjs';
+import { agentRole, cameThroughGate, cameWithKey, cameWithMail, contractPath, emailInPath, goneAddressTo, guest, largestMessage, uploadAskHeader, uploadPath, visitor, visitorPath } from './contract.mjs';
+import { contractHash } from './contract-hash.mjs';
 import { liveSocket } from './live.mjs';
 import { disorderFromEnvironment } from './disorder.mjs';
 import { abuseReportsPage } from './abuse-reports-page.mjs';
@@ -10,7 +11,7 @@ import { mePage } from './account-pages.mjs';
 import { templateCategories } from './workspace-pages.mjs';
 import { boardPage, cardEmbedPage, companyViewsPage, guestsPage, homePage, importPage, invitationPage, makesBoards, privatePage, version, wordsOf, writes } from './pages.mjs';
 import { Refused } from './refused.mjs';
-import { agentTools } from './routes/agent.mjs';
+import { agentTools, memberAgentReaches, memberAgentTools } from './routes/agent.mjs';
 import { actTools } from './routes/acts.mjs';
 import { fileAnswer } from './routes/attachments.mjs';
 import { boardName } from './routes/boards.mjs';
@@ -63,6 +64,8 @@ const json=(response,status,body)=>{ response.writeHead(status,{'Content-Type':'
 // own file of routes/ (areas.mjs, #1821): a new area's are answered with no line here.
 /** @type {Array<[string,RegExp,(store:BoardStore,by:Asker,ids:string[],request:import('node:http').IncomingMessage)=>Promise<[number,unknown,Record<string,string>?]>,boolean?]>} */
 const routes=(await areaRoutes()).flatMap(area=>area.value);
+/** What a member Agent reaches (#3421): its own routes, and the board Member's routes routes/agent.mjs names. */
+const memberAgentRoutes=[...memberAgentTools,...routes.filter(([method,pattern])=>memberAgentReaches.some(([asked,path])=>asked===method&&pattern.test(path)))];
 
 /** A person's address for a card's local part: the card's id, the person's and the mark the install's key makes of them (cardEmail). */
 const cardAddress=/^([a-z2-7]{26})\.([a-z2-7]{26})\.[a-z2-7]{10}$/;
@@ -90,8 +93,8 @@ export function planBoardServer({key,store}) {
  // A board opened, or a card on it, is the latest of the person's recently viewed boards (#1395). Only a note for Home:
  // a failure to write it is logged and the board still opens.
  const viewed=(by,board)=>store.viewed?.(by,board).catch(error=>console.error(error));
- /** The person's own choices, colour-blind mode, their keyboard shortcuts (#1841) and the split screen they left (#1394), as a page starts with them. @param {import('./contract.mjs').GateAt} at */
- const settingsOf=async at=>at.person&&store.settings?await store.settings({person:at.person,company:at.company,role:at.role,onSince:at.onSince}):{colourBlind:false,shortcuts:true,layout:null,aiActs:true,aiAgent:null};
+ /** The person's own choices, colour-blind mode and their keyboard shortcuts (#1841), as a page starts with them. @param {import('./contract.mjs').GateAt} at */
+ const settingsOf=async at=>at.person&&store.settings?await store.settings({person:at.person,company:at.company,role:at.role,onSince:at.onSince}):{colourBlind:false,shortcuts:true,aiActs:true,aiAgent:null};
  /**
   * A message the install received (#1396), passed on by the gate with no person (contract.mjs emailInPath): a card in a
   * board or a comment on a card, by the first of its addresses at the receiving domain that is a board's or a card's,
@@ -188,7 +191,7 @@ export function planBoardServer({key,store}) {
      request.resume();
      // A visitor is told nothing of why: what they may not read is the missing page, as the gate's own.
      if(by.role===visitor) missing(response);
-     else json(response,error.status,{error:error.reason});
+     else json(response,error.status,{...error.detail,error:error.reason});
      return true;
     }
     throw error;
@@ -204,6 +207,11 @@ export function planBoardServer({key,store}) {
    if(!came) { request.resume(); return missing(response); }
    return received(request,response,came);
   }
+  // The contract this Add-on was built with (#3429), asked by the gate with its key alone before it passes anything on.
+  if(request.method==='GET'&&new URL(request.url??'/','http://plan-board').pathname===contractPath) {
+   if(!cameWithKey(request.headers,key)) return missing(response);
+   return response.writeHead(200,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'}).end(contractHash);
+  }
   const at=cameThroughGate(request.headers,key);
   if(!at) return missing(response);
   const path=new URL(request.url??'/','http://plan-board').pathname;
@@ -211,7 +219,11 @@ export function planBoardServer({key,store}) {
   // A visitor reaches a public board's page, its cards' addresses and its read alone (contract.mjs); the gate passes them for nothing else.
   if(at.role===visitor&&(!reading||!visitorPath.test(path))) return missing(response);
   /** @type {Asker} */
-  const by={person:at.person,company:at.company,role:at.role,onSince:at.onSince,importHosts:at.importHosts,...(at.agent?{agent:at.agent,...(at.act?{act:at.act}:{mention:at.mention})}:{})};
+  const by={person:at.person,company:at.company,role:at.role,onSince:at.onSince,importHosts:at.importHosts,
+   ...(at.role===agentRole?{agent:at.agent,session:at.session}:at.agent?{agent:at.agent,...(at.act?{act:at.act}:{mention:at.mention})}:{})};
+  // A member Agent (#3421, ADR 0068) reaches its own routes and a board Member's acts alone, as itself; who may do what
+  // there is the store's to say, from its member row and Board role.
+  if(at.role===agentRole) return routed(memberAgentRoutes,by,path,request,response,{agent:true});
   // An Agent acting for the person in a mention's Run (#1384), or the main Agent in an AI act's Run (#1385), reaches its
   // own routes alone; who may do what there is the store's to say, from the person it acts for and their right to
   // comment.
@@ -264,14 +276,14 @@ export function planBoardServer({key,store}) {
    const collection=collections.find(one=>one.id===chosen?.toLowerCase())??null;
    const shown=collection?await store.boards(by,{collection:collection.id}):all;
    const recent=store.recent?await store.recent(by):[];
-   const {layout,shortcuts}=await settingsOf(at);
+   const {shortcuts}=await settingsOf(at);
    // Its own states (#2458): Home's feed, the gallery in one category, the workspace's past exports, and whether the
    // person put Most popular templates away.
    const dismissed=store.templatesDismissed?await store.templatesDismissed(by):false;
    const upNext=view==='home'&&store.upNext?await store.upNext(by):[];
    const category=view==='templates'&&templateCategories.includes(asked.get('category')??'')?asked.get('category'):null;
    const exports=view==='export'&&store.workspaceExports?await store.workspaceExports(by):[];
-   return send(homePage(at,shown,said,await store.boards(by,{closed:true}),{collections,collection,templates:all.filter(board=>board.template),layout,shortcuts,recent,view,upNext,dismissed,category,exports}),status);
+   return send(homePage(at,shown,said,await store.boards(by,{closed:true}),{collections,collection,templates:all.filter(board=>board.template),shortcuts,recent,view,upNext,dismissed,category,exports}),status);
   };
   if(reading&&path==='/') return home();
   // Home's feed and the full gallery of templates (#2458), for anyone signed in with a standing in the Company; the
@@ -279,17 +291,14 @@ export function planBoardServer({key,store}) {
   const homeView=reading&&/^\/(home|templates|export)$/.exec(path);
   if(homeView&&at.person&&(homeView[1]!=='export'||at.role==='owner')) return home(200,'',/** @type {'home'|'templates'|'export'} */(homeView[1]));
   if(homeView) return missing(response);
-  // A person's own pages (#1395): their cards, their activity and their settings, for anyone with a standing in the Company.
-  // Profile and Visibility (#2362) reads the person's name, username and bio, Help and Privacy (#2582) read nothing, and Account and Switch accounts (#2583) read the name and username for the face they show.
-  // Applications, AI Settings and Labs (#2584): Applications names the board its Power-Up admin portal opens (the person's first
-  // open board), and AI Settings the Agents picked for the person, whom their @ list offers; Labs reads nothing.
-  const mine=reading&&/^\/(cards|activity|settings|apps|ai|labs|profile|help|privacy|account|switch)$/.exec(path);
-  if(mine&&at.person&&store.myCards) {
-   const more=(mine[1]==='profile'||mine[1]==='account'||mine[1]==='switch')&&store.myProfile?await store.myProfile(by)
-    :mine[1]==='apps'?{board:(await store.boards(by)).find(board=>!board.template)?.id??null}
-    :mine[1]==='ai'?{agents:await store.agentsFor(by)}:{};
-   return send(mePage(at,/** @type {import('./account-pages.mjs').MePage} */(mine[1]),await settingsOf(at),more));
-  }
+  // A person's own pages (#1395): their cards and their activity, for anyone with a standing in the Company.
+  const mine=reading&&/^\/(cards|activity)$/.exec(path);
+  if(mine&&at.person&&store.myCards) return send(mePage(at,/** @type {import('./account-pages.mjs').MePage} */(mine[1]),await settingsOf(at)));
+  // A page that left the Plan board (#3420): a Personal Settings page leads to gtmworks's Settings, the Drawer, the
+  // Planner and the split screen to the board's Home, so an old link never shows an error.
+  const gone=reading&&/^\/([a-z]+)$/.exec(path);
+  const goneTo=gone?goneAddressTo(at.prefix.split('/')[2]??'',/** @type {string} */(gone[1]),{guest:at.role===guest}):null;
+  if(goneTo) return response.writeHead(303,{Location:goneTo,'Cache-Control':'no-store'}).end();
   // Company views (#1389): page/company-views.js reads the boards picked and their cards from the API.
   if(reading&&path==='/views'&&at.person&&store.companyViews) return send(companyViewsPage(at,await settingsOf(at)));
   // The search page (#1390), drawn in the account frame (#2582): page/search.js reads what it finds from the API.

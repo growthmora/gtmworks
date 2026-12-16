@@ -6,6 +6,7 @@ import { appUrl } from '@/lib/app-origin.mjs';
 import { generateLinkSecret, inviteLink, linkSecretHash } from '@/lib/company-link.mjs';
 import { inviteRoleKeys } from '@/lib/member-roles.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
+import { cancelAnswer, type CancelAnswer } from '@/lib/invite-link-cancel';
 
 const roles=new Set(inviteRoleKeys);
 const refusals:Record<string,string>={inviteLinkLabel:'inviteLinkNameEmpty'};
@@ -29,16 +30,17 @@ export const makeInviteLink=withActionLog('makeInviteLink',async function makeIn
 });
 
 // An Administrator cancels a pending Invite link from the Team table (#951): cancel_invite_link checks the Administrator
-// again, marks only a link still unused and not cancelled, and writes the Company log. A link already used or cancelled
-// changes nothing, so a second press is not an error. The answer is an error's catalogue key, or nothing.
-export const cancelInviteLink=withActionLog('cancelInviteLink',async function cancelInviteLink(company:string,link:string):Promise<string> {
+// again, marks only a link still unused, not cancelled and not ended, and writes the Company log. The answer says what
+// happened (#3401): `cancelled`, `used` with the name of the Member who joined with it, or `ended` (already cancelled or
+// past its end), so a press on a link spent in the meantime never reads as a cancel; or an error's catalogue key.
+export const cancelInviteLink=withActionLog('cancelInviteLink',async function cancelInviteLink(company:string,link:string):Promise<CancelAnswer> {
  const db=await supabase();
- if(!await actionAllowed(db,'cancelInviteLink',company)) return 'inviteLinkCancelFailed';
- if(!isUuid(link)) return 'inviteLinkCancelFailed';
- const {error}=await db.rpc('cancel_invite_link',{c:company,link});
+ if(!await actionAllowed(db,'cancelInviteLink',company)) return {error:'inviteLinkCancelFailed'};
+ if(!isUuid(link)) return {error:'inviteLinkCancelFailed'};
+ const {data,error}=await db.rpc('cancel_invite_link',{c:company,link});
  if(error) {
   logActionFailure('cancelInviteLink',{code:error.code,message:'cancel_invite_link refused'});
-  return 'inviteLinkCancelFailed';
+  return {error:'inviteLinkCancelFailed'};
  }
- return '';
+ return cancelAnswer(data);
 });

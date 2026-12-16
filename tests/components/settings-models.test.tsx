@@ -275,11 +275,21 @@ test('a model picker groups the served models by account with its state, names e
   // The default model's own account comes last: the Fallback answers when it is out.
   expect(heads()).toEqual([`Claude${en.providersLimit}`, `OpenRouter${en.providersWorking}`]);
   expect([...document.querySelectorAll('#mdl-fb-list [role=radio]')].map(radio => radio.textContent)).toEqual([`${en.settingsFallbackNone}${en.settingsFallbackNoneHint}✓`, 'claude-opus-4-6', 'claude-sonnet-4-6', 'openai/gpt-5.5']);
-  expect(document.querySelector<HTMLInputElement>('#mdl-fb-search')?.placeholder).toBe(en.settingsModelsSearch.replace('{0}', '3'));
-  await screen.getByRole('searchbox', { name: en.settingsModelsSearchLabel.replace('{0}', en.settingsFallback) }).fill('sonnet');
-  await expect.poll(() => [...document.querySelectorAll('#mdl-fb-list [role=radio]')].map(radio => radio.textContent)).toEqual(['claude-sonnet-4-6']);
-  await screen.getByRole('searchbox', { name: en.settingsModelsSearchLabel.replace('{0}', en.settingsFallback) }).fill('nothing-like-it');
-  await expect.element(screen.getByText(en.settingsModelsSearchNone)).toBeVisible();
+  expect(document.querySelector<HTMLInputElement>('#mdl-fb-find-q')?.placeholder).toBe(en.settingsModelsSearch.replace('{0}', '3'));
+  const radios = () => [...document.querySelectorAll('#mdl-fb-list [role=radio]')].map(radio => radio.textContent);
+  const search = screen.getByRole('searchbox', { name: en.settingsModelsSearchLabel.replace('{0}', en.settingsFallback) });
+  await search.fill('sonnet');
+  await expect.poll(radios).toEqual(['claude-sonnet-4-6']);
+  await search.fill('nothing-like-it');
+  await expect.element(screen.getByText('Nothing matches.')).toBeVisible();
+  // #3427: the shared bar's sort and filter: each account's models by name, and one account's alone.
+  await screen.getByRole('button', { name: 'Clear', exact: true }).click();
+  await screen.getByRole('button', { name: 'Sort: As served' }).click();
+  await screen.getByRole('menuitemradio', { name: 'Name' }).click();
+  await expect.poll(radios).toEqual([`${en.settingsFallbackNone}${en.settingsFallbackNoneHint}✓`, 'claude-opus-4-6', 'claude-sonnet-4-6', 'openai/gpt-5.5']);
+  await screen.getByRole('button', { name: 'Filter: All' }).click();
+  await screen.getByRole('menuitemradio', { name: 'OpenRouter' }).click();
+  await expect.poll(radios).toEqual(['openai/gpt-5.5']);
 });
 
 test('each Agent\'s model is chosen from its own profile\'s list, and there is no choice of following the Company', async () => {

@@ -2,7 +2,7 @@ import { uuid } from '../contract.mjs';
 import { withdrawMovedActs } from './acts.mjs';
 import { isZone, nextDue, reminders, repeats } from '../dates.mjs';
 import { Refused } from '../refused.mjs';
-import { askedElsewhere, idOf, lockedBoard, lockedCard, lockedList, notFound, personReads, readsBoard } from './access.mjs';
+import { agentOn, askedElsewhere, idOf, lockedBoard, lockedCard, lockedList, notFound, personReads, readsBoard } from './access.mjs';
 import { recordActivity } from './activity.mjs';
 import { labelsThere, notErasing } from './copies.mjs';
 import { neighbours, origin, positionOf, spreadAfter, step } from './positions.mjs';
@@ -77,7 +77,8 @@ export async function changeDates(db,by,card,dates,seen) {
  * nothing:
  * - `{list?, position}`: moved to a position in its own list or in another open list of its board;
  * - `{name}`: its title;
- * - `{description}`: its description (#1373), the Markdown as the person wrote it, one entry with before and after;
+ * - `{description, opened}`: its description (#1373), the Markdown as the person wrote it, one entry with before and after;
+ *   `opened` the text the writer opened, refused 409 descriptionChanged with the card's text when that is newer (#3421);
  * - `{dates:{start, due, repeat, reminder, zone}, due?}`: its dates as the dates popover saves them, all four at once,
  *   each one that changed an entry (null takes one off); a repeating rule needs the time zone it was set in. `due`
  *   names the due date the person saw, as a mark does: a change made from a due date the card no longer has (a
@@ -96,6 +97,7 @@ export async function changeDates(db,by,card,dates,seen) {
  */
 export async function changeOne(db,by,cardId,body) {
  const asked=['position','name','dates','complete','description','archived','template'].filter(field=>body[/** @type {'name'} */(field)]!==undefined);
+ if(body.opened!==undefined&&body.description===undefined) throw new Refused(400,'oneChange');
  const [field]=asked;
  // A move to another board (#1379) locks both boards, always in the same order, as a list's move does; a board to move
  // to that the person does not read is no board they may name. A move naming the board the card is on locks that board.
@@ -110,7 +112,7 @@ export async function changeOne(db,by,cardId,body) {
   if(askedElsewhere(body.onBoard,found.board)) throw new Refused(409,'cardMoved');
   if(to!==found.board) {
    for(const one of [found.board,to].sort()) {
-    try { await lockedBoard(db,by,one,{cards:one===to}); }
+    try { await lockedBoard(db,by,one); }
     catch(error) { throw one===to&&error instanceof Refused&&error.status===404?new Refused(400,'boardInvalid'):error; }
    }
   } else await lockedBoard(db,by,found.board);
@@ -155,6 +157,10 @@ export async function changeOne(db,by,cardId,body) {
   return cardRead(db,card.id);
  }
  if(body.description!==undefined) {
+  // Nobody overwrites a description unseen (#3421, ADR 0068 item 7): a save names the text it opened, as the Add-on last
+  // answered it, and one over a newer text is refused with that text. The person's or Agent's own is theirs to apply again.
+  if(body.opened!==undefined&&(typeof body.opened!=='string'||body.opened.replace(/\r\n?/g,'\n')!==card.description))
+   throw new Refused(409,'descriptionChanged',{description:card.description});
   // A Plan card or a board it mentions (#2455) is one the writer reads, kept without its title.
   const description=await linksChecked(db,by,descriptionOf(body.description),card.description);
   if(description!==card.description) {
@@ -196,7 +202,7 @@ export async function changeOne(db,by,cardId,body) {
   const labelled=await db.query(`delete from plan_board.card_labels x where x.card_id=$1
    returning x.card_id as card,x.label_id as label`,[card.id]);
   const gone=await db.query(`delete from plan_board.card_members m where m.card_id=$1 and not exists(select 1 from plan_board.people p
-   where p.person_id=m.person_id and p.company_id=$3 and ${readsBoard}) returning m.person_id as person`,[card.id,board,by.company]);
+   where p.person_id=m.person_id and p.company_id=$3 and ${readsBoard}) and not ${agentOn('$2::uuid','m.person_id','$3::uuid')} returning m.person_id as person`,[card.id,board,by.company]);
   // Its checklists come with it (#1374); an item's member who does not read that board is taken off the item.
   const unassigned=await db.query(`update plan_board.checklist_items i set person_id=null from plan_board.checklists k,plan_board.checklist_items was
    where was.id=i.id and k.id=i.checklist_id and k.card_id=$1 and i.person_id is not null
@@ -235,7 +241,7 @@ export async function changeOne(db,by,cardId,body) {
  * @param {{emailed?:boolean,onBoard?:string}} [how] `onBoard`: the board the list must still be on once it is locked (a report, #1393)
  */
 export async function addOne(db,by,listId,body,{emailed=false,onBoard}={}) {
- const list=await lockedList(db,by,listId,onBoard,{cards:'added'});
+ const list=await lockedList(db,by,listId,onBoard);
  if(list.archivedAt) throw notFound();
  const name=nameOf(body.name,16384);
  if(body.at!==undefined&&body.at!=='top'&&body.at!=='end') throw new Refused(400,'atInvalid');

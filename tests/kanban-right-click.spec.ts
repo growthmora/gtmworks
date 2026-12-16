@@ -1,9 +1,7 @@
-import { test, expect, freshSeed, type Locator, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, type Locator, type Page, laneRunAsync as query } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneTaskWindowHermes } from './lane-task-window-hermes';
 import { signIn } from './sign-in';
-import { hydrated } from './hydrated';
 
 // #2535 (spec #2531, ADR 0053): on the Kanban board a right-click on a Task opens, at the pointer, the acts of its Task window
 // that the person may do, or the bulk bar's acts when the Task is one of the chosen ones. Shift+F10 and the menu key open it on
@@ -11,8 +9,6 @@ import { hydrated } from './hydrated';
 // Engine call, the same line on the Activity log), Delete is an Administrator's or a Manager's alone and asks as it does there,
 // a Viewer keeps the browser's menu, and a finger's long press stays the drag's. The board is the Company's fake Engine's,
 // shaped as the pinned one answers (tests/fake-hermes.mjs). The tests share the file's data in order; each puts back what it changed.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const rows=(sql:string):Record<string,unknown>[]=>{ const out=JSON.parse(query(sql)); return out.rows??out; };
 const rs='10000000-0000-0000-0000-000000000001';
 const rsProfile=`co-${rs.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
@@ -28,7 +24,7 @@ test.beforeAll(async({},testInfo)=>{
  fake=await laneTaskWindowHermes();
  // The Task a Manager deletes for good goes through gtmworks's delete route (tests/engine-routes.mjs).
  fake.settings.taskDeletesAllowed=true;
- query(`do $$ begin
+ await query(`do $$ begin
    insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}');
    insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${rs}','Ads',false,'${adsProfile}');
    insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${rs}','${rsProfile}',true)
@@ -46,9 +42,9 @@ test.beforeAll(async({},testInfo)=>{
  cards.numbers=kanban.task({title:'Google Ads numbers',status:'blocked',assignee:adsProfile}).id;
  cards.doomed=kanban.task({title:'Old webinar plan',status:'todo'}).id;
  // A Task with no Agent shows only where gtmworks's row beside it is (fail closed, ADR 0033): these were made from the board.
- query(`insert into public.kanban_cards(company_id,task_id) values ${[cards.idea,cards.email,cards.ramadan,cards.landing,cards.doomed].map(id=>`('${rs}','${id}')`).join(',')} on conflict do nothing`);
+ await query(`insert into public.kanban_cards(company_id,task_id) values ${[cards.idea,cards.email,cards.ramadan,cards.landing,cards.doomed].map(id=>`('${rs}','${id}')`).join(',')} on conflict do nothing`);
 });
-test.afterAll(async()=>{ query(`update public.people set language='en' where id=${contributor}`); await fake?.close(); });
+test.afterAll(async()=>{ await query(`update public.people set language='en' where id=${contributor}`); await fake?.close(); });
 
 const onBoard=(page:Page,id:string)=>page.locator(`#board-cols .kcard[data-card="${id}"]`);
 const inColumn=(page:Page,column:string,id:string)=>page.locator(`#board-cols [data-column="${column}"] .kcard[data-card="${id}"]`);
@@ -58,8 +54,8 @@ const toast=(page:Page)=>page.locator('.toast');
 const menuOf=(page:Page)=>page.getByRole('menu');
 const task=(id:string)=>fake.settings.kanban.tasks.find(one=>one.id===id)!;
 const commentsOn=(id:string)=>fake.settings.kanban.comments.filter(one=>one.task_id===id).map(one=>one.body);
-const person=(email:string)=>{ const out=JSON.parse(query(`select name from public.people where id=(select id from auth.users where email='${email}')`)); return (out.rows??out)[0].name as string; };
-const open=async(page:Page,email='reviewer@example.com',at=board)=>{ await signIn(page,email,at); await expect(onBoard(page,cards.email)).toBeVisible(); await hydrated(onBoard(page,cards.email).locator('a.kcard__title')); await expect(onBoard(page,cards.email)).toBeVisible(); };
+const person=async(email:string)=>(await laneRowsAsync<{name:string}>(`select name from public.people where id=(select id from auth.users where email='${email}')`))[0].name;
+const open=async(page:Page,email='reviewer@example.com',at=board)=>{ await signIn(page,email,at); await expect(onBoard(page,cards.email)).toBeVisible(); };
 // The label and whether it is off, of each item of a menu, or of each button of the Task window's action row.
 const itemsOf=(menu:Locator)=>menu.locator('[role^="menuitem"]').evaluateAll(list=>list.map(one=>({name:(one.textContent??'').trim().replace(/\s+/g,' '),off:one.getAttribute('aria-disabled')==='true'})));
 const actsOf=(page:Page)=>page.locator('.cw-actions__row button').evaluateAll(list=>list.map(one=>({name:(one.textContent??'').trim().replace(/\s+/g,' '),off:(one as HTMLButtonElement).disabled})));
@@ -73,7 +69,6 @@ test('a right-click on a Task opens the Task window\'s acts at the pointer, off 
   await expect(inColumn(page,column,id),what).toBeVisible();
   const expected=await windowActs(page,id);
   await expect(onBoard(page,id)).toBeVisible();
-  await hydrated(box(page,id)).catch(()=>{});
   await onBoard(page,id).scrollIntoViewIfNeeded();
   const at=(await onBoard(page,id).boundingBox())!;
   await rightClick(page,id,{position:{x:30,y:20}});
@@ -109,7 +104,7 @@ test('a right-click on a Task opens the Task window\'s acts at the pointer, off 
 test('an act chosen from the menu does what it does from the Task window, with the same line on the Activity log',async({page})=>{
  test.setTimeout(120000);
  await open(page);
- const kanban=fake.settings.kanban; const name=person('reviewer@example.com');
+ const kanban=fake.settings.kanban; const name=await person('reviewer@example.com');
  // Block: the Engine's own move, the person's name on the Task, and told with no Undo, as the window has none.
  await rightClick(page,cards.email);
  await menuOf(page).getByRole('menuitem',{name:'Block',exact:true}).click();
@@ -215,7 +210,7 @@ test('Delete is an Administrator\'s or a Manager\'s alone, marked dangerous, and
  await page.getByRole('dialog',{name:/^Delete/}).getByRole('button').last().click();
  await expect(onBoard(page,cards.doomed)).toHaveCount(0);
  expect(fake.settings.kanban.tasks.some(one=>one.id===cards.doomed)).toBe(false);
- expect(rows(`select details->>'task' as task from public.company_log where action='task_deleted' and company_id='${rs}'`).map(row=>row.task)).toContain(cards.doomed);
+ expect((await laneRowsAsync(`select details->>'task' as task from public.company_log where action='task_deleted' and company_id='${rs}'`)).map(row=>row.task)).toContain(cards.doomed);
  // A Contributor is not offered it.
  const other=await browser.newContext(); const contributorPage=await other.newPage();
  try {
@@ -264,7 +259,7 @@ test('for a Member who may write the browser\'s menu stays with Shift held and o
 test('on a Task that is chosen the menu holds the bulk bar\'s acts, on one that is not its own, and the choice stays',async({page})=>{
  test.setTimeout(150000);
  await open(page);
- const kanban=fake.settings.kanban; const name=person('reviewer@example.com');
+ const kanban=fake.settings.kanban; const name=await person('reviewer@example.com');
  await box(page,cards.email).check();
  await box(page,cards.ramadan).check();
  await expect(bar(page)).toContainText('2 selected');
@@ -365,7 +360,7 @@ test('Shift+F10 and the menu key open the menu on a focused Task, with the arrow
 
 test('in Arabic the menu is laid out right to left, ends at the pointer and holds the window\'s acts in Arabic',async({page})=>{
  test.setTimeout(150000);
- query(`update public.people set language='ar' where id=${contributor}`);
+ await query(`update public.people set language='ar' where id=${contributor}`);
  try {
   await open(page);
   expect(await page.locator('html').getAttribute('dir')).toBe('rtl');
@@ -395,7 +390,7 @@ test('in Arabic the menu is laid out right to left, ends at the pointer and hold
   await menuOf(page).getByRole('menuitem',{name:'وقّفها',exact:true}).click();
   await expect(inColumn(page,'blocked',cards.email)).toBeVisible();
   fake.settings.kanban.status(cards.email,'ready');
- } finally { query(`update public.people set language='en' where id=${contributor}`); }
+ } finally { await query(`update public.people set language='en' where id=${contributor}`); }
 });
 
 test.describe('on a phone',()=>{

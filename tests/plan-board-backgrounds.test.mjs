@@ -68,7 +68,7 @@ test('a copied board\'s background is served from the file it is copied from unt
    if(/^select id,name,background_type as type from plan_board\.boards where background_file/.test(sql))
     return params[0]===image?[{id:board,name:'Grounds',type:'image/png'}]:[];
    if(/^select b\.id from plan_board\.boards b where b\.id=\$1 and b\.company_id=\$2/.test(sql)) return [{id:board}];
-   if(/^select b\.id,b\.name,b\.visibility/.test(sql)) return [{id:board,name:'Grounds',visibility:'company',description:'',template:false,drawerOf:null,closedAt:null,
+   if(/^select b\.id,b\.name,b\.visibility/.test(sql)) return [{id:board,name:'Grounds',visibility:'company',description:'',template:false,closedAt:null,
     madeAt:'2026-12-05T00:00:00.000Z',madeBy:person,commenting:'members',addingMembers:'admins',companyEditing:false,showComplete:true,covers:true,cardCounts:false,cardAging:'off'}];
    if(/^select role from plan_board\.members/.test(sql)) return [];
    if(/^select coalesce\(w\.source,w\.file\) as send from public\.plan_board_file_writes/.test(sql)) return waiting;

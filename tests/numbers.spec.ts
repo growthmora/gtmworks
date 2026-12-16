@@ -68,7 +68,7 @@ const where=async(locator:Locator)=>{ const box=(await locator.boundingBox())!; 
 test('while its figures are slow Numbers keeps its title and period switch over the placeholder, also after a period change, with the focus on the chosen period',async({page})=>{
  const placeholders=await watchPlaceholders(page);
  // Only the figures read the log (Figures in app/c/[slug]/numbers/page.tsx); the page's frame and the sidebar do not.
- const pages=await unprefetched(page);
+ await unprefetched(page);
  await asAdmin(agentWeek.unset); await asAdmin(agentWeek.set);
  let figures:Awaited<ReturnType<typeof holdReads>>|undefined;
  try {
@@ -78,7 +78,6 @@ test('while its figures are slow Numbers keeps its title and period switch over 
   const tiles=page.locator('.kpis .kpi');
   const switcher=page.getByRole('group',{name:tr('numbersPeriod')});
   figures=await holdReads('company_log');
-  await pages.hydrated();
   // The activation opens the page through the router, so the frame this case guards is the one the router streams, not
   // a document the browser loaded.
   await page.evaluate(()=>{ (window as unknown as {routerOpened?:number}).routerOpened=1; });

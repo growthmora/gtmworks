@@ -1,7 +1,6 @@
 import { test, expect, type Page } from '../offline-browser';
 
 import { signIn } from '../sign-in';
-import { hydrated } from '../hydrated';
 
 // Everything here runs against the production image behind a reverse proxy on https://app.gtmworks.test, an origin with
 // no port, as a public install's (#2921).
@@ -85,8 +84,9 @@ test('a rejection nobody handled is shown on the page', async ({ page, clientErr
   clientErrors.expect({ source: 'promise', message: 'forced failure' });
   await page.goto('/sign-in');
   await expect(alerts(page)).toHaveCount(0);
-  // The notice listens once React has hydrated the page; a rejection forced before that has no listener yet.
-  await hydrated(page.locator('button').first());
+  // The notice listens once the page's first draw is wired (the root layout says so last, lib/wired.tsx); a rejection
+  // forced before that has no listener yet. The rejection is no act of the test's, so the test waits for the page itself.
+  await expect(page.locator('html')).toBeWired();
   await page.evaluate(() => { void Promise.reject(new Error('forced failure')); });
   await expect(alerts(page)).toContainText('Something went wrong');
 });

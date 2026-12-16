@@ -2,7 +2,7 @@
 // the test: the recorder writes `Shape: unknown`, the pull request that closes the issue sets it, `check` fails a closing
 // pull request that leaves it unknown, and a shape set on 3 flaky issues closed within 14 days opens one `priority:p0`
 // design issue asking for that shape's source to be fixed, instead of a fourth fix in a fourth place. The shapes, each with
-// its example, and the rules: docs/testing.md, "The shape of a flaky issue". A cause that fits none of the five is set as
+// its example, and the rules: docs/testing.md, "The shape of a flaky issue". A cause that fits none of the six is set as
 // `Shape: other: <the cause it found, in one line>` (#2891, #2902): `check` accepts `other` only with its cause, and `other`
 // counts toward no design issue.
 //
@@ -51,6 +51,12 @@ export const SHAPES = [
     source: 'a settled signal: a region that loads says when it is done (`aria-busy`), and tests wait on that one signal, never on a timeout or a step count',
   },
   {
+    name: 'acted before ready',
+    meaning: 'the test acted on a control the server drew before the page had wired it, and the act was lost',
+    example: "a click on a Settings › Models row's head before React hydrated it (#2720, #3271, #3275); a top-bar press before page/menus.js wired the button (#3091)",
+    source: "a wired signal: the page says when its controls have their handlers (`data-wired`, and React's own mark on each), and every act of a test waits on it (tests/wired.ts), so no spec has to remember to",
+  },
+  {
     name: 'CI',
     meaning: 'CI itself',
     example: "a cache that pushes `main`'s entry out; a file written into the checkout",
@@ -59,7 +65,7 @@ export const SHAPES = [
 ];
 
 export const UNKNOWN = 'unknown';
-/** A cause that fits none of the five: written `other: <the cause, in one line>`, never counted toward a design issue. */
+/** A cause that fits none of the six: written `other: <the cause, in one line>`, never counted toward a design issue. */
 export const OTHER = 'other';
 export const OTHER_FORM = 'other: <the cause it found, in one line>';
 export const SHAPE_NAMES = SHAPES.map(shape => shape.name);
@@ -189,23 +195,34 @@ export const fixedSource = design => design.state === 'closed' && (design.state_
  *    that last failed before that close had its fault before the shape's source was fixed (#2927);
  *  - a shape with an open design issue adds the runs it does not name yet to it, so a fourth issue adds to the one and opens
  *    no other;
- *  - a shape with none open opens one when 3 or more of its runs are named by no design issue yet, naming them. A design
- *    issue that was closed has had its fix: the runs it named do not count again.
+ *  - a shape with none open opens one when 3 or more of its runs are named by none of its design issues yet, naming them.
+ *    A design issue closed as its source fixed has had its fix: the runs it named do not count again, under any shape they
+ *    are set to since; one of another shape still open, or closed as not planned, leaves them to count.
  * Returns `[{ shape, action: 'open' | 'add', issues: [number], design?: number }]`. */
 export function designPlan({ flaky, designs, now }) {
   const plans = [];
   for (const shape of SHAPE_NAMES) {
     const mine = designs.filter(design => markerOf(design.body) === shape);
     const open = mine.filter(design => design.state === 'open').sort((a, b) => a.number - b.number)[0];
+    // The shape's own design issues name its counted runs, open or closed.
     const counted = new Set(mine.flatMap(design => named(design.body)));
+    // A design issue of another shape closed as its source fixed (`fixedSource`) had the fix of the runs it named: one moved
+    // to a shape made later since (#3226 moved #2720, #3271, #3275 and #3091 from `test wait` to `acted before ready`) does
+    // not count here for a failure before that close, and counts for one after it, a recurrence the fix did not end. One
+    // still open, or closed as not planned, fixed nothing yet, so a run it named counts here.
+    const fixedElsewhere = new Map();
+    for (const design of designs.filter(design => markerOf(design.body) !== shape && fixedSource(design))) {
+      const closedAt = Date.parse(design.closed_at ?? '');
+      for (const number of named(design.body)) fixedElsewhere.set(number, Math.max(fixedElsewhere.get(number) ?? -Infinity, Number.isFinite(closedAt) ? closedAt : Infinity));
+    }
     const fixedAt = Math.max(-Infinity, ...mine.filter(fixedSource).map(design => Date.parse(design.closed_at ?? '')).filter(Number.isFinite));
     const stamped = flaky
       .filter(issue => shapeOf(issue.body) === shape && stampOf(issue.body) !== undefined)
-      .filter(issue => { const at = countedAt(issue); return now - at <= WINDOW_DAYS * DAY && at <= now + DAY && at > fixedAt; })
+      .filter(issue => { const at = countedAt(issue); return now - at <= WINDOW_DAYS * DAY && at <= now + DAY && at > fixedAt && !(at <= (fixedElsewhere.get(issue.number) ?? -Infinity)); })
       .map(issue => issue.number)
       .sort((a, b) => a - b);
     if (open) {
-      // Against every design issue of the shape, the closed ones too: an issue a finished design issue named has had its fix.
+      // Against every design issue, the closed ones too: an issue a finished design issue named has had its fix.
       const fresh = stamped.filter(number => !counted.has(number));
       if (fresh.length > 0) plans.push({ shape, action: 'add', design: open.number, issues: fresh });
     } else {

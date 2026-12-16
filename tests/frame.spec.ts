@@ -6,8 +6,6 @@ import { idle } from './navigation-measure';
 import { sections } from '../lib/navigation';
 import { motionTable } from './motion-table.mjs';
 import { laneHermes } from './lane-hermes';
-import { hydrated } from './hydrated';
-import { framesDrawn } from './page-quiet';
 
 const quote=(sql:string|number)=>`'${String(sql).replaceAll("'","''")}'`;
 
@@ -58,8 +56,6 @@ test('every button on the Conversation, the board and the settings overlay is a 
   await signIn(page,'omar@example.com','/c/rs-learning/chat');
   await expect(page.locator('#btn-details')).toHaveAttribute('aria-expanded','true');
   await expect(page.locator('.details .dp-tabs')).toBeVisible();
-  await page.locator('.sidebar #btn-me').click();
-  await expect(page.getByRole('menu')).toBeVisible();
   await sweep('the Conversation');
   await page.goto('/c/rs-learning/work/kanban');
   await expect(page.locator('.board-view')).toBeVisible();
@@ -100,7 +96,7 @@ test('an old section\'s address leads to its newer place, or is not found, for a
 // and the old settings addresses that went with their pages are not found.
 test('an old Card\'s address leads to the board, and a settings page\'s trail leads back to Settings',async({page})=>{
  await signIn(page,'manager@example.com','/c/rs-learning/home');
- // Skills stays at its address, reached from the account menu's "More sections" (#1335 leaves it as it was).
+ // Skills stays at its address, reached from the sidebar's More row (#1335, #3418 leaves it as it was).
  await page.goto('/c/rs-learning/skills');
  await expect(page.locator('.content .empty')).toHaveText("No skills yet");
  // An old board's Card page leads to the board (#846), and its Work settings are gone with it.
@@ -175,7 +171,7 @@ test('Home has three parts in order and every figure shows its number or why it 
   await openNavigation(page);
   await badge.click();
   await expect(page).toHaveURL(/\/approvals$/);
-  // Home has no sidebar entry; it opens from the account menu's "More sections" (#8).
+  // Home has no sidebar entry; it opens from the sidebar's More row (#8, #3418).
   await openMoreSection(page,'home');
   await expect(page.locator('.stats strong').first()).toHaveText(String(count));
  } finally { await fake.close(); }
@@ -252,155 +248,6 @@ test('the company switcher lists only the person\'s companies, and the old all-c
   await expect(page).toHaveURL(/\/c\/rs-learning\/chat$/);
   expect((await page.goto('/all-brands'))?.status()).toBe(404);
  } finally { await fake.close(); }
-});
-
-test('an account menu opened while the next page is still arriving stays open when that page lands',async({page})=>{
- // Opening the board from Home lands it under the menu: the board's page is held back until the menu is open, so the
- // board always lands under an open menu. A prefetch is let through; only the page's own answer waits.
- await page.setViewportSize({width:1440,height:900});
- await signIn(page,'omar@example.com','/c/rs-learning/home');
- let release!:()=>void; const held=new Promise<void>(resolve=>{release=resolve;});
- let arrived!:()=>void; const asked=new Promise<void>(resolve=>{arrived=resolve;});
- const board=(url:URL)=>url.pathname==='/c/rs-learning/work/kanban';
- const hold=async(route:import('@playwright/test').Route)=>{ const headers=route.request().headers(); if(headers['rsc']==='1'&&!headers['next-router-prefetch']) { arrived(); await held; } await route.continue(); };
- await page.route(board,hold);
- try {
-  const shell=await page.locator('.shell').elementHandle();
-  // Pressed once hydrated (#1952): pressed before, the browser loads the board as a whole new document, which
-  // the hold above never sees, and the test waits out its time.
-  const boardLink=page.locator('.sidebar a[href="/c/rs-learning/work/kanban"]').first();
-  await hydrated(boardLink);
-  await boardLink.click();
-  await asked;
-  // The menu rises once, as it opens; drawn again on the page that lands, it has risen already (#129).
-  await page.evaluate(()=>{ const counted=window as unknown as {rises:number}; counted.rises=0; document.addEventListener('animationstart',event=>{ if((event.target as Element).id==='me-menu') counted.rises++; },true); });
-  await page.locator('.sidebar #btn-me').click();
-  const menu=page.getByRole('menu');
-  await expect(menu).toBeVisible();
-  release();
-  await expect(page).toHaveURL(/\/c\/rs-learning\/work\/kanban$/);
-  // The page landed in the same Shell, which the Company's layout keeps (#789), and the menu is still open on it.
-  expect(await shell!.evaluate(node=>node.isConnected)).toBe(true);
-  await expect(menu).toBeVisible();
-  // Every animation the landed page started has run its course, so a second rise would have been counted.
-  await framesDrawn(page);
-  await page.evaluate(()=>Promise.all(document.getAnimations().filter(animation=>animation.effect?.getComputedTiming().endTime!==Infinity).map(animation=>animation.finished.catch(()=>null))));
-  expect(await page.evaluate(()=>(window as unknown as {rises:number}).rises),'rises from opening to the page that landed').toBe(1);
-  // It does not rise again: the same menu stays open, its rise long over.
-  expect(await menu.evaluate(node=>node.getAnimations().filter(animation=>animation.playState==='running').length)).toBe(0);
-  await menu.locator('[role=group] a[role=menuitem][href$="/home"]').click();
-  await expect(page).toHaveURL(/\/c\/rs-learning\/home$/);
-  await expect(menu).toHaveCount(0);
- } finally { release(); await page.unroute(board,hold); }
-});
-
-// #129 (design-reference: .menu, rise; openMeMenu, closeMeMenu; .me): the account menu rises 4px and fades in over
-// 120ms, and Escape, a press outside it and choosing an item remove it at once; the account row fades its background
-// over 150ms and nothing else. With reduced motion the menu is simply there.
-test('the account menu rises as it opens and is gone at once when it closes, and the account row fades its background alone',async({page})=>{
- await page.setViewportSize({width:1440,height:900});
- await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
- await idle(page);
- const button=page.locator('.sidebar #btn-me'), menu=page.locator('#me-menu');
- await expect(button).toHaveCSS('transition','background-color 0.15s cubic-bezier(0.2, 0, 0, 1)');
- const gone=()=>page.evaluate(()=>new Promise<boolean>(resolve=>requestAnimationFrame(()=>resolve(!document.getElementById('me-menu')))));
- const closes:[string,()=>Promise<unknown>][]=[
-  ['Escape',()=>page.keyboard.press('Escape')],
-  // The sidebar's workspace mark: a press on it opens nothing, and the menu never covers it.
-  ['a press outside it',()=>page.locator('.sidebar .ws__mark').click()],
-  ['choosing an item',()=>menu.getByRole('menuitemradio',{name:/^English/}).click()],
- ];
- // The rise's first frame, read as it starts: paused at its beginning, then let go.
- await page.evaluate(()=>{ const seen=window as unknown as {firstFrame?:string[]}; document.addEventListener('animationstart',event=>{
-  const element=event.target as HTMLElement; if(element.id!=='me-menu') return;
-  const rise=element.getAnimations().find(animation=>(animation as CSSAnimation).animationName==='gw-rise'); if(!rise) { seen.firstFrame=['no gw-rise']; return; }
-  rise.pause(); rise.currentTime=0; const {opacity,transform}=getComputedStyle(element); seen.firstFrame=[opacity,transform]; rise.finish();
- },true); });
- for(const [how,close] of closes) {
-  await page.evaluate(()=>{ delete (window as unknown as {firstFrame?:string[]}).firstFrame; });
-  await button.click();
-  await expect(menu).toBeVisible();
-  expect(await menu.evaluate(element=>{ const style=getComputedStyle(element); return [style.animationName,style.animationDuration,style.animationTimingFunction]; }),'the menu as it opens').toEqual(['gw-rise','0.12s','cubic-bezier(0.2, 0, 0, 1)']);
-  // The rise starts from opacity 0, 4px down.
-  await expect.poll(()=>page.evaluate(()=>(window as unknown as {firstFrame?:string[]}).firstFrame),'the rise starts from opacity 0, 4px down').toEqual(['0','matrix(1, 0, 0, 1, 0, 4)']);
-  await close();
-  expect(await gone(),`${how} removes the menu by the next frame`).toBe(true);
- }
- await page.emulateMedia({reducedMotion:'reduce'});
- await button.click();
- await expect(menu).toBeVisible();
- expect(await menu.evaluate(element=>[getComputedStyle(element).animationDuration,getComputedStyle(element).opacity]),'with reduced motion the menu is simply there').toEqual(['0s','1']);
- await expect(button).toHaveCSS('transition-duration','0s');
- await page.keyboard.press('Escape');
- expect(await gone()).toBe(true);
-});
-
-test('an open account menu closes when the keyboard takes the person to another company',async({page})=>{
- await page.setViewportSize({width:1440,height:900});
- await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
- await idle(page);
- await page.locator('.sidebar #btn-me').click();
- await expect(page.getByRole('menu')).toBeVisible();
- // Only the keyboard: no press outside the menu and no Back.
- await page.getByLabel('Choose company').press('Enter');
- await page.locator('[data-company-slug="aleem"]').press('Enter');
- await expect(page).toHaveURL(/\/c\/aleem\//);
- await expect(page.locator('.ws').getByText('Aleem')).toBeVisible();
- await expect(page.locator('#me-menu')).toHaveCount(0);
- await expect(page.locator('.sidebar #btn-me')).toHaveAttribute('aria-expanded','false');
-});
-
-test('a menu open while its own page lands keeps the item that had focus',async({page})=>{
- // As above: the board's page is held until the menu is open and focus is on one of its items.
- await page.setViewportSize({width:1440,height:900});
- await signIn(page,'omar@example.com','/c/rs-learning/home');
- let release!:()=>void; const held=new Promise<void>(resolve=>{release=resolve;});
- let arrived!:()=>void; const asked=new Promise<void>(resolve=>{arrived=resolve;});
- const board=(url:URL)=>url.pathname==='/c/rs-learning/work/kanban';
- const hold=async(route:import('@playwright/test').Route)=>{ const headers=route.request().headers(); if(headers['rsc']==='1'&&!headers['next-router-prefetch']) { arrived(); await held; } await route.continue(); };
- await page.route(board,hold);
- try {
-  const shell=await page.locator('.shell').elementHandle();
-  await page.locator('.sidebar a[href="/c/rs-learning/work/kanban"]').first().click();
-  await asked;
-  await page.locator('.sidebar #btn-me').click();
-  const menu=page.getByRole('menu');
-  await menu.getByRole('menuitemradio',{name:'Dark'}).focus();
-  await expect(menu.getByRole('menuitemradio',{name:'Dark'})).toBeFocused();
-  release();
-  await expect(page).toHaveURL(/\/c\/rs-learning\/work\/kanban$/);
-  // The Shell stays as the board lands (#789).
-  expect(await shell!.evaluate(node=>node.isConnected)).toBe(true);
-  await expect(menu).toBeVisible();
-  await expect(menu.getByRole('menuitemradio',{name:'Dark'})).toBeFocused();
-  await page.keyboard.press('Escape');
-  await expect(menu).toHaveCount(0);
- } finally { release(); await page.unroute(board,hold); }
-});
-
-test('an open account menu closes when the keyboard opens another page of the same company, even one being prepared',async({page})=>{
- // Numbers is still being prepared (its prefetch is held) when the menu opens; the person then opens it with the keyboard.
- await page.setViewportSize({width:1440,height:900});
- let release!:()=>void; const held=new Promise<void>(resolve=>{release=resolve;});
- let arrived!:()=>void; const asked=new Promise<void>(resolve=>{arrived=resolve;});
- const numbers=(url:URL)=>url.pathname==='/c/rs-learning/numbers';
- const hold=async(route:import('@playwright/test').Route)=>{ if(route.request().headers()['rsc']==='1') { arrived(); await held; } await route.continue(); };
- await page.route(numbers,hold);
- try {
-  await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
-  // A link prepares its page when the person points at it (lib/link.tsx): Numbers is pointed at first.
-  await page.locator('.sidebar .nav a[href$="/numbers"]').hover();
-  await asked;
-  await page.locator('.sidebar #btn-me').click();
-  await expect(page.getByRole('menu')).toBeVisible();
-  // Only the keyboard: no press outside the menu and no Back.
-  await page.locator('.sidebar .nav a[href$="/numbers"]').press('Enter');
-  release();
-  await expect(page).toHaveURL(/\/c\/rs-learning\/numbers$/);
-  await expect(page.locator('.numbers-page')).toBeVisible();
-  await expect(page.locator('#me-menu')).toHaveCount(0);
-  await expect(page.locator('.sidebar #btn-me')).toHaveAttribute('aria-expanded','false');
- } finally { release(); await page.unroute(numbers,hold); }
 });
 
 test('"N" opens a new chat with its composer focused from the board, Numbers, the Activity log and a Conversation, and a Viewer\'s does nothing',async({page})=>{

@@ -15,8 +15,6 @@ const board = await page.module('board');
 const card = await page.module('card');
 const comments = await page.module('comments');
 const dashboard = await page.module('dashboard');
-const inbox = await page.module('inbox');
-const planner = await page.module('planner');
 const lists = await page.module('lists');
 
 const cardOf = (id, name) => ({ id, name, list: 'l1', position: 16384, members: [], labels: [], checklists: [], attachments: [], stickers: [], voters: [], comments: 0, fields: {}, number: 1, description: '' });
@@ -24,7 +22,7 @@ const boardOf = (name, lastChange = 1) => ({ id: 'b1', name: 'Plan', closed: fal
 const only = (method, path) => { const open = page.open(method, path); assert.equal(open.length, 1, `one ${method} ${path} open, not ${open.length}`); return open[0]; };
 
 test('each owner of a read that can be asked again while one is open reads through read-order.js (#3082)', () => {
-  for (const name of ['board', 'comments', 'dashboard', 'inbox', 'planner', 'search', 'bell', 'me']) {
+  for (const name of ['board', 'comments', 'dashboard', 'search', 'bell', 'me']) {
     const source = readFileSync(new URL(`../addons/plan-board/public/page/${name}.js`, import.meta.url), 'utf8');
     assert.match(source, /import \{ readOrder \} from '\.\/read-order\.js';/, `${name}.js orders its reads with read-order.js`);
     const counter = /\b\w+Turn\s*=\s*0\b|\+\+[\w.]*(Turn|asks|loading)\b/.exec(source)?.[0];
@@ -82,49 +80,6 @@ test('the Dashboard: the tiles of an opening since left are not drawn on the nex
   lists.draw();
 });
 
-test('the Inbox: an address read asked while Make a new address is on its way never replaces the address it made (#3082)', async () => {
-  const panel = page.document.createElement('div'), head = page.document.createElement('div');
-  page.document.body.append(panel);
-  panel.append(head);
-  inbox.startMore(panel, head, { read: async () => {}, list: async () => 'l1' });
-  const email = inbox.sourcesRing().querySelector('#inbox-source-email');
-  const box = panel.querySelector('#inbox-more-box');
-  email.click();
-  only('GET', 'me/inbox/email').answer({ address: 'old@in.example' });
-  await drawn();
-  box.querySelector('#renew-inbox-email').click();
-  const renewed = only('PUT', 'me/inbox/email');
-  // The panel opened again while the new address is made: its read may be answered before the new one is saved.
-  email.click();
-  const reread = only('GET', 'me/inbox/email');
-  renewed.answer({ address: 'new@in.example' });
-  await drawn();
-  reread.answer({ address: 'old@in.example' });
-  await drawn();
-  assert.equal(box.querySelector('#inbox-email-address')?.value, 'new@in.example');
-});
-
-test('the Planner: a day\'s answer that lands after another day was shown is not drawn under it (#3082)', async () => {
-  const panel = page.document.createElement('section');
-  page.document.body.append(panel);
-  planner.startPlanner(panel);
-  for (const one of page.open('GET', /^me\/planner\/settings/)) one.answer({ weekends: true });
-  await drawn();
-  planner.readPlanner(true);
-  const today = only('GET', /^me\/planner\?/);
-  panel.querySelectorAll('.planner-step')[1].click();
-  const nextDay = page.open('GET', /^me\/planner\?/).find(one => one !== today);
-  assert.ok(nextDay, 'the next day is read');
-  const day = title => ({ cards: [], items: [], blocks: [{ id: `f-${title}`, title, start: '2026-12-12T09:00:00Z', end: '2026-12-12T10:00:00Z' }], events: [] });
-  nextDay.answer(day('Edit the second cut'));
-  await drawn();
-  today.answer(day('Shoot the first cut'));
-  await drawn();
-  const shown = textOf(panel);
-  assert.ok(shown.includes('Edit the second cut'), 'the day shown is drawn');
-  assert.ok(!shown.includes('Shoot the first cut'), 'the day no longer shown is not drawn');
-});
-
 test('the search drop: what the box held before is never drawn over what it holds now (#3082)', async () => {
   const box = page.document.getElementById('search-q'), suggestions = page.document.getElementById('search-suggestions');
   box.value = 'sh';
@@ -157,53 +112,6 @@ test('the bell: the panel read for a filter since changed is not drawn over the 
   onlyUnread.answer({ notifications: [], unread: 7 });
   await drawn();
   assert.equal(count.textContent, '2');
-});
-
-test('the Inbox: an address read drawn while Make a new address was on its way is read again, so the new address is shown (#3082, CodeRabbit on #3135)', async () => {
-  const email = inbox.sourcesRing().querySelector('#inbox-source-email');
-  // The panel the test before started, after the page's own.
-  const box = [...page.document.querySelectorAll('#inbox-more-box')].at(-1);
-  email.click();
-  only('GET', 'me/inbox/email').answer({ address: 'new@in.example' });
-  await drawn();
-  box.querySelector('#renew-inbox-email').click();
-  const renewed = only('PUT', 'me/inbox/email');
-  email.click();
-  // The read asked while the address is made again is answered first, before the new one was saved.
-  only('GET', 'me/inbox/email').answer({ address: 'new@in.example' });
-  await drawn();
-  renewed.answer({ address: 'newer@in.example' });
-  await drawn();
-  only('GET', 'me/inbox/email').answer({ address: 'newer@in.example' });
-  await drawn();
-  assert.equal(box.querySelector('#inbox-email-address')?.value, 'newer@in.example');
-});
-
-test('the Planner: a plan that lands after a block was taken off is drawn, then the day is read again without the block (#3082, CodeRabbit on #3135)', async () => {
-  // The panel the test before started, after the page's own.
-  const panel = [...page.document.querySelectorAll('.planner-days')].at(-1).closest('section');
-  const day = blocks => ({ cards: [], items: [], blocks: blocks.map(title => ({ id: `f-${title.split(' ').at(-1)}`, title, start: '2026-12-12T09:00:00Z', end: '2026-12-12T10:00:00Z' })), events: [] });
-  planner.readPlanner();
-  only('GET', /^me\/planner\?/).answer(day(['Edit the second cut']));
-  await drawn();
-  panel.querySelector('.planner-action').click();
-  const plan = only('POST', 'me/plan-day');
-  panel.querySelector('.planner-remove').click();
-  only('DELETE', 'me/focus/f-cut').answer({});
-  await drawn();
-  const refresh = only('GET', /^me\/planner\?/);
-  // The plan was laid before the block was taken off: its answer still holds it.
-  plan.answer({ ...day(['Edit the second cut', 'Plan the launch']), laid: 1 });
-  await drawn();
-  refresh.answer(day(['Plan the launch']));
-  await drawn();
-  const again = page.open('GET', /^me\/planner\?/);
-  assert.equal(again.length, 1, 'the day is read again once the plan is drawn');
-  again[0].answer(day(['Plan the launch']));
-  await drawn();
-  const shown = textOf(panel);
-  assert.ok(shown.includes('Plan the launch'));
-  assert.ok(!shown.includes('Edit the second cut'), 'the block taken off is not shown');
 });
 
 test('the Dashboard: a change sent before the view was left leaves the next opening\'s change waiting (#3082, CodeRabbit on #3135)', async () => {

@@ -1,12 +1,11 @@
 {
   "settings": "Settings",
-  "settingsMenuDescription": "Company, agents, models, knowledge and apps",
   "settingsSectionsLabel": "Settings sections",
   "settingsYou": "You",
   "settingsRoutines": "Routines",
   "settingsRoutinesSub": "A new routine is made with one sentence in the agent’s chat, like “ملخص الليدز كل يوم 8 الصبح”.",
   "settingsInfoAbout": "More about {0}",
-  "settingsUsageSub": "How many tokens each agent used, as the agent engine counted them. No prices: they depend on your model plan.",
+  "settingsUsageSub": "How many tokens each agent used, as the agent engine counted them, and the engine’s estimate of what they cost.",
   "settingsAssistantFailed": "The assistant could not be revoked. Try again.",
   "settingsModeTeamOne": "With a team · one member",
   "settingsModeTeamTwo": "With a team · two members",

@@ -28,7 +28,7 @@ export async function linksChecked(db,by,text,before='') {
  const {cards,boards}=linksIn(kept);
  const newCards=cards.filter(id=>!was.cards.includes(id)), newBoards=boards.filter(id=>!was.boards.includes(id));
  const found=newCards.length?await db.query(`select c.id from plan_board.cards c where c.company_id=$1 and c.id=any($3::uuid[]) and ${askerReads('c.board_id')}`,[by.company,by.person,newCards]):[];
- const foundBoards=newBoards.length?await db.query(`select o.id from plan_board.boards o where o.company_id=$1 and o.id=any($3::uuid[]) and o.drawer_of is null and ${askerReads('o.id')}`,[by.company,by.person,newBoards]):[];
+ const foundBoards=newBoards.length?await db.query(`select o.id from plan_board.boards o where o.company_id=$1 and o.id=any($3::uuid[]) and ${askerReads('o.id')}`,[by.company,by.person,newBoards]):[];
  if(found.length!==newCards.length||foundBoards.length!==newBoards.length) throw new Refused(400,'mentionLinkInvalid');
  return kept;
 }
@@ -44,7 +44,7 @@ function idsOf(value) {
 export const mentionLinksStore=({inCompany})=>({
  /**
   * The Plan cards and boards of those asked for that the person reads now, with their names (#2455): an open card of an
-  * open list on an open board, with its board's name; an open board that is no Drawer. One they may not read, archived,
+  * open list on an open board, with its board's name; an open board. One they may not read, archived,
   * closed or gone is left out, so the page draws its mention without a title. A visitor names none.
   * @param {Asker} by @param {{cards?:unknown,boards?:unknown}} asked
   */
@@ -56,7 +56,7 @@ export const mentionLinksStore=({inCompany})=>({
    where c.company_id=$1 and c.id=any($3::uuid[]) and c.archived_at is null and l.archived_at is null and o.closed_at is null and ${askerReads('c.board_id')}
    order by c.id`,[by.company,by.person,cards]):[];
   const namedBoards=boards.length?await db.query(`select o.id,o.name from plan_board.boards o
-   where o.company_id=$1 and o.id=any($3::uuid[]) and o.closed_at is null and o.drawer_of is null and ${askerReads('o.id')} order by o.id`,[by.company,by.person,boards]):[];
+   where o.company_id=$1 and o.id=any($3::uuid[]) and o.closed_at is null and ${askerReads('o.id')} order by o.id`,[by.company,by.person,boards]):[];
   return {cards:namedCards,boards:namedBoards};
  },{snapshot:true}),
 });

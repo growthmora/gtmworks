@@ -73,7 +73,6 @@ The pull request is the one that added the screen to the tool, with its side-by-
 | `card-chat` | #237 |
 | `card-chat-empty` | #237 |
 | `card-chat-locked` | #237 |
-| `account-menu-keys` | #250 |
 | `new-chat-key` | #250 |
 | `team-channel` | #118 |
 | `chat-loading` | #253 |

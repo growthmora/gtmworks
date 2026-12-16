@@ -28,8 +28,11 @@ export function NumbersFigures({t,language,locale,period,connected,tiles}:{t:T,l
  </div>;})}</FigureRow>;
 }
 
-export function NoApp({t,slug}:{t:T,slug:string}) {
- return <div className="wait-empty dash-empty"><b>{t('numbersNoApp')}</b><span>{t('numbersNoAppNote')}</span><Link className="btn btn--secondary btn--sm" href={overlayHref(slug,'apps')}><PageIcon name="plug"/>{t('numbersConnect')}</Link></div>;
+// Its way to Settings › Apps is drawn only for a reader whose Settings has Apps (`apps`, visibleSections): a Viewer has
+// none, so they read who connects the Company's apps instead of a button that lands on another section (#3402).
+export function NoApp({t,slug,apps}:{t:T,slug:string,apps:boolean}) {
+ return <div className="wait-empty dash-empty"><b>{t('numbersNoApp')}</b><span>{t('numbersNoAppNote')}</span>
+  {apps?<Link className="btn btn--secondary btn--sm" href={overlayHref(slug,'apps')}><PageIcon name="plug"/>{t('numbersSeeApps')}</Link>:<span>{t('numbersAppsByAdmin')}</span>}</div>;
 }
 
 // One row of what waits on the reader: a chat's opens there, any other opens "Waiting on you". The old board's

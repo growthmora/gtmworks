@@ -5,6 +5,7 @@ import { send } from './settings-saved';
 import { useSettingsPart } from './settings-part-read';
 import { toast } from './toast';
 import { groupToolKeys, type ToolKeyGroup } from '@/lib/tool-key-groups.mjs';
+import { focusBack, whileSaving } from './while-saving';
 
 // Settings → Tools' keys (#1132, spec #1126): the keys the Engine's tools can use, as the Engine lists them for the
 // Company (lib/tool-keys.mjs): each key's name, what it is for, the tools that use it and where to get it, in the
@@ -69,6 +70,8 @@ function ToolKeyRow({company,row,names,changed}:{company:string,row:ToolKey,name
   const left=agents.filter(one=>!one.done);
   setMissed(left);
   if(!left.length) toast(t(intent==='set'?'settingsModelsKeySaved':'settingsModelsKeyRemoved'));
+  // The form closed (or the key removed takes Remove away): the focus goes to the row's Give or Replace (#3518).
+  focusBack(document.getElementById(`${id}-open`),document.getElementById(`${id}-form`),document.getElementById(`${id}-remove`));
   changed();
  };
  return <li className="panel-row" id={id}>
@@ -83,14 +86,14 @@ function ToolKeyRow({company,row,names,changed}:{company:string,row:ToolKey,name
    {row.leftover.length>0&&<span className="panel-row__d" id={`${id}-leftover`}>{t('toolKeysLeftover',names(row.leftover))}</span>}
   </span>
   <span>
-   {(row.set||row.leftover.length>0)&&<button type="button" className="btn btn--secondary btn--sm" id={`${id}-remove`} disabled={busy} aria-label={t('settingsModelsKeyRemoveLabel',row.name)} onClick={()=>act('remove')}>{t('settingsModelsKeyRemove')}</button>}
+   {(row.set||row.leftover.length>0)&&<button type="button" className="btn btn--secondary btn--sm" id={`${id}-remove`} {...whileSaving(busy)} aria-label={t('settingsModelsKeyRemoveLabel',row.name)} onClick={()=>act('remove')}>{t('settingsModelsKeyRemove')}</button>}
    <button type="button" className="link-btn" id={`${id}-open`} aria-expanded={open} aria-controls={`${id}-form`} onClick={()=>{ setOpen(!open); setValue(''); setError(''); }}>{t(row.set?'settingsModelsKeyReplace':'settingsModelsKeyGive')}</button>
   </span>
   {open&&<div className="sub-step" id={`${id}-form`}>
    <label className="set-label" htmlFor={`${id}-value`}>{t('settingsModelsKeyValue')}</label>
-   <input className="set-input" id={`${id}-value`} type="password" dir="ltr" autoComplete="new-password" spellCheck={false} value={value} disabled={busy}
+   <input className="set-input" id={`${id}-value`} type="password" dir="ltr" autoComplete="new-password" spellCheck={false} value={value} readOnly={busy}
     onChange={event=>setValue(event.target.value)} onKeyDown={event=>{ if(event.key==='Enter') act('set'); }}/>
-   <div className="panel-form__row panel-form__row--end"><button type="button" className="btn btn--primary btn--sm" id={`${id}-save`} disabled={busy} onClick={()=>act('set')}>{t('settingsModelsKeySave')}</button></div>
+   <div className="panel-form__row panel-form__row--end"><button type="button" className="btn btn--primary btn--sm" id={`${id}-save`} {...whileSaving(busy)} onClick={()=>act('set')}>{t('settingsModelsKeySave')}</button></div>
   </div>}
   {busy&&<p className="set-hint is-saving" role="status">{t('settingsSaving')}</p>}
   {error&&<p className="set-err" role="alert">{t(reasons[error]??'toolKeysUnconfirmed')}</p>}

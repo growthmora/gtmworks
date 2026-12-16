@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
-import { changeAgentRoutine, readAgentRoutines, readRoutineLastResult, readRoutineRun } from '@/lib/agent-routines.mjs';
+import { changeAgentRoutine, readAgentRoutines, readCompanyRoutineWeek, readRoutineLastResult, readRoutineRun } from '@/lib/agent-routines.mjs';
 import { openTeamChat } from '@/lib/team-chat';
 import { isUuid } from '@/lib/uuid.mjs';
 
@@ -34,8 +34,14 @@ export async function GET(request:NextRequest) {
   const db=await supabase(); const {data:{user}}=await db.auth.getUser();
   if(!user) return reply({error:'routineNotAllowed'},401);
   const company=request.nextUrl.searchParams.get('company'); const agent=request.nextUrl.searchParams.get('agent');
-  if(!isUuid(company)||!isUuid(agent)) return reply({error:'routineInvalid'},400);
+  // What every Agent's Routines the reader sees did in the last seven days (#3402), for Numbers' week: no Agent named.
+  const week=request.nextUrl.searchParams.get('week')==='7';
+  if(!isUuid(company)||(!week&&!isUuid(agent))) return reply({error:'routineInvalid'},400);
   if(!await routeAllowed(db,'app/api/agent-routines/route.ts','GET',company,user.id)) return reply({error:'routineNotAllowed'},403);
+  if(week) {
+   const read=await readCompanyRoutineWeek(db,{company,since:Math.floor(Date.now()/1000)-7*86400});
+   return read.state==='found'?reply({agents:read.agents,partial:read.partial}):refused(read.state);
+  }
   // One run of one of the Agent's Routines, by its session and the job it names (#1825): its page reads it again while
   // it runs. Asked before `routine` alone, which is the last result: a run's read carries both.
   const run=request.nextUrl.searchParams.get('run');

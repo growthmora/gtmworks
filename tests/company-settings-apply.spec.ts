@@ -1,12 +1,9 @@
-import { test, expect, freshSeed, type Page, laneRowsAsync } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, type Page, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
 import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
-import { hydrated } from './hydrated';
-import { openRow } from './settings-row';
 import { profileConfig } from '../lib/agent-toolsets.mjs';
 import { frequentLoops, workerPasses } from './server-time';
 
@@ -20,7 +17,6 @@ import { frequentLoops, workerPasses } from './server-time';
 // Agent's model (the worker's own path is company-profiles.test.mjs's). A Manager reads it and cannot apply it. Every
 // Agent learns by itself (#1483): no page offers a learning mode, and a new Agent is given no write approval even when
 // the main Agent's profile holds both on.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const fixture=JSON.parse(readFileSync('tests/engine-schema.json','utf8'));
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
@@ -52,9 +48,9 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.defaultCredentials.anthropic='claude-token-playwright-apply-0123';
  fake.settings.subscriptionModels['openai-codex']=['gpt-5.5'];
  fake.settings.subscriptionModels.anthropic=['claude-opus-4-6','claude-sonnet-4-6'];
- query(`update public.people set language='en' where id in ('${omar}','${manager}')`);
+ await query(`update public.people set language='en' where id in ('${omar}','${manager}')`);
  // The previous release's stored choices: the Critic "chose" Opus and "Asks first", which its profile does not hold.
- query(`do $$ begin
+ await query(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${co}');
   insert into public.agent_profiles(agent_id,company_id,tools_confirmed,skills_shared,model_choice,learning_mode_choice) values ('${critic}','${company}',true,true,'anthropic/claude-opus-4-6','ask');
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${critic}','${company}','${randomUUID()}','Critic',false,'${criticProfile}');
@@ -82,7 +78,6 @@ async function agentPage(page:Page,agent:string) {
 async function apply(page:Page,{row,choice}:{row:string,choice:string}) {
  const head=page.locator(`#${row}-head`);
  await expect(head).toBeVisible({timeout:30000});
- await hydrated(head);
  if(await head.getAttribute('aria-expanded')!=='true') await head.click();
  await expect(page.locator(`#${choice}`)).toBeVisible({timeout:30000});
  const answered=page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname==='/api/agent-settings');
@@ -111,7 +106,7 @@ test('after the update every Agent\'s page shows the model its profile holds, an
  expect([modelAt(criticProfile),approvalsAt(criticProfile)]).toEqual([gpt,[false,false]]);
  // No screen says an Agent follows the Company, in either language.
  for(const language of ['en','ar']) {
-  query(`update public.people set language='${language}' where id='${omar}'`);
+  await query(`update public.people set language='${language}' where id='${omar}'`);
   for(const at of ['/c/rs-learning/settings?section=models','/c/rs-learning/settings?section=learning',`/c/rs-learning/settings?section=agents&agent=${critic}`]) {
    await page.goto(at);
    await expect(page.locator('.dp-sec').first()).toBeVisible({timeout:30000});
@@ -122,7 +117,7 @@ test('after the update every Agent\'s page shows the model its profile holds, an
    for(const said of ['Follows the default','Follow the company','ماشي على الافتراضي','زي الشركة']) expect(text,`${at} in ${language}`).not.toContain(said);
   }
  }
- query(`update public.people set language='en' where id='${omar}'`);
+ await query(`update public.people set language='en' where id='${omar}'`);
 });
 
 test('an Administrator applies a default model, and each Agent\'s page shows it; nothing is stored', async({page},testInfo)=>{
@@ -164,7 +159,8 @@ test('an Agent set alone to another model is counted as differing and keeps it u
  await expect(page.locator('#md-default-held')).toHaveText(`A different model from ${sonnetName} on 1 of the two agents.`,{timeout:30000});
  await testInfo.attach('default-model-one-differs',{body:await page.locator('#md-default').screenshot(),contentType:'image/png'});
  // Opening the row writes nothing; picking the model most of them run on writes over the one that differs.
- await openRow(page,'default');
+ await page.locator('#md-default-head').click();
+ await expect(page.locator('#md-default-head')).toHaveAttribute('aria-expanded','true');
  expect(modelAt(criticProfile)).toBe(gpt);
  await apply(page,{row:'md-default',choice:'mdl-def-anthropic-claude-sonnet-4-6'});
  await expect(page.locator('#md-default-held')).toHaveCount(0);
@@ -198,7 +194,8 @@ test('a Manager reads the default model with no control, and cannot apply it', a
  await signIn(page,'manager@example.com','/c/rs-learning/settings?section=models');
  const section=page.locator('#md-default');
  await expect(page.locator('#md-default-value')).toHaveText(sonnetName,{timeout:30000});
- await openRow(page,'default');
+ await page.locator('#md-default-head').click();
+ await expect(page.locator('#md-default-head')).toHaveAttribute('aria-expanded','true');
  await expect(section.getByText('Only an Administrator changes a model.')).toBeVisible();
  await expect(section.getByRole('radio')).toHaveCount(0);
  const from=fake.settings.managementRequests.length;

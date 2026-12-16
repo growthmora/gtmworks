@@ -1,5 +1,4 @@
 import { expect, type Page } from '@playwright/test';
-import { hydrated } from './hydrated';
 import { inbox, mail } from './lane.mjs';
 // The password every seeded person has on the local database (supabase/seed.sql).
 export const seededPassword='local-seed-password';
@@ -12,10 +11,9 @@ export async function signIn(page:Page,email:string,path:string,password=seededP
  // A limited attempt is tried again as the allowance refills: Playwright's own retry asks again every three seconds, for
  // at most a minute and a half, so no test sleeps a fixed time of its own (#2753).
  await expect(async()=>{
-  // The form is drawn on the server, and React gives it its submit handler as it hydrates: a press before that sends the
-  // browser's own form submission, which reloads the sign-in page with both fields empty, and no outcome ever comes
-  // (#2438: three people signing in at once on a loaded shard). The press waits for the form's handler.
-  await hydrated(page.locator('form').filter({has:button}));
+  // The form is drawn on the server, and React gives it its submit handler as it hydrates: a press before that sent the
+  // browser's own form submission, which reloaded the sign-in page with both fields empty, and no outcome ever came
+  // (#2438: three people signing in at once on a loaded shard). Each act below waits for its field's handlers (tests/wired.ts).
   await page.getByLabel('Email',{exact:true}).fill(email);
   await page.getByLabel('Password',{exact:true}).fill(password);
   await button.click();
@@ -26,8 +24,8 @@ export async function signIn(page:Page,email:string,path:string,password=seededP
  }).toPass({intervals:[3000],timeout:90000});
  if(result==='wrong') throw new Error(`Sign-in refused for ${email}: wrong email or password`);
  // Sign-in opens the next page as a new document (app/sign-in/form.tsx), whose address is in place before the page has
- // arrived (#1952): a read made then finds no page yet. The page is used once its document has loaded; a press that needs
- // the app's own handlers also waits for them with hydrated() (tests/hydrated.ts).
+ // arrived (#1952): a read made then finds no page yet. The page is used once its document has loaded; a press on it waits
+ // for the app's own handlers by itself (tests/wired.ts).
  await page.waitForLoadState('load');
 }
 
@@ -53,11 +51,10 @@ export async function emailLink(page:Page,email:string) {
 export async function openNavigation(page:Page) {
  // Below 768px the sidebar is a drawer behind the menu button, open while it carries is-open; above it the sidebar is
  // beside the page. The menu button is drawn with the page, which can arrive after sign-in with its top bar still on its
- // way (#2051): the width says which layout this is, never a read that finds no button, and a phone waits for the button
- // and for React to give it its handlers before pressing it.
+ // way (#2051): the width says which layout this is, never a read that finds no button, and a phone's press waits for the
+ // button and for React to give it its handlers (tests/wired.ts).
  if((page.viewportSize()?.width??1280)>=768||await page.locator('.sidebar.is-open').count()) return;
  const menu=page.locator('.mobile-menu');
- await hydrated(menu);
  await menu.click(); await expect(page.locator('.sidebar.is-open')).toBeVisible();
  // It slides in (200ms): measure it only once the slide has ended.
  await expect.poll(()=>page.locator('.sidebar').evaluate(node=>node.getAnimations().length)).toBe(0);
@@ -65,11 +62,12 @@ export async function openNavigation(page:Page) {
 export async function closeNavigation(page:Page) {
  if(await page.locator('.sidebar.is-open').count()) { await page.keyboard.press('Escape'); await expect(page.locator('.sidebar.is-open')).toHaveCount(0); }
 }
-// Sections without a sidebar entry (Home among them) open from the account menu's "More sections" group (#8).
+// Sections without a sidebar entry (Home among them) open from the sidebar's More row (#8, #3418).
 export async function openMoreSection(page:Page,path:string) {
  await openNavigation(page);
- await page.locator('.sidebar #btn-me').click();
- await page.getByRole('menu').locator(`[role=group] a[role=menuitem][href$="/${path}"]`).click();
+ const more=page.locator('.sidebar #btn-more');
+ if(await more.getAttribute('aria-expanded')!=='true') await more.click();
+ await page.locator(`#sb-more a[href$="/${path}"]`).click();
 }
 export async function chooseCompany(page:Page,slug:string) {
  await openNavigation(page);

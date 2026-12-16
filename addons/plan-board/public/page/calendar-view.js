@@ -281,7 +281,7 @@ export function drawCalendar() {
       el('button', { type: 'button', class: 'view-bar-title big', 'data-key': 'calendar-month', 'aria-haspopup': 'true', 'aria-expanded': String(Boolean(calendar.picking)), 'aria-label': t('pickMonth'),
         onclick: () => { calendar.picking = calendar.picking ? null : { year: around.getFullYear() }; if (calendar.picking) focusNext('month-current'); draw(); } }, el('span', { id: 'calendar-title', 'aria-live': 'polite', text: monthYear(around) }), viewIcon('chevronDown')),
       viewStep(t(calendar.mode === 'month' ? 'previousMonth' : 'previousWeek'), 'chevronLeft', () => step(-1)),
-      viewBarButton(t('plannerToday'), () => step(0)),
+      viewBarButton(t('today'), () => step(0)),
       viewStep(t(calendar.mode === 'month' ? 'nextMonth' : 'nextWeek'), 'chevronRight', () => step(1)),
       el('span', { class: 'sep', 'aria-hidden': 'true' }),
       viewSelect(t('calendarShows'), calendar.mode, [['month', t('calendarMonth')], ['week', t('calendarWeek')]], mode => { calendar.mode = mode; calendar.expanded = null; draw(); }),

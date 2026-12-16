@@ -15,6 +15,9 @@ function takeOpener():Opener|null {
  try { const value=JSON.parse(text); if(typeof value?.from==='string') return {from:value.from,focus:typeof value.focus==='string'?value.focus:null}; } catch { /* the plain string */ }
  return {from:text,focus:null};
 }
+// Settings left another way than Close (the browser's Back, a link followed out of them): the opener stored for them is
+// dropped with them, so a later visit that records none closes to the chat, not to this older page (#3485).
+export function forgetOpener() { try { sessionStorage.removeItem(openedFromKey); } catch { /* storage off: nothing kept */ } }
 // The element a page focuses once it is drawn: written right before leaving the overlay, so a link followed out of it
 // elsewhere never takes the focus away from where it lands.
 export function returnFocusTo(id:string|null) { try { if(id) sessionStorage.setItem(returnKey,id); else sessionStorage.removeItem(returnKey); } catch { /* storage off: the focus stays where the page puts it */ } }

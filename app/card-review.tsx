@@ -1,5 +1,6 @@
 'use client';
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { PersonFace } from './person-face';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import type { CompanyCard } from '@/lib/company-card.mjs';
@@ -24,7 +25,7 @@ type Review=NonNullable<CompanyCard['review']>;
 
 const nameOf=(by:Review['by'],c:Say)=>!by?'':'person' in by?by.person:by.agent?.name??c('cwAnAgent');
 const Face=({by}:{by:Review['by']})=>!by?null:'person' in by
- ?<span className="me__av" style={{'--av':'28px'} as CSSProperties} aria-hidden="true">{Array.from(by.person.trim())[0]||'?'}</span>
+ ?<PersonFace name={by.person} size={28}/>
  :by.agent?<AgentFace agent={by.agent.id} size={28}/>:null;
 
 /** The callout of a Card that waits on a review, or the line saying who sent it back; null for any other Card. A kept

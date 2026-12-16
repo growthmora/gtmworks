@@ -48,8 +48,8 @@ test('on a phone the sections become a row and every control has a 44px tap area
  const open = document.getElementById('sov-main')!;
  expect(open.scrollWidth).toBe(open.clientWidth);
  const controls = [...sections.getByRole('link').elements(), screen.getByRole('button', { name: 'Close settings and go back' }).element(), ...screen.getByRole('radio').elements()];
- // Eighteen rows (#612, Voice #863, the Hermes row of #869, Tools' keys #1132, Business lines #1157, Add-ons #1367, Your voice #1481), the close button and the five account choices (#616).
- expect(controls).toHaveLength(24);
+ // Nineteen rows (#612, Voice #863, the Hermes row of #869, Tools' keys #1132, Business lines #1157, Add-ons #1367, Your voice #1481, Your profile #3418), the close button and the five account choices (#616).
+ expect(controls).toHaveLength(25);
  expect(controls.map(control => [control.textContent, ...tapArea(control)]).filter(([, width, height]) => Number(width) < 44 || Number(height) < 44)).toEqual([]);
 });
 
@@ -77,7 +77,7 @@ test('the sections sit in their groups, and the breadcrumb names the group and t
  const sections = screen.getByRole('navigation', { name: 'Settings sections' });
  expect(sections.getByRole('group').elements().map(group => group.getAttribute('aria-labelledby') && document.getElementById(group.getAttribute('aria-labelledby')!)?.textContent)).toEqual(['Company', 'Agents', 'Engine']);
  expect(sections.getByRole('group', { name: 'Engine' }).getByRole('link').elements().map(link => link.textContent)).toEqual(['Providers', 'Voice', "Tools' keys", 'Usage', 'Engine logs and system (advanced)']);
- expect(sections.getByRole('link').elements().slice(-4).map(link => link.textContent)).toEqual(['Backups', 'Your account', 'Your voice', 'About']);
+ expect(sections.getByRole('link').elements().slice(-5).map(link => link.textContent)).toEqual(['Backups', 'Your profile', 'Your account', 'Your voice', 'About']);
  const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('listitem');
  expect(crumbs.elements().map(crumb => crumb.textContent)).toEqual(['Settings', 'Your account']);
  await expect.element(crumbs.last()).toHaveAttribute('aria-current', 'page');
@@ -209,6 +209,29 @@ test('the place it was opened from is used once: the next close with none stored
  await expect.poll(() => push.mock.calls.length).toBe(2);
  expect(push).toHaveBeenLastCalledWith('/c/rs-learning/chat', { scroll: false });
  expect(sessionStorage.getItem('gw-return-focus')).toBeNull();
+});
+
+// #3485: an opener Close did not use up (Settings left by the browser's Back) goes with the overlay: a later visit that
+// records none closes to the chat.
+test('Settings left by Back forget where they were opened from: the next visit with none stored closes to the chat', async () => {
+ sessionStorage.setItem('gw-settings-from', JSON.stringify({ from: '/c/rs-learning/conversations/cv-1', focus: 'dp-settings' }));
+ const screen = await agentPage();
+ await screen.rerender(<div/>);
+ await twoFrames();
+ expect(sessionStorage.getItem('gw-settings-from')).toBeNull();
+ await screen.rerender(agentFrame(1));
+ await screen.getByRole('button', { name: 'Close settings and go back' }).click();
+ await expect.poll(() => push.mock.calls).toEqual([['/c/rs-learning/chat', { scroll: false }]]);
+});
+
+test('moving from one place of the overlay to the other keeps where it was opened from', async () => {
+ sessionStorage.setItem('gw-settings-from', JSON.stringify({ from: '/c/rs-learning/conversations/cv-1', focus: 'dp-settings' }));
+ const screen = await agentPage();
+ await screen.rerender(<>{agentFrame(0)}{agentFrame(1)}</>);
+ await screen.rerender(agentFrame(1));
+ await twoFrames();
+ await screen.getByRole('button', { name: 'Close settings and go back' }).click();
+ await expect.poll(() => push.mock.calls).toEqual([['/c/rs-learning/conversations/cv-1', { scroll: false }]]);
 });
 
 for (const [from, why] of [['/c/aleem/conversations/cv-9', 'another Company'], ['/c/rs-learning/settings?section=agents', 'the settings themselves']] as const) test(`closing to the chat instead of ${why} leaves no gear focus to take there`, async () => {

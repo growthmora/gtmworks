@@ -13,3 +13,4 @@ export function routeAllowed(db: Db, file: string, method: string, company?: unk
 export function permission(db: Db, required: Access, company?: unknown, person?: string): Promise<'allowed' | 'refused' | 'failed'>;
 export function routePermission(db: Db, file: string, method: string, company?: unknown, person?: string): Promise<'allowed' | 'refused' | 'failed'>;
 export function actionAllowed(db: Db, name: string, company?: unknown, operation?: string, person?: string): Promise<boolean>;
+export function actionPermission(db: Db, name: string, company?: unknown, operation?: string, person?: string): Promise<'allowed' | 'refused' | 'failed'>;

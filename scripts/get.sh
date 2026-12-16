@@ -569,6 +569,12 @@ op_install() {
   need_curl
   lock_update
   check_project_owner
+  # The updater's finish of an update that did not finish (#3411) is asked again under the lock: one a person finished
+  # meanwhile with gtmworks install is not installed over again.
+  if [ -n "${GTMWORKS_FINISH:-}" ] && ! unfinished; then
+    say 'The update that did not finish was finished meanwhile: nothing to do.'
+    return 0
+  fi
   current=$(pending) interrupted=yes
   [ -n "$current" ] || current=$(recorded) interrupted=no
   requested=$version
@@ -651,12 +657,27 @@ op_install() {
   pin=$target
   [ "$target" != main ] || pin=main@${release_ref##*@}
   save_pending "$pin" .
+  # The updater's own finish of an update that did not finish (#3411) is asked again right before it starts anything, as an
+  # automatic update is before it switches: someone who came back or an Agent that began working meanwhile holds it.
+  # Every image the installer runs before its Engines start is downloaded before that asking, as an update's are (#3116),
+  # so no download is left between it and the Engines' recreation. A person's own gtmworks install, and Update now, name
+  # no decision and never wait.
+  automatic_images "$dir" || fail "Could not download the images gtmworks $target runs, so the update that did not finish waits: the release from before keeps serving."
+  automatic_quiet || automatic_waits
   run_installer
   record_target "$target"
   own_data
   publish_generation_pending
 }
 
+# Whether the install's files are not those of the release it runs (#3411): an install or update did not finish, as when
+# an update's migrations may have run before an Engine failed to start (it stays on that release's files). gtmworks update
+# refuses it; the updater finishes it with gtmworks install, as a person would.
+unfinished() {
+  files_release=$(sed -n 's/^release_image=//p' "$dir/install.sh" 2> /dev/null || true)
+  finished_release=$(cat "$dir/.install-release" 2> /dev/null || true)
+  [ -z "$finished_release" ] || [ "$files_release" != "$finished_release" ]
+}
 op_update() {
   check_prerequisites
   need_curl
@@ -665,8 +686,7 @@ op_update() {
   check_project_owner
   previous=$(recorded)
   running=$(cat .install-release 2> /dev/null || true)
-  [ -n "$running" ] && [ "$(sed -n 's/^release_image=//p' install.sh)" = "$running" ] \
-    || fail "The files in $dir are not those of the release it runs: an install or update did not finish. Repair it first with: gtmworks install. Nothing was changed."
+  ! unfinished || fail "The files in $dir are not those of the release it runs: an install or update did not finish. Repair it first with: gtmworks install. Nothing was changed."
   if [ -n "$version" ]; then target=$version
   elif [ "$channel" = main ] || { [ -z "$channel" ] && [ "$previous" = main ]; }; then target=main
   else target=$(latest_release); fi
@@ -765,23 +785,28 @@ ROW
 # recreates the Engines. So that no download is left between that last asking and the recreation, where a Turn begun
 # meanwhile would be cut (#3116), every image the installer runs before its Engines start is downloaded before the first
 # asking: the node helper that validates the settings, the alpine helper the backup before a drop runs, the gateway that
-# checks its configuration, the work sandbox image and the Engine image of the release's template. The installer's own pulls of them then find them here. A download that
+# checks its configuration, the database services an install starts first (#3411), the work sandbox image and the Engine
+# image of the release's template. The installer's own pulls of them then find them here. A download that
 # fails stops the update before anything is changed. A person's own update and Update now leave the downloads to the
 # installer, as before.
 automatic_images() {
   case "${GTMWORKS_AUTOMATIC_UPDATE:-}" in ''|*[!0-9]*) return 0;; esac
+  # The folder that holds the release's two files: the update's stage, or the install itself for a finish (#3411).
+  files=${1:-$stage}
   template=$(docker run --rm "$release_ref" cat /app/install/scripts/engine-template.yml) || return 1
   # The first image the template names is the Engine's (scripts/release-assets.mjs checks it is pinned): one it cannot
   # read stops the update rather than leave the Engine's download after the last asking.
   engine_image=$(printf '%s\n' "$template" | sed -n 's/^ *image: *\([^$ ][^ ]*\) *$/\1/p' | head -n 1)
   [ -n "$engine_image" ] || return 1
-  helpers=$(sed -n 's/^node_image=//p; s/^alpine_image=//p; s/^sandbox_image=//p' "$stage/install.sh")
-  gateway_image=$(sed -n '/^  gateway:$/,/^  [^ ]/s/^    image: //p' "$stage/docker-compose.install.yml" | head -n 1)
+  helpers=$(sed -n 's/^node_image=//p; s/^alpine_image=//p; s/^sandbox_image=//p' "$files/install.sh")
+  # Every service image the release's compose file pins: the gateway, and the database, auth, rest and storage services an
+  # install starts before its Engines (#3411); the app's own images are the release, pulled already.
+  service_images=$(sed -n 's/^    image: \([^ ]*@sha256:[^ ]*\) *$/\1/p' "$files/docker-compose.install.yml")
   # Each is pinned by digest, so one Docker already holds for its own platform is exactly the image the release names: a
   # warm host's update does not wait on the registry for it, nor fail while the registry does not answer (#3195). One held
   # for another platform, or whose platform cannot be read, is pulled (#3212).
   host_platform=$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}' 2> /dev/null) || host_platform=
-  for one in $helpers $gateway_image $engine_image; do
+  for one in $helpers $service_images $engine_image; do
     case "$one" in *@sha256:*)
       held_platform=$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$one" 2> /dev/null) || held_platform=
       if [ -n "$host_platform" ] && [ "$held_platform" = "$host_platform" ]; then continue; fi;;
@@ -1146,7 +1171,14 @@ ROW
       case "$used" in ''|*[!0-9]*) last='no use recorded';; *) last="last use $(minutes "$used") ago";; esac
       automatic="on, waiting for a quiet hour ($last)"
     fi
+    # An update that did not finish (#3411): the updater finishes it in the next quiet hour, so the line says it waits to.
+    if [ "$auto" = t ] && unfinished; then
+      stopped=$(number_in .gtmworks-auto-failed)
+      if [ -n "$stopped" ]; then automatic="on, waiting to finish the update that stopped $(minutes $(( $(date +%s) - stopped ))) ago"
+      else automatic='on, waiting to finish an update that did not finish'; fi
+    fi
     say "Update now button: $( [ "$button" = t ] && echo on || echo off). Automatic updates: $automatic."
+    [ "$auto" = t ] || ! unfinished || say 'An update did not finish: Update now finishes it, or run gtmworks install.'
     # Why it waits, as the updater last wrote it (#3096): a person's use, an Engine's live work, an Engine that could not
     # be checked, or the rest of the quiet hour, with any signals that disagree.
     if [ "$auto" = t ] && [ -f .gtmworks-auto-due ]; then
@@ -1279,9 +1311,40 @@ running_version() {
 # pulls its image and starts it; then done with the version that runs, current when an update found that version running
 # already, or failed once the installer ran under its lock and failed. A request still marked working belongs to an
 # updater the machine stopped: it is asked again. An installer that could not take its lock (exit 75) deployed nothing,
-# so the request is requested again and waits for the next run (#1596).
+# so the request is requested again and waits for the next run (#1596). The run records with working the image the
+# install's files pin for it (pinned), and writes its outcome only while the row still names that image: a person's update
+# that started another release's Add-on meanwhile keeps its own outcome, its failure included (#3474).
 addon_sql() {
-  printf '%s\n' "$1" | compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -v "addon=${2:-}" -v "version=${3:-}"
+  printf '%s\n' "$1" | compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -v "addon=${2:-}" -v "version=${3:-}" \
+    -v "pinned=${4:-}"
+}
+# The image the install's compose file pins for an Add-on's service; empty when the files carry none.
+addon_pin() { sed -n "/^  $1:\$/,/^  [^ ]/s/^    image: //p" docker-compose.install.yml | head -n 1; }
+# An Add-on an update left behind (#3429): the update started the new app, then the Add-on its files pin did not start
+# (install.sh addons_again marked its row failed), so the one before it still runs, or none does, and the gate tells its
+# Companies the Plan board is being updated (lib/plan-board-gate.mjs). Its row is asked again, as a request is, while the
+# image the install's files pin is not the image of a healthy container that runs (another image, none running, or the
+# pinned one started but not healthy, as the start that failed may have left it); at most once every ten minutes, so an
+# image that will not start never holds every run of the updater. A row whose failure was another image's (an older
+# release's start, or one from before #3474 that names none) is asked again at once: the files' pin was never tried. A
+# row no Company wants is left as it is.
+addons_behind() {
+  # Its own names: sh has no local variables, and the updater reads image and running after it.
+  for behind_addon in plan-board; do
+    behind_pin=$(addon_pin "$behind_addon")
+    [ -n "$behind_pin" ] || continue
+    behind_container=$(docker ps -q --filter label=com.docker.compose.project=gtmworks-install --filter "label=com.docker.compose.service=$behind_addon") || continue
+    # Its image and its health, healthy or empty for an image with no health check.
+    behind_state=
+    if [ -n "$behind_container" ]; then
+      # shellcheck disable=SC2086 # one container ID per word
+      behind_state=$(docker inspect --format '{{.Config.Image}} {{if .State.Health}}{{.State.Health.Status}}{{end}}' $behind_container | head -n 1) || continue
+    fi
+    case "$behind_state" in "$behind_pin "|"$behind_pin healthy") continue;; esac
+    addon_sql "update public.install_addons set state='requested', changed_at=now() where addon=:'addon' and state='failed'
+      and (pinned is distinct from :'pinned' or changed_at < now() - interval '10 minutes')
+      and exists(select 1 from public.company_addons c where c.addon=:'addon' and c.turned_on);" "$behind_addon" '' "$behind_pin" > /dev/null 2>&1 || true
+  done
 }
 addon_requests() {
   # A person's own update or install holds the update lock: every request waits for the next run, as an update does.
@@ -1289,27 +1352,38 @@ addon_requests() {
   # A request no Company wants any more (each removed it while it waited) is dropped, not carried out.
   addon_sql "update public.install_addons i set state='idle', changed_at=now() where state in ('requested','working')
     and not exists(select 1 from public.company_addons c where c.addon=i.addon and c.turned_on);" > /dev/null 2>&1 || return 0
-  waiting=$(addon_sql "select addon||'|'||coalesce(version,'') from public.install_addons where state in ('requested','working') order by addon;" 2> /dev/null) || return 0
-  for request in $waiting; do
-    addon=${request%%|*} was=${request#*|}
+  addons_behind
+  # The keys alone, one word each: a main build's version holds spaces (0.4.0 (main a1b2c3d), #3410), so it is read apart.
+  waiting=$(addon_sql "select addon from public.install_addons where state in ('requested','working') order by addon;" 2> /dev/null) || return 0
+  for addon in $waiting; do
     case "$addon" in plan-board) ;; *) continue;; esac
-    addon_sql "update public.install_addons set state='working', changed_at=now() where addon=:'addon';" "$addon" > /dev/null || return 0
+    was=$(addon_sql "select coalesce(version,'') from public.install_addons where addon=:'addon';" "$addon" 2> /dev/null) || return 0
+    request_pin=$(addon_pin "$addon")
+    addon_sql "update public.install_addons set state='working', pinned=nullif(:'pinned',''), changed_at=now() where addon=:'addon';" "$addon" '' "$request_pin" > /dev/null || return 0
     log=$dir/.gtmworks-addon.log
     ( umask 077; : > "$log" )
     say "The updater installs the $addon Add-on; its output is in $log."
     status=0
     run_installer addon "$addon" >> "$log" 2>&1 || status=$?
     if [ "$status" -eq 75 ]; then
-      addon_sql "update public.install_addons set state='requested', changed_at=now() where addon=:'addon';" "$addon" > /dev/null || true
+      addon_sql "update public.install_addons set state='requested', changed_at=now() where addon=:'addon' and pinned is not distinct from nullif(:'pinned','');" \
+        "$addon" '' "$request_pin" > /dev/null || true
       say "Another install step holds the install lock: the $addon Add-on waits for the next run of the updater."
       return 0
     fi
-    if [ "$status" -eq 0 ] && now=$(tail -n 1 "$log") && printf '%s\n' "$now" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+    # The image the installer started, read under its lock (scripts/install.sh, Pinned:): the outcome is that run's. An
+    # installer from before #3474 prints none, and the one read before it ran stands.
+    started=$(sed -n 's/^Pinned: //p' "$log" | tail -n 1)
+    [ -z "$started" ] || request_pin=$started
+    # The version that runs: X.Y.Z, and for a main build the build after it (scripts/install.sh addon_up, #3410).
+    if [ "$status" -eq 0 ] && now=$(tail -n 1 "$log") && printf '%s\n' "$now" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+( \(main [0-9a-f]{7}\))?$'; then
       if [ "$now" = "$was" ]; then outcome=current; else outcome=done; fi
-      addon_sql "update public.install_addons set state='$outcome', version=:'version', changed_at=now() where addon=:'addon';" "$addon" "$now" > /dev/null || true
+      addon_sql "update public.install_addons set state='$outcome', version=:'version', changed_at=now()
+        where addon=:'addon' and pinned is not distinct from nullif(:'pinned','');" "$addon" "$now" "$request_pin" > /dev/null || true
       say "The $addon Add-on runs, version $now."
     else
-      addon_sql "update public.install_addons set state='failed', changed_at=now() where addon=:'addon';" "$addon" > /dev/null || true
+      addon_sql "update public.install_addons set state='failed', changed_at=now() where addon=:'addon' and pinned is not distinct from nullif(:'pinned','');" \
+        "$addon" '' "$request_pin" > /dev/null || true
       say "The $addon Add-on could not be installed: see $log." >&2
     fi
   done
@@ -1463,7 +1537,8 @@ auto_due() {
   failed_at=$(number_in "$failed_file")
   if [ -n "$failed_at" ] && [ $((now - failed_at)) -lt 3600 ]; then return 1; fi
   out=0
-  newer_out || out=$?
+  # An update that did not finish is due whatever the channel holds (#3411): it finishes the release it began.
+  [ -n "$repair" ] || newer_out || out=$?
   # Nothing newer ends a wait; a registry that does not answer this minute does not restart the 24 hours.
   [ "$out" -ne 1 ] || rm -f "$due_file"
   [ "$out" -eq 0 ] || return 1
@@ -1552,6 +1627,12 @@ ROW
   if [ "$state" = requested ]; then why=request
   elif [ "$auto" = t ]; then why=auto
   else rm -f "$due_file" "$busy_file"; return 0; fi
+  # An update that did not finish (#3411): gtmworks update refuses it until gtmworks install finishes it, so the updater
+  # runs that instead, under the same rules: an automatic one in a quiet hour, Update now at once. One passing Docker
+  # fault then never turns automatic updates off until a person runs a command on the server.
+  repair=
+  updater_step=update
+  if unfinished; then repair=yes updater_step=install; fi
   # A person's own update or install holds the update lock: the request waits for the next run.
   flock -n "$update_lock" true || return 0
   log=$dir/.gtmworks-updater.log
@@ -1565,7 +1646,8 @@ ROW
   # The update's output can hold the one-time setup link while first run is open: the log is the install user's alone.
   ( umask 077; : > "$log" )
   [ -z "$fallback" ] || printf 'The automatic update runs at %s:00: it waited %s without a quiet hour, and no Agent is working.\n' "$fallback_hour" "$(minutes $((now - since)))" >> "$log"
-  say "The updater runs gtmworks update ($why), from gtmworks ${back:-(unrecorded)}; its output is in $log."
+  if [ -n "$repair" ]; then say "The updater runs gtmworks install ($why) to finish the update that did not finish, from gtmworks ${back:-(unrecorded)}; its output is in $log."
+  else say "The updater runs gtmworks update ($why), from gtmworks ${back:-(unrecorded)}; its output is in $log."; fi
   status=0
   # An automatic update names the moment it was decided, so it holds when someone comes back before it switches (#3079).
   # It was decided when auto_due began to read the install (its `now`), before the registry and the row were read again.
@@ -1576,7 +1658,7 @@ ROW
   rm -f "$dir/$progress_file"
   progress=file
   [ "$why" != request ] || progress=row
-  GTMWORKS_UPDATE_PROGRESS=$progress GTMWORKS_AUTOMATIC_UPDATE=$decided GTMWORKS_AUTOMATIC_FALLBACK=$fallback sh "$dir/gtmworks.sh" --command --dir "$dir" update >> "$log" 2>&1 || status=$?
+  GTMWORKS_UPDATE_PROGRESS=$progress GTMWORKS_AUTOMATIC_UPDATE=$decided GTMWORKS_AUTOMATIC_FALLBACK=$fallback GTMWORKS_FINISH=$repair sh "$dir/gtmworks.sh" --command --dir "$dir" "$updater_step" >> "$log" 2>&1 || status=$?
   # Someone came back, or an Agent began working, after it was decided (#3079): nothing was switched, and it stays due,
   # with the time it has waited, for the next quiet hour or its fallback. It is not a failure, so no hour's pause.
   if [ "$status" -eq "$waits_status" ] && [ "$why" = auto ]; then
@@ -1630,6 +1712,21 @@ ROW
   recovery=unconfirmed
   reason=
   ! grep -q '^Not enough free space in ' "$log" || reason=space
+  # The release from before serves again on its own record while the install's files stay the release it moved to (#3411):
+  # the next quiet hour, or Update now, finishes that release. Finishing it is the only way on, so nothing is put back
+  # from a backup: its migrations may have run. A run that left no record at all is put back from its backup below, save
+  # the finish itself: gtmworks install records no release while it runs and took no backup, and the update it finishes
+  # already ran this release's migrations, so a finish that fails again still waits to finish.
+  if { [ -n "$after" ] || [ -n "$repair" ]; } && unfinished; then
+    reason=unfinished
+    [ -n "$failed_stage" ] || failed_stage=install
+    # A database the update stopped before migrating still has the reasons from before #3411 and refuses this one: the
+    # failure is then recorded with no reason rather than lost.
+    updates failed "$(running_version)" "$failed_stage" "$recovery" "$reason" "$attempt" > /dev/null 2>&1 \
+      || updates failed "$(running_version)" "$failed_stage" "$recovery" '' "$attempt" > /dev/null || true
+    say "The update did not finish; gtmworks $(running_version | grep . || echo '(unrecorded)') stays on its files. The updater finishes it in the next quiet hour with automatic updates on, or when Update now is pressed. See $log." >&2
+    return 1
+  fi
   if [ -n "$after" ] && [ "$after" = "$before" ]; then
     case "$failed_stage" in
       ''|download) recovery=kept;;

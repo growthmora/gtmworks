@@ -7,6 +7,7 @@ import { cardOf, cardWindow, day, drawCard, initials, localDate, localTime, open
 import { held } from './state.js';
 import { fingerDrag } from './touch-drag.js';
 import { icon } from '../card-icons.js';
+import { writeTimer } from './timings.js';
 
 // The open card's checklists and their items (#1374, #1701).
 // Its checklists (#1374): the item composer open (its checklist and what is typed), the item and the checklist title
@@ -179,7 +180,12 @@ function drawItem(card, checklist, item) {
       } });
   } else name = el('span', { class: 'item-name', dir: 'auto', text: item.name });
   const tick = el('input', { type: 'checkbox', checked: item.checked, disabled: !changes, 'data-focus': `tick-${item.id}`, 'aria-label': item.name,
-    onchange: event => { const now = current(card), ticked = itemOf(now, item.id) ?? item; ticked.checked = event.target.checked; checklistsSave(now, () => `items/${item.id}`, 'PATCH', { checked: ticked.checked }); } });
+    onchange: event => {
+      // Drawn at once and timed to drawn and to saved (#3419); a tick the store refuses is said and the board read again.
+      const timed = writeTimer('tick');
+      const now = current(card), ticked = itemOf(now, item.id) ?? item; ticked.checked = event.target.checked;
+      checklistsSave(now, () => `items/${item.id}`, 'PATCH', { checked: ticked.checked }).then(timed);
+    } });
   const due = item.due || changes ? (changes
     ? el('button', { type: 'button', class: `item-due${item.due ? ' set' : ''}${overdue ? ' overdue' : ''}`, 'data-focus': `due-${item.id}`, 'data-anchor': `item-due:${item.id}`, 'aria-haspopup': 'dialog',
       'aria-label': item.due ? t('itemDueIs', item.name, when(item.due)) : t('itemDue', item.name), onclick: () => openPopover('item-due', item.id) }, icon('clock', 14), el('span', { text: item.due ? day(item.due) : '' }))

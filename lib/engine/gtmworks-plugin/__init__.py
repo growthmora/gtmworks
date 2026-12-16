@@ -79,7 +79,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, apps, auto_load, connections, generated, marks, plan, removals, routines, saves, servers, teamchat
+from . import acts, apps, auto_load, board, connections, generated, marks, plan, removals, routines, saves, servers, teamchat
 
 TOOL = "gtmworks_make_agent"
 # The Engine keeps a display name of 64 characters at most (hermes_cli.profiles.set_profile_display_name).
@@ -1234,6 +1234,8 @@ def register(ctx) -> None:
     ctx.register_hook("transform_tool_result", _transform_tool_result)
     # Any Agent may be mentioned on a Plan card (#1384): its Run's three tools, on every profile (plan.py).
     plan.register(ctx)
+    # Any Agent may be added to a Plan board as a member (#3421): a board Member's acts as its tools, as itself (board.py).
+    board.register(ctx)
     if MAIN_PROFILE.match(_profile()):
         # The team tools are named in the main Agent's own section of the prompt, whatever its instructions say.
         section(TEAM_SECTION, lambda _info: TEAM_RULE, TEAM_RULE)

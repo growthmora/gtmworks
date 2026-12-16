@@ -28,6 +28,9 @@ test('a delegate_task answer is one card for each sub-agent, working until the E
  assert.equal(subagentCards([call],[call],false)[0].unread,true);
  assert.equal(subagentCards([call],[call,back],false)[0].unread,undefined);
  assert.deepEqual(subagentCards([call],[call,back],false).map(card=>card.state),['done','done']);
+ // The time the Engine stored the result is when they ended (#3400).
+ assert.deepEqual(subagentCards([call],[call,{...back,timestamp:1765800000.5}]).map(card=>card.endedAt),['2025-12-15T12:00:00.500Z','2025-12-15T12:00:00.500Z']);
+ assert.equal(subagentCards([call],[call,back])[0].endedAt,undefined);
  assert.equal(delegationRow(back),true);
  assert.equal(delegationRow({role:'user',content:'hello'}),false);
 });

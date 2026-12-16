@@ -4,6 +4,7 @@ import { locationBadge } from './map.js';
 import { current, currentList, holdUntilDrawn, idle, openedHere, write } from './board.js';
 import { drawAddList, drawComposer, drawMenu, openComposer, placeMenu, setList } from './list-menu.js';
 import { cardOf, initials, openCard, personOf, redraw, saveCard, votesHiddenFrom } from './card.js';
+import { agentClass, withPhoto } from './faces.js';
 import { labelText } from './activity-words.js';
 import { roleOf } from '../card-role.mjs';
 import { drawBar, isSelected, selectFront } from './bulk.js';
@@ -36,8 +37,7 @@ export function draw(focus, { keepCard = false } = {}) {
   focus ??= document.activeElement?.closest?.('.add-list input') ? '.add-list input' : document.activeElement?.closest?.('.composer textarea') ? '.composer textarea' : undefined;
   const kept = new Map([...canvas.querySelectorAll('[data-cards]')].map(cards => [cards.dataset.cards, cards.scrollTop]));
   const lists = el('ol', { class: 'lists', 'aria-label': t('lists') }, held.board.lists.map(drawList));
-  // A Drawer keeps its one list (#1394): no list is added to it.
-  if (canChange && !held.board.drawer) lists.append(drawAddList());
+  if (canChange) lists.append(drawAddList());
   canvas.replaceChildren(lists);
   // The open list menu stands outside the scrolled lists, as Trello's popover does (#2352), so a pinned list cannot hold it.
   const menuList = held.menu && held.board.lists.find(one => one.id === held.menu);
@@ -419,7 +419,7 @@ function badgesOf(card, mirror = null) {
   const shown = card.members?.length > 3 ? card.members.slice(0, 2) : card.members ?? [];
   const more = (card.members?.length ?? 0) - shown.length;
   const faces = !mirror && card.members?.length ? el('ul', { class: 'faces front-faces', 'aria-label': t('members') },
-    shown.map(id => { const person = personOf(id); return el('li', {}, el('span', { class: 'face small', role: 'img', title: person.name, 'aria-label': person.name, 'data-initials': initials(person.name) })); }),
+    shown.map(id => { const person = personOf(id); return el('li', {}, withPhoto(el('span', { class: `face small${agentClass(person)}`, role: 'img', title: person.name, 'aria-label': person.name, 'data-initials': initials(person.name) }), person)); }),
     more > 0 && el('li', {}, el('span', { class: 'face small more', role: 'img', 'aria-label': t('moreMembers', more), title: t('moreMembers', more), 'data-initials': `+${more}` }))) : null;
   return badges.length || faces ? el('div', { class: 'badges' }, badges, faces) : null;
 }

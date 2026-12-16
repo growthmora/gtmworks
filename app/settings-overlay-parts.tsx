@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { InfoTip } from './settings-info';
+import { SettingsIcon } from './settings-icons';
 
 // The settings overlay's page head and section label (design-reference/app.js: sovHead, Label), kept apart from the
 // overlay's data so a section in its own file, and a component test, draw the same ones. A page or a section carries no
@@ -12,3 +13,6 @@ export const SubLabel=({id,info,infoId,children}:{id:string,info?:ReactNode,info
 // One of an Agent page's five groups (#615): its name once, its help beside it (#614), then its rows and parts. Its
 // heading takes the focus when an address opens the page at it, as the search box does (#2063).
 export const Group=({id,title,info,infoId,children}:{id:string,title:string,info?:ReactNode,infoId?:string,children:ReactNode})=><section className="set-group" aria-labelledby={id}>{info?<div className="set-group__row"><h4 className="set-group__h" id={id} tabIndex={-1}>{title}</h4><InfoTip about={title} id={infoId??`${id}-info`}>{info}</InfoTip></div>:<h4 className="set-group__h" id={id} tabIndex={-1}>{title}</h4>}{children}</section>;
+// The note a reader who cannot change a section reads above it (#3404): who changes it, from the section's own permission
+// (lib/settings-read-only.mjs), and that they see it read only.
+export const ReadOnlyNote=({text}:{text:string})=><p className="ro-note"><SettingsIcon name="shield"/><span>{text}</span></p>;

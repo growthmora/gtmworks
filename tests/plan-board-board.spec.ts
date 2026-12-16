@@ -94,7 +94,7 @@ test('through the gate, every write of a board, a list and a Plan card is made a
    ['board.created',null,{name:'Content plan',visibility:'company'}],
   ]);
   for(const entry of entries) {
-   expect(entry.person).toEqual({id:reviewer,name:'مراجع'});
+   expect(entry.person).toEqual({id:reviewer,name:'مراجع',photo:false});
    expect(Date.parse(entry.at)).toBeGreaterThanOrEqual(started-2000);
    expect(Date.parse(entry.at)).toBeLessThanOrEqual(Date.now()+2000);
   }

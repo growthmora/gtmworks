@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, type Page, laneRunAsync as query } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
@@ -9,7 +8,6 @@ import { earlyEnterTaken } from '../lib/early-enter';
 // are (lib/early-enter). The page's scripts are held back here, so the box is the server's alone: a plain Enter then
 // sends the message once the code is there, without a line end, and words typed after it stay in the box; Shift+Enter
 // stays a new line, and an Enter on an empty box sends nothing: in both, the next Enter, the code's, is the only send.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
@@ -18,12 +16,14 @@ let fake:Awaited<ReturnType<typeof laneHermes>>;
 let conversation='';
 
 test.describe.configure({mode:'serial'});
+// The presses here are made before the page is wired, on purpose: they do not wait for it (tests/wired.ts).
+test.use({actBeforeWired:true});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- query(`update public.people set language='en' where id='${omar}'`);
- query(`do $$ begin
+ await query(`update public.people set language='en' where id='${omar}'`);
+ await query(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;

@@ -78,3 +78,22 @@ test('an automatic line carries its plain words and a living thing its link',()=
   action:'member_changed',details:{person_name:'Gone'}},people,i18n('en').t,'en');
  expect(removedMember.link).toBeUndefined();
 });
+
+// #3384: a Routine's line links only to the Engine's own id, read for its Agent: a Routine gone from the Engine keeps the
+// row's words and no link, a live one still links, and a read that could not be made keeps the link it had.
+test('a Routine line links only while the Engine holds its id',()=>{
+ const people={members:[],agents:[{id:lead,name:'Lead',connection_id:'c',is_default:true}]};
+ const row={id:5,created_at:'2026-12-14T09:00:00Z',actor_kind:'person' as const,actor_id:karim,subject:'agent' as const,agent_id:lead,
+  action:'routine_changed',details:{agent_name:'Lead',routine:'Weekly report',routine_id:'aa00000000b1'}};
+ const line=(routines?:ReadonlyMap<string,ReadonlySet<string>>)=>entryLine(row,people,i18n('en').t,'en',routines);
+ expect(line(new Map([[lead,new Set(['aa00000000b1'])]])).link).toEqual({kind:'routine',agent:lead,id:'aa00000000b1'});
+ const gone=line(new Map([[lead,new Set(['bb00000000b2'])]]));
+ expect([gone.link,gone.obj]).toEqual([undefined,'Weekly report']);
+ // An Agent the Engine did not answer for, or no read at all: the line keeps the link it had.
+ expect(line(new Map([['a9',new Set(['cc00000000c3'])]])).link).toEqual({kind:'routine',agent:lead,id:'aa00000000b1'});
+ expect(line().link).toEqual({kind:'routine',agent:lead,id:'aa00000000b1'});
+ // An Agent removed for good keeps its rows but no Routine to open, whether or not the Engine's read answered.
+ const removed={members:[],agents:[]};
+ expect(entryLine(row,removed,i18n('en').t,'en').link).toBeUndefined();
+ expect(entryLine(row,removed,i18n('en').t,'en',new Map()).link).toBeUndefined();
+});

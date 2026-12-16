@@ -485,6 +485,8 @@ export async function conversationMessagesPage(db:Database,company:string,found:
   // Asked again after the wait: a send refused meanwhile leaves the session the Engine's to answer, not one still made.
   const heldNow=read.state==='missing'?heldSession(found.id):null;
   if(heldNow&&('opening' in heldNow||heldNow.made)) return {state:'none'};
+  // The Engine answered a sub-agent's session for this one (#3400): its rows are never drawn as the Conversation's.
+  if(read.state!=='found'&&read.strayed) logActionFailure('conversation',new Error('The agent engine answered a sub-agent\'s session in place of the Conversation\'s'));
   if(read.state!=='found') return {state:read.state};
   // A Run this person never watched finish (the worker let it go) still holds the sign-in its Agent started: it is kept on
   // the page's own read, as the person comes back to the link, so the vendor's way back finds it (#1133). A sign-in already

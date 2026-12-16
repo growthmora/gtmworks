@@ -1,7 +1,10 @@
 import { test as base, expect, type BrowserContext, type Page, type TestInfo } from '@playwright/test';
 import { nowhere, watchApi, watchOutside } from './offline.mjs';
+import { actBeforeWired, actWhenWired } from './wired';
 
 export * from '@playwright/test';
+// Every act waits until its target is wired (#3226): `expect` adds `toBeWired()` for a spec whose subject is the wiring.
+export { expect } from './wired';
 
 // The browser reaches nothing outside this machine (#266, tests/offline.mjs says what is local): it runs behind a proxy
 // nothing answers, which every local name bypasses, and every context it makes names each outside address it tried.
@@ -112,7 +115,7 @@ const watchDuplicateIds = (context: BrowserContext) => {
 };
 const duplicateNamed = ({ id, count, url }: DuplicateId) => `id "${id}" on ${count} elements at ${url}`;
 
-export const test = base.extend<{ outsideRequests: string[]; duplicateIds: void; clientErrors: { expect: (...errors: ExpectedClientError[]) => void } }, { outsideBetweenTests: string[]; clientErrorsBetweenTests: ClientError[] }>({
+export const test = base.extend<{ outsideRequests: string[]; duplicateIds: void; clientErrors: { expect: (...errors: ExpectedClientError[]) => void }; actBeforeWired: boolean; wiredActs: void }, { outsideBetweenTests: string[]; clientErrorsBetweenTests: ClientError[] }>({
   launchOptions: [async ({ launchOptions }, use) => use({ ...launchOptions, proxy: nowhere }), { scope: 'worker' }],
   outsideBetweenTests: [async ({}, use) => {
     await use(betweenTests);
@@ -128,11 +131,21 @@ export const test = base.extend<{ outsideRequests: string[]; duplicateIds: void;
     browser.on('context', watch);
     browser.on('context', watchErrors);
     browser.on('context', watchDuplicateIds);
+    browser.on('context', actWhenWired);
     await use(browser);
     browser.off('context', watch);
     browser.off('context', watchErrors);
     browser.off('context', watchDuplicateIds);
+    browser.off('context', actWhenWired);
   }, { scope: 'worker' }],
+  // Every act of a test waits until the control it acts on is wired (tests/wired.ts, #3226). A spec whose subject is a press
+  // made before then, its page's scripts held on purpose, turns that off with `test.use({ actBeforeWired: true })`.
+  actBeforeWired: [false, { option: true }],
+  wiredActs: [async ({ actBeforeWired: atOnce }, use) => {
+    actBeforeWired(atOnce);
+    await use();
+    actBeforeWired(false);
+  }, { auto: true }],
   // The test's own API client runs in this process, where the node guard refuses an outside call; this names it.
   request: [async ({ request }, use) => {
     watchApi(request, note);

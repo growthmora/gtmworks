@@ -2,10 +2,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { routePermission } from '@/lib/route-permissions.mjs';
-import { profileOf } from '@/lib/person-profile.mjs';
+import { nameOf, profileOf } from '@/lib/person-profile.mjs';
 
 // A person's username and bio (#2582): the Plan board's About form sends them here, and gtmworks keeps them on the
-// person (public.people), never in the Plan board's schema. The request runs as the signed-in person, so the table's
+// person (public.people), never in the Plan board's schema. Settings › Your profile (#3418) sends their name here too,
+// alone or with the two: it is written by public.set_name, on the caller's own row alone, so no request names whose name
+// it changes and an Administrator changes nobody else's. The request runs as the signed-in person, so the table's
 // own policy (`person_edit_own`) decides whose row it writes; the table's checks and its unique index repeat the rules
 // of lib/person-profile.mjs, so a caller that skips this route cannot store another shape or a username taken.
 const reply = (body: object, status = 200) => NextResponse.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -43,11 +45,22 @@ export async function PUT(request: NextRequest) {
   const sent = JSON.parse(raw);
   // The form says whose profile it showed: another tab may have signed someone else in since, and its draft is not theirs.
   if (sent?.person !== user.id) return reply({ error: 'profileOtherPerson' }, 409);
-  const checked = profileOf(sent);
-  if (!checked.ok) return reply({ error: checked.error }, 400);
-  const { data, error } = await db.from('people').update({ username: checked.username, bio: checked.bio }).eq('id', user.id).select('username,bio');
-  if (error) return error.code === uniqueViolation ? reply({ error: 'usernameTaken' }, 409) : reply({ error: 'profileSaveFailed' }, 500);
-  if (!data?.length) return reply({ error: 'profileSaveFailed' }, 500);
-  return reply({ username: checked.username, bio: checked.bio });
+  // A name alone changes the name alone; a username (or a bio) is checked and kept as the About form's rules say.
+  const naming = sent !== null && typeof sent === 'object' && 'name' in sent;
+  const named = naming ? nameOf(sent.name) : null;
+  if (named && !named.ok) return reply({ error: named.error }, 400);
+  const profiling = !naming || 'username' in sent || 'bio' in sent;
+  const checked = profiling ? profileOf(sent) : null;
+  if (checked && !checked.ok) return reply({ error: checked.error }, 400);
+  if (checked?.ok) {
+   const { data, error } = await db.from('people').update({ username: checked.username, bio: checked.bio }).eq('id', user.id).select('username,bio');
+   if (error) return error.code === uniqueViolation ? reply({ error: 'usernameTaken' }, 409) : reply({ error: 'profileSaveFailed' }, 500);
+   if (!data?.length) return reply({ error: 'profileSaveFailed' }, 500);
+  }
+  if (named?.ok) {
+   const { error } = await db.rpc('set_name', { chosen_name: named.name });
+   if (error) return reply({ error: 'profileSaveFailed' }, 500);
+  }
+  return reply({ ...(checked?.ok ? { username: checked.username, bio: checked.bio } : {}), ...(named?.ok ? { name: named.name } : {}) });
  } catch { return reply({ error: 'profileSaveFailed' }, 400); }
 }

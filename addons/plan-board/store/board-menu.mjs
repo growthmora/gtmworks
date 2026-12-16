@@ -21,7 +21,7 @@ import { cardColumns, mirrored, nameOf, locationColumns } from './rows.mjs';
 const boardNameOf=value=>nameOf(typeof value==='string'?value.replace(/\s+/g,' '):value,200);
 
 /**
- * A board deleted for good, with its lists, Plan cards and activity (deleteBoard below; a deleted account's Drawer, #2086):
+ * A board deleted for good, with its lists, Plan cards and activity (deleteBoard below):
  * its attachments' files go with it, its uploaded background (#1382) and those its Agents' comments handed (#1384), listed
  * for gtmworks's worker to delete from storage, in this transaction (#1375); its cards' description images by their rows'
  * own trigger (#1719). @param {Connection} db @param {string} company @param {string} board

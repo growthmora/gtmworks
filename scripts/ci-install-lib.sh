@@ -41,6 +41,44 @@ area_setup() {
   remove_failing_migration
   trap 'status=$?; if [ "$status" -ne 0 ]; then bash scripts/install-diagnostics.sh || true; fi; exit "$status"' EXIT
 }
+# The updater's timer the line put on this machine (get.sh install_updater), stopped while an area puts an install's
+# files in place by hand and started again after (#3393): it runs every minute and would act on the files mid-way, as it
+# does on a person's (get.sh drop_gone_addons). A systemd user timer stops; a cron line leaves the table, kept in
+# $RUNNER_TEMP, and goes back on resume. It returns once no run of the updater for the install in $1 is left, or fails
+# after five minutes.
+pause_updater_timer() {
+  paused_timer=
+  if systemctl --user is-active --quiet gtmworks-updater.timer 2> /dev/null; then
+    systemctl --user stop gtmworks-updater.timer || return 1
+    paused_timer=systemd
+  elif crontab -l 2> /dev/null | grep -F '# gtmworks updater' > /dev/null; then
+    crontab -l > "$RUNNER_TEMP/updater-crontab" || return 1
+    { grep -vF '# gtmworks updater' "$RUNNER_TEMP/updater-crontab" || true; } > "$RUNNER_TEMP/updater-crontab-paused"
+    crontab "$RUNNER_TEMP/updater-crontab-paused" || return 1
+    paused_timer=cron
+  fi
+  # pgrep reads a pattern, so the folder's own characters are escaped (as scripts/install-lane-machine.sh does).
+  local run
+  run=$(printf '%s' "gtmworks.sh --command --dir $1 updater" | sed 's/[][\.*^$+?(){}|]/\\&/g')
+  for _ in $(seq 1 300); do pgrep -f -- "$run" > /dev/null || return 0; sleep 1; done
+  return 1
+}
+resume_updater_timer() {
+  case "$paused_timer" in
+    systemd) systemctl --user start gtmworks-updater.timer;;
+    # The table as the pause left it gets back the one it had, so the updater's line keeps its place among the table's
+    # settings (SHELL, PATH). A table changed meanwhile keeps its change, and the updater's line goes back at its end. A
+    # table that cannot be read is never taken for an empty one: the one from before the pause goes back.
+    cron)
+      local table
+      if ! table=$(crontab -l 2> /dev/null) || [ "$table" = "$(cat "$RUNNER_TEMP/updater-crontab-paused")" ]; then
+        crontab "$RUNNER_TEMP/updater-crontab"
+      else
+        table=$(printf '%s\n' "$table" | grep -vF '# gtmworks updater') || true
+        { [ -z "$table" ] || printf '%s\n' "$table"; grep -F '# gtmworks updater' "$RUNNER_TEMP/updater-crontab"; } | crontab -
+      fi;;
+  esac
+}
 # The install's own Compose project and its database (docker-compose.install.yml).
 compose() { docker compose --env-file .env.install -f docker-compose.install.yml "$@"; }
 db() { compose exec -T db psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -At "$@"; }
@@ -340,6 +378,18 @@ publish_plan_board() {
   docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "localhost:5000/gtmworks-plan-board:$version" \
     | sed -n "s#^localhost:5000/gtmworks-plan-board@#localhost:5000/gtmworks-plan-board:$version@#p" | head -n 1
 }
+# A main build's Plan board Add-on (#3410): the image publish_plan_board pushed, marked as the main build of the commit $1
+# (PLAN_BOARD_BUILD, addons/plan-board/Dockerfile) and pushed as main, so release files that pin it differ from the
+# release's own in that digest alone. Prints it by tag and digest; publish_releases runs first.
+publish_plan_board_main() {
+  docker build -q -t localhost:5000/gtmworks-plan-board:main - > /dev/null <<DOCKERFILE || return 1
+FROM $plan_board
+ENV PLAN_BOARD_BUILD="main $1"
+DOCKERFILE
+  docker push -q localhost:5000/gtmworks-plan-board:main > /dev/null || return 1
+  docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' localhost:5000/gtmworks-plan-board:main \
+    | sed -n 's#^localhost:5000/gtmworks-plan-board@#localhost:5000/gtmworks-plan-board:main@#p' | head -n 1
+}
 # The fixed commits of main the release areas update from, each named once (#423). The release before the Engines (spec
 # #378, C1): the update and previous-archive areas. The release before the work sandbox, the commit spec #389's branch
 # last merged (#472): the sandbox-update and staged-update areas. Not origin/main or a pull request's base: once a spec
@@ -530,3 +580,13 @@ sandbox_memory_bytes() {
   esac
 }
 sandbox_nano_cpus() { awk -v cpus="$(sandbox_default cpus)" 'BEGIN { printf "%d\n", cpus * 1000000000 }'; }
+
+# One run of the updater on this source checkout (the proxy area's Plan board install, and the pair handoff proof's
+# first setup, #3502). The updater runs on an install the one line made, whose installer sits at its top
+# (scripts/get.sh in_install and run_installer). This checkout keeps it in scripts/, which finds the checkout from its
+# own path, so a stand-in there hands the updater's steps to it unchanged for this one run.
+run_updater_once() {
+  printf '%s\n' '#!/bin/sh' 'exec sh scripts/install.sh "$@"' > install.sh
+  HOME="$RUNNER_TEMP/updater-home" sh scripts/get.sh --command --dir "$PWD" updater || { rm -f install.sh; return 1; }
+  rm -f install.sh
+}

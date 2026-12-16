@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { laneHermes } from './lane-hermes';
@@ -11,7 +10,7 @@ import { chooseLanguageInSettings } from './choose-language';
 // Task window's status, with Undo; and the board filters by Assignee, an Agent only (its line filter is
 // kanban-lines.spec.ts). In progress and Review are the work's own, and a move the Engine does not take leaves the Task
 // where it was with its reason in one line. A Viewer is offered none of this and is refused on the server.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const query=(sql:string)=>laneRunAsync(sql);
 const rs='10000000-0000-0000-0000-000000000001';
 const rsProfile=`co-${rs.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
@@ -24,7 +23,7 @@ test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
- query(`do $$ begin
+ await query(`do $$ begin
    insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}'),('${seo}','${rs}');
    insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${rs}','Ads',false,'${adsProfile}'),
     ('${seo}','${rs}','Seo',false,'${seoProfile}');
@@ -150,7 +149,7 @@ test('two people editing one Card: the second save does not undo the first one\'
  const id=put({title:'Launch email',status:'todo',body:'Tell the old students.'});
  // The row a Card the board made has beside it: with no Agent, it is what lets the Manager, who does not see Seo, open
  // the Card (#912, lib/company-board.mjs shownWithoutAgent).
- query(`insert into public.kanban_cards(company_id,task_id) values ('${rs}','${id}') on conflict do nothing`);
+ await query(`insert into public.kanban_cards(company_id,task_id) values ('${rs}','${id}') on conflict do nothing`);
  await signIn(page,'omar@example.com',`${board}?card=${id}`);
  const sheet=windowOf(page);
  // Omar starts on the description.
@@ -380,13 +379,6 @@ test('the board\'s Assignee filter opens a menu that shows every choice, at 1440
    for(const card of ours) await expect(cardOn(page,card)).toHaveCount(shownCards.includes(card)?1:0);
   }
  }
- await page.setViewportSize({width:1440,height:900});
- await page.locator('#btn-me').click();
- const account=page.locator('#me-menu');
- await expect(account).toBeVisible();
- const [menuBox,buttonBox]=[(await account.boundingBox())!,(await page.locator('#btn-me').boundingBox())!];
- expect(menuBox.y+menuBox.height).toBeLessThanOrEqual(buttonBox.y+4);
- expect(menuBox.height).toBeGreaterThan(100);
 });
 
 test('a Viewer is offered none of these changes and is refused each on the server, with nothing asked of the Engine',async({page})=>{

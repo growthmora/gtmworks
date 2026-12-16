@@ -10,6 +10,7 @@ import { noteQuote, noteSaid, noteSentences } from '../addons/plan-board/public/
 import { emailEventKinds, noteFilters, noteKinds } from '../addons/plan-board/store/notifications.mjs';
 import { frameReader } from '../addons/plan-board/frames.mjs';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
+import { modulesRun } from '../addons/plan-board/assets.mjs';
 
 const catalogues=cataloguesOf('addons/plan-board/messages');
 
@@ -365,7 +366,10 @@ test('a person\'s page hears each of their notifications on its socket, and stop
  // The bell is on a person's page, with its script; a visitor's page has neither.
  const page=await (await fetch(`http://127.0.0.1:${port}/`,{headers:gate()})).text();
  assert.match(page,/id="bell"/);
- assert.match(page,/src="assets\/[0-9a-f]{16}\/page\/bell\.js"/);
+ // Its one script (#3452) runs the bell's module; a visitor's runs none.
+ assert.match(page,/src="assets\/[0-9a-f]{16}\/built\/home\.js"/);
+ assert.ok(modulesRun('home',false).includes('/page/bell.js'));
+ assert.ok(!modulesRun('start',true).includes('/page/bell.js'));
  for(const [name,kinds] of Object.entries(noteFilters)) assert.ok(page.includes(`<option value="${name}" data-kinds="${kinds.join(' ')}">`),name);
  // Its service worker and the install's push key are served to a person through the gate; the key is the public half alone.
  const worker=await fetch(`http://127.0.0.1:${port}/sw.js`,{headers:gate()});

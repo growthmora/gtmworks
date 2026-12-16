@@ -1,8 +1,6 @@
-import { test, expect, freshSeed, laneRowsAsync, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, type Page, laneRunAsync as query } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
-import { hydrated } from './hydrated';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 
@@ -14,7 +12,6 @@ import { signIn } from './sign-in';
 // Turn runs, and a Member who may not write in the Conversation is refused. The fake Engine (tests/fake-hermes-socket)
 // steers as the probe recorded (docs/engine-probes/conversation-socket.md section 2). No step waits a fixed time: a
 // Turn is held at its DELAY until the test releases it.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
@@ -26,8 +23,8 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- query(`update public.people set language='en' where id='${omar}'`);
- query(`do $$ begin
+ await query(`update public.people set language='en' where id='${omar}'`);
+ await query(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${agent}','${company}','${randomUUID()}','Ads',false,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
@@ -50,14 +47,14 @@ async function repliedOnce(page:Page,words:RegExp) {
 // and the Turn then never reads as running (#1229, #1404). Every read while the page or the fake may be serving is async.
 const storedOf=async(conversation:string)=>String((await laneRowsAsync<{hermes_session_id:string|null}>(`select hermes_session_id from public.conversations where id='${conversation}'`))[0].hermes_session_id);
 const running=async(conversation:string)=>{ try { return liveOf(await storedOf(conversation))?.running===true; } catch { return false; } };
-const fresh=()=>{
+const fresh=async()=>{
  const conversation=randomUUID();
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Ads',null)`);
+ await query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Ads',null)`);
  return conversation;
 };
 const box=(page:Page)=>page.getByLabel('Message',{exact:true});
 // A press before React hydrated the server-drawn box starts no Turn (#1946 cause B).
-const send=async(page:Page,text:string)=>{ await hydrated(box(page)); await box(page).fill(text); await box(page).press('Enter'); };
+const send=async(page:Page,text:string)=>{ await box(page).fill(text); await box(page).press('Enter'); };
 const steerButton=(page:Page)=>page.getByRole('button',{name:/^Steer Ads: /});
 // The thread's messages in order: who wrote each, a steer marked, and its first words.
 const thread=(page:Page)=>page.locator('.msg').evaluateAll(items=>items.map(item=>{
@@ -68,7 +65,7 @@ const thread=(page:Page)=>page.locator('.msg').evaluateAll(items=>items.map(item
 }));
 // A Conversation of Omar's whose first Turn runs, held at its DELAY.
 async function working(page:Page,text:string) {
- const conversation=fresh();
+ const conversation=await fresh();
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(box(page)).toBeVisible({timeout:20000});
  await send(page,text);
@@ -127,7 +124,7 @@ test('a steer during a Turn with no tool call, sent with Ctrl+Enter, is answered
 
 test('Steer is not offered when no Turn runs, and a steer naming no running Turn is refused',async({page})=>{
  test.setTimeout(120000);
- const conversation=fresh();
+ const conversation=await fresh();
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(box(page)).toBeVisible({timeout:20000});
  await send(page,'REPLY Done at once.');

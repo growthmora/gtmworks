@@ -29,3 +29,5 @@ __pycache__/
 # A Playwright config of a session's own is never kept: one spec runs on its own lane, `npx playwright test <file>` (#2868)
 playwright.local.*
 playwright.*.local.*
+# The isolated pair handoff proof's evidence, kept by ./ci.sh install pair-handoff (#3502).
+/pair-handoff-evidence.json

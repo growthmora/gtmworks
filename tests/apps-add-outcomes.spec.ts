@@ -4,7 +4,6 @@ import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
-import { hydrated } from './hydrated';
 
 // #3042: Settings › Apps and the Connect apps sheet tell only what is true. RS Learning has Lead, its main Agent on the
 // Company's profile, and Writer on a profile of its own, in the fake Engine.
@@ -62,7 +61,6 @@ test('Connect apps lists an app still being checked under Connected, and moves i
  const held:Route[]=[]; let open=false;
  await page.route(url=>url.pathname==='/api/company-apps'&&url.searchParams.has('test'),route=>{ if(open) void route.continue(); else held.push(route); });
  await signIn(page,'omar@example.com','/c/rs-learning/home');
- await hydrated(page.locator('#btn-apps'));
  await page.locator('#btn-apps').click();
  const card=(name:string)=>sheetOf(page).locator('.app-card').filter({has:page.getByRole('heading',{level:5,name,exact:true})});
  await expect(card('Notion').locator('.app__state')).toHaveText('Checking…');
@@ -81,7 +79,6 @@ test('Connect apps lists an app still being checked under Connected, and moves i
 test('an Add whose Activity line could not be written says added with its line missing, and Add again writes the line once',async({page})=>{
  const fn='public.record_app_connected(uuid,text,uuid,text[],text)';
  await signIn(page,'omar@example.com','/c/rs-learning/home');
- await hydrated(page.locator('#btn-apps'));
  await page.locator('#btn-apps').click();
  const sheet=sheetOf(page);
  await expect(sheet.locator('#apps-own')).toBeVisible();
@@ -116,7 +113,6 @@ test('a preset added for two Agents, one failing, keeps each Agent\'s outcome as
  await expect(page.locator('.app__name')).toHaveText(['Odoo']);
  await page.getByRole('link',{name:'Connect Odoo'}).click();
  await expect(page.locator('#sov-h')).toHaveText('Connect Odoo');
- await hydrated(page.locator('#own-add'));
  await page.getByRole('textbox',{name:'Value 1'}).fill('odoo-api-key');
  await page.locator(`#own-pick-${writer}`).click();
  await expect(page.locator(`#own-pick-${writer}`)).toHaveAttribute('aria-checked','true');
@@ -136,7 +132,6 @@ test('a preset whose Activity line could not be written is finished from the App
  await expect(page.locator('.app__name')).toHaveText(['Open Design']);
  await page.getByRole('link',{name:'Connect Open Design'}).click();
  await expect(page.locator('#sov-h')).toHaveText('Connect Open Design');
- await hydrated(page.locator('#own-add'));
  await expect(page.locator(`#own-pick-${lead}`)).toHaveAttribute('aria-checked','true');
  await laneRunAsync(`revoke execute on function ${fn} from authenticated`);
  try {

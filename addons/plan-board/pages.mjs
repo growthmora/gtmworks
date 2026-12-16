@@ -2,9 +2,9 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { reactions } from './comments.mjs';
-import { guest, hasDrawer, visitor } from './contract.mjs';
+import { guest, visitor } from './contract.mjs';
 import { colours } from './labels.mjs';
-import { assetsPath, modulesOf, sheetsOf } from './assets.mjs';
+import { assetsPath, pageScript, sheetsOf } from './assets.mjs';
 import { cataloguesOf } from './messages.mjs';
 import { ownStickers } from './stickers.mjs';
 import { noteFilters } from './store/notifications.mjs';
@@ -26,16 +26,20 @@ export const wordsOf=language=>(/** @type {string} */ name,/** @type {string[]} 
  return said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 };
 /**
- * What a page's head names for its scripts (#2801): every module they import, each as a `modulepreload` link, so a browser
- * opening the page cold asks for them all at once (assets.mjs modulesOf). The same few pages are drawn again and again,
- * so each set is worked out once. @type {Map<string,string>}
+ * What a page's head names for its script (#2801, #3452): its one bundled script and every chunk it imports, each as a
+ * `modulepreload` link, so a browser opening the page cold asks for them all at once (assets.mjs pageScript), then the
+ * script itself. The same few pages are drawn again and again, so each is worked out once. @type {Map<string,string>}
  */
-const preloads=new Map();
-/** @param {string[]} entries */
-const preloadsOf=entries=>{
- const key=entries.join(' ');
- if(!preloads.has(key)) preloads.set(key,modulesOf(entries).map(path=>`<link rel="modulepreload" href="${assetsPath}${path}">`).join(''));
- return /** @type {string} */(preloads.get(key));
+const scripts=new Map();
+/** @param {string} script @param {boolean} visitor */
+const scriptsOf=(script,visitor)=>{
+ const key=`${script} ${visitor}`;
+ if(!scripts.has(key)) {
+  const [own,...chunks]=pageScript(script,visitor);
+  scripts.set(key,[own,...chunks].map(path=>`<link rel="modulepreload" href="${assetsPath}${path}">`).join('')
+   +`<script type="module" src="${assetsPath}${own}"></script>`);
+ }
+ return /** @type {string} */(scripts.get(key));
 };
 export const escape=(/** @type {string} */ text)=>text.replace(/[&<>"']/g,mark=>`&#${mark.charCodeAt(0)};`);
 
@@ -103,61 +107,42 @@ const bellOf=t=>`<div class="top-bar" role="banner"><div class="tb-start">`
  +`<button type="button" class="tb-icon tb-avatar" id="tb-account" aria-haspopup="dialog" aria-expanded="false" aria-label="${escape(t('accountMenu'))}" title="${escape(t('accountMenu'))}">${topbarIcons.person}</button></div></div>`;
 /**
  * The account pages' and the shortcuts dialog's icons (#2362), our own 16 px line drawings as the reference draws them:
- * the person, their activity, a card, a gear, the collapse chevron, close and the keyboard.
+ * their activity, a card, search, the collapse chevron and close.
  */
 export const accountIcons={
- user:'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="5.5" r="2.75"/><path d="M3 13.5a5 5 0 0 1 10 0"/></svg>',
  history:'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.75 8a5.25 5.25 0 1 0 1.6-3.8"/><path d="M2.5 2.75v2.5H5"/><path d="M8 5.25V8l2 1.25"/></svg>',
  card:'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3.5" width="12" height="9" rx="1.5"/><path d="M4.5 6.5h5M4.5 9h3"/></svg>',
- gear:'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="2"/><path d="M8 1.75v1.6M8 12.65v1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M1.75 8h1.6M12.65 8h1.6M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"/></svg>',
  chevLeft:'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.75 4.5 6.25 8l3.5 3.5"/></svg>',
  close:'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m4 4 8 8M12 4l-8 8"/></svg>',
  search:'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="7" r="4.25"/><path d="m10.25 10.25 3.25 3.25"/></svg>',
- help:'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M6.25 6.25a1.75 1.75 0 1 1 2.5 1.6c-.5.25-.75.65-.75 1.15M8 11.4h.01"/></svg>',
- lock:'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="10" height="6.5" rx="1.5"/><path d="M5.25 7V5.25a2.75 2.75 0 0 1 5.5 0V7"/></svg>',
- rocket:'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.75c2.5 1.25 3.75 3.75 3.5 6.5L8 11.75 4.5 8.25C4.25 5.5 5.5 3 8 1.75Z"/><circle cx="8" cy="6.25" r="1"/><path d="M4.5 9.5 2.5 11.5l2 .25.25 2 2-2M11.5 9.5l2 2-2 .25-.25 2-2-2"/></svg>',
- feedback:'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"/><path d="M5.5 6.5h5"/></svg>',
- warn:'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2 14.25 13H1.75z"/><path d="M8 6.5v3M8 11.5h.01"/></svg>',
- keyboard:'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1.75" y="4" width="12.5" height="8" rx="1.5"/><path d="M4 6.5h.1M6.5 6.5h.1M9 6.5h.1M11.5 6.5h.1M4.5 9.5h7"/></svg>',
- userPlus:'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="6.5" cy="5.5" r="2.75"/><path d="M1.5 13.5a5 5 0 0 1 10 0M12.5 4.5v4M10.5 6.5h4"/></svg>',
- logout:'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 2.75h-3v10.5h3M6 8h7.5M11 5.5 13.5 8 11 10.5"/></svg>',
- check:'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-7"/></svg>',
- hexagon:'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.75 13.5 4.9v6.2L8 14.25 2.5 11.1V4.9z"/><circle cx="8" cy="8" r="2"/></svg>',
- sparkles:'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2.5 7 5.5 10 6.5 7 7.5 6 10.5 5 7.5 2 6.5 5 5.5z"/><path d="M11.5 9.5l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z"/></svg>',
- flask:'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6.25 2.5h3.5M6.75 2.5v4L3.5 12.25a1 1 0 0 0 .9 1.5h7.2a1 1 0 0 0 .9-1.5L9.25 6.5v-4"/><path d="M4.75 10h6.5"/></svg>',
- external:'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 2.5h4v4M13.5 2.5 8 8"/><path d="M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3"/></svg>',
- emptyArt:'<svg class="empty-art" viewBox="0 0 64 64" width="64" height="64" aria-hidden="true" focusable="false"><rect x="4" y="14" width="52" height="40" rx="4" fill="var(--pb-background-neutral-hovered)" transform="rotate(6 30 34)"/><rect x="4" y="12" width="52" height="40" rx="4" fill="var(--pb-surface-sunken)" stroke="var(--pb-divider)"/><rect x="10" y="20" width="12" height="16" rx="2" fill="var(--pb-background-neutral-hovered)"/><rect x="25" y="20" width="12" height="10" rx="2" fill="var(--pb-background-neutral-hovered)"/><rect x="40" y="20" width="10" height="14" rx="2" fill="var(--pb-background-neutral-hovered)"/><circle cx="54" cy="10" r="7" fill="var(--pb-icon-success)"/><path d="M54 6.5v7M50.5 10h7" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/></svg>'
 };
 /**
  * A page of the Add-on, in the person's language and direction and their light or dark. Its script is native ES modules
- * (#1701): app.js on every page, and before it the page's own (`script`). The Company's
- * boards and a board's page are drawn in the split screen (#1394), with the layout the person left (`split`, their
- * settings): its script, page/split.js, puts the Drawer and the Planner beside the page's own.
+ * (#1701): app.js on every page, and before it the page's own (`script`), bundled as one script with their chunks (#3452).
  * @param {import('./contract.mjs').GateAt} at @param {string} title @param {string} body
- * @param {boolean} [canChange] @param {''|'start'|'me'|'board-import'|'company-views'} [script] the page's own module under page/, a board's (`start`),
- * a person's own pages' (`me`, #1395) or the import's (#1398) @param {{layout:unknown}|null} [split]
+ * @param {boolean} [canChange] @param {''|'start'|'home'|'me'|'board-import'|'company-views'} [script] the page's own module under page/, a board's (`start`),
+ * a person's own pages' (`me`, #1395) or the import's (#1398)
  * @param {boolean} [shortcuts] whether the person's keyboard shortcuts are on (#1841), read by the shortcuts list and the board
  */
-export function page(at,title,body,canChange=writes(at.role),script='',split=null,shortcuts=true) {
+export function page(at,title,body,canChange=writes(at.role),script='',shortcuts=true) {
  const t=wordsOf(at.language);
  const scheme=at.theme==='device'?'light dark':at.theme;
  // The words the page's script draws the board with, in the person's language.
  const said=JSON.stringify(catalogues[at.language]).replace(/</g,'\\u003c');
- // The page's modules, in the order they run: its own, the split screen's, the board's app, and on a person's page the
- // bell (#1377), the search box beside it (#1390) and the menus; a visitor, who has no person, has none of those.
- const modules=[...script?[`/page/${script}.js`]:[],...split?['/page/split.js']:[],'/app.js',...at.role===visitor?[]:['/page/bell.js','/page/search.js','/page/menus.js']];
- return `<!doctype html><html lang="${at.language}" dir="${at.language==='ar'?'rtl':'ltr'}" style="color-scheme:${scheme}" data-theme="${at.theme}"><head><meta charset="utf-8">`
+ // The page's modules run in this order, bundled as one script (assets.mjs, #3452): its own, the board's app, and on a
+ // person's page the bell (#1377), the search box beside it (#1390) and the menus; a visitor, who has no person, has none
+ // of those. The last, on every page, says the page is wired (#3226): the root element is drawn `data-wired="false"` and
+ // page/wired.js sets it.
+ return `<!doctype html><html lang="${at.language}" dir="${at.language==='ar'?'rtl':'ltr'}" style="color-scheme:${scheme}" data-theme="${at.theme}" data-wired="false"><head><meta charset="utf-8">`
   +`<meta name="viewport" content="width=device-width, initial-scale=1"><base href="${escape(at.prefix)}/"><title>${escape(title)}</title>`
-  // The page's look as one stylesheet (#2801, assets.mjs sheetsOf), the split screen's and the bell's in it when it shows them.
-  +`<link rel="stylesheet" href="${assetsPath}/${sheetsOf({split:Boolean(split),bell:at.role!==visitor})}">`
-  +preloadsOf(modules)
-  +`<script src="${assetsPath}/markdown.js" defer></script>${modules.map(named=>`<script type="module" src="${assetsPath}${named}"></script>`).join('')}</head>`
-  +`<body data-plan-board-version="${escape(version)}" data-role="${escape(at.role)}" data-can-change="${canChange}"${at.role===visitor?'':` data-shortcuts="${shortcuts?'on':'off'}"`}${split?` data-drawer="${hasDrawer(at.role)}"`:''}>${at.role===visitor?'':bellOf(t)}${body}`
+  // The page's look as one stylesheet (#2801, assets.mjs sheetsOf), the bell's in it when it shows the bell.
+  +`<link rel="stylesheet" href="${assetsPath}/${sheetsOf({bell:at.role!==visitor})}">`
+  +scriptsOf(script,at.role===visitor)+`</head>`
+  +`<body data-plan-board-version="${escape(version)}" data-role="${escape(at.role)}" data-can-change="${canChange}"${at.role===visitor?'':` data-person="${escape(at.person)}" data-shortcuts="${shortcuts?'on':'off'}"`}>${at.role===visitor?'':bellOf(t)}${body}`
   +`<script type="application/json" id="words">${said}</script>`
   +`<script type="application/json" id="colours">${JSON.stringify(colours)}</script>`
   +`<script type="application/json" id="reactions">${JSON.stringify(reactions)}</script>`
   +`<script type="application/json" id="stickers">${JSON.stringify(ownStickers)}</script>`
-  +(split?`<script type="application/json" id="layout">${JSON.stringify(split.layout??null).replace(/</g,'\\u003c')}</script>`:'')
   +`<p class="status" id="status" role="status" aria-live="polite"></p>`
   +`<p class="hint" id="shortcuts-hint">${escape(t('shortcutsHint'))}</p>`
   // The keyboard shortcuts dialog (#1391), as design-reference-plan-board draws it (#2362): Trello's rows, the person's
@@ -177,16 +162,16 @@ export function page(at,title,body,canChange=writes(at.role),script='',split=nul
  * write (from scratch or from a template, #1383), the gallery of the Company's templates the person reads, each made into
  * a board from there, its boards in one collection when one is chosen, its closed boards, each opened to reopen or delete
  * it, and its collections, which a Member who makes boards makes, renames and deletes (#1383). A Guest sees no collection.
- * In the split screen with the person's layout (#1394). It is the person's Home (#1395): above the Company's boards, the
+ * It is the person's Home (#1395): above the Company's boards, the
  * boards they viewed lately and those they starred, each a tile that opens it; and the way to My cards and My activity.
  * @param {import('./contract.mjs').GateAt} at @param {import('./db.mjs').Board[]} boards @param {string} said what went wrong, or ''
  * @param {import('./db.mjs').Board[]} [closed]
  * Its own states (#2458, workspace-pages.mjs) are its other `view`s: Home's feed (`home`, with `upNext`), the full gallery of
  * templates (`templates`, in one `category` or all) and, for a Company Administrator, the workspace's Export (`export`,
  * with its past `exports`); on the boards, Most popular templates unless the person `dismissed` it.
- * @param {{collections?:Array<{id:string,name:string,boards:string[]}>,collection?:{id:string,name:string}|null,templates?:import('./db.mjs').Board[],layout?:unknown,shortcuts?:boolean,recent?:Array<Pick<import('./db.mjs').Board,'id'|'name'|'starred'|'background'>>,view?:'boards'|'home'|'templates'|'export',upNext?:any[],dismissed?:boolean,category?:string|null,exports?:any[]}} [more]
+ * @param {{collections?:Array<{id:string,name:string,boards:string[]}>,collection?:{id:string,name:string}|null,templates?:import('./db.mjs').Board[],shortcuts?:boolean,recent?:Array<Pick<import('./db.mjs').Board,'id'|'name'|'starred'|'background'>>,view?:'boards'|'home'|'templates'|'export',upNext?:any[],dismissed?:boolean,category?:string|null,exports?:any[]}} [more]
  */
-export function homePage(at,boards,said='',closed=[],{collections=[],collection=null,templates=[],layout=null,shortcuts=true,recent=[],view='boards',upNext=[],dismissed=false,category=null,exports=[]}={}) {
+export function homePage(at,boards,said='',closed=[],{collections=[],collection=null,templates=[],shortcuts=true,recent=[],view='boards',upNext=[],dismissed=false,category=null,exports=[]}={}) {
  const t=wordsOf(at.language);
  const makes=makesBoards(at.role), manages=writes(at.role);
  const workspace=at.companyName||t('workspaceWord');
@@ -276,14 +261,14 @@ export function homePage(at,boards,said='',closed=[],{collections=[],collection=
    // Create Workspace (#2458): a Workspace is a Company, which only the install owner makes, on gtmworks's server.
    +(at.makesCompanies?createWorkspace(t,{icon}):''))
   +`<div class="hm-sep"></div><nav class="hm-nav" aria-label="${escape(t('yourPages'))}"><ul>`
-  +navLink('cards','myCards',false,'card')+navLink('activity','myActivity',false,'clock')+(at.role===guest?navLink('views','companyViews',false,'card'):'')+navLink('settings','settingsTab',false,'gear')+'</ul></nav></aside>';
+  +navLink('cards','myCards',false,'card')+navLink('activity','myActivity',false,'clock')+(at.role===guest?navLink('views','companyViews',false,'card'):'')+(at.role===guest?'':navLink(`${settingsHref}?section=account`,'yourAccount',false,'gear',true))+'</ul></nav></aside>';
  return page(at,t('planBoards'),`<main class="home hm-wrap" id="hm-main" data-view="${view}" data-photos="${at.photos===true&&makes}">${nav}<div class="hm-content">`
   +(view==='home'?homeFeed(t,upNext,recent,{icon,language:at.language})
    :view==='templates'?templatesGallery(t,templates,{category,makes,visibilityChoice,icon,dismissed})
    :view==='export'?workspaceExport(t,exports,{icon})
    // The boards page says in one line what the Plan board is for (#2940, #2789), where the approved prototype has its heading line.
    :`<h1 class="visually-hidden">${escape(t('planBoards'))}</h1><p class="st-lede" id="boards-purpose">${escape(t('planBoardsPurpose'))}</p>${guests}${error}${gallery}${rows}${workspaceRow}${guestBlock}${closedBoards}${managed}`)
-  +'</div></main>',writes(at.role),'home',{layout},shortcuts);
+  +'</div></main>',writes(at.role),'home',shortcuts);
 }
 /**
  * A board's tile on Home (#1395): its name on its background (a colour, an uploaded image or a library photo's small
@@ -320,26 +305,24 @@ export function companyViewsPage(at,settings) {
  const t=wordsOf(at.language);
  // Trello's workspace Table and Calendar (#2360): full width, under its own head with the filter and the way back, drawn by
  // page/company-views.js from the API (store/company-views.mjs).
- return page(at,t('companyViews'),`<main class="wv company-views${settings.colourBlind?' colour-blind':''}" id="company-views"><div id="company-views-body" aria-busy="true"><p class="empty">…</p></div></main>`,writes(at.role),'company-views',null,settings.shortcuts);
+ return page(at,t('companyViews'),`<main class="wv company-views${settings.colourBlind?' colour-blind':''}" id="company-views"><div id="company-views-body" aria-busy="true"><p class="empty">…</p></div></main>`,writes(at.role),'company-views',settings.shortcuts);
 }
 const visibilityWords=/** @type {const} */({private:'visibilityPrivate',company:'visibilityCompany',public:'visibilityPublic'});
 /**
  * One board: its name, the person's role on it, its visibility and its people (public/app.js draws the Share dialog),
  * and its lists and Plan cards, which public/app.js draws from the API. Only its Members and Admins are offered changes.
  * @param {import('./contract.mjs').GateAt} at @param {import('./db.mjs').Access} board
- * @param {string|null} card the Plan card open on it, or null @param {{colourBlind:boolean,shortcuts:boolean,layout?:unknown,aiActs?:boolean}} settings
+ * @param {string|null} card the Plan card open on it, or null @param {{colourBlind:boolean,shortcuts:boolean,aiActs?:boolean}} settings
  */
 export function boardPage(at,board,card,settings) {
  const t=wordsOf(at.language);
- // A person's Drawer (#1394) is named in their own words, whatever its row is called.
- const name=board.drawer?t('drawer'):board.name;
+ const name=board.name;
  const role=board.role?t('yourRole',t(roleWords[board.role])):t(at.role===visitor?'publicReadOnly':'notOnBoard');
  return page(at,name,`<main class="board${settings.colourBlind?' colour-blind':''}" id="board" data-board="${escape(board.id)}"${card?` data-card="${escape(card)}"`:''} data-person="${escape(at.person)}" data-role="${escape(board.role??'')}" data-member="${board.member}" data-ai-acts="${settings.aiActs!==false}" data-frame="${escape(at.prefix.replace(/\/addon$/,''))}"`
-  +` data-visibility="${escape(board.visibility)}" data-visitor="${at.role===visitor}" data-closed="${board.closed}" data-photos="${at.photos===true}"${at.docs?` data-docs="${escape(at.docs)}"`:''} data-receiving="${Boolean(at.receiving)}"${board.drawer?' data-drawer="true"':''}${at.map?` data-map="${escape(JSON.stringify(at.map))}"`:''}>${at.role===visitor?'':`<a class="back" href="./">${escape(t('allBoards'))}</a>`}<header class="board-head">`
-  // A Drawer (#1810) is its owner's alone: no role, Share, Join board or visibility in its head.
-  +`<h1 id="board-name"><bdi>${escape(name)}</bdi></h1>${board.drawer?'':`<p class="role" id="your-role">${escape(role)}</p>`}<div class="board-tools" id="board-tools"></div>`
+  +` data-visibility="${escape(board.visibility)}" data-visitor="${at.role===visitor}" data-closed="${board.closed}" data-photos="${at.photos===true}"${at.docs?` data-docs="${escape(at.docs)}"`:''} data-receiving="${Boolean(at.receiving)}"${at.map?` data-map="${escape(JSON.stringify(at.map))}"`:''}>${at.role===visitor?'':`<a class="back" href="./">${escape(t('allBoards'))}</a>`}<header class="board-head">`
+  +`<h1 id="board-name"><bdi>${escape(name)}</bdi></h1><p class="role" id="your-role">${escape(role)}</p><div class="board-tools" id="board-tools"></div>`
   +`<p class="live" id="live" data-live="${at.role===visitor?'off':'opening'}" data-open="${escape(t('live'))}" data-reconnecting="${escape(t('liveReconnecting'))}" data-closed="${escape(t('liveClosed'))}" aria-live="polite"></p></header>`
-  +`<div class="canvas" id="canvas" aria-busy="true"></div></main>`,!board.closed&&(board.role==='admin'||board.role==='member'),'start',at.role===visitor?null:{layout:settings.layout??null},settings.shortcuts);
+  +`<div class="canvas" id="canvas" aria-busy="true"></div></main>`,!board.closed&&(board.role==='admin'||board.role==='member'),'start',settings.shortcuts);
 }
 /** The Markdown of a description drawn as elements, as page/description.js draws it, for a page with no scripts. @param {string} markdown */
 function markdownOf(markdown) {
@@ -432,7 +415,7 @@ export function privatePage(at,board,shortcuts=true) {
   :board.closed?`<p class="asked" role="status">${escape(t('closedNoRequests'))}</p>`
   :`<form method="post" action="b/${escape(board.id)}/ask"><button type="submit">${escape(t('askToJoin'))}</button></form>`;
  return page(at,t('privateBoard'),`<main class="home closed"><a class="back" href="./">${escape(t('allBoards'))}</a><h1>${escape(t('privateBoard'))}</h1>`
-  +`<p>${escape(t('privateBoardSaid'))}</p>${ask}</main>`,undefined,'',null,shortcuts);
+  +`<p>${escape(t('privateBoardSaid'))}</p>${ask}</main>`,undefined,'',shortcuts);
 }
 /**
  * An invite link opened by a Member of the Company: the board it leads to and the role it gives them, and a button
@@ -445,7 +428,7 @@ export function invitationPage(at,token,invitation,shortcuts=true) {
  const act=invitation.member?`<a class="button" href="b/${escape(invitation.board)}">${escape(t('openBoard',invitation.name))}</a>`
   :invitation.closed?'':`<form method="post" action="join/${escape(token)}"><button type="submit">${escape(t('joinBoard'))}</button></form>`;
  return page(at,invitation.name,`<main class="home closed"><a class="back" href="./">${escape(t('allBoards'))}</a><h1><bdi>${escape(invitation.name)}</bdi></h1>`
-  +`<p>${escape(invitation.member?t('alreadyOnBoard'):invitation.closed?t('closedInvitation'):t('invitedAs',t(roleWords[invitation.role])))}</p>${act}</main>`,undefined,'',null,shortcuts);
+  +`<p>${escape(invitation.member?t('alreadyOnBoard'):invitation.closed?t('closedInvitation'):t('invitedAs',t(roleWords[invitation.role])))}</p>${act}</main>`,undefined,'',shortcuts);
 }
 
 /**
@@ -456,7 +439,7 @@ export function invitationPage(at,token,invitation,shortcuts=true) {
 export function importPage(at,shortcuts=true) {
  const t=wordsOf(at.language);
  return page(at,t('importBoard'),`<main class="home import-page" id="import"><a class="back" href="./">${escape(t('allBoards'))}</a><h1>${escape(t('importBoard'))}</h1>`
-  +`<p>${escape(t('importSaid'))}</p><div id="import-body"></div></main>`,writes(at.role),'board-import',null,shortcuts);
+  +`<p>${escape(t('importSaid'))}</p><div id="import-body"></div></main>`,writes(at.role),'board-import',shortcuts);
 }
 /**
  * The Company's Guests, for a Company Administrator (#1371): each one's name and the boards they are on with their role,
@@ -472,6 +455,6 @@ export function guestsPage(at,guests,said='',shortcuts=true) {
   +`<form method="post" action="guests/${escape(one.id)}/remove"><button type="submit" aria-label="${escape(t('removeGuestNamed',one.name))}">${escape(t('removeGuest'))}</button></form></li>`).join('')}</ul>`
   :`<p class="empty">${escape(t('noGuests'))}</p>`;
  return page(at,t('guests'),`<main class="home guests-page"><a class="back" href="./">${escape(t('allBoards'))}</a><h1>${escape(t('guestsTitle'))}</h1>`
-  +`<p>${escape(t('guestsSaid'))}</p>${said?`<p class="said" role="status">${escape(said)}</p>`:''}${rows}</main>`,undefined,'',null,shortcuts);
+  +`<p>${escape(t('guestsSaid'))}</p>${said?`<p class="said" role="status">${escape(said)}</p>`:''}${rows}</main>`,undefined,'',shortcuts);
 }
 

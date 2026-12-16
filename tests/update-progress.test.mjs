@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { followRead, measured, outcomeOf, running, stageSteps } from '../lib/update-progress.mjs';
+import { followRead, measured, outcomeOf, running, stageSteps, turnOf } from '../lib/update-progress.mjs';
 
 // #3098: Update now's progress window, its rules apart from how it is drawn. Every value comes from the state the updater
 // on the host writes and /api/install-update answers; nothing is guessed.
@@ -67,6 +67,33 @@ test('a failure says where it stopped, why, and how the previous version was lef
  // An older host says nothing of how it ended: the previous version is not claimed back, and the stage is unknown.
  assert.deepEqual(outcomeOf({ button: true, state: 'failed', version: 'v1.3.1', changedAt: at }),
   { kind: 'failed', version: 'v1.3.1', stage: null, reason: 'unknown', recovery: 'unconfirmed', next: 'repair' });
+ // #3411: an update that stayed on its new release's files is finished by the updater itself: nothing to ask of anyone.
+ assert.deepEqual(outcomeOf(state({ state: 'failed', version: 'main@sha256:57a47be5', stage: { name: 'install', done: null, total: null, unit: null, at }, recovery: 'unconfirmed', reason: 'unfinished' })),
+  { kind: 'failed', version: 'main@sha256:57a47be5', stage: 'install', reason: 'unfinished', recovery: 'unconfirmed', next: 'finish' });
  assert.equal(outcomeOf(state()), null);
  assert.equal(outcomeOf(state({ state: 'idle' })), null);
+});
+
+// #3409: the toast says an update's turn, once each: when one starts and when it ends, seen from what the page followed.
+test('an update\'s turn is when it starts and when it ends, and nothing else', () => {
+ const idle = state({ state: 'idle' }), asked = state({ state: 'requested', attempt: 2 }), updating = state({ state: 'updating', attempt: 2 });
+ const updated = state({ state: 'updated', attempt: 2 }), failed = state({ state: 'failed', attempt: 2 });
+ assert.equal(turnOf(idle, asked), 'started');
+ assert.equal(turnOf(idle, updating), 'started');
+ assert.equal(turnOf(asked, updating), null, 'still the same update');
+ assert.equal(turnOf(updating, updating), null);
+ assert.equal(turnOf(updating, updated), 'updated');
+ assert.equal(turnOf(asked, updated), 'updated');
+ assert.equal(turnOf(updating, failed), 'failed');
+ assert.equal(turnOf(updating, state({ state: 'current', attempt: 2 })), 'current');
+ // The first read of a page is no turn: what happened before it came is the dot's to say.
+ assert.equal(turnOf(undefined, updating), null);
+ assert.equal(turnOf(null, failed), null);
+ assert.equal(turnOf(updated, updated), null);
+ assert.equal(turnOf(failed, idle), null);
+ // An automatic update writes no running state: the page reads idle, then how it ended, recorded later (CodeRabbit, #3434).
+ const later = '2026-12-13T11:00:00Z';
+ assert.equal(turnOf(idle, state({ state: 'updated', changedAt: later })), 'updated');
+ assert.equal(turnOf(updated, state({ state: 'failed', changedAt: later })), 'failed');
+ assert.equal(turnOf(state({ state: 'updated', changedAt: later }), state({ state: 'updated', changedAt: later })), null, 'the same outcome read again');
 });

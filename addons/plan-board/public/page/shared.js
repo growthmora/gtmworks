@@ -6,8 +6,6 @@ export const t = (name, ...values) => (words[name] ?? name).replace(/\{(\d+)\}/g
 export const canChange = document.body.dataset.canChange === 'true';
 // A visitor to a public board reads it alone: no Share, whose routes are not a visitor's (lib/plan-board-gate.mjs).
 export const visitor = document.getElementById('board')?.dataset.visitor === 'true';
-// A Drawer's own board (#1810) is its owner's alone: no Share, Join board, role or visibility is drawn there.
-export const drawerBoard = document.getElementById('board')?.dataset.drawer === 'true';
 export const rtl = document.documentElement.dir === 'rtl';
 /** The locale dates and times are written in: Egyptian Arabic, or English. */
 export const locale = document.documentElement.lang === 'ar' ? 'ar-EG' : 'en';
@@ -45,10 +43,17 @@ export const toggleShortcuts = open => {
 // one never lands after a newer choice of another. @returns {Promise<boolean>} whether it was saved
 let settingsWrites = Promise.resolve();
 export function saveSettings(body) {
-  const saved = settingsWrites.then(() => api('PUT', 'me/settings', body)).then(() => { say(t('settingSaved')); return true; }, () => { say(t('saveFailed')); return false; });
+  const saved = settingsWrites.then(() => api('PUT', 'me/settings', settingsOf(body))).then(() => { say(t('settingSaved')); return true; }, error => { say(settingsRefused(error)); return false; });
   settingsWrites = saved;
   return saved;
 }
+/**
+ * A settings write names the person this page was drawn for (#3462), so a tab left open after someone else signed in on
+ * the browser is refused (409) instead of saving its choice as theirs. @param {object} body
+ */
+export const settingsOf = body => ({ ...body, person: document.body.dataset.person });
+/** What a refused settings write says: another person signed in since, or the change was not saved. */
+export const settingsRefused = error => t(error?.reason === 'settingsOtherPerson' ? 'settingsOtherPerson' : 'saveFailed');
 // This page's own name, chosen at random as it opens and sent with each write, so it knows its own changes when they
 // come back on its socket.
 export const pageId = [...crypto.getRandomValues(new Uint8Array(16))].map(byte => byte.toString(16).padStart(2, '0')).join('');
@@ -92,7 +97,7 @@ export async function api(method, path, body, own = false, headers = {}) {
       if (stop?.signal.aborted) throw error;
       return {};
     });
-    if (!answer.ok) throw Object.assign(new Error(read.error || String(answer.status)), { status: answer.status, reason: read.error });
+    if (!answer.ok) throw Object.assign(new Error(read.error || String(answer.status)), { status: answer.status, reason: read.error, answered: read });
     return read;
   } catch (error) {
     // A write the limit let go may still have been saved, so its caller reads the board again, as after a refusal.
@@ -195,7 +200,6 @@ const failures = { nameTooLong: 'nameTooLong', nameMissing: 'nameMissing', descr
   cardMoved: 'descriptionCardMoved',
   commentTooLong: 'commentTooLong', commentRefused: 'commentRefused', mentionInvalid: 'mentionInvalid', notYourComment: 'notYourComment', runEnded: 'runEnded',
   linkInvalid: 'linkInvalid', notImage: 'notImage', tooManyStickers: 'tooManyStickers', erasing: 'erasing',
-  drawerList: 'drawerOneList', focusInvalid: 'plannerFocusInvalid',
   // The AI acts (#1385).
   noAgent: 'actNoAgent', nothingSuggested: 'actNothingYet', actInvalid: 'actInvalid', notCardImage: 'notCardImage', cardImageTooLarge: 'cardImageTooLarge', promptTooLong: 'promptTooLong',
   // Board features and Custom Fields (#1386).

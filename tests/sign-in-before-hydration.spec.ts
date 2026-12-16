@@ -1,5 +1,4 @@
 import { test, expect } from './fresh-seed';
-import { hydrated } from './hydrated';
 import { seededPassword } from './sign-in';
 
 // The page's scripts only: Turbopack writes its stylesheets beside them (#2886), and a held stylesheet holds every frame.
@@ -10,7 +9,9 @@ const scripts=/\/_next\/static\/chunks\/[^?]*\.js(\?|$)/;
 // address, the history and the server's request log, and came back with both fields empty. With the page's scripts held,
 // a press (a click, or Enter in the password field) sends nothing and keeps what was typed; once the scripts arrive,
 // Sign in is pressable with both fields as typed. Signing in itself is every spec's tests/sign-in.ts, which waits out the
-// auth service's rate limit.
+// auth service's rate limit. The presses here are made before the page is wired, on purpose: they do not wait for it
+// (tests/wired.ts), and the test waits for the form itself once the scripts are let go.
+test.use({actBeforeWired:true});
 test('Sign in pressed before the page hydrates keeps the password out of the address and keeps what was typed',async({page})=>{
  let release=()=>{};
  const arrived=new Promise<void>(resolve=>{release=resolve;});
@@ -37,7 +38,7 @@ test('Sign in pressed before the page hydrates keeps the password out of the add
  await expect(password).toHaveValue(seededPassword);
 
  release();
- await hydrated(page.locator('form').filter({has:button}));
+ await expect(page.locator('form').filter({has:button})).toBeWired();
  await expect(button).toBeEnabled();
  await expect(email).toHaveValue('omar@example.com');
  await expect(password).toHaveValue(seededPassword);

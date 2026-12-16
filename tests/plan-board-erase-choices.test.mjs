@@ -16,13 +16,14 @@ for(const name of readdirSync(folder).filter(file=>file.endsWith('.sql')).sort()
  if(made) for(const line of made[1].split(',\n')) { const column=/^\s*(\w+) ([^\n]+)$/.exec(line.trim()); if(column&&!/^primary$/.test(column[1])) columns.set(column[1],column[2]); }
  for(const altered of sql.matchAll(/alter table plan_board\.person_settings([\s\S]*?);/g)) {
   for(const added of altered[1].matchAll(/add column (\w+) ([^,]+)/g)) columns.set(added[1],added[2].trim());
+  for(const dropped of altered[1].matchAll(/drop column (\w+)/g)) columns.delete(dropped[1]);
  }
 }
 const defaultOf=type=>/default (\S+)/.exec(type)?.[1]??'null';
 
 test('the erasure names every person\'s choice, with its default and its own time (#2893)',()=>{
  const chosen=[...columns.keys()].filter(column=>!['company_id','person_id','set_at'].includes(column)&&!column.endsWith('_at'));
- assert.ok(chosen.includes('colour_blind')&&chosen.includes('planner_weekends'),`the migrations were read: ${chosen}`);
+ assert.ok(chosen.includes('colour_blind')&&chosen.includes('shortcuts')&&!chosen.includes('planner_weekends'),`the migrations were read: ${chosen}`);
  assert.deepEqual(choices.map(([column])=>column).sort(),chosen.sort());
  for(const [column,unchosen] of choices) {
   assert.equal(unchosen,defaultOf(columns.get(column)),`${column}'s default`);
@@ -31,7 +32,7 @@ test('the erasure names every person\'s choice, with its default and its own tim
 });
 
 test('each store write of a choice dates it with the choice (#2893)',()=>{
- const stores=['boards','split','planner','workspace'].map(name=>readFileSync(`addons/plan-board/store/${name}.mjs`,'utf8')).join('\n');
+ const stores=['boards','workspace'].map(name=>readFileSync(`addons/plan-board/store/${name}.mjs`,'utf8')).join('\n');
  for(const write of stores.matchAll(/insert into plan_board\.person_settings\(([^)]*)\)[\s\S]*?on conflict \(company_id,person_id\) do update set ([\s\S]*?)(?:`|returning)/g)) {
   const written=write[1].split(',').filter(column=>choices.some(([choice])=>choice===column));
   assert.ok(written.length,write[1]);

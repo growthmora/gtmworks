@@ -1,7 +1,7 @@
 import { el, t } from './shared.js';
 import { held } from './state.js';
 import { dateSaid, listName, listOptions, moreActions, moreTriggers } from './automation.js';
-import { dateChoiceFields, inside, insideInput, sentence, word } from './rule-editor.js';
+import { byChoices, bySaid, dateChoiceFields, inside, insideInput, sentence, word } from './rule-editor.js';
 import { featureOn } from './features.js';
 
 /** When this area starts: its kinds join the rule editor's once the panel is (../../areas.mjs pageAreas). */
@@ -20,12 +20,12 @@ moreTriggers.push({
   fresh: () => ({ kind: 'list', event: 'created', by: 'anyone' }),
   said: trigger => {
     const said = t('ruleWhenListEvent', t(listEvents[trigger.event]));
-    return trigger.by === 'me' ? t('ruleByMaker', said) : said;
+    return bySaid(trigger.by, said);
   },
   draw: (box, trigger, id = name => `rule-${name}`) => box.append(sentence(word(t('automationWhenListIs')),
     inside(id('event'), t('ruleEvent'), trigger.event, Object.entries(listEvents).map(([event, said]) => [event, t(said)]), event => { trigger.event = event; }),
     word(t('automationBy')),
-    inside(id('by'), t('ruleByWhom'), trigger.by ?? 'anyone', [['anyone', t('ruleByAnyone')], ['me', t('ruleByMe')]], by => { trigger.by = by; }))),
+    inside(id('by'), t('ruleByWhom'), trigger.by ?? 'anyone', byChoices(trigger.by), by => { trigger.by = by; }))),
 });
 
 /** A text field inside an action's sentence, its words written as it is typed. */

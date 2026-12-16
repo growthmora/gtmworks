@@ -1,5 +1,5 @@
 'use client';
-import { type ComponentProps, type ReactNode } from 'react';
+import { type ComponentProps, type ReactNode, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { CompanyProviders, accountState } from './settings-providers';
 import { AgentsStatus } from './settings-providers-status';
@@ -47,13 +47,36 @@ export function ModelsParts({company,companyName,owner,names,order,asked}:{compa
  const speech=usePart(company,'speech',asked);
  const providers=usePart(company,'providers',asked);
  // The keys' quota comes with the sign-ins; a sign-in read whose pool could not be read is still a whole read, and only the
- // quota is then read again, on its own (#2997): the sign-ins show while it is, and no read is asked for it otherwise.
+ // quota is then read again, on its own (#2997): the sign-ins show while it is, and no read is asked for it otherwise. One
+ // in which only some Agent's own pool was unread (`agentsUnread`, #3430) is read again the same way, so that Agent is
+ // read once its pool answers.
  const subs=signIns.data;
- const poolUnread=!!subs&&!subs.noEngine&&subs.signIns!=null&&subs.keysOut==null;
+ const poolUnread=!!subs&&!subs.noEngine&&subs.signIns!=null&&(subs.keysOut==null||subs.agentsUnread===true);
  const quota=useSettingsPart<CompanyKeysOut>(poolUnread?partUrl(company,'keysOut'):null,asked,good('keysOut'),waiting('keysOut'));
- const keysOut=subs?.keysOut??(poolUnread?quota.data?.keysOut??null:null);
- // The quota is not known now while it is unread, or while its last read failed and an older one is still drawn (#3109).
- const quotaUnread=poolUnread&&(keysOut===null||quota.state==='failed');
+ // The quota's reads of this drawing, the sign-ins' and each of the quota's own, the newer first (#3435, #3442). The
+ // quota's own counts once it was read for this drawing: one kept from before, shown while it is asked again, is no answer
+ // over the sign-ins'. Its keys are the newest read's. Each Agent keeps its latest known answer of any of them: every
+ // quota read of this drawing is kept by Agent as it lands, so a read that could not read one Agent's pool takes nothing
+ // from it, and an older read's answer never comes back over a newer one.
+ type Answer={entry:Record<string,string|null>,at:number};
+ const fresh=poolUnread&&quota.asked===asked&&quota.data?.keysOut!=null?{read:quota.data,at:quota.readAt}:null;
+ const [answers,setAnswers]=useState<{drawn:number,at:number,by:Record<string,Answer>}>({drawn:asked,at:0,by:{}});
+ const fold=(by:Record<string,Answer>,read:CompanyKeysOut|null|undefined,at:number)=>{
+  const next={...by};
+  for(const [id,entry] of Object.entries(read?.agentsOut??{})) if(entry!=null&&!(next[id]?.at>at)) next[id]={entry,at};
+  return next;
+ };
+ // A new drawing starts again; a quota read of this drawing not yet kept is kept now (React's state from a render).
+ if(answers.drawn!==asked) setAnswers({drawn:asked,at:0,by:{}});
+ else if(fresh&&fresh.at>answers.at) setAnswers({drawn:asked,at:fresh.at,by:fold(answers.by,fresh.read,fresh.at)});
+ const quotaReads=[...subs?.keysOut!=null?[{read:subs as CompanyKeysOut,at:signIns.readAt}]:[],...fresh?[fresh]:[]].sort((one,other)=>other.at-one.at);
+ const keysOut=quotaReads[0]?.read.keysOut??null;
+ // What each Agent's own pool found out (#3406): its latest known answer, else null for an Agent a read named unread.
+ const known=quotaReads.reduce((by,{read,at})=>fold(by,read,at),answers.drawn===asked?answers.by:{});
+ const named=new Set([...Object.keys(known),...quotaReads.flatMap(({read})=>Object.keys(read.agentsOut??{}))]);
+ const agentsOut=quotaReads.some(({read})=>read.agentsOut)||Object.keys(known).length?Object.fromEntries([...named].map(id=>[id,known[id]?.entry??null])):null;
+ // The quota is not known now while it is unread, or while its last read failed and the sign-ins say nothing of it (#3109).
+ const quotaUnread=poolUnread&&(keysOut===null||quota.state==='failed'&&subs?.keysOut==null);
  const again=(read:Read<unknown>)=>read.state==='failed'&&read.kept?<p className="set-hint" role="status">{t('settingsPartReadAgain')}</p>:null;
  // The list needs the sign-ins and the keys; each Provider's models fill in its details when they arrive.
  const listed=signIns.data!==undefined&&keys.data!==undefined||signIns.state==='failed'||keys.state==='failed';
@@ -70,7 +93,9 @@ export function ModelsParts({company,companyName,owner,names,order,asked}:{compa
  // is an account whose state is not known.
  // An account read that failed since, its kept read still drawn, is not known now either (the account cannot be reached).
  const accountsKnown=!!subscriptions.signIns&&!!keyRows&&!subscriptions.noEngine&&signIns.state!=='failed'&&keys.state!=='failed'&&!quotaUnread;
- const held=agents.map((agent,at)=>({id:agent.id,name:agent.name,model:heldModels[at].model,fallback:heldFallbacks[at]}));
+ const held=agents.map((agent,at)=>({id:agent.id,name:agent.name,model:heldModels[at].model,fallback:heldFallbacks[at],
+  // An Agent the quota read did not name (one added since, #3430) is not sure: another Agent's pool says nothing of its key.
+  ...agentsOut?{keysOut:Object.hasOwn(agentsOut,agent.id)?agentsOut[agent.id]:null}:{}}));
  // A models read that failed since, its kept read still drawn, says nothing of now: an Agent's model, its Fallback or a
  // provider's reset time may have changed, so whether they answer is not known either.
  const modelsKnown=!!choices&&models.state!=='failed';

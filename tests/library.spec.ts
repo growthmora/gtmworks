@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn, openMoreSection } from './sign-in';
@@ -9,7 +8,7 @@ import { chooseLanguageInSettings } from './choose-language';
 // Company's Tasks, read from the Engine each time and kept nowhere in gtmworks. Karim's case: on a phone, Thursday's
 // Facebook post is found from the sidebar in three presses, read in its window with its own address, copied, and its
 // Task opened from it. Another person's Conversation never shows, whatever its files.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const query=(sql:string)=>laneRunAsync(sql);
 const company='10000000-0000-0000-0000-000000000001';
 const [omar,manager]=['20000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002'];
 const profile=`co-${company.replaceAll('-','')}`;
@@ -31,10 +30,10 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- query(`update public.people set language='en' where id='${omar}'`);
+ await query(`update public.people set language='en' where id='${omar}'`);
  const [mine,theirs]=[randomUUID(),randomUUID()];
  const [mySession,theirSession]=[`gtmworks-${randomUUID()}`,`gtmworks-${randomUUID()}`];
- query(`do $$ begin
+ await query(`do $$ begin
   update public.hermes_agents set is_default=false where company_id='${company}' and is_default;
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
@@ -57,7 +56,7 @@ test.beforeAll(async({},testInfo)=>{
  const kanban=fake.settings.kanban;
  card=kanban.task({title:'Facebook post for the Excel certificate',status:'blocked',assignee:profile}).id;
  kanban.run(card,{profile,status:'done',outcome:'blocked',ended_at:thursday(),summary:`Is this draft right?\nMEDIA:/work/${profile}/facebook-post-excel-certificate.txt`});
- query(`insert into public.kanban_cards(company_id,task_id,made_by) values ('${company}','${card}','${omar}') on conflict do nothing`);
+ await query(`insert into public.kanban_cards(company_id,task_id,made_by) values ('${company}','${card}','${omar}') on conflict do nothing`);
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
@@ -121,8 +120,8 @@ test('the Conversation\'s file opens its Conversation, and the Library is listed
  await expect(page.getByRole('dialog')).toContainText('# The plan');
  await page.getByRole('dialog').getByRole('link',{name:'Go to the conversation'}).click();
  await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
- await page.locator('.sidebar #btn-me').click();
- const more=page.getByRole('menu').locator('[role=group] a[role=menuitem]');
+ await page.locator('.sidebar #btn-more').click();
+ const more=page.locator('#sb-more a');
  const hrefs=await more.evaluateAll(links=>links.map(link=>link.getAttribute('href')?.split('/').pop()));
  expect(hrefs.indexOf('library')).toBe(hrefs.indexOf('skills')+1);
 });
@@ -141,7 +140,7 @@ test('the Library at 390 and 1440, English and Arabic, light and dark', async({p
   const id=kanban.task({title,status:'done',assignee:profile}).id;
   const named=files.filter(([, ,owner])=>owner===title).map(([name])=>`MEDIA:/work/${profile}/${name}`).join('\n');
   kanban.run(id,{profile,status:'done',outcome:'completed',ended_at:now-600,summary:`Done.\n${named}`});
-  query(`insert into public.kanban_cards(company_id,task_id,made_by) values ('${company}','${id}','${omar}') on conflict do nothing`);
+  await query(`insert into public.kanban_cards(company_id,task_id,made_by) values ('${company}','${id}','${omar}') on conflict do nothing`);
  }
  await signIn(page,'omar@example.com','/c/rs-learning/library');
  for(const language of ['en','ar'] as const) {
@@ -183,7 +182,7 @@ test('a text file longer than its window draws is copied whole, and Download sta
  const kanban=fake.settings.kanban;
  const id=kanban.task({title:'Export the leads',status:'done',assignee:profile}).id;
  kanban.run(id,{profile,status:'done',outcome:'completed',ended_at:Math.floor(Date.now()/1000)-60,summary:`Done.\nMEDIA:/work/${profile}/long-export.txt`});
- query(`insert into public.kanban_cards(company_id,task_id,made_by) values ('${company}','${id}','${omar}') on conflict do nothing`);
+ await query(`insert into public.kanban_cards(company_id,task_id,made_by) values ('${company}','${id}','${omar}') on conflict do nothing`);
  await signIn(page,'omar@example.com','/c/rs-learning/library');
  await rows(page).filter({hasText:'long-export.txt'}).locator('.lib-open').click();
  const sheet=page.getByRole('dialog');

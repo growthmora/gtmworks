@@ -1,4 +1,4 @@
-# Channels (102)
+# Channels (104)
 
 Generated from `supabase/schema.sql`, `supabase/register.json` and `tests/database-offenders.json` by `node scripts/database-functions.mjs write`; never edit it by hand. Back to [the index](../database-functions.md).
 
@@ -6,7 +6,7 @@ Guarded by `tests/channels-off.test.mjs`.
 
 **Tables (11):** `channels`, `channel_people`, `channel_agents`, `channel_invitees`, `channel_messages`, `channel_attachments`, `channel_runs`, `channel_permissions`, `channel_notes`, `channel_reads`, `channel_archives`
 
-**Functions (74):**
+**Functions (76):**
 
 - `agent_move_blocked`
 - `answer_channel_question`
@@ -59,6 +59,7 @@ Guarded by `tests/channels-off.test.mjs`.
 - `link_channel_files`
 - `mark_channel_hand_done`
 - `move_company_profile`
+- `permission_allows_valid`
 - `pin_channel_run`
 - `post_channel_message`
 - `read_channel`
@@ -68,6 +69,7 @@ Guarded by `tests/channels-off.test.mjs`.
 - `release_channel_start`
 - `reply_card_in_channel`
 - `reply_card_in_other_channel`
+- `reply_card_valid`
 - `reserve_channel_files`
 - `restore_channel`
 - `retry_channel_run`

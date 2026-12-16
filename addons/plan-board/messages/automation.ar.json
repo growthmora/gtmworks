@@ -329,5 +329,11 @@
   "rulesViewApps": "شوف التطبيقات",
   "rulesSuggestions": "اقتراحات",
   "rulesFeedback": "ابعت رأيك",
-  "ruleActivityLoading": "بيحمّل…"
+  "ruleActivityLoading": "بيحمّل…",
+  "ruleByMember": "{0} بس",
+  "ruleByAnyoneExcept": "أي حد غير {0}",
+  "ruleByItsMaker": "صاحب القاعدة بس",
+  "ruleMe": "أنا",
+  "ruleSaidByMember": "{0}، لو {1} هو اللي عملها",
+  "ruleSaidByAnyoneExcept": "{0}، لو أي حد غير {1} هو اللي عملها"
 }

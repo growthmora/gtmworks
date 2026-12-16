@@ -1,10 +1,8 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { mkdirSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
-import { hydrated } from './hydrated';
 import { giveSharedSpace } from './shared-space';
 
 // #2705, on the app: Settings › Providers says first whether the Agents can answer, then the connected accounts, then the
@@ -16,7 +14,6 @@ import { giveSharedSpace } from './shared-space';
 // it until ChatGPT is back, and Let them wait takes it off again; the Engine's pool unread: not sure, with Try again. At
 // 390 px, with every row closed, the page is under 2500 px tall. Screenshots for the delivery record are written to
 // design/compare/2705 when DELIVERY_SHOTS is set.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
 const co=`co-${hex}`;
@@ -41,8 +38,8 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.subscriptionModels.anthropic=['claude-opus-4-6','claude-sonnet-4-6'];
  fake.settings.defaultPool['openai-codex']=[{id:'c0dex1',label:'said@example.com',auth_type:'oauth',source:'device_code',priority:0,access_token:'codex-token-playwright-answering-0123'}];
  fake.settings.defaultPool.anthropic=[{id:'c1aude',label:'team@example.com',auth_type:'oauth',source:'claude_code',priority:0,access_token:'claude-token-playwright-answering-0123'}];
- query(`update public.people set language='en' where id='${omar}'`);
- query(`do $$ begin
+ await laneRunAsync(`update public.people set language='en' where id='${omar}'`);
+ await laneRunAsync(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${co}');
   insert into public.agent_profiles(agent_id,company_id,tools_confirmed,skills_shared) values ('${critic}','${company}',true,true);
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${critic}','${company}','${randomUUID()}','Critic',false,'${criticProfile}');
@@ -91,7 +88,6 @@ test('ChatGPT out of usage: both stopped, the reason and the back time; Continue
  // Open the ChatGPT account: its row opens in place, with when it is back and the Agents on it now.
  const openAccount=page.locator('#md-status-open');
  await expect(openAccount).toHaveText('Open the ChatGPT account');
- await hydrated(openAccount);
  await openAccount.click();
  const row=page.locator('#pv-row-sub-openai-codex-c0dex1');
  await expect(row).toHaveAttribute('aria-expanded','true');
@@ -136,7 +132,6 @@ test('the Engine\'s pool unread: not sure the agents are answering, the last ans
  await expect(heading(page)).toHaveText('We’re not sure the agents are answering',{timeout:30000});
  await expect(page.locator('#md-status-retry')).toHaveText('Try again');
  fake.settings.poolFail=false;
- await hydrated(page.locator('#md-status-retry'));
  await page.locator('#md-status-retry').click();
  await expect(heading(page)).toHaveText('All agents are answering',{timeout:30000});
 });
@@ -157,7 +152,6 @@ test('on a phone every row is closed and shows its value, the page is under 2500
 
  // Remove asks first and names the Agents that stop answering.
  const row=page.locator('#pv-row-sub-openai-codex-c0dex1');
- await hydrated(row);
  await row.click();
  await page.locator('#pv-d-sub-openai-codex-c0dex1').getByRole('button',{name:/Remove/}).click();
  const asked=page.locator('dialog.cf-dlg');
@@ -175,6 +169,30 @@ test('on a phone every row is closed and shows its value, the page is under 2500
  await expect(add.getByRole('button',{name:/^OpenRouter/})).toBeVisible();
 });
 
+// #3406: every Agent's profile holds its own copy of a key, and the Engine marks it out only in the pool of the profile whose
+// run hit the limit; the shared space runs no model, so its pool stays unmarked. Lead's own pool found the OpenRouter key
+// out until its reset, the Critic's was never hit: Lead is stopped until then, the Critic answers, and the screen never says
+// all agents are answering.
+test('a key out in Lead\'s own pool alone: Lead stopped until its reset, the Critic answering, not "all answering"', async({page})=>{
+ const space=`cs-${hex}`; const until=back();
+ const kept=[co,criticProfile,space].map(name=>[name,{...fake.settings.profiles.get(name)!}] as const);
+ for(const name of [co,criticProfile,space]) Object.assign(fake.settings.profiles.get(name)!,{provider:'openrouter',model:'kimi-k2',env:{OPENROUTER_API_KEY:'sk-or-playwright-answering-0123'}});
+ const key=(id:string,last_status:string|null)=>({id,label:id,auth_type:'api_key' as const,source:'env:OPENROUTER_API_KEY',priority:0,access_token:`sk-or-${id}-0123456789`,last_status});
+ fake.settings.profilePools.set(space,{openrouter:[key('space',null)]});
+ fake.settings.profilePools.set(co,{openrouter:[key('lead','exhausted')]});
+ fake.settings.profileLimits.set(co,{openrouter:until});
+ fake.settings.profilePools.set(criticProfile,{openrouter:[key('critic',null)]});
+ try {
+  await signIn(page,'omar@example.com',models);
+  await expect(heading(page)).toHaveText('One agent isn’t answering',{timeout:30000});
+  await expect.poll(()=>agentRows(page),{timeout:30000}).toEqual([expect.stringMatching(/^Lead Stopped until /),'Critic Answering · kimi-k2']);
+  await expect(line(page)).toContainText('The OpenRouter key hit its limit and is back at');
+ } finally {
+  for(const [name,profile] of kept) fake.settings.profiles.set(name,profile);
+  for(const name of [co,criticProfile,space]) { fake.settings.profilePools.delete(name); fake.settings.profileLimits.delete(name); }
+ }
+});
+
 // The delivery record's screenshots: 390 and 1440, English and Arabic, light and dark, with ChatGPT out of usage so the
 // status, the accounts and the rows all show.
 // Defined only when asked for (DELIVERY_SHOTS=1), as no test is skipped from inside it.
@@ -183,7 +201,7 @@ if(process.env.DELIVERY_SHOTS) test('the delivery screenshots', async({page})=>{
  mkdirSync('design/compare/2705',{recursive:true});
  await signIn(page,'omar@example.com',models);
  for(const language of ['en','ar'] as const) {
-  query(`update public.people set language='${language}' where id='${omar}'`);
+  await laneRunAsync(`update public.people set language='${language}' where id='${omar}'`);
   for(const theme of ['light','dark'] as const) for(const width of [390,1440]) {
    await page.emulateMedia({colorScheme:theme});
    await page.setViewportSize({width,height:width===390?844:900});
@@ -199,6 +217,6 @@ if(process.env.DELIVERY_SHOTS) test('the delivery screenshots', async({page})=>{
    await page.screenshot({path:`design/compare/2705/after-${language}-${theme}-${width}.png`});
   }
  }
- query(`update public.people set language='en' where id='${omar}'`);
+ await laneRunAsync(`update public.people set language='en' where id='${omar}'`);
  outOfUsage(null);
 });

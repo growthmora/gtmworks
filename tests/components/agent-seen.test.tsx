@@ -38,9 +38,9 @@ function held(start: AgentSeers) {
  });
  return { turn: (person: string, on: boolean) => { const members = now.members!.map(member => member.person === person ? { ...member, on } : member); now = { ...seenBy(members), members }; } };
 }
-function Page({ language = 'en', children }: { language?: Language, children: ReactNode }) {
+function Page({ language = 'en', reader = 'p-owner', children }: { language?: Language, reader?: string, children: ReactNode }) {
  return <div className="gw" dir={language === 'ar' ? 'rtl' : 'ltr'}><LanguageProvider language={language}><ToastHost/>
-  <LooksProvider looks={{ agents: {}, removed: {} }} change={null}><AgentSeersProvider place={{ company: 'co-1', read, save }}>{children}</AgentSeersProvider></LooksProvider></LanguageProvider></div>;
+  <LooksProvider looks={{ agents: {}, removed: {} }} change={null}><AgentSeersProvider place={{ company: 'co-1', reader, read, save }}>{children}</AgentSeersProvider></LooksProvider></LanguageProvider></div>;
 }
 const card = () => page.getByRole('group', { name: 'Agent made: Reels Ideas' });
 const row = () => document.querySelector('.ac-seen');
@@ -151,4 +151,29 @@ test("the card reads again when Choose is opened, after each switch settles, and
  await screen.rerender(<Page><MadeCard slug="agents-test" agent={made}/></Page>);
  await expect.poll(() => read.mock.calls.length).toBeGreaterThan(calls);
  await expect.element(card().getByText('Everyone in the Company')).toBeVisible();
+});
+
+// #3478: the database refuses a Manager their own row (set_agent_visible, #3465), so Sara, a Manager, reads her own row as
+// words, as Settings › Members draws no switch there; every other Member's row keeps its switch.
+test("a Manager's own row in Choose reads as words, with no switch the database would refuse", async () => {
+ const db = held(team(true));
+ const screen = await render(<Page reader="p-sara"><MadeCard slug="agents-test" agent={made}/></Page>);
+ await card().getByRole('button', { name: 'Choose who sees Reels Ideas' }).click();
+ await expect.element(card().getByRole('switch', { name: 'Mona · Reels Ideas' })).toHaveAttribute('aria-checked', 'true');
+ expect(card().getByRole('switch', { name: 'Sara · Reels Ideas' }).elements()).toEqual([]);
+ await expect.element(card().getByText('Hidden from you')).toBeVisible();
+ await expect.element(card().getByRole('switch', { name: 'Ali · Reels Ideas' })).toBeVisible();
+ // Turned on by an Administrator, her row reads so once the card reads again.
+ db.turn('p-sara', true);
+ await screen.rerender(<Page reader="p-sara"><MadeCard slug="agents-test" agent={made}/></Page>);
+ await expect.element(card().getByText('Shown to you')).toBeVisible();
+});
+
+test("in Arabic a Manager's own row reads as words", async () => {
+ held(team());
+ await render(<Page language="ar" reader="p-sara"><MadeCard slug="agents-test" agent={made}/></Page>);
+ const arCard = page.getByRole('group', { name: 'وكيل اتعمل: Reels Ideas' });
+ await arCard.getByRole('button', { name: 'اختار مين يشوف Reels Ideas' }).click();
+ await expect.element(arCard.getByText('مخفي عنك')).toBeVisible();
+ expect(arCard.getByRole('switch', { name: 'Sara · Reels Ideas' }).elements()).toEqual([]);
 });

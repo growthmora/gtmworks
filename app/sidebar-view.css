@@ -1,0 +1,60 @@
+/* The person's own view of the sidebar (#3426, app/sidebar-view.tsx): a section's head carries its fold chevron and its
+   view options button; a filter that hides rows says so under the head, one press clearing it; and Customize lists the
+   sections to show, hide and order. Values are the shared system's tokens (DESIGN.md). */
+.gw .sb-head { display: flex; align-items: center; gap: 4px; padding-inline-end: 6px; }
+.gw .sb-head > .sb-label { flex: 1 1 0; min-width: 0; padding-bottom: 8px; }
+.gw .sb-head > .sb-fold { margin-top: -8px; }
+.gw :is(.sb-fold, .sb-viewbtn) {
+  display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; flex: none;
+  border: 0; border-radius: var(--gw-r-full); background: none; color: var(--gw-text-3); cursor: pointer;
+}
+.gw :is(.sb-fold, .sb-viewbtn) .gw-icon { width: 14px; height: 14px; }
+.gw .sb-fold .gw-icon { transition: transform var(--gw-dur-fast) var(--gw-ease-out); }
+.gw .sb-fold[aria-expanded="false"] .gw-icon { transform: rotate(-90deg); }
+[dir="rtl"] .gw .sb-fold[aria-expanded="false"] .gw-icon { transform: rotate(90deg); }
+.gw .sb-viewbtn.is-on { color: var(--gw-text-1); background: var(--gw-bg-tertiary); }
+.gw .sb-viewbtn[aria-expanded="true"] { background: var(--gw-bg-active); color: var(--gw-text-1); }
+.gw .sb-viewmenu { position: relative; flex: none; display: flex; }
+.gw .sb-viewmenu .sb-viewpop { inset-inline: auto 0; top: calc(100% + 4px); width: 240px; max-width: calc(100vw - 32px); }
+.gw .sb-viewpop__mark { display: inline-flex; width: 16px; height: 16px; flex: none; color: var(--gw-text-1); }
+.gw .sb-viewpop .menu__item[aria-checked="true"] .menu__t { font-weight: var(--gw-fw-medium); }
+/* The filter's line under the head: what it hides, with an × that clears it. */
+.gw .sb-filterline { display: flex; padding: 0 12px 10px; margin-top: -6px; }
+.gw .sb-filtered {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 24px; padding: 2px 6px 2px 8px; border: 0; border-radius: var(--gw-r-full);
+  background: var(--gw-bg-tertiary); color: var(--gw-text-2); font: inherit; font-size: var(--gw-fs-xs); line-height: 1.4; cursor: pointer;
+}
+.gw .sb-filtered .gw-icon { width: 12px; height: 12px; flex: none; }
+/* The Add-ons' entries, a section of their own: close under the entries, as before, and apart from a section above them. */
+.gw .sb-addons { margin-top: 2px; }
+.gw .sb-addons:empty { display: none; }
+/* A working section's box (app/sidebar-view.tsx, SidebarSections) has no box of its own while shown. */
+.gw .sb-part:not([hidden]) { display: contents; }
+.gw :is(.sb-sec, .sb-part) + .sb-part > .sb-addons { margin-top: 24px; }
+/* A project dragged into its place by hand. */
+.gw .prj-row[draggable="true"] { cursor: grab; }
+.gw .prj-row.is-dragged { opacity: .5; outline: 1.5px dashed var(--gw-text-3); outline-offset: -1.5px; }
+/* Customize the sidebar: a row for each section, its grip, its checkbox and name, and its Move up and Move down. */
+.gw.modal.sbc-dlg .sbc-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.gw.modal.sbc-dlg .sbc-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 44px; padding: 4px 8px; border-radius: var(--gw-r-sm); background: var(--gw-bg-subtle); }
+.gw.modal.sbc-dlg .sbc-row[draggable="true"] { cursor: grab; }
+.gw.modal.sbc-dlg .sbc-row.is-dragged { opacity: .5; outline: 1.5px dashed var(--gw-text-3); outline-offset: -1.5px; }
+.gw.modal.sbc-dlg .sbc-grip { display: inline-flex; width: 16px; flex: none; color: var(--gw-text-3); }
+.gw.modal.sbc-dlg .sbc-grip .gw-icon { width: 16px; height: 16px; }
+.gw.modal.sbc-dlg .sbc-show { display: inline-flex; align-items: center; gap: 10px; flex: 1 1 0; min-width: 0; font-size: var(--gw-fs-base); color: var(--gw-text-1); cursor: pointer; }
+.gw.modal.sbc-dlg .sbc-show input { width: 16px; height: 16px; margin: 0; accent-color: var(--gw-primary); }
+.gw.modal.sbc-dlg .sbc-show input[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
+.gw.modal.sbc-dlg .sbc-note { flex: 1 0 100%; padding-inline-start: 50px; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
+.gw.modal.sbc-dlg .sbc-moves { display: inline-flex; gap: 2px; }
+.gw.modal.sbc-dlg .sbc-moves .ibtn:disabled { opacity: .35; cursor: default; }
+.gw.modal.sbc-dlg .modal__foot { display: flex; align-items: center; gap: 8px; }
+@media (hover: hover) {
+  .gw :is(.sb-fold, .sb-viewbtn):hover { background: var(--gw-bg-hover); color: var(--gw-text-1); }
+  .gw .sb-filtered:hover { background: var(--gw-bg-active); color: var(--gw-text-1); }
+  .gw.modal.sbc-dlg .sbc-moves .ibtn:not(:disabled):hover { background: var(--gw-bg-hover); color: var(--gw-text-1); }
+}
+@media (max-width: 767px) {
+  .gw :is(.sb-fold, .sb-viewbtn), .gw.modal.sbc-dlg .sbc-moves .ibtn { width: 44px; height: 44px; }
+  .gw .sb-filtered { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) { .gw .sb-fold .gw-icon { transition: none; } }

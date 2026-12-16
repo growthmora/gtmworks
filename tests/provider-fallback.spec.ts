@@ -1,10 +1,8 @@
-import { test, expect, freshSeed, type Page, laneRowsAsync } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, type Page, laneRowsAsync, laneRunAsync } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
-import { hydrated } from './hydrated';
 import { profileConfig } from '../lib/agent-toolsets.mjs';
 import { workerPasses } from './server-time';
 
@@ -26,7 +24,6 @@ import { workerPasses } from './server-time';
 // at once on the usage-limit line, and the chat says Lead is out of access, naming the accounts (#642, #731).
 // The page names a model by its own name ("claude-sonnet-4-6"), never the Engine's provider/model id (#2700); what the
 // Engine and Activity hold stays the id (#3003).
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
 const co=`co-${hex}`;
@@ -64,9 +61,9 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.outOfQuota=new Set(['c0dex1','c0dex2']);
  // The Administrator named the second ChatGPT account (#618), in its one row beside its place and switch (#940); the first reads
  // under its kind's name.
- query(`insert into public.provider_order(company_id,provider,account,ordered,name) values ('${company}','openai-codex','c0dex2',false,'Omar’s ChatGPT') on conflict do nothing`);
- query(`update public.people set language='en' where id in ('${omar}','${manager}')`);
- query(`do $$ begin
+ await laneRunAsync(`insert into public.provider_order(company_id,provider,account,ordered,name) values ('${company}','openai-codex','c0dex2',false,'Omar’s ChatGPT') on conflict do nothing`);
+ await laneRunAsync(`update public.people set language='en' where id in ('${omar}','${manager}')`);
+ await laneRunAsync(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${co}');
   insert into public.agent_profiles(agent_id,company_id,tools_confirmed,skills_shared) values ('${critic}','${company}',true,true);
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${critic}','${company}','${randomUUID()}','Critic',false,'${criticProfile}');
@@ -96,7 +93,6 @@ const value=(page:Page)=>page.locator('#md-fallback-value');
 async function openFallback(page:Page) {
  const head=page.locator('#md-fallback-head');
  await expect(head).toBeVisible({timeout:30000});
- await hydrated(head);
  if(await head.getAttribute('aria-expanded')!=='true') await head.click();
  await expect(head).toHaveAttribute('aria-expanded','true');
 }
@@ -110,8 +106,6 @@ async function apply(page:Page,id:string) {
  await openFallback(page);
  const choice=page.locator(`#${id}`);
  await expect(choice).toBeVisible({timeout:30000});
- // A click before React hydrated the radio does nothing: wait until it has its handlers.
- await hydrated(choice);
  const answered=page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname==='/api/fallback-model');
  await choice.click();
  await expect(choice).toHaveAttribute('aria-checked','true');
@@ -263,7 +257,7 @@ test('one Agent changed straight in the Engine stays changed, the row says it di
  if(!writer||!(await laneRowsAsync(`select 1 from public.hermes_agents where id='${writer}'`)).length) {
   writer=randomUUID(); writerProfile=`ag-${writer.replaceAll('-','')}`;
   fake.settings.profiles.set(writerProfile,{soul:'',provider:'openai-codex',model:'gpt-5.5',key:fake.settings.key,config:profileConfig(writerProfile),credentials:{}});
-  query(`do $$ begin
+  await laneRunAsync(`do $$ begin
    insert into public.agent_profiles(agent_id,company_id,tools_confirmed,skills_shared) values ('${writer}','${company}',true,true);
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${writer}','${company}','${randomUUID()}','Writer',false,'${writerProfile}');
   end $$;`);

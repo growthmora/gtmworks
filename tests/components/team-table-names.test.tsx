@@ -1,13 +1,12 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
-import { TeamTable, type SaveSwitch, type TeamAgent, type TeamMember } from '@/app/team-table';
+import { TeamTable, type ChangeMember, type SaveSwitch, type TeamAgent, type TeamMember } from '@/app/team-table';
 import { LanguageProvider } from '@/lib/i18n-client';
 import type { Language } from '@/lib/i18n.mjs';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/settings.css';
-import '@/app/team-dialog.css';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/' }));
 
@@ -23,17 +22,16 @@ const members: TeamMember[] = [
 const save = vi.fn<SaveSwitch>(async () => '');
 afterEach(async () => { delete document.documentElement.dataset.theme; await page.viewport(414, 896); });
 
-// The Settings overlay's panel (`.sov .sov-ta`) at a phone's 357 px, or the account menu's Team dialog.
-const show = (language: Language, { agents = nine, width = 357, where = 'settings', members: rows = members, links = false }: { agents?: TeamAgent[], width?: number, where?: 'settings' | 'dialog', members?: TeamMember[], links?: boolean } = {}) => {
+// The Settings overlay's panel (`.sov .sov-ta`) at a phone's 357 px: Settings › Members is the Team table's one place
+// since the account menu's Team dialog went (#3418).
+const show = (language: Language, { agents = nine, width = 357, members: rows = members, links = false, change }: { agents?: TeamAgent[], width?: number, members?: TeamMember[], links?: boolean, change?: ChangeMember } = {}) => {
  // With links, the Administrator's password link stands beside each name (#954).
  const table = <TeamTable company="co-1" members={rows} ended={[]} agents={agents} allowed={new Set()} userId="p-9" owner={links} save={save}
-  makePasswordLink={links ? async () => ({ link: 'https://example.test/l' }) : undefined}/>;
+  makePasswordLink={links ? async () => ({ link: 'https://example.test/l' }) : undefined} change={change}/>;
  const dir = language === 'ar' ? 'rtl' : 'ltr';
- return render(<LanguageProvider language={language}>{where === 'settings'
-  // The overlay's own root, drawn in place rather than over the page: it holds the overlay's spacing steps.
-  ? <div className="gw sov-root" dir={dir} style={{ position: 'static', display: 'block', padding: 0, width }}><div className="sov" style={{ display: 'block', height: 'auto', animation: 'none' }}><div className="sov-main"><div className="ta sov-ta">{table}</div></div></div></div>
-  // The dialog's own element, drawn in place rather than over the page, inside the app's own `.gw`.
-  : <div className="gw"><dialog open className="gw modal team-dlg" dir={dir} style={{ position: "static", width, height: "auto", animation: "none" }}><div className="modal__body ta sov-ta">{table}</div></dialog></div>}
+ // The overlay's own root, drawn in place rather than over the page: it holds the overlay's spacing steps.
+ return render(<LanguageProvider language={language}>
+  <div className="gw sov-root" dir={dir} style={{ position: 'static', display: 'block', padding: 0, width }}><div className="sov" style={{ display: 'block', height: 'auto', animation: 'none' }}><div className="sov-main"><div className="ta sov-ta">{table}</div></div></div></div>
  </LanguageProvider>);
 };
 const wrap = () => document.querySelector<HTMLElement>('.table-wrap')!;
@@ -48,9 +46,9 @@ const inside = (inner: DOMRect, outer: DOMRect) => inner.left >= outer.left - 1 
 // The element painted at a point, the topmost one.
 const at = (x: number, y: number) => document.elementFromPoint(x, y);
 
-for (const language of ['en', 'ar'] as const) for (const where of ['settings', 'dialog'] as const) {
- test(`in ${language}, scrolled to the last Agent in the ${where} table, every Member's name stays beside its switches`, async () => {
-  await show(language, { where });
+for (const language of ['en', 'ar'] as const) {
+ test(`in ${language}, scrolled to the last Agent in the settings table, every Member's name stays beside its switches`, async () => {
+  await show(language);
   expect(wrap().scrollWidth).toBeGreaterThan(wrap().clientWidth);
   await toEnd(language);
   const box = rect(wrap());
@@ -154,3 +152,25 @@ test('scrolled, the names column has a hairline at its edge, and back at the sta
  await expect.poll(() => wrap().hasAttribute('data-scrolled')).toBe(false);
  expect(after().content).toBe('none');
 });
+
+// #3485: a Member's Role select, Save and Remove, and the line that asks before a removal with its two buttons, stay in
+// the names column at a phone's width and a desktop's: nothing of them is drawn over the Agent cells of the row.
+const overlaps = (a: DOMRect, b: DOMRect) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+const within = (inner: DOMRect, outer: DOMRect) => inner.left >= outer.left - 1 && inner.right <= outer.right + 1 && inner.top >= outer.top - 1 && inner.bottom <= outer.bottom + 1;
+const misplaced = () => [...document.querySelectorAll<HTMLTableRowElement>('tr.ta-member')].flatMap(row => {
+ const column = rect(row.querySelector('th.ta-names')!), cells = [...row.querySelectorAll('td')].map(rect);
+ return [...row.querySelectorAll('.ta-change select, .ta-change button, .ta-confirm__p, .ta-confirm button')]
+  .filter(control => !within(rect(control), column) || cells.some(cell => overlaps(rect(control), cell)))
+  .map(control => `${row.querySelector('.ta-name')?.textContent}: ${control.getAttribute('aria-label') ?? control.textContent}`);
+});
+for (const language of ['en', 'ar'] as const) for (const width of [357, 1100]) {
+ test(`in ${language} at ${width} px, a Member's Role controls and the question before a removal stay in the names column`, async () => {
+  await show(language, { agents: nine.slice(0, 3), width, change: vi.fn<ChangeMember>(async () => '') });
+  expect(document.querySelectorAll('.ta-change select')).toHaveLength(3);
+  expect(misplaced()).toEqual([]);
+  const remove = document.querySelector<HTMLButtonElement>(`.ta-member:has([title="${members[2].people!.name}"]) .ta-change__row .link-btn`)!;
+  remove.click();
+  await expect.poll(() => document.querySelectorAll('.ta-confirm button').length).toBe(2);
+  expect(misplaced()).toEqual([]);
+ });
+}

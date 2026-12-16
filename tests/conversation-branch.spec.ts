@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, laneRowsAsync, type Locator, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, type Locator, type Page, laneRunAsync as query } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
@@ -9,7 +8,6 @@ import { signIn } from './sign-in';
 // their own with the same Agent, which starts with the messages up to that reply (the Engine's session.branch, faked in
 // tests/fake-hermes-socket.mjs as the probe's section 11 read it). The original stays as it was; each draws where they
 // part (design-reference-conversation/6-acting-on-a-message.html). Every step waits on what the page shows, never a time.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 // Reads while the fake Engine may be serving go without blocking this process (#1229, #1404).
 const list=laneRowsAsync;
 const company='10000000-0000-0000-0000-000000000001';
@@ -25,8 +23,8 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- query(`update public.people set language='en' where id='${omar}'`);
- query(`do $$ begin
+ await query(`update public.people set language='en' where id='${omar}'`);
+ await query(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
    ('${agent}','${company}','${randomUUID()}','Ads',false,'${profile}'),
    ('${designer}','${company}','${randomUUID()}','Designer',false,'${profile}');
@@ -36,9 +34,9 @@ test.beforeAll(async({},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake.close(); });
 
-const freshWith=(agentId:string,agentName:string)=>{
+const freshWith=async(agentId:string,agentName:string)=>{
  const conversation=randomUUID();
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agentId}','${agentName}',null)`);
+ await query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agentId}','${agentName}',null)`);
  return conversation;
 };
 const fresh=()=>freshWith(agent,'Ads');
@@ -49,7 +47,7 @@ const replies=(page:Page)=>page.locator('.msg[data-author=agent][data-reply]');
 test('a branch whose row was lost is adopted, and the same press opens the adopted Conversation',async({page})=>{
  test.setTimeout(150000);
  // This scenario has its own Agent, so its rows never reach the existing test's count under `agent`.
- const original=freshWith(designer,'Designer');
+ const original=await freshWith(designer,'Designer');
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${original}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await send(page,'REPLY First answer.');
@@ -73,9 +71,9 @@ test('a branch whose row was lost is adopted, and the same press opens the adopt
  const [branchRow]=await list(`select hermes_session_id from public.conversations where id='${branch}'`);
  const branchSession=String(branchRow.hermes_session_id);
  expect(branchSession).not.toBe(parentSession);
- query(`delete from public.conversations where id='${branch}'`);
+ await query(`delete from public.conversations where id='${branch}'`);
  const adopted=randomUUID();
- query(`select public.adopt_branch_conversation('${company}','${parentSession}','${branchSession}','${adopted}')`);
+ await query(`select public.adopt_branch_conversation('${company}','${parentSession}','${branchSession}','${adopted}')`);
  // The same press with the original branch id answers the adopted Conversation, not a refusal; the Engine answers the
  // same session, and the database answers the one row.
  const retried=await page.request.post('/api/conversations',{data:{company,intent:'branch',conversation:original,reply,branch}});
@@ -92,7 +90,7 @@ test('a branch whose row was lost is adopted, and the same press opens the adopt
 
 test('a reply branches into a new Conversation of the person\'s own that ends at it, and the original stays as it was',async({page,browser})=>{
  test.setTimeout(150000);
- const original=fresh();
+ const original=await fresh();
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${original}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await send(page,'REPLY First answer.');
@@ -181,7 +179,7 @@ const branchItem='Branch into a new Conversation Goes on from this reply, in a n
 const moreOf=(reply:Locator)=>reply.getByRole('button',{name:/^More for Ads’s .+ reply$/});
 // A conversation of two replies, the person's own words between them.
 async function twoReplies(page:Page) {
- const conversation=fresh();
+ const conversation=await fresh();
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await send(page,'REPLY First answer.');
@@ -270,7 +268,7 @@ test('a right-click on a reply opens its ⋯ menu at the pointer, the browser\'s
 test('a right-click on a reply made in Arabic opens the same menu, right to left, ending at the pointer',async({page})=>{
  test.setTimeout(150000);
  await twoReplies(page);
- query(`update public.people set language='ar' where id='${omar}'`);
+ await query(`update public.people set language='ar' where id='${omar}'`);
  try {
   await page.reload();
   expect(await page.locator('html').getAttribute('dir')).toBe('rtl');
@@ -295,12 +293,12 @@ test('a right-click on a reply made in Arabic opens the same menu, right to left
   expect(Math.abs(box.x+box.width-at.x)).toBeLessThan(3);
   expect(box.x).toBeGreaterThanOrEqual(0);
   await page.keyboard.press('Escape');
- } finally { query(`update public.people set language='en' where id='${omar}'`); }
+ } finally { await query(`update public.people set language='en' where id='${omar}'`); }
 });
 
 test('a right-click on a link in a reply keeps the browser\'s own menu, in English and in Arabic, and the rest of the reply still opens its menu',async({page})=>{
  test.setTimeout(150000);
- const conversation=fresh();
+ const conversation=await fresh();
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await send(page,'REPLY Read [the guide](https://example.com/guide) first.');
@@ -319,9 +317,9 @@ test('a right-click on a link in a reply keeps the browser\'s own menu, in Engli
    await page.mouse.click(side==='right'?place.x+place.width-10:place.x+10,place.y+place.height/2,{button:'right'});
   };
   // A reply drawn by the server is shown before its menu listens (app/more-menu.tsx adds its listener once the page has
-  // hydrated, after React's props are on it, so tests/hydrated.ts cannot tell), most of all just after a reload (#2799):
-  // the reply's words open its menu first, so the page is live and the link's right-click below is one the menu heard
-  // and let go, not one that came before it listened.
+  // hydrated, after React's props are on it, so the wait every act takes, tests/wired.ts, cannot tell), most of all just
+  // after a reload (#2799): the reply's words open its menu first, so the page is live and the link's right-click below
+  // is one the menu heard and let go, not one that came before it listened.
   await expect(async()=>{ await onWords(); await expect(menu).toBeVisible({timeout:1000}); }).toPass({timeout:20000});
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
@@ -337,12 +335,12 @@ test('a right-click on a link in a reply keeps the browser\'s own menu, in Engli
   await expect(menu).toHaveCount(0);
  };
  await check('the guide');
- query(`update public.people set language='ar' where id='${omar}'`);
+ await query(`update public.people set language='ar' where id='${omar}'`);
  try {
   await page.reload();
   expect(await page.locator('html').getAttribute('dir')).toBe('rtl');
   await check('the guide');
- } finally { query(`update public.people set language='en' where id='${omar}'`); }
+ } finally { await query(`update public.people set language='en' where id='${omar}'`); }
 });
 
 test.describe('on a phone',()=>{

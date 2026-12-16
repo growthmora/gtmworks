@@ -2000,20 +2000,28 @@ ALTER FUNCTION public.can_see_conversation_agent(c uuid, conversation uuid) OWNE
 -- Name: cancel_invite_link(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.cancel_invite_link(c uuid, link uuid) RETURNS void
+CREATE FUNCTION public.cancel_invite_link(c uuid, link uuid) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-declare stopped public.company_links;
+declare stopped public.company_links; found_link public.company_links;
 begin
  if c is null or not public.is_company_owner(c) then raise exception 'inviteLinkNotAllowed' using errcode='42501'; end if;
  update public.company_links set cancelled_at=now()
   where id=link and company_id=c and kind='invite' and used_at is null and cancelled_at is null
   returning * into stopped;
- if not found then return; end if;
+ if not found then
+  select * into found_link from public.company_links where id=link and company_id=c and kind='invite';
+  if found_link.used_at is not null then
+   return jsonb_build_object('outcome','used','name',coalesce((select name from public.people where id=found_link.used_by),found_link.label));
+  end if;
+  return jsonb_build_object('outcome','ended');
+ end if;
+ if stopped.ends_at<=now() then return jsonb_build_object('outcome','ended'); end if;
  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,action,details,source,source_id,created_at)
   values(c,auth.uid(),public.log_actor_kind(c,auth.uid()),(select name from public.people where id=auth.uid()),'member','invite_link_cancelled',
    jsonb_build_object('label',stopped.label,'role',stopped.role,'private','managers'),'company_links',nextval('public.company_link_log_seq'),now());
+ return jsonb_build_object('outcome','cancelled');
 end $$;
 
 ALTER FUNCTION public.cancel_invite_link(c uuid, link uuid) OWNER TO postgres;
@@ -6642,7 +6650,7 @@ CREATE FUNCTION public.log_agent_event(c uuid, actor uuid, actor_name text, agen
  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at)
   values(c,actor,public.log_actor_kind(c,actor),coalesce(actor_name,(select name from public.people where id=actor)),
    'agent',agent,public.log_agent_action(act),
-   jsonb_strip_nulls(jsonb_build_object('agent_name',(select name from public.hermes_agents where id=agent),'replacement_id',details->'replacement_id','job',details->'job','rule',details->'rule','taught_by',details->'taught_by','asked_for',details->'asked_for','asked_by',details->'asked_by','reason',details->'reason','private',details->'private','teller',details->'teller','skill',details->'skill','setting',details->'setting','old',details->'old','new',details->'new','routine',details->'routine','schedule',details->'schedule','change',details->'change',
+   jsonb_strip_nulls(jsonb_build_object('agent_name',(select name from public.hermes_agents where id=agent),'replacement_id',details->'replacement_id','job',details->'job','rule',details->'rule','taught_by',details->'taught_by','asked_for',details->'asked_for','asked_by',details->'asked_by','reason',details->'reason','private',details->'private','teller',details->'teller','skill',details->'skill','setting',details->'setting','old',details->'old','new',details->'new','routine',details->'routine','schedule',details->'schedule','change',details->'change','routine_id',details->'routine_id',
     'proposed',details->'proposed','edited',details->'edited','withheld',details->'withheld','withheld_old',details->'withheld_old','withheld_new',details->'withheld_new')),
    'hermes_agent_audit',nextval('public.agent_log_ids'),now());
 $$;
@@ -6913,9 +6921,9 @@ CREATE FUNCTION public.log_company_change() RETURNS trigger
     SET search_path TO ''
     AS $$
 begin
- insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,action,details,source,source_id,created_at)
+ insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at)
   values(new.company_id,new.actor_id,public.log_actor_kind(new.company_id,new.actor_id),(select name from public.people where id=new.actor_id),
-   'company',new.action,case when new.action='agent_level_changed' then jsonb_build_object('old_level',new.old_level,'new_level',new.new_level)
+   'company',new.agent_id,new.action,case when new.action='agent_level_changed' then jsonb_build_object('old_level',new.old_level,'new_level',new.new_level)
     when new.action='company_knowledge_changed' then jsonb_build_object('part',new.knowledge_part,'cleared',new.knowledge_cleared)
     when new.action in ('app_connected','app_disconnected','app_keys_replaced') then jsonb_build_object('app',new.app)
      ||case when new.agent_id is null then '{}'::jsonb else jsonb_strip_nulls(jsonb_build_object('agent_name',(select a.name from public.hermes_agents a where a.id=new.agent_id))) end
@@ -7447,40 +7455,42 @@ end $$;
 ALTER FUNCTION public.log_permission_revoked(c uuid, agent uuid, permission text, entry text) OWNER TO postgres;
 
 --
--- Name: log_routine_change(uuid, uuid, text, text, text, uuid, boolean); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: log_routine_change(uuid, uuid, text, text, text, uuid, boolean, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.log_routine_change(c uuid, agent uuid, act text, routine text, schedule text, change uuid, stored boolean DEFAULT false) RETURNS void
+CREATE FUNCTION public.log_routine_change(c uuid, agent uuid, act text, routine text, schedule text, change uuid, stored boolean DEFAULT false, routine_id text DEFAULT NULL::text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
-    AS $$
+    AS $_$
 begin
  perform public.check_routine_change(c,agent,act,routine,schedule,stored);
  if change is null then raise exception 'routineInvalid' using errcode='22023'; end if;
+ if routine_id is not null and routine_id !~ '^[0-9a-f]{6,64}$' then raise exception 'routineInvalid' using errcode='22023'; end if;
  -- Two writes of one change that overlap (a retry sent while the first is still running) wait for each other here, so
  -- the second sees the first's row.
  perform pg_advisory_xact_lock(hashtextextended('routine_change:'||change::text,0));
  if exists(select 1 from public.company_log l where l.company_id=c and l.agent_id=agent and l.action=act and l.details->>'change'=change::text) then return; end if;
  perform public.log_agent_event(c,auth.uid(),null,agent,act,
   jsonb_build_object('routine',case when public.secret_like(routine) then null else routine end,
-   'withheld',case when public.secret_like(routine) then true end,'schedule',schedule,'change',change));
-end $$;
+   'withheld',case when public.secret_like(routine) then true end,'schedule',schedule,'change',change,'routine_id',routine_id));
+end $_$;
 
-ALTER FUNCTION public.log_routine_change(c uuid, agent uuid, act text, routine text, schedule text, change uuid, stored boolean) OWNER TO postgres;
+ALTER FUNCTION public.log_routine_change(c uuid, agent uuid, act text, routine text, schedule text, change uuid, stored boolean, routine_id text) OWNER TO postgres;
 
 --
--- Name: log_routine_edit(uuid, uuid, text, text, text, uuid, boolean); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: log_routine_edit(uuid, uuid, text, text, text, uuid, boolean, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.log_routine_edit(c uuid, agent uuid, act text, routine text, value text, change uuid, stored boolean DEFAULT false) RETURNS void
+CREATE FUNCTION public.log_routine_edit(c uuid, agent uuid, act text, routine text, value text, change uuid, stored boolean DEFAULT false, routine_id text DEFAULT NULL::text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
-    AS $$
+    AS $_$
 begin
  perform public.check_routine_change(c,agent,act,routine,null,stored);
  if change is null or act not in ('routine_text_changed','routine_model_changed','routine_skills_changed')
   or (value is not null and (length(value)>1000 or public.secret_like(value)))
   or (act='routine_text_changed' and (value is null or value not in ('name','text','name text')))
+  or (routine_id is not null and routine_id !~ '^[0-9a-f]{6,64}$')
   then raise exception 'routineInvalid' using errcode='22023'; end if;
  -- Two writes of one change that overlap (a retry sent while the first is still running) wait for each other here, so
  -- the second sees the first's row.
@@ -7488,10 +7498,10 @@ begin
  if exists(select 1 from public.company_log l where l.company_id=c and l.agent_id=agent and l.action=act and l.details->>'change'=change::text) then return; end if;
  perform public.log_agent_event(c,auth.uid(),null,agent,act,
   jsonb_build_object('routine',case when public.secret_like(routine) then null else routine end,
-   'withheld',case when public.secret_like(routine) then true end,'new',value,'change',change));
-end $$;
+   'withheld',case when public.secret_like(routine) then true end,'new',value,'change',change,'routine_id',routine_id));
+end $_$;
 
-ALTER FUNCTION public.log_routine_edit(c uuid, agent uuid, act text, routine text, value text, change uuid, stored boolean) OWNER TO postgres;
+ALTER FUNCTION public.log_routine_edit(c uuid, agent uuid, act text, routine text, value text, change uuid, stored boolean, routine_id text) OWNER TO postgres;
 
 --
 -- Name: log_screen_given_back(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -8887,6 +8897,24 @@ CREATE FUNCTION public.plan_board_act_work(after uuid DEFAULT NULL::uuid) RETURN
 $$;
 
 ALTER FUNCTION public.plan_board_act_work(after uuid) OWNER TO postgres;
+
+--
+-- Name: plan_board_agent_member(text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.plan_board_agent_member(asked text) RETURNS TABLE(agent_id uuid, company_id uuid, slug text, turned_on timestamp with time zone)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+ select a.id, a.company_id, c.slug, o.changed_at
+ from public.hermes_agents a
+ join public.companies c on c.id=a.company_id
+ join public.company_addons o on o.company_id=a.company_id and o.addon='plan-board' and o.turned_on
+ join public.install_addons i on i.addon=o.addon and i.version is not null
+ where asked ~ '^[a-zA-Z0-9_-]{1,100}$' and a.profile=asked;
+$_$;
+
+ALTER FUNCTION public.plan_board_agent_member(asked text) OWNER TO postgres;
 
 --
 -- Name: plan_board_end_guest(uuid, uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -11846,6 +11874,9 @@ begin
  select * into target from public.members where company_id=c and person_id=person and removed_at is null;
  if not found then raise exception 'memberNotFound' using errcode='P0002'; end if;
  if target.role='owner' then raise exception 'ownerSeesEveryAgent' using errcode='42501'; end if;
+ -- A Manager never changes their own row (guard_member's ownGrantsUnchangeable, #774): not which Agents they see either.
+ -- An Administrator's own row is refused above, so a caller whose own row is this one is never one who may change it.
+ if person=auth.uid() then raise exception 'ownAgentsUnchangeable' using errcode='42501'; end if;
  if visible then insert into public.member_agent_access(company_id,person_id,agent_id) values(c,person,agent) on conflict do nothing;
  else delete from public.member_agent_access where company_id=c and person_id=person and agent_id=agent;
  end if;
@@ -12051,6 +12082,47 @@ end $$;
 ALTER FUNCTION public.set_language(chosen_language text) OWNER TO postgres;
 
 --
+-- Name: set_name(text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.set_name(chosen_name text) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare said text:=regexp_replace(coalesce(chosen_name,''),
+ '^[\u0009-\u000d\u0020\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+|[\u0009-\u000d\u0020\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+$','','g');
+begin
+ if auth.uid() is null then raise exception 'authentication required'; end if;
+ if said='' then raise exception 'nameRequired' using errcode='22023'; end if;
+ if char_length(said)>80 then raise exception 'nameTooLong' using errcode='22023'; end if;
+ update public.people set name=said where id=auth.uid();
+ if not found then raise exception 'person not found'; end if;
+ return said;
+end $_$;
+
+ALTER FUNCTION public.set_name(chosen_name text) OWNER TO postgres;
+
+--
+-- Name: set_photo(text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.set_photo(chosen_photo text) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare before text;
+begin
+ if auth.uid() is null then raise exception 'authentication required'; end if;
+ if chosen_photo is not null and split_part(chosen_photo,'/',1)<>auth.uid()::text then raise exception 'photoNotYours' using errcode='42501'; end if;
+ select photo into before from public.people where id=auth.uid() for update;
+ if not found then raise exception 'person not found'; end if;
+ update public.people set photo=chosen_photo where id=auth.uid();
+ return before;
+end $$;
+
+ALTER FUNCTION public.set_photo(chosen_photo text) OWNER TO postgres;
+
+--
 -- Name: set_provider_model(uuid, text, text, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -12070,6 +12142,30 @@ begin
 end $_$;
 
 ALTER FUNCTION public.set_provider_model(c uuid, provider_entry text, provider_model text, turned_on boolean) OWNER TO postgres;
+
+--
+-- Name: set_sidebar_view(uuid, jsonb, bigint); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.set_sidebar_view(c uuid, chosen jsonb, revision bigint) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+ kept bigint;
+begin
+ if auth.uid() is null or not public.is_member(c) then return null; end if;
+ -- A first write has a row to compare with: none kept is the revision 0.
+ insert into public.sidebar_views (company_id, person_id) values (c, auth.uid()) on conflict (person_id, company_id) do nothing;
+ -- Two writes over one revision: the row's lock makes the second wait, and it then finds the revision raised.
+ update public.sidebar_views v set view=coalesce(chosen,'{}'), revision=v.revision+1, changed_at=now()
+  where v.company_id=c and v.person_id=auth.uid() and v.revision=set_sidebar_view.revision
+  returning v.revision into kept;
+ if kept is not null then return jsonb_build_object('kept',true,'revision',kept); end if;
+ return (select jsonb_build_object('kept',false,'view',v.view,'revision',v.revision) from public.sidebar_views v where v.company_id=c and v.person_id=auth.uid());
+end $$;
+
+ALTER FUNCTION public.set_sidebar_view(c uuid, chosen jsonb, revision bigint) OWNER TO postgres;
 
 --
 -- Name: set_theme(text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -12324,6 +12420,59 @@ CREATE FUNCTION public.shared_space_profile(c uuid) RETURNS text
 $$;
 
 ALTER FUNCTION public.shared_space_profile(c uuid) OWNER TO postgres;
+
+--
+-- Name: sidebar_view_fits(jsonb); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.sidebar_view_fits(view jsonb) RETURNS boolean
+    LANGUAGE plpgsql IMMUTABLE
+    SET search_path TO ''
+    AS $$
+declare
+ fields constant jsonb := '{"conversations":["sort","group","unread","agents"],"projects":["sort","agents","order"],"sections":["order","hidden","folded"]}';
+ choices constant jsonb := '{"conversations":{"sort":["activity","created","name"],"group":["day","agent","project","none"]},"projects":{"sort":["activity","name","manual"]}}';
+ lists constant jsonb := '{"conversations":{"agents":null},"projects":{"agents":null,"order":null},"sections":{"order":["agents","projects","conversations","addons","more"],"hidden":["agents","projects","conversations","addons","more"],"folded":["agents","projects","conversations"]}}';
+ part text; field text; value jsonb; item jsonb;
+begin
+ if view is null or jsonb_typeof(view)<>'object' then return false; end if;
+ for part, value in select * from jsonb_each(view) loop
+  if not fields ? part or jsonb_typeof(value)<>'object' then return false; end if;
+  for field in select jsonb_object_keys(value) loop
+   if not fields->part ? field then return false; end if;
+  end loop;
+  for field in select jsonb_object_keys(coalesce(choices->part,'{}')) loop
+   if value ? field and not choices->part->field @> jsonb_build_array(value->field) then return false; end if;
+  end loop;
+  if part='conversations' and value ? 'unread' and jsonb_typeof(value->'unread')<>'boolean' then return false; end if;
+  for field in select jsonb_object_keys(lists->part) loop
+   continue when not value ? field;
+   if jsonb_typeof(value->field)<>'array' or jsonb_array_length(value->field)>200 then return false; end if;
+   for item in select jsonb_array_elements(value->field) loop
+    if jsonb_typeof(item)<>'string' or char_length(item#>>'{}') not between 1 and 200 then return false; end if;
+    if jsonb_typeof(lists->part->field)='array' and not lists->part->field @> jsonb_build_array(item) then return false; end if;
+   end loop;
+  end loop;
+ end loop;
+ return true;
+end $$;
+
+ALTER FUNCTION public.sidebar_view_fits(view jsonb) OWNER TO postgres;
+
+--
+-- Name: sidebar_view_kept(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.sidebar_view_kept(c uuid) RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select case when auth.uid() is not null and public.is_member(c) then coalesce(
+  (select jsonb_build_object('view',v.view,'revision',v.revision) from public.sidebar_views v where v.company_id=c and v.person_id=auth.uid()),
+  jsonb_build_object('view','{}'::jsonb,'revision',0)) end;
+$$;
+
+ALTER FUNCTION public.sidebar_view_kept(c uuid) OWNER TO postgres;
 
 --
 -- Name: start_app_sign_in(uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -13423,8 +13572,10 @@ CREATE TABLE public.people (
     voice_thinking_sound text,
     username text,
     bio text,
+    photo text,
     CONSTRAINT people_bio_check CHECK (((char_length(bio) >= 1) AND (char_length(bio) <= 500))),
     CONSTRAINT people_language_check CHECK ((language = ANY (ARRAY['en'::text, 'ar'::text]))),
+    CONSTRAINT people_photo_check CHECK (((photo ~ '^[0-9a-f-]{36}/[0-9a-f]{32}\.(png|jpg|webp)$'::text) AND (split_part(photo, '/'::text, 1) = (id)::text))),
     CONSTRAINT people_theme_check CHECK ((theme = ANY (ARRAY['light'::text, 'dark'::text, 'device'::text]))),
     CONSTRAINT people_username_check CHECK ((username ~ '^[a-z0-9_]{1,30}$'::text)),
     CONSTRAINT people_voice_longest_recording_check CHECK ((voice_longest_recording = ANY (ARRAY[30, 60, 120, 300]))),
@@ -14793,9 +14944,11 @@ CREATE TABLE public.install_addons (
     state text DEFAULT 'idle'::text NOT NULL,
     requested_by uuid,
     changed_at timestamp with time zone DEFAULT now() NOT NULL,
+    pinned text,
     CONSTRAINT install_addons_addon_check CHECK ((addon = 'plan-board'::text)),
+    CONSTRAINT install_addons_pinned_check CHECK ((pinned ~ '^[^[:space:]]+$'::text)),
     CONSTRAINT install_addons_state_check CHECK ((state = ANY (ARRAY['idle'::text, 'requested'::text, 'working'::text, 'done'::text, 'current'::text, 'failed'::text]))),
-    CONSTRAINT install_addons_version_check CHECK ((version ~ '^[0-9]+\.[0-9]+\.[0-9]+$'::text))
+    CONSTRAINT install_addons_version_check CHECK ((version ~ '^[0-9]+\.[0-9]+\.[0-9]+( \(main [0-9a-f]{7}\))?$'::text))
 );
 
 ALTER TABLE public.install_addons OWNER TO postgres;
@@ -14805,6 +14958,12 @@ ALTER TABLE public.install_addons OWNER TO postgres;
 --
 
 COMMENT ON TABLE public.install_addons IS 'Each Add-on of the official catalogue on this install: its version running and the updater''s last outcome (#1367, ADR 0045).';
+
+--
+-- Name: COLUMN install_addons.pinned; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.install_addons.pinned IS 'The image the last run that started this Add-on pinned: its outcome is written only while this is it (#3474).';
 
 --
 -- Name: install_owner; Type: TABLE; Schema: public; Owner: postgres
@@ -14843,7 +15002,7 @@ CREATE TABLE public.install_updates (
     generation integer DEFAULT 0 NOT NULL,
     CONSTRAINT install_updates_attempt_check CHECK ((attempt >= 0)),
     CONSTRAINT install_updates_generation_check CHECK ((generation >= 0)),
-    CONSTRAINT install_updates_reason_check CHECK ((reason = ANY (ARRAY['space'::text, 'interrupted'::text]))),
+    CONSTRAINT install_updates_reason_check CHECK ((reason = ANY (ARRAY['space'::text, 'interrupted'::text, 'unfinished'::text]))),
     CONSTRAINT install_updates_recovery_check CHECK ((recovery = ANY (ARRAY['kept'::text, 'restored'::text, 'unconfirmed'::text]))),
     CONSTRAINT install_updates_singleton_check CHECK (singleton),
     CONSTRAINT install_updates_stage_check CHECK ((stage = ANY (ARRAY['download'::text, 'backup'::text, 'install'::text, 'start'::text, 'check'::text]))),
@@ -15122,7 +15281,7 @@ ALTER TABLE public.outside_assistant_uses OWNER TO postgres;
 CREATE TABLE public.plan_board_acts (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     company_id uuid NOT NULL,
-    board_id uuid NOT NULL,
+    board_id uuid,
     card_id uuid,
     list_id uuid,
     act text NOT NULL,
@@ -15140,6 +15299,7 @@ CREATE TABLE public.plan_board_acts (
     ended_at timestamp with time zone,
     outcome text,
     CONSTRAINT plan_board_acts_act_check CHECK ((act = ANY (ARRAY['summary'::text, 'checklist'::text, 'cover'::text, 'card'::text, 'board'::text]))),
+    CONSTRAINT plan_board_acts_board CHECK (((board_id IS NOT NULL) OR (act = 'board'::text))),
     CONSTRAINT plan_board_acts_ended CHECK (((ended_at IS NULL) = (outcome IS NULL))),
     CONSTRAINT plan_board_acts_grant_hash_check CHECK ((grant_hash ~ '^[0-9a-f]{64}$'::text)),
     CONSTRAINT plan_board_acts_input_check CHECK (((length(input) >= 1) AND (length(input) <= 6000))),
@@ -15405,6 +15565,27 @@ CREATE TABLE public.setup_claim (
 );
 
 ALTER TABLE public.setup_claim OWNER TO postgres;
+
+--
+-- Name: sidebar_views; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.sidebar_views (
+    company_id uuid NOT NULL,
+    person_id uuid NOT NULL,
+    view jsonb DEFAULT '{}'::jsonb NOT NULL,
+    changed_at timestamp with time zone DEFAULT now() NOT NULL,
+    revision bigint DEFAULT 0 NOT NULL,
+    CONSTRAINT sidebar_views_view_check CHECK (((jsonb_typeof(view) = 'object'::text) AND (octet_length((view)::text) <= 65536)))
+);
+
+ALTER TABLE public.sidebar_views OWNER TO postgres;
+
+--
+-- Name: TABLE sidebar_views; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON TABLE public.sidebar_views IS 'Each person''s own view of the sidebar in a Company (#3426): sort, group and filter of their Conversations and projects, and the sections shown, ordered and folded.';
 
 --
 -- Name: stopped_runs; Type: TABLE; Schema: public; Owner: postgres
@@ -16486,6 +16667,20 @@ ALTER TABLE ONLY public.setup_claim
     ADD CONSTRAINT setup_claim_pkey PRIMARY KEY (singleton);
 
 --
+-- Name: sidebar_views sidebar_views_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.sidebar_views
+    ADD CONSTRAINT sidebar_views_pkey PRIMARY KEY (person_id, company_id);
+
+--
+-- Name: sidebar_views sidebar_views_view_fits; Type: CHECK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.sidebar_views
+    ADD CONSTRAINT sidebar_views_view_fits CHECK (public.sidebar_view_fits(view)) NOT VALID;
+
+--
 -- Name: stopped_runs stopped_runs_once; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -16997,6 +17192,12 @@ CREATE INDEX routine_results_night ON public.routine_results USING btree (compan
 --
 
 CREATE INDEX routine_runs_open_agent ON public.routine_runs_open USING btree (company_id, agent_id, seen_at DESC);
+
+--
+-- Name: sidebar_views_company; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX sidebar_views_company ON public.sidebar_views USING btree (company_id);
 
 --
 -- Name: team_chat_answers_agent; Type: INDEX; Schema: public; Owner: postgres
@@ -18661,6 +18862,20 @@ ALTER TABLE ONLY public.routine_runs_open
     ADD CONSTRAINT routine_runs_open_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
 
 --
+-- Name: sidebar_views sidebar_views_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.sidebar_views
+    ADD CONSTRAINT sidebar_views_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+--
+-- Name: sidebar_views sidebar_views_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.sidebar_views
+    ADD CONSTRAINT sidebar_views_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id) ON DELETE CASCADE;
+
+--
 -- Name: stopped_runs stopped_runs_channel_message_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -19772,6 +19987,12 @@ ALTER TABLE public.routine_runs_open ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.setup_claim ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: sidebar_views; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.sidebar_views ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: stopped_runs; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -22193,18 +22414,18 @@ REVOKE ALL ON FUNCTION public.log_permission_revoked(c uuid, agent uuid, permiss
 GRANT ALL ON FUNCTION public.log_permission_revoked(c uuid, agent uuid, permission text, entry text) TO authenticated;
 
 --
--- Name: FUNCTION log_routine_change(c uuid, agent uuid, act text, routine text, schedule text, change uuid, stored boolean); Type: ACL; Schema: public; Owner: postgres
+-- Name: FUNCTION log_routine_change(c uuid, agent uuid, act text, routine text, schedule text, change uuid, stored boolean, routine_id text); Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON FUNCTION public.log_routine_change(c uuid, agent uuid, act text, routine text, schedule text, change uuid, stored boolean) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.log_routine_change(c uuid, agent uuid, act text, routine text, schedule text, change uuid, stored boolean) TO authenticated;
+REVOKE ALL ON FUNCTION public.log_routine_change(c uuid, agent uuid, act text, routine text, schedule text, change uuid, stored boolean, routine_id text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.log_routine_change(c uuid, agent uuid, act text, routine text, schedule text, change uuid, stored boolean, routine_id text) TO authenticated;
 
 --
--- Name: FUNCTION log_routine_edit(c uuid, agent uuid, act text, routine text, value text, change uuid, stored boolean); Type: ACL; Schema: public; Owner: postgres
+-- Name: FUNCTION log_routine_edit(c uuid, agent uuid, act text, routine text, value text, change uuid, stored boolean, routine_id text); Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON FUNCTION public.log_routine_edit(c uuid, agent uuid, act text, routine text, value text, change uuid, stored boolean) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.log_routine_edit(c uuid, agent uuid, act text, routine text, value text, change uuid, stored boolean) TO authenticated;
+REVOKE ALL ON FUNCTION public.log_routine_edit(c uuid, agent uuid, act text, routine text, value text, change uuid, stored boolean, routine_id text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.log_routine_edit(c uuid, agent uuid, act text, routine text, value text, change uuid, stored boolean, routine_id text) TO authenticated;
 
 --
 -- Name: FUNCTION log_screen_given_back(c uuid, agent uuid); Type: ACL; Schema: public; Owner: postgres
@@ -22646,6 +22867,13 @@ GRANT ALL ON FUNCTION public.plan_board_act_granted(asked text) TO service_role;
 
 REVOKE ALL ON FUNCTION public.plan_board_act_work(after uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.plan_board_act_work(after uuid) TO service_role;
+
+--
+-- Name: FUNCTION plan_board_agent_member(asked text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.plan_board_agent_member(asked text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.plan_board_agent_member(asked text) TO service_role;
 
 --
 -- Name: FUNCTION plan_board_end_guest(c uuid, guest uuid, administrator uuid); Type: ACL; Schema: public; Owner: postgres
@@ -23587,11 +23815,32 @@ GRANT ALL ON FUNCTION public.set_language(chosen_language text) TO authenticated
 GRANT ALL ON FUNCTION public.set_language(chosen_language text) TO service_role;
 
 --
+-- Name: FUNCTION set_name(chosen_name text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.set_name(chosen_name text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.set_name(chosen_name text) TO authenticated;
+
+--
+-- Name: FUNCTION set_photo(chosen_photo text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.set_photo(chosen_photo text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.set_photo(chosen_photo text) TO authenticated;
+
+--
 -- Name: FUNCTION set_provider_model(c uuid, provider_entry text, provider_model text, turned_on boolean); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.set_provider_model(c uuid, provider_entry text, provider_model text, turned_on boolean) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.set_provider_model(c uuid, provider_entry text, provider_model text, turned_on boolean) TO authenticated;
+
+--
+-- Name: FUNCTION set_sidebar_view(c uuid, chosen jsonb, revision bigint); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.set_sidebar_view(c uuid, chosen jsonb, revision bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.set_sidebar_view(c uuid, chosen jsonb, revision bigint) TO authenticated;
 
 --
 -- Name: FUNCTION set_theme(chosen_theme text); Type: ACL; Schema: public; Owner: postgres
@@ -23667,6 +23916,19 @@ GRANT ALL ON FUNCTION public.shared_skills_work() TO service_role;
 --
 
 REVOKE ALL ON FUNCTION public.shared_space_profile(c uuid) FROM PUBLIC;
+
+--
+-- Name: FUNCTION sidebar_view_fits(view jsonb); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.sidebar_view_fits(view jsonb) FROM PUBLIC;
+
+--
+-- Name: FUNCTION sidebar_view_kept(c uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.sidebar_view_kept(c uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.sidebar_view_kept(c uuid) TO authenticated;
 
 --
 -- Name: FUNCTION start_app_sign_in(c uuid, app_key text, flow text); Type: ACL; Schema: public; Owner: postgres
@@ -24730,6 +24992,12 @@ CASE
 END)));
 CREATE POLICY old_board_files_closed ON storage.objects AS RESTRICTIVE FOR SELECT TO authenticated USING (((bucket_id <> 'creatives'::text) OR ((storage.foldername(name))[2] IS NULL) OR ((storage.foldername(name))[2] = ANY (ARRAY['conversations'::text, 'channels'::text]))));
 CREATE POLICY old_board_files_closed_write ON storage.objects AS RESTRICTIVE FOR INSERT TO authenticated WITH CHECK (((bucket_id <> 'creatives'::text) OR ((storage.foldername(name))[2] IS NULL) OR ((storage.foldername(name))[2] = ANY (ARRAY['conversations'::text, 'channels'::text]))));
+CREATE POLICY profile_photo_read ON storage.objects AS PERMISSIVE FOR SELECT TO authenticated USING (((bucket_id = 'profile-photos'::text) AND (((storage.foldername(name))[1] = (( SELECT uid() AS uid))::text) OR (EXISTS ( SELECT 1
+   FROM people p
+  WHERE (p.photo = objects.name))))));
+CREATE POLICY profile_photo_remove ON storage.objects AS PERMISSIVE FOR DELETE TO authenticated USING (((bucket_id = 'profile-photos'::text) AND ((storage.foldername(name))[1] = (( SELECT uid() AS uid))::text)));
+CREATE POLICY profile_photo_write ON storage.objects AS PERMISSIVE FOR INSERT TO authenticated WITH CHECK (((bucket_id = 'profile-photos'::text) AND ((storage.foldername(name))[1] = (( SELECT uid() AS uid))::text)));
 -- Storage buckets
 -- bucket creatives: public f, file size limit none, types any
 -- bucket plan-board: public f, file size limit 10485760, types any
+-- bucket profile-photos: public f, file size limit 2097152, types image/png, image/jpeg, image/webp

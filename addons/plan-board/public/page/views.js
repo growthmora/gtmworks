@@ -17,7 +17,7 @@ export const starts = { when: 'after-menu', after: ['filter'] };
 // drawn as Trello's 50 px icon button that opens its 304 px popover, and the Table, Calendar, Timeline, Dashboard or Map
 // view in the board's place from the same read, every change anyone makes drawn in it as on the board. The view a person
 // leaves a board in is theirs alone, saved with them (store/views.mjs), so the board opens in it again on any device; a
-// visitor's stays on their page. A Drawer has its one list and the Board view alone. The Timeline and the Dashboard
+// visitor's stays on their page. The Timeline and the Dashboard
 // (#1388) keep what is open in them until the person leaves for another view. The Map view (#1389) is offered while the
 // board has the Map on (`offered`); off, a board left in it shows the Board view.
 const views = [
@@ -31,7 +31,7 @@ const views = [
 const offeredViews = () => views.filter(view => !view.offered || view.offered());
 /** The view the board is shown in: until the board is first read, the one the person last left it in. */
 Object.assign(held, { view: null });
-const shownView = () => held.board?.drawer ? views[0] : offeredViews().find(view => view.name === held.view) ?? views[0];
+const shownView = () => offeredViews().find(view => view.name === held.view) ?? views[0];
 
 // The views' own line icons (16 px box, 1.5 px stroke), drawn by us, as the approved prototype draws them.
 const path = 'http://www.w3.org/2000/svg';
@@ -146,7 +146,7 @@ export const viewSelect = (label, value, options, change) => el('span', { class:
 export const viewFab = (label, onclick, key) => el('button', { type: 'button', class: 'view-fab', 'data-key': key, onclick }, viewIcon('plus'), el('span', { text: label }));
 
 function drawSwitcher() {
-  place.hidden = !held.board || held.board.drawer;
+  place.hidden = !held.board;
   iconSlot.replaceChildren(viewIcon(shownView().icon));
   const focused = menu.contains(document.activeElement) ? document.activeElement.dataset.view : null;
   drawMenu();

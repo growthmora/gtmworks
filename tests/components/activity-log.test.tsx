@@ -248,7 +248,7 @@ test('an App, Routine, Agent setting and Member line open it, and a gone thing h
   actor_kind: 'person', actor_id: member, actor_name: 'Nour', subject: 'agent', agent_id: agent, action, details, body: null, source: 'hermes_agent_audit', source_id: id, ...over });
  const rows = [
   row(1, 'app_connected', { app: 'airtable' }, { subject: 'company', agent_id: null }),
-  row(2, 'routine_changed', { agent_name: 'Lead', routine: 'Weekly report' }),
+  row(2, 'routine_changed', { agent_name: 'Lead', routine: 'Weekly report', routine_id: 'aa00000000b1' }),
   row(3, 'agent_setting_changed', { agent_name: 'Lead', setting: 'memory.memory_enabled', old: true, new: false }),
   row(4, 'member_changed', { person_name: 'Nour', old_role: 'viewer', new_role: 'manager' }, { subject: 'member', person_id: member, agent_id: null }),
   row(5, 'routine_deleted', { agent_name: 'Lead', routine: 'Weekly report' }),
@@ -261,7 +261,7 @@ test('an App, Routine, Agent setting and Member line open it, and a gone thing h
  const links = [...document.querySelectorAll<HTMLAnchorElement>('.lg-row .lg-obj a')].map(link => [link.textContent, link.getAttribute('href')]);
  expect(links).toEqual([
   ['“Airtable”', '/c/rs-learning/settings?section=apps&app=airtable'],
-  ['“Weekly report”', `/c/rs-learning/settings?section=routines&agent=${agent}&routine=Weekly+report`],
+  ['“Weekly report”', `/c/rs-learning/settings?section=routines&agent=${agent}&routine=aa00000000b1`],
   ['“Nour”', `/c/rs-learning/settings?section=members#member-${member}`],
  ]);
  expect([...document.querySelectorAll<HTMLAnchorElement>('.lg-act a')].map(link => [link.textContent, link.getAttribute('href')]))

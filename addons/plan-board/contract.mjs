@@ -33,6 +33,9 @@ export const gateHeaders=Object.freeze({
  // Or the AI act its Run does instead of a mention (#1385, a row of public.plan_board_acts), with the Agent: the
  // Company's main Agent, acting for the person who asked. With it the Add-on answers its act routes alone (routes/acts.mjs).
  act:'x-gtmworks-act',
+ // A member Agent's (#3421): the Engine session its tool runs in, so an act done in the Run a rule's "mention an Agent"
+ // started is known as such and sets no rule's "mention an Agent" going (ADR 0068 item 5, store/rule-runs.mjs).
+ session:'x-gtmworks-session',
  // Whether the install's photo library is set (#1382): 'on' when the install owner gave gtmworks its key. The Add-on offers
  // photos only then; the key itself stays with the gate.
  photos:'x-gtmworks-photos',
@@ -81,10 +84,28 @@ export const guest='guest';
  */
 export const visitor='visitor';
 /**
- * Whether a person of this standing has a Drawer of their own (#1394): a Member or an Administrator of the Company; a
- * Company Viewer, a visitor and a Guest have none. @param {string} role
+ * The addresses of the Plan board's pages that left it (#3420), by their one path segment, and where each leads now: the
+ * Personal Settings pages to a section of gtmworks's Settings (`profile` or `account`), the Drawer, the Planner and the
+ * split screen to the board's Home (`home`). The gate's frame and the Add-on both send an old link there, so it never
+ * shows an error. @type {Readonly<Record<string,'profile'|'account'|'home'>>}
  */
-export const hasDrawer=role=>role!=='viewer'&&role!==visitor&&role!==guest;
+const goneAddresses=Object.freeze({profile:'profile',settings:'account',apps:'account',ai:'account',labs:'account',help:'account',
+ privacy:'account',account:'account',switch:'account',drawer:'home',planner:'home',inbox:'home',split:'home'});
+/**
+ * Where a gone page's address leads (#3420): gtmworks's Settings at its section, or the Plan board's Home; null for an
+ * address that is no gone page. A Guest has no Settings of gtmworks's, so every gone page leads them to the board's Home.
+ * @param {string} slug the Company's address @param {string} segment @param {{guest?:boolean}} [who]
+ */
+export function goneAddressTo(slug,segment,{guest:isGuest=false}={}) {
+ const to=Object.hasOwn(goneAddresses,segment)?goneAddresses[segment]:null;
+ return to===null?null:to==='home'||isGuest?`/c/${slug}/plan`:`/c/${slug}/settings?section=${to}`;
+}
+/**
+ * A member Agent's standing (#3421, ADR 0068): one of the Company's Agents working a Plan board it is a member of, as
+ * itself. The gate passes it with its own id as the person and as the Agent, and no mention or act; its reach is its
+ * member row and Board role alone (store/access.mjs), never the Company's editing or a board's visibility.
+ */
+export const agentRole='agent';
 /**
  * The activity a board's Admins alone are told of (#1370): its invite links, the requests to join it, and the Guests
  * invited to it by email (#1371). Its other readers read the rest of its activity, on its socket and in its activity read
@@ -149,14 +170,15 @@ export const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
  * gtmworks's own stickers (#1375), and a file of a public board (an attachment, a cover or a person's sticker on it,
  * #1375), which the Add-on serves a visitor for a public board alone. The page's own files are named by the rule app.mjs
  * serves them and pages.mjs links them by, with no list of names (#1829): any `[a-z-]+.css`, `.js` or `.mjs` at the top
- * of public/, the board's look split by area under styles/ (#2402) and the modules of its areas under page/ (#1701); each
+ * of public/, the board's look split by area under styles/ (#2402), the modules of its areas under page/ (#1701) and the page's
+ * bundled scripts and their chunks under built/ (assets.mjs, #3452); each
  * ships in public/ and holds no data, and a path of
  * that shape that is no such file is the missing page. Each at its own address or under the name of this release's
  * files (assets.mjs, #1887). And
  * a person's calendar link to a board (#1383): a calendar asks for it with no sign-in, and the Add-on answers it only
  * when its mark is the gate key's for its id and its person still reads the board (routes/calendar.mjs).
  */
-export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards|api/files|files)/${id}|api/boards/${id}/dashboard|calendar/${id}/[0-9a-f]{64}\\.ics|(?:assets/[0-9a-f]{16}/)?(?:[a-z-]+\\.(?:css|js|mjs)|styles/[a-z-]+\\.css|page/[a-z-]+\\.js|stickers/[a-z-]+\\.svg))$`,'i'))(uuid.source.slice(1,-1));
+export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards|api/files|files)/${id}|api/boards/${id}/dashboard|calendar/${id}/[0-9a-f]{64}\\.ics|(?:assets/[0-9a-f]{16}/)?(?:[a-z-]+\\.(?:css|js|mjs)|styles/[a-z-]+\\.css|page/[a-z-]+\\.js|built/[a-z0-9-]+\\.js|stickers/[a-z-]+\\.svg))$`,'i'))(uuid.source.slice(1,-1));
 
 // The Plan board's files (#1375, spec #1365 stories 45 to 47): attachments, uploaded covers, uploaded stickers and the
 // images of a card's description (#1719), kept in the install's storage under their Company, never in the Engine. gtmworks's gate holds the storage key and does every
@@ -180,6 +202,13 @@ export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards|api/files|files
 export const uploadHeader='x-plan-board-upload';
 /** The header of the gate's ask whether a file may be sent where a page sends it, before the gate reads it (#1674). */
 export const uploadAskHeader='x-plan-board-upload-ask';
+/**
+ * Dictation (#3421): the gate's own path, under a board, where a page sends a recording (POST) or reads the listening
+ * language (GET) for one of its boxes (`?box=comment` or `?box=card`). The gate asks the Add-on whether the person may
+ * write in that box (`GET /api/boards/<id>/writes?box=`, 204 when they may) and turns the recording into words on the
+ * Company's Engine (lib/plan-board-dictation.mjs); the Add-on never receives a recording.
+ */
+export const dictationPath=/^\/api\/boards\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/dictation$/i;
 /**
  * The paths a file is sent to: a card's attachments, an image of its description (#1719), a person's own stickers, a
  * board's background, and the image a Plan card is made from in a list (#1385). The gate stores a file sent anywhere
@@ -428,6 +457,18 @@ function mailFilesOf(said) {
 const sameKey=(a,b)=>timingSafeEqual(createHash('sha256').update(a).digest(),createHash('sha256').update(b).digest());
 
 /**
+ * The path the Add-on says which contract it was built with at (#3429): this file's hash (contract-hash.mjs), asked by the
+ * gate with its key alone. The gate passes nothing on to an Add-on built with another contract, the Add-on an update left
+ * running when the one its files pin did not start, and answers that its Plan board is being updated.
+ */
+export const contractPath='/contract';
+/** Whether a request carries the install's gate key (`contractPath`'s ask, which names nobody). @param {Record<string,string|string[]|undefined>} headers @param {string} key */
+export function cameWithKey(headers,key) {
+ const said=headers[gateHeaders.key];
+ return isGateKey(key)&&typeof said==='string'&&sameKey(said,key);
+}
+
+/**
  * The person a request came through the gate for, or null when it did not come through the gate: no key or another
  * key, or any of the gate's values missing or malformed.
  * @param {Record<string,string|string[]|undefined>} headers Node's request headers @param {string} key the install's gate key
@@ -438,24 +479,27 @@ const sameKey=(a,b)=>timingSafeEqual(createHash('sha256').update(a).digest(),cre
  * receives email at, or '' while its owner set none (#1396). `agent` and `mention` name an Agent acting for the person in
  * a mention's Run (#1384), or `agent` and `act` the main Agent in an AI act's Run (#1385): the Agent with exactly one of
  * them, or none of the three, and never for a Guest or a visitor, who ask no Agent.
- * @returns {{person:string,company:string,companyName:string,role:typeof roles[number]|typeof visitor,language:'en'|'ar',theme:string,prefix:string,onSince:string|null,photos:boolean,makesCompanies:boolean,map:ReturnType<typeof mapLayersOf>,importHosts:string[],origin:string,docs:string,receiving:string,agent:string|null,mention:string|null,act:string|null}|null}
+ * @returns {{person:string,company:string,companyName:string,role:typeof roles[number]|typeof visitor|typeof agentRole,language:'en'|'ar',theme:string,prefix:string,onSince:string|null,photos:boolean,makesCompanies:boolean,map:ReturnType<typeof mapLayersOf>,importHosts:string[],origin:string,docs:string,receiving:string,agent:string|null,mention:string|null,act:string|null,session:string|null}|null}
  */
 export function cameThroughGate(headers,key) {
  const read=(/** @type {string} */ name)=>{ const value=headers[name]; return typeof value==='string'?value:''; };
- if(!isGateKey(key)||!sameKey(read(gateHeaders.key),key)) return null;
+ if(!cameWithKey(headers,key)) return null;
  const person=read(gateHeaders.person), company=read(gateHeaders.company), role=read(gateHeaders.role);
  const language=read(gateHeaders.language), theme=read(gateHeaders.theme), prefix=read(gateHeaders.prefix), onSince=read(gateHeaders.onSince);
  if(!uuid.test(company)) return null;
  if(onSince&&!isInstant(onSince)) return null;
- if(role===visitor?person!=='':!uuid.test(person)||!roles.includes(/** @type {any} */(role))) return null;
+ const agent=read(gateHeaders.agent), mention=read(gateHeaders.mention), act=read(gateHeaders.act);
+ // A member Agent (#3421) is its own person, with no mention and no act.
+ if(role===agentRole) { if(!uuid.test(agent)||person.toLowerCase()!==agent.toLowerCase()||mention||act) return null; }
+ else if(role===visitor?person!=='':!uuid.test(person)||!roles.includes(/** @type {any} */(role))) return null;
  if(language!=='en'&&language!=='ar') return null;
  if(!themes.has(theme)||!prefixPattern.test(prefix)) return null;
- const agent=read(gateHeaders.agent), mention=read(gateHeaders.mention), act=read(gateHeaders.act);
- if(agent||mention||act) { if(!uuid.test(agent)||(mention?!uuid.test(mention)||act:!uuid.test(act))||role===guest||role===visitor) return null; }
+ if((agent||mention||act)&&role!==agentRole) { if(!uuid.test(agent)||(mention?!uuid.test(mention)||act:!uuid.test(act))||role===guest||role===visitor) return null; }
  const receiving=read(gateHeaders.receiving).toLowerCase();
- return {person,company,companyName:companyNameOf(read(gateHeaders.companyName)),role:/** @type {typeof roles[number]|typeof visitor} */(role),language,theme,prefix,onSince:onSince||null,
+ return {person:role===agentRole?person.toLowerCase():person,company,companyName:companyNameOf(read(gateHeaders.companyName)),role:/** @type {typeof roles[number]|typeof visitor|typeof agentRole} */(role),language,theme,prefix,onSince:onSince||null,
   photos:read(gateHeaders.photos)==='on',makesCompanies:read(gateHeaders.makesCompanies)==='on',map:mapLayersOf(read(gateHeaders.map)),importHosts:hostsOf(read(gateHeaders.importHosts)),origin:originOf(read(gateHeaders.origin)),docs:addressOf(read(gateHeaders.docs)),
-  receiving:mailDomain.test(receiving)?receiving:'',agent:agent?agent.toLowerCase():null,mention:mention?mention.toLowerCase():null,act:act?act.toLowerCase():null};
+  receiving:mailDomain.test(receiving)?receiving:'',agent:agent?agent.toLowerCase():null,mention:mention?mention.toLowerCase():null,act:act?act.toLowerCase():null,
+  session:role===agentRole&&/^[A-Za-z0-9_.:-]{1,200}$/.test(read(gateHeaders.session))?read(gateHeaders.session):null};
 }
 /**
  * Who a request that came through the gate is for: what cameThroughGate read, never null, as app.mjs and pages.mjs take it.

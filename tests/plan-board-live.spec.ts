@@ -379,49 +379,76 @@ test('an edit saved before others\' earlier changes reach the page stays on it, 
 
 test('Move all cards of three cards, and of none, leaves the page\'s count of its own changes on their way at zero (#1816)',async({browser})=>{
  const one=await signedIn(browser,'reviewer@example.com');
+ const other=await signedIn(browser,'manager@example.com');
  try {
-  const {board,lists}=await boardWith(one.page.request,'Move all counted',['Ideas','Done']);
-  for(const name of ['Two','Three']) await call(one.page.request,'POST',`lists/${lists.Ideas}/cards`,{name});
-  // What this page's own socket says came back from its own writes.
+  const {board,lists}=await boardWith(one.page.request,'Move all counted',['Ideas','Done','Later']);
+  const two=(await call(one.page.request,'POST',`lists/${lists.Ideas}/cards`,{name:'Two'})).body.id as string;
+  await call(one.page.request,'POST',`lists/${lists.Ideas}/cards`,{name:'Three'});
+  await call(one.page.request,'POST',`lists/${lists.Later}/cards`,{name:'Solo'});
+  // What this page's own socket says came back from its own writes, each of which can be held on its way.
   const own:number[]=[];
-  one.page.on('websocket',socket=>{
-   if(!socket.url().includes(`${addon}/live?board=${board}`)) return;
-   socket.on('framereceived',({payload})=>{
+  let holdingOwn=false;
+  const heldOwn:Array<()=>void>=[];
+  await one.context.routeWebSocket(/\/plan\/addon\/live\?board=/,socket=>{
+   const server=socket.connectToServer();
+   server.onMessage(payload=>{
     const message=JSON.parse(String(payload));
-    if(message.kind==='change'&&message.own) own.push(message.id);
+    if(message.kind==='change'&&message.own) {
+     own.push(message.id);
+     if(holdingOwn) { heldOwn.push(()=>socket.send(payload)); return; }
+    }
+    socket.send(payload);
    });
   });
   await one.page.goto(`${frame}/b/${board}`);
   const boardFrame=inside(one.page);
   await expect(boardFrame.locator('#live')).toHaveText(en.live);
   await expect.poll(()=>cardNames(boardFrame,'Ideas')).toEqual(['One','Two','Three']);
-  // The page's count of its own changes still on their way, as its own module holds it (page/state.js, read beside start.js).
-  const onTheirWay=()=>boardFrame.locator('body').evaluate(async()=>{
-   const start=[...document.querySelectorAll('script[type="module"]')].map(script=>(script as HTMLScriptElement).src).find(src=>/\/page\/start\.js$/.test(src));
-   if(!start) throw new Error('the board page has no start script');
-   const {held}=await import(new URL('state.js',start).href) as {held:{ownOnItsWay:number}};
-   return held.ownOnItsWay;
-  });
-  const moveAllTo=async(to:string)=>{
-   await boardFrame.getByRole('button',{name:fill(en.listActions,'Ideas'),exact:true}).click();
+  // The page's count of its own changes still on their way is held inside its bundled script (#3452), so it is read by what
+  // it decides: while it is above zero, another person's change makes the page read the whole board again (page/changes.js);
+  // at zero, that change is drawn as it came on the socket, with no read of the board.
+  const reads=boardReads(one.page,board);
+  const othersRenameDrawnAsItCame=async(name:string)=>{
+   const before=reads.length;
+   expect((await call(other.page.request,'PATCH',`cards/${two}`,{name})).status).toBe(200);
+   await expect.poll(()=>cardNames(boardFrame,'Done')).toContain(name);
+   expect(reads.length,'another person\'s change is drawn as it came, not by reading the board again').toBe(before);
+  };
+  const moveAll=async(from:string,to:string)=>{
+   await boardFrame.getByRole('button',{name:fill(en.listActions,from),exact:true}).click();
    await boardFrame.getByRole('menuitem',{name:en.moveAllCards}).click();
    await boardFrame.getByRole('dialog',{name:en.moveAllCards.replace(/…$/,'')}).getByRole('button',{name:to,exact:true}).click();
   };
   // Three cards moved: three changes come back on the socket, and the count is zero once all three arrived.
   let answer=saved(one.page,'POST','lists/');
-  await moveAllTo('Done');
+  await moveAll('Ideas','Done');
   await answer;
   await expect.poll(()=>own.length,{timeout:5000}).toBe(3);
-  await expect.poll(onTheirWay).toBe(0);
   expect(await cardNames(boardFrame,'Done')).toEqual(['One','Two','Three']);
+  await othersRenameDrawnAsItCame('Second');
   // None moved: no change comes back, and the one write counted is taken away at once.
   answer=saved(one.page,'POST','lists/');
-  await moveAllTo('Done');
-  await answer;
-  await expect.poll(onTheirWay).toBe(0);
+  await moveAll('Ideas','Done');
+  await (await answer).finished();
+  await othersRenameDrawnAsItCame('Two');
   expect(own).toHaveLength(3);
   expect(await cardNames(boardFrame,'Done')).toEqual(['One','Two','Three']);
- } finally { await one.context.close(); }
+  // Nor below zero: one card moved is one change of its own on its way, held here, so the count is one only if it was zero
+  // before; another person's change that comes before it makes the page read the board again, never drawn on a board
+  // that lacks it.
+  holdingOwn=true;
+  answer=saved(one.page,'POST','lists/');
+  await moveAll('Later','Ideas');
+  await (await answer).finished();
+  const before=reads.length;
+  expect((await call(other.page.request,'PATCH',`cards/${two}`,{name:'Again'})).status).toBe(200);
+  await expect.poll(()=>reads.length,{message:'own changes on their way make another person\'s change a read of the board'}).toBeGreaterThan(before);
+  holdingOwn=false;
+  for(const send of heldOwn.splice(0)) send();
+  await expect.poll(()=>cardNames(boardFrame,'Ideas')).toEqual(['Solo']);
+  expect(await cardNames(boardFrame,'Done')).toEqual(['One','Again','Three']);
+  expect(own).toHaveLength(4);
+ } finally { await one.context.close(); await other.context.close(); }
 });
 
 test('the open card\'s changes by one person, its members, labels, dates and a mark of done, appear on another\'s open card within a second, without a reload (#1372)',async({browser})=>{
@@ -513,9 +540,12 @@ test('a Plan card\'s description saved by one person reaches another\'s open car
 test('a card title being typed when the page reads the board again is saved on the card the page then holds, and the open card and its front show it (#2546)',async({browser})=>{
  const one=await signedIn(browser,'reviewer@example.com');
  const other=await signedIn(browser,'manager@example.com');
- // The board's first read after the mirror is let through; a later one is held, so what the page shows meanwhile is its
- // own and not a read of the store that would show the new title whatever the page did.
- let reads=0;
+ // Every board read the page begins once it has sent the title's save is held, so what the page shows meanwhile is its own
+ // and not a read of the store that would show the new title whatever the page did. The reads are told apart by the save,
+ // never by their count: the save draws a mirror's change of its own (#1379), so a read always follows it, but the mirror's
+ // read and that one fold into one read when the page saves before the mirror's read begins (#3439).
+ let reads=0, saveSent=false;
+ const afterSave:import('@playwright/test').Request[]=[];
  let release=()=>{};
  const held2=new Promise<void>(resolve=>{ release=resolve; });
  try {
@@ -523,8 +553,9 @@ test('a card title being typed when the page reads the board again is saved on t
   await other.page.goto(`${frame}/c/${card}`);
   const theirs=inside(other.page);
   await expect(theirs.locator('#live')).toHaveText(en.live);
+  other.page.on('request',asked=>{ if(asked.method()==='PATCH'&&new URL(asked.url()).pathname===`${addon}/api/cards/${card}`) saveSent=true; });
   await other.page.route(`**${addon}/api/boards/${board}`,async route=>{
-   if(route.request().method()==='GET'&&++reads>1) await held2;
+   if(route.request().method()==='GET') { reads++; if(saveSent) { afterSave.push(route.request()); await held2; } }
    await route.continue();
   });
   await theirs.getByRole('dialog',{name:'One'}).getByRole('textbox',{name:en.cardTitle}).fill('Renamed meanwhile');
@@ -535,16 +566,16 @@ test('a card title being typed when the page reads the board again is saved on t
   await expect(theirs.getByRole('dialog',{name:'Renamed meanwhile'}).getByRole('textbox',{name:en.cardTitle})).toHaveValue('Renamed meanwhile');
   await expect(theirs.locator(`#canvas [data-card="${card}"] .card-name`)).toHaveText('Renamed meanwhile');
   await expect.poll(async()=>(await held(one.page.request,board))[0][1]).toContain('Renamed meanwhile');
-  // The person goes on: the title drawn anew has what they typed, so Enter leaves it as it is, and the board read that
-  // was held shows the store's title once it comes.
+  // The person goes on: the title drawn anew has what they typed, so Enter leaves it as it is, and the board reads that
+  // were held show the store's title once they come, on the card's front and in the open card.
   await theirs.getByRole('dialog',{name:'Renamed meanwhile'}).getByRole('textbox',{name:en.cardTitle}).press('Enter');
-  const answered=other.page.waitForResponse(response=>response.request().method()==='GET'&&response.url().endsWith(`${addon}/api/boards/${board}`));
+  await expect.poll(()=>afterSave.length).toBeGreaterThan(0);
   release();
-  await expect.poll(()=>reads).toBeGreaterThan(1);
-  await answered;
-  // The page has drawn the answer once two frames have passed.
-  await other.page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+  for(const asked of afterSave) expect((await asked.response())?.status()).toBe(200);
+  // An answer's headers come before its body: the board says it has drawn the last of them once it settles.
+  await settled(theirs.locator('#canvas'),'the board');
   await expect(theirs.locator(`#canvas [data-card="${card}"] .card-name`)).toHaveText('Renamed meanwhile');
+  await expect(theirs.getByRole('dialog',{name:'Renamed meanwhile'}).getByRole('textbox',{name:en.cardTitle})).toHaveValue('Renamed meanwhile');
   expect((await held(one.page.request,board))[0][1]).toContain('Renamed meanwhile');
  } finally { release(); await Promise.all([one.context.close(),other.context.close()]); }
 });
@@ -775,18 +806,24 @@ test('an empty board, a board read refused and one that fails are each said as t
   await expect(theirs.locator('#canvas')).toHaveAttribute('aria-busy','false');
   await expect(theirs.locator('#canvas .list')).toHaveCount(0);
   // Refused, then failing: each says so, with no list and no way to add one, and a failed read is tried again.
+  // The read the page tries again after a failure (200 ms on, addons/plan-board/public/page/shared.js `later`) is held
+  // until the failure is read as drawn: on a slow lane it could draw the board before the check (#3301).
   let answers:Array<number>=[404];
-  await other.context.route(url=>url.pathname===`${addon}/api/boards/${board}`,route=>{
+  let retry:Promise<void>|null=null; let letRetry=()=>{};
+  await other.context.route(url=>url.pathname===`${addon}/api/boards/${board}`,async route=>{
    const status=answers.shift();
-   return status?route.fulfill({status,contentType:'application/json',body:JSON.stringify({error:status===404?'notFound':'failed'})}):route.continue();
+   if(status) return route.fulfill({status,contentType:'application/json',body:JSON.stringify({error:status===404?'notFound':'failed'})});
+   if(retry) await retry;
+   return route.continue();
   });
   await other.page.goto(`${frame}/b/${board}`);
   await expect(theirs.locator('#canvas .empty')).toHaveText(en.boardMissing);
   await expect(theirs.locator('#canvas .list, #canvas .add-list')).toHaveCount(0);
-  answers=[500];
+  answers=[500]; retry=new Promise<void>(resolve=>{ letRetry=resolve; });
   await other.page.goto(`${frame}/b/${board}`);
   await expect(theirs.locator('#canvas .empty')).toHaveText(en.loadFailed);
   await expect(theirs.locator('#canvas .list, #canvas .add-list')).toHaveCount(0);
+  retry=null; letRetry();
   await expect.poll(()=>shown(theirs),{timeout:10000}).toEqual([['Ideas',['One']]]);
   // A Plan card's own address opens it, the hello and the panels still waiting.
   panels=await slowPanels(other.context,board);

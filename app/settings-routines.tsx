@@ -13,6 +13,9 @@ import { SettingsIcon } from './settings-icons';
 import { toast } from './toast';
 import { counted } from '@/lib/i18n.mjs';
 import { useSettingsRedraw } from './settings-redraw';
+import { useSettingsList } from './settings-list-bar';
+import { byText } from '@/lib/settings-list.mjs';
+import { focusBack, whileSaving } from './while-saving';
 
 type T=ReturnType<typeof useI18n>['t'];
 // The zone the person's clock is in: a Routine made or rescheduled here runs at that wall time (the Engine reads a job's
@@ -22,6 +25,9 @@ export const browserZone=()=>{ try { return Intl.DateTimeFormat().resolvedOption
 // The row a Routine was just made in (#205, #1782) keeps the one flash class for this long, in Settings and in the Agent's
 // details: both lists mark a new row, and the CSS in app/shell/details.css draws it, animation or not.
 const flashFor=1500;
+// Settings marks a row by its Agent and its Routine together: two Agents' Engine profiles may each hold a job of the same id,
+// and only the one the line or the add is about is marked.
+const flashKey=(agent:string,id:string)=>`${agent}\n${id}`;
 export function useFlash() {
  const [flash,setFlash]=useState<string|null>(null);
  useEffect(()=>{ if(!flash) return; const timer=setTimeout(()=>setFlash(null),flashFor); return ()=>clearTimeout(timer); },[flash]);
@@ -69,25 +75,27 @@ export function RoutinesSection({company,state,agents,canManage,now,agent:wanted
   if(justMade&&Date.now()-justMade.at>madeFor) justMade=null;
   const id=justMade?.company===company?justMade.id:null;
   if(!id) return;
-  if(!agents.some(agent=>agent.routines?.some(routine=>routine.id===id))) return;
+  const owner=agents.find(agent=>agent.routines?.some(routine=>routine.id===id));
+  if(!owner) return;
   const row=document.getElementById(`rt-${id}`)?.closest<HTMLElement>('.rt-row');
   if(!row) return;
-  justMade=null; setFlash(id); revealRoutine(row,true);
+  justMade=null; setFlash(flashKey(owner.agent,id)); revealRoutine(row,true);
  },[company,agents,setFlash]);
  // A Routine an Activity log line opened (#3370): its own row is brought into view and marked, so the line lands on the
- // thing it names. The row is found by the Routine's name, the only name the log keeps; a Routine deleted since has no row.
+ // thing it names. The row is found by the Engine's own id of the Routine (#3384), which a renamed Routine keeps and a
+ // same-named one never takes; a Routine deleted since has no row.
  const revealed=useRef(false);
  useEffect(()=>{
   if(revealed.current||!wantedRoutine) return;
-  const named=(each:Routine)=>(each.name||each.prompt)===wantedRoutine;
-  // Only the Agent the line names: a same-named Routine of another Agent is not the one the line is about. An address
-  // that names no Agent may find the Routine by its name alone.
-  const owner=wantedAgent?agents.find(each=>each.agent===wantedAgent):agents.find(each=>each.routines?.some(named));
-  const found=owner?.routines?.find(named);
-  if(!found) return;
-  const row=[...document.querySelectorAll<HTMLElement>('.rt-row')].find(each=>each.dataset.rt===found.id);
+  const owner=(wantedAgent?agents.filter(each=>each.agent===wantedAgent):agents).find(each=>each.routines?.some(routine=>routine.id===wantedRoutine));
+  const found=owner?.routines?.find(routine=>routine.id===wantedRoutine);
+  if(!owner||!found) return;
+  // The row is looked for in this section's own group of that Agent: the Agent's details draw the same Routine's row with
+  // the same `data-rt`, and the first such row in the page may be theirs, not this one.
+  const group=document.getElementById(`rt-h-${owner.agent}`)?.closest('section');
+  const row=[...group?.querySelectorAll<HTMLElement>('.rt-row')??[]].find(each=>each.dataset.rt===found.id);
   if(!row) return;
-  revealed.current=true; setFlash(found.id); revealRoutine(row);
+  revealed.current=true; setFlash(flashKey(owner.agent,found.id)); revealRoutine(row);
  },[agents,wantedAgent,wantedRoutine,setFlash]);
  // How many run is new information beside the name; how to make one is the page's optional help (#614).
  const count=withAny.length?t(...counted('settingsRoutinesCount',withAny.length,on,all,withAny.length)):undefined;
@@ -95,15 +103,32 @@ export function RoutinesSection({company,state,agents,canManage,now,agent:wanted
  // The head's Add a task is for an Agent that has no Routine yet, so no section of its own to add from.
  const extra=canManage&&addable.some(agent=>!agent.routines?.length)&&adding===null?<button type="button" className="link-btn" id="rt-add" onClick={()=>open(addable.find(agent=>!agent.routines?.length)!.agent)}>{t('routineAdd')}</button>:undefined;
  const unread=agents.filter(agent=>agent.state!=='found');
+ // The search, sort and filter of Settings' long lists (#3427, app/settings-list-bar.tsx): a Routine is found by its name,
+ // what it asks and its Agent's name; each Agent's Routines are in their own order, by name or by their next run (none
+ // last); and filtered to the Routines on or off. The Agents stay the groups, each with the Routines left of it.
+ type Listed={agent:string,routine:Routine};
+ const listed:Listed[]=withAny.flatMap(agent=>agent.routines!.map(routine=>({agent:agent.agent,routine})));
+ const names=Object.fromEntries(agents.map(agent=>[agent.agent,agent.name]));
+ const next=(item:Listed)=>item.routine.nextRunAt?Date.parse(item.routine.nextRunAt):Infinity;
+ const {ordered,hides,narrowed,bar,none,reset}=useSettingsList(listed,{id:'rt',label:t('routinesSearch'),text:({agent,routine})=>`${routine.name||routine.prompt} ${names[agent]??''}`,
+  sorts:[{key:'given',label:t('routinesSortGiven'),compare:null},{key:'name',label:t('routinesSortName'),compare:byText(({routine})=>routine.name||routine.prompt)},
+   {key:'next',label:t('routinesSortNext'),compare:(a,b)=>next(a)-next(b)||0}],
+  filters:[{key:'on',label:t('routineOn'),keep:({routine})=>routine.on},{key:'off',label:t('routineOff'),keep:({routine})=>!routine.on}]});
+ // A Routine the search or filter leaves out stays drawn, hidden, and so does an Agent with none left: a run being followed,
+ // an edit open and its words outlive the search. A Routine just added clears the search and filter (onAdded), so it is
+ // in sight when it is brought into view.
+ const itemsOf=(agent:string)=>ordered.filter(item=>item.agent===agent);
+ const anyShown=(agent:string)=>itemsOf(agent).some(item=>!hides(item));
  return <><Head title={t('settingsRoutines')} info={t('settingsRoutinesSub')} meta={count} extra={extra}/>
   {state!=='found'?<div className="panel-card"><p className="panel-empty" role="status">{t('routineNoEngine')}</p></div>:<>
-   {adding!==null&&<NewRoutine t={t} company={company} agents={addable} agent={adding} onClose={()=>setAdding(null)} onAdded={routine=>{ justMade=routine?{company,id:routine.id,at:Date.now()}:null; }}/>}
-   {withAny.map(agent=><section key={agent.agent} className="dp-sec" aria-labelledby={`rt-h-${agent.agent}`}>
+   {adding!==null&&<NewRoutine t={t} company={company} agents={addable} agent={adding} onClose={()=>setAdding(null)} onAdded={routine=>{ justMade=routine?{company,id:routine.id,at:Date.now()}:null; if(routine) reset(); }}/>}
+   {listed.length>0&&bar}{none&&<div className="panel-card">{none}</div>}
+   {withAny.map(agent=><section key={agent.agent} className="dp-sec" aria-labelledby={`rt-h-${agent.agent}`} hidden={!anyShown(agent.agent)||undefined}>
     <h4 className="dp-label" id={`rt-h-${agent.agent}`}><span className="sov-ag-l"><AgentFace agent={agent.agent} size={20}/><bdi>{agent.name}</bdi> <span className="muted num">{agent.routines!.length}</span></span>
      {canManage&&adding===null&&<button type="button" className="link-btn" id={`rt-add-${agent.agent}`} onClick={()=>open(agent.agent)}>{t('routineAdd')}</button>}</h4>
-    <ul className="panel-card">{agent.routines!.map(routine=><RoutineRow key={routine.id} t={t} company={company} agent={agent.agent} agentName={agent.name} routine={routine} canManage={canManage} now={now} flash={flash===routine.id}/>)}</ul>
+    <ul className="panel-card">{itemsOf(agent.agent).map(item=>({routine:item.routine,hidden:hides(item)})).map(({routine,hidden})=><RoutineRow key={routine.id} hidden={hidden} t={t} company={company} agent={agent.agent} agentName={agent.name} routine={routine} canManage={canManage} now={now} flash={flash===flashKey(agent.agent,routine.id)}/>)}</ul>
    </section>)}
-   {unread.map(agent=><section key={agent.agent} className="dp-sec" aria-labelledby={`rt-h-${agent.agent}`}>
+   {!narrowed&&unread.map(agent=><section key={agent.agent} className="dp-sec" aria-labelledby={`rt-h-${agent.agent}`}>
     <h4 className="dp-label" id={`rt-h-${agent.agent}`}><span className="sov-ag-l"><AgentFace agent={agent.agent} size={20}/><bdi>{agent.name}</bdi></span></h4>
     <div className="panel-card"><p className="panel-empty">{t('routineUnread')}</p></div></section>)}
    {!withAny.length&&!unread.length&&adding===null&&<div className="panel-card"><p className="panel-empty">{t('settingsRoutinesEmpty')}</p></div>}
@@ -149,7 +174,7 @@ function LastResult({t,id,agent,routine,read,timezone,now}:{t:T,id:string,agent:
 // Under it (#1029): the switch that sends the Routine's result to the Agent's team chat, with the line that says what it
 // costs, for those who change Routines (a reader sees only that it does); and, for anyone who reads the Routines, its last
 // result.
-export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onChanged,idPrefix='rt',flash=false}:{t:T,company:string,agent:string,agentName:string,routine:Routine,canManage:boolean,now:string,onChanged?:()=>void,idPrefix?:string,flash?:boolean}) {
+export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onChanged,idPrefix='rt',flash=false,hidden=false}:{t:T,company:string,agent:string,agentName:string,routine:Routine,canManage:boolean,now:string,onChanged?:()=>void,idPrefix?:string,flash?:boolean,hidden?:boolean}) {
  const {locale}=useI18n(); const redraw=useSettingsRedraw();
  const [pending,startTransition]=useTransition();
  const [running,setRunning]=useState(false);
@@ -200,9 +225,21 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
  },[following,readLast,redraw]);
  const id=`${idPrefix}-${routine.id}`;
  const at=new Date(now);
+ // A form closed (saved or cancelled) gives the focus back to the link that opened it, drawn again in its place, and Run
+ // now, which "Running" takes the place of, gives it to the row's Last result (#3518).
+ const editButton=useRef<HTMLButtonElement>(null); const changeButton=useRef<HTMLButtonElement>(null); const lastButton=useRef<HTMLButtonElement>(null);
+ const refocus=useRef<'edit'|'change'|'last'|null>(null);
+ useEffect(()=>{
+  const back=refocus.current==='edit'?editButton.current:refocus.current==='change'?changeButton.current:refocus.current==='last'?lastButton.current:null;
+  if(back) { refocus.current=null; focusBack(back); }
+ });
+ const closeEditor=()=>{ refocus.current='edit'; setEditingText(false); };
+ const closeChange=()=>{ refocus.current='change'; setEditing(false); };
+ // A control pressed keeps the keyboard focus while its change is sent (whileSaving, #3518): a press meanwhile does nothing.
  const act=(action:RoutineAction,fields:Record<string,unknown>={},done?:()=>void)=>{
+  if(pending) return;
   setFailed(null);
-  if(action==='run') setRunning(true);
+  if(action==='run') { refocus.current='last'; setRunning(true); }
   startTransition(async()=>{
    const {error,unlogged}=await send(company,agent,action,fields);
    // Another change that fails while a run is followed leaves "Running" as it is.
@@ -215,7 +252,7 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
  };
  const next=!routine.on?t('routinePausedNext'):routine.nextRunAt?t('routineNext',whenOf(t,locale,routine.nextRunAt,routine.timezone,at)):'';
  const last=routine.lastRunAt?t(routine.lastStatus==='failed'?'routineLastFailed':'routineLast',whenOf(t,locale,routine.lastRunAt,routine.timezone,at)):'';
- return <li className={`panel-row rt-row${flash?' is-flash':''}`} data-rt={routine.id}><span className="panel-row__icon"><SettingsIcon name="repeat"/></span>
+ return <li className={`panel-row rt-row${flash?' is-flash':''}`} data-rt={routine.id} hidden={hidden||undefined}><span className="panel-row__icon"><SettingsIcon name="repeat"/></span>
   <span className="panel-row__text"><span className="panel-row__t" id={id}><bdi>{title}</bdi></span>
    <span className="panel-row__d"><bdi>{scheduleLabel(t,routine.schedule)}</bdi>{last&&` ${last}`}</span>
    {/* Its own model and Skills (#1258), as the Engine's job holds them; none is the Agent's own, and says nothing. */}
@@ -224,23 +261,23 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
     {routine.skills.length>0&&<span className="rt-uses__skills">{t('routineUsesSkills')} <bdi dir="ltr">{routine.skills.join(', ')}</bdi></span>}</span>}
    <span className="rt-meta"><span className={`rt-next${routine.on?'':' is-off'}`}>{next}</span>
     {running?<span className="rt-running shimmer" role="status">{t('routineRunning')}</span>
-     :canManage&&routine.on&&<button type="button" className="link-btn rt-run" disabled={pending} aria-label={t('routineRunLabel',title)} onClick={()=>act('run',{routine:routine.id},()=>toast(t('routineStarted',title)))}>{t('routineRunNow')}</button>}
-    <button type="button" className="link-btn rt-last" aria-expanded={!!lastResult} aria-controls={lastResult?`${id}-last`:undefined} aria-label={lastResult?undefined:t('routineLastResultLabel',title)} onClick={()=>void showLast()}>{lastResult?t('routineLastResultHide'):t('routineLastResult')}</button>
-    {canManage&&!editingText&&<button type="button" className="link-btn rt-edit" disabled={pending} aria-label={t('routineEditLabel',title)} onClick={()=>{ setEditing(false); setEditingText(true); }}>{t('routineEdit')}</button>}
-    {canManage&&!editing&&<button type="button" className="link-btn rt-change" disabled={pending} aria-label={t('routineChangeLabel',title)} onClick={()=>{ setEditingText(false); setEditing(true); }}>{t('routineChange')}</button>}</span>
+     :canManage&&routine.on&&<button type="button" className="link-btn rt-run" {...whileSaving(pending)} aria-label={t('routineRunLabel',title)} onClick={()=>act('run',{routine:routine.id},()=>toast(t('routineStarted',title)))}>{t('routineRunNow')}</button>}
+    <button type="button" className="link-btn rt-last" ref={lastButton} aria-expanded={!!lastResult} aria-controls={lastResult?`${id}-last`:undefined} aria-label={lastResult?undefined:t('routineLastResultLabel',title)} onClick={()=>void showLast()}>{lastResult?t('routineLastResultHide'):t('routineLastResult')}</button>
+    {canManage&&!editingText&&<button type="button" className="link-btn rt-edit" ref={editButton} {...whileSaving(pending)} aria-label={t('routineEditLabel',title)} onClick={()=>{ if(pending) return; setEditing(false); setEditingText(true); }}>{t('routineEdit')}</button>}
+    {canManage&&!editing&&<button type="button" className="link-btn rt-change" ref={changeButton} {...whileSaving(pending)} aria-label={t('routineChangeLabel',title)} onClick={()=>{ if(pending) return; setEditingText(false); setEditing(true); }}>{t('routineChange')}</button>}</span>
    {canManage?<span className="rt-chat">
-     <button type="button" className="switch" role="switch" aria-checked={routine.toTeamChat} aria-label={t('routineToTeamChatLabel',title)} aria-describedby={`${id}-chat-d`} disabled={pending} onClick={()=>act('deliver',{routine:routine.id,toTeamChat:!routine.toTeamChat})}/>
+     <button type="button" className="switch" role="switch" aria-checked={routine.toTeamChat} aria-label={t('routineToTeamChatLabel',title)} aria-describedby={`${id}-chat-d`} {...whileSaving(pending)} onClick={()=>act('deliver',{routine:routine.id,toTeamChat:!routine.toTeamChat})}/>
      <span className="rt-chat__text"><span className="rt-chat__t" aria-hidden="true">{t('routineToTeamChat')}</span><span className="rt-chat__d" id={`${id}-chat-d`}><bdi>{t('routineToTeamChatCost',agentName)}</bdi></span></span></span>
     :routine.toTeamChat&&<span className="rt-chat rt-chat__d">{t('routineSendsToTeamChat')}</span>}
    {failed&&<span className="set-err" role="alert">{t(failed)}</span>}
    {lastResult&&<LastResult t={t} id={`${id}-last`} agent={agent} routine={routine.id} read={lastResult} timezone={routine.timezone} now={now}/>}
-   {editingText&&<RoutineEditor t={t} company={company} agent={agent} routine={routine} idPrefix={`${idPrefix}-x-${routine.id}`} onClose={()=>setEditingText(false)}
+   {editingText&&<RoutineEditor t={t} company={company} agent={agent} routine={routine} idPrefix={`${idPrefix}-x-${routine.id}`} onClose={closeEditor}
     onChanged={()=>{ if(onChanged) onChanged(); else redraw.inPlace(); }}/>}
    {editing&&<SchedulePicker t={t} idPrefix={`${idPrefix}-e-${routine.id}`} initial={formOf(routine.schedule.expr)} busy={pending} submitLabel={t('routineSave')}
-    onCancel={()=>setEditing(false)} onSubmit={form=>act('change',{routine:routine.id,schedule:cronOf(form),timezone:routine.timezone},()=>{ setEditing(false); toast(t('routineSaved')); })}
+    onCancel={closeChange} onSubmit={form=>act('change',{routine:routine.id,schedule:cronOf(form),timezone:routine.timezone},()=>{ closeChange(); toast(t('routineSaved')); })}
     onDelete={()=>act('delete',{routine:routine.id},()=>toast(t('routineDeleted',title)))} deleteLabel={t('routineDeleteLabel',title)}/>}
   </span>
-  {canManage?<button type="button" className="switch" role="switch" aria-checked={routine.on} aria-labelledby={id} disabled={pending} onClick={()=>act(routine.on?'pause':'resume',{routine:routine.id})}/>
+  {canManage?<button type="button" className="switch" role="switch" aria-checked={routine.on} aria-labelledby={id} {...whileSaving(pending)} onClick={()=>act(routine.on?'pause':'resume',{routine:routine.id})}/>
    :<span className="panel-row__meta">{routine.on?t('routineOn'):t('routineOff')}</span>}
  </li>;
 }
@@ -254,7 +291,7 @@ export function SchedulePicker({t,idPrefix,initial,busy,submitLabel,onSubmit,onC
  const [time,setTime]=useState(initial&&initial.kind!=='hourly'&&'h' in initial&&initial.h!==undefined?`${String(initial.h).padStart(2,'0')}:${String(initial.m??0).padStart(2,'0')}`:'09:00');
  const submit=(event:React.FormEvent)=>{
   event.preventDefault();
-  if(check&&!check()) return;
+  if(busy||check&&!check()) return;
   const [h,m]=time.split(':').map(Number);
   onSubmit(kind==='hourly'?{kind}:kind==='weekly'?{kind,dow,h,m}:{kind,h,m});
  };
@@ -272,9 +309,9 @@ export function SchedulePicker({t,idPrefix,initial,busy,submitLabel,onSubmit,onC
   </div>
   {footer}
   <div className="panel-form__row panel-form__row--end">
-   {onDelete&&<button type="button" className="btn btn--secondary btn--sm rt-delete" disabled={busy} aria-label={deleteLabel} onClick={onDelete}>{t('routineDelete')}</button>}
-   <button type="button" className="btn btn--secondary btn--sm" disabled={busy} onClick={onCancel}>{t('routineCancel')}</button>
-   <button type="submit" className="btn btn--primary btn--sm" disabled={busy}>{submitLabel}</button></div>
+   {onDelete&&<button type="button" className="btn btn--secondary btn--sm rt-delete" {...whileSaving(busy)} aria-label={deleteLabel} onClick={()=>{ if(!busy) onDelete(); }}>{t('routineDelete')}</button>}
+   <button type="button" className="btn btn--secondary btn--sm" {...whileSaving(busy)} onClick={()=>{ if(!busy) onCancel(); }}>{t('routineCancel')}</button>
+   <button type="submit" className="btn btn--primary btn--sm" {...whileSaving(busy)}>{submitLabel}</button></div>
  </form>;
 }
 
@@ -362,6 +399,7 @@ function RoutineEditor({t,company,agent,routine,idPrefix,onClose,onChanged}:{t:T
  const agentModel=found?.agentModel?t('routineAgentModel',`${found.agentModel.provider}/${found.agentModel.model}`):t('routineAgentModelNone');
  const save=(event:React.FormEvent)=>{
   event.preventDefault();
+  if(pending) return;
   const base=opened.current;
   const nameChanged=name.trim()!==base.name; const promptChanged=text.trim()!==base.prompt;
   const textChanged=nameChanged||promptChanged;
@@ -421,7 +459,7 @@ function RoutineEditor({t,company,agent,routine,idPrefix,onClose,onChanged}:{t:T
   </>}
   {failed.map(error=><span key={error} className="set-err" role="alert">{t(error)}</span>)}
   <div className="panel-form__row panel-form__row--end">
-   <button type="button" className="btn btn--secondary btn--sm" disabled={pending} onClick={onClose}>{t('routineCancel')}</button>
-   <button type="submit" className="btn btn--primary btn--sm" disabled={pending}>{t('routineSave')}</button></div>
+   <button type="button" className="btn btn--secondary btn--sm" {...whileSaving(pending)} onClick={()=>{ if(!pending) onClose(); }}>{t('routineCancel')}</button>
+   <button type="submit" className="btn btn--primary btn--sm" {...whileSaving(pending)}>{t('routineSave')}</button></div>
  </form>;
 }

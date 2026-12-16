@@ -2,8 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { agentsWeek, connectedApps, feedSince, formatFigure, numbersTiles, parsePeriod, readNumbers } from '../lib/numbers.mjs';
+import { agentsWeek, agentCounts, connectedApps, feedSince, formatFigure, numbersTiles, parsePeriod, readNumbers } from '../lib/numbers.mjs';
 import { i18n } from '../lib/i18n.mjs';
+import { engineServing } from './engine-records.mjs';
+import { createRoutine, readRoutineWeek } from '../lib/engine/routines.mjs';
 
 // The Numbers page (#35): every figure comes from a connected app and names its source and period.
 const fakeApps = [
@@ -103,6 +105,64 @@ test('the agents\' week is the board\'s Tasks an Agent finished or stopped on in
  assert.deepEqual(agentsWeek([], now * 1000), []);
 });
 
+// #3402: a Routine's runs are the Agent's work too. The Engine keeps each run of each job (GET /api/cron/jobs/<id>/runs);
+// a Routine run makes no Task and no log row, so the week reads them from the Engine and counts this week's alone, one
+// line a Routine: its Agent, its name, how many times it ran, when it last ran and whether that run failed.
+test('a Routine that ran twice this week and once last week is one week line naming its Agent, the Routine and 2 runs (#3402)', async () => {
+ const company = '10000000-0000-0000-0000-000000000001', profile = 'ag-3a000000000000000000000000000011';
+ const fake = await engineServing(company);
+ try {
+  fake.settings.profiles.set(profile, { soul: '', provider: 'auto', model: '', key: fake.settings.key, config: {}, credentials: {} });
+  const connection = { address: fake.address, managementAddress: fake.managementAddress, profile, key: 'test-only-key' };
+  const { routine } = await createRoutine(connection, { name: 'Meta ads daily numbers', prompt: 'Read the ads', schedule: '0 9 * * *' });
+  const now = Math.floor(Date.now() / 1000), day = 86400;
+  for (const at of [now - 8 * day, now - 2 * day, now - 3600])
+   fake.settings.sessions.set(`cron_${routine.id}_${at * 1000}`, { profile, started_at: at, ended_at: at + 60, active: false, messages: [] });
+  const read = await readRoutineWeek(connection, { since: now - 7 * day });
+  assert.equal(read.state, 'found');
+  const ads = { id: '3a000000-0000-0000-0000-000000000011', name: 'Meta ads manager' };
+  const lines = agentsWeek([], now * 1000, [{ agent: ads, routines: read.routines }]);
+  assert.deepEqual(lines.map(({ id, title, agent, kind, runs, at, failed }) => [id, title, agent.name, kind, runs, at, failed]),
+   [[routine.id, 'Meta ads daily numbers', 'Meta ads manager', 'routine', 2, now - 3600, false]]);
+  // A Routine that has not run this week is no line.
+  assert.deepEqual(agentsWeek([], (now + 7 * day) * 1000, [{ agent: ads, routines: read.routines }]), []);
+  // Its last run failed: the line says so, once the job's last run is the run the line shows.
+  const job = fake.settings.cron.get(profile)[0];
+  const week = async () => agentsWeek([], now * 1000, [{ agent: ads, routines: (await readRoutineWeek(connection, { since: now - 7 * day })).routines }]);
+  Object.assign(job, { last_status: 'error', last_run_at: new Date((now - 3600) * 1000).toISOString() });
+  assert.deepEqual((await week()).map(line => [line.runs, line.failed, line.capped]), [[2, true, false]]);
+  // The job's status names an earlier run than the history's newest (a run ended between the two reads, #3449 review):
+  // nothing is said of the newest.
+  job.last_run_at = new Date((now - 2 * day) * 1000).toISOString();
+  assert.deepEqual((await week()).map(line => line.failed), [false]);
+  // A history that held as many runs as were asked, all this week, is a lower bound (#3449 review).
+  for (let n = 1; n <= 100; n++) fake.settings.sessions.set(`cron_${routine.id}_${(now - 60 * n) * 1000}`, { profile, started_at: now - 60 * n, ended_at: now - 60 * n + 1, active: false, messages: [] });
+  const capped = await readRoutineWeek(connection, { since: now - 7 * day });
+  assert.deepEqual(capped.routines.map(routine => [routine.runs.length, routine.capped]), [[100, true]]);
+  assert.deepEqual(agentsWeek([], now * 1000, [{ agent: ads, routines: capped.routines }]).map(line => [line.runs, line.capped]), [[100, true]]);
+  // A history that cannot be read is counted unread, never as a Routine that did not run.
+  fake.settings.cronRunsMalformed = true;
+  assert.deepEqual(await readRoutineWeek(connection, { since: now - 7 * day }), { state: 'found', routines: [], unread: 1 });
+ } finally { await fake.close(); }
+});
+
+// #3449 review: a Routine whose history held more runs this week than were read says it ran at least that many times.
+test('a Routine read to the Engine\'s limit is a lower bound, and a run that left the week since makes it exact again', () => {
+ const now = 1_800_000_000, ads = { id: 'a1', name: 'Ads' };
+ const runs = Array.from({ length: 100 }, (_, n) => ({ at: now - 60 * (n + 1) }));
+ const line = routines => agentsWeek([], now * 1000, [{ agent: ads, routines }])[0];
+ assert.deepEqual([line([{ id: 'abc123', name: 'Hourly', runs, failed: false, capped: true }]).runs, line([{ id: 'abc123', name: 'Hourly', runs, failed: false, capped: true }]).capped], [100, true]);
+ assert.equal(line([{ id: 'abc123', name: 'Hourly', runs, failed: false, capped: false }]).capped, false);
+});
+
+// The week's Routine lines sit among its Tasks, newest first.
+test('the week\'s Routine lines and Task lines are one list, newest first (#3402)', () => {
+ const now = 1_800_000_000, day = 86400, ads = { id: 'a1', name: 'Ads' };
+ const task = { id: 't_done', title: 'Post copy', column: 'done', symbol: null, agent: ads, completedAt: now - 2 * day };
+ const routines = [{ agent: ads, routines: [{ id: 'abc123', name: 'Daily numbers', runs: [{ at: now - day }, { at: now - 3 * day }], failed: false }] }];
+ assert.deepEqual(agentsWeek([task], now * 1000, routines).map(line => [line.kind, line.id, line.at]), [['routine', 'abc123', now - day], ['finished', 't_done', now - 2 * day]]);
+});
+
 // #3339: a stop is dated by when the Engine stopped the Task, never by its warnings, which the Engine recomputes at every
 // read and so name the moment of the read; a Task the Engine finished this week and a person has since archived
 // (archivedDone, lib/company-board.mjs) is still the week's finished work.
@@ -134,4 +194,33 @@ test('a stop reads at the Engine\'s own stop time, an old one leaves the week, a
  const withoutBoard = sands('default', now - day);
  delete withoutBoard.board;
  assert.deepEqual(agentsWeek([withoutBoard], now * 1000).map(line => line.board), [null], 'a line of a board read that names none carries none');
+});
+
+// #3369: Numbers' Agents' work counts the Tasks an Agent finished and stopped on in the page's period, from the board's
+// week read and the finished Tasks a person has since archived. A Task with no Agent, one whose stop that read did not
+// carry, and one on two boards with one id (each board's own) are read as the Agents' week reads them.
+test('the Agents\' figures count finished and stopped Tasks of the period, from the board and its archived finished Tasks (#3369)', () => {
+ const now = 1_800_000_000, day = 86400, ads = { id: 'a1', name: 'Ads' };
+ const card = fields => ({ id: 't_0', column: 'ready', symbol: null, agent: ads, completedAt: null, stoppedAt: null, ...fields });
+ const cards = [
+  card({ id: 't_done', column: 'done', completedAt: now - 2 * day }),
+  card({ id: 't_old', column: 'done', completedAt: now - 40 * day }),
+  card({ id: 't_failed', column: 'blocked', symbol: { kind: 'failed' }, stoppedAt: now - day }),
+  card({ id: 't_asks', column: 'blocked', symbol: { kind: 'question' }, stoppedAt: now - 20 * day }),
+  card({ id: 't_stale', column: 'blocked', symbol: { kind: 'question' }, stoppedAt: now - 40 * day }),
+  card({ id: 't_loose', column: 'done', agent: null, completedAt: now - day }),
+  card({ id: 't_run', column: 'running', symbol: { kind: 'working' } }),
+ ];
+ assert.deepEqual(agentCounts(cards, [], 7, now * 1000), { finished: 1, stopped: 1 });
+ assert.deepEqual(agentCounts(cards, [], 30, now * 1000), { finished: 1, stopped: 2 }, 'the 30-day period takes the question three weeks old');
+ // A stopped Task whose stop the read did not carry leaves the count unknown, never a zero it does not know (#3369).
+ const unread = card({ id: 't_unread', column: 'blocked', symbol: { kind: 'failed' }, stoppedAt: null });
+ assert.deepEqual(agentCounts([...cards, unread], [], 7, now * 1000), { finished: 1, stopped: null });
+ // A finished Task archived since is still the period's work, and the live copy of one id would count once.
+ const archived = card({ id: 't_archived', column: 'done', completedAt: now - 9 * day, board: { slug: 'default', name: 'Default' } });
+ assert.deepEqual(agentCounts(cards, [archived, card({ id: 't_done', column: 'done', completedAt: now - 2 * day })], 30, now * 1000), { finished: 2, stopped: 2 });
+ // Two boards may hold one id: each board's Task counts, as each has its own line.
+ const same = at => card({ id: 't_same', column: 'done', completedAt: at, board: { slug: at === now - day ? 'default' : 'nile', name: 'x' } });
+ assert.deepEqual(agentCounts([same(now - day), same(now - 2 * day)], [], 7, now * 1000), { finished: 2, stopped: 0 });
+ assert.deepEqual(agentCounts([], [], 7, now * 1000), { finished: 0, stopped: 0 });
 });

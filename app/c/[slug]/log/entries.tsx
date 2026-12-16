@@ -1,16 +1,18 @@
 import { AgentFace } from '@/components/agent-face';
 import type { LogRow } from '@/lib/activity-log.mjs';
-import { entryLine, whoOf, type LogPeople, type Who } from '@/lib/activity-log-read';
+import { entryLine, whoOf, type LiveRoutines, type LogPeople, type Who } from '@/lib/activity-log-read';
 import type { I18n, Language } from '@/lib/i18n.mjs';
 import Link from '@/lib/link';
 import { activityLogHref, learningSkillHref } from '@/lib/settings-overlay.mjs';
 import { ReaderTime } from '@/app/agent-made';
 import { PageIcon, SystemMark } from './icons';
+import { PersonFace } from '@/app/person-face';
 
 export function WhoFace({who,size=28}:{who:Who,size?:number}) {
  if(who.kind==='system') return <SystemMark size={size}/>;
  if(who.face) return <span className="lg-face" aria-hidden="true"><AgentFace agent={who.face} name={who.name} size={size}/></span>;
- return <span className="lg-av" style={{'--av':`${size}px`} as React.CSSProperties} aria-hidden="true">{Array.from(who.name.trim())[0]||'?'}</span>;
+ // A person's photo where they set one (#3418), else their initial.
+ return <PersonFace person={who.id} name={who.name} size={size} className="lg-av"/>;
 }
 
 export const quoteIn=(language:Language)=>(text:string)=>language==='ar'?`«${text}»`:`“${text}”`;
@@ -26,8 +28,8 @@ function ActText({line,href}:{line:ReturnType<typeof entryLine>,href?:string}) {
  return at<0?<>{line.act}</>:<>{line.act.slice(0,at)}<Link href={href!}>{text}</Link>{line.act.slice(at+text!.length)}</>;
 }
 
-export function FeedText({row,people,t,language,slug,role}:{row:LogRow,people:LogPeople,t:I18n['t'],language:Language,slug?:string,role?:string}) {
- const who=whoOf(row,people,t); const line=entryLine(row,people,t,language);
+export function FeedText({row,people,t,language,slug,role,routines}:{row:LogRow,people:LogPeople,t:I18n['t'],language:Language,slug?:string,role?:string,routines?:LiveRoutines}) {
+ const who=whoOf(row,people,t); const line=entryLine(row,people,t,language,routines);
  const href=skillHrefOf(line.skill,slug,role)??activityLogHref(slug??'',role??'',line.link);
  const objHref=line.link?.inAct?undefined:href;
  return <><b><bdi>{who.name}</bdi></b> <ActText line={line} href={line.link?.inAct?href:undefined}/>{line.obj&&<> <bdi>{objHref?<Link href={objHref}>{quoteIn(language)(line.obj)}</Link>:quoteIn(language)(line.obj)}</bdi></>}{line.to&&<>: <bdi>{line.to}</bdi></>}</>;
@@ -35,9 +37,9 @@ export function FeedText({row,people,t,language,slug,role}:{row:LogRow,people:Lo
 
 // A Member's note on an old Card (#22) is its text, as it was written: the old board is switched off (#846), so it is
 // no longer edited here.
-export function LogEntry({row,people,me,t,language,faceSize,slug,role}:{row:LogRow,people:LogPeople,me:string,t:I18n['t'],language:Language,faceSize?:number,slug?:string,role?:string}) {
+export function LogEntry({row,people,me,t,language,faceSize,slug,role,routines}:{row:LogRow,people:LogPeople,me:string,t:I18n['t'],language:Language,faceSize?:number,slug?:string,role?:string,routines?:LiveRoutines}) {
  const who=whoOf(row,people,t);
- const line=entryLine(row,people,t,language);
+ const line=entryLine(row,people,t,language,routines);
  const href=skillHrefOf(line.skill,slug,role)??activityLogHref(slug??'',role??'',line.link);
  const objHref=line.link?.inAct?undefined:href;
  const quote=quoteIn(language);

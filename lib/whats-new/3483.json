@@ -1,0 +1,6 @@
+{
+ "issue": 3483,
+ "date": "2026-12-15",
+ "en": { "title": "Usage from More brings you back where you were", "body": "Opening Usage from the sidebar's More now opens Settings › Usage directly, and closing it brings you back to the page you opened it from, with the sidebar ready to use at once." },
+ "ar": { "title": "الاستهلاك من «المزيد» بيرجّعك مكانك", "body": "لما تفتح الاستهلاك من «المزيد» في الشريط الجانبي بيفتح الإعدادات › الاستهلاك على طول، ولما تقفله بيرجّعك للصفحة اللي فتحته منها، والشريط الجانبي جاهز تستخدمه على طول." }
+}

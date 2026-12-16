@@ -7,6 +7,8 @@ import { Input } from '@/components/paperclip/ui/input';
 import { inviteRoleKeys } from '@/lib/member-roles.mjs';
 import { reportClientError } from '@/lib/client-errors';
 import { signInMessage, signInFailure } from '@/lib/sign-in-message.mjs';
+// The name and email a refused send typed come back after `#` (#3466), never the password.
+const typedFromHash=(hash:string)=>{ const fields=new URLSearchParams(hash.replace(/^#/,'')); return {name:fields.get('name')??'',email:fields.get('email')??''}; };
 const onHashChange=(changed:()=>void)=>{ window.addEventListener('hashchange',changed); return ()=>window.removeEventListener('hashchange',changed); };
 // The Supabase browser client is large: it loads only when someone signs in.
 const browserSupabase=async()=>(await import('@/lib/browser-supabase')).browserSupabase();
@@ -28,6 +30,8 @@ export default function JoinForm({invalid,signIn=false}:{invalid?:JoinInvalid,si
  const signedInForm=useRef<HTMLFormElement>(null);
  const code=useSyncExternalStore(onHashChange,()=>setupCodeFromHash(window.location.hash),()=>null);
  const [checked,setChecked]=useState<Checked>();
+ // Read once, in the browser: the server renders this component too, but draws the form only after the link's check.
+ const [typed]=useState(()=>typeof window==='undefined'?{name:'',email:''}:typedFromHash(window.location.hash));
  useEffect(()=>{
   if(!code) return;
   let current=true;
@@ -87,8 +91,8 @@ export default function JoinForm({invalid,signIn=false}:{invalid?:JoinInvalid,si
   <p className="text-sm"><bdi>{checked.role==='guest'?t('joinCompanyAsGuest',checked.company??''):t('joinCompanyAs',checked.company??'',t(checked.role??''))}</bdi></p>
   <input type="hidden" name="language" value={language}/>
   <input type="hidden" name="code" value={code}/>
-  <label className="block text-xs text-muted-foreground">{t('yourName')}<Input className="field max-md:min-h-11" dir="auto" name="name" autoComplete="name" required maxLength={120}/></label>
-  <label className="block text-xs text-muted-foreground">{t('email')}<Input className="field max-md:min-h-11" dir="ltr" name="email" type="email" autoComplete="email" required maxLength={254}/></label>
+  <label className="block text-xs text-muted-foreground">{t('yourName')}<Input className="field max-md:min-h-11" dir="auto" name="name" autoComplete="name" required maxLength={120} defaultValue={typed.name}/></label>
+  <label className="block text-xs text-muted-foreground">{t('email')}<Input className="field max-md:min-h-11" dir="ltr" name="email" type="email" autoComplete="email" required maxLength={254} defaultValue={typed.email}/></label>
   {/* The length rule is checked on the server too, so its message is shown in the page's language rather than the browser's. */}
   <label className="block text-xs text-muted-foreground">{t('password')}<Input className="field max-md:min-h-11" dir="ltr" name="password" type="password" autoComplete="new-password" required aria-describedby="join-password-rule"/></label>
   <p className="text-xs text-muted-foreground" id="join-password-rule">{t('passwordTooShort')}</p>

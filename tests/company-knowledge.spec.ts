@@ -1,8 +1,6 @@
-import { test, expect, freshSeed, type Locator } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Locator } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
-import { hydrated } from './hydrated';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
@@ -18,15 +16,12 @@ const manager='20000000-0000-0000-0000-000000000002';
 const profile=`co-${rsLearning.replaceAll('-','')}`;
 const space=`cs-${rsLearning.replaceAll('-','')}`;
 const voice='بنكلّم خريج تجارة أو محاسب في أول طريقه زي زميل أكبر منه بسنتين، مش زي مدرّس.\n• إعلانات مصر بالعامية المصرية، وإعلانات الرياض وجدة بلهجة سعودية خفيفة.\n• المقالات بفصحى بسيطة، والعنوان فيه السنة.\n• اسم RS Learning بيتكتب بالإنجليزي دايماً، من غير ترجمة.\n• مفيش علامات تعجب ولا إيموجي في نص الإعلان.\n• نبدأ بالفايدة اللي هتوصل للطالب، وبعدها تفاصيل الكورس.';
-// Supabase CLI targets the local test database by default; never pass --remote.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
 // The driver reaches the management listener on port 9119 beside the Engine's address; this file's fake takes a
 // loopback address of its own on each lane.
 let fake:Awaited<ReturnType<typeof fakeHermes>>;
 const skill=()=>fake.settings.skills.get(space)?.get('company-knowledge');
-const logged=(part:string)=>rows(`select details from public.company_log where company_id='${rsLearning}' and action='company_knowledge_changed' and details->>'part'='${part}' order by created_at,id`).map(row=>row.details);
-const lastEditor=(part:string)=>rows(`select actor_id from public.company_log where company_id='${rsLearning}' and action='company_knowledge_changed' and details->>'part'='${part}' order by id desc limit 1`)[0]?.actor_id;
+const logged=async(part:string)=>(await laneRowsAsync(`select details from public.company_log where company_id='${rsLearning}' and action='company_knowledge_changed' and details->>'part'='${part}' order by created_at,id`)).map(row=>row.details);
+const lastEditor=async(part:string)=>(await laneRowsAsync(`select actor_id from public.company_log where company_id='${rsLearning}' and action='company_knowledge_changed' and details->>'part'='${part}' order by id desc limit 1`))[0]?.actor_id;
 
 test.describe.configure({mode:'serial'});
 test.beforeAll(async({browser},testInfo)=>{
@@ -39,7 +34,7 @@ test.beforeAll(async({browser},testInfo)=>{
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/home');
   const connection=randomUUID();
-  query(`do $$ begin
+  await laneRunAsync(`do $$ begin
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${rsLearning}','${connection}','Lead',true,'${profile}');
    insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${rsLearning}'
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
@@ -88,7 +83,7 @@ test('a Manager fills an empty part, cancels and saves with the keyboard, then c
  await expect(part.locator('.know-meta')).toContainText('Last edited by مدير');
  await expect(edit).toBeFocused();
  expect(skill()).toBe(knowledgeSkill({voice,audience:'Accounting graduates aged 22 to 30.\n• Cairo, Giza and Alexandria\n- Riyadh and Jeddah'}));
- expect(lastEditor('audience')).toBe(manager);
+ expect(await lastEditor('audience')).toBe(manager);
 
  // A link that would leave the changed page keeps the person here, says so, and puts the focus on Save.
  await openEditor(part);
@@ -111,7 +106,7 @@ test('a Manager fills an empty part, cancels and saves with the keyboard, then c
  await expect(page.locator('.toast')).toHaveText('Nothing changed.');
  // The toast comes before the editor closes with the text read again; the next edit waits for it to close.
  await expect(part.locator('#know-edit')).toHaveCount(0);
- expect(logged('audience')).toEqual([{part:'audience',cleared:false}]);
+ expect(await logged('audience')).toEqual([{part:'audience',cleared:false}]);
 
  // Saved empty, the part is cleared and shows its empty state again.
  await openEditor(part);
@@ -121,8 +116,8 @@ test('a Manager fills an empty part, cancels and saves with the keyboard, then c
  await expect(part.locator('.know-empty')).toBeVisible();
  await expect(part.locator('.know-body')).toHaveCount(0);
  expect(skill()).toBe(knowledgeSkill({voice}));
- expect(lastEditor('audience')).toBe(manager);
- expect(logged('audience')).toEqual([{part:'audience',cleared:false},{part:'audience',cleared:true}]);
+ expect(await lastEditor('audience')).toBe(manager);
+ expect(await logged('audience')).toEqual([{part:'audience',cleared:false},{part:'audience',cleared:true}]);
 
  // The Activity log names the part and says when it was cleared.
  await page.goto('/c/rs-learning/log');
@@ -151,7 +146,7 @@ test('Enter after a "•" line starts the next "• " line, and the saved page h
  await expect(part.locator('.know-ul li')).toHaveText(['Course A: 1,000 EGP','Course B: 2,000 EGP']);
  await expect(part.locator('.know-body > p')).toHaveCount(0);
  expect(skill()).toBe(knowledgeSkill({voice,products:'• Course A: 1,000 EGP\n• Course B: 2,000 EGP'}));
- expect(lastEditor('products')).toBe(manager);
+ expect(await lastEditor('products')).toBe(manager);
 });
 
 // #3142: after a move inside Settings at their own address, a save is read afresh under a one-off address
@@ -185,7 +180,6 @@ test('the sidebar\'s Company knowledge entry opens its Settings section and is m
  const entry=nav.getByRole('link',{name:'Company knowledge'});
  await expect(entry).toBeVisible();
  await expect(nav.getByRole('link',{name:'Activity log'})).toBeVisible();
- await hydrated(entry);
  await entry.click();
  await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=knowledge$/);
  const overlay=page.getByRole('dialog',{name:'Settings'});
@@ -206,7 +200,7 @@ test('the sidebar\'s Company knowledge entry opens its Settings section and is m
 });
 
 test('a Contributor reads the knowledge with no Edit button, and the server refuses their save',async({page,browser})=>{
- const before={skill:skill(),logged:logged('voice')};
+ const before={skill:skill(),logged:await logged('voice')};
  await signIn(page,'reviewer@example.com','/c/rs-learning/home');
  await page.goto('/c/rs-learning/settings?section=knowledge');
  const overlay=page.getByRole('dialog',{name:'Settings'});
@@ -232,7 +226,7 @@ test('a Contributor reads the knowledge with no Edit button, and the server refu
  const refused=await page.request.post(action.url,{headers:action.headers,data:JSON.stringify([rsLearning,'voice',voice,'Taken over'])});
  expect(await refused.text()).toContain('companyKnowledgeNotAllowed');
  expect(skill()).toBe(before.skill);
- expect(logged('voice')).toEqual(before.logged);
+ expect(await logged('voice')).toEqual(before.logged);
 });
 
 // #630: an Engine that does not answer leaves Settings standing. The part says it cannot be read, with no editor that
@@ -243,7 +237,7 @@ test('when the Engine does not answer, the part says it cannot be read, with no 
  const owner=await browser.newContext(); const ownerPage=await owner.newPage();
  try {
   await signIn(ownerPage,'omar@example.com','/c/rs-learning/home');
-  const [lead]=rows(`select id from public.hermes_agents where company_id='${rsLearning}' and is_default`);
+  const [lead]=await laneRowsAsync(`select id from public.hermes_agents where company_id='${rsLearning}' and is_default`);
   await dropKept(ownerPage,rsLearning,String(lead.id));
  } finally { await owner.close(); }
  fake.settings.managementStatus=503;

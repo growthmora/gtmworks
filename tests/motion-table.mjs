@@ -83,7 +83,7 @@ export const motionTable = [
   { built: '.gw .sb-item', file: 'app/shell.css', html: '<div class="gw"><aside class="sidebar"><div class="sb-row"><a class="sb-item" href="#" aria-current="page">Board</a></div></aside></div>', held: 0.985 },
   { built: '.gw .agent-tile', file: 'app/shell.css', html: '<div class="gw"><aside class="sidebar"><ul class="agent-grid"><li><a class="agent-tile" href="#" aria-current="true">Lead</a></li></ul></aside></div>', held: 0.96 },
   { built: '.gw .sb-add', file: 'app/shell.css', html: '<div class="gw"><aside class="sidebar"><div class="sb-label-row"><button type="button" class="sb-add" aria-label="New channel"></button></div></aside></div>' },
-  { built: '.gw .me', file: 'app/shell.css', html: '<div class="gw"><aside class="sidebar"><div class="sb-foot"><button type="button" class="me" aria-expanded="false">Omar</button></div></aside></div>' },
+  { built: '.gw .me', file: 'app/shell.css', html: '<div class="gw"><aside class="sidebar"><div class="sb-foot"><a class="me" href="#profile">Omar</a></div></aside></div>' },
   { built: '.gw .menu__item', file: 'app/shell.css', html: '<div class="gw"><aside class="sidebar"><nav class="sb-scroll"></nav><div class="sb-foot"><div class="menu" role="menu"><button type="button" class="menu__item" role="menuitemradio" aria-checked="false">Dark</button></div></div></aside></div>', held: 0.985 },
   { built: '.gw .menu__item', file: 'app/shell.css', html: '<div class="gw"><aside class="sidebar"><nav class="sb-scroll"></nav><div class="sb-foot"><div class="menu" role="menu"><button type="button" class="menu__item" role="menuitemradio" aria-checked="false" disabled>Dark</button></div></div></aside></div>', held: 1 },
   { built: '.gw .menu__item', file: 'app/shell.css', html: '<div class="gw"><aside class="sidebar"><nav class="sb-scroll"></nav><div class="sb-foot"><div class="menu" role="menu"><button type="button" class="menu__item" role="menuitem" aria-disabled="true">Connect apps</button></div></div></aside></div>', held: 1 },
@@ -93,8 +93,6 @@ export const motionTable = [
   { built: '.gw .composer__btn', file: 'app/shell.css', html: '<div class="gw"><div class="chat"><div class="composer"><button type="button" class="composer__btn" aria-disabled="true" aria-label="More · Soon"></button></div></div></div>', held: 1 },
   // The "+" menu rises over the composer, and the "+" turns to a cross while it is open (#153).
   { built: '.gw .menu', file: 'app/shell.css', html: '<div class="gw"><div class="chat"><div class="composer"><div class="menu" role="menu" aria-label="More"></div></div></div></div>' },
-  // The account menu rises as every menu does; drawn again for the page it was kept open for, it has risen already (#129).
-  { built: '.gw .menu', file: 'app/shell.css', html: '<div class="gw"><aside class="sidebar"><div class="sb-foot"><div class="menu me-menu" id="me-menu" role="menu"></div></div></aside></div>' },
   // The composer's border darkens as its field takes the focus (#129).
   { built: '.gw .composer', file: 'app/shell.css', html: '<div class="gw"><div class="chat"><div class="composer-area"><div class="composer"></div></div></div></div>' },
   { built: '.gw .composer__btn .gw-icon', file: 'app/shell.css', html: '<div class="gw"><div class="chat"><div class="composer"><button type="button" class="composer__btn" aria-expanded="true" aria-label="More"><svg class="gw-icon"></svg></button></div></div></div>' },
@@ -156,7 +154,7 @@ export const motionTable = [
   // surface's own stylesheet, so a rule there cannot still the switch unseen. A row may name a part's ::before or ::after;
   // tests/components/motion.test.tsx reads that pseudo-element of the part.
   { built: '.gw .switch[role="switch"]', file: 'app/settings.css', html: '<div class="gw"><div class="sov" role="dialog"><button type="button" class="switch" role="switch" aria-checked="false"></button></div></div>' },
-  { built: '.gw .switch[role="switch"]::after', file: 'app/settings.css', html: '<div class="gw"><dialog class="gw modal team-dlg" open><button type="button" class="switch" role="switch" aria-checked="false"></button></dialog></div>' },
+  { built: '.gw .switch[role="switch"]::after', file: 'app/settings.css', html: '<div class="gw"><div class="sov"><button type="button" class="switch" role="switch" aria-checked="false"></button></div></div>' },
   { built: '.gw .switch[role="switch"]', file: 'app/skills-page.css', html: '<div class="gw"><div class="sk-page"><button type="button" class="switch" role="switch" aria-checked="false"></button></div></div>' },
   { built: '.gw .switch[role="switch"]::after', file: 'app/skills-page.css', html: '<div class="gw"><div class="sk-page"><button type="button" class="switch" role="switch" aria-checked="true"></button></div></div>' },
   // The Skills page (#2039): an Agent chip fades its colour.

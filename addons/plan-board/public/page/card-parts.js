@@ -1,5 +1,5 @@
 import { current } from './board.js';
-import { api, boardPage, el, say, t } from './shared.js';
+import { api, boardPage, el, say, settingsOf, settingsRefused, t } from './shared.js';
 import { icon } from '../card-icons.js';
 import { day, when } from './activity-words.js';
 import { draw } from './lists.js';
@@ -43,16 +43,17 @@ export function doneButton(card, live, small = false) {
     onclick: (due => () => toggleComplete(card, due))(card.due) }, icon(card.complete ? 'checkCircle' : 'circle'));
 }
 
-let colourBlind = boardPage.classList.contains('colour-blind');
 // The person's settings are saved one after another, in the order they were changed, so the last change is the one kept.
 let settingsSaved = Promise.resolve();
-/** The person's colour-blind switch, in the card's labels: their own setting (#1372, #1841). */
+/**
+ * The person's colour-blind switch, in the card's labels: their own setting (#1372, #1841). Drawn from the board's own
+ * class each time, which a change made in gtmworks's Settings while the board is open also sets (app.js, #3462).
+ */
 export function colourBlindSwitch() {
-  return el('label', { class: 'switch' }, el('input', { type: 'checkbox', checked: colourBlind, 'data-focus': 'colour-blind', onchange: event => {
-    colourBlind = event.target.checked;
-    boardPage.classList.toggle('colour-blind', colourBlind);
-    const value = colourBlind;
-    settingsSaved = settingsSaved.then(() => api('PUT', 'me/settings', { colourBlind: value })).catch(() => say(t('saveFailed')));
+  return el('label', { class: 'switch' }, el('input', { type: 'checkbox', checked: boardPage.classList.contains('colour-blind'), 'data-focus': 'colour-blind', 'data-setting': 'colour-blind', onchange: event => {
+    const value = event.target.checked;
+    boardPage.classList.toggle('colour-blind', value);
+    settingsSaved = settingsSaved.then(() => api('PUT', 'me/settings', settingsOf({ colourBlind: value }))).catch(error => say(settingsRefused(error)));
   } }), t('colourBlind'));
 }
 

@@ -1,17 +1,13 @@
-import { test, expect, freshSeed } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
-import { hydrated } from './hydrated';
-import { openRow } from './settings-row';
 
 // #2997: Settings › Subscription and models judges each part's read in its own shape. An Owner whose model choices
 // cannot be read (the Company's shared space not recorded yet, #3020) still sees each Agent's model and its sub-agent
 // limit, and only the pickers say their choices are unread; a stopped Engine's answer replaces the Providers list read
 // before, and says the Engine is not running.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
 const space=`cs-${hex}`; const co=`co-${hex}`;
@@ -28,7 +24,7 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.profiles.set(co,profile({delegation:{max_concurrent_children:4}}));
  fake.settings.providerModels.anthropic=['claude-opus-4-6','claude-sonnet-4-6'];
  // The Company's main Agent and its own profile, as the worker leaves them; its shared space is not recorded yet.
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
   update public.people set language='en' where id='20000000-0000-0000-0000-000000000001';
   update public.hermes_agents set is_default=false where company_id='${company}' and is_default;
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${co}');
@@ -47,8 +43,8 @@ test('an Owner whose model choices cannot be read sees each Agent\'s model and s
  await expect(page.locator('#md-default [role=radio]')).toHaveCount(0);
  // The sub-agent limit its profile holds, which an Owner's unread choices used to hide (#3020), in Each agent's row (#2705).
  const advanced=page.locator(`#mdl-sub-${lead}-advanced`);
- await hydrated(advanced);
- await openRow(page,'each');
+ await page.locator('#md-each-head').click();
+ await expect(page.locator('#md-each-head')).toHaveAttribute('aria-expanded','true');
  await advanced.getByText('Advanced',{exact:true}).click();
  await expect(page.locator(`#mdl-sub-${lead}-max_concurrent_children`)).toHaveValue('4');
  // Its own picker read its choices once reached for: unread too, and said so.
@@ -61,19 +57,20 @@ test('a ChatGPT account connected while the shared space\'s key pool fails shows
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
  await expect(page.locator('#pv-row-key-anthropic')).toBeVisible({timeout:30000});
  await expect(page.locator('[id^="pv-row-sub-openai-codex"]')).toHaveCount(0);
- // An account is connected on the root while the pool of the shared space, which holds the key, does not answer.
+ // An account is connected on the root while the pool of the shared space, which holds the key, does not answer, nor the
+ // main Agent's own, which the quota is read from too since #3406: the quota is then unread as a whole (#3437).
  fake.settings.defaultCredentials['openai-codex']='test-only-codex-token';
  fake.settings.defaultPool['openai-codex']=[{id:'c0dex1',label:'omar@example.com',auth_type:'oauth',source:'manual:device_code',priority:0,access_token:'test-only-codex-token'}];
- fake.settings.poolFailAt.add(space);
+ fake.settings.poolFailAt.add(space); fake.settings.poolFailAt.add(co);
  try {
   await page.goto('/c/rs-learning/settings?section=models');
   await expect(page.locator('#pv-row-sub-openai-codex-c0dex1')).toBeVisible({timeout:30000});
   await expect(page.locator('#pv-read-again')).toBeVisible();
   // The pool answers again: the quota is read, and the list stops saying it is read again.
-  fake.settings.poolFailAt.delete(space);
+  fake.settings.poolFailAt.delete(space); fake.settings.poolFailAt.delete(co);
   await expect(page.locator('#pv-read-again')).toHaveCount(0,{timeout:45000});
   await expect(page.locator('#pv-row-sub-openai-codex-c0dex1')).toBeVisible();
- } finally { fake.settings.poolFailAt.delete(space); }
+ } finally { fake.settings.poolFailAt.delete(space); fake.settings.poolFailAt.delete(co); }
 });
 
 test('a stopped Engine\'s answer replaces the Providers list read before, and says the Engine is not running',async({page})=>{

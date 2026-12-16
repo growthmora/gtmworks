@@ -5,7 +5,7 @@ import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { overlayHref } from '@/lib/settings-overlay.mjs';
 import { SettingsIcon } from './settings-icons';
-import { leaveOverlay, returnFocusTo, takeReturnFocus } from './settings-opener';
+import { forgetOpener, leaveOverlay, returnFocusTo, takeReturnFocus } from './settings-opener';
 import { holdLeave } from './settings-draft';
 import { useLeave } from '@/lib/motion';
 
@@ -36,10 +36,13 @@ function useWorkspaceInert() {
 }
 
 // Once the overlay is gone, the element it was opened from takes the focus back (the account menu's button, an Agent's
-// gear), when the page it returned to holds it; a page drawn later takes it itself (takeReturnFocus).
+// gear), when the page it returned to holds it; a page drawn later takes it itself (takeReturnFocus). An opener Close did
+// not use up (Settings left by Back or a link) goes with the overlay. Checked a frame later, so moving from one place of
+// the overlay to the other, which draws the new one before the old one goes, keeps it.
 function giveFocusBack() {
  requestAnimationFrame(()=>{
   if(drawn>0) return;
+  forgetOpener();
   const id=takeReturnFocus(stored=>!!document.getElementById(stored)); const opener=id?document.getElementById(id):null;
   if(!opener) return;
   // On a phone the account button sits in the closed navigation drawer: the button that opens the drawer takes it.

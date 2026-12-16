@@ -1,10 +1,9 @@
-import { test, expect, freshSeed } from './fresh-seed';
+import { test, expect, freshSeed, laneRunAsync } from './fresh-seed';
 import type { Browser, Page } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import WebSocket from 'ws';
-import { dbContainerOf, portOf } from './lane.mjs';
+import { portOf } from './lane.mjs';
 import { signIn } from './sign-in';
 
 // #1367 (spec #1365, ADR 0045 item 3): an Administrator installs, removes and updates the Plan board Add-on from the
@@ -18,7 +17,6 @@ import { signIn } from './sign-in';
 const aleem='10000000-0000-0000-0000-000000000003', rsLearning='10000000-0000-0000-0000-000000000001';
 const consultations='10000000-0000-0000-0000-000000000002';
 const omar='20000000-0000-0000-0000-000000000001';
-const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-Atqc',sql],{encoding:'utf8'}).trim();
 /** The Add-on's store (addons/plan-board/db.mjs), as the Add-on runs it: its own role's connection to the lane's database. */
 const storeAt=async()=>(await import(pathToFileURL(resolve('addons/plan-board/db.mjs')).href) as typeof import('../addons/plan-board/db.mjs'))
  .boardStore(`postgresql://plan_board:plan-board-local@127.0.0.1:${portOf('db')}/postgres`);
@@ -43,13 +41,13 @@ test('on an install that already runs it, an Administrator installs the Plan boa
   // The official catalogue: the Plan board, what it does and its version, off for this Company.
   await expect(item(page)).toContainText('Plan board');
   await expect(item(page)).toContainText('Boards where your team organises the content plan');
-  await expect(page.locator('#addon-plan-board-version')).toHaveText('Version 0.4.0 · Not installed for this company');
+  await expect(page.locator('#addon-plan-board-version')).toHaveText('Version 0.8.0 · Not installed for this company');
   await expect(planEntry(page)).toHaveCount(0);
   await page.screenshot({path:test.info().outputPath('addons-before.png')});
   await page.locator('#addon-plan-board-install').click();
-  await expect(page.locator('#addon-plan-board-version')).toHaveText('Version 0.4.0 · On for this company');
+  await expect(page.locator('#addon-plan-board-version')).toHaveText('Version 0.8.0 · On for this company');
   // No request waits for the updater: the server already runs it.
-  expect(query(`select state from public.install_addons where addon='plan-board'`)).toBe('idle');
+  expect(await laneRunAsync(`select state from public.install_addons where addon='plan-board'`)).toBe('idle');
   await expect(planEntry(page)).toBeVisible();
   await page.screenshot({path:test.info().outputPath('addons-installed.png')});
   // The Company's Plan board opens, and a board made there is kept in the Add-on's own schema.
@@ -60,7 +58,7 @@ test('on an install that already runs it, an Administrator installs the Plan boa
   await inside.locator('form button.btn-primary',{hasText:'Create'}).click();
   await expect(inside.getByRole('heading',{name:'Launch week'})).toBeVisible();
   await expect(page).toHaveURL(/\/c\/aleem\/plan\/b\/[0-9a-f-]{36}$/);
-  expect(query(`select name from plan_board.boards where company_id='${aleem}'`)).toBe('Launch week');
+  expect(await laneRunAsync(`select name from plan_board.boards where company_id='${aleem}'`)).toBe('Launch week');
   await page.goto('/c/aleem/log');
   await expect(page.getByText('installed the add-on Plan board')).toBeVisible();
  } finally { await context.close(); }
@@ -81,7 +79,7 @@ test('removing it turns it off for the Company and keeps every board: its entry,
   await other.goto(addonsPage);
   await other.locator('#addon-plan-board-remove').click();
   const removedAt=Date.now();
-  await expect(other.locator('#addon-plan-board-version')).toHaveText('Version 0.4.0 · Not installed for this company');
+  await expect(other.locator('#addon-plan-board-version')).toHaveText('Version 0.8.0 · Not installed for this company');
   await expect(other.locator('#addon-plan-board-kept')).toHaveText('Removing it keeps its data: installing it again brings everything back as it was.');
   await closed;
   expect(Date.now()-removedAt).toBeLessThan(5000);
@@ -90,7 +88,7 @@ test('removing it turns it off for the Company and keeps every board: its entry,
   expect((await other.goto('/c/aleem/plan'))?.status()).toBe(404);
   expect((await other.request.get('/c/aleem/plan/addon/api/boards')).status()).toBe(404);
   // The board is kept.
-  expect(query(`select name from plan_board.boards where company_id='${aleem}'`)).toBe('Launch week');
+  expect(await laneRunAsync(`select name from plan_board.boards where company_id='${aleem}'`)).toBe('Launch week');
   // Installed again, it shows the board as it was.
   await other.goto(addonsPage);
   await other.locator('#addon-plan-board-install').click();
@@ -116,74 +114,74 @@ test('deleting the Company\'s Plan board data is its own act, confirmed with the
   await page.getByLabel('Type Aleem to confirm').fill('Aleem');
   await page.screenshot({path:test.info().outputPath('addons-delete.png')});
   // Another Company's boards stay.
-  query(`insert into plan_board.boards(company_id,name,made_by) values('${rsLearning}','RS plan','${omar}')`);
+  await laneRunAsync(`insert into plan_board.boards(company_id,name,made_by) values('${rsLearning}','RS plan','${omar}')`);
   // The database lists a Company with a board for the reminders' loop, whatever made the board (#1372).
-  expect(query(`select count(*) from plan_board.companies where company_id='${rsLearning}'`)).toBe('1');
+  expect(await laneRunAsync(`select count(*) from plan_board.companies where company_id='${rsLearning}'`)).toBe('1');
   // A person's own choice on this Company's boards (#1372) made before the request goes with them; one made after it,
   // like a board made after it (the Add-on installed again meanwhile), stays.
   const later='20000000-0000-0000-0000-000000000003';
-  query(`insert into plan_board.person_settings(company_id,person_id,colour_blind) values('${aleem}','${omar}',true)`);
-  query(`insert into plan_board.person_settings(company_id,person_id,colour_blind,set_at) values('${aleem}','${later}',true,now()+interval '1 hour')`);
-  query(`insert into plan_board.boards(company_id,name,made_by,made_at) values('${aleem}','Made later','${omar}',now()+interval '1 hour')`);
+  await laneRunAsync(`insert into plan_board.person_settings(company_id,person_id,colour_blind) values('${aleem}','${omar}',true)`);
+  await laneRunAsync(`insert into plan_board.person_settings(company_id,person_id,colour_blind,set_at) values('${aleem}','${later}',true,now()+interval '1 hour')`);
+  await laneRunAsync(`insert into plan_board.boards(company_id,name,made_by,made_at) values('${aleem}','Made later','${omar}',now()+interval '1 hour')`);
   await go.click();
   // gtmworks records it, and the Add-on deletes its own rows within a few seconds; the page reads it again until then.
   await expect(page.locator('#addon-plan-board-deleted')).toHaveText('Its data for this company is deleted.',{timeout:15000});
-  expect(query(`select name from plan_board.boards where company_id='${aleem}'`)).toBe('Made later');
-  expect(query(`select boards from public.addon_erasures where company_id='${aleem}'`)).toBe('1');
-  expect(query(`select person_id from plan_board.person_settings where company_id='${aleem}'`)).toBe(later);
-  expect(query(`select count(*) from plan_board.companies where company_id='${aleem}'`)).toBe('1');
-  query(`delete from plan_board.boards where company_id='${aleem}'`);
-  query(`delete from plan_board.person_settings where company_id='${aleem}'`);
+  expect(await laneRunAsync(`select name from plan_board.boards where company_id='${aleem}'`)).toBe('Made later');
+  expect(await laneRunAsync(`select boards from public.addon_erasures where company_id='${aleem}'`)).toBe('1');
+  expect(await laneRunAsync(`select person_id from plan_board.person_settings where company_id='${aleem}'`)).toBe(later);
+  expect(await laneRunAsync(`select count(*) from plan_board.companies where company_id='${aleem}'`)).toBe('1');
+  await laneRunAsync(`delete from plan_board.boards where company_id='${aleem}'`);
+  await laneRunAsync(`delete from plan_board.person_settings where company_id='${aleem}'`);
   await page.goto('/c/aleem/log');
   await expect(page.getByText('deleted the data of the add-on Plan board')).toBeVisible();
   await page.goto(addonsPage);
   await page.locator('#addon-plan-board-install').click();
   // Installed once the page says so: leaving before then can leave the Plan board off (#1887).
-  await expect(page.locator('#addon-plan-board-version')).toHaveText('Version 0.4.0 · On for this company');
+  await expect(page.locator('#addon-plan-board-version')).toHaveText('Version 0.8.0 · On for this company');
   await page.goto('/c/aleem/plan');
   // An empty workspace shows Trello's Create new board tile and no board tile (the plain "No Plan boards yet." is for a person who cannot make one).
   await expect(page.frameLocator('iframe').locator('#create-board-button')).toBeVisible();
   await expect(page.frameLocator('iframe').locator('ul.boards .btile-link')).toHaveCount(0);
-  expect(query(`select count(*) from plan_board.boards where company_id='${rsLearning}'`)).toBe('1');
+  expect(await laneRunAsync(`select count(*) from plan_board.boards where company_id='${rsLearning}'`)).toBe('1');
  } finally { await context.close(); }
 });
 
 test('the first install on a server is a request the updater carries out, and the page follows it until it is ready; an update asks the updater for the newest version',async({browser})=>{
  // The install as it was before any Company installed the Add-on: no version on the server.
- query(`delete from public.company_addons where company_id='${aleem}'; update public.install_addons set version=null, state='idle'`);
+ await laneRunAsync(`delete from public.company_addons where company_id='${aleem}'; update public.install_addons set version=null, state='idle'`);
  const {context,page}=await signedIn(browser,'omar@example.com',addonsPage);
  try {
   await page.locator('#addon-plan-board-install').click();
   await expect(page.locator('#addon-plan-board-progress')).toHaveText('Waiting for the server to install it. This can take a minute.');
-  expect(query(`select state||' '||(requested_by='${omar}') from public.install_addons where addon='plan-board'`)).toBe('requested true');
+  expect(await laneRunAsync(`select state||' '||(requested_by='${omar}') from public.install_addons where addon='plan-board'`)).toBe('requested true');
   // The test app is a release (scripts/web.sh), whose updater carries the request out: no command to run on the server.
   await expect(page.locator('#addon-plan-board-by-source')).toHaveCount(0);
   await expect(planEntry(page)).toHaveCount(0);
   // The updater takes it, then writes how it ended.
-  query(`update public.install_addons set state='working', changed_at=now()`);
+  await laneRunAsync(`update public.install_addons set state='working', changed_at=now()`);
   await expect(page.locator('#addon-plan-board-progress')).toHaveText('Installing on the server…');
   await page.screenshot({path:test.info().outputPath('addons-installing.png')});
-  query(`update public.install_addons set state='done', version='0.4.0', changed_at=now()`);
-  await expect(page.locator('#addon-plan-board-version')).toHaveText('Version 0.4.0 · On for this company');
+  await laneRunAsync(`update public.install_addons set state='done', version='0.8.0', changed_at=now()`);
+  await expect(page.locator('#addon-plan-board-version')).toHaveText('Version 0.8.0 · On for this company');
   await expect(planEntry(page)).toBeVisible();
   // Update: a request, then the updater finds nothing newer on the Add-on's channel.
   await page.locator('#addon-plan-board-update').click();
   await expect(page.locator('#addon-plan-board-progress')).toHaveText('Waiting for the server to update it.');
-  query(`update public.install_addons set state='current', changed_at=now()`);
-  await expect(page.locator('#addon-plan-board-progress')).toHaveText('Version 0.4.0 is the newest.');
+  await laneRunAsync(`update public.install_addons set state='current', changed_at=now()`);
+  await expect(page.locator('#addon-plan-board-progress')).toHaveText('Version 0.8.0 is the newest.');
   // A failure is said plainly, and the Administrator may ask again.
   await page.locator('#addon-plan-board-update').click();
   // The updater answers a request once it is recorded: written before, the request's own write puts it back to waiting
   // (#1950).
   await expect(page.locator('#addon-plan-board-progress')).toHaveText('Waiting for the server to update it.');
-  query(`update public.install_addons set state='failed', changed_at=now()`);
+  await laneRunAsync(`update public.install_addons set state='failed', changed_at=now()`);
   await expect(page.locator('#addon-plan-board-progress')).toHaveText('The server could not finish. Try again, or ask whoever runs your server.');
   await expect(page.locator('#addon-plan-board-update')).toBeEnabled();
  } finally { await context.close(); }
 });
 
 test('only an Administrator sees the Add-ons page, and the Plan board\'s entry shows only for a Company it is on for',async({browser})=>{
- query(`update public.install_addons set state='idle'; update public.company_addons set turned_on=false where company_id='${aleem}'`);
+ await laneRunAsync(`update public.install_addons set state='idle'; update public.company_addons set turned_on=false where company_id='${aleem}'`);
  for(const email of ['manager@example.com','viewer@example.com']) {
   const {context,page}=await signedIn(browser,email,'/c/rs-learning/settings?section=addons');
   try {
@@ -203,32 +201,32 @@ test('only an Administrator sees the Add-ons page, and the Plan board\'s entry s
 });
 
 test('in Arabic the Add-ons page reads right to left in Egyptian Arabic',async({browser})=>{
- query(`update public.people set language='ar' where id='${omar}'`);
+ await laneRunAsync(`update public.people set language='ar' where id='${omar}'`);
  const {context,page}=await signedIn(browser,'omar@example.com',addonsPage);
  try {
   await expect(page.locator('html')).toHaveAttribute('dir','rtl');
   await expect(page.getByRole('heading',{name:'الإضافات',exact:true})).toBeVisible();
   await expect(item(page)).toContainText('بورد الخطة');
   await expect(item(page)).toContainText('بوردات فريقك بينظّم فيها خطة المحتوى');
-  await expect(page.locator('#addon-plan-board-version')).toHaveText('إصدار 0.4.0 · مش متنزّلة للشركة دي');
+  await expect(page.locator('#addon-plan-board-version')).toHaveText('إصدار 0.8.0 · مش متنزّلة للشركة دي');
   // The Add-on's acts stand at the left end of its row, as its name stands at the right.
   const [name,install]=await Promise.all([page.locator('#addon-plan-board-name').boundingBox(),page.locator('#addon-plan-board-install').boundingBox()]);
   expect(install!.x).toBeLessThan(name!.x);
   await page.screenshot({path:test.info().outputPath('addons-ar.png')});
   await page.locator('#addon-plan-board-install').click();
-  await expect(page.locator('#addon-plan-board-version')).toHaveText('إصدار 0.4.0 · شغالة للشركة دي');
+  await expect(page.locator('#addon-plan-board-version')).toHaveText('إصدار 0.8.0 · شغالة للشركة دي');
   await expect(planEntry(page,'بورد الخطة')).toBeVisible();
   await page.goto('/c/aleem/log');
   await expect(page.getByText('نزّل الإضافة بورد الخطة').first()).toBeVisible();
  } finally {
-  query(`update public.people set language='en' where id='${omar}'`);
+  await laneRunAsync(`update public.people set language='en' where id='${omar}'`);
   await context.close();
  }
 });
 
 // The gate keeps a socket only while the Add-on is on (lib/plan-board-gate.mjs): one asked for while it is off is refused.
 test('a socket asked for while the Add-on is off for the Company is refused',async({browser})=>{
- query(`update public.company_addons set turned_on=false where company_id='${aleem}'`);
+ await laneRunAsync(`update public.company_addons set turned_on=false where company_id='${aleem}'`);
  const {context,page}=await signedIn(browser,'omar@example.com','/c/aleem/chat');
  try {
   const cookies=(await context.cookies()).map(cookie=>`${cookie.name}=${cookie.value}`).join('; ');
@@ -248,24 +246,24 @@ test('a socket asked for while the Add-on is off for the Company is refused',asy
 test('the Add-on\'s own reminder poll records nothing for a Company the Plan board is off for, and records it once on',async()=>{
  // A Company that has never had the Plan board on: its board arrives while it is off, so only the poll's own question
  // can explain the reminder it does not record.
- query(`insert into public.company_addons(company_id,addon,turned_on,changed_by) values('${consultations}','plan-board',false,'${omar}')
+ await laneRunAsync(`insert into public.company_addons(company_id,addon,turned_on,changed_by) values('${consultations}','plan-board',false,'${omar}')
   on conflict (company_id,addon) do update set turned_on=false,changed_at=now()`);
- const board=query(`insert into plan_board.boards(company_id,name,made_by) values('${consultations}','Quiet plan','${omar}') returning id`);
- const list=query(`insert into plan_board.lists(company_id,board_id,name,position,created_by) values('${consultations}','${board}','Ideas',1,'${omar}') returning id`);
- const card=query(`insert into plan_board.cards(company_id,board_id,list_id,name,position,created_by,due_at,reminder)
+ const board=await laneRunAsync(`insert into plan_board.boards(company_id,name,made_by) values('${consultations}','Quiet plan','${omar}') returning id`);
+ const list=await laneRunAsync(`insert into plan_board.lists(company_id,board_id,name,position,created_by) values('${consultations}','${board}','Ideas',1,'${omar}') returning id`);
+ const card=await laneRunAsync(`insert into plan_board.cards(company_id,board_id,list_id,name,position,created_by,due_at,reminder)
   values('${consultations}','${board}','${list}','Due soon',1,'${omar}',now()+interval '10 minutes',1440) returning id`);
  const store=await storeAt();
  try {
   // A day's reminder on a card due in ten minutes is due now: a poll calls it, while the Add-on is off for the Company.
   await store.remind();
-  expect(query(`select count(*) from plan_board.reminders where card_id='${card}'`)).toBe('0');
+  expect(await laneRunAsync(`select count(*) from plan_board.reminders where card_id='${card}'`)).toBe('0');
   // On again, the same poll records it.
-  query(`update public.company_addons set turned_on=true,changed_at=now() where company_id='${consultations}' and addon='plan-board'`);
+  await laneRunAsync(`update public.company_addons set turned_on=true,changed_at=now() where company_id='${consultations}' and addon='plan-board'`);
   await store.remind();
-  expect(query(`select count(*) from plan_board.reminders where card_id='${card}'`)).toBe('1');
+  expect(await laneRunAsync(`select count(*) from plan_board.reminders where card_id='${card}'`)).toBe('1');
  } finally {
   await store.end();
-  query(`delete from plan_board.boards where id='${board}'`);
-  query(`delete from public.company_addons where company_id='${consultations}' and addon='plan-board'`);
+  await laneRunAsync(`delete from plan_board.boards where id='${board}'`);
+  await laneRunAsync(`delete from public.company_addons where company_id='${consultations}' and addon='plan-board'`);
  }
 });

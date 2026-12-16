@@ -170,10 +170,6 @@
   "commentRefused": "Only this board’s Members and Admins can comment.",
   "mentionInvalid": "You can only mention people on this board and the Agents picked for you.",
   "notYourComment": "You can only change your own comments.",
-  "drawer": "Drawer",
-  "drawerOneList": "Your Drawer keeps its one list.",
-  "plannerFocusInvalid": "Pick a time that ends after it starts, within a day, and what it is for.",
-  "split": "Split screen",
   "gradientDawn": "Dawn",
   "gradientOcean": "Ocean",
   "gradientMeadow": "Meadow",
@@ -192,5 +188,8 @@
   "inCollection": "In {0}",
   "markCompleteShort": "Mark complete",
   "markIncomplete": "Mark incomplete",
-  "boardVisibilityNeeded": "Choose who sees the board: private, the Company or public."
+  "boardVisibilityNeeded": "Choose who sees the board: private, the Company or public.",
+  "agentNotAdmin": "An Agent can be a Member or an Observer, not an Admin.",
+  "noSuchAgent": "That Agent isn't one you can add.",
+  "memberAgent": "Agent"
 }

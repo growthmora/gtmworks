@@ -46,11 +46,13 @@ test('the proof is one job with one matrix entry per area, every entry left to i
 const areaFns = ['first_install', 'companies', 'agents', 'agents_sandbox', 'backup', 'backup_engines', 'proxy', 'rollback', 'update', 'previous_archive', 'release_update', 'sandbox_update', 'sandbox_update_failed', 'staged_update', 'staged_update_failed', 'sandbox_rollback', 'sizes', 'engines_update', 'one_line', 'updater'];
 // The proof's twenty areas (#1446's sandbox-update-failed and staged-update-failed, #553's agents-sandbox and backup-engines, #389's rollback, previous-archive, engines-update and staged-update, #483's release-update, #397's sandbox-update, #504's sandbox-rollback, #400's sizes, #443's updater the last) in the order it has always run them, then the measurement: all of them in subshells when no
 // area is named, one area when one is (#406, #411).
-const allAreas = [...areaFns, 'measure'];
+const allAreas = [...areaFns, 'measure', 'pair_handoff'];
 
 test('the dispatch names every area once, in the matrix, the measurement and all\'s own subshells', () => {
-  // The measurement is the one case outside the matrix: it is the `install-measure` job's (#408).
-  assert.deepEqual(cases.map(({ name }) => name), ['all', ...matrix, 'measure'], 'the matrix and the dispatch name the same areas');
+  // The measurement is outside the matrix: it is the `install-measure` job's (#408). So is the isolated pair handoff
+  // proof (#3502), run by hand alone (`./ci.sh install pair-handoff`) and in neither `all` nor CI's matrix.
+  assert.deepEqual(cases.map(({ name }) => name), ['all', ...matrix, 'measure', 'pair-handoff'], 'the matrix and the dispatch name the same areas');
+  assert.ok(!cases.find(({ name }) => name === 'all').commands.includes('pair_handoff'), 'all runs no pair handoff proof');
   // A case runs its own area only: one command of the nine or the measurement, never more.
   for (const { name, commands } of cases) if (name !== 'all') {
     const calls = commands.split('; ');
@@ -89,7 +91,7 @@ test('the dispatch names every area once, in the matrix, the measurement and all
   const all = script.split('\n').find(line => /^ all\)/.test(line));
   assert.ok(all, 'no argument runs every area');
   const calls = [...all.matchAll(/\(([a-z][a-z0-9_]*)\)/g)].map(match => match[1]);
-  assert.deepEqual(calls, allAreas, 'all nine run in their order, each in its own subshell, and the measurement last');
+  assert.deepEqual(calls, allAreas.filter(area => area !== 'pair_handoff'), 'all nine run in their order, each in its own subshell, and the measurement last');
 });
 
 test('each entry runs its area with one command and holds no check of the proof', () => {
@@ -278,7 +280,7 @@ test('every ./ci.sh install area the checks document names is a case of the disp
   const doc = readFileSync('docs/agents/checks.md', 'utf8');
   const dispatches = new Set([...script.matchAll(/^ ([\w-]+)\)/gm)].map(([, name]) => name));
   const areas = new Set([...doc.matchAll(/\.\/ci\.sh install ([a-z][a-z-]*)/g)].map(([, area]) => area));
-  assert.deepEqual([...areas].sort(), ['agents', 'agents-sandbox', 'backup', 'backup-engines', 'companies', 'engines-update', 'first-install', 'measure', 'one-line', 'previous-archive', 'proxy', 'release-update', 'rollback', 'sandbox-rollback', 'sandbox-update', 'sandbox-update-failed', 'sizes', 'staged-update', 'staged-update-failed', 'update', 'updater']);
+  assert.deepEqual([...areas].sort(), ['agents', 'agents-sandbox', 'backup', 'backup-engines', 'companies', 'engines-update', 'first-install', 'measure', 'one-line', 'pair-handoff', 'previous-archive', 'proxy', 'release-update', 'rollback', 'sandbox-rollback', 'sandbox-update', 'sandbox-update-failed', 'sizes', 'staged-update', 'staged-update-failed', 'update', 'updater']);
   for (const area of areas) assert.ok(dispatches.has(area), `./ci.sh install ${area}`);
 });
 
@@ -289,7 +291,7 @@ test('backup and restore is an area of its own and the first-install job no long
   assert.doesNotMatch(first, /backup/, 'the first-install area runs no backup check');
   assert.match(script, /^ backup\) backup;;$/m, 'the proof has a backup area of its own');
   // The area is one command of the repo, and its sentence names it on a failure.
-  assert.match(readFileSync(resolve('ci.sh'), 'utf8'), /install \[first-install \| companies \| agents \| agents-sandbox \| backup \| backup-engines \| proxy \| rollback \| update \| previous-archive \| release-update \| sandbox-update \| sandbox-update-failed \| staged-update \| staged-update-failed \| sandbox-rollback \| sizes \| engines-update \| one-line \| updater \| measure\]/);
+  assert.match(readFileSync(resolve('ci.sh'), 'utf8'), /install \[first-install \| companies \| agents \| agents-sandbox \| backup \| backup-engines \| proxy \| rollback \| update \| previous-archive \| release-update \| sandbox-update \| sandbox-update-failed \| staged-update \| staged-update-failed \| sandbox-rollback \| sizes \| engines-update \| one-line \| updater \| measure \| pair-handoff\]/);
 });
 
 // #553: the two areas that held the install job longest are each split in two, every check kept and run once: the agents
@@ -794,4 +796,52 @@ test('the proxy area checks the work sandbox carries no Open Design and no Engin
   assert.doesNotMatch(script, /\nopen_design\(\) \{/, 'the open-design area is gone');
   assert.doesNotMatch(readFileSync(resolve('sandbox/Dockerfile'), 'utf8'), /open-design|OPEN_DESIGN/, 'the image builds no Open Design');
   assert.doesNotMatch(readFileSync(resolve('sandbox/sshd_config'), 'utf8'), /StreamLocal/, 'sshd forwards no socket: only the Open Design runtime used one');
+});
+
+// #3393: the line puts the updater's timer on the install machine, and it runs every minute there too, removing the
+// container of an Add-on whose files a person put in place by hand (get.sh drop_gone_addons) before the one-line area's
+// own installer can. The area stops it while it swaps files by hand, after any run it started ends, and starts it again
+// as it was: a systemd user timer, or the cron line, with the rest of the table kept (#3398: in its place when nothing
+// changed meanwhile, and never over a table it could not read).
+test('pause_updater_timer stops the updater timer, waits for its run, and resume_updater_timer starts it again', () => {
+  const dir = mkdtempSync(resolve(tmpdir(), 'updater-timer-'));
+  const bin = resolve(dir, 'bin');
+  mkdirSync(bin);
+  const fake = (name, body) => { writeFileSync(resolve(bin, name), `#!/bin/sh\n${body}\n`); chmodSync(resolve(bin, name), 0o755); };
+  // A run of the updater is under way for its first two looks, then ends.
+  fake('pgrep', `echo "$*" >> "${dir}/pgrep.log"; n=$(cat "${dir}/runs" 2> /dev/null || echo 0); echo $((n+1)) > "${dir}/runs"; [ "$n" -lt 2 ]`);
+  fake('sleep', 'true');
+  // meanwhile: what happens to the table while the files are swapped: a line added, nothing, or the table unreadable.
+  const run = (systemd, table, meanwhile = 'echo "@daily added-meanwhile" >> "$table"') => {
+    rmSync(resolve(dir, 'runs'), { force: true });
+    rmSync(resolve(dir, 'calls'), { force: true });
+    fake('systemctl', `echo "systemctl $*" >> "${dir}/calls"; case "$*" in '--user is-active --quiet gtmworks-updater.timer') exit ${systemd ? 0 : 1};; esac`);
+    writeFileSync(resolve(dir, 'table'), table);
+    rmSync(resolve(dir, 'unreadable'), { force: true });
+    fake('crontab', `case "$1" in -l) [ ! -e "${dir}/unreadable" ] || exit 1; cat "${dir}/table";; -) cat > "${dir}/table"; echo "crontab -" >> "${dir}/calls";; *) cp "$1" "${dir}/table"; echo "crontab file" >> "${dir}/calls";; esac`);
+    const out = spawnSync('bash', ['-c', `set -o pipefail; . scripts/ci-install-lib.sh; pause_updater_timer /in.stall || exit 3; cat "${dir}/table" > "${dir}/paused"; table="${dir}/table"; ${meanwhile}; resume_updater_timer`], {
+      encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: dir },
+    });
+    assert.equal(out.status, 0, out.stderr);
+    return { calls: readFileSync(resolve(dir, 'calls'), 'utf8').trim().split('\n'), paused: readFileSync(resolve(dir, 'paused'), 'utf8'), table: readFileSync(resolve(dir, 'table'), 'utf8') };
+  };
+  try {
+    const systemd = run(true, '');
+    assert.deepEqual(systemd.calls, ['systemctl --user is-active --quiet gtmworks-updater.timer', 'systemctl --user stop gtmworks-updater.timer', 'systemctl --user start gtmworks-updater.timer']);
+    assert.equal(readFileSync(resolve(dir, 'runs'), 'utf8').trim(), '3', 'it waits for the run under way to end');
+    assert.match(readFileSync(resolve(dir, 'pgrep.log'), 'utf8'), /^-f -- gtmworks\\\.sh --command --dir \/in\\\.stall updater$/m);
+    const line = '* * * * * env PATH=/bin /home/u/.local/bin/gtmworks updater > /dev/null 2>&1 # gtmworks updater\n';
+    const cron = run(false, `MAILTO=""\n${line}`);
+    assert.equal(cron.paused, 'MAILTO=""\n', 'the cron line is out while the files are swapped, the rest of the table kept');
+    assert.equal(cron.table, `MAILTO=""\n@daily added-meanwhile\n${line}`, 'the updater line is back, and a line added meanwhile is kept');
+    // Only the cron line in the table: an empty table while paused, not a failure.
+    assert.equal(run(false, line).paused, '');
+    // Nothing changed meanwhile: the table comes back whole, the updater's line before a setting written after it.
+    const ordered = `${line}SHELL=/bin/bash\n@daily other\n`;
+    assert.equal(run(false, ordered, 'true').table, ordered, 'the updater line keeps its place among the settings');
+    // A table that cannot be read at resume is never taken for an empty one: the table from before the pause goes back.
+    assert.equal(run(false, `MAILTO=""\n${line}`, `touch "${dir}/unreadable"`).table, `MAILTO=""\n${line}`, 'an unreadable table gets the one from before the pause');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

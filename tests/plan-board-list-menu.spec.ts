@@ -129,7 +129,7 @@ test('through the gate, every act of the list menu is made and is an activity en
    ['list.collapsed',{collapsed:false},{collapsed:true}],
    ['list.colourChanged',{colour:null},{colour:'teal'}],
   ]);
-  for(const entry of entries) expect(entry.person).toEqual({id:reviewer,name:'مراجع'});
+  for(const entry of entries) expect(entry.person).toEqual({id:reviewer,name:'مراجع',photo:false});
   // The other board has the move too.
   expect((await activity(request,elsewhere)).map(entry=>entry.kind).slice(0,2)).toEqual(['card.moved','list.moved']);
  } finally { await context.close(); }

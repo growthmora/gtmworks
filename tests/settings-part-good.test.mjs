@@ -69,6 +69,9 @@ test('a stopped Engine and unread model choices are good reads that are still as
  assert.equal(waitingInShape('keysOut',{keysOut:null,noEngine:true}),true);
  assert.equal(waitingInShape('signIns',good),false);
  assert.equal(waitingInShape('keysOut',{keysOut:[]}),false);
+ // #3430: a quota with some Agent's own pool unread is a good read, asked again until that pool answers.
+ const someUnread={keysOut:[],agentsOut:{a1:null},agentsUnread:true};
+ assert.deepEqual([goodInShape('keysOut',someUnread),waitingInShape('keysOut',someUnread)],[true,true]);
  const unread={models:{default:{options:null},agents:[]}};
  assert.equal(goodInShape('models',unread),true);
  assert.equal(waitingInShape('models',unread),true);

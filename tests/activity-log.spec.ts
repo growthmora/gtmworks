@@ -1,7 +1,6 @@
 import { test, expect, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { signIn } from './sign-in';
 import { asAdmin } from './slow-reads';
-import { hydrated } from './hydrated';
 import { laneHermes } from './lane-hermes';
 import { profileConfig } from '../lib/agent-toolsets.mjs';
 import { i18n, counted } from '../lib/i18n.mjs';
@@ -41,6 +40,22 @@ test('the Activity log filters by who, and a filter no row matches offers everyt
  const empty=page.locator('.lgp-body .lgp-empty');
  await expect(empty).toContainText(tr('logNoMatch'));
  await expect(empty.getByRole('link',{name:tr('logShowAll')})).toHaveAttribute('href','/c/rs-learning/log');
+});
+
+// #3384: the Who select is not mounted anew for each filter it picks, so the keyboard keeps its place: each arrow key is
+// a filter of its own and the select still holds the focus once the page is drawn again.
+test('the Who select keeps the keyboard through each arrow key\'s filter',async({page})=>{
+ await signIn(page,'manager@example.com','/c/rs-learning/log');
+ const who=page.locator('#lg-who');
+ await expect(who).toBeVisible();
+ const second=await who.locator('option').nth(2).getAttribute('value');
+ expect(second).toMatch(/^p:/);
+ await who.focus();
+ await page.keyboard.press('ArrowDown');
+ await page.keyboard.press('ArrowDown');
+ await page.keyboard.press('Enter');
+ await expect.poll(()=>new URL(page.url()).searchParams.get('who')).toBe(second);
+ await expect(who).toBeFocused();
 });
 
 test('older rows are reached page by page in a stable order, each row once',async({page})=>{
@@ -132,11 +147,9 @@ test('the log keeps a period and a kind with Who and Older entries, at 390 and 1
   const tr=await t(page);
   const rows=page.locator('.lgp-body .lg-row');
   await expect(page.locator('.lgp-count')).toHaveText(tr(...counted('logEntries',58)));
-  await hydrated(page.locator('#lg-kind'));
   await page.locator('#lg-kind').selectOption('apps');
   await expect.poll(()=>new URL(page.url()).searchParams.get('kind')).toBe('apps');
   await expect(rows).toHaveCount(2);
-  await hydrated(page.locator('#lg-period'));
   await page.locator('#lg-period').selectOption('7');
   await expect.poll(()=>new URL(page.url()).searchParams.get('period')).toBe('7');
   await expect(rows).toHaveCount(1);
@@ -144,10 +157,8 @@ test('the log keeps a period and a kind with Who and Older entries, at 390 and 1
   expect(kept).toMatchObject({who:`p:${manager}`,kind:'apps',period:'7'});
   expect(kept.tz).toBeTruthy();
   // The last 30 days hold both Apps (one is older than the week); the Tasks page holds 55 rows, so Older entries keeps every filter.
-  await hydrated(page.locator('#lg-period'));
   await page.locator('#lg-period').selectOption('30');
   await expect(rows).toHaveCount(2);
-  await hydrated(page.locator('#lg-kind'));
   await page.locator('#lg-kind').selectOption('tasks');
   await expect(rows).toHaveCount(logPageSize);
   const older=page.getByRole('link',{name:tr('logOlder')});
@@ -162,7 +173,6 @@ test('the log keeps a period and a kind with Who and Older entries, at 390 and 1
   await expect(page.locator('#lg-who')).toBeVisible();
   await expect(page.locator('#lg-kind')).toBeVisible();
   await expect(page.locator('#lg-period')).toBeVisible();
-  await hydrated(page.locator('#lg-period'));
   await page.locator('#lg-period').selectOption('range');
   await expect(page.locator('#lg-from')).toBeVisible();
   await expect(page.locator('#lg-to')).toBeVisible();
@@ -177,25 +187,36 @@ test('the log keeps a period and a kind with Who and Older entries, at 390 and 1
 });
 
 // #3370: a line about an App, a Routine, an Agent's setting or a Member opens it, as a Skill line does; a Routine deleted
-// since has no link, so the line's own "deleted" is all it says.
+// since has no link, so the line's own "deleted" is all it says. A Routine's line opens Settings at the Engine's own id
+// of that Routine (#3384), and Settings marks that Agent's row of it: never another Agent's Routine of the same name, nor,
+// once it is renamed, a Routine of the same Agent that took its old name (#3530).
 test('an Activity log line opens the App, Routine, Agent setting and Member it is about',async({page})=>{
  // An Owner reads every Agent, so the Agent's own lines are on their log; a Manager sees only the Agents shown to
  // them, and these rows carry the Agent whose Routine and setting changed.
- const owner='20000000-0000-0000-0000-000000000001', agent='6c000000-0000-0000-0000-000000003370', source=337000001000, stamp=Date.now(), slug=`log-links-${stamp}`;
- // A Company of its own, so its rows and its Agent weigh on no other test.
- const company=await laneRunAsync(`with engine as (insert into public.company_engines(address,key_encrypted) values ('http://127.0.0.1:8642','${slug}') returning id) insert into public.companies(id,slug,name,engine_id) select gen_random_uuid(),'${slug}','Log ${stamp}',id from engine returning id`);
- const profile=`logs-desk-${stamp}`, fake=await laneHermes();
- // The Routine the link names lives in the Agent's Engine profile, as the fixture Settings' Routines reads.
- fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:profileConfig(profile),credentials:{}});
- fake.settings.cron.set(profile,[{id:'77000000000000000000000000003370',name:'Weekly report',prompt:'Weekly report',skills:[],skill:null,model:null,provider:null,
+ const owner='20000000-0000-0000-0000-000000000001', agent='6c000000-0000-0000-0000-000000003370', other='6c000000-0000-0000-0000-000000003371';
+ const source=337000001000, stamp=Date.now(), slug=`log-links-${stamp}`;
+ // A Company of its own, so its rows and its Agents weigh on no other test. Its Engine record is the lane's own: the fake
+ // Hermes's address and the key encrypted as the app reads it (scripts/local-db.sh), copied from a seeded Company's.
+ const company=await laneRunAsync(`with engine as (insert into public.company_engines(address,key_encrypted) select address,key_encrypted from public.company_engines
+   where id=(select engine_id from public.companies where slug='rs-learning') returning id)
+  insert into public.companies(id,slug,name,engine_id) select gen_random_uuid(),'${slug}','Log ${stamp}',id from engine returning id`);
+ // Each Agent on its own `ag-` profile (lib/agent-routines.mjs ownedBy), where the Engine keeps its Routines.
+ const own=(id:string)=>`ag-${id.replaceAll('-','')}`, fake=await laneHermes();
+ const job=(id:string,name:string)=>({id,name,prompt:name,skills:[],skill:null,model:null,provider:null,
   schedule:{kind:'cron',expr:'0 9 * * *',display:'0 9 * * *'},schedule_display:'0 9 * * *',repeat:{times:null,completed:0},enabled:true,state:'scheduled',
   paused_at:null,paused_reason:null,created_at:'2026-12-01T08:00:00Z',next_run_at:'2026-12-15T09:00:00.000Z',last_run_at:null,last_status:null,last_error:null,
-  deliver:'local',origin:null,timezone:'UTC'}]);
+  deliver:'local',origin:null,timezone:'UTC'});
+ for(const each of [agent,other]) fake.settings.profiles.set(own(each),{soul:'',provider:'auto',model:'',key:fake.settings.key,config:profileConfig(own(each)),credentials:{}});
+ // The line's Routine, and another Agent's Routine of the same name.
+ fake.settings.cron.set(own(agent),[job('aa00000000b1','Weekly report')]);
+ fake.settings.cron.set(own(other),[job('aa00000000b2','Weekly report')]);
  await asAdmin(`insert into public.members(company_id,person_id,role) values ('${company}','${owner}','owner');
-  insert into public.hermes_agents(id,company_id,name,profile) values ('${agent}','${company}','Logs Desk','${profile}');
+  insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','co-${company.replaceAll('-','')}',true) on conflict (company_id) do nothing;
+  insert into public.hermes_agents(id,company_id,name,profile) values ('${agent}','${company}','Logs Desk','${own(agent)}'),('${other}','${company}','Other Desk','${own(other)}');
+  insert into public.agent_profiles(agent_id,company_id) values ('${agent}','${company}'),('${other}','${company}');
   insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,action,agent_id,person_id,details,source,source_id,created_at) values
    ('${company}','${owner}','person','عمر','company','app_connected',null,null,'{"app":"airtable"}','work_activity',${source}+1,now()-interval '7 minutes'),
-   ('${company}','${owner}','person','عمر','agent','routine_changed','${agent}',null,'{"agent_name":"Logs Desk","routine":"Weekly report"}','work_activity',${source}+2,now()-interval '6 minutes'),
+   ('${company}','${owner}','person','عمر','agent','routine_changed','${agent}',null,'{"agent_name":"Logs Desk","routine":"Weekly report","routine_id":"aa00000000b1"}','work_activity',${source}+2,now()-interval '6 minutes'),
    ('${company}','${owner}','person','عمر','agent','agent_setting_changed','${agent}',null,'{"agent_name":"Logs Desk","field":"about"}','work_activity',${source}+3,now()-interval '5 minutes'),
    ('${company}','${owner}','person','عمر','member','member_changed',null,'${owner}','{"person_name":"عمر","old_role":"owner","new_role":"owner"}','work_activity',${source}+4,now()-interval '4 minutes'),
    ('${company}','${owner}','person','عمر','agent','routine_deleted','${agent}',null,'{"agent_name":"Logs Desk","routine":"Old report"}','work_activity',${source}+5,now()-interval '3 minutes');`);
@@ -206,11 +227,32 @@ test('an Activity log line opens the App, Routine, Agent setting and Member it i
   const rows=page.locator('.lgp-body');
   await rows.getByRole('link',{name:/Airtable/}).click();
   await expect(page).toHaveURL(new RegExp(`/c/${slug}/settings\\?section=apps&app=airtable$`));
-  await page.goto(log);
-  await rows.getByRole('link',{name:/Weekly report/}).click();
-  await expect(page).toHaveURL(new RegExp(`/c/${slug}/settings\\?section=routines&agent=${agent}&routine=Weekly\\+report$`));
-  // The Routine's own row is the thing the line names, so Settings reveals it.
-  await expect(page.locator('.rt-row').filter({hasText:'Weekly report'})).toHaveCount(1);
+  // The Routines Settings draws, grouped by Agent: a group is the section its Agent's heading names.
+  const settings=page.getByRole('dialog',{name:'Settings'});
+  const group=(id:string)=>settings.locator(`section[aria-labelledby="rt-h-${id}"]`);
+  const routine=(id:string,job:string)=>group(id).locator(`.rt-row[data-rt="${job}"]`);
+  const opened=async()=>{
+   await page.goto(log);
+   await rows.getByRole('link',{name:/Weekly report/}).click();
+   await expect(page).toHaveURL(new RegExp(`/c/${slug}/settings\\?section=routines&agent=${agent}&routine=aa00000000b1$`));
+   // The section read the Agents' Routines, so the rows drawn are the Engine's, not the section's "could not read".
+   await expect(settings.getByText(tr('routineNoEngine'))).toHaveCount(0);
+   await expect(routine(agent,'aa00000000b1')).toHaveClass(/\bis-flash\b/);
+   await expect(routine(agent,'aa00000000b1')).toBeInViewport();
+  };
+  const tr=await t(page);
+  await opened();
+  // The Routine's own row is the thing the line names, so Settings reveals it; the other Agent's same-named one stays put.
+  await expect(group(agent).locator('.rt-row').filter({hasText:'Weekly report'})).toHaveCount(1);
+  await expect(routine(other,'aa00000000b2')).toHaveText(/Weekly report/);
+  await expect(routine(other,'aa00000000b2')).not.toHaveClass(/\bis-flash\b/);
+  // Renamed since, with a new Routine of the same Agent taking its old name: the line still opens the one it was about.
+  fake.settings.cron.set(own(agent),[job('aa00000000b1','Weekly summary'),job('aa00000000b3','Weekly report')]);
+  await opened();
+  await expect(routine(agent,'aa00000000b1')).toHaveText(/Weekly summary/);
+  await expect(routine(agent,'aa00000000b3')).toHaveText(/Weekly report/);
+  await expect(routine(agent,'aa00000000b3')).not.toHaveClass(/\bis-flash\b/);
+  await expect(settings.locator('.rt-row.is-flash')).toHaveCount(1);
   await page.goto(log);
   // The setting changed on the Agent's own page, so the Agent's name opens it.
   await rows.getByRole('link',{name:'Logs Desk',exact:true}).click();
@@ -223,9 +265,10 @@ test('an Activity log line opens the App, Routine, Agent setting and Member it i
   await page.goto(log);
   await expect(rows.getByRole('link',{name:/Old report/})).toHaveCount(0);
  } finally {
-  fake.settings.profiles.delete(profile); fake.settings.cron.delete(profile);
+  await fake.close();
   await asAdmin(`delete from public.company_log where company_id='${company}';
-   delete from public.hermes_agents where id='${agent}';
+   delete from public.agent_profiles where company_id='${company}';
+   delete from public.hermes_agents where company_id='${company}';
    update public.members set removed_at=now() where company_id='${company}' and person_id='${owner}';`);
  }
 });

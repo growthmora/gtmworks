@@ -3,7 +3,6 @@ import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
-import { hydrated } from './hydrated';
 
 // #2704: Connect apps opened from an Agent's own chat is for that Agent. RS Learning has Lead, its main Agent on the
 // Company's profile, and board-watch on a profile of its own. From board-watch's chat, "+" › Connect apps opens the sheet
@@ -47,7 +46,6 @@ const sheetOf=(page:Page)=>page.locator('dialog.apps-sheet');
 const plus=(page:Page)=>page.locator('.composer .composer__btn[aria-haspopup="menu"]');
 async function openFromChat(page:Page,agent:string) {
  await page.goto(`/c/rs-learning/chat/${agent}`);
- await hydrated(plus(page));
  await plus(page).click();
  await page.getByRole('menu').getByRole('menuitem',{name:/^Connect apps/}).click();
  await expect(sheetOf(page).locator('.app-card').first()).toBeVisible();
@@ -75,7 +73,6 @@ test('Connect apps opened from board-watch\'s chat ticks board-watch in the own-
 
 test('opened from the sidebar, for no Agent, the own-tool form ticks the main Agent',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/home');
- await hydrated(page.locator('#btn-apps'));
  await page.locator('#btn-apps').click();
  const sheet=sheetOf(page);
  await expect(sheet.locator('.app-card').first()).toBeVisible();
@@ -105,7 +102,6 @@ for(const [label,viewport] of [['a phone',{width:390,height:844}],['a desktop',{
 
 test('a Member who is not an Administrator has no "Add your own tool" in the header',async({page})=>{
  await signIn(page,'manager@example.com','/c/rs-learning/home');
- await hydrated(page.locator('#btn-apps'));
  await page.locator('#btn-apps').click();
  await expect(sheetOf(page).locator('.app-card').first()).toBeVisible();
  await expect(sheetOf(page).locator('#apps-own')).toHaveCount(0);
@@ -116,14 +112,12 @@ test('a Member who is not an Administrator has no "Add your own tool" in the hea
 // that exact thing. Read in English, then in Egyptian Arabic.
 test('the sheet\'s line under its title says an Agent publishes or spends only when a member asks, in English and in Arabic',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/home');
- await hydrated(page.locator('#btn-apps'));
  await page.locator('#btn-apps').click();
  const sub=sheetOf(page).locator('.apps-sub');
  await expect(sub).toHaveText('For each app, you choose which agents use it. An agent publishes or spends, with any app, only when a member asks for that exact thing in its conversation.');
  await laneRunAsync(`update public.people set language='ar' where id='${omar}'`);
  try {
   await page.goto('/c/rs-learning/home');
-  await hydrated(page.locator('#btn-apps'));
   await page.locator('#btn-apps').click();
   await expect(sub).toHaveText('كل تطبيق بتختار مين من الوكلاء يستخدمه. والوكيل مش بينشر ولا بيصرف بأي تطبيق غير لما عضو يطلب منه الحاجة دي بالظبط في المحادثة.');
   await expect(sub).not.toContainText('بيتسلّملك');

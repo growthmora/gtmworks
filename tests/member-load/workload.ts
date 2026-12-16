@@ -4,7 +4,6 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { signIn } from '../sign-in';
-import { hydrated } from '../hydrated';
 import { settled } from '../settled';
 import { originOf } from '../lane.mjs';
 import { holdConversationPages, memberLoadProbe } from './in-page.mjs';
@@ -104,7 +103,6 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
    const box=page.getByLabel('Message',{exact:true});
    for(let n=0;n<earlier;n++) {
     await expect(box).toBeVisible({timeout:30000});
-    await hydrated(box);
     // The reply asked for by name, so either Engine's model answers it (its REPLY line).
     await box.fill(`Earlier message ${n+1} from ${member.name}\nREPLY Reply to: Earlier message ${n+1} from ${member.name}`);
     await page.getByRole('button',{name:'Send',exact:true}).click();
@@ -130,12 +128,12 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
   // Named by the run: an Engine kept from an earlier run (a stack reused while debugging) holds that run's notes too.
   const stamp=randomBytes(3).toString('hex');
   for(let n=0;n<earlier;n++) {
-   await hydrated(teamBox); await teamBox.fill(`Team note ${n+1} of ${stamp}\nREPLY Noted ${n+1} of ${stamp}`); await teamBox.press('Enter');
+   await teamBox.fill(`Team note ${n+1} of ${stamp}\nREPLY Noted ${n+1} of ${stamp}`); await teamBox.press('Enter');
    // The stored reply, as the earlier messages' above: while it is drawn, the live row still shows the same words.
    await expect(lead.page.locator('.turns li.msg[data-author=agent][data-reply]').filter({hasText:`Noted ${n+1} of ${stamp}`})).toBeVisible({timeout:30000});
   }
   engine.holdTeamRuns(true);
-  await hydrated(teamBox); await teamBox.fill(`Team busy work of ${stamp}\nDELAY 3600\nREPLY done busy`); await teamBox.press('Enter');
+  await teamBox.fill(`Team busy work of ${stamp}\nDELAY 3600\nREPLY done busy`); await teamBox.press('Enter');
   await expect(lead.page.locator('.msg[data-author=person]').filter({hasText:`Team busy work of ${stamp}`})).toBeVisible({timeout:30000});
 
   const levels:{level:number,samples:Sample[],delivery?:ReturnType<typeof deliveryEvidence>,stopped:string|null,resources?:Record<string,string>,notes:string[]}[]=[];
@@ -283,7 +281,6 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
     const page=member.page;
     await page.evaluate(m=>{ (window as unknown as {__memberLoad:Probe}).__memberLoad.marks[m]={own:null,reply:null}; },marker);
     const box=page.getByLabel('Message',{exact:true});
-    await hydrated(box);
     await box.fill(loadMessage(marker,options.engine,options.modelMs));
     if(recovering) await page.evaluate(()=>{ (window as unknown as {__memberLoad:Probe}).__memberLoad.holdLive=3000; });
     await page.getByRole('button',{name:'Send',exact:true}).click();

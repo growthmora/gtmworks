@@ -769,7 +769,7 @@ engine() {
   EXIT_NAME=$(exit_container "$slug") \
   SCREEN_DRIVER_NAME=$(screen_driver_container "$slug") \
   EXIT_NETWORK=$(exit_network "$slug") \
-  docker compose --project-name "$(engine_project "$slug")" --env-file "$(engine_folder "$slug")/.env" -f "$engine_template" "$@"
+  docker compose --project-name "$(engine_project "$slug")" --env-file "$(engine_folder "$slug")/.env" -f "$engine_template" "$@" 2>&"${engine_errors_fd:-2}"
 }
 # An Engine's key lives in its own file, never in .env.install, the file the app and the worker read their environment
 # from (#385, ADR 0018). A fresh install makes the first Engine's; an install the previous release made keeps the key it
@@ -1006,9 +1006,38 @@ engine_start() {
   # it is kept for a rollback to that release.
   stash_old_profile_plugin "$1" || return 1
   raise_sandbox_memory "$1" || return 1
-  engine "$1" up -d --wait --wait-timeout "$wait" || return 1
+  engine_up_again_once "$1" || return 1
   container=$(engine_project "$1")
   healthy_within "$container" "$wait" || { echo "The Engine $container did not become healthy." >&2; return 1; }
+}
+# An Engine's containers started (#3411): Docker can answer a stop it asked of an old container with "tried to kill
+# container, but did not receive an exit event", a passing fault that once turned an automatic update into one a person
+# had to finish by hand. Such a stop is tried again once: after a few seconds the container is looked at, and the start
+# goes on when it has stopped. Any other failure, the same answer twice, or a container still running fails as before.
+engine_up_again_once() {
+  # Docker's answer goes to a file through descriptor 7 on Docker's own command, never by redirecting this shell's: an
+  # interrupt's rollback runs while the start waits, and what it says must reach the person.
+  up_log=$(mktemp) || return 1
+  exec 7> "$up_log"
+  engine_errors_fd=7 up_status=0
+  engine "$1" up -d --wait --wait-timeout "$wait" || up_status=$?
+  engine_errors_fd=2
+  exec 7>&-
+  cat "$up_log" >&2
+  if [ "$up_status" = 0 ]; then rm -f "$up_log"; return 0; fi
+  if ! grep -q 'did not receive an exit event' "$up_log"; then rm -f "$up_log"; return 1; fi
+  stuck=$(sed -n 's/.*cannot stop container:\{0,1\} \([0-9a-f]\{12,64\}\).*/\1/p' "$up_log" | head -n 1)
+  rm -f "$up_log"
+  sleep "${GTMWORKS_STOP_AGAIN_WAIT:-5}"
+  # Only a container Docker names and says has stopped is started again: one it does not name, or cannot look at, may run.
+  if [ -z "$stuck" ] || [ "$(docker inspect -f '{{.State.Running}}' "$stuck" 2> /dev/null)" != false ]; then
+    named='a container'
+    [ -z "$stuck" ] || named="the container $stuck"
+    echo "Docker did not stop $named of $(engine_project "$1"), and it was not seen stopped since." >&2
+    return 1
+  fi
+  echo "Docker did not confirm a container of $(engine_project "$1") stopped; it has stopped now, so its start is tried again." >&2
+  engine "$1" up -d --wait --wait-timeout "$wait"
 }
 # Zero once the container reports healthy, within the seconds given.
 healthy_within() {
@@ -1846,14 +1875,16 @@ addon_known() { [ "$1" = plan-board ]; }
 # The version of an Add-on the install runs, as its database row records it; empty before its first install.
 # Each value goes to psql as a variable, never into the statement's text.
 addon_sql() {
-  printf '%s\n' "$1" | compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -v "addon=$2" -v "version=${3:-}"
+  printf '%s\n' "$1" | compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -v "addon=$2" -v "version=${3:-}" \
+    -v "pinned=${4:-}"
 }
 addon_version() { addon_sql "/* installed addons */ select coalesce(version,'') from public.install_addons where addon=:'addon';" "$1"; }
 # The tag the compose file names for an Add-on's service, which a prebuilt image is loaded under (#1817).
 addon_image_tag() { sed -n "/^  $1:\$/,/^  [a-z]/s/^    image: //p" docker-compose.install.yml | head -n 1; }
 # An Add-on's image made ready and its container started: a source checkout builds it from its own folder, a release
 # pulls the image it pins by digest (#1546). Its database role first gets the install's password for
-# it, so the role of a database put back by a restore logs in too. Prints the version now running.
+# it, so the role of a database put back by a restore logs in too. Prints the version now running: X.Y.Z, followed for
+# a main build by the build its image names, as 0.4.0 (main a1b2c3d) (PLAN_BOARD_BUILD, #3410).
 addon_up() {
   addon_known "$1" || { echo "gtmworks's catalogue has no Add-on $1." >&2; return 1; }
   # The release files of a gtmworks from before #1546 carry no Add-on.
@@ -1871,8 +1902,10 @@ addon_up() {
   printf "alter role plan_board login password '%s';\n" "$password" \
     | compose exec -T db psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -q || return 1
   compose up -d --no-deps --wait --wait-timeout 300 "$1" || return 1
-  compose exec -T "$1" node -p "require('./package.json').version" < /dev/null
+  compose exec -T "$1" node -p "const v=require('./package.json').version, b=process.env.PLAN_BOARD_BUILD; b ? v + ' (' + b + ')' : v" < /dev/null
 }
+# The version line addon_up prints, the one public.install_addons.version holds (#3410).
+addon_version_line() { printf '%s\n' "$1" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+( \(main [0-9a-f]{7}\))?$'; }
 # Whether an Administrator's install or update of an Add-on waits or failed, for a Company that has it on: what the
 # updater carries out (scripts/get.sh), and what a run of this script carries out or tries again too, as a source install
 # has no updater and a failure says to run it again (#1367).
@@ -1914,27 +1947,39 @@ addons_resume() {
 }
 # Each Add-on the install has or an Administrator waits for, started from this run's files and its version recorded,
 # after the app is up. An Add-on that does not start is said and marked failed on its row, and gtmworks itself keeps
-# serving.
+# serving. Its row first names the image this run's files pin (pinned, #3474), and the outcome is written only while it
+# still does: a later run that started another release's image keeps its own outcome.
 addons_again() {
   for addon in plan-board; do
     addon_gone "$addon" && continue
     waiting=$(addon_waiting "$addon" 2> /dev/null || true)
     [ -n "$waiting" ] || [ -n "$(addon_version "$addon" 2> /dev/null)" ] || continue
+    addon_pinned=$(addon_image_tag "$addon")
+    # A row the pin could not be written on is written by its name alone, and takes the pin with its outcome, so a
+    # failure is never lost to a predicate that names a pin the row never got.
+    addon_scope="pinned is not distinct from nullif(:'pinned','')"
+    addon_sql "/* installed addons */ update public.install_addons set pinned=nullif(:'pinned','') where addon=:'addon';" "$addon" '' "$addon_pinned" > /dev/null \
+      || addon_scope=true
     # Its output whole, so a failure of addon_up is not lost in a pipe; its last line is the version that runs.
     if output=$(addon_up "$addon") && running=$(printf '%s\n' "$output" | tail -n 1) \
-      && printf '%s\n' "$running" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+      && addon_version_line "$running"; then
       printf '%s\n' "$output" | sed '$d'
       if [ -n "$waiting" ]; then
-        # Done only while the row still waits or failed: an updater's run under way keeps its own outcome.
-        addon_sql "/* installed addons */ update public.install_addons set version=:'version' where addon=:'addon';
-          update public.install_addons set state='done', changed_at=now() where addon=:'addon' and state in ('requested','failed');" "$addon" "$running" > /dev/null || true
+        # Done while the row waits, failed, or is an updater's run this one took over by its pin (its outcome is then
+        # dropped, so the row would stay working).
+        addon_sql "/* installed addons */ update public.install_addons set version=:'version', pinned=nullif(:'pinned','') where addon=:'addon' and $addon_scope;
+          update public.install_addons set state='done', changed_at=now() where addon=:'addon' and state in ('requested','working','failed')
+            and $addon_scope;" "$addon" "$running" "$addon_pinned" > /dev/null || true
       else
-        addon_sql "/* installed addons */ update public.install_addons set version=:'version' where addon=:'addon';" "$addon" "$running" > /dev/null || true
+        addon_sql "/* installed addons */ update public.install_addons set version=:'version', pinned=nullif(:'pinned','') where addon=:'addon' and $addon_scope;
+          update public.install_addons set state='done', changed_at=now() where addon=:'addon' and state='working'
+            and $addon_scope;" "$addon" "$running" "$addon_pinned" > /dev/null || true
       fi
       echo "The $addon Add-on runs, version $running."
     else
       printf '%s\n' "${output:-}" >&2
-      addon_sql "/* installed addons */ update public.install_addons set state='failed', changed_at=now() where addon=:'addon';" "$addon" > /dev/null || true
+      addon_sql "/* installed addons */ update public.install_addons set state='failed', pinned=nullif(:'pinned',''), changed_at=now() where addon=:'addon' and $addon_scope;" \
+        "$addon" '' "$addon_pinned" > /dev/null || true
       echo "The $addon Add-on did not start: gtmworks serves without it. Run the install command again." >&2
     fi
   done
@@ -2757,6 +2802,14 @@ elif [ "$operation" = addon ]; then
   test -f .env.install || { echo 'Install first.' >&2; exit 1; }
   addon_migrations_applied "${2:-}" || exit 1
   complete_env "$PWD/.env.install"
+  # The image this run starts, read under the lock (#3474): a person's update may have put other files in place since the
+  # updater marked the row working, so the row names this one, and the updater writes its outcome for the one printed.
+  if addon_known "${2:-}"; then
+    addon_pinned=$(addon_image_tag "$2")
+    addon_sql "/* installed addons */ update public.install_addons set pinned=nullif(:'pinned','') where addon=:'addon' and state='working';" \
+      "$2" '' "$addon_pinned" > /dev/null || true
+    echo "Pinned: $addon_pinned"
+  fi
   addon_up "${2:-}"
   return
 elif [ "$operation" = disks ]; then

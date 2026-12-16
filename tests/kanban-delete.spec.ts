@@ -1,9 +1,7 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, type Page, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
-import { hydrated } from './hydrated';
 
 // Spec #2118 (#2161): an Administrator or a Manager deletes a Task for good on the Engine's own Kanban page: by carrying it onto the
 // Trash zone, from the Task window's More menu, or from the bulk bar, each after one confirmation that says its comments, files and Runs
@@ -11,8 +9,6 @@ import { hydrated } from './hydrated';
 // person's name with the Task's title, and gtmworks's row beside the Task goes with it. A Contributor and a Viewer have no Trash and no
 // Delete, and the server refuses a delete from them whatever the browser sends. The board is the Company's fake Engine's, shaped as the pinned
 // one answers (tests/fake-hermes.mjs). The tests share the file's data in order.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const rows=(sql:string):Record<string,unknown>[]=>{ const out=JSON.parse(query(sql)); return out.rows??out; };
 const rs='10000000-0000-0000-0000-000000000001';
 const rsProfile=`co-${rs.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
@@ -27,7 +23,7 @@ test.beforeAll(async({},testInfo)=>{
  fake=await laneHermes();
  // This file's Tasks are deleted through gtmworks's delete route; the run's teardown otherwise fails on any delete (tests/engine-routes.mjs).
  fake.settings.taskDeletesAllowed=true;
- query(`do $$ begin
+ await query(`do $$ begin
    insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}');
    insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${rs}','Ads',false,'${adsProfile}');
    insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${rs}','${rsProfile}',true)
@@ -45,9 +41,9 @@ test.beforeAll(async({},testInfo)=>{
  kanban.comment(cards.trashed,'Omar Abdo','Cut this one');
  kanban.run(cards.trashed,{profile:adsProfile});
  // A Task with no Agent shows only where gtmworks's row beside it is (fail closed, ADR 0033), made from the board by the person.
- query(`insert into public.kanban_cards(company_id,task_id,made_by) values ('${rs}','${cards.loose}',${manager}) on conflict do nothing`);
+ await query(`insert into public.kanban_cards(company_id,task_id,made_by) values ('${rs}','${cards.loose}',${manager}) on conflict do nothing`);
 });
-test.afterAll(async()=>{ query(`update public.people set language='en' where id=${manager}`); await fake?.close(); });
+test.afterAll(async()=>{ await query(`update public.people set language='en' where id=${manager}`); await fake?.close(); });
 
 const onBoard=(page:Page,id:string)=>page.locator(`#board-cols .kcard[data-card="${id}"]`);
 const box=(page:Page,id:string)=>onBoard(page,id).locator('.kt-pick');
@@ -57,9 +53,9 @@ const trash=(page:Page,name='Trash')=>page.locator('#board-trash').filter({hasTe
 const confirmOf=(page:Page,name:RegExp)=>page.getByRole('dialog',{name});
 const held=(id:string)=>fake.settings.kanban.tasks.some(task=>task.id===id);
 const deleteCalls=()=>fake.settings.managementRequests.filter(request=>request.method==='DELETE'&&/\/kanban\/tasks\//.test(String(request.path))).map(request=>String(request.path).split('?')[0].split('/').at(-1));
-const logged=()=>rows(`select actor_name,details->>'task' as task,details->>'title' as title,details->>'board' as board from public.company_log where action='task_deleted' and company_id='${rs}' order by created_at`);
-const madeRows=(id:string)=>rows(`select 1 from public.kanban_cards where company_id='${rs}' and task_id='${id}'`).length;
-const open=async(page:Page,email='manager@example.com')=>{ await signIn(page,email,board); await expect(onBoard(page,cards.kept)).toBeVisible(); await hydrated(box(page,cards.kept)); };
+const logged=()=>laneRowsAsync(`select actor_name,details->>'task' as task,details->>'title' as title,details->>'board' as board from public.company_log where action='task_deleted' and company_id='${rs}' order by created_at`);
+const madeRows=async(id:string)=>(await laneRowsAsync(`select 1 from public.kanban_cards where company_id='${rs}' and task_id='${id}'`)).length;
+const open=async(page:Page,email='manager@example.com')=>{ await signIn(page,email,board); await expect(onBoard(page,cards.kept)).toBeVisible(); };
 // Carry a Task with the mouse onto the Trash zone; the board is wide enough for all eight columns.
 async function carryToTrash(page:Page,id:string) {
  await page.setViewportSize({width:3200,height:900});
@@ -99,8 +95,8 @@ test('a Task carried onto the Trash zone asks once, names what goes, and is dele
  expect(fake.settings.kanban.comments.some(row=>row.task_id===cards.trashed)).toBe(false);
  expect(fake.settings.kanban.runs.some(row=>row.task_id===cards.trashed)).toBe(false);
  // The Activity log keeps who did it and the Task's title as it was.
- await expect.poll(()=>logged().map(row=>[row.task,row.title,row.board])).toEqual([[cards.trashed,'Old webinar plan','default']]);
- expect(logged()[0].actor_name).toBe(rows(`select name from public.people where id=${manager}`)[0].name);
+ await expect.poll(async()=>(await logged()).map(row=>[row.task,row.title,row.board])).toEqual([[cards.trashed,'Old webinar plan','default']]);
+ expect((await logged())[0].actor_name).toBe((await laneRowsAsync(`select name from public.people where id=${manager}`))[0].name);
  await page.reload();
  await expect(onBoard(page,cards.kept)).toBeVisible();
  await expect(onBoard(page,cards.trashed)).toHaveCount(0);
@@ -108,7 +104,7 @@ test('a Task carried onto the Trash zone asks once, names what goes, and is dele
 
 test('the Task window\'s More menu deletes the Task after one confirmation, and the window closes; gtmworks\'s row beside the Task goes with it',async({page})=>{
  await open(page);
- expect(madeRows(cards.loose)).toBe(1);
+ expect(await madeRows(cards.loose)).toBe(1);
  await page.goto(`${board}?card=${cards.loose}`);
  const window=page.getByRole('dialog',{name:'Idea with no Agent'});
  await expect(window).toBeVisible();
@@ -129,8 +125,8 @@ test('the Task window\'s More menu deletes the Task after one confirmation, and 
  expect(deleteCalls()).toEqual([cards.trashed,cards.loose]);
  expect(held(cards.loose)).toBe(false);
  // The row that said who made it is forgotten with the Task, not at the worker's slow check, and the delete is in the log.
- await expect.poll(()=>madeRows(cards.loose)).toBe(0);
- await expect.poll(()=>logged().map(row=>row.title)).toEqual(['Old webinar plan','Idea with no Agent']);
+ await expect.poll(async()=>await madeRows(cards.loose)).toBe(0);
+ await expect.poll(async()=>(await logged()).map(row=>row.title)).toEqual(['Old webinar plan','Idea with no Agent']);
 });
 
 test('the bulk bar\'s Delete names every chosen Task, deletes each on the Engine and logs each, and one that is gone meanwhile is left and named',async({page})=>{
@@ -160,9 +156,9 @@ test('the bulk bar\'s Delete names every chosen Task, deletes each on the Engine
  expect(deleteCalls().length).toBe(4);
  expect(held(cards.first)||held(cards.second)).toBe(false);
  expect(held(cards.kept)).toBe(true);
- await expect.poll(()=>logged().map(row=>row.title).slice(-2)).toEqual(['Draft reel script','Draft email series']);
+ await expect.poll(async()=>(await logged()).map(row=>row.title).slice(-2)).toEqual(['Draft reel script','Draft email series']);
  // A Task left stays out of the log.
- expect(logged().length).toBe(4);
+ expect((await logged()).length).toBe(4);
  // The Tasks deleted are let go of the choice, and the one left is on no board any more, so the bar is gone.
  await expect(bar(page)).toHaveCount(0);
 });
@@ -172,7 +168,8 @@ test('a Contributor and a Viewer have no Trash and no Delete, and the server ref
   const context=await browser.newContext(); const page=await context.newPage();
   await signIn(page,email,board);
   await expect(onBoard(page,cards.kept)).toBeVisible();
-  await hydrated(onBoard(page,cards.kept));
+  // The Trash is drawn by the page's own code: the board is wired before its absence is read.
+  await expect(onBoard(page,cards.kept)).toBeWired();
   await expect(page.locator('#board-trash')).toHaveCount(0);
   if(email.startsWith('reviewer')) {
    // A Contributor still chooses and acts on Tasks, with no Delete among the acts.
@@ -186,18 +183,18 @@ test('a Contributor and a Viewer have no Trash and no Delete, and the server ref
    await expect(window.getByRole('menuitem',{name:'Archive the task'})).toBeVisible();
    await expect(window.getByRole('menuitem',{name:'Delete the task'})).toHaveCount(0);
   }
-  const asked=deleteCalls().length; const logs=logged().length;
+  const asked=deleteCalls().length; const logs=(await logged()).length;
   const refused=await page.request.delete('/api/board/delete',{data:{company:rs,cards:[cards.kept]}});
   expect(refused.status()).toBe(403);
   expect(deleteCalls().length).toBe(asked);
   expect(held(cards.kept)).toBe(true);
-  expect(logged().length).toBe(logs);
+  expect((await logged()).length).toBe(logs);
   await context.close();
  }
 });
 
 test('in Egyptian Arabic the Trash zone and the confirmation read right to left in the Egyptian words, and on a phone the bulk bar fits the width',async({page})=>{
- query(`update public.people set language='ar' where id=${manager}`);
+ await query(`update public.people set language='ar' where id=${manager}`);
  await open(page,'manager@example.com');
  await expect(page.locator('html')).toHaveAttribute('dir','rtl');
  await expect(trash(page,'سلة المهملات')).toBeVisible();
@@ -215,5 +212,5 @@ test('in Egyptian Arabic the Trash zone and the confirmation read right to left 
  await expect(dialog.getByRole('button',{name:'امسح نهائياً'})).toBeVisible();
  await dialog.getByRole('button',{name:'إلغاء'}).click();
  expect(held(cards.kept)).toBe(true);
- query(`update public.people set language='en' where id=${manager}`);
+ await query(`update public.people set language='en' where id=${manager}`);
 });

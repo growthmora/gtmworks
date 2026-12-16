@@ -39,5 +39,8 @@
   "settingsAgentToolsUnread": "مش قادرين نقرا أدوات المحرك دلوقتي. جرّب تاني كمان دقيقة.",
   "settingsAgentToolsNone": "المحرك مش عارض أي أدوات لـ {0}.",
   "settingsAgentToolOn": "شغّال",
-  "settingsAgentToolOff": "مقفول"
+  "settingsAgentToolOff": "مقفول",
+  "settingsSkillsSearch": "دوّر على مهارة",
+  "settingsSkillsSortGiven": "زي ما الوكيل بيرتبها",
+  "settingsSkillsSortName": "الاسم"
 }

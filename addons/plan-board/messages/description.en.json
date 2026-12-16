@@ -20,5 +20,7 @@
   "commandImage": "Image",
   "uploadingImage": "Uploading {0}…",
   "imagesUploading": "Wait for the images to finish uploading, then save.",
-  "descriptionCardMoved": "This card moved to another board. Open it there to save your changes."
+  "descriptionCardMoved": "This card moved to another board. Open it there to save your changes.",
+  "descriptionChangedSince": "This description was changed since you opened it, so yours was not saved.",
+  "descriptionNewer": "Someone changed this description since you opened it. Their text is below; yours is kept in the editor. Save again to replace it with yours."
 }

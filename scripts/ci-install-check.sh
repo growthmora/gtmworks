@@ -9,8 +9,9 @@
 # (an install the release before the work sandbox made, updated to this one, #397), `sandbox-update-failed` (that install's
 # updates that fail, split from it by #1446), `staged-update` (the staged removal of Agent levels: its cutover, ADR 0023),
 # `staged-update-failed` (updates that fail after its first step, split from it by #1446), `sizes` (the measured
-# sizes and the default sandbox limits a render finishes within, #400), `engines-update` (a release that pins another Engine image), `one-line` (the one-line install) and `measure` (the
-# profile-size measurement, on a push to main and a manual run only, never on a pull request, #408). Every area makes
+# sizes and the default sandbox limits a render finishes within, #400), `engines-update` (a release that pins another Engine image), `one-line` (the one-line install), `measure` (the
+# profile-size measurement, on a push to main and a manual run only, never on a pull request, #408) and `pair-handoff`
+# (the isolated pair handoff proof, by hand only, #3502). Every area makes
 # the install, its first run, the Companies, the archives, the local registry and the release files it needs itself
 # (#406–#409), so no area needs another to have run. The helpers the areas share are in scripts/ci-install-lib.sh,
 # sourced below, so each is written once.
@@ -1684,12 +1685,8 @@ outside_assistant_check "$public" --add-host app.gtmworks.test:127.0.0.1 -v "$PW
 proxied_plan_board_check() { plan_board_check "$1" "$public" --add-host app.gtmworks.test:127.0.0.1 -v "$PWD/ca.crt:/ca.crt:ro" -e NODE_EXTRA_CA_CERTS=/ca.crt; }
 proxied_plan_board_check request || fail 'the Administrator asks for the Plan board Add-on'
 [[ -z $(compose ps -q plan-board) ]] || fail 'the web app records the request and starts nothing'
-# The updater runs on an install the one line made, whose installer sits at its top (scripts/get.sh in_install and
-# run_installer). This source checkout keeps it in scripts/, which finds the checkout from its own path, so a stand-in
-# there hands the updater's steps to it unchanged for this one run.
-printf '%s\n' '#!/bin/sh' 'exec sh scripts/install.sh "$@"' > install.sh
-HOME="$RUNNER_TEMP/updater-home" sh scripts/get.sh --command --dir "$PWD" updater || { rm -f install.sh; fail 'one run of the updater'; }
-rm -f install.sh
+# One run of the updater on this source checkout, through its stand-in (run_updater_once in scripts/ci-install-lib.sh).
+run_updater_once || fail 'one run of the updater'
 cat .gtmworks-addon.log
 [[ $(db -c "select state||' '||version from public.install_addons where addon='plan-board'") =~ ^done\ [0-9]+\.[0-9]+\.[0-9]+$ ]] \
   || fail 'the updater installed the Plan board Add-on and wrote the outcome'
@@ -2950,6 +2947,12 @@ owners=$(owned_by_others "$dir")
 # leaves no Plan board container, and keeps the Add-on's schema, its boards and its row; moving forward again (v0.0.0's
 # own files back) starts it on the same boards. First as a release whose installer knows no Add-on leaves it (before
 # #1546): the files alone in place, and one run of the updater removes it; then by that release's own installer.
+# The line put the updater's timer on this machine, and it runs every minute here too: once files without the Plan board
+# are in place by hand, its next run removes the container by itself (get.sh drop_gone_addons), before the steps below
+# that prove the files alone stop nothing and the installer removes it (#3393). So the timer stops while the files are
+# swapped by hand, after any run it started ends, and starts again after them (ci-install-lib.sh); the one run of the
+# updater below stays the updater's own proof.
+pause_updater_timer "$dir" || fail 'the updater timer stops while the files are swapped by hand'
 plan_board_runs || fail 'going back starts the Plan board Add-on the archive had'
 admin_db -c "insert into plan_board.boards(company_id,name,made_by) values('00000000-0000-4000-8000-000000000238','Kept board',gen_random_uuid());" > /dev/null \
   || fail 'a board of the Plan board Add-on before going back to a release without it'
@@ -2986,6 +2989,84 @@ cp "$RUNNER_TEMP/install.sh" "$RUNNER_TEMP/docker-compose.install.yml" . || fail
 grep -Fx "The plan-board Add-on runs, version $addon_version." "$RUNNER_TEMP/addon-again.log" || fail 'moving forward again starts the Plan board Add-on'
 plan_board_runs || fail 'moving forward again runs the Plan board Add-on from the image it pins'
 [[ $(addon_kept) == "$kept" ]] || fail 'moving forward again starts the Plan board Add-on on the same boards'
+# #3410: a main build ships the Plan board Add-on of its own commit. An update to a build whose files differ only in the
+# Add-on image they pin runs that image, with no request from the Add-ons page, and its row names the build after the
+# version; going back to the first build's files runs the first image again.
+plan_board_main=$(publish_plan_board_main 0123abc) && [[ $plan_board_main == localhost:5000/gtmworks-plan-board:main@sha256:* ]] \
+  || fail 'push a main build of the Plan board Add-on'
+(cd "$workspace" && node scripts/release-assets.mjs "$first" "$RUNNER_TEMP/addon-only" "$sandbox" "$plan_board_main") || fail 'the files of a build that differs only in its Add-on'
+cmp -s "$RUNNER_TEMP/addon-only/install.sh" "$RUNNER_TEMP/install.sh" || fail 'the build that differs only in its Add-on has the same installer'
+[[ $(diff "$RUNNER_TEMP/docker-compose.install.yml" "$RUNNER_TEMP/addon-only/docker-compose.install.yml" | grep -c '^[<>]') == 2 ]] \
+  || fail 'the build that differs only in its Add-on differs in one compose line'
+cp "$RUNNER_TEMP/addon-only/docker-compose.install.yml" . || fail 'the files of the build that differs only in its Add-on'
+{ sh install.sh update || fail 'the update to a build that differs only in its Add-on'; } 2>&1 | tee "$RUNNER_TEMP/addon-only.log"
+grep -Fx "The plan-board Add-on runs, version $addon_version (main 0123abc)." "$RUNNER_TEMP/addon-only.log" || fail 'the update runs the main build of the Add-on, and says which'
+addon_id=$(compose ps -q --status running plan-board) && [[ -n $addon_id && $(docker inspect -f '{{.Config.Image}}' "$addon_id") == "$plan_board_main" ]] \
+  || fail 'the Add-on container runs the image the new build pins'
+[[ $(addon_kept) == "done $addon_version (main 0123abc) | "*' | '*' Kept board' ]] || fail "the Add-on's row names the main build, its boards kept, with no request: $(addon_kept)"
+cp "$RUNNER_TEMP/docker-compose.install.yml" . || fail 'the files of the first build back'
+{ sh install.sh update || fail 'going back to the first build of the Add-on'; } 2>&1 | tee "$RUNNER_TEMP/addon-first.log"
+plan_board_runs || fail 'going back runs the Add-on image the first build pins'
+[[ $(addon_kept) == "$kept" ]] || fail 'going back names the first build again, on the same boards'
+# #3429, #3468: an update whose pinned Plan board Add-on does not start leaves the one before it running beside the new
+# gate. Here the one before it was built with another contract (the first build's image with another contract hash),
+# and the files then pin a tag nobody has pushed yet: the update marks the row failed for that pin (#3474), and a
+# visitor's page of a public board answers 503 with the updating page instead of reaching the old Add-on. Once the
+# image is pushed under that tag and the row's failure is ten minutes old, one run of the updater starts the pinned
+# Add-on, the row is done and the page is the Add-on's again.
+db -c "insert into public.company_addons(company_id,addon,turned_on) values('00000000-0000-4000-8000-000000000238','plan-board',true)
+  on conflict (company_id,addon) do update set turned_on=true;" > /dev/null || fail 'the Plan board on for the Company before an update it does not start on'
+public_board=$(admin_db -c "insert into plan_board.boards(company_id,name,made_by,visibility) values('00000000-0000-4000-8000-000000000238','Public board',gen_random_uuid(),'public') returning id;" | head -n 1) \
+  && [[ -n $public_board ]] || fail 'a public board of the Plan board Add-on'
+# The page's body comes out of the curl container on its stdout, into a host file, its status on the line after it.
+board_page() {
+  docker run --rm --network host "$curl_image" -sS -w '\n%{http_code}' -H 'Accept: text/html' -H 'Sec-Fetch-Dest: document' \
+    "http://127.0.0.1:3000/c/one-line-probe/plan/addon/b/$public_board" > "$RUNNER_TEMP/board-page.out" || return 1
+  sed '$d' "$RUNNER_TEMP/board-page.out" > "$RUNNER_TEMP/board-page.html"
+  tail -n 1 "$RUNNER_TEMP/board-page.out"
+}
+pin_plan_board() { sed "/^  plan-board:\$/,/^  [a-z]/s#^    image: .*#    image: $1#" "$RUNNER_TEMP/docker-compose.install.yml" > docker-compose.install.yml; }
+[[ $(board_page) == 200 ]] || fail 'the public board page answers before the update'
+other_hash=$(printf '%064d' 0)
+docker build -q -t localhost:5000/gtmworks-plan-board:other-contract - > /dev/null <<DOCKERFILE || fail 'build a Plan board Add-on of another contract'
+FROM $plan_board
+USER root
+RUN sed -i "s/^export const contractHash='[0-9a-f]*'/export const contractHash='$other_hash'/" /addon/contract-hash.mjs && grep -Fq "'$other_hash'" /addon/contract-hash.mjs
+USER node
+DOCKERFILE
+docker push -q localhost:5000/gtmworks-plan-board:other-contract > /dev/null || fail 'push the Plan board Add-on of another contract'
+pin_plan_board localhost:5000/gtmworks-plan-board:other-contract || fail 'the files of a build whose Add-on has another contract'
+{ sh install.sh update || fail 'the update to the Add-on of another contract'; } 2>&1 | tee "$RUNNER_TEMP/addon-other-contract.log"
+grep -Fx "The plan-board Add-on runs, version $addon_version." "$RUNNER_TEMP/addon-other-contract.log" || fail 'the Add-on of another contract runs'
+[[ $(board_page) == 503 ]] && grep -Fq 'The Plan board is being updated' "$RUNNER_TEMP/board-page.html" \
+  || fail 'the gate answers an Add-on of another contract with the updating page'
+later=localhost:5000/gtmworks-plan-board:later
+pin_plan_board "$later" || fail 'the files of an update whose Add-on image is not pushed yet'
+{ sh install.sh update || fail 'the update whose Add-on does not start'; } 2>&1 | tee "$RUNNER_TEMP/addon-later.log"
+grep -Fx 'The plan-board Add-on did not start: gtmworks serves without it. Run the install command again.' "$RUNNER_TEMP/addon-later.log" \
+  || fail 'the update says the pinned Add-on did not start'
+[[ $(db -c "select state||' '||pinned from public.install_addons where addon='plan-board'") == "failed $later" ]] \
+  || fail "the row is failed for the pinned image: $(db -c "select state||' '||coalesce(pinned,'-') from public.install_addons where addon='plan-board'")"
+[[ $(board_page) == 503 ]] && grep -Fq 'The Plan board is being updated' "$RUNNER_TEMP/board-page.html" \
+  || fail 'the board page says the Plan board is being updated while the Add-on before it runs'
+# The updater asks a fresh failure of the pinned image again only after ten minutes.
+gtmworks updater > "$RUNNER_TEMP/later-updater-early.log" 2>&1 || { cat "$RUNNER_TEMP/later-updater-early.log"; fail 'a run of the updater right after the failure'; }
+[[ $(db -c "select state from public.install_addons where addon='plan-board'") == failed ]] || fail 'the updater waits ten minutes before it asks a failure again'
+docker tag "$plan_board" "$later" && docker push -q "$later" > /dev/null || fail 'push the pinned Add-on image'
+docker image rm "$later" > /dev/null || fail 'the pinned Add-on image is pulled, not kept'
+db -c "update public.install_addons set changed_at=changed_at - interval '10 minutes' where addon='plan-board';" > /dev/null || fail 'the failure ten minutes old'
+gtmworks updater > "$RUNNER_TEMP/later-updater.log" 2>&1 || { cat "$RUNNER_TEMP/later-updater.log"; fail 'the run of the updater that starts the pinned Add-on'; }
+cat "$RUNNER_TEMP/later-updater.log"
+# The pinned image is the first build's under another tag, so it runs the version the row already names: current, as
+# get.sh writes an update that finds that version running; done had the version differed.
+[[ $(db -c "select state||' '||version||' '||pinned from public.install_addons where addon='plan-board'") =~ ^(done|current)\ $addon_version\ $later$ ]] \
+  || fail "the updater starts the pinned Add-on and its row is no longer failed: $(db -c "select state||' '||coalesce(version,'-')||' '||coalesce(pinned,'-') from public.install_addons where addon='plan-board'")"
+addon_id=$(compose ps -q --status running plan-board) && [[ -n $addon_id && $(docker inspect -f '{{.Config.Image}}' "$addon_id") == "$later" ]] \
+  || fail 'the Add-on container runs the image the files pin'
+# The gate's answer about the contract is kept five seconds (lib/plan-board-contract.mjs).
+for attempt in $(seq 1 20); do [[ $(board_page) == 200 ]] && break; sleep 1; done
+[[ $(board_page) == 200 ]] || fail 'the board page is the Add-on'"'"'s again once the pinned one runs'
+resume_updater_timer || fail 'the updater timer starts again after the files were swapped by hand'
 # One machine runs one install: the line refuses a second folder while this one runs, before changing anything.
 fresh="$workspace/one-line-fresh"
 cd "$workspace"
@@ -4061,6 +4142,55 @@ echo "capacity: engine memory $memory_before before and $memory_after after 20 a
 { grep -E '^(POSTGRES_PASSWORD|PGSODIUM_ROOT_KEY|SUPABASE_JWT_SECRET|SUPABASE_SERVICE_ROLE_KEY|WEBHOOK_ENCRYPTION_KEY|SETUP_CODE)=' .env.install | docker exec -i -u hermes "$engine_id" /opt/hermes/.venv/bin/python -c "$(cat scripts/check-hermes-keys.py)"; } || fail "the Engine holds none of gtmworks's keys and passwords after the capacity profiles"
 }
 
+# pair-handoff (#3502, spec #3498): the isolated pair handoff proof, a feasibility proof that enables no updater path. It
+# is run by hand only (`./ci.sh install pair-handoff`), in neither `all` nor CI's matrix, since it judges whether a
+# path may be built at all. First setup, once: the source install (generation A), its first run, the Plan board Add-on
+# installed by one run of the updater, as the proxy area installs it. Then the recurring switch, the candidate app image
+# B and a repeat build of A (scripts/pair-handoff-candidate.sh, built by ./ci.sh) beside A, the Add-on's mail and the
+# mail handover set to local throwaways: scripts/check-install-pair-handoff.mjs runs in the
+# Playwright image on the machine's network with its Docker socket, and leaves the install serving A. Its evidence file
+# and verdicts are kept in RUNNER_TEMP and in PAIR_EVIDENCE_OUT when set. The area fails when the proof could not run to its end, or when a deliberately
+# broken fixture was not caught: a no-go is a result, not a failure of the area.
+pair_handoff() {
+cd "$root"
+area_setup
+local candidate=${PAIR_CANDIDATE_IMAGE:-gtmworks-pair-candidate:b}
+docker image inspect "$candidate" > /dev/null 2>&1 || fail "the candidate image $candidate (scripts/pair-handoff-candidate.sh)"
+docker image inspect "${PAIR_REPEAT_IMAGE:-gtmworks-pair-candidate:repeat}" > /dev/null 2>&1 || fail 'the repeat build of A (scripts/pair-handoff-candidate.sh, PAIR_CANDIDATE_KIND=repeat)'
+reset_install
+install_source pair-install.log || fail 'first install'
+complete_setup || fail 'first run and its Invite link on the local install'
+plan_board_check request http://localhost:3000 || fail 'the Administrator asks for the Plan board Add-on'
+run_updater_once || fail 'one run of the updater'
+[[ -n $(compose ps -q --status running plan-board) ]] || fail 'the updater started the Plan board Add-on'
+# The Add-on's mail and the install's mail handover (#3523), local only: the Add-on sends through a sink on its own
+# loopback address, which the proof starts in its network namespace, and the handover's secret and the sink's login are
+# throwaways of this run; no mail leaves the machine. The app and the Add-on start again with them, the installer's
+# Engines file read too, so the app stays on its Engine's network.
+# They are exported as well, since Compose takes the shell's value over the file's: a value exported before the run
+# could otherwise send the Add-on's mail out, or give the app a secret the proof does not hold.
+throwaway() { node -e "console.log(require('node:crypto').randomBytes($1).toString('hex'))"; }
+export PLAN_BOARD_EMAIL_SMTP="smtp://pair:$(throwaway 12)@127.0.0.1:2525" PLAN_BOARD_EMAIL_FROM=plan-board@pair.test \
+  PLAN_BOARD_RECEIVING_DOMAIN=pair.test PLAN_BOARD_RECEIVING_SECRET=$(throwaway 32)
+printf '%s\n' "PLAN_BOARD_EMAIL_SMTP=$PLAN_BOARD_EMAIL_SMTP" "PLAN_BOARD_EMAIL_FROM=$PLAN_BOARD_EMAIL_FROM" \
+  "PLAN_BOARD_RECEIVING_DOMAIN=$PLAN_BOARD_RECEIVING_DOMAIN" "PLAN_BOARD_RECEIVING_SECRET=$PLAN_BOARD_RECEIVING_SECRET" >> .env.install
+docker compose --env-file .env.install -f docker-compose.install.yml -f docker-compose.engines.yml --profile addons \
+  up -d --no-deps --force-recreate --wait --wait-timeout 300 web plan-board > /dev/null 2>&1 \
+  || fail 'the app and the Plan board Add-on started again with the local mail settings'
+rm -f pair-handoff-evidence.json
+ENGINE_KEY=$(first_engine_key) PAIR_CANDIDATE_IMAGE=$candidate PAIR_REPEAT_IMAGE=${PAIR_REPEAT_IMAGE:-gtmworks-pair-candidate:repeat} \
+  docker run --rm --network host --ipc=host -v "$PWD:$PWD" -w "$PWD" -v /var/run/docker.sock:/var/run/docker.sock \
+  --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY|PLAN_BOARD_RECEIVING_SECRET)=' .env.install) -e ENGINE_KEY -e PAIR_CANDIDATE_IMAGE -e PAIR_REPEAT_IMAGE \
+  -e APP_ORIGIN=http://localhost:3000 -e PAIR_EVIDENCE="$PWD/pair-handoff-evidence.json" -e PAIR_SEED="${PAIR_SEED:-3502}" -e PAIR_PROBE_MS="${PAIR_PROBE_MS:-100}" \
+  ${PAIR_HOLD_SECONDS:+-e PAIR_HOLD_SECONDS} ${PAIR_BLIND_LIMIT_MS:+-e PAIR_BLIND_LIMIT_MS} \
+  mcr.microsoft.com/playwright:v1.64.1-noble node scripts/check-install-pair-handoff.mjs | tee pair-handoff.log && ran=0 || ran=$?
+# The evidence is kept before any failure is named: in RUNNER_TEMP on CI (the job uploads it), and where
+# PAIR_EVIDENCE_OUT names, outside the lane's work folder that ./ci.sh removes (the checkout it was run from).
+for kept in "$RUNNER_TEMP" ${PAIR_EVIDENCE_OUT:+"$PAIR_EVIDENCE_OUT"}; do cp pair-handoff-evidence.json "$kept/" 2> /dev/null || true; done
+[[ $ran == 0 ]] || fail 'the pair handoff proof ran to its end'
+node scripts/pair-handoff-verdict.mjs pair-handoff-evidence.json --fixtures || fail 'every deliberately broken fixture is caught'
+}
+
 # The area named by the one argument, or all of them in the order the proof has always run them, then the measurement
 # (#406, #408). A CI job names one area; `./ci.sh install` without one still runs the whole proof. Each area of `all` runs
 # in a subshell of its own (#411): an area's fail_prefix, EXIT trap, HOME or cwd cannot reach the next one, and an area
@@ -4088,5 +4218,6 @@ case "${1:-all}" in
  one-line) one_line;;
  updater) updater;;
  measure) measure;;
- *) echo 'usage: bash scripts/ci-install-check.sh [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | measure]' >&2; exit 2;;
+ pair-handoff) pair_handoff;;
+ *) echo 'usage: bash scripts/ci-install-check.sh [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | measure | pair-handoff]' >&2; exit 2;;
 esac

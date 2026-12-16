@@ -82,7 +82,7 @@ export function AppsSheetProvider({company,slug,person,owner,rtl,children}:{comp
 // and those needing attention told after it in a few words; left out when the Engine could not be read. While an app is
 // still being checked the number is not final, so it is left out and the rest is still told (#2513), as in the "+" menu
 // and the Connect apps list's chip.
-export function AppsCount({company,className}:{company:string,className:string}) {
+function AppsCount({company,className}:{company:string,className:string}) {
  return <Count company={company} className={className}/>;
 }
 function Count({company,className}:{company:string,className:string}) {

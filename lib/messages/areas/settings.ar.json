@@ -1,12 +1,11 @@
 {
   "settings": "الإعدادات",
-  "settingsMenuDescription": "الشركة والوكلاء والموديلات والمعرفة والتطبيقات",
   "settingsSectionsLabel": "أقسام الإعدادات",
   "settingsYou": "انت",
   "settingsRoutines": "الروتينات",
   "settingsRoutinesSub": "روتين جديد بيتعمل بجملة في الشات مع الوكيل، زي «ملخص الليدز كل يوم 8 الصبح».",
   "settingsInfoAbout": "اعرف أكتر عن {0}",
-  "settingsUsageSub": "كل وكيل استهلك قد إيه توكنز، زي ما محرك الوكلاء حسبها. مفيش أسعار، لأنها بتفرق حسب اشتراكك.",
+  "settingsUsageSub": "كل وكيل استهلك قد إيه توكنز، زي ما محرك الوكلاء حسبها، وتقدير المحرك لتكلفتها.",
   "settingsAssistantFailed": "معرفناش نسحب وصول المساعد. جرّب تاني.",
   "settingsModeTeamOne": "مع تيم · عضو واحد",
   "settingsModeTeamTwo": "مع تيم · عضوين",

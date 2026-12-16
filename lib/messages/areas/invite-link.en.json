@@ -19,6 +19,8 @@
   "inviteLinkCancelLabel": "Cancel {0}’s invite link",
   "inviteLinkCancelled": "The invite link for {0} was cancelled.",
   "inviteLinkCancelFailed": "Couldn’t cancel the link. Try again.",
+  "inviteLinkAlreadyUsed": "{0} already joined with this link.",
+  "inviteLinkAlreadyEnded": "This link had already ended.",
   "inviteLinkNeedsNew": "This invite link can’t be used any more. Ask your Administrator for a new one.",
   "inviteLinkEmailTaken": "This email already has an account. Use another email, or sign in with that account.",
   "inviteLinkHaveAccount": "I already have an account",

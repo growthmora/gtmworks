@@ -1,0 +1,21 @@
+/* The search, sort and filter bar of Settings' long lists (#3427, app/settings-list-bar.tsx): one row, the search taking
+   the room the two menu buttons and the count leave, wrapping the buttons under it on a narrow width. Nothing under it
+   (decision 0061). */
+.gw .sl-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block-end: 12px; }
+.gw .sl-find { flex: 1 1 14rem; min-width: 0; }
+.gw .sl-pick { position: relative; flex: none; }
+.gw .sl-btn {
+  display: inline-flex; align-items: center; gap: 6px; height: 36px; max-width: 14rem; padding: 0 12px; border-radius: var(--gw-r-full);
+  border: 0.5px solid var(--gw-border-2); background: var(--gw-bg-pane); color: var(--gw-text-2); font-size: var(--gw-fs-sm);
+}
+.gw .sl-btn > .gw-icon { flex: none; width: 16px; height: 16px; }
+.gw .sl-btn.is-on { border-color: var(--gw-border-1); color: var(--gw-text-1); background: var(--gw-bg-active); }
+.gw .sl-btn:focus-visible { outline: 2px solid var(--gw-border-1); outline-offset: 2px; }
+.gw .sl-menu { top: calc(100% + 6px); inset-inline-end: 0; min-width: 12rem; }
+.gw .sl-menu .menu__item[aria-checked="true"] { font-weight: var(--gw-fw-semibold); }
+.gw .sl-count { flex: none; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
+.gw .sl-none { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 12px 16px; font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
+@media (hover: hover) { .gw .sl-btn:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
+
+/* A row a list's search or filter leaves out stays drawn, hidden (#3479 review), over a row's own display. */
+.gw :is(tr, li, section, ul)[hidden] { display: none !important; }

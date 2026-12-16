@@ -1,5 +1,4 @@
-import { test, expect, freshSeed } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync } from './fresh-seed';
 import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
@@ -11,7 +10,7 @@ import { signIn } from './sign-in';
 // offered a restore (the pinned Engine has no management route over its Skill ledger). Every Agent learns by itself
 // (#1483, ADR 0062): the section offers no mode to anyone, and the server refuses a mode, or either of the Engine's write
 // approvals, sent anyway. The rules an Agent was told and the Company's lessons left with the rule record (#929).
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const query=(sql:string)=>laneRunAsync(sql);
 const fixture=JSON.parse(readFileSync('tests/engine-schema.json','utf8'));
 const company='10000000-0000-0000-0000-000000000001';
 const lead=randomUUID();
@@ -34,7 +33,7 @@ test.beforeAll(async({browser},testInfo)=>{
  const page=await browser.newPage();
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/home');
-  query(`do $$ begin
+  await query(`do $$ begin
    insert into public.agent_profiles(agent_id,company_id) values ('${writer}','${company}');
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
     ('${lead}','${company}','${randomUUID()}','Lead',true,'${profile}'),
@@ -89,7 +88,7 @@ test('a Manager and a Contributor read what was learned with no control', async 
  await expect(page.getByRole('dialog',{name:'Settings'}).getByRole('radiogroup')).toHaveCount(0);
  await page.context().clearCookies();
  await learning('reviewer@example.com',page);
- await expect(page.getByText('This is changed by an Administrator only. You see it read only.')).toBeVisible();
+ await expect(page.getByText('Administrators and Managers change this. You see it read only.')).toBeVisible();
  await expect(learnedRow(page,'weekly-recap')).toBeVisible();
  await expect(page.getByRole('button',{name:/Restore|previous version/})).toHaveCount(0);
  await expect(page.getByRole('dialog',{name:'Settings'}).getByRole('radiogroup')).toHaveCount(0);

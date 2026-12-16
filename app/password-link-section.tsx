@@ -4,26 +4,31 @@ import { useI18n } from '@/lib/i18n-client';
 import { SettingsIcon } from './settings-icons';
 import { writeClipboard } from '@/lib/clipboard';
 import { toast } from './toast';
+import { useStaleRow } from './member-row-answer';
+import { whileSaving } from './while-saving';
 
 export type MakePasswordLink=(person:string)=>Promise<{link?:string,error?:string}>;
 export type MadePasswordLink={name:string,link:string};
 
 // "Password link" on a Member's row of the Team table (#954, ADR 0019), for an Administrator (any Member) and a
 // Manager (any Member but an Administrator; the database refuses that one again). It makes the link at once and hands
-// it up to be shown below the table; a refusal stays on the row with its reason. It takes its make as a prop, so its
-// component test renders it with no server action.
+// it up to be shown below the table; a refusal stays on the row with its reason, and one that means the row is stale (the
+// Member gone, the reader's Role lowered, #3465) is told in a toast while the table is drawn again. It takes its make as a
+// prop, so its component test renders it with no server action.
 export function PasswordLinkButton({person,name,make,made}:{person:string,name:string,make:MakePasswordLink,made:(link:MadePasswordLink)=>void}) {
- const {t}=useI18n();
+ const {t}=useI18n(); const stale=useStaleRow();
  const [pending,startTransition]=useTransition(); const [error,setError]=useState('');
- const go=()=>startTransition(async()=>{
+ // The button keeps the keyboard focus while the link is made (whileSaving, #3518); a press meanwhile does nothing.
+ const go=()=>{ if(!pending) startTransition(async()=>{
   setError('');
-  // A make that never answers (the connection dropped) is a failed one, so the button can be pressed again.
-  const answer=await make(person).catch(()=>({error:'passwordLinkFailed'} as {link?:string,error?:string}));
-  if(!answer.link) { setError(answer.error||'passwordLinkFailed'); return; }
+  // A make that never answers is a failed one, so the button can be pressed again: one the browser could not send
+  // (fetch's TypeError) says there is no connection.
+  const answer=await make(person).catch((thrown:unknown)=>({error:thrown instanceof TypeError?'passwordLinkNotSent':'passwordLinkFailed'} as {link?:string,error?:string}));
+  if(!answer.link) { const failure=answer.error||'passwordLinkFailed'; if(!stale(failure,name)) setError(failure); return; }
   made({name,link:answer.link});
- });
+ }); };
  return <span className="ta-link-act">{error&&<span className="set-err" role="alert">{t(error)}</span>}
-  <button type="button" className="link-btn" disabled={pending} aria-label={t('passwordLinkMakeLabel',name)} onClick={go}>{t('passwordLinkMake')}</button></span>;
+  <button type="button" className="link-btn" {...whileSaving(pending)} aria-label={t('passwordLinkMakeLabel',name)} onClick={go}>{t('passwordLinkMake')}</button></span>;
 }
 
 // The made password link, shown once in full with a copy button, as an Invite link is (app/invite-link-section.tsx).

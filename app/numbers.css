@@ -32,6 +32,18 @@
 .gw .numbers-page .panel__h .muted { font-size: var(--gw-fs-sm); }
 .gw .numbers-page .dash-row { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: var(--s4); align-items: start; }
 
+/* The Agents' own figures (#3369): the Tasks they finished and stopped on, Conversations, tokens and the Engine's
+   estimate, and the way to Usage. The figures stand in a row on a desk and two by two on a phone. */
+.gw .numbers-page .panel__h .agents-link { margin-inline-start: auto; flex: none; padding: 4px 8px; border-radius: var(--gw-r-xs); font-size: var(--gw-fs-sm); color: var(--gw-text-2); text-decoration: none; }
+@media (hover: hover) { .gw .numbers-page .panel__h .agents-link:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
+.gw .numbers-page .agent-work__sub { margin: -8px 0 var(--s4); font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-3); }
+.gw .numbers-page .agent-work__figures { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s3); margin: 0; }
+.gw .numbers-page .agent-work__figure { display: grid; gap: 4px; min-width: 0; }
+.gw .numbers-page .agent-work__figure dt { font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
+.gw .numbers-page .agent-work__figure dd { margin: 0; font-size: var(--gw-fs-xl); font-weight: var(--gw-fw-semibold); line-height: 1.3; white-space: nowrap; color: var(--gw-text-1); }
+.gw .numbers-page .agent-work__none { color: var(--gw-text-3); }
+.gw .numbers-page .agent-work__note { margin: var(--s4) 0 0; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
+
 /* The chart keeps the reference's 720 × 250 area while no app feeds it, so the page keeps its shape. */
 .gw .numbers-page .chart-empty { aspect-ratio: 720 / 250; display: grid; align-items: center; }
 .gw .numbers-page .dash-empty { justify-items: center; gap: 6px; }
@@ -59,19 +71,23 @@
 .gw .numbers-page .feed__body { flex: 1 1 0; min-width: 0; display: grid; gap: 2px; }
 .gw .numbers-page .feed__t { font-size: var(--gw-fs-base); line-height: 1.7; }
 .gw .numbers-page .feed__m { font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
+.gw .numbers-page .feed__m--failed { color: var(--gw-danger-text); }
 
-@media (max-width: 1279px) { .gw .numbers-page .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1279px) { .gw .numbers-page .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gw .numbers-page .agent-work__figures { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 1023px) {
   .gw .numbers-page .dash-row { grid-template-columns: minmax(0, 1fr); }
   .gw .numbers-page .dash__inner { padding-inline: var(--s5); }
 }
 @media (max-width: 767px) {
   .gw .numbers-page .kpis { grid-template-columns: minmax(0, 1fr); }
+  .gw .numbers-page .agent-work__figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .gw .numbers-page .dash__inner { padding: 0 var(--s4) var(--s8); }
   /* 44px touch targets on a phone (PRODUCT.md): the period buttons keep the reference's 26px pill at the head's end,
      and an invisible ring around each makes its tap area 44px without moving the cards below. */
   .gw .numbers-page .segmented a { position: relative; }
   .gw .numbers-page .segmented a::before { content: ""; position: absolute; inset: -9px 0; }
+  .gw .numbers-page .panel__h .agents-link { position: relative; }
+  .gw .numbers-page .panel__h .agents-link::before { content: ""; position: absolute; inset: -11px 0; }
   .gw .numbers-page .dash-empty .btn { position: relative; }
   .gw .numbers-page .dash-empty .btn::before { content: ""; position: absolute; inset: -7px 0; }
 }

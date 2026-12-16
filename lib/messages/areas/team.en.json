@@ -1,12 +1,6 @@
 {
   "team": "Team",
   "teamAgents": "Agents",
-  "teamMenuDescription": "Who works with which agents",
-  "teamMenuSoloDescription": "Just you for now · invite a member",
-  "teamSub": "The company has one set of agents and one memory for everyone. Choose which agents each member works with: an agent they aren’t allowed is never shown to them. The main agent is shown to everyone.",
-  "teamSoloSub": "It’s just you in this workspace for now: you and the agents. When you want someone to work with you, invite them here.",
-  "teamSoloMembers": "Workspace members",
-  "teamSoloOwnerD": "You see every agent and approve everything",
   "teamDone": "Done",
   "owner": "Administrator",
   "manager": "Manager",
@@ -40,5 +34,15 @@
   "memberRemoveConfirm": "Remove {0} from the team? They stop seeing this Company and its Agents at once. The Activity log keeps their name.",
   "memberRemoveGo": "Remove {0}",
   "memberRemoved": "{0} was removed from the team",
-  "memberRoleChanged": "{0} is now {1}"
+  "memberRoleChanged": "{0} is now {1}",
+  "memberGone": "{0} is no longer in the team. The list now shows the team as it is.",
+  "memberNotAllowedNow": "Your Role no longer lets you change {0}. Ask an Administrator.",
+  "memberRowChanged": "{0} was changed meanwhile. The list now shows it as it is.",
+  "memberChangeFailed": "Couldn’t save the change for {0}. Try again.",
+  "memberNotSent": "Not saved: no connection. Try again.",
+  "settingsAgentShownHere": "Shown",
+  "settingsAgentHiddenHere": "Hidden",
+  "membersSearch": "Search members",
+  "membersSortName": "Name",
+  "membersSortRole": "Role"
 }

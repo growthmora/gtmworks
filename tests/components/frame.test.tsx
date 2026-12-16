@@ -15,7 +15,7 @@ vi.mock('next/navigation', () => ({ usePathname: () => route.pathname }));
 // the Company's layout keeps it (#789); each route draws a page frame of its own (`segment`, its key).
 const stay = (event: { preventDefault: () => void }) => event.preventDefault();
 const frame = (segment = '') => <LanguageProvider language="en"><Frame sidebar={<nav aria-label="Navigation">
- <a href="#chats" onClick={stay}>Chats</a><a href="#board" onClick={stay}>Kanban board</a><button type="button">Account menu</button>
+ <a href="#chats" onClick={stay}>Chats</a><a href="#board" onClick={stay}>Kanban board</a><button type="button">More</button>
 </nav>}><PageFrame key={segment} title="Home"><main className="page"><a href="#card" onClick={stay}>A card on the page</a></main></PageFrame></Frame></LanguageProvider>;
 const show = async (width: number) => { route.pathname = '/c/rs-learning/home'; await page.viewport(width, 900); return render(frame()); };
 
@@ -232,6 +232,6 @@ test('on a narrow screen a press on any link in the drawer closes it, even to th
  await userEvent.keyboard('{Enter}');
  await expect.element(sidebar(), { message: 'Enter on a link' }).not.toBeVisible();
  await menu.click();
- await screen.getByRole('button', { name: 'Account menu' }).click();
+ await screen.getByRole('button', { name: 'More', exact: true }).click();
  await expect.element(screen.getByRole('dialog', { name: 'Main menu' }), { message: 'a button that is no link' }).toBeVisible();
 });

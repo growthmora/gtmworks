@@ -84,14 +84,29 @@ case "$op" in
   name=\${BACKUP_NAME:-gtmworks-test.tgz}; mkdir -p "$2"; : > "$2/$name"; echo 'Copying...'; echo "Backup: $2/$name"; exit 0;;
  restore) [ -z "\${RESTORE_FAILS:-}" ] || exit 1; exit 0;;
  # An Add-on an Administrator asked for (#1367): its last line is the version that runs, or it fails with ADDON_FAILS's status.
- addon) [ -z "\${ADDON_FAILS:-}" ] || exit "$ADDON_FAILS"; echo 'Building...'; echo "\${ADDON_VERSION:-0.2.0}"; exit 0;;
+ # ADDON_RACE is the image a person's update started meanwhile, after this one and failing (#3474): it pinned the row
+ # to its own image and marked it failed before this run's outcome is written. ADDON_STARTED is the image this
+ # installer found pinned under its lock, which it writes on the working row and prints, as the real one does.
+ addon) [ -z "\${ADDON_STARTED:-}" ] || { printf 'working %s\\n' "$ADDON_STARTED" > "$ADDON_ROW"; echo "Pinned: $ADDON_STARTED"; }
+  [ -z "\${ADDON_RACE:-}" ] || printf 'failed %s\\n' "$ADDON_RACE" > "$ADDON_ROW"
+  [ -z "\${ADDON_FAILS:-}" ] || exit "$ADDON_FAILS"; echo 'Building...'
+  echo "\${ADDON_VERSION:-0.2.0}"; exit 0;;
  # The clean-up of the downloads a newer one replaced (#3064): the real one is install.sh's, proved in install.test.mjs.
  images) rm -f .gtmworks-pulled-new; exit 0;;
+ # Mounting the work disks after a restart (#507) changes no release: the real one is install.sh's.
+ disks) exit 0;;
+ # gtmworks status's look at the Engines changes nothing either.
+ engines) exit 0;;
 esac
 [ -f .env.install ] || echo "SECRET=$$" > .env.install
 # A release whose image cannot be pulled fails before the record goes, as the real installer's docker pull does (#3098).
 case " \${PULL_FAIL_REFS:-} " in *" $release_image "*) echo "Error response from daemon: manifest for $release_image not found" >&2; exit 1;; esac
+# The record from before, which the real installer writes again when this release's Engines do not start (#583).
+kept=$(cat .install-release 2> /dev/null || true)
 rm -f .install-release
+# An Engine that does not start after the migrations ran (#3411): an update records the release from before again, an
+# install records none, and this release's files stay, as the real installer and get.sh leave them.
+if [ "$release_image" = "\${ENGINE_FAIL_REF:-}" ]; then cp "$FIXTURE/migrations/\${release_image##*:}" "$DB_FILE"; [ "$op" != update ] || [ -z "$kept" ] || printf '%s\\n' "$kept" > .install-release; echo 'The Engine gtmworks-engine-rs-learning-d2b7a0a8 did not start.' >&2; exit 1; fi
 if [ "$release_image" = "\${DIE_REF:-}" ]; then cp "$FIXTURE/migrations/\${release_image##*:}" "$DB_FILE"; kill -9 "$PPID"; kill -9 $$; fi
 if [ "$release_image" = "\${LATE_FAIL_REF:-}" ]; then cp "$FIXTURE/migrations/\${release_image##*:}" "$DB_FILE"; printf '%s\\n' "$release_image" > .install-release; echo 'setup_is_open returned 502' >&2; exit 5; fi
 if [ "$op" = update ] && [ "$release_image" = "\${PUT_BACK_FAIL_REF:-}" ]; then echo 'Error: http://gateway:8080/api/health returned 503' >&2; exit 4; fi
@@ -113,6 +128,12 @@ case "$*" in
  'ps -a --filter label=com.docker.compose.project=gtmworks-install '*) [ -z "\${PROJECT_DIRS:-}" ] || printf '%s\\n' "$PROJECT_DIRS"; exit 0;;
  # The Plan board Add-on's container (#1672), running when the test says so.
  'ps -aq --filter label=com.docker.compose.project=gtmworks-install --filter label=com.docker.compose.service=plan-board') [ -z "\${ADDON_CONTAINER:-}" ] || echo "$ADDON_CONTAINER"; exit 0;;
+ # The Plan board Add-on's running container, its image and its health (#3429): by default the one the install's files pin,
+ # healthy; ADDON_IMAGE names another, ADDON_HEALTH another health (empty for an image with none), ADDON_STOPPED none running.
+ 'ps -q --filter label=com.docker.compose.project=gtmworks-install --filter label=com.docker.compose.service=plan-board') [ -n "\${ADDON_STOPPED:-}" ] || echo id-plan-board-running; exit 0;;
+ 'inspect --format {{.Config.Image}} {{if .State.Health}}{{.State.Health.Status}}{{end}} id-plan-board-running')
+  if [ -n "\${ADDON_IMAGE:-}" ]; then image=$ADDON_IMAGE; else image=$(sed -n '/^  plan-board:$/,/^  [^ ]/s/^    image: //p' docker-compose.install.yml | head -n 1); fi
+  echo "$image \${ADDON_HEALTH-healthy}"; exit 0;;
  'volume inspect gtmworks-install_database') [ -f "$DB_FILE" ]; exit $?;;
  'volume inspect -f {{.CreatedAt}} gtmworks-install_database')
   # A volume made anew (its data removed, then made again) has a new creation time.
@@ -194,6 +215,8 @@ case "$*" in
    recovery=*) recovery=\${arg#recovery=};; reason=*) reason=\${arg#reason=};; done=*) done=\${arg#done=};; total=*) total=\${arg#total=};; unit=*) unit=\${arg#unit=};; attempt=*) claimed=\${arg#attempt=};; generation=*) wrote_generation=\${arg#generation=};; esac; done
   # A database that keeps a generation may still refuse its write (#3168), as a database that cannot answer does.
   [ -z "\${GENERATION_WRITE_FAILS:-}" ] || [ "$step" != generation ] || exit 3
+  # A database from before #3411 refuses the reason unfinished, as its check constraint does.
+  [ -z "\${UNFINISHED_REFUSED:-}" ] || [ "$reason" != unfinished ] || { echo 'ERROR:  new row for relation "install_updates" violates check constraint "install_updates_reason_check"' >&2; exit 3; }
   button=t auto=f state=idle used= attempt= generation=
   [ ! -f "$UPDATES_FILE" ] || . "$UPDATES_FILE"
   # A result names the attempt of the run that wrote it (#3168): a statement written for another attempt updates no row.
@@ -221,8 +244,23 @@ case "$*" in
   # The Add-ons' rows (#1367): the waiting requests come from ADDON_ROWS, every write is logged with its values.
   sql=$(cat)
   case "$sql" in
-   *"select addon||"*) [ -z "\${ADDON_ROWS:-}" ] || printf '%s\n' $ADDON_ROWS;;
-   *) for arg; do case "$arg" in addon=*|version=*) sql="$sql $arg";; esac; done; printf '%s' "$sql" | tr '\\n' ' ' >> "$ADDONS_LOG"; echo >> "$ADDONS_LOG";;
+   *"select addon from"*) [ -z "\${ADDON_ROWS:-}" ] || printf '%s\n' "\${ADDON_ROWS%%|*}";;
+   *"select coalesce(version,'')"*) printf '%s\n' "\${ADDON_ROWS#*|}";;
+   *) pinned=
+    for arg; do case "$arg" in pinned=*) pinned=\${arg#pinned=};; esac; done
+    # ADDON_ROW holds the row as "state pinned" (#3474): a write whose where clause names the pin, or a failed state,
+    # changes it only when the row matches, as the database would, and only those are logged; ten minutes have never
+    # passed since a failure, and a Company always wants the Add-on, so the run's first drop changes nothing.
+    if [ -n "\${ADDON_ROW:-}" ] && [ -f "$ADDON_ROW" ]; then
+     read -r row_state row_pin < "$ADDON_ROW" || true
+     case "$sql" in *"pinned is not distinct from"*) [ "$row_pin" = "$pinned" ] || exit 0;; esac
+     case "$sql" in *"pinned is distinct from"*) [ "$row_pin" != "$pinned" ] || exit 0;; esac
+     case "$sql" in *"and state='failed'"*) [ "$row_state" = failed ] || exit 0;; esac
+     case "$sql" in *"not exists(select 1 from public.company_addons"*) ;; *"set state='"*) row_state=$(printf '%s' "$sql" | sed -n "s/.*set state='\\([a-z]*\\)'.*/\\1/p" | head -n 1);; esac
+     case "$sql" in *"pinned=nullif"*) row_pin=$pinned;; esac
+     printf '%s %s\\n' "$row_state" "$row_pin" > "$ADDON_ROW"
+    fi
+    for arg; do case "$arg" in addon=*|version=*|pinned=*) sql="$sql $arg";; esac; done; printf '%s' "$sql" | tr '\\n' ' ' >> "$ADDONS_LOG"; echo >> "$ADDONS_LOG";;
   esac;;
  *'exec -T db psql'*)
   sql=$(cat)
@@ -280,6 +318,8 @@ const fakeCurl=`#!/bin/sh
 out= url=
 while [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift;; --retry) shift;; -*) ;; *) url=$1;; esac; shift; done
 printf '%s\\n' "$url" >> "$CURL_LOG"
+# AT_DOWNLOAD is what happens on the install while a release's files download: a Member comes back (#3411).
+case "$url" in https://github.com/${repo}/releases/download/*) [ -z "\${AT_DOWNLOAD:-}" ] || sh -c "$AT_DOWNLOAD";; esac
 case "$url" in
  'https://api.github.com/repos/${repo}/releases?per_page=100&page=1'|'https://api.github.com/repos/${repo}/releases?per_page=100') src=$FIXTURE/releases.json;;
  'https://api.github.com/repos/${repo}/releases?per_page=100&page='*) src=$FIXTURE/releases-\${url##*page=}.json; [ -f "$src" ] || { echo '[]'; exit 0; };;
@@ -1817,18 +1857,94 @@ test('the updater carries out an Add-on an Administrator asked for, and writes h
   return rest;
  };
  // A first install: working while the installer builds or pulls it, then done with the version that runs.
- assert.deepEqual(after({ADDON_ROWS:'plan-board|'}),["update public.install_addons set state='working', changed_at=now() where addon=:'addon'; addon=plan-board version=",
-  "update public.install_addons set state='done', version=:'version', changed_at=now() where addon=:'addon'; addon=plan-board version=0.2.0"]);
+ // Each write names the image the install's files pin, which working records and the outcome is written for (#3474).
+ const pin=addonRef('v1.2.3');
+ assert.deepEqual(after({ADDON_ROWS:'plan-board|'}),[`update public.install_addons set state='working', pinned=nullif(:'pinned',''), changed_at=now() where addon=:'addon'; addon=plan-board version= pinned=${pin}`,
+  `update public.install_addons set state='done', version=:'version', changed_at=now()         where addon=:'addon' and pinned is not distinct from nullif(:'pinned',''); addon=plan-board version=0.2.0 pinned=${pin}`]);
  assert.deepEqual(m.installer(),[`${hex('a')} addon plan-board`]);
  assert.match(m.file('.gtmworks-addon.log'),/Building/);
  // An update that finds the version already running is current; one the installer ran and could not finish (exit 1,
  // or any status but a lock it could not take, #1596) is failed.
- assert.match(after({ADDON_ROWS:'plan-board|0.2.0'}).at(-1),/state='current', version=:'version'.* version=0\.2\.0$/);
+ assert.match(after({ADDON_ROWS:'plan-board|0.2.0'}).at(-1),new RegExp(`state='current', version=:'version'.* version=0\\.2\\.0 pinned=${pin}$`));
  for(const status of ['1','4']) assert.match(after({ADDON_ROWS:'plan-board|0.1.0',ADDON_FAILS:status}).at(-1),/state='failed'/,status);
+ // A main build's Add-on names its build after the version (#3410): read whole, spaces and all, and written as it ran.
+ assert.match(after({ADDON_ROWS:'plan-board|0.2.0',ADDON_VERSION:'0.2.0 (main a1b2c3d)'}).at(-1),new RegExp(`state='done', version=:'version'.* version=0\\.2\\.0 \\(main a1b2c3d\\) pinned=${pin}$`));
+ assert.match(after({ADDON_ROWS:'plan-board|0.2.0 (main a1b2c3d)',ADDON_VERSION:'0.2.0 (main a1b2c3d)'}).at(-1),new RegExp(`state='current', version=:'version'.* version=0\\.2\\.0 \\(main a1b2c3d\\) pinned=${pin}$`));
+ assert.match(after({ADDON_ROWS:'plan-board|0.2.0',ADDON_VERSION:'0.2.0 (main a1b2c3d); rm'}).at(-1),/state='failed'/);
  // Nothing asked: nothing done; an Add-on outside the catalogue is never passed to the installer.
  assert.deepEqual(after({}),[]);
  assert.deepEqual(after({ADDON_ROWS:'evil;rm|'}),[]);
  assert.deepEqual(m.installer(),[]);
+});
+
+// #3429: an update whose pinned Add-on did not start leaves its row failed and the one before it running (or none). The
+// next run of the updater asks the row again, as a request, while the image the files pin is not the one that runs, and
+// the database lets it at most every ten minutes; an Add-on that runs the pinned image is left as it is.
+test('the updater asks again a failed Add-on whose pinned image is not the one running (#3429)', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ const retry=/^update public\.install_addons set state='requested', changed_at=now\(\) where addon=:'addon' and state='failed'\s+and \(pinned is distinct from :'pinned' or changed_at < now\(\) - interval '10 minutes'\)\s+and exists\(select 1 from public\.company_addons c where c\.addon=:'addon' and c\.turned_on\); addon=plan-board version= pinned=\S+$/;
+ const after=extra=>{
+  m.clear(); rmSync(m.env.ADDONS_LOG,{force:true}); ok(m.gtmworks(['updater'],{extra}));
+  return m.addons().slice(1);
+ };
+ // The pinned image runs, healthy or with no health check: nothing is asked again.
+ assert.deepEqual(after({}),[]);
+ assert.deepEqual(after({ADDON_HEALTH:''}),[]);
+ // The one before it runs, none does, or the pinned one runs but is not healthy, as a start that failed may leave it:
+ // the failed row is asked again, then carried out as a request is.
+ for(const extra of [{ADDON_IMAGE:addonRef('v1.3.0')},{ADDON_STOPPED:'1'},{ADDON_HEALTH:'unhealthy'},{ADDON_HEALTH:'starting'}]) {
+  const lines=after(extra);
+  assert.equal(lines.length,1,JSON.stringify(extra));
+  assert.match(lines[0],retry,JSON.stringify(extra));
+ }
+ // The row it made a request is carried out in the same run: the installer starts the pinned Add-on.
+ const lines=after({ADDON_STOPPED:'1',ADDON_ROWS:'plan-board|0.1.0'});
+ assert.match(lines[0],retry);
+ assert.deepEqual(lines.slice(1).map(line=>line.match(/set state='(\w+)'/)[1]),['working','done']);
+ assert.deepEqual(m.installer(),[`${hex('a')} addon plan-board`]);
+});
+
+// #3474: an Add-on's outcome is written for the image its run started. An updater run starts the pinned Add-on; before it
+// writes done, a person's update started another release's Add-on, which failed: that failure stays, and the next run
+// asks the row again at once, as its failure was not the files' image.
+test('an older updater run\'s outcome never covers a newer release\'s Add-on failure (#3474)', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ const row=join(m.root,'addon-row');
+ const pin=addonRef('v1.2.3'), other=addonRef('v1.3.0');
+ const run=extra=>{ m.clear(); rmSync(m.env.ADDONS_LOG,{force:true}); ok(m.gtmworks(['updater'],{extra:{ADDON_ROW:row,...extra}})); return m.addons().slice(1); };
+ // Without a race the run's own outcome lands, for its own pin.
+ writeFileSync(row,'requested \n');
+ run({ADDON_ROWS:'plan-board|0.1.0'});
+ assert.equal(readFileSync(row,'utf8'),`done ${pin}\n`);
+ // The race: the row names the other release's image and failed before this run's done is written, which then matches
+ // nothing; the failure stays.
+ writeFileSync(row,'requested \n');
+ const raced=run({ADDON_ROWS:'plan-board|0.1.0',ADDON_RACE:other});
+ assert.deepEqual(raced.map(line=>line.match(/set state='(\w+)'/)[1]),['working'],'done is not written over the failure');
+ assert.equal(readFileSync(row,'utf8'),`failed ${other}\n`);
+ // This run's own failure, or a lock it could not take, is written over nothing either.
+ for(const status of ['1','75']) {
+  writeFileSync(row,'requested \n');
+  run({ADDON_ROWS:'plan-board|0.1.0',ADDON_RACE:other,ADDON_FAILS:status});
+  assert.equal(readFileSync(row,'utf8'),`failed ${other}\n`,status);
+ }
+ // Files a person's update put in place before the installer took its lock: the installer names the image it started,
+ // and the outcome is written for that one.
+ writeFileSync(row,'requested \n');
+ run({ADDON_ROWS:'plan-board|0.1.0',ADDON_STARTED:other});
+ assert.equal(readFileSync(row,'utf8'),`done ${other}\n`);
+ // The next run, the other image still not running healthy: the failed row was another image's, so it is asked again
+ // without waiting ten minutes.
+ writeFileSync(row,`failed ${other}\n`);
+ const next=run({ADDON_IMAGE:pin.replace(/sha256:.*/,'sha256:'+'0'.repeat(64))});
+ assert.equal(next.length,1);
+ assert.equal(readFileSync(row,'utf8'),`requested ${other}\n`);
+ // A failure of the files' own image waits its ten minutes.
+ writeFileSync(row,`failed ${pin}\n`);
+ assert.deepEqual(run({ADDON_STOPPED:'1'}),[]);
+ assert.equal(readFileSync(row,'utf8'),`failed ${pin}\n`);
 });
 
 // A process that holds a lock file, as a running install (.install.lock) or a person's update (update.lock) does.
@@ -1962,9 +2078,11 @@ test('an update whose installer meets an install lock held past its own wait lea
 });
 
 test('a request that names a version or anything else changes nothing beyond the normal update', t => {
- // The updater reads six values and passes none of them to the update: it runs `gtmworks update` with no option.
+ // The updater reads six values and passes none of them to the update: it runs `gtmworks update` with no option, or
+ // `gtmworks install` when the install's own files show an update did not finish (#3411), never a word of the row.
+ assert.match(getText,/^  updater_step=update\n  if unfinished; then repair=yes updater_step=install; fi$/m);
  assert.match(getText,/read\) sql="select button, auto, state, coalesce\(floor\(extract\(epoch from now\(\) - \(to_jsonb\(u\)->>'used_at'\)::timestamptz\)\)::bigint::text, ''\), coalesce\(to_jsonb\(u\)->>'attempt',''\), coalesce\(to_jsonb\(u\)->>'generation',''\) from public\.install_updates u;";;/);
- assert.match(getText,/sh "\$dir\/gtmworks\.sh" --command --dir "\$dir" update >> "\$log" 2>&1/);
+ assert.match(getText,/sh "\$dir\/gtmworks\.sh" --command --dir "\$dir" "\$updater_step" >> "\$log" 2>&1/);
  const m=machine(t);
  ok(m.line(['--version','v1.2.3']));
  for(const row of ['t|f|requested|t|v1.2.3|--channel main','t|f|requested|--version v1.3.0','t|f|requested; --version v1.3.0|t','t|f|requested`touch hacked`|t']) {
@@ -2662,6 +2780,117 @@ test('a failed update shows the version still running: put back by the update, o
  m.clear(); m.clearUpdates();
  ok(m.gtmworks(['updater']));
  assert.deepEqual(m.updates(),['read ','read ','checked ','read ','read ','updated v1.10.0']);
+});
+
+// #3411: an automatic update whose Engine did not start after its migrations ran stayed on the new release's files, and
+// every later run refused until a person ran gtmworks install. The updater finishes it itself in the next quiet hour.
+test('an automatic update that failed after its migrations finishes itself in the next quiet hour, and status says it waits to', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ m.setRow('button=t auto=t state=idle used=7200');
+ m.idle();
+ m.clear(); m.clearUpdates();
+ const failed=m.gtmworks(['updater'],{extra:{ENGINE_FAIL_REF:ref('v1.10.0')}});
+ assert.equal(failed.status,1,failed.stdout+failed.stderr);
+ // The release's files stay, the release from before is what runs, and nothing is put back from the backup.
+ assert.match(m.file('install.sh'),new RegExp(`^release_image=${ref('v1.10.0').replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}$`,'m'));
+ assert.equal(m.file('.install-release'),`${ref('v1.2.3')}\n`);
+ assert.ok(!m.installer().some(line=>/ restore /.test(line)),m.installer().join('\n'));
+ assert.deepEqual(m.outcomes(),['install unconfirmed unfinished'],'the window is told it waits to finish');
+ assert.match(failed.stderr,/The updater finishes it in the next quiet hour/);
+ // A person's own gtmworks update keeps today's refusal.
+ const refused=m.gtmworks(['update']);
+ assert.equal(refused.status,1);
+ assert.match(refused.stderr,/an install or update did not finish\. Repair it first with: gtmworks install\. Nothing was changed\./);
+ // gtmworks status says the automatic update waits to finish it.
+ const status=m.gtmworks(['status']);
+ assert.match(status.stdout,/Automatic updates: on, waiting to finish the update that stopped [0-9]+ minutes? ago\./);
+ // An hour on, someone used gtmworks a minute ago: it waits for the quiet hour, and says why.
+ writeFileSync(join(m.dir,'.gtmworks-auto-failed'),`${Math.floor(Date.now()/1000)-3600}\n`);
+ m.setRow('button=t auto=t state=failed used=60');
+ m.clear(); m.clearUpdates();
+ const waiting=m.gtmworks(['updater']);
+ ok(waiting);
+ assert.deepEqual(m.installer(),[]);
+ assert.match(waiting.stdout,/The automatic update waits for a quiet hour: someone used gtmworks 1 minute ago\./);
+ // Quiet, then someone comes back while the finish prepares: it is asked again right before it starts anything, and waits.
+ m.setRow('button=t auto=t state=failed used=7200');
+ m.idle();
+ m.clear(); m.clearUpdates();
+ const held=m.gtmworks(['updater'],{extra:{AT_DOWNLOAD:`sed -i 's/used=[0-9]*/used=0/' "$UPDATES_FILE"`}});
+ ok(held);
+ assert.deepEqual(m.installer(),[],'nothing started');
+ assert.match(m.file('.gtmworks-updater.log'),/^The automatic update waits: someone used gtmworks 0 minutes ago, after it was decided\./m);
+ assert.equal(m.file('.install-release'),`${ref('v1.2.3')}\n`);
+ // Someone comes back while the finish downloads the images its installer runs before the Engines start: those downloads
+ // come before the last asking, so it waits too, with nothing started (CodeRabbit, #3434).
+ m.setRow('button=t auto=t state=failed used=7200');
+ m.idle();
+ m.clear(); m.clearUpdates();
+ const pulling=m.gtmworks(['updater'],{extra:{AT_PULL:`sed -i 's/used=[0-9]*/used=0/' "$UPDATES_FILE"`}});
+ ok(pulling);
+ assert.deepEqual(m.installer(),[],'nothing started');
+ assert.match(m.docker(),/^pull /m,'it downloaded before it asked');
+ // The database's image too, which an install starts before its Engines (CodeRabbit, #3434).
+ assert.match(m.docker(),new RegExp(`^pull supabase/postgres:17@sha256:${'f'.repeat(64)}$`,'m'));
+ assert.match(m.file('.gtmworks-updater.log'),/^The automatic update waits: someone used gtmworks 0 minutes ago, after it was decided\./m);
+ // Quiet, and the finish fails again: the install records no release while it runs, and none is put back from a backup,
+ // since this release's migrations ran; the window is told it still waits to finish (CodeRabbit, #3434).
+ m.setRow('button=t auto=t state=failed used=7200');
+ m.idle();
+ writeFileSync(join(m.dir,'.gtmworks-auto-failed'),`${Math.floor(Date.now()/1000)-3600}\n`);
+ m.clear(); m.clearUpdates();
+ const again=m.gtmworks(['updater'],{extra:{ENGINE_FAIL_REF:ref('v1.10.0')}});
+ assert.equal(again.status,1,again.stdout+again.stderr);
+ assert.equal(existsSync(join(m.dir,'.install-release')),false);
+ assert.ok(!m.installer().some(line=>/ restore /.test(line)),m.installer().join('\n'));
+ assert.deepEqual(m.outcomes(),['install unconfirmed unfinished']);
+ assert.match(m.gtmworks(['status']).stdout,/Automatic updates: on, waiting to finish the update that stopped [0-9]+ minutes? ago\./);
+ writeFileSync(join(m.dir,'.gtmworks-auto-failed'),`${Math.floor(Date.now()/1000)-3600}\n`);
+ // Quiet again: the next run finishes the same release with gtmworks install, and the install then records it.
+ m.setRow('button=t auto=t state=failed used=7200');
+ m.idle();
+ m.clear(); m.clearUpdates();
+ const finished=m.gtmworks(['updater']);
+ ok(finished);
+ assert.match(finished.stdout,/The updater runs gtmworks install \(auto\) to finish the update that did not finish/);
+ assert.deepEqual(m.installer().map(line=>line.split(' ')[0]),[hex('c')]);
+ assert.equal(m.file('.install-release'),`${ref('v1.10.0')}\n`);
+ assert.deepEqual(m.updates().at(-1),'updated v1.10.0');
+ assert.doesNotMatch(m.gtmworks(['status']).stdout,/waiting to finish/);
+ // A finish the updater decided on, run after a person finished the update meanwhile, installs nothing over again: it asks
+ // again under the install lock (CodeRabbit, #3434).
+ m.clear();
+ const stale=m.gtmworks(['install'],{extra:{GTMWORKS_FINISH:'yes'}});
+ ok(stale);
+ assert.match(stale.stdout,/^The update that did not finish was finished meanwhile: nothing to do\.$/m);
+ assert.deepEqual(m.installer(),[]);
+ assert.equal(m.file('.install-release'),`${ref('v1.10.0')}\n`);
+});
+
+// A database that stopped before this release's migrations has no reason unfinished yet: the failure is still recorded,
+// with no reason, never lost (Claude review, #3434).
+test('a failure the database cannot name unfinished is recorded with no reason', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ m.setRow('button=t auto=f state=requested used=');
+ m.clear(); m.clearUpdates();
+ assert.equal(m.gtmworks(['updater'],{extra:{ENGINE_FAIL_REF:ref('v1.10.0'),UNFINISHED_REFUSED:'1'}}).status,1);
+ assert.deepEqual(m.outcomes(),['install unconfirmed '],'written again with no reason');
+});
+
+test('Update now finishes an update that did not finish, at once', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ m.setRow('button=t auto=f state=requested used=');
+ assert.equal(m.gtmworks(['updater'],{extra:{ENGINE_FAIL_REF:ref('v1.10.0')}}).status,1);
+ const status=m.gtmworks(['status']);
+ assert.match(status.stdout,/Automatic updates: off\.\nAn update did not finish: Update now finishes it, or run gtmworks install\./);
+ m.setRow('button=t auto=f state=requested used=0');
+ m.clear(); m.clearUpdates();
+ ok(m.gtmworks(['updater']));
+ assert.deepEqual(m.updates(),['read ','updating ','updated v1.10.0']);
+ assert.equal(m.file('.install-release'),`${ref('v1.10.0')}\n`);
 });
 
 // #3098: Update now's progress window reads the stage the update is in from the row, written only for the update the

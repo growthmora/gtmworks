@@ -10,7 +10,6 @@ import { addOne, changeOne } from './cards.mjs';
 import { roomFor } from './checklists.mjs';
 import { commentBody, commentRead } from './comments.mjs';
 import { listDropped, takeFile } from './copies.mjs';
-import { drawerOf } from './drawer.mjs';
 import { origin, step } from './positions.mjs';
 import { aboutCard, cardRead, nameOf } from './rows.mjs';
 
@@ -124,9 +123,11 @@ async function agentAct(db,by,{lock=false}={}) {
  if(!act) throw new Refused(403,'runEnded');
  return act;
 }
-/** The board the Agent asked about, when it named one: its act's alone. @param {{board:string}} act @param {unknown} board */
+/** The board the Agent asked about, when it named one: its act's alone. @param {{id:string,board:string|null}} act @param {unknown} board */
 function sameBoard(act,board) {
- if(board!==undefined&&board!==null&&board!==''&&(typeof board!=='string'||board.toLowerCase()!==act.board)) throw new Refused(403,'otherBoard');
+ // A board act (#2451) names no board (#3420): its Run's grant names the act itself in a board's place (lib/plan-board-acts.mjs).
+ const own=act.board??act.id;
+ if(board!==undefined&&board!==null&&board!==''&&(typeof board!=='string'||board.toLowerCase()!==own)) throw new Refused(403,'otherBoard');
 }
 /**
  * What the person asked for in their own words, for a checklist or a cover: trimmed, at most 1000 characters, or none.
@@ -212,7 +213,7 @@ export const actsStore=({inCompany})=>({
   }),
 
   /**
-   * A board the person describes, proposed by the main Agent (#2451): asked on their own Drawer, with their words. One
+   * A board the person describes, proposed by the main Agent (#2451): asked on no board, there being none yet (#3420), with their words. One
    * waits at a time: asked again while one waits, the one waiting is the answer. A Viewer, a Guest and a visitor have
    * none (asksAgent): a Viewer makes no board. @param {Asker} by @param {{prompt?:unknown}} body
    */
@@ -220,11 +221,13 @@ export const actsStore=({inCompany})=>({
    asksAgent(by);
    const prompt=promptOf('board',body.prompt);
    if(!prompt) throw new Refused(400,'promptMissing');
-   const {board}=await drawerOf(db,by);
+   // The person's own lock, held to the end of the transaction, keeps one act waiting when two tabs ask at once: the row
+   // of their Drawer was that lock until the Drawer went (#3420).
+   await db.query("select pg_advisory_xact_lock(hashtextextended('plan_board board act '||$1::text||' '||$2::text,0))",[by.company,by.person]);
    const [waiting]=await db.query(`select ${actColumns} from plan_board.agent_acts x join public.plan_board_acts n on n.id=x.id
     where x.person_id=$1 and x.act='board' and x.company_id=$2 and x.decided_at is null and n.ended_at is null and n.withdrawn_at is null`,[by.person,by.company]);
    if(waiting) return actOf(waiting);
-   return written(db,by,{board,act:'board',prompt});
+   return written(db,by,{board:null,act:'board',prompt});
   }),
 
   /**
@@ -245,7 +248,7 @@ export const actsStore=({inCompany})=>({
    */
   askCardFromImage:(by,listId,{stored})=>inCompany(by,async db=>{
    asksAgent(by);
-   const list=await lockedList(db,by,listId,undefined,{cards:'added'});
+   const list=await lockedList(db,by,listId);
    if(list.archivedAt) throw notFound();
    if(!cardImageTypes.includes(stored.type)) throw new Refused(400,'notCardImage');
    if(Number(stored.size)>=largestCardImage) throw new Refused(400,'cardImageTooLarge');
@@ -292,7 +295,8 @@ export const actsStore=({inCompany})=>({
    // each other in one order, never each on the other. An act whose card moved meanwhile is read again by the page.
    const [on]=await db.query('select board_id as board from plan_board.agent_acts where id=$1 and company_id=$2 and person_id=$3',[idOf(id),by.company,by.person]);
    if(!on) throw notFound();
-   await readBoard(db,by,on.board,{lock:true});
+   // A board act names no board (#3420).
+   if(on.board) await readBoard(db,by,on.board,{lock:true});
    const act=await ownAct(db,by,id);
    if(act.board!==on.board) throw new Refused(409,'changed');
    if(!act.offered||(!act.suggestion&&!act.suggestion_file)) throw new Refused(409,'nothingSuggested');
@@ -370,7 +374,7 @@ export const actsStore=({inCompany})=>({
    const act=await agentAct(db,by);
    sameBoard(act,board);
    if(act.card) return {act:act.act,...await cardForAgent(db,by,act.board,act.card)};
-   // A board to propose (#2451) reads nothing: there is no board yet, and the Drawer it is asked on is not the Agent's.
+   // A board to propose (#2451) reads nothing: there is no board yet.
    if(act.act==='board') return {act:'board'};
    const access=await readBoard(db,by,act.board);
    const [list]=await db.query('select id,name from plan_board.lists where id=$1 and board_id=$2',[act.list,act.board]);

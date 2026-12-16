@@ -1,7 +1,8 @@
-import { api, drawerBoard, el, say, t } from './shared.js';
+import { api, el, say, t } from './shared.js';
 import { write } from './board.js';
 import { draw, fileAddress } from './lists.js';
 import { cardOf, colourWords, day, initials, myself, personOf, redrawFront, reminderWords, repeatWords, when } from './card.js';
+import { agentFace, withPhoto } from './faces.js';
 import { drawMarkdown } from './description.js';
 import { valueWords } from './activity-words.js';
 import { visiting } from './who.js';
@@ -11,6 +12,8 @@ import { readOrder } from './read-order.js';
 import { icon } from '../card-icons.js';
 import { linkName, linkOption, linksFound } from './mention-links.js';
 import { showShare } from './sharing.js';
+import { micFor } from './dictation.js';
+import { cardOpening, writeTimer } from './timings.js';
 
 /** When this area starts among the board page's (../../areas.mjs pageAreas). */
 export const starts = { when: 'board' };
@@ -53,6 +56,8 @@ let runTimer = null;
 export const commentDrafted = () => [composerEditor, editEditor].some(editor => Boolean(editor?.area.value.trim()));
 /** The history of a card just opened (or none, the card closed): read, with a box to comment in when the person may. */
 export function startHistory(id) {
+  // A card opened anew is timed to its description drawn (#3419).
+  if (id) cardOpening();
   history.anew(); olderReads.anew();
   cardHistory = null; historyFailed = false; editingComment = null; deletingComment = null; reactingTo = null; editEditor = null; readingOlder = false; loadedOlder = false; composing = false;
   // The box is the card's: what is typed in it is posted on it, whichever card is open when it is sent.
@@ -212,11 +217,7 @@ function drawHistory() {
   }
 }
 
-function face(person) { return el('span', { class: 'face', 'aria-hidden': 'true', title: nameOf(person) }, initials(nameOf(person))); }
-/** An Agent's face (#1384): its initials in its own colour, as gtmworks draws it. */
-function agentFace(agent) {
-  return el('span', { class: `face agent agent-${agent?.colour ?? 'slate'}`, 'aria-hidden': 'true', title: agent?.name ?? t('anAgent') }, initials(agent?.name ?? t('anAgent')));
-}
+function face(person) { return withPhoto(el('span', { class: 'face', 'aria-hidden': 'true', title: nameOf(person) }, initials(nameOf(person))), person); }
 /** Who wrote an entry or a comment: an Agent (#1384) for the person who mentioned it, or the person. */
 const authorOf = one => one.agent !== undefined && one.agent !== null ? one.agent.name ?? t('anAgent') : nameOf(one.person);
 function drawEntry(entry) {
@@ -236,9 +237,11 @@ function drawComment(comment) {
   const mine = comment.person.id === myself && !comment.agent;
   const id = comment.id;
   const meta = el('p', { class: 'meta' }, el('bdi', { class: 'who', text: authorOf(comment) }), ' ',
-    comment.agent ? el('span', { class: 'muted', text: `${t('agentFor', nameOf(comment.person))} ` }) : null,
+    // A member Agent's own comment (#3421) is for nobody.
+    comment.agent && comment.person?.id !== comment.agent.id ? el('span', { class: 'muted', text: `${t('agentFor', nameOf(comment.person))} ` }) : null,
     comment.copiedFrom ? el('span', { class: 'muted', text: `${t('copiedCommentBy', nameOf(comment.copiedFrom))} ` }) : null,
-    el('a', { class: 'time', href: commentAddress(id), 'data-focus': `time-${id}`, title: t('commentLink') }, el('time', { datetime: comment.madeAt, text: when(comment.madeAt) })),
+    comment.pending ? el('time', { class: 'time', datetime: comment.madeAt, text: when(comment.madeAt) })
+      : el('a', { class: 'time', href: commentAddress(id), 'data-focus': `time-${id}`, title: t('commentLink') }, el('time', { datetime: comment.madeAt, text: when(comment.madeAt) })),
     comment.editedAt ? el('span', { class: 'muted', text: ` (${t('edited')})` }) : null);
   const parts = [meta];
   if (editingComment === id && editEditor) parts.push(editEditor.element);
@@ -253,7 +256,8 @@ function drawComment(comment) {
       'aria-label': t('reactionLabel', reaction.emoji, String(reaction.people.length), who), onclick: () => react(comment, reaction.emoji, !own) }, `${reaction.emoji} ${reaction.people.length}`);
   }), mayComment() ? el('button', { type: 'button', class: 'reaction add', 'data-focus': `react-${id}`, 'aria-expanded': String(reactingTo === id), 'aria-label': t('addReaction'), title: t('addReaction'), text: '☺+',
     onclick: () => { reactingTo = reactingTo === id ? null : id; drawHistory(); historyBox.querySelector(reactingTo ? `[data-comment="${id}"] .picker button` : `[data-focus="react-${id}"]`)?.focus(); } }) : null);
-  parts.push(reactions);
+  // A comment on its way has no reactions yet: it is not saved (#3419).
+  if (!comment.pending) parts.push(reactions);
   if (reactingTo === id) parts.push(el('div', { class: 'picker', role: 'group', 'aria-label': t('addReaction'),
     onkeydown: event => { if (event.key === 'Escape') { event.preventDefault(); reactingTo = null; drawHistory(); historyBox.querySelector(`[data-focus="react-${id}"]`)?.focus(); } } },
   reactionSet.map(emoji => el('button', { type: 'button', 'data-focus': `pick-${id}-${emoji}`, 'aria-label': emoji, text: emoji, onclick: () => {
@@ -266,7 +270,7 @@ function drawComment(comment) {
     parts.push(el('div', { class: 'confirm', role: 'alertdialog', 'aria-label': t('deleteComment') }, el('p', { text: t('deleteCommentSaid') }),
       el('div', { class: 'row' }, el('button', { type: 'button', class: 'danger', 'data-focus': `confirm-${id}`, text: t('deleteComment'), onclick: () => deleteComment(comment) }),
         el('button', { type: 'button', 'data-focus': `keep-${id}`, text: t('cancel'), onclick: () => { deletingComment = null; drawHistory(); historyBox.querySelector(`[data-focus="delete-${id}"]`)?.focus(); } }))));
-  } else if (editingComment !== id) {
+  } else if (editingComment !== id && !comment.pending) {
     const action = (text, focus, onclick, extra = {}) => el('button', { type: 'button', class: 'link', 'data-focus': focus, text, onclick, ...extra });
     parts.push(el('div', { class: 'comment-actions' },
       mayComment() && action(t('reply'), `reply-${id}`, () => reply(comment)),
@@ -275,7 +279,7 @@ function drawComment(comment) {
       mine && mayComment() && action(t('edit'), `edit-${id}`, () => editComment(comment)),
       mine && mayComment() && action(t('delete'), `delete-${id}`, () => { deletingComment = id; drawHistory(); historyBox.querySelector(`[data-focus="confirm-${id}"]`)?.focus(); })));
   }
-  return el('li', { class: `history-item comment${linkedComment() === id ? ' linked' : ''}`, id: `comment-${id}`, 'data-comment': id },
+  return el('li', { class: `history-item comment${linkedComment() === id ? ' linked' : ''}`, id: `comment-${id}`, 'data-comment': id, 'aria-busy': comment.pending ? 'true' : null },
     comment.agent ? agentFace(comment.agent) : face(comment.person), el('div', { class: 'comment-body' }, parts));
 }
 
@@ -316,8 +320,8 @@ function commentEditor({ body = '', label, save, saved, cancel }) {
     // A space after a name closes the list once nothing longer is named so: the person or Agent was picked or typed whole.
     if (query !== null && /\s$/.test(query) && !offered.some(person => person.name.toLocaleLowerCase().startsWith(query) || (person.name.toLocaleLowerCase().startsWith(query.trim()) && query.trim() && person.name.toLocaleLowerCase() !== query.trim()))) offered = [];
     // The list ends with one line that opens the board's Share (#2940), to bring in a Company Member who is not on the
-    // board: an option like the others, so the keyboard reaches it. A Drawer, and a visitor's board, have no Share.
-    else if (query !== null && !drawerBoard && !visiting) offered.push({ share: true, id: 'share', name: t('mentionNotOnBoard') });
+    // board: an option like the others, so the keyboard reaches it. A visitor's board has no Share.
+    else if (query !== null && !visiting) offered.push({ share: true, id: 'share', name: t('mentionNotOnBoard') });
     asked = query === null ? null : before.length - query.length - 1;
     active = Math.min(active, Math.max(offered.length - 1, 0));
     people.hidden = !offered.length;
@@ -402,7 +406,7 @@ function commentEditor({ body = '', label, save, saved, cancel }) {
   });
   queueMicrotask(fit);
   const element = el('div', { class: 'comment-editor' }, tools, area, people,
-    el('div', { class: 'row' }, saveButton, cancel ? el('button', { type: 'button', text: t('cancel'), onclick: () => cancel() }) : null));
+    el('div', { class: 'row' }, saveButton, cancel ? el('button', { type: 'button', text: t('cancel'), onclick: () => cancel() }) : null, micFor(area, 'comment')));
   return { element, area,
     /** Opens with a mention of a person at its start, the caret after it. */
     mention(person) {
@@ -419,15 +423,36 @@ function countComments(id, by) {
   found.card.comments = Math.max(0, (found.card.comments ?? 0) + by);
   redrawFront(found.card);
 }
-/** A new comment: on the card's history at once once saved. */
+let pendingComments = 0;
+/**
+ * A new comment, drawn on the card's history at once (#3419, ADR 0064), under the person's name, before its request
+ * goes: kept and put in its answer's place once saved; taken off again, and said failed, when the store refuses it.
+ */
 async function postComment(id, text) {
+  const timed = writeTimer('comment');
+  const mine = personOf(myself);
+  const pending = { id: `pending-comment-${++pendingComments}`, pending: true, card: id, body: text, madeAt: new Date().toISOString(), editedAt: null,
+    person: { id: myself, name: mine.name }, agent: null, copiedFrom: null, mention: null, files: [], reactions: [],
+    mentions: [...new Set([...text.matchAll(/\(mention:([0-9a-f-]{36})\)/gi)].map(found => found[1].toLowerCase()))].map(person => ({ id: person, name: personOf(person).name })),
+    agents: [...new Set([...text.matchAll(/\(agent:([0-9a-f-]{36})\)/gi)].map(found => found[1].toLowerCase()))].map(agent => agentsOffered.find(one => one.id === agent)).filter(Boolean) };
+  const shown = cardHistory?.card === id;
+  if (shown) { cardHistory.comments.unshift(pending); drawHistory(); }
+  countComments(id, 1);
   const made = await write('POST', `cards/${id}/comments`, { body: text });
-  if (!made) return false;
+  timed(made);
+  const at = cardHistory?.card === id ? cardHistory.comments.indexOf(pending) : -1;
+  if (!made) {
+    if (at >= 0) { cardHistory.comments.splice(at, 1); drawHistory(); }
+    countComments(id, -1);
+    return false;
+  }
   // A read of the history begun before this write may not hold it: it is let go when it comes.
   drawnChange();
-  if (cardHistory?.card === id && !cardHistory.comments.some(one => one.id === made.id)) { cardHistory.comments.unshift(made); drawHistory(); }
-  // Its card's front counts it (#1378).
-  countComments(id, 1);
+  if (at >= 0) {
+    // A history read meanwhile that holds it already keeps that one.
+    if (cardHistory.comments.some(one => one.id === made.id)) cardHistory.comments.splice(at, 1); else cardHistory.comments[at] = made;
+    drawHistory();
+  } else if (cardHistory?.card === id && !cardHistory.comments.some(one => one.id === made.id)) { cardHistory.comments.unshift(made); drawHistory(); }
   // A comment that mentions an Agent asked it to answer (#1384): its Run is read with the history, and followed from there.
   if (made.agents?.length) readHistory();
   return true;

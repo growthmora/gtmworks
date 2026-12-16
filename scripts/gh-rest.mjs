@@ -1,8 +1,10 @@
 import { execFileSync } from 'node:child_process';
 
 // `gh api` over REST, shared by the scripts that file issues from a workflow or a session (scripts/finding.mjs,
-// scripts/full-suite-tickets.mjs): a cloud session's `gh issue` and every GraphQL call fail, so only REST paths are
-// called, and a body goes on stdin (`--input -`) so no length of it meets the limit of one argument.
+// scripts/full-suite-tickets.mjs): a cloud session's `gh issue` and every GraphQL call fail, so what a session runs calls
+// REST paths alone, and a body goes on stdin (`--input -`) so no length of it meets the limit of one argument. The
+// full-suite ticketer runs in a workflow, whose token may call GraphQL: it reads who closed a ticket there, and falls back
+// to REST when it cannot (#3513).
 
 /** `gh` itself: the arguments, and what goes on its stdin. */
 export const realGh = (args, input) => execFileSync('gh', args, { encoding: 'utf8', input, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 });

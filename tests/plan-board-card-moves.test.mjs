@@ -29,7 +29,7 @@ function racedConnection() {
   query:async(/** @type {string} */ text,/** @type {unknown[]} */ values=[])=>{
    if(text.startsWith('select c.board_id as board from plan_board.cards')) return [{board:cardReads++===0?A:B}];
    if(text.includes('from plan_board.boards b where b.id=$1 and b.company_id=$2')) return [{id:values[0]}];
-   if(text.includes('b.drawer_of as "drawerOf"')) return [{id:values[0],name:'Board',visibility:'company',description:'',template:false,drawerOf:null,closedAt:null,
+   if(text.includes('b.template_category as "templateCategory"')) return [{id:values[0],name:'Board',visibility:'company',description:'',template:false,closedAt:null,
     madeAt:new Date(0),madeBy:person,commenting:'members',addingMembers:'admins',companyEditing:false,showComplete:true,covers:true,cardCounts:false,cardAging:'off'}];
    if(text.startsWith('select role from plan_board.members')) return [{role:'member'}];
    if(text.startsWith('select c.id,c.board_id as board')) return [{id:cardId,board:B,list:listOnB,name:'Card',position:1,start_at:null,due_at:null,complete:false,
