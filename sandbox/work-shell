@@ -65,5 +65,13 @@ session_open() {
 watcher=$!
 wait "$server"
 status=$?
-kill "$watcher" 2> /dev/null
+# A server that ends while its session is open ends the session at once. Once the session is gone, the watcher's TERM may
+# end the server's first process while a child of it ignores TERM, so the watcher runs to its KILL: nobody waits on a
+# closed session. The watcher is ended with KILL: dash defers TERM while it waits on its `sleep`, and a watcher left
+# running would later signal a server process id that may by then belong to another process.
+if session_open; then
+  kill -s KILL "$watcher" 2> /dev/null
+else
+  wait "$watcher"
+fi
 exit "$status"
