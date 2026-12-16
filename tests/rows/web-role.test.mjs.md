@@ -1,4 +1,4 @@
 file: `web-role.test.mjs`
-promise: A web process is the owner unless `GTMWORKS_WEB_ROLE=page` names it a page process, any other value refused at its start; a page process answers every socket upgrade (the Screen, a board, a Hermes dashboard, the Plan board Add-on's, Next's own) 421 with no handler reached and the refused connection closed, and holds no Engine socket (a Turn's, a watch's, a stream's) while the owner does, yet makes a call of one answer as the owner does (#3523).
-runtime: 0.1 s
+promise: A web process is the owner unless `GTMWORKS_WEB_ROLE=page` names it a page process, any other value refused at its start; a page process answers every socket upgrade (the Screen, a board, a Hermes dashboard, the Plan board Add-on's, Next's own) 421 with no handler reached and the refused connection closed, and holds no Engine socket (a Turn's, a watch's, a stream's) while the owner does, yet makes a call of one answer as the owner does (#3523); a page process reads the Turns open now from the owner, through the gateway's `/api/open-turns`, so an Agent mid-Turn draws working with its start and whose Turn it is, another Company and an ended Turn read none, a request without this install's key is refused, and an owner that does not answer is no Turn (#3532).
+runtime: 0.4 s
 decision: new

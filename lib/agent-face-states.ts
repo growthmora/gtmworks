@@ -1,7 +1,7 @@
 import { cache } from 'react';
 import type { supabase } from './supabase';
 import { heldRoutines } from './running-routines.mjs';
-import { openTurnsOf } from './open-turns.mjs';
+import { openTurnsRead } from './open-turns-read.mjs';
 import type { FaceState } from '@/components/face-life';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
@@ -35,16 +35,17 @@ const placeOf=(row:Row):FailurePlace|null=>row.failed_conversation?{conversation
 // Company, merged in: an Agent whose Routine runs is working unless something waits on the reader, and the database's
 // state says everything else. An answer older than two minutes counts as none (lib/running-routines.mjs).
 // A private Conversation's Turn on the Engine's socket (#1485, ADR 0046) is work as a Conversation's Run is: its row holds
-// no Run, so the Turns this server holds open on the Company's Engine (lib/open-turns.mjs openTurnsOf) make their
-// Agents working, whoever's Conversation it is, as the database counts every Conversation's Run.
+// no Run, so the Turns the owner holds open on the Company's Engine (lib/open-turns-read.mjs, read from the owner in a
+// page process, #3532) make their Agents working, whoever's Conversation it is, as the database counts every Conversation's Run.
 // The database's answer, read once per server render for its client and Company (React's cache; a route handler reads it
 // each call): the Shell's sidebar and an Agent's Settings page under it share one read (#1565).
 const faceRows=cache(async(db:Database,company:string)=>db.rpc('agent_face_states',{c:company}));
 export async function agentFaceStates(db:Database,company:string,given?:Record<string,unknown>):Promise<{available:boolean,of:(agent:string)=>AgentFace,states:Record<string,AgentFaceState>}> {
+ const turnsRead=openTurnsRead(company);
  const {data,error}=await faceRows(db,company);
  // Read after the database answers, so an answer that aged out while it read is not counted.
  const routines=given??heldRoutines(company);
- const turns=new Set(openTurnsOf(company).map(open=>open.agent));
+ const turns=new Set((await turnsRead).map(open=>open.agent));
  const faces=new Map(((error?null:data) as Row[]|null||[]).map(row=>{
   const running=Boolean(routines[row.agent])||turns.has(row.agent);
   const state:AgentFaceState=running&&row.state!=='waiting'?'working':row.state;

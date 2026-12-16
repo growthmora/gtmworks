@@ -1012,12 +1012,18 @@ engine_start() {
 }
 # An Engine's containers started (#3411): Docker can answer a stop it asked of an old container with "tried to kill
 # container, but did not receive an exit event", a passing fault that once turned an automatic update into one a person
-# had to finish by hand. Such a stop is tried again once: after a few seconds the container is looked at, and the start
-# goes on when it has stopped. Any other failure, the same answer twice, or a container still running fails as before.
+# had to finish by hand. Such a stop is tried again once, when the container has stopped. The container can report its
+# exit seconds after Docker gave up on it (16 s on 2026-12-15, #3532), so it is looked at again within the start's own
+# budget: the first start, the looks and the one retry share the `wait` seconds the start was given, and the retry gets
+# only what is left of them. Only one container named completely (12 or 64 hex characters) by every line that gave that
+# answer, and by every other line that named a container it could not stop, is looked at; Docker must read it, as that
+# container, stopped. Anything else (no name, two names, a name cut short, a read that fails, another container, one still
+# running at the end of the budget, the same answer twice, any other failure) fails as before.
 engine_up_again_once() {
   # Docker's answer goes to a file through descriptor 7 on Docker's own command, never by redirecting this shell's: an
   # interrupt's rollback runs while the start waits, and what it says must reach the person.
   up_log=$(mktemp) || return 1
+  up_deadline=$(( $(date +%s) + wait ))
   exec 7> "$up_log"
   engine_errors_fd=7 up_status=0
   engine "$1" up -d --wait --wait-timeout "$wait" || up_status=$?
@@ -1026,18 +1032,61 @@ engine_up_again_once() {
   cat "$up_log" >&2
   if [ "$up_status" = 0 ]; then rm -f "$up_log"; return 0; fi
   if ! grep -q 'did not receive an exit event' "$up_log"; then rm -f "$up_log"; return 1; fi
-  stuck=$(sed -n 's/.*cannot stop container:\{0,1\} \([0-9a-f]\{12,64\}\).*/\1/p' "$up_log" | head -n 1)
+  stuck=$(stuck_container "$up_log") || stuck=
   rm -f "$up_log"
-  sleep "${GTMWORKS_STOP_AGAIN_WAIT:-5}"
-  # Only a container Docker names and says has stopped is started again: one it does not name, or cannot look at, may run.
-  if [ -z "$stuck" ] || [ "$(docker inspect -f '{{.State.Running}}' "$stuck" 2> /dev/null)" != false ]; then
-    named='a container'
-    [ -z "$stuck" ] || named="the container $stuck"
-    echo "Docker did not stop $named of $(engine_project "$1"), and it was not seen stopped since." >&2
+  if [ -z "$stuck" ]; then
+    echo "Docker did not stop a container of $(engine_project "$1"), and its answer does not name that one container completely, so the start is not tried again." >&2
+    return 1
+  fi
+  step=${GTMWORKS_STOP_AGAIN_WAIT:-2}
+  [ "$step" -ge 1 ] 2> /dev/null || step=1
+  while :; do
+    if [ $(( $(date +%s) + step )) -ge "$up_deadline" ]; then
+      echo "Docker did not stop the container $stuck of $(engine_project "$1"), and it was not seen stopped since." >&2
+      return 1
+    fi
+    sleep "$step"
+    # Its full id and whether it runs, read together: a read that fails, or answers for another container, is not a stop.
+    seen=$(docker inspect -f '{{.Id}} {{.State.Running}}' "$stuck" 2> /dev/null) || seen=
+    seen_id=${seen%% *} seen_running=${seen#* }
+    case $seen_id in *[!0-9a-f]*|'') seen_id= ;; esac
+    if [ "${#seen_id}" != 64 ] || [ "$seen" != "$seen_id $seen_running" ]; then seen_id=; fi
+    case $seen_id in
+      "$stuck"*) ;;
+      *)
+        echo "Docker did not stop the container $stuck of $(engine_project "$1"), and it could not be read as that container since." >&2
+        return 1;;
+    esac
+    case $seen_running in
+      false) break;;
+      true) ;;
+      *)
+        echo "Docker did not stop the container $stuck of $(engine_project "$1"), and it could not be read as that container since." >&2
+        return 1;;
+    esac
+  done
+  left=$(( up_deadline - $(date +%s) ))
+  if [ "$left" -le 0 ]; then
+    echo "Docker did not stop the container $stuck of $(engine_project "$1") within the start's time, so its start is not tried again." >&2
     return 1
   fi
   echo "Docker did not confirm a container of $(engine_project "$1") stopped; it has stopped now, so its start is tried again." >&2
-  engine "$1" up -d --wait --wait-timeout "$wait"
+  engine "$1" up -d --wait --wait-timeout "$left"
+}
+# The one container Docker said it could not stop for want of an exit event (#3532), from its answer in the file given:
+# printed when every line with that answer names it, and every line that names a container it could not stop names the
+# same one, each time completely (12 or 64 lowercase hex characters, then a colon). Fails otherwise, printing nothing.
+stuck_container() {
+  stuck_ids=$(grep 'did not receive an exit event' "$1" | while IFS= read -r stuck_line; do
+    stuck_id=$(printf '%s\n' "$stuck_line" | sed -n 's/.*cannot stop container:\{0,1\} \([0-9a-f]*\): .*/\1/p')
+    printf '%s\n' "${stuck_id:--}"
+  done; grep 'cannot stop container' "$1" | sed -n 's/.*cannot stop container:\{0,1\} \([^ ]*\).*/\1/p' | sed 's/:$//')
+  stuck_one=$(printf '%s\n' "$stuck_ids" | sort -u)
+  case $stuck_one in *"
+"*|''|-) return 1;; esac
+  case ${#stuck_one} in 12|64) ;; *) return 1;; esac
+  case $stuck_one in *[!0-9a-f]*) return 1;; esac
+  printf '%s\n' "$stuck_one"
 }
 # Zero once the container reports healthy, within the seconds given.
 healthy_within() {
