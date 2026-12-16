@@ -1558,6 +1558,11 @@ jobs:
       # The job reads this commit's check runs (#2407), and which of its workflow runs ended cancelled (#2648).
       checks: read
       actions: read
+      # And the pull request's current head (#3540): an edit on a commit the pull request moved past ends at once.
+      pull-requests: read
+    # The newer head when this edit's commit is no longer the pull request's; `check` then judges nothing of this run.
+    outputs:
+      superseded-by: ${{ steps.edit.outputs.superseded-by }}
     steps:
       - uses: actions/checkout@v4
       # #2407: an edit alone runs no suite, so its green must rest on the commit's code result and never hide it: the
@@ -1565,10 +1570,12 @@ jobs:
       # running is waited for, bounded (#2443): GitHub judges a workflow's newest check suite on the commit, and this
       # edit's suite is the newest, so its verdict is final and the code run it raced is given time to finish first.
       - name: an edit alone waits for, and passes on, the commit's green suites
+        id: edit
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
           RUN_ID: ${{ github.run_id }}
           EDIT_WAIT_SECONDS: '5400'
         run: node scripts/pr-edit-code-result.mjs
@@ -1591,10 +1598,11 @@ jobs:
       # #2867: a newer push or edit cancels a pull request's run in progress, and this job still runs. When a stage was
       # cancelled, it asks whether a newer run of this pull request superseded it: one on a newer head, or, for an edit's
       # run, a newer edit. If one did, that run judges the pull request, every step that judges below is skipped and the
-      # verdict passes naming it. Any other cancel (by hand, a job past its ceiling) stays red.
+      # verdict passes naming it. Any other cancel (by hand, a job past its ceiling) stays red. An edit whose commit is no
+      # longer the pull request's head (#3540) is superseded the same way, by the head its edit-code-result job read.
       - name: a run a newer one superseded
         id: superseded
-        if: ${{ github.event_name == 'pull_request' && contains(needs.*.result, 'cancelled') }}
+        if: ${{ github.event_name == 'pull_request' && (contains(needs.*.result, 'cancelled') || needs.edit-code-result.outputs.superseded-by != '') }}
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -1606,6 +1614,8 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           # An edit's run is in a group of its own (the concurrency above): only a newer edit supersedes it on its head.
           EDIT_RUN: ${{ github.event.action == 'edited' && github.event.changes.base == null }}
+          # #3540: an edit whose commit the pull request moved past, read by its edit-code-result job.
+          EDIT_SUPERSEDED_BY: ${{ needs.edit-code-result.outputs.superseded-by }}
         run: node scripts/ci-verdict.mjs superseded
       # #1332: a pull request is opened only with its ticket's acceptance list ticked. Its body is read from the event, so
       # a body ticked later is read again by the next push or edit.

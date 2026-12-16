@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -690,7 +690,7 @@ const supersededCommand = (runs, env) => {
     encoding: 'utf8',
     env: { PATH: `${dir}:${process.env.PATH}`, RUNS: join(dir, 'runs.jsonl'), GH_ARGS: join(dir, 'args'), GITHUB_OUTPUT: output, REPO: 'o/r', RUN_ID: '90', HEAD_SHA: 'bbbbbbb1', HEAD_REF: 'feature', ...env },
   });
-  const answer = { ...result, output: readFileSync(output, 'utf8'), args: readFileSync(join(dir, 'args'), 'utf8') };
+  const answer = { ...result, output: readFileSync(output, 'utf8'), args: existsSync(join(dir, 'args')) ? readFileSync(join(dir, 'args'), 'utf8') : '' };
   rmSync(dir, { recursive: true, force: true });
   return answer;
 };
@@ -710,12 +710,24 @@ test('the superseded step reads the newer runs for the branch and writes its ans
   assert.match(ours.output, /^by=run 100 on head aaaaaaa/m);
 });
 
+// #3540: an edit on a commit the pull request moved past ends green in its edit-code-result job, naming the newer head;
+// `check` takes that head as the run that supersedes it, reads no runs, and judges nothing of this one.
+test('the superseded step takes the newer head an edit read, without reading the branch\'s runs', () => {
+  const moved = supersededCommand([], { EDIT_RUN: 'true', EDIT_SUPERSEDED_BY: 'ccccccc1234' });
+  assert.equal(moved.status, 0, moved.stderr);
+  assert.match(moved.output, /^by=head ccccccc$/m);
+  assert.match(moved.stdout, /superseded by head ccccccc/);
+  assert.equal(moved.args, '', 'no runs are read');
+});
+
 test('check asks whether a newer run superseded it before any step can fail, and only when a stage was cancelled', async () => {
   const { load } = await import('js-yaml');
   const { check } = load(readFileSync('.github/workflows/ci.yml', 'utf8')).jobs;
   const [, first] = check.steps;
   assert.equal(first.id, 'superseded');
-  assert.equal(first.if, "${{ github.event_name == 'pull_request' && contains(needs.*.result, 'cancelled') }}");
+  // #3540: an edit whose commit the pull request moved past asks too, though nothing of its run was cancelled.
+  assert.equal(first.if, "${{ github.event_name == 'pull_request' && (contains(needs.*.result, 'cancelled') || needs.edit-code-result.outputs.superseded-by != '') }}");
+  assert.equal(first.env.EDIT_SUPERSEDED_BY, '${{ needs.edit-code-result.outputs.superseded-by }}');
   assert.equal(first.run, 'node scripts/ci-verdict.mjs superseded');
   assert.equal(first.env.RUN_ID, '${{ github.run_id }}');
   assert.equal(first.env.HEAD_SHA, '${{ github.event.pull_request.head.sha }}');

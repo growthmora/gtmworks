@@ -12,7 +12,12 @@
 // passing registers integration and the install areas, so the jobs visible so far can all be green while the run still
 // owes one. The code run's own `check` needs every judged job, so it registering after them is the run's finish.
 // The code run's own title and body steps are not evidence either way: re-reading them is what this edit does.
+// A commit the pull request has moved past is not this edit's to judge (#3540): a newer push cancels that head's code
+// run, and the newer head's own run judges the pull request. So the pull request's head is read before the first read
+// of the checks and again on each poll, and an edit whose commit is no longer the head ends at once, green, naming the
+// newer head; it never waits on, nor fails over, the code run that push cancelled. On the current head nothing changes.
 import { spawnSync } from 'node:child_process';
+import { appendFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 
@@ -87,6 +92,9 @@ export function judge(checks, runId, cancelledRuns = []) {
 
 /** What a verdict prints, as [stream, line] pairs: the job's log reads as the edit's reason. */
 export function report(verdict, waitSeconds = 0) {
+  if (verdict.state === 'superseded') {
+    return [['log', `This edit's commit is superseded by ${verdict.by}: the pull request's head moved, so that head's own run judges it.`]];
+  }
   if (verdict.state === 'green') return [['log', `The commit's suites are green: ${[...verdict.latest.keys()].sort().join(', ')}.`]];
   if (!verdict.latest.size && verdict.cancelled?.length) {
     const rest = 'rerun the code: no other run tested the head, so an edit alone has nothing to rest on.';
@@ -111,15 +119,25 @@ export function report(verdict, waitSeconds = 0) {
  * read again every `everySeconds`, for at most `waitSeconds`, and a wait that runs out judges the result still running,
  * or the missing one, as red. A read that answers green at the bound passes on it; the bound stops waiting on a suite
  * that is still running or not yet there, never a verdict that arrived. The head's cancelled workflow runs are read
- * after its check runs, so a cancel is never missed for a run whose jobs were read. `now`
+ * after its check runs, so a cancel is never missed for a run whose jobs were read. The pull request's head (`fetchHead`)
+ * is read before the first read and after every pause: once it is not `headSha`, the verdict is `superseded` (#3540). `now`
  * and `sleep` are given so a test drives the clock instead of waiting.
  */
-export async function waitFor(fetchChecks, { runId, fetchCancelledRuns = () => [], waitSeconds = 0, everySeconds = 60, now = Date.now, sleep: pause = sleep } = {}) {
+export async function waitFor(fetchChecks, { runId, headSha, fetchHead = () => '', fetchCancelledRuns = () => [], waitSeconds = 0, everySeconds = 60, now = Date.now, sleep: pause = sleep } = {}) {
   // A bound or a poll that is not a number would keep the deadline from ever passing; judge at once instead.
   const wait = Number.isFinite(waitSeconds) && waitSeconds > 0 ? waitSeconds : 0;
   const every = Number.isFinite(everySeconds) && everySeconds > 0 ? everySeconds : 60;
   const deadline = now() + wait * 1000;
   const read = () => judge(fetchChecks(), runId, fetchCancelledRuns());
+  // The pull request's head when it is no longer this commit, else null: a head that could not be read moves nothing,
+  // so the edit keeps today's rules rather than passing on a guess (#3540).
+  const movedTo = () => {
+    const head = fetchHead();
+    return head && headSha && head !== headSha ? head : null;
+  };
+  const supersededBy = by => ({ state: 'superseded', by, latest: new Map(), open: [], red: [], cancelled: [], unfinished: [] });
+  let by = movedTo();
+  if (by) return supersededBy(by);
   let verdict = read();
   let shown = null;
   while (verdict.state === 'open' || verdict.state === 'none' || verdict.state === 'cancelled') {
@@ -135,6 +153,8 @@ export async function waitFor(fetchChecks, { runId, fetchCancelledRuns = () => [
     }
     if (now() >= deadline) return { ...verdict, state: 'red', red: verdict.open, waitedOut: true };
     await pause(Math.max(0, Math.min(every * 1000, deadline - now())));
+    by = movedTo();
+    if (by) return supersededBy(by);
     verdict = read();
   }
   return verdict;
@@ -152,9 +172,18 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   };
   const readChecks = () => read(`repos/${process.env.REPO}/commits/${process.env.HEAD_SHA}/check-runs?per_page=100&filter=all`, '.check_runs[] | {id, name, status, conclusion, details_url}', 'check runs');
   const readCancelledRuns = () => read(`repos/${process.env.REPO}/actions/runs?head_sha=${process.env.HEAD_SHA}&per_page=100`, '.workflow_runs[] | select(.conclusion == "cancelled") | .id', 'workflow runs');
+  // The pull request's head (#3540). A read that fails proves no newer head, so it is named and the wait goes on as before.
+  const readHead = () => {
+    if (!process.env.PR_NUMBER) return '';
+    const run = spawnSync('gh', ['api', `repos/${process.env.REPO}/pulls/${process.env.PR_NUMBER}`, '--jq', '.head.sha'], { encoding: 'utf8', timeout: 120_000 });
+    if (run.status !== 0) console.error(`Reading the pull request's head failed: ${(run.stderr || run.error?.message || '').trim()}`);
+    return run.status === 0 ? run.stdout.trim() : '';
+  };
   const asked = Number(process.env.EDIT_WAIT_SECONDS ?? 0);
   const waitSeconds = Number.isFinite(asked) && asked > 0 ? asked : 0;
-  const verdict = await waitFor(readChecks, { runId: process.env.RUN_ID, fetchCancelledRuns: readCancelledRuns, waitSeconds });
+  const verdict = await waitFor(readChecks, { runId: process.env.RUN_ID, headSha: process.env.HEAD_SHA, fetchHead: readHead, fetchCancelledRuns: readCancelledRuns, waitSeconds });
   for (const [stream, line] of report(verdict, waitSeconds)) console[stream](line);
-  process.exitCode = verdict.state === 'green' ? 0 : 1;
+  // `check` reads the newer head from here and judges nothing of this run's (scripts/ci-verdict.mjs superseded).
+  if (verdict.state === 'superseded' && process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `superseded-by=${verdict.by}\n`);
+  process.exitCode = verdict.state === 'green' || verdict.state === 'superseded' ? 0 : 1;
 }
