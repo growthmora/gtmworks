@@ -110,10 +110,11 @@ export function blockingBaseline() {
 
 /**
  * What a pull request changes from the base it names: its changed spec files and the baseline the base held, or the
- * reason the comparison could not be made. CI sets `GTMWORKS_BASE_SHA` on every run of the guard: a pull request's base,
- * or empty on a push or a queue group, which checks the tree alone. A local run leaves it unset and is compared with
- * its merge base with `origin/main`, uncommitted edits included, so it fails as its pull request would (#3537); only a
- * checkout without `origin/main` checks the tree alone.
+ * reason the comparison could not be made. CI's `fast` job sets `GTMWORKS_BASE_SHA`: a pull request's base, or empty on a
+ * push or a queue group, which checks the tree alone. A run that leaves it unset (a local run, or the nightly time-zones
+ * run on main, whose merge base is HEAD) is compared with its merge base with `origin/main`, uncommitted edits
+ * included, so a local run fails as its pull request would (#3537); only a checkout without `origin/main` checks the
+ * tree alone.
  * @param {string | null | undefined} base @param {(args: string[]) => string} [run]
  * @returns {{ changed: string[], wasListed: string[] | null, error?: string }}
  */
