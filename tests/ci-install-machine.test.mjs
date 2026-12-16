@@ -173,5 +173,22 @@ test('the install machine action gives every later step of its job that client b
 test('pulls prints the daemon\'s endpoint errors and is no failure without a machine', () => withDocker(({ call, calls }) => {
   const out = call('pulls');
   assert.equal(out.status, 0, out.stderr);
+  assert.equal(out.stdout, '', 'a machine with no log prints nothing');
   assert.deepEqual(calls(), ['logs install-docker']);
 }));
+
+test('pulls keeps only the lines where the daemon moved past an endpoint or failed a pull, the mirror\'s own error among them', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'install-pulls-'));
+  // The lines run 49900256305's machine wrote (#3576), around ones the filter leaves out.
+  const mirror = 'level=info msg="Attempting next endpoint for pull after error: Get \\"https://mirror.gcr.io/v2/library/registry/manifests/sha256:a3d8\\": unauthorized: authentication failed"';
+  const hub = 'level=error msg="Handler for POST /v1.51/images/create returned error: unauthorized: incorrect username or password"';
+  try {
+    writeFileSync(join(dir, 'docker'), `#!/bin/sh\ncat <<'LOG' >&2\nlevel=info msg="Daemon has completed initialization"\n${mirror}\nlevel=info msg="API listen on [::]:2375"\n${hub}\nLOG\n`);
+    chmodSync(join(dir, 'docker'), 0o755);
+    const out = spawnSync('bash', ['scripts/ci-install-machine.sh', 'pulls'], { encoding: 'utf8', env: { ...process.env, PATH: `${dir}:${process.env.PATH}` } });
+    assert.equal(out.status, 0, out.stderr);
+    assert.deepEqual(out.stdout.trim().split('\n'), [mirror, hub]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
