@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { referencesIn } from '../lib/reference-text.mjs';
 
 // #3534: a ZIP a person attached to a private Conversation's message is read by gtmworks's plugin (zips.py) for the Agent
 // of that Turn: its plain text only, where the Engine staged it, for that session's newest person message only. Over the
@@ -196,3 +197,35 @@ function run() {
  cached=JSON.parse(ran.stdout);
  return cached;
 }
+
+// #3560 review: the plugin reads a message's @file: references exactly as gtmworks's composer and sender do
+// (lib/reference-text.mjs referencesIn), so no reference the sender read as another's value is a file to the plugin.
+// JavaScript's \\w and \\b are ASCII and its \\s its own set, where Python's are Unicode's: each text below reads the same.
+test('the plugin reads the same @file: references a message holds as lib/reference-text.mjs, whatever comes before or between them',()=>{
+ const texts=[
+  '@file:attachments/brief.zip\n\nRead it',
+  '\u00e9@url:https://example.com/?x=@file:attachments/brief.zip',
+  '\u0628@url:https://example.com/?x=@file:attachments/brief.zip',
+  '_@file:attachments/brief.zip',
+  'x@file:attachments/brief.zip and @file:attachments/b.zip.',
+  '@url:https://example.com/\u00a0@file:attachments/a.zip',
+  '@url:https://example.com/\u3000@file:attachments/a.zip',
+  '@url:https://example.com/\u001c@file:attachments/a.zip',
+  '@url:https://example.com/\u0085@file:attachments/a.zip',
+  '(@file:attachments/brief.zip) and @file:"attachments/my notes.zip", @file:`attachments/x (2).zip`',
+  '@tool:x@file:attachments/a.zip @folder:a/@file:attachments/b.zip @diff@file:attachments/c.zip @stagedx',
+  '/@file:attachments/a.zip \u00e9t\u00e9 @image:i.png@file:attachments/d.zip',
+ ];
+ const ran=spawnSync('python3',['-c',String.raw`
+import importlib.util, json, pathlib, sys
+spec = importlib.util.spec_from_file_location('zips', pathlib.Path(sys.argv[1]) / 'zips.py')
+zips = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(zips)
+texts = json.loads(sys.stdin.read())
+print(json.dumps([[zips._value(m.group('value')) for m in zips.REFERENCE.finditer(t) if m.group('kind') == 'file'] for t in texts]))
+`,plugin],{encoding:'utf8',input:JSON.stringify(texts)});
+ assert.equal(ran.status,0,ran.stderr);
+ const python=JSON.parse(ran.stdout);
+ texts.forEach((text,at)=>assert.deepEqual(python[at],referencesIn(text).filter(one=>one.kind==='file').map(one=>one.target),JSON.stringify(text)));
+ assert.deepEqual(python[1],[],'an @file: inside an @url: after a letter is no file');
+});

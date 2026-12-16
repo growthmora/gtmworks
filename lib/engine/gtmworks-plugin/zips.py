@@ -74,8 +74,13 @@ SESSION = re.compile(r"^[A-Za-z0-9_.:-]{1,200}$")
 # another's value (an `@url:` holding one) is that value's text, never a file of its own; gtmworks checked and staged
 # only the `@file:` references it read this way (lib/conversation-references.mjs). Then where the Engine names a staged
 # file from (lib/reference-text.mjs stagedName): `attachments/x`, `profiles/<profile>/attachments/x`, or the whole path.
-REFERENCE = re.compile(r"(?<![\w/])@(?:(?P<simple>diff|staged)\b|(?P<kind>file|folder|image|url|tool|git):"
-                       r"(?P<value>`[^`\n]+`|\"[^\"\n]+\"|'[^'\n]+'|\S+))")
+# JavaScript's classes, written out: its `\w` and `\b` are ASCII alone and its `\s` is its own set of spaces, where
+# Python's are Unicode's (a letter such as "é" before `@url:` would otherwise end that reference's start for Python and
+# not for the composer, and let the `@file:` inside its value through).
+JS_WORD = "A-Za-z0-9_"
+JS_SPACE = "\t\n\v\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
+REFERENCE = re.compile(rf"(?<![{JS_WORD}/])@(?:(?P<simple>diff|staged)(?![{JS_WORD}])|(?P<kind>file|folder|image|url|tool|git):"
+                       rf"(?P<value>`[^`\n]+`|\"[^\"\n]+\"|'[^'\n]+'|[^{JS_SPACE}]+))")
 STAGED = re.compile(r"^(?:/opt/data/)?(?:profiles/(?P<profile>[^/]+)/)?attachments/(?P<name>[^/]+)$")
 PERSON_ROWS = ("SELECT content, display_kind FROM messages WHERE session_id = ? AND role = 'user' ORDER BY id DESC LIMIT ?")
 # The starts of what is not text to read: an executable (ELF, Windows, Mach-O, WebAssembly, a script's #!), an archive or
