@@ -351,19 +351,25 @@ test('in the browser, a comment whose answer is lost after it was saved is sent 
   expect(log.judged('lost twice, then Comment again',exactlyOnce({toldEach:0,attempts:seenAs.slice(2,5),durable:await effects(card,lostTwice)}))).toBe('pass');
 
   // Lost once, and its retry refused (as if the card were closed to comments meanwhile): whether the first attempt was
-  // saved is still unknown, so the words keep their key, and Comment again is answered with the comment it saved.
+  // saved is still unknown, so the words keep their key through every refused press, and Comment again, once allowed, is
+  // answered with the comment it saved.
   const refusedRetry='Ship the teaser';
   drops=1; refusals=1;
   await write(refusedRetry);
   await expect.poll(()=>seenAs.length).toBe(7);
   await expect(box).toHaveValue(refusedRetry);
   expect(await effects(card,refusedRetry)).toEqual({comments:1,history:1,told:0});
+  // Comment pressed again while still refused: refused once more, and the key is still kept with the words.
+  refusals=1;
+  await open.getByRole('button',{name:en.postComment,exact:true}).click();
+  await expect.poll(()=>seenAs.length).toBe(8);
+  await expect(box).toHaveValue(refusedRetry);
   await open.getByRole('button',{name:en.postComment,exact:true}).click();
   await expect(box).toHaveValue('');
   await expect(open.locator('.history-item.comment').filter({hasText:refusedRetry})).toHaveCount(1);
-  expect(attempts.slice(5).map(one=>one.request)).toEqual(Array(3).fill(attempts[5].request));
+  expect(attempts.slice(5).map(one=>one.request)).toEqual(Array(4).fill(attempts[5].request));
   expect(await effects(card,refusedRetry)).toEqual({comments:1,history:1,told:0});
-  expect(log.judged('lost once, its retry refused, then Comment again',exactlyOnce({toldEach:0,attempts:seenAs.slice(5,8),durable:await effects(card,refusedRetry)}))).toBe('pass');
+  expect(log.judged('lost once, its retry and the next press refused, then Comment again',exactlyOnce({toldEach:0,attempts:seenAs.slice(5,9),durable:await effects(card,refusedRetry)}))).toBe('pass');
 
   // The same words written again on purpose: another key, another comment.
   await write(words);

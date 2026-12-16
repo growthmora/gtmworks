@@ -468,7 +468,8 @@ async function postComment(id, text, draft) {
   timed(answer);
   // A retry refused (its card closed to comments meanwhile, say) leaves the first attempt's fate unknown: the key is kept
   // with the words until a comment is answered with it, so a later save of the same words never writes it twice.
-  draft.unsure = !answer && (unsure || mayHaveSaved(failed));
+  // An earlier press's doubt stays too: only an answer with the comment, or the box let go, ends it.
+  draft.unsure = !answer && (draft.unsure || unsure || mayHaveSaved(failed));
   // The board read again after the lost attempt may have come in the second between the two, without this comment or
   // with it: the board is read again once the retry is answered, so the card's count of comments is the store's.
   if (retried) refresh();
