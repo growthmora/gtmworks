@@ -241,7 +241,10 @@ test('the area specs job runs on a pull request only, from the list `changes` gi
   assert.match(step.run, /\.\/ci\.sh area-specs "\$\{specs\[@\]\}"/);
   assert.equal(jobs.changes.outputs['area-specs-run'], '${{ steps.classify.outputs.area-specs-run }}');
   assert.equal(jobs.changes.outputs['area-specs'], '${{ steps.classify.outputs.area-specs }}');
-  assert.match(jobs.changes.steps.find(entry => entry.id === 'classify').run, /node scripts\/area-specs\.mjs plan < "\$RUNNER_TEMP\/changed-files"/);
+  const classify = jobs.changes.steps.find(entry => entry.id === 'classify').run;
+  // #3557: the plan leaves out the `specs` stage's own list, and an unreadable one leaves out nothing.
+  assert.ok(classify.includes('bash scripts/pr-specs.sh "$BASE_SHA" > "$RUNNER_TEMP/repeated-specs" || : > "$RUNNER_TEMP/repeated-specs"'), 'the specs stage\'s list is read');
+  assert.match(classify, /node scripts\/area-specs\.mjs plan "\$RUNNER_TEMP\/repeated-specs" < "\$RUNNER_TEMP\/changed-files"/);
   assert.ok(jobs.check.needs.includes('area-specs'), 'the required check waits for the stage');
   const env = jobs.check.steps.at(-1).env;
   assert.equal(env.AREA_SPECS_RUN, "${{ github.event_name == 'pull_request' && needs.changes.outputs.area-specs-run == 'true' }}");
@@ -298,12 +301,18 @@ test('the repeated specs stage runs on a pull request only, and check reads its 
   assert.ok(start >= 0, 'ci.sh has a specs arm');
   const arm = ci.slice(start, ci.indexOf('\n  ;;', start));
   assert.match(arm, /shift\n  base=\$\{1:-\}/, 'the base is the argument after specs');
-  assert.match(arm, /if \[\[ \$\(git log -1 --format=%s HEAD\) =~ \^Merge\\ \[0-9a-f\]\{40\}\\ into\\ \[0-9a-f\]\{40\}\$ \]\]; then tested=\$\(git rev-parse HEAD\^1\); fi/);
-  // The pull request's own spec files, from a NUL-separated diff whose own failure fails the stage, never an empty list.
-  assert.ok(arm.includes(`git diff --no-ext-diff --no-renames --name-only -z --diff-filter=d "$tested" HEAD -- 'tests/*.spec.ts' 'tests/**/*.spec.ts' > "$changed_file"`), 'the diff reads the pull request\'s own spec files');
-  assert.ok(arm.includes('if ! git diff'), 'the diff\'s failure is read');
-  assert.ok(arm.includes('the specs stage cannot read the diff against $tested'), 'a missing base fails the stage');
-  assert.ok(arm.includes('while IFS= read -r -d \'\' spec; do [[ $spec == tests/proxy/* ]] || changed+=("$spec"); done < "$changed_file"'), 'NUL-separated paths, the proxy suite excluded');
+  // #3557: the spec files come from scripts/pr-specs.sh, the one list the `area-specs` plan also leaves out, whose own
+  // failure fails the stage, never an empty list.
+  assert.ok(arm.includes('if ! bash scripts/pr-specs.sh "$base" > "$changed_file"; then'), 'the stage reads the one list');
+  assert.ok(arm.includes('the specs stage cannot read the spec files this pull request changes'), 'a list it cannot read fails the stage');
+  assert.ok(arm.includes('while IFS= read -r -d \'\' spec; do changed+=("$spec"); done < "$changed_file"'), 'NUL-separated paths');
+  const list = readFileSync('scripts/pr-specs.sh', 'utf8');
+  assert.match(list, /if \[\[ \$\(git log -1 --format=%s HEAD\) =~ \^Merge\\ \[0-9a-f\]\{40\}\\ into\\ \[0-9a-f\]\{40\}\$ \]\]; then tested=\$\(git rev-parse HEAD\^1\); fi/);
+  // The pull request's own spec files, from a NUL-separated diff whose own failure fails the list.
+  assert.ok(list.includes(`git diff --no-ext-diff --no-renames --name-only -z --diff-filter=d "$tested" HEAD -- 'tests/*.spec.ts' 'tests/**/*.spec.ts' > "$changed_file"`), 'the diff reads the pull request\'s own spec files');
+  assert.ok(list.includes('if ! git diff'), 'the diff\'s failure is read');
+  assert.ok(list.includes('the specs list cannot read the diff against $tested'), 'a missing base fails the list');
+  assert.ok(list.includes('while IFS= read -r -d \'\' spec; do [[ $spec == tests/proxy/* ]] || printf \'%s\\0\' "$spec"; done < "$changed_file"'), 'NUL-separated paths, the proxy suite excluded');
   assert.doesNotMatch(arm, /--only-changed/, 'a changed helper is no reason to repeat the specs that import it (#2432)');
   // #2432: a helper-only change has no spec to repeat, and the stage is skipped instead of running the whole suite.
   assert.match(arm, /if \(\( \$\{#changed\[@\]\} == 0 \)\); then/);

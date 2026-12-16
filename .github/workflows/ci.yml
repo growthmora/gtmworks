@@ -180,8 +180,11 @@ jobs:
               if answer=$(node scripts/ci-areas.mjs $main < "$RUNNER_TEMP/changed-files"); then areas=$answer; fi
               # #3536: a pull request runs the browser specs of the app areas it changes, once (scripts/area-specs.mjs), unless
               # it already runs the whole browser suite (over the specs budget, #2317). The queue and main never do (#2800).
+              # It leaves out the specs the `specs` stage repeats, from that stage's own list (#3557); a list it cannot read
+              # leaves out none, so a spec runs here once more rather than in neither stage.
               if [[ "$EVENT_NAME" == pull_request && $(sed -n 's/^integration=//p' <<< "$areas") != true ]]; then
-                node scripts/area-specs.mjs plan < "$RUNNER_TEMP/changed-files"
+                bash scripts/pr-specs.sh "$BASE_SHA" > "$RUNNER_TEMP/repeated-specs" || : > "$RUNNER_TEMP/repeated-specs"
+                node scripts/area-specs.mjs plan "$RUNNER_TEMP/repeated-specs" < "$RUNNER_TEMP/changed-files"
               fi
             fi
           fi
