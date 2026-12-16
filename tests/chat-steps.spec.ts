@@ -1,5 +1,4 @@
-import { test, expect, freshSeed } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
@@ -11,7 +10,6 @@ import { serverLogOf } from './lane.mjs';
 // runs on its own profile in a fake Engine whose management listener serves a session's messages as the pinned release
 // does; Lead keeps that profile. The Conversation is Lead's Engine session (#883): it holds Omar's message, the turn's
 // tool calls and Lead's reply. Opening the chat shows the session's steps within one second (decision 0042).
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
@@ -23,12 +21,12 @@ test.beforeAll(async({browser},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- query(`update public.people set language='en' where id='${omar}'`);
+ await laneRunAsync(`update public.people set language='en' where id='${omar}'`);
  const page=await browser.newPage();
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/home');
   const connection=randomUUID();
-  query(`do $$ begin
+  await laneRunAsync(`do $$ begin
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${connection}','Lead',true,'${profile}');
    insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
@@ -40,7 +38,7 @@ test.afterAll(async()=>{ await fake?.close(); });
 test('a reply\'s steps on screen are its Hermes session\'s, and the chat shows them within one second of opening',async({page})=>{
  const conversation=randomUUID(); const session=`session-${conversation.slice(0,8)}`;
  const sent=Date.parse('2026-11-16T10:12:00Z')/1000;
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
   insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}');
  end $$;`);
  const call=(id:string,name:string,args:object)=>({id,type:'function',function:{name,arguments:JSON.stringify(args)}});
@@ -85,7 +83,7 @@ test('a reply\'s steps on screen are its Hermes session\'s, and the chat shows t
 test('a session read held five seconds holds neither the first byte nor the Conversation\'s frame, and the messages and steps arrive after',async({page})=>{
  const conversation=randomUUID(); const session=`session-${conversation.slice(0,8)}`;
  const sent=Date.parse('2026-11-16T11:12:00Z')/1000;
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
   insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}');
  end $$;`);
  const call={id:'call_1',type:'function',function:{name:'web_search',arguments:JSON.stringify({query:'ad copy'})}};
