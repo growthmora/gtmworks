@@ -267,6 +267,10 @@ test('the area specs job runs on a pull request only, from the list `changes` gi
   const arm = ci.slice(start, ci.indexOf('\n  ;;', start));
   assert.match(arm, /GTMWORKS_HOSTED_ELSEWHERE=true npx playwright test "\$\{filters\[@\]\}"$/);
   assert.doesNotMatch(arm, /--repeat-each/);
+  assert.ok(arm.includes('the area-specs stage selected other files than it was given'), 'the listed files are checked first');
+  // The job's lanes are the ones the budget was planned for, beside the map (scripts/area-specs.mjs).
+  const { LANES } = await import('../scripts/area-specs.mjs');
+  assert.equal(step.env.GTMWORKS_TEST_LANES, String(LANES));
 });
 
 // #2342, #2432: the repeated specs stage runs only on a pull request that adds or changes a browser spec, and repeats

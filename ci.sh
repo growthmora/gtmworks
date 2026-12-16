@@ -249,6 +249,12 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   # Playwright takes a positional argument as a regex over the test's path: escape each, so the file selects itself alone.
   filters=()
   for spec in "$@"; do filters+=("$(printf '%s' "$spec" | sed 's/[.[\*^$()+?{}|]/\\&/g')"); done
+  # The files Playwright lists for those filters must be exactly the ones given, as in `specs`: a spec the filter missed, or
+  # another it caught, would otherwise pass unrun or run unasked.
+  expected=$(printf '%s\n' "${@##*/}" | sort)
+  listed=$(GTMWORKS_HOSTED_ELSEWHERE=true npx playwright test "${filters[@]}" --list --reporter=json | node -e '
+let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);const f=new Set;const w=x=>{for(const y of x.suites||[]){for(const t of y.specs||[])f.add(t.file.replace(/^.*\//,""));w(y)}};w(r);console.log([...f].sort().join("\n"))})')
+  [[ $listed == "$expected" ]] || { echo "the area-specs stage selected other files than it was given: $listed" >&2; exit 1; }
   load_images
   images_loaded
   start_lanes
