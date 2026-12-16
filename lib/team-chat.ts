@@ -172,8 +172,9 @@ function agentLines(message:SessionMessage,context:SessionMessage[],{agents,agen
  return turn.map((part,offset)=>{
   if(part.kind==='asked') return line('to',part.profile,part.body,offset);
   if(part.kind==='from') return line('from',part.profile,part.body);
-  // A delivery that failed says so in one line, naming the profile it was for; the Engine's words are not shown.
-  if(part.body===null) return {id,author:'engine',author_name:'',body:'',to:agents.get(part.profile)?.name??handleOfProfile(part.profile),created_at:at,kind:'undelivered'};
+  // A delivery that failed says so in one line, naming the profile it was for; the Engine's words are not shown. A reply
+  // whose words the Engine clipped and no record on the pages read holds says it came back, never that it failed (#3548).
+  if(part.kind==='undelivered'||part.kind==='unread') return {id,author:'engine',author_name:'',body:'',to:agents.get(part.profile)?.name??handleOfProfile(part.profile),created_at:at,kind:part.kind==='unread'?'replyUnread':'undelivered'};
   return line('reply',part.profile,part.body);
  });
 }

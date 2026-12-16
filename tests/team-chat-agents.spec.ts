@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { workerPasses } from './server-time';
+import { connectOutsideAssistant, outsideAssistantTokens } from './outside-assistant';
 
 // #1031 (spec #1017, ADR 0037 item 6): Agents message each other from their team chats with the Engine's own
 // message_agent, and the team sees both sides. The fake Engine plays the exchange the probe of #969 measured
@@ -18,6 +19,8 @@ const mainProfile=`co-${company.replaceAll('-','')}`;
 const profileOf=(id:string)=>id===mona?mainProfile:`ag-${id.replaceAll('-','')}`;
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 let mona=''; let reach='';
+// #3548: a reply whose one JSON line, its Arabic escaped, is past the 2,000 characters the Engine keeps of a notice.
+const longReply=Array.from({length:24},(_,n)=>`مصدر ${n+1}: ${n+3} ليدز «اتراجعت» ومطابقة للتقرير.`).join('\n');
 const chatOf=(agent:string)=>fake.settings.botChats.get(profileOf(agent));
 const runsIn=(agent:string)=>fake.settings.runs.filter(run=>run.session===chatOf(agent)?.id);
 const wakes=(agent:string)=>runsIn(agent).filter(run=>String(run.input).startsWith('[gtmworks]'));
@@ -45,9 +48,10 @@ test.beforeAll(async({},testInfo)=>{
  end $$;`);
  for(const agent of [mona,reach]) fake.settings.profiles.set(profileOf(agent),{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  fake.settings.livePace=10;
- fake.settings.messageAsks=input=>input.includes('Ask Reach')?{target:profileOf(reach),message:'How many leads came in this week?'}
+ fake.settings.messageAsks=input=>input.includes('Ask Reach in full')?{target:profileOf(reach),message:'Every lead this week, by source.'}
+  :input.includes('Ask Reach')?{target:profileOf(reach),message:'How many leads came in this week?'}
   :input.includes('Ask the root')?{target:'hermes',message:'Ping from Mona.'}:null;
- fake.settings.messageAgentReply=(message,target)=>target==='default'?'Pong.':'42 leads came in.';
+ fake.settings.messageAgentReply=(message,target)=>target==='default'?'Pong.':message.startsWith('Every lead')?longReply:'42 leads came in.';
  fake.settings.reply=(input:string)=>input.startsWith('[gtmworks]')?'Reach says 42 leads: I will plan the week with that.':'I asked.';
 });
 test.afterAll(async()=>{ await fake?.close(); });
@@ -116,4 +120,41 @@ test('a message to the Engine\'s root profile, and its reply, are plain lines na
  await expect(page.locator('.note[data-kind=profileTo]')).toHaveText('لـ @hermes Ping from Mona.');
  await expect(page.locator('.note[data-kind=profileReply]')).toHaveText('رد من @hermes Pong.');
  query(`update public.people set language='en' where id='${omar}'`);
+});
+
+test('a reply too long for the Engine\'s notice is drawn whole, once, on the web and to an Outside assistant, and never as undelivered',async({page,browser})=>{
+ test.setTimeout(180000);
+ fake.settings.messageAgentLogs=true;
+ const before=wakes(mona).length;
+ await signIn(page,'omar@example.com',`/c/rs-learning/team/${mona}`);
+ await send(page,'Ask Reach in full for the leads');
+ // The reply comes back clipped to nothing; the worker wakes Mona once, and Mona's turn reads the delivery's log.
+ await expect.poll(()=>wakes(mona).length,{timeout:30000}).toBe(before+1);
+ const reply=page.locator('.msg[data-kind=fromAgent]').filter({hasText:'مصدر 24'});
+ await expect(reply).toHaveCount(1,{timeout:20000});
+ await expect(reply.locator('.sender bdi').first()).toHaveText('Reach');
+ await expect(reply.locator('.sender__to')).toHaveText('to Mona');
+ // The bubble draws each line of the reply as its own paragraph.
+ await expect(reply.locator('.bubble')).toHaveText(longReply.replaceAll('\n',''));
+ await expect(page.locator('[data-kind=undelivered], [data-kind=replyUnread]')).toHaveCount(0);
+ await noWrapper(page);
+ for(const text of ['process_manage','INTERNAL NOTIFICATION','output truncated']) await expect(page.locator('main .turns')).not.toContainText(text);
+ await workerPasses(['Agent replies']);
+ expect(wakes(mona).length).toBe(before+1);
+ // Read through the Outside assistant's read_team_chat, the same reply once, attributed, and no line calling it undelivered.
+ const flow=await outsideAssistantTokens(browser,'omar@example.com','Claude');
+ const client=await connectOutsideAssistant(flow.tokens.access_token);
+ try {
+  const result=await client.callTool({name:'read_team_chat',arguments:{company:'rs-learning',agent:mona}});
+  const text=(result.content as Array<{type:string,text?:string}>).find(part=>part.type==='text')?.text||'';
+  expect(result.isError,text).toBeFalsy();
+  const messages=JSON.parse(text).messages as Array<{kind?:string,body:string,author_name:string,to?:string}>;
+  expect(messages.filter(message=>message.body===longReply)).toEqual([expect.objectContaining({kind:'fromAgent',author_name:'Reach',to:'Mona'})]);
+  expect(messages.filter(message=>message.kind==='undelivered'||message.kind==='replyUnread')).toEqual([]);
+  for(const raw of ['[IMPORTANT','process_manage','INTERNAL NOTIFICATION','bot_mode_dm']) expect(text).not.toContain(raw);
+ } finally { await client.close(); await flow.context.close(); }
+ // Reach's own chat holds its reply once, under its own name.
+ await page.goto(`/c/rs-learning/team/${reach}`);
+ await expect(page.locator('.msg[data-author=agent] .bubble').filter({hasText:'مصدر 24'})).toHaveCount(1);
+ fake.settings.messageAgentLogs=false;
 });
