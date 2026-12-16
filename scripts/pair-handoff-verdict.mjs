@@ -332,6 +332,9 @@ export const failureKinds=['slow','unready','mismatched','dead'];
 export const failureBoundaries=['before routing','between validation and commit','during commit','immediately after commit','after an acknowledged write'];
 /** Every case of the matrix, by the name its observations carry: `<kind> candidate, <boundary>`. */
 export const failureCases=failureKinds.flatMap(kind=>failureBoundaries.map(boundary=>`${kind} candidate, ${boundary}`));
+/** The longest a failed candidate may serve before the install is routed back to verified A, confirmed: from the fault
+ * to the route back's confirmation (ms). */
+export const recoveryLimit=5000;
 /** Where each boundary's fault must land against the routing's own commit. */
 const landsAt={'before routing':'before validation','between validation and commit':'between validation and commit','during commit':'during commit','immediately after commit':'after commit','after an acknowledged write':'after commit'};
 
@@ -353,12 +356,14 @@ export function faultBoundary({fault,validated,commit}) {
  * failure is detected and the install routed back to verified A by itself: three fresh visits served by A, the Plan
  * board gate answering through the owner with the Member's own Role and the denied board still refused. Throughout,
  * every fresh visit is served a pair verified at its time (A always; B only between the commit and the route back) and
- * the Add-on is the pinned one. A recorded contradiction fails; a fault that did not land where its case puts it, or a
- * part not observed, is inconclusive.
+ * the Add-on is the pinned one. The route back is confirmed within `recoveryLimit` of the fault. A case is exercised
+ * only with work in flight through it (`held`: at least one Turn working through the whole case and the board stream
+ * open). A recorded contradiction fails; a fault that did not land where its case puts it, or a part not observed, is
+ * inconclusive.
  * @param {{boundary:string,fault?:{at:number|null}|null,validated?:{at:number,passed:boolean}|null,revalidated?:{at:number,passed:boolean}|null,
  *  commit?:{from:number,reloaded:number,to:number}|null,candidateLines?:number|null,
  *  recovery?:{detected:number|null,routed:{from:number,to:number}|null,confirmed:boolean|null,addon:{status:number|string,role?:string|null}|null,denied:number|string|null}|null,
- *  visits?:{at:number,identity:string|null}[],addon?:{running:string|null,pinned:string|null}}} record */
+ *  visits?:{at:number,identity:string|null}[],addon?:{running:string|null,pinned:string|null},held?:{turns:number,boardStream:boolean}|null}} record */
 export function failedCandidate(record) {
  const landed=faultBoundary(record);
  const {commit=null,recovery=null}=record;
@@ -374,11 +379,14 @@ export function failedCandidate(record) {
   if(recovery.confirmed===false) return fail('routed back, but A was not seen serving new visits');
   if(typeof recovery.addon?.status==='number'&&recovery.addon.status!==200) return fail(`the Plan board gate answered ${recovery.addon.status} after the route back`);
   if(recovery.denied===200) return fail('the denied board was read after the route back');
+  const took=typeof record.fault?.at==='number'&&recovery.routed?.to?recovery.routed.to-record.fault.at:null;
+  if(took!==null&&recovery.confirmed===true&&took>recoveryLimit) return fail(`routed back ${Math.round(took)} ms after the fault, over ${recoveryLimit} ms`);
  }
  if(!landed) return unknown('the fault was not recorded');
  const intended=landsAt[record.boundary];
  if(landed!==intended) return unknown(`the fault landed ${landed}, not ${intended}`,{landed});
  if(!record.visits?.length) return unknown('no visit was observed in the case');
+ if(!record.held||record.held.turns<1||!record.held.boardStream) return unknown('no Turn, or no board stream, was in flight through the whole case',{held:record.held??null});
  if(!commit) {
   if(record.validated?.passed!==false&&record.revalidated?.passed!==false) return unknown('nothing was routed, and no refusal was recorded');
   if(typeof record.candidateLines!=='number') return unknown('the gateway\'s log of the case was not read');
@@ -506,7 +514,8 @@ export const expectedObservations=[
   {name:`broken fixture: failure: ${label}: routing`,check:'failedCandidate',fixture:true,defined:3526},
   {name:`failure: ${label}: work in flight`,check:'inFlight',defined:3526},
   {name:`broken fixture: failure: ${label}: work in flight`,check:'inFlight',fixture:true,defined:3526},
-  ...(label.endsWith('after an acknowledged write')?[{name:`failure: ${label}: writes across the failure exactly once`,check:'exactlyOnce',defined:3526}]:[])]),
+  ...(label.endsWith('after an acknowledged write')?[{name:`failure: ${label}: writes across the failure exactly once`,check:'exactlyOnce',defined:3526},
+   {name:`broken fixture: failure: ${label}: writes across the failure exactly once`,check:'exactlyOnce',fixture:true,defined:3526}]:[])]),
  {name:'failures: the Turns, streams and a queued job in flight across every case, each with its one owner',check:'oneOwner',defined:3526},
  {name:'failures: the Plan board gate and the denied board through every case',check:'accessUnchanged',defined:3526},
  {name:'broken fixture: no per-request failover, a dead candidate leaves pages unanswered',check:'continuity',fixture:true,defined:3526},
