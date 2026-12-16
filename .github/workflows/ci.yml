@@ -1211,6 +1211,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      # The run's own start, which dates its recordings (#3529).
+      actions: read
       contents: read
       issues: write
     steps:

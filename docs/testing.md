@@ -689,7 +689,9 @@ one ledger instead of an issue each:
   fix's close (the `Fix closed:` stamp `flaky-shape.yml` writes on a person's close as completed with a shape set; a close
   as completed with no stamp, such as the old sweep's, is no fix), the job reopens the issue as
   `ready-for-agent` at once, with a comment that the fix did not hold (#2544). After 7 days, a recording counts in the
-  ledger like any other.
+  ledger like any other. A recording is dated by when its run began (GitHub's `created_at` for the run), not by when the
+  recorder runs: a run begun before a fix's close ran the code the fix replaced, though its recorder can run after the close
+  (#3529, reopened by a run begun on the commit before its fix). When GitHub cannot say, it is dated when it is recorded.
 - **The move of the issues of before** (`flaky-move.yml`, `scripts/flaky-move.mjs`): once, when it lands on `main` and by
   hand, each open `flaky` issue that no `ready-for-agent`, `ready-for-human` or `priority:*` label holds has the recordings
   its comments hold from the last 14 days written to the ledger, then closes as not planned with one comment saying where

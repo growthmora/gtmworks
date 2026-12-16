@@ -13,8 +13,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const self = fileURLToPath(import.meta.url);
 
 /** A stand-in GitHub for one test, with `state` as its start: `{ issues: [{ number, title, body, state, state_reason,
- * closed_at, labels: [name], comments: [{ body, created_at, user }] }] }`; a comment's `user` (its author's login) is
- * the workflow's bot unless it says another. */
+ * closed_at, labels: [name], comments: [{ body, created_at, user }] }], runs: { <id>: <created_at> } }`; a comment's `user`
+ * (its author's login) is the workflow's bot unless it says another, and a run not in `runs` is not found. */
 export function fakeGitHub(t, state = {}) {
   const folder = mkdtempSync(join(tmpdir(), 'gtmworks-fake-github-'));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
@@ -26,7 +26,7 @@ export function fakeGitHub(t, state = {}) {
     comments: (issue.comments ?? []).map((comment, index) => ({ id: issue.number * 1000 + index, created_at: new Date().toISOString(), ...comment })),
   }));
   for (const issue of issues) issue.updated_at ??= [issue.created_at, ...issue.comments.map(comment => comment.created_at)].sort().at(-1);
-  writeFileSync(file, JSON.stringify({ issues, labels: state.labels ?? ['flaky', 'ready-for-agent'], nextId: 1 }));
+  writeFileSync(file, JSON.stringify({ issues, runs: state.runs ?? {}, labels: state.labels ?? ['flaky', 'ready-for-agent'], nextId: 1 }));
   writeFileSync(calls, '');
   writeFileSync(join(folder, 'bin', 'gh'), `#!/bin/sh\nexec "${process.execPath}" "${self}" "$@"\n`);
   chmodSync(join(folder, 'bin', 'gh'), 0o755);
@@ -146,6 +146,11 @@ function answer(data, { method, path, fields, paginate }) {
       issue.updated_at = now;
     }
     return [shown(issue)];
+  }
+  if ((match = path.match(/^repos\/[^/]+\/[^/]+\/actions\/runs\/(\d+)$/)) && method === 'GET') {
+    const created = data.runs?.[match[1]];
+    if (!created) throw new HttpError('HTTP 404: Not Found');
+    return [{ id: Number(match[1]), created_at: created }];
   }
   throw new HttpError(`HTTP 404: no stand-in for ${method} ${path}`);
 }

@@ -282,6 +282,16 @@ function readyIssue(repo, plan, issue, ledger) {
   console.log(`${plan.action === 'ready' ? 'Readied' : 'Reopened'} #${issue.number} as ready-for-agent (${plan.reason === 'fix' ? 'the fix did not hold' : `${plan.recordings.length} recordings within ${DUE_DAYS} days`}).`);
 }
 
+/** When the run at `runUrl` began, in ms, or undefined when GitHub cannot say. A recording is dated by it, not by when the
+ * recorder runs: a run begun before a fix's close ran the code the fix replaced, though its recorder may run after the
+ * close (#3529). A run again of an old run keeps that run's start, and so its code. */
+export function runBegan(repo, runUrl) {
+  const id = String(runUrl ?? '').match(/\/actions\/runs\/(\d+)/)?.[1];
+  if (!id) return undefined;
+  const began = Date.parse(gh(['api', `repos/${repo}/actions/runs/${id}`, '--jq', '.created_at']).trim());
+  return Number.isFinite(began) ? began : undefined;
+}
+
 /** The job: writes this run's recordings to the ledger, comments each on its test's open issue, then opens, reopens or
  * readies the issue of each test the ledger shows due. It reads the whole ledger, so a test a failed run left due is
  * handled by the next. No step of it fails it. */
@@ -290,7 +300,8 @@ export function record(env, [folder, sha, runUrl]) {
   const now = Date.now();
   const records = flakyTests(folder && existsSync(folder) ? readShards(folder) : []);
   if (records.length === 0) { console.log('No browser test passed only on its retry.'); return; }
-  const entries = ledgerEntries(records, { sha, runUrl, at: now });
+  const at = attempt('read when the run began', () => runBegan(repo, runUrl)) ?? now;
+  const entries = ledgerEntries(records, { sha, runUrl, at });
   const ledger = attempt('write to the flaky test ledger', () => writeLedger(repo, entries));
   const issues = attempt('read the flaky issues', () => flakyIssues(repo));
   if (!issues) return;
