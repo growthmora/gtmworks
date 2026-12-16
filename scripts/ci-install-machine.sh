@@ -8,7 +8,8 @@ cd "$(dirname "$0")/.."
 #   images   every image the install proof pulls: the compose file, the Engine template, the fixed older releases' own
 #            mailbox, the app's build bases and the checks' helper images
 #   start    start the machine on 127.0.0.1:2375, removing what an earlier run on a reused runner left first; it reads
-#            Docker Hub through Google's mirror for availability, not speed (#3159), unlike the cache rejected above
+#            Docker Hub through Google's mirror for availability, not speed (#3159), unlike the cache rejected above,
+#            and pulls the checks' helper images into it, each tried three times (#3577)
 #   load     load the run's app and work sandbox images, which the job downloaded into RUNNER_TEMP, into the machine
 #   stop     remove the machine, whatever of it is there
 machine=tcp://127.0.0.1:2375
@@ -24,12 +25,17 @@ images() {
     # The app's base images, and the Plan board Add-on's, which every source install builds (#1366).
     awk '/^FROM/ && $2 ~ /[:@]/ {print $2}' Dockerfile addons/plan-board/Dockerfile
     # The checks' helper images, pinned by digest where scripts/ci-install-lib.sh names each once (#3164).
-    sed -n -E "s/^[a-z]+_image='([^']+@sha256:[a-f0-9]{64})'$/\1/p" scripts/ci-install-lib.sh
+    helpers
     # The helpers install.sh and get.sh run on an install, as they name them: pinned by digest there too (#3186), so a bare tag
     # here fails the digest test.
     grep -o -h -E '(alpine|node):[0-9][0-9a-z.-]*(@sha256:[a-f0-9]{64})?' scripts/install.sh scripts/get.sh
     # The browser image (not Docker Hub's) one check runs.
     grep -o -h -E 'mcr\.microsoft\.com/playwright:[^ "]+' scripts/ci-install-check.sh || true; } | sort -u
+}
+
+# The checks' helper images, in the order scripts/ci-install-lib.sh names each once, pinned by digest (#3164).
+helpers() {
+  sed -n -E "s/^[a-z]+_image='([^']+@sha256:[a-f0-9]{64})'$/\1/p" scripts/ci-install-lib.sh
 }
 
 # A removal of nothing is no failure.
@@ -52,6 +58,15 @@ start() {
     -v "$PWD:$PWD" "$image" --registry-mirror=https://mirror.gcr.io > /dev/null
   for _ in $(seq 1 60); do docker --host "$machine" info > /dev/null 2>&1 && break; sleep 1; done
   docker --host "$machine" info > /dev/null || { echo 'install check failed: DinD readiness' >&2; exit 1; }
+  # The checks' helpers, on the machine before any area runs one with a bare `docker run`, whose one pull no failure of
+  # Docker Hub's may cut short: each is tried three times by the lib's pull_helper (#3577). Docker Hub answered the
+  # machine's pull of the registry image `unauthorized: incorrect username or password` once, after the mirror could not
+  # serve it (run 49889974857), and the release-update area failed before it began.
+  local helper
+  for helper in $(helpers); do
+    DOCKER_HOST=$machine bash -c '. scripts/ci-install-lib.sh; pull_helper "$1"' _ "$helper" \
+      || { echo "install check failed: pull $helper" >&2; exit 1; }
+  done
 }
 
 # The images the run's image job made (#403, #2485), loaded at once, the app image under the tag the compose file's `web`

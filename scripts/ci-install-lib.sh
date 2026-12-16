@@ -452,8 +452,9 @@ clear_release_fixture() {
 }
 # A helper image pulled before its first run unless the machine has it, tried three times (#3577): Docker Hub answered
 # one anonymous pull of the pinned registry image `unauthorized: incorrect username or password` after the mirror could
-# not serve it (run 49889974857), and the release-update area failed before it began. The digest makes each try the same
-# bytes, so a second try changes nothing but the luck of the registry.
+# not serve it (run 49889974857), and the release-update area failed before it began. CI's machine pulls every helper so
+# when it starts (scripts/ci-install-machine.sh), and an area pulls the ones it starts so too. The digest makes each try
+# the same bytes.
 pull_helper() {
   docker image inspect "$1" > /dev/null 2>&1 && return 0
   local try
@@ -465,7 +466,8 @@ pull_helper() {
 }
 # The local registry a release area serves its test releases from: each area that needs one starts its own (#406).
 start_registry() {
-  pull_helper "$registry_image" && pull_helper "$curl_image" || fail "pull the local registry's image"
+  pull_helper "$registry_image" || fail "pull the local registry's image"
+  pull_helper "$curl_image" || fail 'pull the image that asks the local registry whether it answers'
   docker rm -f install-registry > /dev/null 2>&1 || true
   docker run -d --name install-registry -p 127.0.0.1:5000:5000 "$registry_image" > /dev/null || fail 'local registry'
   for attempt in $(seq 1 30); do docker run --rm --network host "$curl_image" -sf http://127.0.0.1:5000/v2/ > /dev/null && break; sleep 1; done
