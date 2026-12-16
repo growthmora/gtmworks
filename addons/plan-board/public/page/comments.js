@@ -1,5 +1,5 @@
 import { api, el, later, say, t } from './shared.js';
-import { write } from './board.js';
+import { refresh, write } from './board.js';
 import { draw, fileAddress } from './lists.js';
 import { cardOf, colourWords, day, initials, myself, personOf, redrawFront, reminderWords, repeatWords, when } from './card.js';
 import { agentFace, withPhoto } from './faces.js';
@@ -61,7 +61,7 @@ export function startHistory(id) {
   history.anew(); olderReads.anew();
   cardHistory = null; historyFailed = false; editingComment = null; deletingComment = null; reactingTo = null; editEditor = null; readingOlder = false; loadedOlder = false; composing = false;
   // The box is the card's: what is typed in it is posted on it, whichever card is open when it is sent.
-  composerEditor = id && mayComment() ? commentEditor({ label: t('writeComment'), save: text => postComment(id, text) }) : null;
+  composerEditor = id && mayComment() ? commentEditor({ label: t('writeComment'), save: (text, draft) => postComment(id, text, draft) }) : null;
   scrollToComment = Boolean(linkedComment());
   // The card just opened shows that its history is on its way, and its own box, never the last card's.
   if (id) { drawHistory(); readHistory(); } else historyBox.replaceChildren();
@@ -372,14 +372,23 @@ function commentEditor({ body = '', label, save, saved, cancel }) {
   const saveButton = el('button', { type: 'button', class: 'primary', text: t(cancel ? 'save' : 'postComment'), disabled: !body.trim(), onclick: () => submit() });
   const offerSave = () => { saveButton.disabled = saving || !area.value.trim(); };
   const stored = () => mentioned.kept(area.value);
+  /**
+   * The new comment this box is sending (#3522): its words and the request key made with its first attempt, kept while an
+   * attempt at it may have been saved, so Comment pressed again on the same words writes it at most once. Other words, the
+   * box emptied, or the comment saved or refused, and the next one is another comment with a key of its own.
+   */
+  let draft = null;
   const submit = async () => {
     if (saving || !area.value.trim()) return;
     // What is typed (or a mention picked) while it is saved is kept: the box empties, or the edit closes, only
     // when it still holds what was sent.
     const sent = area.value, sentBody = stored();
+    if (draft?.words !== sentBody) draft = { words: sentBody, key: crypto.randomUUID(), unsure: false };
+    const sending = draft;
     saving = true; offerSave();
-    const done = await save(sentBody);
+    const done = await save(sentBody, sending);
     saving = false;
+    if (draft === sending && !sending.unsure) draft = null;
     if (done && area.value === sent && stored() === sentBody) {
       if (saved) saved();
       else { area.value = ''; mentioned.clear(); fit(); }
@@ -387,7 +396,7 @@ function commentEditor({ body = '', label, save, saved, cancel }) {
     offerSave();
   };
   const fit = () => { if (!area.isConnected) return; area.style.height = 'auto'; area.style.height = `${Math.min(area.scrollHeight, 320)}px`; };
-  area.addEventListener('input', () => { fit(); offer(); offerSave(); });
+  area.addEventListener('input', () => { if (!area.value.trim()) draft = null; fit(); offer(); offerSave(); });
   area.addEventListener('click', offer);
   area.addEventListener('focus', fit);
   area.addEventListener('blur', () => { offered = []; people.hidden = true; area.setAttribute('aria-expanded', 'false'); });
@@ -424,13 +433,6 @@ function countComments(id, by) {
   redrawFront(found.card);
 }
 let pendingComments = 0;
-/**
- * The request key of each comment the person means to write (#3522), by its card and its words: made with its first
- * attempt and sent with every attempt at it, so the store writes it once however many of them reach it. It is let go once
- * the comment is saved or refused, so the same words written again on purpose are another comment; one whose answer never
- * came keeps it, and Save pressed again on the same words is answered with the comment if the first was saved.
- */
-const commentRequests = new Map();
 /** A write whose answer never came, or that the way to the Add-on refused while it was away: it may have been saved. */
 const mayHaveSaved = error => Boolean(error?.lost) || error?.status === undefined || [502, 503, 504].includes(error.status);
 /**
@@ -439,7 +441,7 @@ const mayHaveSaved = error => Boolean(error?.lost) || error?.status === undefine
  * request whose answer was lost is sent again once, a second later, with the same key (#3522), before anything is said:
  * the store answers it with the comment the first wrote, so the person never has to guess whether it stuck.
  */
-async function postComment(id, text) {
+async function postComment(id, text, draft) {
   const timed = writeTimer('comment');
   const mine = personOf(myself);
   const pending = { id: `pending-comment-${++pendingComments}`, pending: true, card: id, body: text, madeAt: new Date().toISOString(), editedAt: null,
@@ -449,20 +451,27 @@ async function postComment(id, text) {
   const shown = cardHistory?.card === id;
   if (shown) { cardHistory.comments.unshift(pending); drawHistory(); }
   countComments(id, 1);
-  const meant = `${id}\n${text}`;
-  if (!commentRequests.has(meant)) commentRequests.set(meant, crypto.randomUUID());
-  const request = commentRequests.get(meant);
-  let failed = null;
+  // The box's draft holds the request key (#3522), sent with every attempt at this comment, so the store writes it once
+  // however many of them reach it.
+  const request = draft.key;
+  let failed = null, unsure = false;
   // A refusal is said as any write's is; an attempt that may have been saved is said below, once no retry is left.
   const send = () => write('POST', `cards/${id}/comments`, { body: text, request }, { answered: error => { failed = error; return mayHaveSaved(error); } });
   let answer = await send();
-  if (!answer && mayHaveSaved(failed)) {
+  const retried = !answer && mayHaveSaved(failed);
+  if (retried) {
+    unsure = true;
     await new Promise(done => { setTimeout(done, later(1)); });
     failed = null;
     answer = await send();
   }
   timed(answer);
-  if (answer || !mayHaveSaved(failed)) commentRequests.delete(meant);
+  // A retry refused (its card closed to comments meanwhile, say) leaves the first attempt's fate unknown: the key is kept
+  // with the words until a comment is answered with it, so a later save of the same words never writes it twice.
+  draft.unsure = !answer && (unsure || mayHaveSaved(failed));
+  // The board read again after the lost attempt may have come in the second between the two, without this comment or
+  // with it: the board is read again once the retry is answered, so the card's count of comments is the store's.
+  if (retried) refresh();
   // An attempt answered with the comment an earlier one wrote says so (`entries` 0); the comment is drawn as it is.
   const made = answer && { ...answer };
   if (made) delete made.entries;

@@ -140,14 +140,22 @@ test('through the gate, a comment sent again with its key is written once and an
   await query(`delete from plan_board.activity where id=${Number(extra)}`);
   expect(await effects(card,words)).toEqual({comments:1,history:1,told:1});
 
-  // A retry that races the first attempt's commit: the board is held by another transaction while a fresh key's first
-  // attempt and its retry both arrive; they take the board one after the other, and the retry is answered with what the
-  // first committed, never written again.
+  // A retry that races the first attempt's commit: another transaction holds the board until a fresh key's first attempt
+  // and its retry are both seen waiting on it (or 20 s pass); they then take the board one after the other, and the retry
+  // is answered with what the first committed, never written again. Each step waits on the database's own state.
   const raced=crypto.randomUUID(), racedWords=`${words} (raced)`;
-  const held=query(`begin; select 1 from plan_board.boards where id='${board}' for update; select pg_sleep(1.5); commit;`);
-  await new Promise(done=>{ setTimeout(done,300); });
+  const waiting=`(select count(*) from pg_stat_activity where wait_event_type='Lock' and query like '%plan_board.boards%')`;
+  // One psql call is one transaction: the board stays held until the function returns how many attempts it saw waiting.
+  const held=query(`create function pg_temp.hold_board() returns int language plpgsql as $hold$ declare since timestamptz:=clock_timestamp(); begin
+   perform 1 from plan_board.boards where id='${board}' for update;
+   -- The activity a transaction reads is a snapshot of its first read: cleared each round, so new waiters are seen.
+   loop perform pg_stat_clear_snapshot(); exit when ${waiting}>=2 or clock_timestamp()-since>interval '20 seconds'; perform pg_sleep(0.05); end loop;
+   return ${waiting}; end $hold$; select pg_temp.hold_board();`)
+  // The holder has the board: its statement is running, so the requests below find the board taken.
+  await expect.poll(async()=>(await laneRowsAsync<{n:number}>(`select count(*)::int as n from pg_stat_activity where state='active' and pid<>pg_backend_pid()
+   and query like '%pg_temp.hold'||'_board()%'`))[0].n).toBe(1);
   const racing=await Promise.all([member,again].map(one=>call(one.request,'POST',`cards/${card}/comments`,{body:racedWords,request:raced})));
-  await held;
+  expect(Number(await held)).toBe(2);
   expect(racing.map(one=>one.status)).toEqual([201,201]);
   expect(racing[0].body.id).toBe(racing[1].body.id);
   expect(racing.filter(one=>one.body.entries===0)).toHaveLength(1);
@@ -160,16 +168,19 @@ test('through the gate, a comment sent again with its key is written once and an
   expect(twice.body.id).not.toBe(first.body.id);
   expect(await effects(card,words)).toEqual({comments:2,history:2,told:2});
   expect(log.judged('the same words again with a new key',exactlyOnce({meant:2,toldEach:1,attempts:[first,twice].map(answered),durable:await effects(card,words)}))).toBe('pass');
-  /** An attempt that must be refused, judged with the counts read around it. */
-  const refusedAs=async(name:string,attempt:Promise<Answer>)=>{
-   const before=await effects(card,words), sent=await attempt;
-   expect(log.judged(name,refusedWithNothing({attempt:answered(sent),before,after:await effects(card,words)}))).toBe('pass');
+  /**
+   * An attempt that must be refused, judged with the counts read around it: those of the card and the words it was sent
+   * with, so a comment it wrote anywhere it was aimed is seen.
+   */
+  const refusedAs=async(name:string,attempt:()=>Promise<Answer>,on=card,attempted=words)=>{
+   const before=await effects(on,attempted), sent=await attempt();
+   expect(log.judged(name,refusedWithNothing({attempt:answered(sent),before,after:await effects(on,attempted)}))).toBe('pass');
    return sent;
   };
 
   // A key sent with other words, or for another card, is refused and answers nothing of what it wrote.
   for(const [body,on] of [[{body:`${words}!`,request:key},card],[{body:words,request:key},second]] as const) {
-   const refused=await refusedAs(`${log.keyOf(key)} with ${on===card?'other words':'another card'}`,call(member.request,'POST',`cards/${on}/comments`,body));
+   const refused=await refusedAs(`${log.keyOf(key)} with ${on===card?'other words':'another card'}`,()=>call(member.request,'POST',`cards/${on}/comments`,body),on,body.body);
    expect(refused).toEqual({status:409,body:{error:'requestReused'}});
   }
   expect((await call(member.request,'POST',`cards/${card}/comments`,{body:words,request:'not-a-key'}))).toEqual({status:400,body:{error:'requestInvalid'}});
@@ -186,12 +197,12 @@ test('through the gate, a comment sent again with its key is written once and an
 
   // Someone who does not read the private board, or reads it in another Company, is refused before the key is looked at
   // (a Company Viewer writes no comment anywhere, refused before any board is read).
-  expect((await refusedAs(`${log.keyOf(key)} from a Contributor off the private board`,call(outsider.request,'POST',`cards/${card}/comments`,{body:words,request:key}))).status).toBe(404);
+  expect((await refusedAs(`${log.keyOf(key)} from a Contributor off the private board`,()=>call(outsider.request,'POST',`cards/${card}/comments`,{body:words,request:key}))).status).toBe(404);
   await query(`insert into public.company_addons (company_id,addon,turned_on,changed_by) values ('${aleem}','plan-board',true,'${people.omar}')
    on conflict (company_id,addon) do update set turned_on=true`);
   const elsewhere=await signedIn(browser,'omar@example.com','/c/aleem/plan');
   try {
-   const crossed=await refusedAs(`${log.keyOf(key)} from another Company`,call(elsewhere.request,'POST',`cards/${card}/comments`,{body:words,request:key},'/c/aleem/plan/addon'));
+   const crossed=await refusedAs(`${log.keyOf(key)} from another Company`,()=>call(elsewhere.request,'POST',`cards/${card}/comments`,{body:words,request:key},'/c/aleem/plan/addon'));
    expect(crossed.status).toBe(404);
    expect(JSON.stringify(crossed.body)).not.toContain(first.body.id);
   } finally { await elsewhere.context.close(); }
@@ -235,7 +246,7 @@ test('through the gate, a comment sent again with its key is written once and an
 
   // Access is asked again on every attempt: once the Member is off the board, their own key answers nothing.
   expect((await call(admin.request,'DELETE',`boards/${board}/members/${people.manager}`)).status).toBe(200);
-  expect((await refusedAs(`${log.keyOf(key)} after the Member was removed from the board`,call(member.request,'POST',`cards/${card}/comments`,{body:words,request:key}))).status).toBe(404);
+  expect((await refusedAs(`${log.keyOf(key)} after the Member was removed from the board`,()=>call(member.request,'POST',`cards/${card}/comments`,{body:words,request:key}))).status).toBe(404);
   expect(await effects(card,words)).toEqual({comments:2,history:2,told:2});
   const removed=await afterRestart({by:{company:rs,person:people.manager,role:'manager'},card,body:{body:words,request:key}});
   expect(removed).toEqual({status:404,error:'notFound'});
@@ -255,7 +266,7 @@ test('through the gate, a comment sent again with its key is written once and an
  }
 });
 
-test('in the browser, a comment whose answer is lost after it was saved is sent again once and shown once; one lost twice is said maybe saved, shown from a fresh read, and Comment again answers it, and the same words again are another comment',async({browser},testInfo)=>{
+test('in the browser, a comment whose answer is lost after it was saved is sent again once and shown once; one lost twice is said maybe saved, shown from a fresh read, and Comment again answers it, as it does after a retry refused, and the same words again are another comment',async({browser},testInfo)=>{
  const author=await signedIn(browser,'manager@example.com');
  const reader=await signedIn(browser,'reviewer@example.com');
  const log=attemptsLog();
@@ -278,11 +289,17 @@ test('in the browser, a comment whose answer is lost after it was saved is sent 
   const attempts:Array<{request:string,body:string}>=[];
   // What each attempt was answered as the page saw it: lost (the answer dropped), or its status and the comment it names.
   const seenAs:Array<{status:number|'lost',comment?:string|null}>=[];
-  let drops=1;
+  let drops=1, refusals=0;
   const lose=async(route:Route)=>{
    if(route.request().method()!=='POST') return route.continue();
    const sent=route.request().postDataJSON() as {request:string,body:string};
    attempts.push(sent);
+   // Once the drops are spent, an attempt may be refused before it reaches the Add-on, as a closed card would refuse it.
+   if(drops===0&&refusals>0) {
+    refusals--; seenAs.push({status:403,comment:null});
+    log.note(`${log.keyOf(sent.request)}: refused 403 before it reached the Add-on`);
+    return route.fulfill({status:403,json:{error:'forbidden'}});
+   }
    const answer=await route.fetch();
    const named=(await answer.json().catch(()=>null))?.id??null;
    seenAs.push(drops>0?{status:'lost'}:{status:answer.status(),comment:named});
@@ -333,6 +350,21 @@ test('in the browser, a comment whose answer is lost after it was saved is sent 
   expect(await effects(card,lostTwice)).toEqual({comments:1,history:1,told:0});
   expect(log.judged('lost twice, then Comment again',exactlyOnce({toldEach:0,attempts:seenAs.slice(2,5),durable:await effects(card,lostTwice)}))).toBe('pass');
 
+  // Lost once, and its retry refused (as if the card were closed to comments meanwhile): whether the first attempt was
+  // saved is still unknown, so the words keep their key, and Comment again is answered with the comment it saved.
+  const refusedRetry='Ship the teaser';
+  drops=1; refusals=1;
+  await write(refusedRetry);
+  await expect.poll(()=>seenAs.length).toBe(7);
+  await expect(box).toHaveValue(refusedRetry);
+  expect(await effects(card,refusedRetry)).toEqual({comments:1,history:1,told:0});
+  await open.getByRole('button',{name:en.postComment,exact:true}).click();
+  await expect(box).toHaveValue('');
+  await expect(open.locator('.history-item.comment').filter({hasText:refusedRetry})).toHaveCount(1);
+  expect(attempts.slice(5).map(one=>one.request)).toEqual(Array(3).fill(attempts[5].request));
+  expect(await effects(card,refusedRetry)).toEqual({comments:1,history:1,told:0});
+  expect(log.judged('lost once, its retry refused, then Comment again',exactlyOnce({toldEach:0,attempts:seenAs.slice(5,8),durable:await effects(card,refusedRetry)}))).toBe('pass');
+
   // The same words written again on purpose: another key, another comment.
   await write(words);
   await expect(box).toHaveValue('');
@@ -346,9 +378,10 @@ test('in the browser, a comment whose answer is lost after it was saved is sent 
   for(const view of [open,seen]) {
    await expect(view.locator('.history-item.comment').filter({hasText:words})).toHaveCount(2);
    await expect(view.locator('.history-item.comment').filter({hasText:lostTwice})).toHaveCount(1);
+   await expect(view.locator('.history-item.comment').filter({hasText:refusedRetry})).toHaveCount(1);
   }
-  expect(socketFrames.filter(one=>one.includes(card))).toHaveLength(3);
-  log.note('after a fresh read of both pages: the first words twice (meant twice), the second once; comment.added frames on the other page\'s socket: 3');
+  expect(socketFrames.filter(one=>one.includes(card))).toHaveLength(4);
+  log.note('after a fresh read of both pages: the first words twice (meant twice), the others once each; comment.added frames on the other page\'s socket: 4');
  } finally {
   await testInfo.attach('attempts-and-effects.txt',{body:log.lines.join('\n'),contentType:'text/plain'});
   for(const one of [author,reader]) await one.context.close().catch(()=>{});

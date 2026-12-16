@@ -47,8 +47,10 @@ export function exactlyOnce({meant=1,toldEach,attempts,durable}) {
  */
 export function refusedWithNothing({attempt,before,after}) {
  if(!attempt||!before||!after) return unknown('the attempt or the counts around it were not recorded');
+ const parts=/** @type {const} */(['comments','history','told']);
+ if(parts.some(part=>!Number.isInteger(before[part])||!Number.isInteger(after[part]))) return unknown('a count around the attempt was not recorded');
  if(typeof attempt.status!=='number'||attempt.status<400||attempt.status>=500) return fail(`the attempt was answered ${attempt.status}, not refused`);
  if(attempt.comment||/"id"\s*:/.test(JSON.stringify(attempt.body??null))) return fail('the refusal named a comment');
- for(const part of /** @type {const} */(['comments','history','told'])) if(before[part]!==after[part]) return fail(`the refused attempt changed ${part}: ${before[part]} → ${after[part]}`);
+ for(const part of parts) if(before[part]!==after[part]) return fail(`the refused attempt changed ${part}: ${before[part]} → ${after[part]}`);
  return pass(`refused ${attempt.status}, nothing read or written`);
 }

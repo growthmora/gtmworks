@@ -41,4 +41,6 @@ test('missing evidence is inconclusive, never a pass',()=>{
  assert.equal(exactlyOnce({toldEach:1,attempts:lostThenAnswered,durable:null}).verdict,'inconclusive');
  assert.equal(exactlyOnce({toldEach:1,attempts:lostThenAnswered,durable:/** @type {any} */({comments:1,history:undefined,told:1})}).verdict,'inconclusive');
  assert.equal(refusedWithNothing({attempt:{status:404},before:null,after:{comments:1,history:1,told:1}}).verdict,'inconclusive');
+ // Counts with a part missing on both sides would look unchanged: inconclusive, not a pass.
+ assert.equal(refusedWithNothing({attempt:{status:404},before:/** @type {any} */({comments:1,told:1}),after:/** @type {any} */({comments:1,told:1})}).verdict,'inconclusive');
 });
