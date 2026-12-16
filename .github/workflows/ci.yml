@@ -62,7 +62,8 @@ concurrency:
 
 # Docker Hub with no account (#3573): the runner image signs its Docker client in to Docker Hub as `githubactions`, and
 # when Docker Hub refused that sign-in every pull failed, through the mirror too; the same pulls with no account passed.
-# A directory of its own outside the checkout, holding no sign-in, so no job reads the runner's.
+# A directory of its own outside the checkout, holding no sign-in, so no job reads the runner's; under /tmp, since a
+# workflow's own env cannot name runner.temp (the release's check uses $RUNNER_TEMP/no-account inside a step).
 env:
   DOCKER_CONFIG: /tmp/gtmworks-docker-no-account
 

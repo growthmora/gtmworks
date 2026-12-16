@@ -47,9 +47,10 @@ test('the workflows that pull without signing in pull from Docker Hub with no ac
     const config = workflow.env?.DOCKER_CONFIG;
     assert.equal(typeof config, 'string', `${file} sets DOCKER_CONFIG for every job`);
     assert.match(config, /^\/tmp\/[\w.-]+$/, `${file}'s DOCKER_CONFIG is a directory of its own, outside the checkout and the runner's home`);
-    const jobSteps = Object.values(workflow.jobs).flatMap(({ steps: s = [], env = {} }) => [env, ...s.map(step => step.env ?? {})]);
-    for (const env of jobSteps) assert.ok(!('DOCKER_CONFIG' in env), `${file} does not set DOCKER_CONFIG back for one job or step`);
-    for (const { uses = '' } of Object.values(workflow.jobs).flatMap(({ steps: s = [] }) => s)) {
+    const jobs = Object.values(workflow.jobs);
+    const scopedEnvs = jobs.flatMap(({ steps: jobSteps = [], env = {} }) => [env, ...jobSteps.map(step => step.env ?? {})]);
+    for (const env of scopedEnvs) assert.ok(!('DOCKER_CONFIG' in env), `${file} does not set DOCKER_CONFIG back for one job or step`);
+    for (const { uses = '' } of jobs.flatMap(({ steps: jobSteps = [] }) => jobSteps)) {
       assert.ok(!uses.startsWith('docker/login-action@'), `${file} signs in nowhere, so the no-account directory stays empty`);
     }
   }
