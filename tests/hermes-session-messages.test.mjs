@@ -344,3 +344,16 @@ test('a read that still lands in a sub-agent\'s session is never drawn, and one 
   assert.equal(unknown.state!=='found'&&unknown.strayed,undefined);
  } finally { await fake.close(); }
 });
+
+test('a dashboard that serves no plugin read leaves the session unread now, never missing; the plugin\'s own 404 is missing (#3534)',async()=>{
+ const fake=await fakeHermes();
+ try {
+  fake.settings.sessions.set('route-p',{profile,started_at:1,messages:rowsOf('own',4)});
+  fake.settings.pluginRouteGone=true;
+  assert.equal((await readSessionMessages(connection(fake),'route-p')).state,'unreachable','a route the profile does not serve says nothing of the session');
+  assert.equal((await findSessionMessage(connection(fake),'route-p',()=>true)).state,'unreachable');
+  fake.settings.pluginRouteGone=false;
+  assert.equal((await readSessionMessages(connection(fake),'route-p')).state,'found');
+  assert.equal((await readSessionMessages(connection(fake),'route-gone')).state,'missing','the route\'s own answer for a session it does not hold');
+ } finally { await fake.close(); }
+});

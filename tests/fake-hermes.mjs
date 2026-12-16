@@ -11,6 +11,7 @@ import { sharedSkillNames } from '../lib/shared-skills.mjs';
 import { ownProfile } from '../lib/engine/skills.mjs';
 import { everyAgentTools } from '../lib/engine/plan-board-tools.mjs';
 import { chatSocket, labelsOf } from './fake-hermes-socket.mjs';
+import { walkTip } from './fake-hermes-socket/sessions.mjs';
 import { originOf, readLaneClock } from './lane.mjs';
 // The pinned Engine's Kanban wake text (locales/en.yaml gateway.kanban.wake, gateway/kanban_watchers_notifier.py build_wake_text).
 const kanbanWakeStatus={completed:'completed',crashed:'crashed (worker exited); dispatcher will retry',blocked:'blocked; needs attention'};
@@ -1146,6 +1147,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // it; and how many pages were read with it.
   pluginReadStrays:false,
   pluginMessageReads:0,
+  pluginRouteGone:false,
   backlogLimit:1000,runSeconds:41,sessionDelay:0,memoryDelay:0,memoryInFlight:0,memoryAtOnce:0,
   // The folders the dashboard's file routes read (#194), by the Engine's own absolute path: each entry is the folder's
   // path to the entries `/api/files?path=` reports (a name, whether it is a folder, its size, its mtime, and `resolves`:
@@ -2728,21 +2730,13 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    // gtmworks's plugin reads with the same walk and one more condition (#3534, gtmworks-plugin/session_reads.py): a child
    // whose own row says a sub-agent made it is never taken, marked or not. `settings.pluginReadStrays` has the plugin's read
    // walk as the Engine's does, for the guard behind it.
-   const resumeTip=(/** @type {string} */ from,{subagents=true}={})=>{
-    let current=from; let best=null; const seen=new Set([from]);
-    for(let depth=0;depth<32;depth++) {
-     if(settings.sessions.get(current)?.messages.length) best=current;
-     const child=[...settings.sessions].filter(([,row])=>row.parent_session_id===current&&!row.branched_from&&!row.delegate_from&&row.source!=='tool'&&(subagents||row.source!=='subagent'))
-      .sort((a,b)=>(b[1].started_at??0)-(a[1].started_at??0))[0]?.[0];
-     if(!child||seen.has(child)) break;
-     current=child; seen.add(child);
-    }
-    return best??from;
-   };
+   const resumeTip=(/** @type {string} */ from,/** @type {{subagents?:boolean}} */ options={})=>walkTip(settings,from,options);
    const sessionMessages=url.pathname.match(/^\/api\/sessions\/([^/]+)\/messages$/);
    const pluginMessages=url.pathname==='/api/plugins/gtmworks/session-messages';
    if((sessionMessages||pluginMessages)&&request.method==='GET') {
     if(pluginMessages) settings.pluginMessageReads=(settings.pluginMessageReads??0)+1;
+    // A dashboard whose profile has no gtmworks plugin loaded (or an earlier one) serves no such route (#3534 review).
+    if(pluginMessages&&settings.pluginRouteGone) return send(response,404,{detail:'Not Found'});
     const asked=pluginMessages?url.searchParams.get('session')??'':decodeURIComponent(sessionMessages[1]); const named=settings.sessions.get(asked);
     // A session the Engine made and has not stored yet is not found (#1921, tests/fake-hermes-socket/sessions.mjs storeLater).
     if(!named||settings.chat?.unstored?.has(asked)||named.profile!==(url.searchParams.get('profile')||'default')) return send(response,404,{detail:'Session not found'});

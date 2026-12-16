@@ -33,7 +33,7 @@ def archive(name, files, where=home, mode=None):
             info = zipfile.ZipInfo(entry)
             info.compress_type = zipfile.ZIP_DEFLATED
             if more:
-                info.create_system = 3
+                info.create_system = more[1] if len(more) > 1 else 3
                 info.external_attr = more[0] << 16
             out.writestr(info, body)
     (where / 'attachments' / name).write_bytes(buffer.getvalue())
@@ -51,6 +51,10 @@ say('s-hidden', '@file:attachments/brief.zip\n\nRead it'); say('s-hidden', '[Sys
 say('s-forged', 'Read attachments/brief.zip for me')
 say('s-other', '@file:profiles/' + 'ag-' + 'b' * 32 + '/attachments/theirs.zip\n\nRead it')
 say('s-company', '@file:/opt/data/profiles/' + 'co-' + 'c' * 32 + '/attachments/brief.zip\n\nRead it')
+# An @file: written inside another reference's value is that value's text: gtmworks never staged it for this Turn.
+say('s-nested', '@url:https://example.com/?x=@file:attachments/brief.zip\n\nRead it')
+# A reference in brackets is read without the closing bracket, as the Engine reads it.
+say('s-bracket', '(@file:attachments/brief.zip)\n\nRead it')
 say('s-climb', '@file:attachments/../state.db\n\nRead it')
 
 hostile = {
@@ -69,6 +73,9 @@ hostile = {
     'latin.zip': [('old.txt', 'caf\xe9'.encode('latin-1'))],
     'large.zip': [('large.txt', ' '.join(hex(n * 2654435761 % 2 ** 32) for n in range(200_000)))],
     'many.zip': [(f'f{n}.txt', 'x') for n in range(201)],
+    # Made on macOS (host 19), which keeps the Unix mode where Unix does.
+    'darwin-link.zip': [('link', '/etc/passwd', stat.S_IFLNK | 0o777, 19)],
+    'darwin-exec.zip': [('tool.txt', 'echo hi\n', stat.S_IFREG | 0o755, 19)],
 }
 for name, files in hostile.items():
     archive(name, files)
@@ -84,8 +91,13 @@ spoiled = bytearray(archive('crc.zip', [('a.txt', words)]))
 spoiled[30 + len('a.txt') + 40] ^= 0xFF
 (home / 'attachments' / 'crc.zip').write_bytes(bytes(spoiled))
 (home / 'attachments' / 'fake.zip').write_bytes(b'not a zip at all')
+# More entries in the central directory than its end record says: counted on the directory's own bytes before parsing.
+under = bytearray(archive('under-src.zip', [(f'f{n}.txt', 'x') for n in range(201)]))
+end = under.rfind(b'PK\x05\x06')
+under[end + 8:end + 12] = (1).to_bytes(2, 'little') * 2
+(home / 'attachments' / 'under.zip').write_bytes(bytes(under))
 os.symlink(home / 'attachments' / 'brief.zip', home / 'attachments' / 'linked.zip')
-for name in list(hostile) + ['locked.zip', 'cut.zip', 'crc.zip', 'fake.zip', 'linked.zip']:
+for name in list(hostile) + ['locked.zip', 'cut.zip', 'crc.zip', 'fake.zip', 'linked.zip', 'under.zip']:
     say('s-' + name, '@file:attachments/' + name + '\n\nRead it')
 say('s-text', '@file:attachments/notes.txt\n\nRead it'); (home / 'attachments' / 'notes.txt').write_text('plain')
 
@@ -110,11 +122,13 @@ out['hidden-row'] = run('s-hidden', 'attachments/brief.zip', 'notes/plan.txt')
 out['forged'] = run('s-forged', 'attachments/brief.zip')
 out['other-agent'] = run('s-other', 'profiles/' + 'ag-' + 'b' * 32 + '/attachments/theirs.zip')
 out['other-company'] = run('s-company', '/opt/data/profiles/' + 'co-' + 'c' * 32 + '/attachments/brief.zip')
+out['nested'] = run('s-nested', 'attachments/brief.zip')
+out['bracket'] = run('s-bracket', 'attachments/brief.zip', 'notes/plan.txt')
 out['climb-ref'] = run('s-climb', 'attachments/../state.db')
 out['absolute-path'] = run('s-one', str(home / 'attachments' / 'brief.zip'))
 out['no-session'] = run('', 'attachments/brief.zip')
 out['not-zip'] = run('s-text', 'attachments/notes.txt')
-for name in list(hostile) + ['locked.zip', 'cut.zip', 'crc.zip', 'fake.zip', 'linked.zip']:
+for name in list(hostile) + ['locked.zip', 'cut.zip', 'crc.zip', 'fake.zip', 'linked.zip', 'under.zip']:
     listed = run('s-' + name, 'attachments/' + name)
     first = (listed.get('entries') or [{}])[0].get('name')
     out[name] = [listed, run('s-' + name, 'attachments/' + name, first) if first else None]
@@ -142,11 +156,13 @@ test('only the ZIP the person attached to this session\'s newest message is read
  const out=run();
  // Another Company's Agent's file, of the same name, is never this Agent's, even when the person's own message names its path.
  assert.match(out['other-company'].error,/names no file this Agent was given/);
- for(const name of ['other-conversation','cross','older-turn','forged','other-agent','other-company','climb-ref','absolute-path','no-session']) {
+ for(const name of ['other-conversation','cross','older-turn','forged','nested','other-agent','other-company','climb-ref','absolute-path','no-session']) {
   assert.equal(out[name].ok,false,name);
   assert.ok(!('text' in out[name])&&!('entries' in out[name]),`${name} answers nothing of a file`);
  }
  assert.match(out['cross'].error,/not a file the person attached to their message in this Turn/);
+ assert.match(out['nested'].error,/not a file the person attached to their message in this Turn/);
+ assert.equal(out['bracket'].text,'The launch is on Monday.\n');
  assert.match(out['other-agent'].error,/names no file this Agent was given/);
  assert.equal(out['not-zip'].ok,false);
  assert.match(out['not-zip'].error,/not a ZIP/);
@@ -158,12 +174,13 @@ test('a ZIP that climbs out, links, repeats, hides, nests, bombs, or holds what 
   'climb.zip':/climbs out/,'absolute.zip':/climbs out/,'twice.zip':/same name/,'link.zip':/link or a special file/,'fifo.zip':/link or a special file/,
   'nested.zip':/another archive/,'bomb.zip':/unpack past/,'many.zip':/more than 200 entries/,'locked.zip':/encrypted/,'cut.zip':/cannot be read/,
   'fake.zip':/not a ZIP archive/,'linked.zip':/no file this Agent was given|no longer where it was attached/,
+  'darwin-link.zip':/link or a special file/,'under.zip':/more than 200 entries/,
  };
  for(const [name,why] of Object.entries(whole)) {
   const [listed,read]=out[name];
   assert.equal(listed.ok,false,name); assert.match(listed.error,why,name); assert.equal(read,null,name);
  }
- const entry={'binary.zip':/not plain text/,'nul.zip':/not plain text/,'elf.zip':/not plain text/,'script.zip':/not plain text/,'exec.zip':/marked as a program/,
+ const entry={'binary.zip':/not plain text/,'nul.zip':/not plain text/,'elf.zip':/not plain text/,'script.zip':/not plain text/,'exec.zip':/marked as a program/,'darwin-exec.zip':/marked as a program/,
   'latin.zip':/not plain UTF-8/,'large.zip':/larger than the 1 MB/,'crc.zip':/damaged|another size/};
  for(const [name,why] of Object.entries(entry)) {
   const [listed,read]=out[name];

@@ -68,10 +68,15 @@ print('{}')
 `);
  const first={}, engineNow={};
  for(const [name,session] of Object.entries(ids)) { first[name]=await read('plugin',session,0); engineNow[name]=(await read('engine',session,0)).session_id; }
+ // With no sub-agent anywhere, the plugin's page is the Engine's own, every field of every row: read before any late
+ // child is put under the control, so it stays child-free.
+ const [engineFirst,pluginFirst]=[await read('engine',ids.alone,0),await read('plugin',ids.alone,0)];
+ const aloneEqual=JSON.stringify(engineFirst.messages)===JSON.stringify(pluginFirst.messages);
  // Between the two pages: a newer empty sub-agent child under the session each read landed on.
  store(`
 for name, landed in json.loads(sys.argv[1]).items():
-    session(f'late-{name}', 'subagent', parent=landed, rows=0)
+    if name != 'alone':
+        session(f'late-{name}', 'subagent', parent=landed, rows=0)
 print('{}')
 `,JSON.stringify(Object.fromEntries(Object.entries(first).map(([name,page])=>[name,page.session_id]))));
  let line=0;
@@ -84,10 +89,7 @@ print('{}')
   answer(`${line}.2`,`${name}: the plugin's two pages land on`,[first[name].session_id,second.session_id].map(id=>id===session?'the asked session':id.replace(/^[a-z]+-/,'')).join(', '));
   answer(`${line}.3`,`${name}: the plugin's two pages are the Engine's first read, row for row, in order`,`${same} (${read2.length} rows; a sub-agent's row among them: ${read2.some(word=>word.startsWith('CHILD'))})`);
  }
- // With no sub-agent anywhere, the plugin's page is the Engine's own, every field of every row.
- const alone=ids.alone;
- const [engineFirst,pluginFirst]=[await read('engine',alone,0),await read('plugin',alone,0)];
- answer(`${++line}`,'alone: the plugin\'s first page and the Engine\'s, every field of every row, equal',JSON.stringify(engineFirst.messages)===JSON.stringify(pluginFirst.messages));
+ answer(`${++line}`,'alone: the plugin\'s first page and the Engine\'s, every field of every row, equal',aloneEqual);
  const missing=await manage(pagePath('plugin','no-such-session',0));
  answer(`${++line}`,'a session the store does not hold, on the plugin\'s route',`${missing.status} ${JSON.stringify(missing.json)}`);
 });

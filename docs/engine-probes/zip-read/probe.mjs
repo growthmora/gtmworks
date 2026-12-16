@@ -48,6 +48,8 @@ function openSocket() {
  const waiting=new Map(); const events=[]; let id=0;
  const ready=new Promise((resolve,reject)=>{
   ws.addEventListener('error',()=>reject(new Error('socket error')));
+  // An Engine that takes the socket and never says it is ready fails the probe instead of holding it open for ever.
+  setTimeout(()=>reject(new Error('gateway.ready: none in 120 s')),120000).unref();
   ws.addEventListener('message',message=>{
    const frame=JSON.parse(message.data);
    if(frame.method==='event') { events.push(frame.params); if(frame.params?.type==='gateway.ready') resolve(frame.params); return; }
@@ -61,9 +63,9 @@ function openSocket() {
  });
  const must=async(method,params,timeout)=>{ const got=await call(method,params,timeout); if(got.error) throw new Error(`${method}: ${JSON.stringify(got.error)}`); return got.result; };
  // A tool call the Engine asks a person to approve is approved, as the Conversation's person would.
- setInterval(()=>{ for(const event of events.splice(0)) seen.push(event); },50);
+ const moving=setInterval(()=>{ for(const event of events.splice(0)) seen.push(event); },50); moving.unref();
  const seen=[];
- return {seen,must,ready:ready.then(()=>must('client.capabilities',{server_requests:true})),close:()=>ws.close()};
+ return {seen,must,ready:ready.then(()=>must('client.capabilities',{server_requests:true})),close:()=>{ clearInterval(moving); ws.close(); }};
 }
 async function turn(socket,session,words,{timeout=180000}={}) {
  const before=socket.seen.filter(event=>event.session_id===session&&event.type==='message.complete').length;

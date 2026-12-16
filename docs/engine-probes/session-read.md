@@ -38,6 +38,11 @@ The bold cells are the Engine's read going wrong: into the sub-agent's rows (#34
 #3447), or, worse because nothing tells, to an older session of the lineage when the newest child is an empty sub-agent's
 (the sibling and hop cases; a read across two pages then joins two sessions' rows). The plugin's column is the fix.
 
+What the probe does not see: every session here starts at its own second, so a change to how the Engine orders two
+children that start at the same time (its tie-break) would pass unseen while the plugin keeps the old order; and the
+sibling and hop cases stand for every layout of an empty sub-agent's row, not each one. The `alone` control is read
+before the late children are added, and keeps none.
+
 What the plugin leans on, each checked by this probe at a pin bump: `hermes_state_compression._CHAIN_STEP_SQL` (the
 compression chain's step, holding one `ORDER BY`, before which the condition is put; the plugin refuses to read when it
 holds another number), `_CHAIN_CAP`, `hermes_state_common._sql_json_extract`, `_legacy_reset_child_sql` and

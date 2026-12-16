@@ -9,6 +9,23 @@ import { laneClock } from '../lane.mjs';
  * and the Engine's requests to the client.
  * @param {any} ctx the fake chat socket's parts, which tests/fake-hermes-socket.mjs puts together
  */
+/** Where the Engine resumes or reads a session (hermes_state resolve_resume_session_id, #3400): the deepest newest child
+ * on its line holding messages, a branch, a delegated child or a tool's passed over, the newest child taken even when it
+ * holds none (which stops the walk short). gtmworks's plugin walks the same but never into a child a sub-agent made
+ * (`subagents:false`, #3534, gtmworks-plugin/session_reads.py).
+ * @param {any} settings @param {string} from @param {{subagents?:boolean}} [options] */
+export function walkTip(settings,from,{subagents=true}={}) {
+ let current=from; let best=null; const seen=new Set([from]);
+ for(let depth=0;depth<32;depth++) {
+  if(settings.sessions.get(current)?.messages.length) best=current;
+  const child=[...settings.sessions].filter(([,row])=>row.parent_session_id===current&&!row.branched_from&&!row.delegate_from&&row.source!=='tool'&&(subagents||row.source!=='subagent'))
+   .sort((a,b)=>(b[1].started_at??0)-(a[1].started_at??0))[0]?.[0];
+  if(!child||seen.has(child)) break;
+  current=child; seen.add(child);
+ }
+ return best??from;
+}
+
 export function sessionsOf(ctx) {
  const {settings,engine}=ctx;
  const state={
@@ -29,6 +46,8 @@ export function sessionsOf(ctx) {
   subagents:/** @type {Map<string,{goal:string,delegation:string,live:string}>} */(new Map()),
   // A sub-agent's session row written without the Engine's _delegate_from mark (#3400), as one was seen live.
   markless:false,
+  // session.resume walks to where the Engine would resume (walkTip), not only the id it is asked for (#3534 review).
+  resumeWalks:false,
   commands:[...knownCommands],
   // What each command run on the socket was (slash.exec or command.dispatch), in order; a built-in's words a test sets,
   // by its name; and the Engine's own count of a Skill's use (commands.catalog's `skills`).
@@ -291,9 +310,12 @@ export function sessionCalls(ctx) {
   [['session.resume'],async({ws,params,ok,fail})=>{
    const holding=state.beforeResume; state.beforeResume=null;
    if(holding) await holding;
-   const stored=String(params.session_id??'');
-   if(!stored) return fail(4006,'session_id required'),true;
-   const found=settings.sessions.get(stored); const profile=typeof params.profile==='string'&&params.profile?params.profile:'default';
+   const asked=String(params.session_id??'');
+   if(!asked) return fail(4006,'session_id required'),true;
+   const profile=typeof params.profile==='string'&&params.profile?params.profile:'default';
+   if(settings.sessions.get(asked)?.profile!==profile) return fail(4007,'session not found'),true;
+   const stored=state.resumeWalks?walkTip(settings,asked):asked;
+   const found=settings.sessions.get(stored);
    if(!found||found.profile!==profile) return fail(4007,'session not found'),true;
    let chat=[...state.live.values()].find(each=>each.stored===stored);
    let continued=null;
