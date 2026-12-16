@@ -142,9 +142,10 @@ test('the install and measurement jobs share one composite action for their mach
   }
   const action = load(readFileSync('.github/actions/install-machine/action.yml', 'utf8'));
   assert.equal(action.runs.using, 'composite');
-  assert.deepEqual(action.runs.steps.map(step => step.name), ['start the isolated Docker machine', 'download the image', 'download the work sandbox image', 'load the images']);
+  assert.deepEqual(action.runs.steps.map(step => step.name), ['a Docker client with no registry credential', 'start the isolated Docker machine', 'download the image', 'download the work sandbox image', 'load the images']);
   for (const step of action.runs.steps.filter(step => step.run)) assert.equal(step.shell, 'bash', `${step.name} names its shell`);
-  const [start, image, sandbox, loadBoth] = action.runs.steps;
+  // #3576: the client goes first (tests/ci-install-machine.test.mjs).
+  const [, start, image, sandbox, loadBoth] = action.runs.steps;
   assert.equal(start.run.trim(), 'bash scripts/ci-install-machine.sh start');
   // #3305: each archive is checked against the digest the image job wrote, and downloaded again when it was cut short.
   assert.equal(image.uses, './.github/actions/download-archive');

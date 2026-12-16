@@ -7,6 +7,8 @@ cd "$(dirname "$0")/.."
 # because the time is the machine unpacking the layers, not their download, and restoring the mirror cost 20–27 s more.
 #   images   every image the install proof pulls: the compose file, the Engine template, the fixed older releases' own
 #            mailbox, the app's build bases and the checks' helper images
+#   client   write a Docker client config that holds no registry credential and print the DOCKER_CONFIG line that names it,
+#            which the install machine action adds to its job's environment before the machine starts (#3576)
 #   start    start the machine on 127.0.0.1:2375, removing what an earlier run on a reused runner left first; it reads
 #            Docker Hub through Google's mirror for availability, not speed (#3159), unlike the cache rejected above
 #   load     load the run's app and work sandbox images, which the job downloaded into RUNNER_TEMP, into the machine
@@ -40,6 +42,19 @@ images() {
 pulls() {
   docker logs install-docker 2>&1 \
     | grep -E 'Attempting next endpoint|Not continuing with pull|Error getting v2 registry|images/create returned error' || true
+}
+
+# The runner's own Docker client sent a Docker Hub credential with each pull it asked the machine for, and the daemon
+# handed it to the mirror as well: when Docker Hub stopped taking it, Docker Hub answered "incorrect username or password"
+# and the mirror, which takes no Docker Hub credential, "authentication failed", and every install area failed at its
+# first pinned image (#3576, runs 49889974857 and 49897477171). The install jobs' client gets a config of its own with no
+# credential, written again on a reused runner: every pull is anonymous, and the mirror serves the pinned digests. The
+# CLI plugins (compose, buildx) are the system's, which the CLI finds whatever config it reads.
+client() {
+  local dir="$RUNNER_TEMP/install-docker-config"
+  mkdir -p "$dir"
+  printf '{}\n' > "$dir/config.json"
+  printf 'DOCKER_CONFIG=%s\n' "$dir"
 }
 
 # A removal of nothing is no failure.
@@ -83,9 +98,10 @@ load() {
 
 case ${1:-} in
  images) images ;;
+ client) client ;;
  start) start ;;
  load) load ;;
  pulls) pulls ;;
  stop) stop ;;
- *) echo 'usage: scripts/ci-install-machine.sh images | start | load | pulls | stop' >&2; exit 2;;
+ *) echo 'usage: scripts/ci-install-machine.sh images | client | start | load | pulls | stop' >&2; exit 2;;
 esac

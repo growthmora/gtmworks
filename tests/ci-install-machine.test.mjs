@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, chmodSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { load } from 'js-yaml';
 
 // The install machine (#608): every image the install proof runs from a registry is listed once in
 // scripts/ci-install-machine.sh, which `./ci.sh install` loads from the host, and the script starts and removes CI's
@@ -135,3 +136,42 @@ for (const cut of ['gtmworks-image.tar', 'gtmworks-sandbox-image.tar']) {
     assert.equal(lines.some(line => line.includes(' tag ')), false, 'nothing is tagged');
   }, { failLoad: cut }));
 }
+
+// #3576: the runner's own Docker client sent a Docker Hub credential with every pull the proof asked the machine for,
+// and the daemon handed it to the mirror too: Docker Hub refused it ("incorrect username or password", then "too many
+// failed login attempts") and the mirror, which takes no Docker Hub credential, answered "authentication failed", so
+// every install area failed at its first pinned image (runs 49889974857, 49897477171). The install jobs' client is
+// given a config of its own that holds no credential, before the machine starts: the machine then pulls anonymously,
+// and the mirror serves the pinned digests.
+test('client writes a config with no registry credential under RUNNER_TEMP and names it as DOCKER_CONFIG', () => {
+  const temp = mkdtempSync(join(tmpdir(), 'install-client-'));
+  try {
+    const out = spawnSync('bash', ['scripts/ci-install-machine.sh', 'client'], {
+      encoding: 'utf8', env: { ...process.env, RUNNER_TEMP: temp, DOCKER_CONFIG: '' },
+    });
+    assert.equal(out.status, 0, out.stderr);
+    assert.equal(out.stdout, `DOCKER_CONFIG=${temp}/install-docker-config\n`, 'one line for GITHUB_ENV');
+    assert.deepEqual(JSON.parse(readFileSync(join(temp, 'install-docker-config', 'config.json'), 'utf8')), {}, 'no auths, no store, no helpers');
+    // A second run on a reused runner writes the same empty config again.
+    writeFileSync(join(temp, 'install-docker-config', 'config.json'), '{"auths":{"https://index.docker.io/v1/":{"auth":"eDp5"}}}');
+    assert.equal(spawnSync('bash', ['scripts/ci-install-machine.sh', 'client'], { encoding: 'utf8', env: { ...process.env, RUNNER_TEMP: temp } }).status, 0);
+    assert.deepEqual(JSON.parse(readFileSync(join(temp, 'install-docker-config', 'config.json'), 'utf8')), {});
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+test('the install machine action gives every later step of its job that client before the machine starts', () => {
+  const steps = load(readFileSync('.github/actions/install-machine/action.yml', 'utf8')).runs.steps;
+  const client = steps.findIndex(step => (step.run ?? '').trim() === 'bash scripts/ci-install-machine.sh client >> "$GITHUB_ENV"');
+  const start = steps.findIndex(step => (step.run ?? '').trim() === 'bash scripts/ci-install-machine.sh start');
+  assert.ok(client >= 0, 'the action sets the client');
+  assert.ok(client < start, 'before the machine starts, so no pull of the job sends a credential');
+});
+
+// A failed proof prints what the daemon hid: each endpoint it moved past, with that endpoint's own error.
+test('pulls prints the daemon\'s endpoint errors and is no failure without a machine', () => withDocker(({ call, calls }) => {
+  const out = call('pulls');
+  assert.equal(out.status, 0, out.stderr);
+  assert.deepEqual(calls(), ['logs install-docker']);
+}));

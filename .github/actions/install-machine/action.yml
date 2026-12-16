@@ -13,6 +13,11 @@ inputs:
 runs:
   using: composite
   steps:
+    # The job's Docker client sends no registry credential (#3576): the runner's own one was sent with every pull the
+    # machine made, to the mirror too, and refused by both. scripts/ci-install-machine.sh client says why.
+    - name: a Docker client with no registry credential
+      shell: bash
+      run: bash scripts/ci-install-machine.sh client >> "$GITHUB_ENV"
     # One isolated Docker machine for this area alone: the area of scripts/ci-install-check.sh the job names runs on it,
     # and the job's last step removes it, also after a failure, on a runner that is reused.
     - name: start the isolated Docker machine
