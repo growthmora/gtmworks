@@ -86,8 +86,14 @@ test('Create board with AI asked from several tabs at once waits as one act, wit
  test.setTimeout(120000);
  await signIn(page,'manager@example.com',`/c/${slug}/home`);
  // The Drawer's row was the lock a board act was asked under; with it gone, the person's own lock keeps one act waiting.
+ // An act an earlier run of this test left waiting (the spec repeated in one lane) is withdrawn first: it may end while
+ // the tabs ask, and the tabs then wait on a new one (#3492).
+ const manager='20000000-0000-0000-0000-000000000002';
+ await laneRunAsync(`update public.plan_board_acts n set withdrawn_at=now() from plan_board.agent_acts x
+  where x.id=n.id and x.act='board' and x.decided_at is null and x.person_id='${manager}' and n.withdrawn_at is null`);
  const asked=await Promise.all(Array.from({length:6},(_,n)=>call(page.request,'POST','board-acts',{prompt:`A board for December, tab ${n}`})));
  expect(asked.map(one=>one.status)).toEqual(Array(6).fill(201));
  expect(new Set(asked.map(one=>one.body.id)).size,'every tab is answered with the one act waiting').toBe(1);
- expect(await laneRunAsync(`select count(*) from plan_board.agent_acts where act='board' and decided_at is null and person_id='20000000-0000-0000-0000-000000000002'`)).toBe('1');
+ expect(await laneRunAsync(`select count(*) from plan_board.agent_acts x join public.plan_board_acts n on n.id=x.id
+  where x.act='board' and x.decided_at is null and n.withdrawn_at is null and x.person_id='${manager}'`)).toBe('1');
 });
