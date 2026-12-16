@@ -37,12 +37,13 @@ images() {
 # The machine's Docker client holds no account (#3571). On run 49889974857 the runner's client sent Docker Hub an account it
 # refused ("incorrect username or password", then "too many failed login attempts"), and the daemon handed the mirror the
 # same account, which it refused too ("authentication failed"), so every install area failed on its first pull. Every
-# image the machine pulls is public, so an empty configuration (no account, no credential store or helper) is all it
-# needs; it is written again on each run, so a reused runner keeps none either.
+# image the machine pulls is public, so a configuration with no account, credential store or helper is all it needs; it
+# is written again on each run, so a reused runner keeps none either. It still names the runner's own plugin folder, so
+# a `docker compose` installed there stays found.
 client() {
   local dir="$RUNNER_TEMP/install-docker-config"
   mkdir -p "$dir"
-  printf '{}\n' > "$dir/config.json"
+  printf '{"cliPluginsExtraDirs":["%s/.docker/cli-plugins"]}\n' "$HOME" > "$dir/config.json"
   printf 'DOCKER_CONFIG=%s\n' "$dir"
 }
 
