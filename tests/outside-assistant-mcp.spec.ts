@@ -326,23 +326,39 @@ test('a Conversation whose sub-agent\'s row lost its mark is read as its own: it
   const child = [...fake.settings.sessions].find(([, row]) => (row as { source?: string }).source === 'subagent' && (row as { parent_session_id?: string }).parent_session_id === session);
   expect(child).toBeTruthy();
   expect((child![1] as { delegate_from?: string }).delegate_from).toBeUndefined();
+  // The Conversation's history before this Turn spans a second page (50 rows a page): 30 earlier exchanges, older than it.
+  const own = fake.settings.sessions.get(session) as { messages: Array<Record<string, unknown>> };
+  const earlier = Array.from({ length: 30 }, (_, at) => [
+   { id: 900000 + at * 2, role: 'user', content: `Earlier question ${at}`, timestamp: 1000 + at * 2 },
+   { id: 900001 + at * 2, role: 'assistant', content: `Earlier answer ${at}`, timestamp: 1001 + at * 2 },
+  ]).flat();
+  own.messages.unshift(...earlier);
   // wait_for_reply answers the Agent's reply to the sub-agent's result, from the Conversation's own session.
   const done = await call(client, 'wait_for_reply', { conversation, seconds: 30 });
   expect(done).toMatchObject({ state: 'ended', outcome: 'done' });
   expect(done.reply.body).toBe('Still reads well. (status=completed) ---');
-  // read_messages reads the Conversation's own messages: the person's, the Agent's words and its reply, and never the
-  // sub-agent's goal as the person's words.
-  const read = await call(client, 'read_messages', { conversation });
-  const said = read.messages.filter((message: { author: string }) => message.author === 'person' || message.author === 'agent').map((message: { author: string; body: string }) => `${message.author}: ${message.body.split('\n')[0]}`);
-  expect(said).toEqual(['person: Have the critic read it again', 'agent: The critic is on it.', 'agent: Still reads well. (status=completed) ---']);
+  // read_messages reads the Conversation's own messages on both pages, in order and each once: the earlier exchanges, then
+  // the person's, the Agent's words and its reply, and never the sub-agent's goal as the person's words.
+  const newest = await call(client, 'read_messages', { conversation });
+  expect(newest.hasMore).toBe(true);
+  const older = await call(client, 'read_messages', { conversation, offset: newest.nextOffset });
+  expect(older.hasMore).toBe(false);
+  const both = [...older.messages, ...newest.messages] as Array<{ id: number; author: string; body: string }>;
+  expect(new Set(both.map(message => message.id)).size).toBe(both.length);
+  const said = both.filter(message => message.author === 'person' || message.author === 'agent').map(message => `${message.author}: ${message.body.split('\n')[0]}`);
+  expect(said).toEqual([
+   ...Array.from({ length: 30 }, (_, at) => [`person: Earlier question ${at}`, `agent: Earlier answer ${at}`]).flat(),
+   'person: Have the critic read it again', 'agent: The critic is on it.', 'agent: Still reads well. (status=completed) ---',
+  ]);
   const childWords = ((child![1] as { messages: Array<{ content: unknown }> }).messages).map(row => String(row.content)).filter(Boolean);
   expect(childWords.length).toBeGreaterThan(0);
-  expect(read.messages.filter((message: { body: string }) => childWords.includes(message.body))).toEqual([]);
+  expect(both.filter(message => childWords.includes(message.body))).toEqual([]);
   // The Conversation's page draws the same: the person's message and the Agent's reply, no could-not-be-read state.
   await signIn(page, 'multi@example.com', `/c/rs-learning/conversations/${conversation}`);
-  await expect(page.locator('.msg[data-author=person]').first()).toContainText('Have the critic read it again', { timeout: 20000 });
+  await expect(page.locator('.msg[data-author=person]').last()).toContainText('Have the critic read it again', { timeout: 20000 });
   await expect(page.locator('.msg[data-author=agent]').last()).toContainText('Still reads well.');
-  await expect(page.locator('.msg[data-author=person]')).toHaveCount(1);
+  await expect(page.locator('.msg[data-author=person]').filter({ hasText: 'Have the critic read it again' })).toHaveCount(1);
+  await expect(page.locator('.msg[data-author=person]').filter({ hasText: 'Earlier question 29' })).toHaveCount(1);
  } finally {
   chat.markless = false;
   await client.close();
