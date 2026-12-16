@@ -157,27 +157,123 @@ export function routingGate(attempts) {
  * database session, no process beside its web server, no Turn resumed. The run's own private signed-in checks are
  * reads it asked for, kept apart (`privateReads`, each in a window of the run's own): a write among them fails too (a
  * database function's call, `CALL`, is how the database API reads, and is kept with the reads).
- * @param {{sampled:number,effects:{at:number,what:string,kind:string}[],privateReads?:{at:number,what:string,method:string}[]}} observed */
+ * A recorded effect or write fails whatever coverage is missing (#3532): no sample, a start never seen ready (`ready`
+ * null, when recorded) or a read that failed (`unread`: the database's sessions, the log, the processes) cannot hide it,
+ * and only then is missing coverage inconclusive.
+ * @param {{sampled:number,ready?:number|null,unread?:string[],effects:{at:number,what:string,kind:string}[],privateReads?:{at:number,what:string,method:string}[]}} observed */
 export function quietStartup(observed) {
- if(!observed?.sampled) return unknown('the candidate\'s start was not sampled');
- const effects=observed.effects??[];
- const writes=(observed.privateReads??[]).filter(read=>!['GET','HEAD','CALL'].includes(read.method));
+ const effects=observed?.effects??[];
+ const writes=(observed?.privateReads??[]).filter(read=>!['GET','HEAD','CALL'].includes(read.method));
  if(effects.length) return fail(`${effects.length} start-up effects with no traffic routed to the candidate`,{effects:effects.slice(0,10)});
  if(writes.length) return fail(`${writes.length} private checks wrote`,{writes:writes.slice(0,10)});
+ if(!observed?.sampled) return unknown('the candidate\'s start was not sampled');
+ if(observed.ready===null) return unknown('the candidate was never seen ready');
+ if(observed.unread?.length) return unknown(`${observed.unread.join(', ')} could not be read`,{unread:observed.unread});
  return pass(`no start-up effect in ${observed.sampled} samples; ${(observed.privateReads??[]).length} private reads, all reads`);
+}
+
+/** A start's observation from its audit (scripts/check-install-pair-handoff.mjs auditStart) and the gateway's log of the
+ * requests the candidate made (`audit.requests`, each with the gateway's own time, `stamp`): one inside a window of the
+ * run's own private checks (`windows`, 3 s of grace) is a read it asked for, a write among them failing the check, and so
+ * is the container's own health check, which reads one Company id as the public key every few seconds (lib/health.mjs);
+ * any other is a start-up effect. Only requests: a connection or a database session is the audit's own effect whenever it
+ * happened (#3532). What the audit could not read, and whether it was seen ready, go on with it.
+ * @param {{sampled:number,ready:number|null,unread:string[],effects:{at:number,kind:string,what:string}[],requests:{at:number,kind:string,what:string,method:string,stamp:number}[]}} audit
+ * @param {{wallFrom:number,wallTo:number}[]} windows @param {{from:number,to:number}} span */
+export function withRequests(audit,windows,{from,to}) {
+ const inside=(/** @type {number} */ stamp)=>windows.some(window=>stamp>=window.wallFrom&&stamp<=window.wallTo+3000);
+ const healthRead=(/** @type {{what:string}} */ request)=>request.what==='GET /companies';
+ const own=audit.requests.filter(request=>request.stamp>=from&&request.stamp<=to);
+ const asked=own.filter(request=>inside(request.stamp)||healthRead(request));
+ return {sampled:audit.sampled,ready:audit.ready,unread:audit.unread,
+  effects:[...audit.effects,...own.filter(request=>!asked.includes(request)).map(({at,kind,what})=>({at,kind,what}))],
+  privateReads:asked.map(({at,what,method})=>({at,what,method}))};
+}
+
+/** The signed-in pages the run's private checks must reach on the candidate (#3532), each by its own address. */
+export const privatePages=['home','account'];
+/** The run's private signed-in checks on a page candidate (#3532): quiet as every start is (`quietStartup`), and each
+ * page asked (`privatePages`) reached as the signed-in person on the candidate itself: answered 200 with no redirect,
+ * naming the candidate's build (B), carrying its own signed-in marker and no sign-in form. A sign-in page, a redirect
+ * to it, a refusal, a failure or another build is a contradiction and fails; a page with no result, or a result that
+ * cannot be read, is missing coverage and inconclusive, and never hides a recorded effect.
+ * @param {{sampled:number,ready?:number|null,unread?:string[],effects:{at:number,what:string,kind:string}[],privateReads?:{at:number,what:string,method:string}[],pages?:{page:string,status:number|string|null,location?:string|null,build:string|null,signedIn:boolean|null,signInForm:boolean|null}[]}} observed */
+export function privateStartup(observed) {
+ const quiet=quietStartup(observed);
+ if(quiet.verdict==='fail') return quiet;
+ const pages=observed?.pages??[];
+ const results=privatePages.map(page=>({page,found:pages.filter(found=>found?.page===page)}));
+ const wrong=results.flatMap(({page,found})=>found.filter(result=>(typeof result.status==='number'&&result.status!==200)||result.build==='A'||(result.build&&result.build!=='B')
+  ||(result.status===200&&(result.signInForm===true||result.signedIn===false))).map(result=>({page,status:result.status,build:result.build??null,signedIn:result.signedIn??null,signInForm:result.signInForm??null,location:result.location??null})));
+ if(wrong.length) return fail(`${wrong.length} private signed-in checks did not reach their page signed in on the candidate`,{wrong});
+ const doubled=results.filter(({found})=>found.length>1).map(({page})=>page);
+ if(doubled.length) return fail(`${doubled.join(', ')} checked more than once`,{doubled});
+ if(quiet.verdict!=='pass') return quiet;
+ const missing=results.filter(({found})=>found.length!==1||found[0].status!==200||found[0].build!=='B'||found[0].signedIn!==true||found[0].signInForm!==false).map(({page})=>page);
+ if(missing.length) return unknown(`${missing.join(', ')} not observed reached signed in on the candidate`,{missing});
+ return pass(`${quiet.reason}; ${privatePages.join(' and ')} each reached signed in on the candidate`);
+}
+
+/** How one request was routed (#3532), from the gateway's own lines of that one request (matched by its own id, never by
+ * a window of time): 1 when every line names its expected destination, 0 when any line names another (a known wrong
+ * route fails), null when there is no line or a line names none (`to` null: the gateway's `-`), which a neighbour's
+ * right route never makes up for. @param {{to:(string|null)[]|null}[]} lines @param {string} owner @returns {0|1|null} */
+export function routedTo(lines,owner) {
+ if(!lines.length) return null;
+ const to=lines.flatMap(line=>line.to??[null]);
+ if(to.some(where=>where!==null&&where!==owner)) return 0;
+ return to.includes(null)?null:1;
+}
+
+/** Every destination of the lines given, a line that names none (`to` null) kept as null, so `oneOwner` reads it as not
+ * observed rather than dropping it (#3532). @param {{to:(string|null)[]|null}[]} lines @returns {(string|null)[]} */
+export const destinationsOf=lines=>[...new Set(lines.flatMap(line=>line.to??[null]))];
+
+/** A write a person was told was saved (#3532), counted for `exactlyOnce`: the browser's own answers to the one press
+ * (`answers`, each with the gateway's id of its request), the effect stored when it was read back (`stored`), the gateway's
+ * lines (`lines`), the process that must have answered (`owner`, or none to leave the route unjudged) and, after a
+ * rollback, whether the effect is still there (`kept`). No answer at all (a lost acknowledgement) or only a refusal with
+ * nothing stored is no acknowledgement: null. A refusal with the effect stored, an acknowledgement with nothing stored, or
+ * an answer routed to another process is a contradiction: 0. More than one answer is more than one write. One 200 whose
+ * request the gateway did not log, or logged with no destination, is null.
+ * @param {{answers:{status?:number|string,request?:string|null,notFound?:string|null,error?:string}[],stored:boolean,lines:{request?:string|null,to:(string|null)[]|null}[],owner?:string|null,kept?:boolean}} press
+ * @returns {number|null} */
+export function acknowledgedWrite({answers,stored,lines,owner=null,kept}) {
+ const replies=answers.filter(answer=>typeof answer.status==='number');
+ if(!replies.length) return null;
+ if(replies.length>1) return replies.length;
+ const [reply]=replies;
+ if(reply.status!==200||reply.notFound) return stored?0:null;
+ if(!stored) return 0;
+ if(owner) {
+  if(!reply.request) return null;
+  const routed=routedTo(lines.filter(line=>line.request===reply.request),owner);
+  if(routed!==1) return routed;
+ }
+ return kept===false?0:1;
+}
+
+/** The Conversation's live read carried the held Turn itself (#3532): answered 200, with a line other than a beat, a
+ * shelf, or an end of nothing that names the held Turn's send key. A shelf, another Turn's line or any other text is not
+ * that Turn. @param {{status:number|string,lines:{kind:string,key?:string|null}[]}} read @param {string} key @returns {0|1} */
+export function liveReadCarried(read,key) {
+ if(read.status!==200) return 0;
+ return read.lines.some(line=>line&&typeof line==='object'&&line.key===key&&!['beat','shelf','end:none','end:unreachable','unreadable'].includes(line.kind))?1:0;
 }
 
 /** One owner and one effect per synthetic identifier (#3523): each delivery (a Turn's send, a stream, a Screen
  * socket, a queued job, a timer, a callback, a mail) reached exactly one process, the one that owns it, and had its
  * effect exactly once. A second destination is a dual delivery; none, or an effect not read, decides nothing.
- * @param {{id:string,owner:string,destinations:string[],effects:number|null}[]} deliveries */
+ * @param {{id:string,owner:string,destinations:(string|null)[],effects:number|null}[]} deliveries */
 export function oneOwner(deliveries) {
  if(!deliveries.length) return unknown('no delivery recorded');
  // An effect is counted only from a whole number read back: a failed read (null, NaN) is not a count.
  const counted=(/** @type {unknown} */ effects)=>Number.isInteger(effects);
- const wrong=deliveries.filter(found=>found.destinations.some(to=>to!==found.owner)||found.destinations.length>1||(counted(found.effects)&&(found.effects===0||found.effects>1)));
+ // A destination the gateway did not name (null) is not observed, never dropped: a known wrong one still fails (#3532).
+ const known=(/** @type {(string|null)[]} */ destinations)=>destinations.filter(to=>to!==null);
+ const wrong=deliveries.filter(found=>known(found.destinations).some(to=>to!==found.owner)||new Set(known(found.destinations)).size>1||(counted(found.effects)&&(found.effects===0||found.effects>1)));
  if(wrong.length) return fail(`${wrong.length} of ${deliveries.length} deliveries did not reach one owner once`,{wrong:wrong.slice(0,10)});
- const unread=deliveries.filter(found=>!found.destinations.length||!counted(found.effects));
+ const unread=deliveries.filter(found=>!found.destinations.length||found.destinations.includes(null)||!counted(found.effects));
  if(unread.length) return unknown(`${unread.length} deliveries were not observed`,{unread:unread.map(found=>found.id)});
  return pass(`${deliveries.length} deliveries each reached their one owner, once`);
 }
@@ -255,18 +351,23 @@ export function overall(verdicts) {
  return 'go';
 }
 
-const checks={continuity,coherentPairs,exactlyOnce,liveEvents,noForcedNavigation,sameOwners,noCandidateEffects,accessUnchanged,routingGate,ranToEnd,unexercised,quietStartup,oneOwner,exclusiveControl,distinctBuilds,noExposure,refusedRequests};
+const checks={continuity,coherentPairs,exactlyOnce,liveEvents,noForcedNavigation,sameOwners,noCandidateEffects,accessUnchanged,routingGate,ranToEnd,unexercised,quietStartup,privateStartup,oneOwner,exclusiveControl,distinctBuilds,noExposure,refusedRequests};
+/** The format of the evidence a run writes (`evidence.format`): the ticket that last changed how an observation is
+ * recorded or scored. An observation `defined` by a later ticket than the evidence's format was recorded under an older
+ * definition (#3532): replay judges it inconclusive, never a pass, while a failure it holds stays a failure. */
+export const evidenceFormat=3532;
 /** The journeys a run probes throughout, every 100 ms. */
 export const journeys=['signed-out page','member page','Add-on API','health'];
 const continuityWindows=['warm-up to recovery','an unready candidate and a broken pin','failure after an acknowledged write','failure around the commit','failure after an acknowledged write, with failover'];
 /** Every observation a complete run records (`scripts/check-install-pair-handoff.mjs`), by name, with the check that
- * judges it and, for a deliberately broken fixture, `fixture: true`; replay requires each one. */
+ * judges it, for a deliberately broken fixture `fixture: true`, and the evidence format that first records it as it is
+ * now (`defined`, none for the first); replay requires each one. */
 export const expectedObservations=[
  ...journeys.flatMap(journey=>[...continuityWindows.map(window=>({name:`continuity: ${journey}, ${window}`,check:'continuity'})),{name:`broken fixture: service gap (${journey})`,check:'continuity',fixture:true}]),
  // The page candidate's start (#3523).
- {name:'candidate start-up: first start, before traffic and while warming',check:'quietStartup'},
- {name:'candidate start-up: repeated starts',check:'quietStartup'},
- {name:'candidate start-up: private signed-in checks',check:'quietStartup'},
+ {name:'candidate start-up: first start, before traffic and while warming',check:'quietStartup',defined:3532},
+ {name:'candidate start-up: repeated starts',check:'quietStartup',defined:3532},
+ {name:'candidate start-up: private signed-in checks',check:'privateStartup',defined:3532},
  {name:'broken fixture: a candidate started as a second owner',check:'quietStartup',fixture:true},
  {name:'coherent pairs: probes, new tab and voluntary refresh',check:'coherentPairs'},
  {name:'broken fixture: mixed pair',check:'coherentPairs',fixture:true},
@@ -276,13 +377,13 @@ export const expectedObservations=[
  {name:'old tab: delayed replies across the switch, of its own build',check:'exactlyOnce'},
  {name:'old tab: lazily loaded files of its own build',check:'exactlyOnce'},
  {name:'old tab: API after the switch',check:'exactlyOnce'},
- {name:'old tab: Server Action saved exactly once after the switch',check:'exactlyOnce'},
- {name:'old tab: Server Action saved exactly once after rollback',check:'exactlyOnce'},
+ {name:'old tab: Server Action saved exactly once after the switch',check:'exactlyOnce',defined:3532},
+ {name:'old tab: Server Action saved exactly once after rollback',check:'exactlyOnce',defined:3532},
  {name:'old tab: no forced navigation after its Server Action',check:'noForcedNavigation'},
  {name:'old tab: no forced navigation on an in-app move after the switch',check:'noForcedNavigation'},
  {name:'old tab: draft kept across the switch, its Server Action and rollback',check:'noForcedNavigation'},
- {name:'old tab: every request served by the build that drew it, its API by the owner',check:'oneOwner'},
- {name:'candidate-era tab after rollback: files, RSC read and Server Action on its own build',check:'exactlyOnce'},
+ {name:'old tab: every request served by the build that drew it, its API by the owner',check:'oneOwner',defined:3532},
+ {name:'candidate-era tab after rollback: files, RSC read and Server Action on its own build',check:'exactlyOnce',defined:3532},
  {name:'candidate-era tab after rollback: no forced navigation',check:'noForcedNavigation'},
  {name:'fail closed: an unknown identity and a retired build are refused',check:'refusedRequests'},
  {name:'no Server Action key exposed: client files, pages, image metadata, logs and evidence',check:'noExposure'},
@@ -295,16 +396,17 @@ export const expectedObservations=[
  {name:'broken fixture: the key in the server manifest that holds it',check:'noExposure',fixture:true},
  {name:'writes during the overlap, read back after rollback',check:'exactlyOnce'},
  {name:'lost acknowledgement and retry: comment exactly once',check:'exactlyOnce'},
+ {name:'a page drawn by B draws an Agent mid-Turn working, read from the owner',check:'exactlyOnce',defined:3532},
  {name:'Agent events exactly once',check:'exactlyOnce'},
- {name:'acknowledged write before B failed, after rollback',check:'exactlyOnce'},
+ {name:'acknowledged write before B failed, after rollback',check:'exactlyOnce',defined:3532},
  {name:'in-flight work when B failed',check:'exactlyOnce'},
- {name:'acknowledged write before B failed, with failover',check:'exactlyOnce'},
+ {name:'acknowledged write before B failed, with failover',check:'exactlyOnce',defined:3532},
  {name:'in-flight work when B failed, with failover',check:'exactlyOnce'},
  {name:'competing same-key writes from A and B, serialized by the one owner',check:'exactlyOnce'},
  // One owner for every stateful piece (#3523).
  {name:'Screen control stays exclusive across generations against a second claim',check:'exclusiveControl'},
  {name:'broken fixture: dual Screen claim through a second owner',check:'exclusiveControl',fixture:true},
- {name:'one owner and one effect per synthetic identifier',check:'oneOwner'},
+ {name:'one owner and one effect per synthetic identifier',check:'oneOwner',defined:3532},
  {name:'broken fixture: dual delivery to a second owner',check:'oneOwner',fixture:true},
  {name:'broken fixture: a delivery routed to the page process',check:'oneOwner',fixture:true},
  {name:'broken fixture: duplicate effect',check:'exactlyOnce',fixture:true},
@@ -325,16 +427,20 @@ export const expectedObservations=[
  * written beside them. `coherentPairs`'s allowed set is recorded as `[{from, identities}]`, the identities allowed from
  * each time on. Every expected observation the file lacks, or holds under another check or fixture kind, gets an
  * inconclusive `missing: <name>` verdict, so evidence with any observation left out is never go, while a failure it
- * does hold stays no-go. @param {{observations?:Record<string,{check:string,args:any[],expect?:'fail'}>}} evidence
- * @param {{name:string,check:string,fixture?:boolean}[]} [expected] the observations required, every one of a run by default */
+ * does hold stays no-go. @param {{format?:number,observations?:Record<string,{check:string,args:any[],expect?:'fail'}>}} evidence
+ * @param {{name:string,check:string,fixture?:boolean,defined?:number}[]} [expected] the observations required, every one of a run by default */
 export function judgeAgain(evidence,expected=expectedObservations) {
  /** @type {Record<string,Judged>} */
  const verdicts={};
+ const format=Number.isInteger(/** @type {any} */ (evidence).format)?/** @type {any} */ (evidence).format:0;
  for(const [name,{check,args,expect}] of Object.entries(evidence.observations??{})) {
   const judge=/** @type {Record<string,(...args:any[])=>Judged>} */ (checks)[check];
   if(!judge) { verdicts[name]=unknown(`no check named ${check}`); continue; }
   const given=check==='coherentPairs'?[args[0],allowedFrom(args[1])]:args;
-  verdicts[name]=expect==='fail'?caught(judge(...given)):judge(...given);
+  const judged=expect==='fail'?caught(judge(...given)):judge(...given);
+  // Recorded before the observation was defined as it is now (#3532): it certifies nothing, but a failure stays one.
+  const defined=expected.find(found=>found.name===name)?.defined??0;
+  verdicts[name]=format<defined&&judged.verdict!=='fail'?unknown(`recorded in evidence format ${format||'before formats'}, before this observation was defined as it is now (${defined})`,{was:judged.verdict}):judged;
  }
  for(const {name,check,fixture} of expected) {
   const found=evidence.observations?.[name];

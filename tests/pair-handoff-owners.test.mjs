@@ -69,3 +69,125 @@ test('replay judges the new checks again from their observations, and a caught b
   assert.equal(verdicts['broken fixture: dual'].verdict, 'pass');
   assert.equal(overall(verdicts), 'go');
 });
+
+// #3532: the pair proof's scoring on its own evidence, each mismatch a negative control on the actual scoring path
+// (scripts/pair-handoff-verdict.mjs, which scripts/check-install-pair-handoff.mjs scores with), beside its positive control.
+// Scorer evidence only: synthetic answers and gateway lines, no install.
+const scoring = await import('../scripts/pair-handoff-verdict.mjs');
+const { acknowledgedWrite, exactlyOnce: once, liveReadCarried, privateStartup, routedTo, withRequests, evidenceFormat, destinationsOf } = scoring;
+
+test('a tab\'s request is credited only by its own gateway line: a neighbour\'s route never stands in for it (#3532)', () => {
+  const line = (request, to) => ({ request, to });
+  assert.equal(routedTo([line('r1', ['candidate'])], 'candidate'), 1, 'its own line, on B');
+  assert.equal(routedTo([line('r1', ['web'])], 'candidate'), 0, 'a known wrong route fails');
+  assert.equal(routedTo([line('r1', null)], 'candidate'), null, 'the gateway named no destination (`-`)');
+  assert.equal(routedTo([], 'candidate'), null, 'no line of it');
+  assert.equal(routedTo([line('r1', ['candidate', 'web'])], 'candidate'), 0, 'tried B, then answered by A');
+  // Two reads, each 200 and named B: judged one by one, never by the set of their destinations.
+  const reads = (to1, to2) => once([{ key: 'read 1', count: routedTo([line('r1', to1)], 'candidate') }, { key: 'read 2', count: routedTo([line('r2', to2)], 'candidate') }]).verdict;
+  assert.equal(reads(['candidate'], ['candidate']), 'pass');
+  assert.equal(reads(['candidate'], ['web']), 'fail');
+  assert.equal(reads(null, null), 'inconclusive');
+  assert.equal(reads(['candidate'], null), 'inconclusive', 'B plus an unknown destination: no pass from its neighbour');
+  // The same through oneOwner: an unnamed destination is kept, so it is not observed rather than dropped.
+  assert.deepEqual(destinationsOf([line('r1', ['web']), line('r2', null)]), ['web', null]);
+  assert.equal(oneOwner([{ id: 'old tab RSC', owner: 'web', destinations: ['web', null], effects: 1 }]).verdict, 'inconclusive');
+  assert.equal(oneOwner([{ id: 'old tab RSC', owner: 'web', destinations: ['candidate', null], effects: 1 }]).verdict, 'fail', 'a known wrong route still fails beside an unknown one');
+});
+
+test('a write counts as acknowledged only from its one successful answer, routed to its owner, with the effect stored (#3532)', () => {
+  const lines = [{ request: 'r1', to: ['candidate'] }];
+  const press = over => acknowledgedWrite({ answers: [{ status: 200, request: 'r1' }], stored: true, lines, owner: 'candidate', ...over });
+  assert.equal(press({}), 1, 'a 200 and the stored change');
+  assert.equal(press({ kept: true }), 1, 'and still there after rollback');
+  assert.equal(press({ kept: false }), 0, 'lost after rollback');
+  assert.equal(press({ stored: false }), 0, 'acknowledged, never stored');
+  assert.equal(press({ answers: [{ status: 500, request: 'r1' }] }), 0, 'refused, yet stored: a contradiction');
+  assert.equal(press({ answers: [{ status: 500, request: 'r1' }], stored: false }), null, 'refused and not stored: nothing was acknowledged');
+  assert.equal(press({ answers: [] }), null, 'the connection dropped after storage, no answer at all: a lost acknowledgement, not one');
+  assert.equal(press({ answers: [{ error: 'Timeout' }] }), null, 'a press that never got an answer');
+  assert.equal(press({ answers: [{ status: 200, request: 'r1', notFound: '1' }] }), 0, 'an action the build did not know, yet stored');
+  assert.equal(press({ answers: [{ status: 200, request: 'r1' }, { status: 200, request: 'r2' }] }), 2, 'two writes for one press');
+  assert.equal(press({ lines: [{ request: 'r1', to: ['web'] }] }), 0, 'answered by A, not B');
+  assert.equal(press({ lines: [{ request: 'r1', to: null }] }), null, 'the gateway named no destination');
+  assert.equal(press({ lines: [{ request: 'other', to: ['candidate'] }] }), null, 'another request\'s line on B proves nothing of this one');
+  assert.equal(press({ answers: [{ status: 200, request: null }] }), null, 'an answer with no id of its request');
+  assert.equal(acknowledgedWrite({ answers: [{ status: 200, request: 'r1' }], stored: true, lines: [] }), 1, 'with no owner given the route is not judged');
+  // As the observation judges them: a refusal with storage fails, a lost acknowledgement stays inconclusive.
+  assert.equal(once([{ key: 'ack', count: press({}) }]).verdict, 'pass');
+  assert.equal(once([{ key: 'ack', count: press({ answers: [{ status: 500, request: 'r1' }] }) }]).verdict, 'fail');
+  assert.equal(once([{ key: 'ack', count: press({ answers: [] }) }]).verdict, 'inconclusive');
+  assert.equal(once([{ key: 'ack', count: press({ stored: false }) }]).verdict, 'fail');
+});
+
+test('the live read proves the held Turn only by a line naming its own send key (#3532)', () => {
+  const key = 'send-held';
+  const read = lines => ({ status: 200, lines });
+  assert.equal(liveReadCarried(read([{ kind: 'run', key }, { kind: 'beat', key: null }]), key), 1, 'an early view of the held Turn, before the model replied');
+  assert.equal(liveReadCarried(read([{ kind: 'end:none', key: null }]), key), 0, 'no Turn');
+  assert.equal(liveReadCarried(read([{ kind: 'shelf', key: null }, { kind: 'end:none', key: null }]), key), 0, 'a chat record\'s shelf is not the Turn');
+  assert.equal(liveReadCarried(read([{ kind: 'run', key: 'another send' }]), key), 0, 'another Turn');
+  assert.equal(liveReadCarried(read([{ kind: 'shelf', key }]), key), 0, 'a shelf line is never the Turn');
+  assert.equal(liveReadCarried({ status: 500, lines: [{ kind: 'run', key }] }, key), 0);
+  assert.equal(oneOwner([{ id: 'live read', owner: 'web', destinations: ['web'], effects: liveReadCarried(read([{ kind: 'shelf', key: null }, { kind: 'end:none', key: null }]), key) }]).verdict, 'fail');
+});
+
+test('the private signed-in checks pass only when Home and Account were each reached signed in on the candidate (#3532)', () => {
+  const page = (name, over = {}) => ({ page: name, status: 200, location: null, build: 'B', signedIn: true, signInForm: false, ...over });
+  const quiet = { sampled: 4, ready: 10, unread: [], effects: [], privateReads: [{ at: 1, what: 'GET /rest/v1/people', method: 'GET' }] };
+  const judged = (pages, over = {}) => privateStartup({ ...quiet, pages, ...over }).verdict;
+  assert.equal(judged([page('home'), page('account')]), 'pass', 'the authenticated pair');
+  for (const [why, account] of [['403 B', { status: 403 }], ['500 B', { status: 500 }], ['200 A', { build: 'A' }], ['a redirect to sign in', { status: 302, location: '/sign-in', build: null, signedIn: false }],
+    ['a signed-out 200 on the same path', { signedIn: false, signInForm: true }], ['Account answering Home', { signedIn: false }], ['a page naming both builds', { build: 'mixed' }]]) {
+    assert.equal(judged([page('home'), page('account', account)]), 'fail', why);
+  }
+  assert.equal(judged([page('home', { signedIn: false, signInForm: true }), page('account', { signedIn: false, signInForm: true })]), 'fail', 'both pages a sign-in page');
+  assert.equal(judged([page('home')]), 'inconclusive', 'a missing page result');
+  assert.equal(judged([page('home'), page('account', { status: null, build: null, signedIn: null, signInForm: null })]), 'inconclusive', 'a result that could not be read');
+  assert.equal(judged([page('home'), page('account', { build: null })]), 'inconclusive', 'a page naming no build');
+  assert.equal(judged([page('home'), page('account'), page('account')]), 'fail', 'a page checked twice');
+  assert.equal(judged([]), 'inconclusive', 'no visit at all');
+  // Missing coverage never hides a recorded effect: contradictions first, then what was not observed.
+  assert.equal(judged([page('home'), page('account')], { sampled: 0 }), 'inconclusive', 'no sample alone');
+  assert.equal(judged([], { sampled: 0, privateReads: [{ at: 1, what: 'PATCH /rest/v1/people', method: 'PATCH' }] }), 'fail', 'a recorded PATCH with no sample');
+  assert.equal(judged([], { sampled: 0, effects: [{ at: 1, what: 'resumed a Turn', kind: 'resume' }] }), 'fail', 'a recorded resume with no sample');
+  assert.equal(judged([page('home'), page('account')], { ready: null }), 'inconclusive', 'never seen ready');
+  assert.equal(judged([], { ready: null }), 'inconclusive', 'never ready, no page visited');
+  for (const unread of ['database sessions', 'log', 'processes']) {
+    assert.equal(judged([page('home'), page('account')], { unread: [unread] }), 'inconclusive', `${unread} could not be read`);
+    assert.equal(judged([page('home'), page('account')], { unread: [unread], effects: [{ at: 1, what: 'extra worker', kind: 'process' }] }), 'fail', `${unread} unread beside a recorded process`);
+  }
+  // The same rules for every start, its private checks aside.
+  assert.equal(quietStartup({ sampled: 0, effects: [{ at: 1, what: 'engine:9119', kind: 'connection' }] }).verdict, 'fail');
+  assert.equal(quietStartup({ sampled: 80, ready: 5, unread: ['processes'], effects: [] }).verdict, 'inconclusive');
+});
+
+test('a connection or a database session inside a private check stays an effect; only the gateway\'s logged reads are its reads (#3532)', () => {
+  const window = { wallFrom: 1000, wallTo: 2000 };
+  const audit = { sampled: 4, ready: 10, unread: [], effects: [{ at: 1900, kind: 'database session', what: '1 sessions from the candidate' }, { at: 1950, kind: 'connection', what: 'out gtmworks-engine-first:9119' }],
+    requests: [{ at: 1, kind: 'request', what: 'GET /rest/v1/people', method: 'GET', stamp: 1500 }, { at: 2, kind: 'request', what: 'POST /rest/v1/rpc/x', method: 'POST', stamp: 9000 }] };
+  const observed = withRequests(audit, [window], { from: 0, to: 10000 });
+  assert.deepEqual(observed.effects.map(effect => effect.kind), ['database session', 'connection', 'request'], 'kept with their kind, never dropped as private');
+  assert.deepEqual(observed.privateReads, [{ at: 1, what: 'GET /rest/v1/people', method: 'GET' }]);
+  const pages = ['home', 'account'].map(page => ({ page, status: 200, location: null, build: 'B', signedIn: true, signInForm: false }));
+  assert.equal(privateStartup({ ...observed, pages }).verdict, 'fail');
+  assert.equal(privateStartup({ ...withRequests({ ...audit, effects: [], requests: audit.requests.slice(0, 1) }, [window], { from: 0, to: 10000 }), pages }).verdict, 'pass', 'the healthy control');
+  // The JSON the evidence holds is judged again the same way.
+  const evidence = JSON.parse(JSON.stringify({ format: evidenceFormat, observations: { private: { check: 'privateStartup', args: [{ ...observed, pages }] } } }));
+  assert.equal(judgeAgain(evidence, [{ name: 'private', check: 'privateStartup', defined: 3532 }]).private.verdict, 'fail');
+});
+
+test('evidence recorded before an observation was defined as it is now certifies nothing, yet its failures stand (#3532)', () => {
+  const pages = ['home', 'account'].map(page => ({ page, status: 200, location: null, build: 'B', signedIn: true, signInForm: false }));
+  const healthy = { check: 'privateStartup', args: [{ sampled: 4, ready: 10, unread: [], effects: [], pages }] };
+  const expected = [{ name: 'private', check: 'privateStartup', defined: 3532 }];
+  assert.equal(judgeAgain({ format: evidenceFormat, observations: { private: healthy } }, expected).private.verdict, 'pass');
+  assert.equal(judgeAgain({ observations: { private: healthy } }, expected).private.verdict, 'inconclusive', 'evidence of no format');
+  assert.equal(judgeAgain({ format: 3502, observations: { private: healthy } }, expected).private.verdict, 'inconclusive', 'an older format');
+  const broken = { check: 'privateStartup', args: [{ sampled: 4, ready: 10, unread: [], effects: [{ at: 1, what: 'PATCH', kind: 'request' }], pages }] };
+  assert.equal(judgeAgain({ observations: { private: broken } }, expected).private.verdict, 'fail', 'a failure old evidence holds stays a failure');
+  // The old shape of the observation (a quiet start with no pages) is not the observation required now.
+  const old = judgeAgain({ format: evidenceFormat, observations: { 'candidate start-up: private signed-in checks': { check: 'quietStartup', args: [{ sampled: 4, effects: [] }] } } });
+  assert.equal(old['missing: candidate start-up: private signed-in checks'].verdict, 'inconclusive');
+  assert.notEqual(overall(old), 'go');
+});
