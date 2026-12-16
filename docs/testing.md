@@ -400,7 +400,9 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   lane's database with `laneRowsAsync` and `laneRunAsync` (`tests/fresh-seed.ts`), or a child process with `execFile`.
   The seed's restore (`tests/seed-restore.ts`) is the one named exception. `tests/blocking-calls.json` lists today's uses
   and only shrinks: a new use fails, a line whose use is gone fails, and a pull request fails until a spec it changes has
-  no synchronous call left and its line is removed.
+  no synchronous call left and its line is removed. A local run (`GTMWORKS_BASE_SHA` unset) compares the working tree
+  with its merge base with `origin/main`, so it fails as its pull request would (#3537); without `origin/main` it checks
+  the tree alone.
 - The nightly `Time zones` workflow (`time-zones.yml`, #266) runs the node tests (`npm test`) and `./ci.sh components`
   under `TZ=Africa/Cairo` and `TZ=America/Sao_Paulo`. The day boundary is checked with fixed instants in the runner's
   zone, so it holds whatever the hour; the run is set for an hour when Sao Paulo is still on the day before Cairo and

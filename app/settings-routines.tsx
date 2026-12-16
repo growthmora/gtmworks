@@ -25,6 +25,9 @@ export const browserZone=()=>{ try { return Intl.DateTimeFormat().resolvedOption
 // The row a Routine was just made in (#205, #1782) keeps the one flash class for this long, in Settings and in the Agent's
 // details: both lists mark a new row, and the CSS in app/shell/details.css draws it, animation or not.
 const flashFor=1500;
+// Settings marks a row by its Agent and its Routine together: two Agents' Engine profiles may each hold a job of the same id,
+// and only the one the line or the add is about is marked.
+const flashKey=(agent:string,id:string)=>`${agent}\n${id}`;
 export function useFlash() {
  const [flash,setFlash]=useState<string|null>(null);
  useEffect(()=>{ if(!flash) return; const timer=setTimeout(()=>setFlash(null),flashFor); return ()=>clearTimeout(timer); },[flash]);
@@ -72,10 +75,11 @@ export function RoutinesSection({company,state,agents,canManage,now,agent:wanted
   if(justMade&&Date.now()-justMade.at>madeFor) justMade=null;
   const id=justMade?.company===company?justMade.id:null;
   if(!id) return;
-  if(!agents.some(agent=>agent.routines?.some(routine=>routine.id===id))) return;
+  const owner=agents.find(agent=>agent.routines?.some(routine=>routine.id===id));
+  if(!owner) return;
   const row=document.getElementById(`rt-${id}`)?.closest<HTMLElement>('.rt-row');
   if(!row) return;
-  justMade=null; setFlash(id); revealRoutine(row,true);
+  justMade=null; setFlash(flashKey(owner.agent,id)); revealRoutine(row,true);
  },[company,agents,setFlash]);
  // A Routine an Activity log line opened (#3370): its own row is brought into view and marked, so the line lands on the
  // thing it names. The row is found by the Engine's own id of the Routine (#3384), which a renamed Routine keeps and a
@@ -85,10 +89,13 @@ export function RoutinesSection({company,state,agents,canManage,now,agent:wanted
   if(revealed.current||!wantedRoutine) return;
   const owner=(wantedAgent?agents.filter(each=>each.agent===wantedAgent):agents).find(each=>each.routines?.some(routine=>routine.id===wantedRoutine));
   const found=owner?.routines?.find(routine=>routine.id===wantedRoutine);
-  if(!found) return;
-  const row=[...document.querySelectorAll<HTMLElement>('.rt-row')].find(each=>each.dataset.rt===found.id);
+  if(!owner||!found) return;
+  // The row is looked for in this section's own group of that Agent: the Agent's details draw the same Routine's row with
+  // the same `data-rt`, and the first such row in the page may be theirs, not this one.
+  const group=document.getElementById(`rt-h-${owner.agent}`)?.closest('section');
+  const row=[...group?.querySelectorAll<HTMLElement>('.rt-row')??[]].find(each=>each.dataset.rt===found.id);
   if(!row) return;
-  revealed.current=true; setFlash(found.id); revealRoutine(row);
+  revealed.current=true; setFlash(flashKey(owner.agent,found.id)); revealRoutine(row);
  },[agents,wantedAgent,wantedRoutine,setFlash]);
  // How many run is new information beside the name; how to make one is the page's optional help (#614).
  const count=withAny.length?t(...counted('settingsRoutinesCount',withAny.length,on,all,withAny.length)):undefined;
@@ -119,7 +126,7 @@ export function RoutinesSection({company,state,agents,canManage,now,agent:wanted
    {withAny.map(agent=><section key={agent.agent} className="dp-sec" aria-labelledby={`rt-h-${agent.agent}`} hidden={!anyShown(agent.agent)||undefined}>
     <h4 className="dp-label" id={`rt-h-${agent.agent}`}><span className="sov-ag-l"><AgentFace agent={agent.agent} size={20}/><bdi>{agent.name}</bdi> <span className="muted num">{agent.routines!.length}</span></span>
      {canManage&&adding===null&&<button type="button" className="link-btn" id={`rt-add-${agent.agent}`} onClick={()=>open(agent.agent)}>{t('routineAdd')}</button>}</h4>
-    <ul className="panel-card">{itemsOf(agent.agent).map(item=>({routine:item.routine,hidden:hides(item)})).map(({routine,hidden})=><RoutineRow key={routine.id} hidden={hidden} t={t} company={company} agent={agent.agent} agentName={agent.name} routine={routine} canManage={canManage} now={now} flash={flash===routine.id}/>)}</ul>
+    <ul className="panel-card">{itemsOf(agent.agent).map(item=>({routine:item.routine,hidden:hides(item)})).map(({routine,hidden})=><RoutineRow key={routine.id} hidden={hidden} t={t} company={company} agent={agent.agent} agentName={agent.name} routine={routine} canManage={canManage} now={now} flash={flash===flashKey(agent.agent,routine.id)}/>)}</ul>
    </section>)}
    {!narrowed&&unread.map(agent=><section key={agent.agent} className="dp-sec" aria-labelledby={`rt-h-${agent.agent}`}>
     <h4 className="dp-label" id={`rt-h-${agent.agent}`}><span className="sov-ag-l"><AgentFace agent={agent.agent} size={20}/><bdi>{agent.name}</bdi></span></h4>

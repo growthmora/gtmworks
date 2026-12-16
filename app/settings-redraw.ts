@@ -48,11 +48,11 @@ type Router=ReturnType<typeof useRouter>;
 // until its mark shows, that read's mark and the address it was asked at, which is the router's, not a move of the person's.
 let behind:{router:Router,read:string,mark:string|null,from:string|null}|null=null;
 // Over the frame: the page at `href` is read afresh under a one-off address, then the address is given back without it.
-function fresh(router:Router,href:string) {
+function fresh(router:Router,href:string,scroll=false) {
  const mark=`${Date.now().toString(36)}${(marksMade++).toString(36)}`;
  const following=behind!==null;
  behind={router,read:withMark(href,null),mark,from:withMark(here(),null)};
- router.replace(withMark(href,mark),{scroll:false});
+ router.replace(withMark(href,mark),{scroll});
  // A read given up is no read: its address is read afresh when it is reached.
  const done=(read:boolean)=>{ if(behind?.mark===mark) { behind.mark=null; behind.from=null; if(!read) behind.read=''; } };
  whenAddress(at=>new URL(at,location.href).searchParams.get(redrawMark)===mark,at=>{ history.replaceState(null,'',withMark(at,null)); done(true); },()=>done(false));
@@ -91,6 +91,11 @@ function redrawsOf(router:Router) {
    if(href===here()) { router.refresh(); return; }
    router.replace(href,{scroll:false}); whenAddress(at=>at===href,()=>router.refresh());
   },
+  // A move the person makes from a link inside Settings while the router's copies are behind, over the frame: the move is
+  // its own fresh read, one replace, so no frame passes between them. Followed a frame later, two moves within one frame
+  // read neither section reached, and the read of a section left could be sent after the next move, which Next lets pull
+  // the person back (#3529). It scrolls as the link would. False when the link moves as a link does.
+  move:(href:string)=>{ if(!behind||!refreshReloads()) return false; fresh(router,href,true); return true; },
   // The layouts over the page (the sidebar's Agents) read again: at once, or once Settings are left where a refresh
   // would load the whole page again.
   layouts:()=>{ if(refreshReloads()) layoutsOnceLeft(router); else router.refresh(); },

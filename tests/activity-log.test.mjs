@@ -889,6 +889,12 @@ test('the period reads today, the last 7 or 30 days, or the two days chosen, in 
  assert.deepEqual([range.key, range.fromDay, range.toDay, range.from, range.to], ['range', '2026-12-01', '2026-12-03', '2026-12-01T00:00:00.000Z', '2026-12-04T00:00:00.000Z']);
  assert.deepEqual(parseLogPeriod({ from: '2026-02-30', to: '2026-12-01', period: 'later', tz: 'Mars/Olympus' }, now), { key: 'all' });
  assert.equal(parseLogPeriod({ period: '7', tz: 'Mars/Olympus' }, now).zone, 'UTC');
+ // A midnight a daylight-saving jump skips still ends the day at its first instant: Santiago's 2026-09-06 starts at 01:00.
+ const santiago = parseLogPeriod({ from: '2026-09-05', to: '2026-09-05', tz: 'America/Santiago' }, now);
+ assert.deepEqual([santiago.from, santiago.to], ['2026-09-05T04:00:00.000Z', '2026-09-06T04:00:00.000Z']);
+ // A far-east zone's day starts at the UTC moment before it: Kiritimati is UTC+14.
+ const kiritimati = parseLogPeriod({ period: '7', tz: 'Pacific/Kiritimati' }, new Date('2026-12-14T10:00:00Z'));
+ assert.deepEqual([kiritimati.fromDay, kiritimati.toDay, kiritimati.from], ['2026-12-09', '2026-12-15', '2026-12-08T10:00:00.000Z']);
 });
 
 test('the kind filter names the kinds the log holds, and each act is one kind (#3370)', () => {
@@ -923,6 +929,8 @@ test('an App, a Routine, an Agent setting or a Member line says what it opens, a
  const setting = describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: agent, details: { agent_name: 'Lead', setting: 'memory.memory_enabled', old: true, new: false } });
  assert.deepEqual(setting.link, { kind: 'agent', id: agent, tab: 'advanced', inAct: 'Lead' });
  assert.deepEqual(describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: agent, details: { agent_name: 'Lead', field: 'about' } }).link, { kind: 'agent', id: agent, inAct: 'Lead' });
+ // The name in the act is the normalized one the line draws, so the link finds it even with repeated spaces.
+ assert.deepEqual(describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: agent, details: { agent_name: 'Daily  Reports', field: 'about' } }).link, { kind: 'agent', id: agent, inAct: 'Daily Reports' });
  const changed = describeEntry({ subject: 'member', action: 'member_changed', person_id: member, details: { person_name: 'Nour', old_role: 'viewer', new_role: 'manager' } });
  assert.deepEqual(changed.link, { kind: 'member', id: member });
  assert.equal(describeEntry({ subject: 'member', action: 'member_removed', person_id: member, details: { person_name: 'Nour' } }).link, undefined, 'a removed Member');
@@ -939,4 +947,9 @@ test('an automatic line says in plain words whether the reader must act (#3370)'
   ['Nothing broke: the skill is still there under its new name, and nothing is needed from you.', 'مفيش حاجة اتكسرت: المهارة لسه موجودة باسمها الجديد، ومش مطلوب منك حاجة.']);
  assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logAutoNothingNeeded')),
   ['gtmworks did this on its own, and nothing is needed from you.', 'gtmworks عمل ده لوحده، ومش مطلوب منك حاجة.']);
+ // The Fallback line names the model whose accounts ran out, and a password link's line keeps the record rather than
+ // claiming the link still works (review of #3370).
+ assert.match(i18n('en').t('logAutoFallbackUsed'), /usual model ran out/);
+ assert.match(i18n('en').t('logAutoPasswordLinkMade'), /record of the link being made; it does not say whether the link still works/);
+ for (const language of ['en', 'ar']) for (const key of ['logAutoFallbackUsed', 'logAutoPasswordLinkMade']) assert.notEqual(i18n(language).t(key), key, `${language} ${key}`);
 });

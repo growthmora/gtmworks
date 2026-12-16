@@ -26,11 +26,11 @@ const allEvents=['mentions','comments','dueDates','removedFromCard','attachments
 
 test.describe.configure({mode:'serial'});
 let catcher:Awaited<ReturnType<typeof smtpCatcher>>;
-// The Add-on's reader of a message, an ES module of the Add-on's own, read as one: imported here, Playwright would compile
-// it and its contract.mjs to CommonJS, which another spec's import of the Add-on's store then could not read.
+// The Add-on's reader of a message, an ES module of the Add-on's own, read as one (a static import fails
+// tests/spec-addon-imports.test.mjs).
 let readMessage:typeof import('../addons/plan-board/mail-in.mjs').readMessage;
-// The largest file a card takes, read as the Add-on's own module with readMessage: a static import would have Playwright
-// compile contract.mjs to CommonJS for the other spec's native import of the Add-on's store.
+// The largest file a card takes, read as the Add-on's own module with readMessage (a static import fails
+// tests/spec-addon-imports.test.mjs).
 let largestFile:typeof import('../addons/plan-board/contract.mjs').largestFile;
 // The Add-on's store, read as the Add-on reads it, for the case that proves `stillDue` against the real schema (as
 // plan-board-erase.spec.ts reads the store): the running Add-on's own schema and row policies are the real ones.

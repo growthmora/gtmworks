@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { BLOCKING_BASELINE, SEED_RESTORE, blockingBaseline, blockingCalls, blockingFaults, pullState, reachableFiles, treeBlocking } from '../scripts/blocking-calls.mjs';
 import { browserTestFiles } from '../scripts/fixed-waits.mjs';
 
@@ -80,11 +83,63 @@ test('a changed spec still in the baseline fails the guard, proved with a stand-
   assert.deepEqual(state, { changed: ['tests/plan-board-board.spec.ts'], wasListed: ['tests/plan-board-board.spec.ts'] });
   assert.deepEqual(pullState(null, () => 'tests/a.spec.ts'), { changed: [], wasListed: null });
   assert.deepEqual(pullState('main', () => 'tests/a.spec.ts'), { changed: [], wasListed: null });
+  // CI's empty base on a push or a queue group checks the tree alone and asks git nothing.
+  assert.deepEqual(pullState('', () => assert.fail('no git call')), { changed: [], wasListed: null });
   const listed = ['tests/plan-board-board.spec.ts'];
   const calls = new Map([['tests/plan-board-board.spec.ts', [{ name: 'execFileSync', line: 18, text: 'execFileSync(...)' }]]]);
   assert.deepEqual(blockingFaults({ calls, listed, ...state }), [
     `tests/plan-board-board.spec.ts: this pull request changes it and it still starts a synchronous child process: convert its calls to laneRowsAsync and laneRunAsync and remove its line from ${BLOCKING_BASELINE} (#2659)`,
   ]);
+});
+
+test('a local run with no base is compared with its merge base with origin/main, and an edited listed spec fails (#3537)', t => {
+  // A local run is one with GTMWORKS_BASE_SHA unset; CI's fast job sets it, so the test unsets it for its own length.
+  const saved = process.env.GTMWORKS_BASE_SHA;
+  delete process.env.GTMWORKS_BASE_SHA;
+  t.after(() => { if (saved !== undefined) process.env.GTMWORKS_BASE_SHA = saved; });
+  const dir = mkdtempSync(join(tmpdir(), 'blocking-calls-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const git = args => execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const write = (file, text) => writeFileSync(join(dir, file), text);
+  const commit = message => { git(['add', '.']); git(['commit', '-q', '-m', message]); };
+  const spec = 'tests/listed.spec.ts';
+  const other = 'tests/other.spec.ts';
+  git(['init', '-q', '-b', 'main']);
+  git(['config', 'user.email', 'guard@example.com']);
+  git(['config', 'user.name', 'guard']);
+  mkdirSync(join(dir, 'tests'));
+  write(BLOCKING_BASELINE, JSON.stringify([spec]));
+  write(spec, "import { execFileSync } from 'node:child_process';\nexecFileSync('git', ['status']);\n");
+  write(other, "test('other', () => {});\n");
+  commit('base');
+  git(['update-ref', 'refs/remotes/origin/main', 'HEAD']);
+  git(['checkout', '-q', '-b', 'feature']);
+  write(spec, "import { execFileSync } from 'node:child_process';\n// edited, not converted\nexecFileSync('git', ['status']);\n");
+  commit('edit a listed spec');
+  // origin/main moves on and drops the spec from its list: the branch is still judged by the list at its merge base.
+  git(['checkout', '-q', 'main']);
+  write(BLOCKING_BASELINE, '[]');
+  commit('main moves on');
+  git(['update-ref', 'refs/remotes/origin/main', 'HEAD']);
+  git(['checkout', '-q', 'feature']);
+  // An edit not yet committed counts too.
+  write(other, "test('other, edited', () => {});\n");
+
+  const state = pullState(undefined, git);
+  assert.deepEqual(state, { changed: [spec, other], wasListed: [spec] });
+  const calls = treeBlocking([spec, other], file => readFileSync(join(dir, file), 'utf8'));
+  assert.deepEqual(blockingFaults({ calls, listed: [spec], ...state }), [
+    `${spec}: this pull request changes it and it still starts a synchronous child process: convert its calls to laneRowsAsync and laneRunAsync and remove its line from ${BLOCKING_BASELINE} (#2659)`,
+  ]);
+  // A checkout without origin/main has nothing to compare with, so the tree alone is checked.
+  git(['update-ref', '-d', 'refs/remotes/origin/main']);
+  assert.deepEqual(pullState(undefined, git), { changed: [], wasListed: null });
+  // origin/main with no history in common is a comparison that could not be made: a fault, never a pass.
+  git(['checkout', '-q', '--orphan', 'unrelated']);
+  commit('unrelated');
+  git(['update-ref', 'refs/remotes/origin/main', 'HEAD']);
+  git(['checkout', '-q', 'feature']);
+  assert.match(pullState(undefined, git).error ?? '', /^the guard cannot compare this branch with origin\/main: /);
 });
 
 test('the seed restore is the one synchronous call a spec tree may reach, and only fresh-seed uses it', () => {
