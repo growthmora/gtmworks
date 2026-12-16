@@ -135,3 +135,34 @@ for (const cut of ['gtmworks-image.tar', 'gtmworks-sandbox-image.tar']) {
     assert.equal(lines.some(line => line.includes(' tag ')), false, 'nothing is tagged');
   }, { failLoad: cut }));
 }
+
+// #3571: on run 49889974857 every install area failed on its first helper pull, the runner's Docker client sending
+// Docker Hub an account it refused ("incorrect username or password", then "too many failed login attempts"), and the
+// mirror, handed the same account, refused it too ("authentication failed"), so no pull reached a registry. The machine is
+// isolated and every image it pulls is public: its client holds no account, so the mirror serves and Docker Hub answers
+// as it does anyone.
+test('client gives the machine\'s Docker client a configuration with no account, for the job\'s environment', () => {
+  const temp = mkdtempSync(join(tmpdir(), 'install-client-'));
+  try {
+    const out = spawnSync('bash', ['scripts/ci-install-machine.sh', 'client'], {
+      encoding: 'utf8', env: { ...process.env, RUNNER_TEMP: temp },
+    });
+    assert.equal(out.status, 0, out.stderr);
+    const dir = join(temp, 'install-docker-config');
+    assert.equal(out.stdout, `DOCKER_CONFIG=${dir}\n`, 'one line for $GITHUB_ENV');
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8')), {}, 'no account, no credential store or helper');
+    // A second run, on a reused runner, still leaves no account behind.
+    writeFileSync(join(dir, 'config.json'), JSON.stringify({ auths: { 'https://index.docker.io/v1/': { auth: 'eDp5' } } }));
+    assert.equal(spawnSync('bash', ['scripts/ci-install-machine.sh', 'client'], { encoding: 'utf8', env: { ...process.env, RUNNER_TEMP: temp } }).status, 0);
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8')), {});
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+test('the install machine action sets the account-free client for the job before it starts the machine', () => {
+  const action = readFileSync('.github/actions/install-machine/action.yml', 'utf8');
+  const runs = [...action.matchAll(/^\s+run: (.+)$/gm)].map(([, run]) => run);
+  assert.equal(runs[0], 'bash scripts/ci-install-machine.sh client >> "$GITHUB_ENV"', 'the first step');
+  assert.equal(runs[1], 'bash scripts/ci-install-machine.sh start');
+});
