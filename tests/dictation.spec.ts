@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { readFile } from 'node:fs/promises';
+import { serverLogOf } from './lane.mjs';
 
 // #160: voice dictation. The browser records with the microphone, the route sends that one recording to the Engine for
 // the Agent's own profile, and the words land in the composer. A Contributor may dictate only for an Agent they see in
@@ -138,4 +140,34 @@ test('a Contributor cannot transcribe for a hidden Agent or in another Company',
  // The language read follows the same rule.
  expect((await page.request.get(`/api/dictation?company=${company}&agent=${hiddenId}`)).status()).toBe(404);
  expect((await page.request.get(`/api/dictation?company=${other}&agent=${hiddenId}`)).status()).toBe(404);
+});
+
+// #3587: each dictation's POST writes one `dictation_done` line, so a slow transcription can be measured: the recording's
+// size and type, its state, and the Engine's own time, which holds the Engine's wait. A failing Engine writes `failed`.
+test('a dictation writes one dictation_done line with its size, its state and the Engine\'s time', async ({ page }) => {
+ await signIn(page, 'omar@example.com', '/c/rs-learning/chat');
+ const agents = JSON.parse(query(`select id from public.hermes_agents where company_id='${company}' and is_default limit 1`) || '[]') as { id: string }[];
+ const agent = agents[0]?.id; expect(agent).toBeTruthy();
+ const from = (await readFile(serverLogOf(), 'utf8').catch(() => '')).length;
+ const lines = async () => (await readFile(serverLogOf(), 'utf8').catch(() => '')).slice(from).split('\n').filter(entry => entry.includes('"dictation_done"') && entry.includes(agent))
+  .map(entry => JSON.parse(entry.slice(entry.indexOf('{'))) as { company: string, agent: string, bytes: number, mimeType: string, state: string, ms: { read: number, engine: number } });
+ const audio = { dataUrl: `data:audio/webm;base64,${Buffer.from('a short recording').toString('base64')}`, mimeType: 'audio/webm' };
+ const detail = fake.settings.transcriptionDetail;
+ fake.settings.transcriptionDelayMs = 700;
+ try {
+  const answer = await page.request.post('/api/dictation', { data: { company, agent, ...audio } });
+  expect(answer.status()).toBe(200);
+  await expect.poll(async () => (await lines()).length).toBe(1);
+  const [done] = await lines();
+  expect({ company: done.company, agent: done.agent, bytes: done.bytes, mimeType: done.mimeType, state: done.state }).toEqual({ company, agent, bytes: 'a short recording'.length, mimeType: 'audio/webm', state: 'transcribed' });
+  expect(done.ms.engine, 'the Engine\'s time holds its wait').toBeGreaterThanOrEqual(700);
+  expect(done.ms.read).toBeGreaterThanOrEqual(0);
+  const log = await readFile(serverLogOf(), 'utf8');
+  expect(log.slice(from), 'never the words').not.toContain(fake.settings.transcriptionTranscript);
+  fake.settings.transcriptionDelayMs = 0; fake.settings.transcriptionStatus = 500; fake.settings.transcriptionDetail = 'Internal Server Error';
+  expect((await page.request.post('/api/dictation', { data: { company, agent, ...audio } })).status()).toBe(502);
+  await expect.poll(async () => (await lines()).map(entry => entry.state)).toEqual(['transcribed', 'failed']);
+ } finally {
+  fake.settings.transcriptionDelayMs = 0; fake.settings.transcriptionStatus = 200; fake.settings.transcriptionDetail = detail;
+ }
 });

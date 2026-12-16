@@ -92,5 +92,6 @@
   "plusPartLink": "add a link",
   "plusPartApps": "connect apps",
   "mentionNone": "No agent named “{0}”",
-  "mentionReady": "Add a ready-made one"
+  "mentionReady": "Add a ready-made one",
+  "chatDictationSend": "Finish recording and send"
 }

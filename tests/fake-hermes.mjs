@@ -1199,6 +1199,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // Each profile whose config is read, in order, and what happens as a config is written (`configWriting`, given the
   // profile; a promise it returns holds the write).
   configReads:/** @type {string[]} */([]),configWriting:/** @type {((profile:string)=>unknown)|null} */(null),
+  // How long the Engine takes to answer a transcription (#3587), so a timing line can be read against a known wait.
+  transcriptionDelayMs:0,
   transcriptionStatus:200,transcriptionDetail:'No STT provider available. Configure stt.provider or install a local speech model.',
   // Sessions by id (#346): the profile each belongs to and its messages as the listener returns them
   // (hermes_cli/web_routers/sessions.py get_session_messages), oldest first: role, content, tool_calls, tool_call_id,
@@ -2651,6 +2653,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     const profile=url.searchParams.get('profile')||'default';
     const dataUrl=typeof body?.data_url==='string'?body.data_url:'';
     settings.transcriptions.push({profile,mimeType:body?.mime_type,bytes:Math.max(0,dataUrl.length-(dataUrl.indexOf(',')+1))});
+    if(settings.transcriptionDelayMs) await new Promise(resolve=>setTimeout(resolve,settings.transcriptionDelayMs));
     if(settings.transcriptionStatus!==200) return send(response,settings.transcriptionStatus,{detail:settings.transcriptionDetail});
     return send(response,200,{ok:true,transcript:settings.transcriptionTranscript,provider:'local'});
    }

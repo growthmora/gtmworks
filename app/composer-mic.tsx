@@ -49,7 +49,8 @@ type Session={mode:Mode,started:number};
 // The microphone's own state and its four parts in the composer: the cross, the waveform with its hint, the dot and
 // clock, and the button. `insert` puts the words in at the caret; `field` gives the field the focus again.
 // `holds` says whether a node is inside this box, for the shortcut.
-export function useComposerDictation({target,insert,field,holds,usable,onStart}:{target?:DictationTarget,insert:(text:string)=>void,field:()=>void,holds?:(node:Node|null)=>boolean,usable?:()=>boolean,onStart?:()=>void}) {
+// `sendKey` is the box's Send, pressed by Enter while this box records (#3587): it finishes the recording and sends.
+export function useComposerDictation({target,insert,field,holds,usable,onStart,sendKey}:{target?:DictationTarget,insert:(text:string)=>void,field:()=>void,holds?:(node:Node|null)=>boolean,usable?:()=>boolean,onStart?:()=>void,sendKey?:()=>void}) {
  // The clock's own count, so reaching the longest recording stops it once, outside React's state updater.
  const counted=useRef(0);
  const {t,language:interfaceLanguage}=useI18n();
@@ -210,8 +211,8 @@ export function useComposerDictation({target,insert,field,holds,usable,onStart}:
   if(skipTimer.current) { clearTimeout(skipTimer.current); skipTimer.current=null; }
  }
  async function send(blob:Blob) {
-  const place=recordingFor.current; if(!place) return;
-  if(!mounted.current) return;
+  const place=recordingFor.current;
+  if(!place||!mounted.current) { if(mounted.current) setWriting(false); return; }
   const id=sessionNo.current;
   setWriting(true);
   try {
@@ -238,14 +239,17 @@ export function useComposerDictation({target,insert,field,holds,usable,onStart}:
    try { made?.stop(); } catch {}
    stopAudio(assets); owned.current.delete(id); setBars(baseBars()); focusAfterDraw(); finishing.current=false; return;
   }
+  // The words are on their way from the moment the recording is kept, through the recorder's own stop, until the Engine's
+  // answer is in the box (#3558): a Send pressed meanwhile waits for them, never going without them.
+  setWriting(true);
   const done=()=>{
    // This recording's own microphone goes whatever happened since: a later session's stream is not this one's to stop.
    stopAudio(assets); owned.current.delete(id);
-   if(id!==sessionNo.current) { finishing.current=false; return; }
+   if(id!==sessionNo.current) { if(mounted.current) setWriting(false); finishing.current=false; return; }
    const chunks=assets?.chunks??[];
    // Stopped before anything was recorded (the microphone was still opening): the person is told, not left with an
    // empty box (#3194).
-   if(!chunks.length) { if(mounted.current) setError('chatDictationNothingHeard'); focusAfterDraw(); finishing.current=false; return; }
+   if(!chunks.length) { if(mounted.current) { setError('chatDictationNothingHeard'); setWriting(false); } focusAfterDraw(); finishing.current=false; return; }
    void send(chunks[0]); finishing.current=false;
   };
   if(made&&made.state!=='inactive') { made.onstop=done; try { made.stop(); } catch { done(); } }
@@ -291,6 +295,8 @@ export function useComposerDictation({target,insert,field,holds,usable,onStart}:
  // Escape cancels a recording wherever the focus is, as the reference does, and a release outside the button still ends a
  // hold (the reference listens on the document).
  const finishNow=useRef(finish); finishNow.current=finish;
+ const holdsNow=useRef(holds); holdsNow.current=holds;
+ const sendKeyNow=useRef(sendKey); sendKeyNow.current=sendKey;
  const upNow=useRef(onPointerUp); upNow.current=onPointerUp;
  const cancelNow=useRef(onPointerCancel); cancelNow.current=onPointerCancel;
  // A pick changes the Agent without remounting this box: every target change invalidates the session, so a recording
@@ -305,7 +311,11 @@ export function useComposerDictation({target,insert,field,holds,usable,onStart}:
  },[placeKey]);
  useEffect(()=>{
   if(!session) return;
-  const keys=(event:KeyboardEvent)=>{ if(event.key==='Escape') { event.preventDefault(); finishNow.current(false); } };
+  // Enter in this box, the focus on its microphone or its Send, finishes the recording and sends it with the box (#3587).
+  const keys=(event:KeyboardEvent)=>{
+   if(event.key==='Escape') { event.preventDefault(); finishNow.current(false); return; }
+   if(event.key==='Enter'&&!event.shiftKey&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.repeat&&!event.isComposing&&sendKeyNow.current&&holdsNow.current?.(document.activeElement as Node|null)) { event.preventDefault(); sendKeyNow.current(); }
+  };
   const up=()=>upNow.current();
   const cancelled=()=>cancelNow.current();
   document.addEventListener('keydown',keys);
@@ -316,7 +326,7 @@ export function useComposerDictation({target,insert,field,holds,usable,onStart}:
  // The shortcut: pressed in this box, or with the focus on no box while this is the only one, it starts dictation; pressed
  // anywhere while this box records, it finishes the recording and keeps the words. A held key's repeats do nothing.
  const startNow=useRef(start); startNow.current=start;
- const holdsNow=useRef(holds); holdsNow.current=holds;
+
  const usableNow=useRef(usable); usableNow.current=usable;
  const able=!!target;
  useEffect(()=>{
