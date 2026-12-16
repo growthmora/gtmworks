@@ -1102,7 +1102,10 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  const mismatch=await startCandidate(mismatchName,repeatImage,'page');
  assert.ok(await startHealthy(mismatch),'the mismatched candidate becomes healthy');
  await remember(mismatch,'mismatched candidate');
- const addressOf=(/** @type {any} */ found)=>Object.values(found?.NetworkSettings?.Networks??{}).map(network=>/** @type {any} */ (network).IPAddress).find(Boolean)??null;
+ // The gateway's own networks: a candidate is routed at its address on one of them, the one the gateway reaches it by.
+ // Its address on another network (the Engine's, which the gateway is not on) is no way in from the gateway.
+ const gatewayNetworks=Object.keys((await inspect(gateway))?.NetworkSettings?.Networks??{});
+ const addressOf=(/** @type {any} */ found)=>Object.entries(found?.NetworkSettings?.Networks??{}).filter(([network])=>gatewayNetworks.includes(network)).map(([,network])=>/** @type {any} */ (network).IPAddress).find(Boolean)??null;
  /** The candidate back as each case starts: its own name, unpaused, running and healthy, its address named. */
  const restore=async()=>{
   const named=await inspect(candidateName);
@@ -1115,7 +1118,8 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
   await sleep(3000);
  };
  /** The gate (#3526), by the name the install gives the candidate: running and healthy, its own page served at its
-  * address naming B's build and no other, and the running Add-on the pinned one. `expect`, the first validation's
+  * address on the gateway's network, asked from inside the gateway as a routed request reaches it, naming B's build and
+  * no other, and the running Add-on the pinned one. `expect`, the first validation's
   * container and address, makes it the second look just before the commit: the name must still name that container,
   * at that address. Its time is when it decided. */
  const validate=async(/** @type {{id:string|null,address:string|null}|null} */ expect=null)=>{
@@ -1127,9 +1131,11 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
   if(expect&&found?.Id!==expect.id) refused.push('the name names another container');
   if(expect&&address!==expect.address) refused.push('its address moved');
   if(!refused.length) {
-   const served=await fetch(`http://${address}:3000/sign-in`,{signal:AbortSignal.timeout(1500)}).then(async answer=>({status:answer.status,build:generationOf(await answer.text())}),()=>null);
-   if(!served) refused.push('no answer within 1.5 s');
-   else if(served.status!==200||served.build!=='B') refused.push(`served ${served.status} ${served.build??'another build'}`);
+   // BusyBox's wget in the gateway: the page's body on success, nothing on a refusal or after 2 s.
+   const asked=address?await inside(gateway,['wget','-q','-T','2','-O','-',`http://${address}:3000/sign-in`],{timeout:10000}).catch(()=>null):null;
+   if(!address) refused.push('no address on the gateway\'s network');
+   else if(!asked||asked.code!==0) refused.push('no answer from the gateway within 2 s');
+   else if(generationOf(asked.out)!=='B') refused.push(`served ${generationOf(asked.out)??'another build'}`);
   }
   if(await imageOf(addon)!==runningAddon) refused.push('the pair breaks the Add-on pin');
   return {at:now(),passed:!refused.length,refused,id:found?.Id??null,address};

@@ -66,6 +66,15 @@ test('a case with no Turn, or no board stream, in flight through it is not exerc
   assert.equal(failedCandidate({ ...after, held: null, recovery: null }).verdict, 'fail', 'never routed back');
 });
 
+test('after an acknowledged write the candidate must have served before it failed, or only the failover was exercised', () => {
+  const acknowledged = { boundary: 'after an acknowledged write', fault: { at: 800 }, validated, commit, recovery, visits, addon: pinned, held };
+  assert.equal(failedCandidate(acknowledged).verdict, 'pass');
+  // Every visit between the commit and the fault served by A: the routing never reached the candidate.
+  const onlyA = visits.map(visit => ({ ...visit, identity: 'A' }));
+  assert.equal(failedCandidate({ ...acknowledged, visits: onlyA }).verdict, 'inconclusive');
+  assert.equal(failedCandidate({ ...acknowledged, visits: onlyA, recovery: null }).verdict, 'fail', 'a failure stays one');
+});
+
 test('a visit served the candidate outside its routed time, an unknown build or another Add-on fails; a fault off its boundary is inconclusive', () => {
   const after = { boundary: 'after an acknowledged write', fault: { at: 800 }, validated, commit, recovery, visits, addon: pinned, held };
   assert.equal(failedCandidate(after).verdict, 'pass');

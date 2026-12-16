@@ -358,7 +358,7 @@ export function faultBoundary({fault,validated,commit}) {
  * every fresh visit is served a pair verified at its time (A always; B only between the commit and the route back) and
  * the Add-on is the pinned one. The route back is confirmed within `recoveryLimit` of the fault. A case is exercised
  * only with work in flight through it (`held`: at least one Turn working through the whole case and the board stream
- * open). A recorded contradiction fails; a fault that did not land where its case puts it, or a part not observed, is
+ * open), and, after an acknowledged write, with the candidate seen serving visits before it failed. A recorded contradiction fails; a fault that did not land where its case puts it, or a part not observed, is
  * inconclusive.
  * @param {{boundary:string,fault?:{at:number|null}|null,validated?:{at:number,passed:boolean}|null,revalidated?:{at:number,passed:boolean}|null,
  *  commit?:{from:number,reloaded:number,to:number}|null,candidateLines?:number|null,
@@ -387,6 +387,10 @@ export function failedCandidate(record) {
  if(landed!==intended) return unknown(`the fault landed ${landed}, not ${intended}`,{landed});
  if(!record.visits?.length) return unknown('no visit was observed in the case');
  if(!record.held||record.held.turns<1||!record.held.boardStream) return unknown('no Turn, or no board stream, was in flight through the whole case',{held:record.held??null});
+ // A candidate that fails after it acknowledged a write must have served first: with no visit B served between the
+ // commit and the fault, only the failover to A was exercised, never the candidate's own failure.
+ if(record.boundary==='after an acknowledged write'&&commit&&!(record.visits??[]).some(visit=>visit.identity==='B'&&visit.at>=commit.reloaded&&visit.at<=/** @type {number} */ (record.fault?.at)))
+  return unknown('the candidate served no visit between the commit and its failure');
  if(!commit) {
   if(record.validated?.passed!==false&&record.revalidated?.passed!==false) return unknown('nothing was routed, and no refusal was recorded');
   if(typeof record.candidateLines!=='number') return unknown('the gateway\'s log of the case was not read');
