@@ -1420,7 +1420,7 @@ jobs:
   # public address behind a proxy; the update between releases (`./ci.sh install update`); the previous release's own archive restored (`./ci.sh install previous-archive`, split from the update area by #389); the latest published release, read from the releases list, updated to this one (`./ci.sh install release-update`, #483); an install the release before the work sandbox made, with two Companies, updated to this one (`./ci.sh install sandbox-update`, #397), and its updates that fail (`./ci.sh install sandbox-update-failed`, split from it by #1446); the staged removal of Agent levels (`./ci.sh install staged-update`) and its updates that fail (`./ci.sh install staged-update-failed`, split from it by #1446); the measured sizes and the default sandbox limits a render finishes within (`./ci.sh install sizes`, #400); a release that pins another Engine image (`./ci.sh install engines-update`); the one-line install; and Update now's updater (#443). A fault in one area cannot
   # hide or cause another's: fail-fast is off, so one red area leaves the others running to their end, and the job's name
   # is the area that failed. An area adds its name to the changes job's `all_areas` and a case to scripts/ci-install-check.sh,
-  # and one that updates from a fixed release its name to area_release_commit and the checkout's fetch-depth too
+  # and one that updates from a fixed release its name to area_release_commit and the job's CHECKOUT_DEPTH too
   # (#407–#409, #1446). The matrix is the changes job's `install-areas` (#2368): every area on main and in the queue, and
   # on a pull request the two areas that start an Agent's Turn when the change is the code that starts it.
   # Every entry loads the one app image the `image` job built (#403), under the tag a source install's compose file names,
@@ -1448,6 +1448,12 @@ jobs:
     # 11.3 min for backup, run 44897434186).
     permissions:
       contents: read
+    env:
+      # Only the update and previous-archive areas install the last release before the Engines, a fixed commit
+      # (#378, C1), and the sandbox-update and staged-update areas and their -failed halves the last release before the
+      # work sandbox, another fixed commit (#397). Both checkouts read it, so a second one fetches what the first would
+      # have (#3579).
+      CHECKOUT_DEPTH: ${{ (matrix.area == 'update' || matrix.area == 'previous-archive' || matrix.area == 'sandbox-update' || matrix.area == 'sandbox-update-failed' || matrix.area == 'staged-update' || matrix.area == 'staged-update-failed') && '0' || '1' }}
     steps:
       # The checkout's own three tries all fall within about 35 seconds, and on run 49889974857 a fault of GitHub's network
       # (`curl 56 GnuTLS recv error`, `early EOF`) outlasted them, so the updater area ran nothing (#3579). A failed first
@@ -1457,10 +1463,7 @@ jobs:
         continue-on-error: true
         uses: actions/checkout@v4
         with:
-          # Only the update and previous-archive areas install the last release before the Engines, a fixed commit
-          # (#378, C1), and the sandbox-update and staged-update areas and their -failed halves the last release before the
-          # work sandbox, another fixed commit (#397).
-          fetch-depth: ${{ (matrix.area == 'update' || matrix.area == 'previous-archive' || matrix.area == 'sandbox-update' || matrix.area == 'sandbox-update-failed' || matrix.area == 'staged-update' || matrix.area == 'staged-update-failed') && '0' || '1' }}
+          fetch-depth: ${{ env.CHECKOUT_DEPTH }}
       - name: wait before checking out again
         if: ${{ steps.checkout.outcome == 'failure' }}
         run: sleep $(( 60 + RANDOM % 60 ))
@@ -1468,8 +1471,7 @@ jobs:
         if: ${{ steps.checkout.outcome == 'failure' }}
         uses: actions/checkout@v4
         with:
-          # The first checkout's, unchanged.
-          fetch-depth: ${{ (matrix.area == 'update' || matrix.area == 'previous-archive' || matrix.area == 'sandbox-update' || matrix.area == 'sandbox-update-failed' || matrix.area == 'staged-update' || matrix.area == 'staged-update-failed') && '0' || '1' }}
+          fetch-depth: ${{ env.CHECKOUT_DEPTH }}
       # The fixed commit of main the area updates from, if any (area_release_commit, scripts/ci-install-lib.sh), and that
       # commit's image kept in the Actions cache under it (#423): the image of a fixed commit is the same on every run, so
       # the area loads it instead of spending about three minutes building it again.
