@@ -5,6 +5,8 @@ cd "$(dirname "$0")/.."
 # `./ci.sh install` loads them into its machine from the host; CI's machine pulls them itself. Those pulls stay: on
 # run 45462476927 a pull-through mirror kept in the Actions cache served them in 103 s against 106 s from Docker Hub,
 # because the time is the machine unpacking the layers, not their download, and restoring the mirror cost 20–27 s more.
+#   client   print DOCKER_CONFIG for an empty Docker client configuration, which the job's environment takes before the
+#            machine starts: the client holds no account, so the mirror and Docker Hub serve its pulls anonymously (#3571)
 #   images   every image the install proof pulls: the compose file, the Engine template, the fixed older releases' own
 #            mailbox, the app's build bases and the checks' helper images
 #   start    start the machine on 127.0.0.1:2375, removing what an earlier run on a reused runner left first; it reads
@@ -30,6 +32,19 @@ images() {
     grep -o -h -E '(alpine|node):[0-9][0-9a-z.-]*(@sha256:[a-f0-9]{64})?' scripts/install.sh scripts/get.sh
     # The browser image (not Docker Hub's) one check runs.
     grep -o -h -E 'mcr\.microsoft\.com/playwright:[^ "]+' scripts/ci-install-check.sh || true; } | sort -u
+}
+
+# The machine's Docker client holds no account (#3571). On run 49889974857 the runner's client sent Docker Hub an account it
+# refused ("incorrect username or password", then "too many failed login attempts"), and the daemon handed the mirror the
+# same account, which it refused too ("authentication failed"), so every install area failed on its first pull. Every
+# image the machine pulls is public, so a configuration with no account, credential store or helper is all it needs; it
+# is written again on each run, so a reused runner keeps none either. It still names the runner's own plugin folder, so
+# a `docker compose` installed there stays found.
+client() {
+  local dir="$RUNNER_TEMP/install-docker-config"
+  mkdir -p "$dir"
+  printf '{"cliPluginsExtraDirs":["%s/.docker/cli-plugins"]}\n' "$HOME" > "$dir/config.json"
+  printf 'DOCKER_CONFIG=%s\n' "$dir"
 }
 
 # A removal of nothing is no failure.
@@ -72,9 +87,10 @@ load() {
 }
 
 case ${1:-} in
+ client) client ;;
  images) images ;;
  start) start ;;
  load) load ;;
  stop) stop ;;
- *) echo 'usage: scripts/ci-install-machine.sh images | start | load | stop' >&2; exit 2;;
+ *) echo 'usage: scripts/ci-install-machine.sh client | images | start | load | stop' >&2; exit 2;;
 esac
