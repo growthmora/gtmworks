@@ -4,6 +4,7 @@ import { agentRole, guest } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
 import { idOf, lockedCard, notFound, readBoard } from './access.mjs';
 import { entryColumns, recordActivity, voterShown } from './activity.mjs';
+import { claimKey, keptFor } from './request-keys.mjs';
 import { aboutCard, iso, requestOf } from './rows.mjs';
 import { linksChecked } from './mention-links.mjs';
 
@@ -181,17 +182,16 @@ export async function commentOnce(db,by,cardId,body) {
  if(!request) return commentOne(db,by,cardId,body);
  const card=await lockedCard(db,by,cardId,{may:'comment'});
  const digest=createHash('sha256').update(typeof body.body==='string'?body.body:JSON.stringify(body.body??null)).digest('hex');
- const [held]=await db.query(`insert into plan_board.comment_requests(company_id,person_id,request_key,card_id,body_digest) values ($1,$2,$3,$4,$5)
-  on conflict (company_id,person_id,request_key) do update set request_key=excluded.request_key
-  returning card_id as card,body_digest as digest,comment_id as comment,(xmax=0) as fresh`,[by.company,by.person,request,card.id,digest]);
- if(!held.fresh) {
-  if(held.card!==card.id||held.digest!==digest) throw new Refused(409,'requestReused');
-  const [kept]=held.comment?await db.query(`select ${commentColumns} from plan_board.comments c where c.id=$1 and c.card_id=$2`,[held.comment,card.id]):[];
+ const key={table:'comment_requests',company:by.company,owner:by.person,key:request};
+ const {fresh,row}=await claimKey(db,{...key,scope:{card_id:card.id,body_digest:digest}});
+ if(!fresh) {
+  if(row.card_id!==card.id||row.body_digest!==digest) throw new Refused(409,'requestReused');
+  const [kept]=row.comment_id?await db.query(`select ${commentColumns} from plan_board.comments c where c.id=$1 and c.card_id=$2`,[row.comment_id,card.id]):[];
   if(!kept) throw new Refused(404,'commentGone');
   return {...commentOf(kept),entries:0};
  }
  const made=await writeComment(db,by,card,body);
- await db.query('update plan_board.comment_requests set comment_id=$4 where company_id=$1 and person_id=$2 and request_key=$3',[by.company,by.person,request,made.id]);
+ await keptFor(db,key,{card_id:card.id,body_digest:digest,comment_id:made.id});
  return made;
 }
 

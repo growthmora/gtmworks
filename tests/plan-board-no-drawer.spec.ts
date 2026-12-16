@@ -50,10 +50,10 @@ test('a board has no Drawer, Planner or foot bar, Move has no Drawer tab, and a 
  await expect(moving.getByRole('tab')).toHaveCount(0);
  await page.keyboard.press('Escape');
 
- // The comment shows its writer's photo, served by gtmworks's own photo route.
+ // The comment shows its writer's photo, served by the Add-on's photo route to the people of its board (#3514).
  const comment=open.locator('li.comment').filter({hasText:'With my photo'});
  const photo=comment.locator('.face.has-photo img.face-photo');
- await expect(photo).toHaveAttribute('src',`/api/profile/photo/${reviewer}`);
+ await expect(photo).toHaveAttribute('src',`api/people/${reviewer}/photo`);
  await expect.poll(()=>photo.evaluate(image=>(image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
  // With no photo, the initial is drawn alone.
  await laneRunAsync(`update public.people set photo=null where id='${reviewer}'`);

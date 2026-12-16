@@ -6,6 +6,7 @@ import { fileAttached } from './attachments.mjs';
 import { addOne, changeOne } from './cards.mjs';
 import { commentBody, commentRead, commentsOn } from './comments.mjs';
 import { takeFile } from './copies.mjs';
+import { claimKey, keptFor } from './request-keys.mjs';
 import { aboutCard, cardRead } from './rows.mjs';
 import { origin, step } from './positions.mjs';
 
@@ -65,16 +66,14 @@ async function asItself(db,by,mention) {
  */
 async function once(db,by,key,kind,make,again) {
  if(typeof key!=='string'||!/^[A-Za-z0-9_.:-]{8,128}$/.test(key)) throw new Refused(400,'keyInvalid');
- await db.query("delete from plan_board.agent_requests where company_id=$1 and made_at<now()-interval '1 day'",[by.company]);
- const [held]=await db.query(`insert into plan_board.agent_requests(company_id,agent_id,key,kind,answer) values ($1,$2,$3,$4,'{}'::jsonb)
-  on conflict (company_id,agent_id,key) do update set key=excluded.key returning kind,answer,(xmax=0) as fresh`,[by.company,by.agent,key,kind]);
- if(!held.fresh) {
-  if(held.kind!==kind) throw new Refused(409,'keyUsed');
-  return {made:false,answer:await again(held.answer)};
+ const held={table:'agent_requests',company:by.company,owner:/** @type {string} */(by.agent),key};
+ const {fresh,row}=await claimKey(db,{...held,scope:{kind,answer:'{}'}});
+ if(!fresh) {
+  if(row.kind!==kind) throw new Refused(409,'keyUsed');
+  return {made:false,answer:await again(row.answer)};
  }
  const answer=await make();
- await db.query('update plan_board.agent_requests set answer=$4::jsonb where company_id=$1 and agent_id=$2 and key=$3',
-  [by.company,by.agent,key,JSON.stringify(kind==='card'?{card:answer.id}:{attachment:answer.attachment,card:answer.id})]);
+ await keptFor(db,held,{kind,answer:JSON.stringify(kind==='card'?{card:answer.id}:{attachment:answer.attachment,card:answer.id})});
  return {made:true,answer};
 }
 /** The board the Agent asked about, when it named one: its mention's alone. @param {Mention} mention @param {unknown} board */

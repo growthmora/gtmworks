@@ -553,3 +553,65 @@ test('a Guest opens Your cards and Your activity through the frame, each of only
   for(const one of contexts) await one.close();
  }
 });
+
+// #3514: a face's photo is the Add-on's to answer, to the people who share a board: a Guest's shows to the board's other
+// people and a Member's to the Guest, which gtmworks's own photo route (Company-scoped) answers neither of; a person the
+// reader shares no board with is the missing page.
+const pixel=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==','base64');
+test('a Guest\'s photo shows to a Member of their board and the Member\'s to the Guest, and a person they share no board with is the missing page (#3514)',async({browser})=>{
+ const admin=await signedIn(browser,'reviewer@example.com',home);
+ const manager=await signedIn(browser,'manager@example.com',home);
+ const contexts=[admin.context,manager.context];
+ try {
+  const board=(await call(admin.request,'POST','boards',{name:'Faces plan',visibility:'private'})).body.id as string;
+  const list=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Drafts'})).body.id as string;
+  const card=(await call(admin.request,'POST',`lists/${list}/cards`,{name:'Faces card'})).body.id as string;
+  const email='faces.guest@example.com';
+  const secret=secretOf((await call(admin.request,'POST',`boards/${board}/guests`,{email,role:'member'})).body.link);
+  const {context,answer}=await claimed(browser,secret,'Face Guest',email);
+  contexts.push(context);
+  expect(answer.status()).toBe(303);
+  const guestId=(await guestStanding(email))!.id;
+  for(const [request,person] of [[admin.request,people.reviewer],[context.request,guestId],[manager.request,people.manager]] as const)
+   expect((await request.put(`/api/profile/photo?person=${person}`,{headers:{'Content-Type':'image/png'},data:pixel})).status(),person).toBe(200);
+  expect((await call(admin.request,'POST',`cards/${card}/comments`,{body:'From the Member'})).status).toBe(201);
+  expect((await call(context.request,'POST',`cards/${card}/comments`,{body:'From the Guest'})).status).toBe(201);
+
+  // gtmworks's own route answers neither way: a Guest has no Role in the Company.
+  expect((await admin.request.get(`/api/profile/photo/${guestId}`)).status()).toBe(404);
+  expect((await context.request.get(`/api/profile/photo/${people.reviewer}`)).status()).toBe(404);
+
+  // The Member opening the card sees the Guest's photo on the Guest's comment, and the Guest the Member's.
+  for(const [who,writer] of [[admin.context,'From the Guest'],[context,'From the Member']] as const) {
+   const page=await who.newPage();
+   await page.goto(`${frame}/c/${card}`);
+   const photo=page.frameLocator('iframe').getByRole('dialog',{name:'Faces card'}).locator('li.comment').filter({hasText:writer}).locator('.face.has-photo img.face-photo');
+   await expect(photo).toHaveAttribute('src',/^api\/people\/[0-9a-f-]{36}\/photo$/);
+   await expect.poll(()=>photo.evaluate(image=>(image as HTMLImageElement).naturalWidth),{message:writer}).toBeGreaterThan(0);
+   await page.close();
+  }
+
+  // Through the gate: the photo as gtmworks's route answers it (private, asked again each time, 304 when unchanged).
+  const photoOf=(request:APIRequestContext,person:string,headers:Record<string,string>={})=>request.get(`${addon}/api/people/${person}/photo`,{headers});
+  const seen=await photoOf(admin.request,guestId);
+  expect(seen.status()).toBe(200);
+  expect(seen.headers()['content-type']).toBe('image/png');
+  expect(seen.headers()['cache-control']).toBe('private, no-cache');
+  expect(Buffer.compare(await seen.body(),pixel)).toBe(0);
+  expect((await photoOf(admin.request,guestId,{'if-none-match':seen.headers().etag})).status()).toBe(304);
+  expect((await photoOf(context.request,people.reviewer)).status()).toBe(200);
+  // A Member of the Company sees another Member's, as gtmworks's route answers them; the Guest, who shares no board with
+  // that Member, is answered the missing page, and so is anyone signed out.
+  expect((await photoOf(admin.request,people.manager)).status()).toBe(200);
+  expect((await photoOf(context.request,people.manager)).status()).toBe(404);
+  expect((await photoOf(manager.request,guestId)).status()).toBe(404);
+  const signedOut=await browser.newContext();
+  contexts.push(signedOut);
+  expect((await photoOf(signedOut.request,guestId)).status()).toBe(404);
+ } finally {
+  const id=(await guestStanding('faces.guest@example.com'))?.id;
+  if(id) await query(`update public.company_guests set removed_at=now() where person_id='${id}'`);
+  await query(`update public.people set photo=null where id in ('${people.reviewer}','${people.manager}'${id?`,'${id}'`:''})`);
+  for(const one of contexts) await one.close();
+ }
+});

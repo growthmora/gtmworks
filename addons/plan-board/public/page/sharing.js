@@ -1,5 +1,5 @@
 import { api, boardPage, el, say, t } from './shared.js';
-import { boardId, refresh } from './board.js';
+import { afterBoardRead, boardId, refresh } from './board.js';
 import { agentFace, initials, withPhoto } from './faces.js';
 import { isAdmin, me, visiting } from './who.js';
 import { drawBoardMenu } from './board-menu.js';
@@ -305,5 +305,7 @@ export function start() {
     if (visibilityOpen) { event.preventDefault(); visibilityOpen = false; drawVisibility(); visibilityButton.focus(); }
     else if (shareOpen && share.contains(document.activeElement) && document.activeElement?.tagName !== 'SELECT') { event.preventDefault(); closeShare(); }
   });
-  if (!visiting && !me.member) readPeople();
+  // Whether a person not on the board asked to join it already is read once the board is (#3492): the Ask to join
+  // button is drawn as it is until then, and the board's first Plan card waits for none of it.
+  if (!visiting && !me.member) afterBoardRead(() => readPeople());
 }

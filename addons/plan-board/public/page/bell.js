@@ -164,7 +164,8 @@ function connect() {
       // Told the Add-on was replaced since it drew the page (#3074, upgraded.js): every person's page, a board's or not.
       heardVersion(message.version);
       if (message.beat > 0) silenceAfter = message.beat * 2 + 10000;
-      // Anything made before the socket listened, the first time or while it was away, is read again.
+      // Anything made before the socket listened, the first time or while it was away, is read: the page's first read of
+      // them, and each time it opens again.
       void read();
       tries = 0;
     } else if (message.kind === 'notification') {
@@ -285,7 +286,8 @@ if (bell) {
   // A click outside closes it: by the click's path, as a click inside may redraw what it hit out of the page.
   document.addEventListener('click', event => { if (!panel.hidden && !event.composedPath().some(node => node === panel || node === bell)) open(false); });
   addEventListener('resize', () => { if (!panel.hidden) place(); });
-  void read();
+  // The notifications are read once, when the socket says hello (#3492): what was made before it listened is in that
+  // read, and a read at the page's start beside it would be a second of the same, sent before the page's own read.
   connect();
   // A browser that already shows the person's notifications tells the Add-on again, so it keeps it (and their language);
   // one that shows another person's stays theirs, and is off here until this person turns it on (#2078).

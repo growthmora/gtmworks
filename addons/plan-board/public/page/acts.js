@@ -1,5 +1,5 @@
 import { api, el, failedWith, say, t, visitor } from './shared.js';
-import { boardId } from './board.js';
+import { afterBoardRead, boardId } from './board.js';
 import { redraw as redrawCard } from './card.js';
 import { draw } from './lists.js';
 import { held } from './state.js';
@@ -183,4 +183,5 @@ export function drawListActs(list) {
   return asked.length ? el('ul', { class: 'acts list-acts', 'aria-label': t('actsHeading') }, asked.map(drawAct)) : null;
 }
 
-export function start() { if (actsAllowed) readActs(); }
+/** The person's acts are read once the board is (#3492): nothing of the first drawing waits for them. */
+export function start() { if (actsAllowed) afterBoardRead(readActs); }

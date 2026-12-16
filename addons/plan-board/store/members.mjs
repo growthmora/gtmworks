@@ -1,6 +1,6 @@
 import { agentRole, guest, uuid } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
-import { accessOf, actingRole, boardFor, cappedRole, guestLock, idOf, mayAdd, notFound, readBoard, roleOf, roleRefused } from './access.mjs';
+import { accessOf, actingRole, boardFor, cappedRole, guestLock, idOf, mayAdd, notFound, personAsking, readBoard, readsBoardOf, roleOf, roleRefused } from './access.mjs';
 import { recordActivity, mirrorsOfBoard } from './activity.mjs';
 
 // Who is on a board (#1370, #1701): its members, the people a member is invited from, added, given a role and removed.
@@ -85,6 +85,27 @@ export const membersStore=({inCompany})=>({
     left join plan_board.people p on p.person_id=r.person_id and p.company_id=$2 where r.board_id=$1 order by r.asked_at,r.person_id`,[access.id,by.company]);
    return {...answer,link:link??null,requests};
   }),
+
+  /**
+   * A face's photo (#3514): the name of a person's photo (public.people.photo, through plan_board.people), answered to a
+   * reader who may see that person on the Plan board: themselves; a Member of the Company another Member of it, as
+   * gtmworks's own photo route answers them; and anyone, a Guest included either way, who reads a board the person is a
+   * member of, a card's member on or wrote a comment on, so a Guest's face shows to the board's other people and a
+   * Member's to a Guest. Anyone else, a visitor, and a person with no photo, is the missing page.
+   * @param {Asker} by @param {string} personId @returns {Promise<string>}
+   */
+  facePhoto:(by,personId)=>inCompany(by,async db=>{
+   const reader=personAsking(by), person=idOf(personId);
+   const [row]=await db.query(`select o.photo from plan_board.people o where o.company_id=$1 and o.person_id=$3 and o.photo is not null
+    and exists(select 1 from plan_board.people p where p.company_id=$1 and p.person_id=$2 and (p.person_id=o.person_id
+     or (p.role<>'guest' and o.role<>'guest')
+     or exists(select 1 from plan_board.boards pb where pb.company_id=$1 and ${readsBoardOf('pb.id')} and (
+      exists(select 1 from plan_board.members bm where bm.board_id=pb.id and bm.person_id=o.person_id)
+      or exists(select 1 from plan_board.card_members cm where cm.board_id=pb.id and cm.person_id=o.person_id)
+      or exists(select 1 from plan_board.comments c where c.board_id=pb.id and c.person_id=o.person_id)))))`,[by.company,reader,person]);
+   if(typeof row?.photo!=='string') throw notFound();
+   return row.photo;
+  },{snapshot:true}),
 
   /**
    * People of the Company a board Admin may invite: not on the board yet, whose name holds what was typed, or whose

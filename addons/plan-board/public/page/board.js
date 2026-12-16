@@ -100,6 +100,15 @@ holdsReload(() => held.waiting > 0 || busy() || Boolean(held.editing) || Boolean
  * is sent and is drawn through the order, so a read the board's end fenced (`boardGone`) is never drawn.
  */
 const boardReads = readOrder();
+/**
+ * What waits for the board's first read (#3492): the reads nothing on the first drawing needs (the person's acts, the
+ * board's rules for its buttons) are sent once the board's own read is back, drawn or failed, so the one read its first
+ * Plan card waits for is the page's first, never sent behind them on the browser's few connections.
+ */
+let firstBack = false;
+const afterFirst = [];
+/** Work run once the board's first read is back: at once when it is. @param {() => void} work */
+export function afterBoardRead(work) { if (firstBack) work(); else afterFirst.push(work); }
 // The board's lists and cards are a region that reads (#2890, settled.js): busy from the page's start until its first
 // read is drawn, and while each read after it is open. A read that hands over to the next (`loadAgain`) keeps it busy.
 region('board', () => canvas);
@@ -174,6 +183,7 @@ export const load = () => {
     if (held.loadAgain) { held.loadAgain = false; load(); } else drain();
     done();
     firstRead?.(); firstRead = null;
+    if (!firstBack) { firstBack = true; for (const work of afterFirst.splice(0)) work(); }
   });
 };
 /** The board read again: now, or once every write of this page waiting is saved, so none of them is dropped. */
