@@ -147,7 +147,8 @@ function stackStandIns({ failMirror = false } = {}) {
  const bin = mkdtempSync(join(tmpdir(), 'proxy-stack-'));
  const stub = (name, body) => { writeFileSync(join(bin, name), `#!/usr/bin/env bash\n${body}\n`); chmodSync(join(bin, name), 0o755); };
  // `docker image ls -q` names the image; `docker exec … cat root.crt` gives a certificate; `docker logs -f` ends at once.
- stub('docker', `echo "$*" >> '${join(bin, 'calls')}'; case "$*" in ${failMirror ? "'pull -q mirror.gcr.io/'*) exit 1;; " : ''}'image ls'*) echo image;; 'exec gtmworks-proxy-caddy'*) echo certificate;; esac; exit 0`);
+ // A call made with an empty client config (no Docker Hub login) is written with `no-account: ` before it.
+ stub('docker', `account=; [[ -n \${DOCKER_CONFIG:-} && -d $DOCKER_CONFIG && -z $(ls -A "$DOCKER_CONFIG") ]] && account='no-account: '; echo "$account$*" >> '${join(bin, 'calls')}'; case "$*" in ${failMirror ? "'pull -q mirror.gcr.io/'*) exit 1;; " : ''}'image ls'*) echo image;; 'exec gtmworks-proxy-caddy'*) echo certificate;; esac; exit 0`);
  stub('npx', 'printf \'API_URL="http://127.0.0.1:1"\\nSERVICE_ROLE_KEY="service"\\nJWT_SECRET="secret-secret-secret-secret-secret"\\n\'');
  stub('curl', 'exit 0');
  return bin;
@@ -176,10 +177,12 @@ test('the proxy stack reports ready on the tunnel\'s own ready line (#2939)', as
 });
 
 // Docker Hub refused the stack's pull of `caddy:2` ("authentication required") on run 49889974857, and the whole
-// `integration (1)` shard failed before a test ran (#3565). Caddy is pinned by digest and read through Google's mirror of
-// Docker Hub first, as CI's builders and the install machine are (#2817, #3164); Docker Hub by the same digest, so the
+// `integration (1)` shard failed before a test ran (#3565): the runner's own Docker client config holds a Docker Hub login
+// Docker Hub refuses, sent with every pull. Caddy is pulled and run with an empty client config, so anonymously, pinned
+// by digest and read through Google's mirror of Docker Hub first (#2817, #3164); Docker Hub by the same digest, so the
 // same bytes, when the mirror cannot answer.
-const caddyRun = image => new RegExp(`^run -d --name gtmworks-proxy-caddy .* ${image.replaceAll('.', '\\.')}$`, 'm');
+const escaped = text => text.replace(/[.]/g, '\\.');
+const caddyRun = image => new RegExp(`^no-account: run -d --name gtmworks-proxy-caddy .* ${escaped(image)}$`, 'm');
 for (const failMirror of [false, true]) {
  test(`the proxy stack's Caddy is pinned by digest and comes from ${failMirror ? 'Docker Hub when the mirror cannot answer' : 'the mirror'} (#3565)`, async () => {
   const bin = stackStandIns({ failMirror });
@@ -189,7 +192,7 @@ for (const failMirror of [false, true]) {
    const calls = readFileSync(join(bin, 'calls'), 'utf8');
    const [, caddy] = readFileSync('scripts/proxy-stack.sh', 'utf8').match(/^caddy_image='(caddy:[\d.]+@sha256:[a-f0-9]{64})'$/m) ?? [];
    assert.ok(caddy, 'scripts/proxy-stack.sh pins caddy_image by version and digest');
-   assert.match(calls, new RegExp(`^pull -q mirror\\.gcr\\.io/library/${caddy.replaceAll('.', '\\.')}$`, 'm'));
+   assert.match(calls, new RegExp(`^no-account: pull -q ${escaped(`mirror.gcr.io/library/${caddy}`)}$`, 'm'));
    assert.match(calls, caddyRun(failMirror ? caddy : `mirror.gcr.io/library/${caddy}`));
    assert.doesNotMatch(calls, /caddy:2(\s|$)/m, 'no unpinned caddy:2 is run');
   } finally { rmSync(bin, { recursive: true, force: true }); }
