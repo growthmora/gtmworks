@@ -17,7 +17,7 @@ jobs:
         run: |
           image='docker:28.5.1-dind@sha256:ea9d20492ca1caaaba78e68453433895d256173c79281756e88b745647fcbcfd'
           docker pull -q "mirror.gcr.io/library/$image" && image="mirror.gcr.io/library/$image"
-          docker run -d --privileged --name m -e DOCKER_TLS_CERTDIR= -p 127.0.0.1:2375:2375 "$image" --registry-mirror=https://mirror.gcr.io --debug
+          docker run -d --privileged --name diag-machine -e DOCKER_TLS_CERTDIR= -p 127.0.0.1:2375:2375 "$image" --registry-mirror=https://mirror.gcr.io --debug
           for _ in $(seq 60); do docker --host tcp://127.0.0.1:2375 info >/dev/null 2>&1 && break; sleep 1; done
           echo '--- default CLI config'
           docker --host tcp://127.0.0.1:2375 pull 'node:22.14.0-alpine3.21@sha256:9bef0ef1e268f60627da9ba7d7605e8831d5b56ad07487d24d1aa386336d1944' || true
@@ -27,4 +27,4 @@ jobs:
           echo '--- mirror direct'
           curl -s -o /dev/null -w '%{http_code}\n' -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json' https://mirror.gcr.io/v2/library/node/manifests/sha256:9bef0ef1e268f60627da9ba7d7605e8831d5b56ad07487d24d1aa386336d1944
           curl -s -i 'https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/node:pull' | head -1
-          docker logs m 2>&1 | grep -iE 'mirror|registry-1|Trying|error|fallback|auth' | grep -v 'Registering route' | tail -40
+          docker logs diag-machine 2>&1 | grep -iE 'mirror|registry-1|Trying|error|fallback|auth' | grep -v 'Registering route' | tail -40
