@@ -326,9 +326,19 @@ test('the repeated specs stage runs on a pull request only, and check reads its 
   assert.ok(arm.includes(`filters+=("$(printf '%s' "$spec" | sed 's/[.[\\*^$()+?{}|]/\\\\&/g')")`), 'each path is escaped for Playwright');
   assert.ok(arm.includes('npx playwright test "${filters[@]}" --list --reporter=json'), 'the selected files are listed');
   assert.ok(arm.includes('[[ $listed == "$expected" ]]'), 'the listed files must be the pull request\'s');
-  assert.match(arm, /npx playwright test "\$\{filters\[@\]\}" --repeat-each=10 --retries=0/);
-  // The alone and measured projects stay in, each with its one worker: a changed chat-steps or navigation spec is
-  // repeated there too, as `chat-open` and `budgets` give it the machine to itself.
+  // #3598: the functional specs repeat on the lanes; a changed spec of the `alone` or `measured` project repeats after
+  // them, apart, with every lane but lane 0 stopped and one lane, as `chat-open` and `budgets` give it the machine to
+  // itself: beside the other lanes' stacks its first opens read past its one-second budget.
+  assert.ok(arm.includes('npx playwright test "${filters[@]}" --project=alone --project=measured --list --reporter=json --pass-with-no-tests'), 'the measured specs are the ones those projects list');
+  assert.match(arm, /GTMWORKS_TEST_LANES=\$lanes npx playwright test "\$\{functional\[@\]\}" --repeat-each=10 --retries=0 \|\| status=\$\?/);
+  const measuredRun = arm.indexOf('if (( ${#measured[@]} > 0 )); then');
+  assert.ok(measuredRun > arm.indexOf('"${functional[@]}" --repeat-each=10'), 'the measured repeats run after the functional ones');
+  const measuredArm = arm.slice(measuredRun);
+  assert.ok(measuredArm.indexOf('npx --no-install supabase stop --project-id "repo-lane-$n"') < measuredArm.indexOf('--project=alone --project=measured --no-deps'), 'the other lanes are stopped first');
+  assert.match(measuredArm, /for \(\(n = 1; n < lanes; n\+\+\)\)/, 'every lane but lane 0');
+  assert.match(measuredArm, /GTMWORKS_TEST_LANES=1 npx playwright test "\$\{measured\[@\]\}" --project=alone --project=measured --no-deps --repeat-each=10 --retries=0 \|\| status=\$\?/);
+  assert.match(arm, /\(\( \$\{#functional\[@\]\} > 0 \)\) \|\| lanes=1\n  load_images/, 'a change to measured specs alone starts lane 0 only');
+  assert.match(arm, /exit "\$status"$/, 'either repeat\'s failure fails the stage, and neither hides the other');
   assert.doesNotMatch(arm, /GTMWORKS_HOSTED_ELSEWHERE/);
 });
 
@@ -741,8 +751,10 @@ test('the superseded step takes the newer head an edit read, without reading the
 test('check asks whether a newer run superseded it before any step can fail, and only when a stage was cancelled', async () => {
   const { load } = await import('js-yaml');
   const { check } = load(readFileSync('.github/workflows/ci.yml', 'utf8')).jobs;
-  const [, first] = check.steps;
-  assert.equal(first.id, 'superseded');
+  // The steps before it only check the commit out (again after a wait when the first try fails, #3589).
+  const at = check.steps.findIndex(step => step.id === 'superseded');
+  const first = check.steps[at];
+  for (const step of check.steps.slice(0, at)) assert.ok(step.uses?.startsWith('actions/checkout@') || /^sleep /.test(step.run ?? ''), step.name ?? step.uses);
   // #3540: an edit whose commit the pull request moved past asks too, though nothing of its run was cancelled.
   assert.equal(first.if, "${{ github.event_name == 'pull_request' && (contains(needs.*.result, 'cancelled') || needs.edit-code-result.outputs.superseded-by != '') }}");
   assert.equal(first.env.EDIT_SUPERSEDED_BY, '${{ needs.edit-code-result.outputs.superseded-by }}');
@@ -757,6 +769,6 @@ test('check asks whether a newer run superseded it before any step can fail, and
   assert.equal(check.permissions.actions, 'read');
   // Every step that can fail the job after it is skipped on a superseded run, and the verdict is told why.
   // The merge queue's summary fails nothing, and a queue run is never cancelled for a newer one.
-  for (const step of check.steps.slice(2, -1).filter(step => !step.if?.includes('merge_group'))) assert.match(step.if ?? '', /steps\.superseded\.outputs\.by == ''/, step.name);
+  for (const step of check.steps.slice(at + 1, -1).filter(step => !step.if?.includes('merge_group'))) assert.match(step.if ?? '', /steps\.superseded\.outputs\.by == ''/, step.name);
   assert.equal(check.steps.at(-1).env.SUPERSEDED_BY, '${{ steps.superseded.outputs.by }}');
 });

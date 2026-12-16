@@ -476,10 +476,14 @@ whole browser suite for about 25 minutes, and a flake anywhere in it ejected goo
   is defined once in `ci.yml`. It is never cancelled mid-run: a push that lands meanwhile waits, and a newer one takes its
   place. Nothing requires it.
 - **Each of its failures is a ticket by itself** (`scripts/full-suite-tickets.mjs`): one `bug`, `priority:p0`,
-  `ready-for-agent` issue per browser test that failed every attempt, and one per failing job whose failure names no
-  test (an install area, the cloud walk, a shard that never reached its tests). Past ten failing tests in one run, each
-  failing job gets one ticket listing them instead. A ticket still open for the same title (`Full suite after merge
-  fails: …`, every open `priority:p0` issue read) gets a comment with the new run. A test's run whose commit is older
+  `ready-for-agent` issue per browser test that failed every attempt, and one CI incident, also `area:ci`, for every
+  failing job whose failure names no test (an install area, the cloud walk, a shard that never reached its tests): the
+  jobs are evidence of one fault more often than not, so one session owns them, with a check for each job and the jobs
+  grouped by the step they failed at (#3598; run 49889974857 had opened 22 job tickets and 22 sessions). Past ten failing
+  tests in one run, each failing job lists them in the incident instead. A ticket still open for the same title (`Full
+  suite after merge fails: …`, every open `priority:p0` issue read) gets a comment with the new run; a job new to the open
+  incident is added to its checks unless it is labelled `building`, and is named in the comment either way, and a job
+  whose own ticket from before is still open gets its comment there. A test's run whose commit is older
   than the fix that closed the test's ticket failed for the fault already fixed: it comments on that closed ticket, which
   stays closed, and opens no new one (#3033: a run on a commit before #3015 ended after #3015 closed #3007, and opened
   #3033 for the same test). The ticket is the newest closed as completed, read from every page of the closed
