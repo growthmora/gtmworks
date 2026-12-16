@@ -31,6 +31,7 @@ import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 const {companyProfile,isAgentProfile,forbiddenOf,fixedToolsets}=await import(`${process.cwd()}/lib/agent-toolsets.mjs`);
+const {everyAgentTools}=await import(`${process.cwd()}/lib/engine/plan-board-tools.mjs`);
 const {engineOf}=await import(`${process.cwd()}/lib/company-engine.mjs`);
 const {servedEnvs}=await import(`${process.cwd()}/lib/served-models.mjs`);
 const {releasePlugin,markOwnerSession,forgetOwnerSessions,readOwnerSessions,readOfferedPlugin,readProfilePluginState,readAgentActs,readMadeAgents}=await import(`${process.cwd()}/lib/engine/plugin.mjs`);
@@ -83,13 +84,6 @@ const manage=(path,init={},key)=>fetch(`${connection.managementAddress}${path}`,
 const api=(path,init={})=>fetch(`${connection.address}${path}`,{...init,headers:headers()});
 const toolsets=async name=>(await (await api(`/p/${encodeURIComponent(name)}/v1/toolsets`)).json()).data.filter(one=>one.enabled).map(one=>one.name);
 const toolsetOf=async(name,toolset)=>(await (await api(`/p/${encodeURIComponent(name)}/v1/toolsets`)).json()).data.find(one=>one.enabled&&one.name===toolset)??null;
-// The plugin's tools every Agent's profile is offered (lib/engine/gtmworks-plugin/plan.py, #1384).
-// The tools every Agent's profile is offered: the Plan board's, a mention's (#1384, plan.py) and a board member's (#3421,
-// board.py), and the reader of a ZIP a person attached (#3534, zips.py).
-const planCardTools=['gtmworks_read_zip','gtmworks_plan_card','gtmworks_plan_board','gtmworks_plan_comment','gtmworks_plan_suggest',
- 'plan_list_boards','plan_get_board','plan_get_card','plan_add_card_to_list','plan_update_card_details','plan_move_card',
- 'plan_archive_card','plan_restore_card','plan_add_comment','plan_add_checklist_item','plan_update_checklist_item',
- 'plan_delete_checklist_item','plan_attach_file_to_card'];
 const profiles=async()=>(await (await manage('/api/profiles')).json()).profiles;
 const route=`/api/plugins/gtmworks/owner-sessions?profile=${profile}`;
 
@@ -118,7 +112,7 @@ const offered=async()=>{
   if(name!==profile) {
    const set=await toolsetOf(name,'gtmworks');
    assert.ok(set,`${name} is offered the Plan card tools`);
-   if(Array.isArray(set.tools)) assert.deepEqual(set.tools.filter(tool=>!planCardTools.includes(tool)),[],`${name} is offered no tool of the main Agent's own`);
+   if(Array.isArray(set.tools)) assert.deepEqual(set.tools.filter(tool=>!everyAgentTools.includes(tool)),[],`${name} is offered no tool of the main Agent's own`);
   }
  }
  const files=(await releasePlugin()).map(file=>file.path);
@@ -383,7 +377,7 @@ if(step==='make') {
   assert.deepEqual(forbiddenOf(tools),[],`${made.profile} offers no tool no Agent gets`);
   assert.deepEqual([...tools].filter(one=>one!=='gtmworks').sort(),[...fixedToolsets()].sort(),`${made.profile} offers exactly the fixed set`);
   const pluginSet=await toolsetOf(made.profile,'gtmworks');
-  if(pluginSet&&Array.isArray(pluginSet.tools)) assert.deepEqual(pluginSet.tools.filter(tool=>!planCardTools.includes(tool)),[],`${made.profile} is offered no tool of the main Agent's own`);
+  if(pluginSet&&Array.isArray(pluginSet.tools)) assert.deepEqual(pluginSet.tools.filter(tool=>!everyAgentTools.includes(tool)),[],`${made.profile} is offered no tool of the main Agent's own`);
   // The new profile answers a Run at once, with no restart: it is pointed at the fake model as the check points each.
   assert.equal((await pointAtFakeModel(made.profile)).status,200);
   const asking=requests.length;

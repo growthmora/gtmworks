@@ -78,6 +78,7 @@ const {agentEngine,askedTurn,chooseTurn}=await import(`${process.cwd()}/lib/engi
 const {chatOf}=await import(`${process.cwd()}/lib/open-turns.mjs`);
 const {findBotChat,sendBotChat}=await import(`${process.cwd()}/lib/engine/bot-chat.mjs`);
 const {companyProfile,profileConfig,noAgentGets,fixedToolsets,appToolset,forbiddenOf,profileSettingsDiffer,isMainAgentProfile,mainAgentToolset,publishingRule,doingWorkRule,reviewRule,connectingRule,zipRule}=await import(`${process.cwd()}/lib/agent-toolsets.mjs`);
+const {everyAgentTools}=await import(`${process.cwd()}/lib/engine/plan-board-tools.mjs`);
 const {baselineSoul}=await import(`${process.cwd()}/lib/company-profiles.mjs`);
 const {provideProfile}=await import(`${process.cwd()}/lib/engine/agents.mjs`);
 const {sharedSkillNames}=await import(`${process.cwd()}/lib/shared-skills.mjs`);
@@ -151,12 +152,6 @@ const profileOf=async(person,agent)=>{ const [found]=await checked(person.from('
 // gets: the terminal, the files and code execution included (#393), no tool no Agent gets on, every Agent's own App's
 // tools beside the set (probe #1039 question 1), and every Agent's commands starting in the Company's work folder with
 // no person needed to approve each code call. No worker loop wrote its tools.
-// The tools every Agent's profile is offered: the Plan board's, a mention's (#1384, plan.py) and a board member's (#3421,
-// board.py), and the reader of a ZIP a person attached (#3534, zips.py).
-const everyAgentsPlanTools=['gtmworks_read_zip','gtmworks_plan_card','gtmworks_plan_board','gtmworks_plan_comment','gtmworks_plan_suggest',
- 'plan_list_boards','plan_get_board','plan_get_card','plan_add_card_to_list','plan_update_card_details','plan_move_card',
- 'plan_archive_card','plan_restore_card','plan_add_comment','plan_add_checklist_item','plan_update_checklist_item',
- 'plan_delete_checklist_item','plan_attach_file_to_card'];
 const checkProfile=async(engine,profile)=>{
  const config=await (await manage(engine,`/api/config?profile=${encodeURIComponent(profile)}`)).json();
  for(const off of noAgentGets) assert.ok(config.agent?.disabled_toolsets?.includes(off),`${profile} disables ${off}`);
@@ -175,7 +170,7 @@ const checkProfile=async(engine,profile)=>{
  // Agent's own.
  const ownSet=toolsets.data.find(toolset=>toolset.enabled&&toolset.name===mainAgentToolset);
  if(ownSet&&!isMainAgentProfile(profile)&&Array.isArray(ownSet.tools))
-  assert.deepEqual(ownSet.tools.filter(tool=>!everyAgentsPlanTools.includes(tool)),[],`${profile} is offered no tool of the main Agent's own`);
+  assert.deepEqual(ownSet.tools.filter(tool=>!everyAgentTools.includes(tool)),[],`${profile} is offered no tool of the main Agent's own`);
  const plugin=isMainAgentProfile(profile)||ownSet?[mainAgentToolset]:[];
  assert.deepEqual([...enabled].sort(),[...fixedToolsets(),...plugin].sort(),`${profile} offers exactly the fixed set${plugin.length?' and the main Agent\'s tool':''}`);
  assert.equal(profileSettingsDiffer(config,profile),false,`${profile} starts in its own folder and needs no approval for code`);

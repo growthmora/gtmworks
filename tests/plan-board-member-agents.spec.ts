@@ -23,8 +23,7 @@ type Agent=typeof nour;
 type Entry={kind:string,card:string|null,person:{id:string,name?:string},rule:{id:string}|null,before:Record<string,unknown>|null,after:Record<string,unknown>|null};
 
 let fake:Awaited<ReturnType<typeof laneHermes>>;
-// The gate's headers, read as the Add-on's own module: a static import would have Playwright compile contract.mjs to
-// CommonJS, which another spec's native import of the Add-on's modules then could not read (plan-board-email.spec.ts).
+// The gate's headers, read as the Add-on's own module: a static import fails tests/spec-addon-imports.test.mjs.
 let agentRole:typeof import('../addons/plan-board/contract.mjs').agentRole;
 let gateHeaders:typeof import('../addons/plan-board/contract.mjs').gateHeaders;
 test.beforeAll(async({},testInfo)=>{
