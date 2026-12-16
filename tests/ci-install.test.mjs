@@ -199,9 +199,10 @@ test('the install job runs under today\'s install condition and a successful ima
 
 test('only the areas that update from a fixed release fetch the pull request\'s full history: they build an earlier release from its commit', () => {
   const checkout = job.steps.find(step => (step.uses ?? '').startsWith('actions/checkout@'));
-  assert.equal(checkout.with['fetch-depth'], "${{ (matrix.area == 'update' || matrix.area == 'previous-archive' || matrix.area == 'sandbox-update' || matrix.area == 'sandbox-update-failed' || matrix.area == 'staged-update' || matrix.area == 'staged-update-failed') && '0' || '1' }}");
+  assert.equal(checkout.with['fetch-depth'], '${{ env.CHECKOUT_DEPTH }}');
+  assert.equal(job.env.CHECKOUT_DEPTH, "${{ (matrix.area == 'update' || matrix.area == 'previous-archive' || matrix.area == 'sandbox-update' || matrix.area == 'sandbox-update-failed' || matrix.area == 'staged-update' || matrix.area == 'staged-update-failed') && '0' || '1' }}");
   // The same areas, and only they, name a fixed commit (area_release_commit).
-  const full = [...checkout.with['fetch-depth'].matchAll(/matrix\.area == '([\w-]+)'/g)].map(([, area]) => area);
+  const full = [...job.env.CHECKOUT_DEPTH.matchAll(/matrix\.area == '([\w-]+)'/g)].map(([, area]) => area);
   assert.deepEqual(full.sort(), Object.keys(fixedAreas).sort());
   assert.match(script, /git worktree add "\$RUNNER_TEMP\/previous-release"/);
   // #397: the release before the work sandbox, a fixed commit of main with an Engine per Company.
