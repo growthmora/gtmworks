@@ -142,9 +142,17 @@ test('the install and measurement jobs share one composite action for their mach
   }
   const action = load(readFileSync('.github/actions/install-machine/action.yml', 'utf8'));
   assert.equal(action.runs.using, 'composite');
-  assert.deepEqual(action.runs.steps.map(step => step.name), ['start the isolated Docker machine', 'download the image', 'download the work sandbox image', 'load the images']);
+  assert.deepEqual(action.runs.steps.map(step => step.name), ['a Docker client with no account', 'start the isolated Docker machine', 'download the image', 'download the work sandbox image', 'load the images']);
   for (const step of action.runs.steps.filter(step => step.run)) assert.equal(step.shell, 'bash', `${step.name} names its shell`);
-  const [start, image, sandbox, loadBoth] = action.runs.steps;
+  const [noAccount, start, image, sandbox, loadBoth] = action.runs.steps;
+  // #3583: a client sends the runner's own Docker Hub credentials with each pull it asks the machine for, and the machine
+  // hands them to mirror.gcr.io and Docker Hub alike; once they stopped being valid every install area failed (run
+  // 49889974857). From before the machine starts, every later step of the job has a client with no account, as an install
+  // pulls, and nothing signs it in to one.
+  assert.equal(noAccount.run.trim(), 'echo "DOCKER_CONFIG=$RUNNER_TEMP/no-account" >> "$GITHUB_ENV"');
+  for (const file of ['.github/workflows/ci.yml', '.github/workflows/full-suite.yml', '.github/actions/install-machine/action.yml']) {
+    assert.doesNotMatch(readFileSync(file, 'utf8'), /docker login|docker\/login-action/, `${file} signs the Docker client in to no account`);
+  }
   assert.equal(start.run.trim(), 'bash scripts/ci-install-machine.sh start');
   // #3305: each archive is checked against the digest the image job wrote, and downloaded again when it was cut short.
   assert.equal(image.uses, './.github/actions/download-archive');

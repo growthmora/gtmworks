@@ -13,6 +13,14 @@ inputs:
 runs:
   using: composite
   steps:
+    # The job's Docker client has no account from here on (#3583): a client sends the runner's own Docker Hub credentials
+    # with each pull it asks the machine for, and the machine hands them to mirror.gcr.io and Docker Hub alike. When they
+    # stopped being valid (run 49889974857) the mirror answered 401 to them, though it serves every pinned image to anyone,
+    # and every install area failed. An install pulls with no account, so its proof does too; the directory is never
+    # written, which a client reads as an empty config.
+    - name: a Docker client with no account
+      shell: bash
+      run: echo "DOCKER_CONFIG=$RUNNER_TEMP/no-account" >> "$GITHUB_ENV"
     # One isolated Docker machine for this area alone: the area of scripts/ci-install-check.sh the job names runs on it,
     # and the job's last step removes it, also after a failure, on a runner that is reused.
     - name: start the isolated Docker machine
