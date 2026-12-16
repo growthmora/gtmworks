@@ -6,6 +6,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { lookColours } from '@/lib/agent-look';
 import { useSidebarChats, useSidebarProjectMarks } from './sidebar-live';
+import { noChange } from '@/lib/hydrated';
 
 // A person's projects (#1497; design-reference-conversation/9-projects-floating-box.html): each is one of the Engine's
 // own projects, a folder of an Agent's work folder, read back from the Engine through app/api/projects each time (ADR
@@ -29,11 +30,11 @@ type Projects={company:string,slug:string,read:Read|null,refresh:()=>Promise<voi
 // opens.
 type Held=Omit<Projects,'read'|'projectOf'|'find'>&{subscribe:(listener:()=>void)=>()=>void,current:()=>Read|null};
 const ProjectsContext=createContext<Held|null>(null);
-const unsubscribed=()=>()=>{}; const unread=()=>null;
+const unread=()=>null;
 const placedIn=(read:Read|null):Placed[]=>read?read.agents.flatMap(agent=>agent.projects.map(project=>({...project,agent:agent.agent,agentName:agent.name}))):[];
 export function useProjects():Projects|null {
  const held=useContext(ProjectsContext);
- const read=useSyncExternalStore(held?.subscribe??unsubscribed,held?.current??unread,unread);
+ const read=useSyncExternalStore(held?.subscribe??noChange,held?.current??unread,unread);
  return useMemo(()=>{
   if(!held) return null;
   const placed=placedIn(read);
