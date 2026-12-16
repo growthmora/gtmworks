@@ -20,7 +20,7 @@ import { overlayHref } from '@/lib/settings-overlay.mjs';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { catalogueAddon } from '@/lib/addons.mjs';
 
-export default async function CompanyPage({params,searchParams}:{params:Promise<{slug:string,section?:string[]}>,searchParams:Promise<{message?:string,refused?:string,failed?:string,section?:string,agent?:string,period?:string,card?:string,decided?:string,item?:string,add?:string,routine?:string}>}) { const {t}=await getI18n();
+export default async function CompanyPage({params,searchParams}:{params:Promise<{slug:string,section?:string[]}>,searchParams:Promise<{message?:string,refused?:string,failed?:string,section?:string,agent?:string,period?:string,card?:string,decided?:string,item?:string,add?:string,routine?:string,app?:string,tab?:string}>}) { const {t}=await getI18n();
  const {slug,section:parts}=await params; const asked=await searchParams;
  const oldCard=parts?.[0]==='work'&&parts?.[1]==='board'&&parts.length>2; const section=oldCard?'work/board':parts?.join('/') || 'home';
  // The Projects page is gone (#1034, #1165): where a Task's work goes is its Business line, the Engine's tenant, so an
@@ -32,7 +32,7 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
  // Signing in returns to the page asked for, with the settings overlay's own state (section, agent, period), the Task
  // open over the board (card) kept, so a link to Settings, Subscription and models or to a Task opens there; other query
  // values (one-time notices) are not carried.
- if(!reader) { const kept=new URLSearchParams(Object.entries({section:asked.section,agent:asked.agent,period:asked.period,card:asked.card,routine:asked.routine}).filter((entry):entry is [string,string]=>typeof entry[1]==='string')).toString();
+ if(!reader) { const kept=new URLSearchParams(Object.entries({section:asked.section,agent:asked.agent,period:asked.period,card:asked.card,routine:asked.routine,app:asked.app,tab:asked.tab}).filter((entry):entry is [string,string]=>typeof entry[1]==='string')).toString();
   redirect(`/sign-in?next=${encodeURIComponent(`/c/${slug}/${parts?.join('/') || 'home'}${kept?`?${kept}`:''}`)}`); }
  const {user,company,role}=reader; if(!company) notFound();
  const manage=roleAtLeast(role,'manager'); const canOwner=roleAtLeast(role,'owner');
