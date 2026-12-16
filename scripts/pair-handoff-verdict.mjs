@@ -20,6 +20,8 @@
 // that drew the document asking (its identity, Next's deploymentId, in `x-deployment-id` or `?dpl=`; #3525), a
 // request naming none to the current page build, and one naming a build no generation serves nowhere (421).
 
+import { openTurnsPath } from '../lib/open-turns-read.mjs';
+
 /** @typedef {'pass'|'fail'|'inconclusive'} Verdict */
 /** @typedef {{verdict:Verdict,reason:string,[detail:string]:unknown}} Judged */
 /** A probe sample: when it started and ended on the run's monotonic clock (ms), whether it answered as expected, the
@@ -234,7 +236,8 @@ export const destinationsOf=lines=>[...new Set(lines.flatMap(line=>line.to??[nul
  * lines (`lines`), the process that must have answered (`owner`, or none to leave the route unjudged) and, after a
  * rollback, whether the effect is still there (`kept`). No answer at all (a lost acknowledgement) or only a refusal with
  * nothing stored is no acknowledgement: null; nor does a 200 with nothing read back stored yet prove one (null, as the
- * issue's table has it). A refusal with the effect stored, or an answer routed to another process, is a contradiction: 0. More than one answer is more than one write. One 200 whose
+ * issue's table has it). A refusal with the effect stored, or an answer routed to another process (stored or not, #3561), is
+ * a contradiction: 0. More than one answer is more than one write. One 200 whose
  * request the gateway did not log, or logged with no destination, is null.
  * @param {{answers:{status?:number|string,request?:string|null,notFound?:string|null,error?:string}[],stored:boolean,lines:{request?:string|null,to:(string|null)[]|null}[],owner?:string|null,kept?:boolean}} press
  * @returns {number|null} */
@@ -244,13 +247,23 @@ export function acknowledgedWrite({answers,stored,lines,owner=null,kept}) {
  if(replies.length>1) return replies.length;
  const [reply]=replies;
  if(reply.status!==200||reply.notFound) return stored?0:null;
- if(!stored) return null;
- if(owner) {
-  if(!reply.request) return null;
-  const routed=routedTo(lines.filter(line=>line.request===reply.request),owner);
-  if(routed!==1) return routed;
- }
+ // The route is judged before the stored check (#3561): a known wrong route fails even when nothing was read back stored.
+ const routed=!owner?1:reply.request?routedTo(lines.filter(line=>line.request===reply.request),owner):null;
+ if(routed===0) return 0;
+ if(!stored||routed===null) return null;
  return kept===false?0:1;
+}
+
+/** A page process read the owner during one render (#3561), from the gateway's lines: every line from `reader` to the
+ * owner's open Turns (`openTurnsPath`) logged between `start` and `end` (wall-clock milliseconds) answered 200 and was routed to `owner` (routedTo). No such
+ * line is 0: what the page drew came from elsewhere (a Routine, the database), not from the owner. Another render from
+ * the same reader inside the window is not told apart from the measured one (#3591).
+ * @param {{at:number,from:string,uri:string,status:number,to:(string|null)[]|null}[]} lines
+ * @param {{reader:string,owner:string,start:number,end:number}} render @returns {0|1|null} */
+export function ownerReadDuring(lines,{reader,owner,start,end}) {
+ const reads=lines.filter(line=>line.from===reader&&line.uri===openTurnsPath&&line.at>=start&&line.at<=end);
+ if(!reads.length||reads.some(line=>line.status!==200)) return 0;
+ return routedTo(reads,owner);
 }
 
 /** The Conversation's live read carried the held Turn itself (#3532): answered 200, with a line other than a beat, a
@@ -355,7 +368,7 @@ const checks={continuity,coherentPairs,exactlyOnce,liveEvents,noForcedNavigation
 /** The format of the evidence a run writes (`evidence.format`): the ticket that last changed how an observation is
  * recorded or scored. An observation `defined` by a later ticket than the evidence's format was recorded under an older
  * definition (#3532): replay judges it inconclusive, never a pass, while a failure it holds stays a failure. */
-export const evidenceFormat=3532;
+export const evidenceFormat=3561;
 /** The journeys a run probes throughout, every 100 ms. */
 export const journeys=['signed-out page','member page','Add-on API','health'];
 const continuityWindows=['warm-up to recovery','an unready candidate and a broken pin','failure after an acknowledged write','failure around the commit','failure after an acknowledged write, with failover'];
@@ -396,7 +409,7 @@ export const expectedObservations=[
  {name:'broken fixture: the key in the server manifest that holds it',check:'noExposure',fixture:true},
  {name:'writes during the overlap, read back after rollback',check:'exactlyOnce'},
  {name:'lost acknowledgement and retry: comment exactly once',check:'exactlyOnce'},
- {name:'a page drawn by B draws an Agent mid-Turn working, read from the owner',check:'exactlyOnce',defined:3532},
+ {name:'a page drawn by B draws an Agent mid-Turn working, read from the owner',check:'exactlyOnce',defined:3561},
  {name:'Agent events exactly once',check:'exactlyOnce'},
  {name:'acknowledged write before B failed, after rollback',check:'exactlyOnce',defined:3532},
  {name:'in-flight work when B failed',check:'exactlyOnce'},
