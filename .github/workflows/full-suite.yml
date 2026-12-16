@@ -29,11 +29,14 @@ jobs:
     with:
       full: true
     # What the suite's jobs ask for: the flaky record and the budgets write issues, and the first job reads the run list.
+    # A called job may ask for no more than this grants, or the run fails at startup with no job (run 49910111932, #3598):
+    # `edit-code-result` reads the pull request's head (#3540).
     permissions:
       contents: read
       actions: read
       issues: write
       checks: read
+      pull-requests: read
 
   # Each failure is a ticket (#2800): one per failing test, from each shard's own Playwright report, and one per failing
   # job whose failure names no test, labelled `bug`, `priority:p0` and `ready-for-agent`. A ticket still open for the same

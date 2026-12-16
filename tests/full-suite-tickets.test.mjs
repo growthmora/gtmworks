@@ -513,3 +513,19 @@ test('the fix of a queue-merged close is read from GraphQL, and a person\'s clos
   assert.equal(fileTickets({ repository: 'o/r', sha: run, items: [item], gh: person.gh, log: () => {} }).failed, false);
   assert.deepEqual(person.written.map(written => written.path), ['repos/o/r/issues']);
 });
+
+// Run 49910111932 on main (#3598) failed at startup with no job: CI's `edit-code-result` job asked for `pull-requests:
+// read` (#3540), and a called workflow's job may ask for no more than its caller grants, which was `none`. Every scope
+// any job of ci.yml asks for is granted by the full suite's call, at least as wide.
+test('the full suite\'s call grants every permission each job of CI asks for, so the run starts', () => {
+  const rank = { none: 0, read: 1, write: 2 };
+  const granted = load(readFileSync('.github/workflows/full-suite.yml', 'utf8')).jobs.suite.permissions;
+  const ci = load(readFileSync('.github/workflows/ci.yml', 'utf8'));
+  assert.ok(typeof granted === 'object', 'the call names its permissions');
+  for (const [name, job] of [['(the workflow)', ci], ...Object.entries(ci.jobs)]) {
+    for (const [scope, level] of Object.entries(job.permissions ?? {})) {
+      assert.ok(rank[granted[scope] ?? 'none'] >= rank[level], `${name} asks for ${scope}: ${level}, which the full suite's call grants`);
+    }
+  }
+  assert.equal(granted['pull-requests'], 'read', 'read only: the suite writes no pull request');
+});
