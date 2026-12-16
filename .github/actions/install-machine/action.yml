@@ -18,6 +18,11 @@ runs:
     - name: start the isolated Docker machine
       shell: bash
       run: bash scripts/ci-install-machine.sh start
+    # Every Docker Hub image the proof lists, pulled once with waits while the registry refuses it, so a short Docker
+    # Hub outage delays the area instead of failing its first `docker run` (#3569).
+    - name: pull the registry images
+      shell: bash
+      run: bash scripts/ci-install-machine.sh pull
     # The image the run built once (#403), loaded under the tag the source install's compose file names. Each archive is
     # checked against the digest the image job wrote, and downloaded again when it was cut short (#3305).
     - name: download the image

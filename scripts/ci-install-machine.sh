@@ -9,6 +9,8 @@ cd "$(dirname "$0")/.."
 #            mailbox, the app's build bases and the checks' helper images
 #   start    start the machine on 127.0.0.1:2375, removing what an earlier run on a reused runner left first; it reads
 #            Docker Hub through Google's mirror for availability, not speed (#3159), unlike the cache rejected above
+#   pull     pull every Docker Hub image the proof lists into the machine once, each tried again after a wait while
+#            the registry refuses it (#3569)
 #   load     load the run's app and work sandbox images, which the job downloaded into RUNNER_TEMP, into the machine
 #   stop     remove the machine, whatever of it is there
 machine=tcp://127.0.0.1:2375
@@ -54,6 +56,32 @@ start() {
   docker --host "$machine" info > /dev/null || { echo 'install check failed: DinD readiness' >&2; exit 1; }
 }
 
+# Every Docker Hub image the proof lists, pulled into the machine at once right after it starts (#3569). On run
+# 49889974857 Docker Hub refused every anonymous pull for about a minute (`unauthorized: incorrect username or
+# password`, `toomanyrequests: too many failed login attempts`), the mirror did not serve the node helper either, and
+# all 21 install areas failed at their first `docker run`, which pulled once with no retry. Here each pull is tried
+# again after each wait of INSTALL_PULL_WAITS (seconds, about two minutes in all), so a short outage delays an area
+# instead of failing it; the area then runs from images the machine holds, as `./ci.sh install`'s machine does. The
+# other registries' images (the browser image) stay pulled by the one check that runs each.
+pull_waits=${INSTALL_PULL_WAITS:-10 20 30 60}
+pull_one() {
+  local wait
+  for wait in $pull_waits; do
+    docker --host "$machine" pull -q "$1" > /dev/null && return 0
+    echo "pull of $1 refused; trying again in ${wait}s" >&2
+    sleep "$wait"
+  done
+  docker --host "$machine" pull -q "$1" > /dev/null || { echo "install check failed: pull $1" >&2; return 1; }
+}
+pull() {
+  local image pids=() pid status=0
+  while read -r image; do
+    pull_one "$image" & pids+=("$!")
+  done < <(images | grep -v -E '^[a-z0-9.-]+\.[a-z]+(:[0-9]+)?/')
+  for pid in "${pids[@]}"; do wait "$pid" || status=1; done
+  return "$status"
+}
+
 # The images the run's image job made (#403, #2485), loaded at once, the app image under the tag the compose file's `web`
 # service names (#411), read from it, so a tag change there is the one place to make it: a hard-coded tag would leave
 # the install building its own image silently. The work sandbox image keeps the tag a source install's work sandbox
@@ -74,7 +102,8 @@ load() {
 case ${1:-} in
  images) images ;;
  start) start ;;
+ pull) pull ;;
  load) load ;;
  stop) stop ;;
- *) echo 'usage: scripts/ci-install-machine.sh images | start | load | stop' >&2; exit 2;;
+ *) echo 'usage: scripts/ci-install-machine.sh images | start | pull | load | stop' >&2; exit 2;;
 esac

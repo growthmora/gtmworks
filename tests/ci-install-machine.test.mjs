@@ -54,11 +54,18 @@ test('every Docker Hub image the proof lists is pinned by digest', () => {
 });
 
 // A stand-in `docker` that writes each call on a line of its own and answers `info` once the machine has been started.
-function withDocker(body, { failMirror = false, failLoad = '' } = {}) {
+// With failPulls, each pull the machine is asked for fails that many times before it succeeds, as Docker Hub refused
+// every anonymous pull for a minute on run 49889974857 (#3569).
+function withDocker(body, { failMirror = false, failLoad = '', failPulls = 0 } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'install-machine-'));
   try {
     writeFileSync(join(dir, 'docker'), `#!/bin/sh
 printf '%s\\n' "$*" >> "${dir}/calls"
+case "$*" in *' pull -q '*)
+  key=$(printf '%s' "$*" | cksum | cut -d' ' -f1)
+  n=$(cat "${dir}/pulls-$key" 2>/dev/null || echo 0); echo $((n + 1)) > "${dir}/pulls-$key"
+  [ "$n" -ge ${failPulls} ] || { echo 'unauthorized: incorrect username or password' >&2; exit 1; };;
+esac
 case "$*" in *' info') grep -q -- '--name install-docker' "${dir}/calls";; ${failMirror ? "'pull -q mirror.gcr.io/'*) exit 1;;" : ''} ${failLoad ? `*' load --input '*/${failLoad}) touch "${dir}/load-$$"; echo 'unexpected EOF' >&2; exit 1;;` : ''} esac
 # A load ends only once both loads have started, so loads run one after the other never finish (#411).
 case "$*" in *' load --input '*)
@@ -69,7 +76,7 @@ esac
 `);
     chmodSync(join(dir, 'docker'), 0o755);
     const call = (...args) => spawnSync('bash', ['scripts/ci-install-machine.sh', ...args], {
-      encoding: 'utf8', env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, RUNNER_TEMP: '/runner-temp' },
+      encoding: 'utf8', env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, RUNNER_TEMP: '/runner-temp', INSTALL_PULL_WAITS: '0 0 0' },
     });
     const calls = () => (existsSync(join(dir, 'calls')) ? readFileSync(join(dir, 'calls'), 'utf8').trim().split('\n') : []);
     return body({ call, calls });
@@ -135,3 +142,35 @@ for (const cut of ['gtmworks-image.tar', 'gtmworks-sandbox-image.tar']) {
     assert.equal(lines.some(line => line.includes(' tag ')), false, 'nothing is tagged');
   }, { failLoad: cut }));
 }
+
+// Run 49889974857 (#3569): Docker Hub refused every anonymous pull for about a minute, the mirror did not serve the
+// node helper either, and all 21 install areas failed at their first `docker run`, each pulling its image once with no
+// retry. The machine now pulls every Docker Hub image the proof lists right after it starts, each retried with waits,
+// so a short outage delays an area instead of failing it, and the area runs from images it already holds.
+const dockerHubImages = () => run('images').stdout.trim().split('\n').filter(image => !/^[a-z0-9.-]+\.[a-z]+(:\d+)?\//.test(image));
+const machinePulls = calls => calls.filter(line => line.startsWith('--host tcp://127.0.0.1:2375 pull -q '))
+  .map(line => line.slice('--host tcp://127.0.0.1:2375 pull -q '.length));
+
+test('pull pulls every Docker Hub image the proof lists into the machine, and no other registry\'s', () => withDocker(({ call, calls }) => {
+  const out = call('pull');
+  assert.equal(out.status, 0, out.stderr);
+  assert.deepEqual(machinePulls(calls()).sort(), dockerHubImages());
+  assert.ok(dockerHubImages().includes('node:22.14.0-alpine3.21@sha256:9bef0ef1e268f60627da9ba7d7605e8831d5b56ad07487d24d1aa386336d1944'));
+  assert.equal(machinePulls(calls()).some(image => image.startsWith('mcr.microsoft.com/')), false, 'the browser image is pulled by the one check that runs it');
+}));
+
+test('pull tries a refused image again and succeeds once the registry answers', () => withDocker(({ call, calls }) => {
+  const out = call('pull');
+  assert.equal(out.status, 0, out.stderr);
+  const pulls = machinePulls(calls());
+  for (const image of dockerHubImages()) assert.equal(pulls.filter(line => line === image).length, 3, `${image} is pulled until it comes`);
+  assert.match(out.stderr, /unauthorized/, 'each refusal is shown');
+}, { failPulls: 2 }));
+
+test('pull fails the area, naming the image, when the registry never answers', () => withDocker(({ call, calls }) => {
+  const out = call('pull');
+  assert.notEqual(out.status, 0);
+  assert.match(out.stderr, /install check failed: pull node:22\.14\.0-alpine3\.21@/);
+  const pulls = machinePulls(calls());
+  for (const image of dockerHubImages()) assert.equal(pulls.filter(line => line === image).length, 4, `${image} is tried once and after each of three waits`);
+}, { failPulls: 99 }));
