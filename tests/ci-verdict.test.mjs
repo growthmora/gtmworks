@@ -336,6 +336,16 @@ test('the repeated specs stage runs on a pull request only, and check reads its 
   const measuredArm = arm.slice(measuredRun);
   assert.ok(measuredArm.indexOf('npx --no-install supabase stop --project-id "repo-lane-$n"') < measuredArm.indexOf('--project=alone --project=measured --no-deps'), 'the other lanes are stopped first');
   assert.match(measuredArm, /for \(\(n = 1; n < lanes; n\+\+\)\)/, 'every lane but lane 0');
+  // #3609's review: a lane that does not stop fails the stage, and the functional repeats' report and lane 0's server log
+  // stay where the job uploads them, apart from the measured repeats'.
+  assert.ok(measuredArm.includes('if ! npx --no-install supabase stop --project-id "repo-lane-$n" > "playwright-report/lane-$n-stop.log" 2>&1; then'), 'a stop is checked');
+  assert.match(measuredArm, /did not have the machine to themselves[^\n]*\n\s+status=1/, 'a lane that did not stop fails the stage');
+  assert.ok(measuredArm.includes('mv playwright-report/html playwright-report/html-functional'), 'the functional report is kept');
+  assert.ok(measuredArm.includes('mv playwright-report/server.log playwright-report/server-functional.log'), 'lane 0\'s functional server log is kept');
+  assert.doesNotMatch(measuredArm, /mktemp/, 'nothing leaves the folders the job uploads');
+  const upload = specs.steps.find(entry => entry.with?.name === 'playwright-report-specs-functional');
+  assert.equal(upload?.with.path, 'playwright-report/html-functional/');
+  assert.equal(upload.if, 'always()');
   assert.match(measuredArm, /GTMWORKS_TEST_LANES=1 npx playwright test "\$\{measured\[@\]\}" --project=alone --project=measured --no-deps --repeat-each=10 --retries=0 \|\| status=\$\?/);
   assert.match(arm, /\(\( \$\{#functional\[@\]\} > 0 \)\) \|\| lanes=1\n  load_images/, 'a change to measured specs alone starts lane 0 only');
   assert.match(arm, /exit "\$status"$/, 'either repeat\'s failure fails the stage, and neither hides the other');

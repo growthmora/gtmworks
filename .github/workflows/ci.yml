@@ -1097,6 +1097,14 @@ jobs:
           name: playwright-report-specs
           path: playwright-report/html/
           retention-days: 30
+      # The functional repeats' own report, when measured repeats ran after them (`ci.sh specs`, #3598).
+      - name: upload the functional repeats' Playwright report
+        if: always()
+        uses: ./.github/actions/upload-playwright-report
+        with:
+          name: playwright-report-specs-functional
+          path: playwright-report/html-functional/
+          retention-days: 30
       # Each lane's app server and stack write their output to files, not the job log: a server that never answers its
       # web-server check (Playwright's 240 s) says why only there. The stacks run on local test credentials only.
       - name: upload the lanes' server logs
