@@ -7,6 +7,7 @@ import { provideProfile } from '../lib/engine/agents.mjs';
 import { releasePlugin, pluginRevision, readOfferedPlugin, readProfilePluginState } from '../lib/engine/plugin.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
 import { packagedFiles } from '../lib/engine/plugin-package.mjs';
+import { planBoardTools } from '../lib/engine/plan-board-tools.mjs';
 
 // gtmworks's plugin (#884; #1056, spec #1054) against the Hermes wire fake: it arrives with the install, mounted where the
 // Engine scans its bundled plugins and enabled by the managed configuration, so the Engine loads it for every profile at
@@ -37,8 +38,9 @@ test('the install\'s plugin is offered on the main Agent\'s profile with its own
   await provided(fake,own);
   fake.settings.bundledPluginDescription=await descriptionOf();
   assert.ok((await offered(fake,main)).includes('gtmworks'),'the main Agent is offered the plugin\'s toolset');
-  // Another Agent is offered the plugin's toolset with the four Plan card tools alone (#1384, #1385), none of the main Agent's.
-  assert.deepEqual(await toolsOf(fake,own),['gtmworks_plan_card','gtmworks_plan_board','gtmworks_plan_comment','gtmworks_plan_suggest'],'another Agent is offered the Plan card tools alone');
+  // Another Agent is offered the plugin's toolset with the Plan board tools alone (#1384, #1385, #3421), none of the main
+  // Agent's: the ones the plugin's manifest names (#3539).
+  assert.deepEqual(await toolsOf(fake,own),[...planBoardTools],'another Agent is offered the Plan board tools alone');
   assert.ok((await toolsOf(fake,main)).includes('gtmworks_make_agent'),'the main Agent is offered its own tools beside them');
   const connection={...install(fake),profile:main};
   assert.deepEqual(await readOfferedPlugin(connection),{state:'found',offered:true,current:true});
