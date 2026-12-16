@@ -32,3 +32,25 @@ test('the arm64 emulator CI and the release set up comes from the mirror, pinned
   const emulators = steps.filter(({ step }) => step.uses?.startsWith('docker/setup-qemu-action@'));
   for (const { job, step } of emulators) assert.match(step.with?.image ?? '', new RegExp(`^${mirrorPattern}/tonistiigi/binfmt:[\\w.-]+@sha256:[a-f0-9]{64}$`), `${job}'s emulator image comes from the mirror, pinned by digest`);
 });
+
+// The runner image's own Docker Hub sign-in (`~/.docker/config.json`, user `githubactions`) went bad at 20:17 UTC on
+// 2026-12-16: Docker Hub answered every pull "incorrect username or password", then "too many failed login attempts",
+// and every install area and `integration (1)` failed, the install machine's mirror included, since its daemon sends the
+// client's sign-in to the mirror too (#3573). The same pulls with no account succeeded on the same runners. So the
+// workflows that read Docker Hub without signing in themselves read it with no account at all, as the release's check
+// of the Plan board image already does; the release itself signs in to push and keeps its own.
+const anonymousWorkflows = ['.github/workflows/ci.yml', '.github/workflows/design-compare.yml', '.github/workflows/disorder.yml'];
+
+test('the workflows that pull without signing in pull from Docker Hub with no account, not the runner image\'s', () => {
+  for (const file of anonymousWorkflows) {
+    const workflow = load(readFileSync(file, 'utf8'));
+    const config = workflow.env?.DOCKER_CONFIG;
+    assert.equal(typeof config, 'string', `${file} sets DOCKER_CONFIG for every job`);
+    assert.match(config, /^\/tmp\/[\w.-]+$/, `${file}'s DOCKER_CONFIG is a directory of its own, outside the checkout and the runner's home`);
+    const jobSteps = Object.values(workflow.jobs).flatMap(({ steps: s = [], env = {} }) => [env, ...s.map(step => step.env ?? {})]);
+    for (const env of jobSteps) assert.ok(!('DOCKER_CONFIG' in env), `${file} does not set DOCKER_CONFIG back for one job or step`);
+    for (const { uses = '' } of Object.values(workflow.jobs).flatMap(({ steps: s = [] }) => s)) {
+      assert.ok(!uses.startsWith('docker/login-action@'), `${file} signs in nowhere, so the no-account directory stays empty`);
+    }
+  }
+});

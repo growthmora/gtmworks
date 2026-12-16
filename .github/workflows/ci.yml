@@ -60,6 +60,12 @@ concurrency:
   group: ci-${{ github.ref }}${{ inputs.full && '-full' || '' }}${{ github.event_name == 'pull_request' && github.event.action == 'edited' && github.event.changes.base == null && '-edit' || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Docker Hub with no account (#3573): the runner image signs its Docker client in to Docker Hub as `githubactions`, and
+# when Docker Hub refused that sign-in every pull failed, through the mirror too; the same pulls with no account passed.
+# A directory of its own outside the checkout, holding no sign-in, so no job reads the runner's.
+env:
+  DOCKER_CONFIG: /tmp/gtmworks-docker-no-account
+
 jobs:
   changes:
     runs-on: ubuntu-latest
