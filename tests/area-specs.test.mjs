@@ -1,7 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { AREA_SPECS, BUDGET_SECONDS, LANES, appAreas, areasOf, selectSpecs, specsOf } from '../scripts/area-specs.mjs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { AREA_SPECS, BUDGET_SECONDS, LANES, appAreas, appSegment, areasOf, selectSpecs, specsOf } from '../scripts/area-specs.mjs';
 
 // #3536: a pull request runs, once, the browser specs of the app areas it changes. One map (scripts/area-specs.mjs) says
 // which specs an area has, with the stage's time budget beside it; past the budget the first shard that fits runs and the
@@ -42,15 +45,32 @@ test('an area has tests/<area>*.spec.ts unless the map names its specs', () => {
   assert.deepEqual(specsOf('routines', specs), []);
 });
 
-test('the specs a pull request changes itself, and the ones the suite runs elsewhere, are not run again here', () => {
+test('the specs the specs stage repeats, and the ones the suite runs elsewhere, are not run again here', () => {
   const options = { areas: ['numbers', 'chat'], specs: ['numbers-board.spec.ts', 'numbers.spec.ts', 'chat-motion.spec.ts'], times: {} };
-  assert.deepEqual(selectSpecs(['app/c/[slug]/numbers/page.tsx', 'tests/numbers.spec.ts'], options).run, ['tests/numbers-board.spec.ts']);
+  const paths = ['app/c/[slug]/numbers/page.tsx', 'tests/numbers.spec.ts'];
+  assert.deepEqual(selectSpecs(paths, { ...options, repeated: ['tests/numbers.spec.ts'] }).run, ['tests/numbers-board.spec.ts']);
+  // #3557: a spec in the three-dot diff that the specs stage does not repeat (main already has the edit, so the merge
+  // commit against its first parent leaves it out) runs here, or neither stage would run it.
+  assert.deepEqual(selectSpecs(paths, { ...options, repeated: [] }).run, ['tests/numbers-board.spec.ts', 'tests/numbers.spec.ts']);
   assert.deepEqual(selectSpecs(['components/x.tsx'], options), { run: [], left: [] });
   // The real list leaves out the measured and alone specs (scripts/browser-shards.mjs), which only a machine to
   // themselves can judge: `chat` runs chat-motion and never chat-steps.
   const chat = selectSpecs(['app/c/[slug]/chat/page.tsx']).run;
   assert.ok(chat.includes('tests/chat-motion.spec.ts'), chat.join(' '));
   assert.equal(chat.includes('tests/chat-steps.spec.ts'), false);
+});
+
+// #3557: an area is also the folder a changed path names when it is gone from the tree, so a pull request that deletes an
+// area's last file while its specs stay still runs them.
+test('a deleted area\'s specs are selected from the changed path, its folder gone from the tree', () => {
+  const options = { areas: ['plan'], specs: ['numbers-board.spec.ts', 'plan-board.spec.ts'], times: {} };
+  assert.deepEqual(selectSpecs(['app/c/[slug]/numbers/page.tsx'], options), { run: ['tests/numbers-board.spec.ts'], left: [] });
+  assert.deepEqual(selectSpecs(['app/api/numbers/route.ts'], options).run, ['tests/numbers-board.spec.ts']);
+  assert.equal(appSegment('app/c/[slug]/numbers/page.tsx'), 'numbers');
+  // A file at the top, a route group, a slot and a dynamic segment name no area.
+  for (const path of ['app/c/[slug]/layout.tsx', 'app/c/[slug]/[[...section]]/home.tsx', 'app/c/[slug]/(group)/x.tsx', 'app/c/[slug]/@modal/x.tsx', 'app/api/route.ts']) {
+    assert.equal(appSegment(path), null, path);
+  }
 });
 
 test('past the budget the first shard that fits runs, and the rest are named as left to the full suite', () => {
@@ -81,4 +101,18 @@ test('the plan command writes the run flag, the list and what it left, from git 
   assert.match(none.stdout, /^area-specs-run=false$/m);
   assert.match(none.stdout, /^area-specs=$/m);
   assert.equal(spawnSync(process.execPath, ['scripts/area-specs.mjs'], { encoding: 'utf8' }).status, 2);
+  // #3557: the file after `plan` is the specs stage's NUL-separated list, and only those specs are left out.
+  const dir = mkdtempSync(join(tmpdir(), 'area-specs-'));
+  try {
+    const list = join(dir, 'repeated');
+    writeFileSync(list, 'tests/numbers-board.spec.ts\0');
+    const run = (args, input) => spawnSync(process.execPath, ['scripts/area-specs.mjs', 'plan', ...args], { input, encoding: 'utf8', env: { PATH: process.env.PATH } });
+    const left = run([list], 'app/c/[slug]/numbers/page.tsx\0tests/numbers-board.spec.ts\0');
+    assert.equal(left.status, 0, left.stderr);
+    assert.doesNotMatch(left.stdout, /^area-specs=.*numbers-board/m);
+    writeFileSync(list, '');
+    assert.match(run([list], 'app/c/[slug]/numbers/page.tsx\0tests/numbers-board.spec.ts\0').stdout, /^area-specs=.*tests\/numbers-board\.spec\.ts/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

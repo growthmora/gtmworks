@@ -194,22 +194,16 @@ case "${1:-check}" in
   shift
   base=${1:-}
   [[ $base =~ ^[a-f0-9]{40}$ ]] || { echo 'the specs stage takes the pull request base commit' >&2; exit 2; }
-  # The checkout is GitHub's pull request merge commit, "Merge <head> into <base>": its first parent is the base branch
-  # this run tests against. The event's base commit is where the branch was cut, so a branch that merged main would
-  # count main's own changes too.
-  tested=$base
-  if [[ $(git log -1 --format=%s HEAD) =~ ^Merge\ [0-9a-f]{40}\ into\ [0-9a-f]{40}$ ]]; then tested=$(git rev-parse HEAD^1); fi
-  # Added or changed spec files, never a deleted one (a path Playwright cannot find fails the run) nor the proxy suite's
-  # (`integration` runs those on the proxy stack). The diff's own status is read: a base the checkout lacks fails the
-  # stage, not a silent empty list.
+  # The spec files this pull request adds or changes, from the one list the `area-specs` plan also leaves out (#3557). The
+  # list's own status is read: a base the checkout lacks fails the stage, not a silent empty list.
   changed_file=$(mktemp)
-  if ! git diff --no-ext-diff --no-renames --name-only -z --diff-filter=d "$tested" HEAD -- 'tests/*.spec.ts' 'tests/**/*.spec.ts' > "$changed_file"; then
+  if ! bash scripts/pr-specs.sh "$base" > "$changed_file"; then
     rm -f "$changed_file"
-    echo "the specs stage cannot read the diff against $tested" >&2
+    echo 'the specs stage cannot read the spec files this pull request changes' >&2
     exit 1
   fi
   changed=()
-  while IFS= read -r -d '' spec; do [[ $spec == tests/proxy/* ]] || changed+=("$spec"); done < "$changed_file"
+  while IFS= read -r -d '' spec; do changed+=("$spec"); done < "$changed_file"
   rm -f "$changed_file"
   if (( ${#changed[@]} == 0 )); then
     echo 'this pull request adds or changes no browser spec; the merge queue runs the whole suite' >&2

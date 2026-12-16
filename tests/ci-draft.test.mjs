@@ -205,6 +205,18 @@ test('a pull request that changes an app area starts the area specs stage with i
   assert.equal(classify('pull_request', page, 'edited', '', {}, specs)['area-specs-run'], undefined);
 });
 
+// #3557: the area specs leave out exactly the specs the `specs` stage repeats, from that stage's own list (the merge commit
+// against its first parent), never from the three-dot diff: a spec edit main already has is repeated by neither otherwise.
+test('a changed area\'s spec main already has is run by the area specs stage, and one the specs stage repeats is not', () => {
+  const page = ['app/c/[slug]/numbers/page.tsx'];
+  const specs = ['tests/numbers-board.spec.ts', 'tests/numbers.spec.ts'];
+  const repeated = classify('pull_request', [...page, 'tests/numbers.spec.ts'], '', '', {}, specs);
+  assert.equal(repeated.specs, 'true');
+  assert.equal(repeated['area-specs'], 'tests/numbers-board.spec.ts');
+  const onMain = classify('pull_request', [...page, 'tests/numbers.spec.ts'], '', '', {}, specs, { mainFiles: ['tests/numbers.spec.ts'] });
+  assert.equal(onMain['area-specs'], 'tests/numbers-board.spec.ts tests/numbers.spec.ts');
+});
+
 // #2800 (decision 0175): a push to main runs the queue's fast gate, so the CI workflow on main is red only when the gate
 // is; the whole suite runs in `Full suite after merge`.
 test('a push to main runs the fast gate for a code change, and none of the heavy ones for documents only', () => {
@@ -215,7 +227,7 @@ test('a push to main runs the fast gate for a code change, and none of the heavy
 // #1219, #1071: main takes pull requests through the merge queue, so the workflow runs for a group of it, by a push's
 // rule: every suite unless every file of the group's change is a document. The first job's real step is run here, over
 // a throwaway repository whose main is the group's base, with the event GitHub sends for a group.
-function classify(event, files, action = '', baseFrom = '', extra = {}, baseFiles = []) {
+function classify(event, files, action = '', baseFrom = '', extra = {}, baseFiles = [], { mainFiles = [] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'ci-group-'));
   try {
     const git = (...args) => execFileSync('git', ['-c', 'user.name=ci', '-c', 'user.email=ci@example.invalid', ...args], { cwd: dir, encoding: 'utf8' }).trim();
@@ -229,20 +241,35 @@ function classify(event, files, action = '', baseFrom = '', extra = {}, baseFile
     copyFileSync(resolve('tests/browser-shard-times.json'), join(dir, 'tests/browser-shard-times.json'));
     // #3536: a pull request's step maps the app areas it changes to their browser specs, the files of the base it names.
     copyFileSync(resolve('scripts/area-specs.mjs'), join(dir, 'scripts/area-specs.mjs'));
+    // #3557: it leaves out the specs the `specs` stage repeats, from that stage's own list.
+    copyFileSync(resolve('scripts/pr-specs.sh'), join(dir, 'scripts/pr-specs.sh'));
     for (const file of baseFiles) {
       mkdirSync(join(dir, dirname(file)), { recursive: true });
       writeFileSync(join(dir, file), 'base\n');
     }
     git('add', '.');
     git('commit', '-q', '-m', 'base');
-    const base = git('rev-parse', 'HEAD');
-    for (const file of files) {
-      mkdirSync(join(dir, dirname(file)), { recursive: true });
-      writeFileSync(join(dir, file), 'changed\n');
-    }
-    git('add', '.');
+    let base = git('rev-parse', 'HEAD');
+    const write = paths => {
+      for (const file of paths) {
+        mkdirSync(join(dir, dirname(file)), { recursive: true });
+        writeFileSync(join(dir, file), 'changed\n');
+      }
+      git('add', '.');
+    };
+    // #3557: `mainFiles` are changes main made after the branch was cut. The pull request's checkout is then GitHub's merge
+    // commit, "Merge <head> into <base>", whose first parent is main's tip, the event's base.
+    if (mainFiles.length) git('checkout', '-q', '-b', 'pr');
+    write(files);
     git('commit', '-q', '-m', 'group');
     const head = git('rev-parse', 'HEAD');
+    if (mainFiles.length) {
+      git('checkout', '-q', 'main');
+      write(mainFiles);
+      git('commit', '-q', '-m', 'main');
+      base = git('rev-parse', 'HEAD');
+      git('merge', '-q', '--no-ff', 'pr', '-m', `Merge ${head} into ${base}`);
+    }
     const step = ci.jobs.changes.steps.find(s => s.id === 'classify');
     const output = join(dir, 'output');
     const env = { PATH: process.env.PATH, GITHUB_OUTPUT: output, RUNNER_TEMP: dir, EVENT_NAME: event, EVENT_ACTION: action, BASE_FROM: baseFrom, E2E: '', INSTALL: '', FULL: '', ...extra };
