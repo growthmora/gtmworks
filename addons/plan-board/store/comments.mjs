@@ -149,10 +149,10 @@ export const withdrawMentions=async(db,of,id)=>{
  * @param {Connection} db @param {Asker} by @param {string} cardId @param {{body?:unknown}} body
  */
 export async function commentOne(db,by,cardId,body) {
- return commentOn(db,by,await lockedCard(db,by,cardId,{may:'comment'}),body);
+ return writeComment(db,by,await lockedCard(db,by,cardId,{may:'comment'}),body);
 }
 /** A comment written on a Plan card already locked for the person to comment on (`lockedCard`). @param {Connection} db @param {Asker} by @param {{id:string,board:string,list:string}} card @param {{body?:unknown}} body */
-async function commentOn(db,by,card,body) {
+async function writeComment(db,by,card,body) {
  const said=await commentBody(db,by,card.board,body.body);
  // A member Agent's comment (#3421) is the Agent's own: its author, and the Agent that wrote it, are both the Agent.
  const [made]=await db.query(`insert into plan_board.comments(company_id,board_id,card_id,person_id,body,mentions,agents,agent_id) values ($1,$2,$3,$4,$5,$6,$7,$8) returning id`,
@@ -190,7 +190,7 @@ export async function commentOnce(db,by,cardId,body) {
   if(!kept) throw new Refused(404,'commentGone');
   return {...commentOf(kept),entries:0};
  }
- const made=await commentOn(db,by,card,body);
+ const made=await writeComment(db,by,card,body);
  await db.query('update plan_board.comment_requests set comment_id=$4 where company_id=$1 and person_id=$2 and request_key=$3',[by.company,by.person,request,made.id]);
  return made;
 }

@@ -12,6 +12,7 @@
   "edited": "edited",
   "commentLink": "Link to this comment",
   "copyCommentLink": "Copy link",
+  "commentUnconfirmed": "Your comment may have been saved: its history is read again. Press Comment again to be sure; it won’t be posted twice.",
   "commentLinkCopied": "Link to the comment copied.",
   "copiedCommentBy": "copied a comment by {0}",
   "linkedCommentGone": "That comment has been deleted.",

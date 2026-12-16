@@ -255,7 +255,7 @@ test('through the gate, a comment sent again with its key is written once and an
  }
 });
 
-test('in the browser, a comment whose answer is lost after it was saved is sent again once and shown once; one lost twice is saved by Save again, and the same words again are another comment',async({browser},testInfo)=>{
+test('in the browser, a comment whose answer is lost after it was saved is sent again once and shown once; one lost twice is said maybe saved, shown from a fresh read, and Comment again answers it, and the same words again are another comment',async({browser},testInfo)=>{
  const author=await signedIn(browser,'manager@example.com');
  const reader=await signedIn(browser,'reviewer@example.com');
  const log=attemptsLog();
@@ -315,21 +315,23 @@ test('in the browser, a comment whose answer is lost after it was saved is sent 
   expect(log.judged('lost once, sent again by the page',exactlyOnce({toldEach:0,attempts:seenAs.slice(0,2),durable:await effects(card,words)}))).toBe('pass');
   expect(socketFrames.filter(one=>one.includes(card))).toHaveLength(1);
 
-  // Lost twice, the retry too: the page says it could not save and keeps the words. Save again sends the same key, and is
-  // answered with the comment the first attempt saved.
+  // Lost twice, the retry too: the page says the comment may have been saved, reads the card's history again (which shows
+  // it), and keeps the words. Comment again sends the same key, and is answered with the comment the first attempt saved.
   const lostTwice='Publish on Monday';
   drops=2;
   await write(lostTwice);
-  await expect(mine.getByText(en.saveFailed)).toBeVisible();
+  await expect(mine.getByText(en.commentUnconfirmed)).toBeVisible();
   await expect(box).toHaveValue(lostTwice);
   expect(await effects(card,lostTwice)).toEqual({comments:1,history:1,told:0});
+  // The history read again shows it was saved, once, while the words wait in the box.
+  await expect(open.locator('.history-item.comment').filter({hasText:lostTwice})).toHaveCount(1);
   await open.getByRole('button',{name:en.postComment,exact:true}).click();
   await expect(box).toHaveValue('');
   await expect(open.locator('.history-item.comment').filter({hasText:lostTwice})).toHaveCount(1);
   expect(attempts.slice(2).map(one=>one.request)).toEqual(Array(3).fill(attempts[2].request));
   expect(attempts[2].request).not.toBe(attempts[0].request);
   expect(await effects(card,lostTwice)).toEqual({comments:1,history:1,told:0});
-  expect(log.judged('lost twice, then Save again',exactlyOnce({toldEach:0,attempts:seenAs.slice(2,5),durable:await effects(card,lostTwice)}))).toBe('pass');
+  expect(log.judged('lost twice, then Comment again',exactlyOnce({toldEach:0,attempts:seenAs.slice(2,5),durable:await effects(card,lostTwice)}))).toBe('pass');
 
   // The same words written again on purpose: another key, another comment.
   await write(words);

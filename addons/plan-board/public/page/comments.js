@@ -453,12 +453,13 @@ async function postComment(id, text) {
   if (!commentRequests.has(meant)) commentRequests.set(meant, crypto.randomUUID());
   const request = commentRequests.get(meant);
   let failed = null;
-  const send = last => write('POST', `cards/${id}/comments`, { body: text, request }, { answered: error => { failed = error; return !last && mayHaveSaved(error); } });
-  let answer = await send(false);
+  // A refusal is said as any write's is; an attempt that may have been saved is said below, once no retry is left.
+  const send = () => write('POST', `cards/${id}/comments`, { body: text, request }, { answered: error => { failed = error; return mayHaveSaved(error); } });
+  let answer = await send();
   if (!answer && mayHaveSaved(failed)) {
     await new Promise(done => { setTimeout(done, later(1)); });
     failed = null;
-    answer = await send(true);
+    answer = await send();
   }
   timed(answer);
   if (answer || !mayHaveSaved(failed)) commentRequests.delete(meant);
@@ -469,6 +470,9 @@ async function postComment(id, text) {
   if (!answer) {
     if (at >= 0) { cardHistory.comments.splice(at, 1); drawHistory(); }
     countComments(id, -1);
+    // Its answer lost twice, it may have been saved: the card's history is read again to show whether it was, and the
+    // words stay with their key, so Comment pressed again is answered with it rather than writing it twice.
+    if (mayHaveSaved(failed)) { say(t('commentUnconfirmed')); if (cardHistory?.card === id) readHistory(); }
     return false;
   }
   // A read of the history begun before this write may not hold it: it is let go when it comes.
