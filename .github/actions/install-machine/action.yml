@@ -41,3 +41,8 @@ runs:
     - name: load the images
       shell: bash
       run: bash scripts/ci-install-machine.sh load
+    # Every Docker Hub image the areas run, pulled once here, each tried again after a pause when refused (#3572): a few
+    # minutes of Docker Hub refusing anonymous pulls failed every install area on a single pull made mid-area.
+    - name: pull the images the areas run from Docker Hub
+      shell: bash
+      run: bash scripts/ci-install-machine.sh pull

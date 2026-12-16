@@ -10,6 +10,8 @@ cd "$(dirname "$0")/.."
 #   start    start the machine on 127.0.0.1:2375, removing what an earlier run on a reused runner left first; it reads
 #            Docker Hub through Google's mirror for availability, not speed (#3159), unlike the cache rejected above
 #   load     load the run's app and work sandbox images, which the job downloaded into RUNNER_TEMP, into the machine
+#   pull     pull every Docker Hub image the list names into the machine before any area starts, each tried again after
+#            a pause when refused (#3572)
 #   stop     remove the machine, whatever of it is there
 machine=tcp://127.0.0.1:2375
 
@@ -54,6 +56,32 @@ start() {
   docker --host "$machine" info > /dev/null || { echo 'install check failed: DinD readiness' >&2; exit 1; }
 }
 
+# Every Docker Hub image `images` lists, pulled into the machine at once before any area runs (#3572): on run 49889974857
+# Docker Hub refused every anonymous pull for a few minutes ('incorrect username or password', then 'too many failed
+# login attempts'), the mirror did not serve those digests, and each of the twenty install areas failed on the first
+# image it pulled once, mid-area. An image pulled here is held by its pinned digest, so the areas' own runs, compose and
+# install.sh (pull_unless_held) do not ask a registry for it again. Each pull is tried five times, the pause growing by
+# INSTALL_PULL_PAUSE seconds (20) each time, about three minutes in all. The browser image is Microsoft's registry's,
+# not Docker Hub's, and only two checks run it: it stays pulled where they run.
+pull_attempts=5
+pull_one() {
+  local image=$1 attempt
+  for attempt in $(seq 1 "$pull_attempts"); do
+    docker --host "$machine" pull -q "$image" > /dev/null && return 0
+    (( attempt == pull_attempts )) || sleep $(( attempt * ${INSTALL_PULL_PAUSE:-20} ))
+  done
+  echo "install machine: $image was not pulled after $pull_attempts attempts" >&2
+  return 1
+}
+pull() {
+  local image pids=() status=0 pid
+  while IFS= read -r image; do
+    pull_one "$image" & pids+=("$!")
+  done < <(images | grep -v '^mcr\.microsoft\.com/')
+  for pid in "${pids[@]}"; do wait "$pid" || status=1; done
+  return "$status"
+}
+
 # The images the run's image job made (#403, #2485), loaded at once, the app image under the tag the compose file's `web`
 # service names (#411), read from it, so a tag change there is the one place to make it: a hard-coded tag would leave
 # the install building its own image silently. The work sandbox image keeps the tag a source install's work sandbox
@@ -75,6 +103,7 @@ case ${1:-} in
  images) images ;;
  start) start ;;
  load) load ;;
+ pull) pull ;;
  stop) stop ;;
- *) echo 'usage: scripts/ci-install-machine.sh images | start | load | stop' >&2; exit 2;;
+ *) echo 'usage: scripts/ci-install-machine.sh images | start | load | pull | stop' >&2; exit 2;;
 esac

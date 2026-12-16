@@ -54,11 +54,16 @@ test('every Docker Hub image the proof lists is pinned by digest', () => {
 });
 
 // A stand-in `docker` that writes each call on a line of its own and answers `info` once the machine has been started.
-function withDocker(body, { failMirror = false, failLoad = '' } = {}) {
+// failPulls names an image and how many of its pulls Docker Hub refuses first, as it did on run 49889974857 (#3572).
+function withDocker(body, { failMirror = false, failLoad = '', failPulls = {} } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'install-machine-'));
   try {
     writeFileSync(join(dir, 'docker'), `#!/bin/sh
 printf '%s\\n' "$*" >> "${dir}/calls"
+${Object.entries(failPulls).map(([image, times], i) => `case "$*" in *' pull -q ${image}')
+  n=$(cat "${dir}/refused-${i}" 2> /dev/null || echo 0); echo $((n + 1)) > "${dir}/refused-${i}"
+  [ "$n" -ge ${times} ] || { echo 'unauthorized: incorrect username or password' >&2; exit 1; };;
+esac`).join('\n')}
 case "$*" in *' info') grep -q -- '--name install-docker' "${dir}/calls";; ${failMirror ? "'pull -q mirror.gcr.io/'*) exit 1;;" : ''} ${failLoad ? `*' load --input '*/${failLoad}) touch "${dir}/load-$$"; echo 'unexpected EOF' >&2; exit 1;;` : ''} esac
 # A load ends only once both loads have started, so loads run one after the other never finish (#411).
 case "$*" in *' load --input '*)
@@ -69,7 +74,7 @@ esac
 `);
     chmodSync(join(dir, 'docker'), 0o755);
     const call = (...args) => spawnSync('bash', ['scripts/ci-install-machine.sh', ...args], {
-      encoding: 'utf8', env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, RUNNER_TEMP: '/runner-temp' },
+      encoding: 'utf8', env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, RUNNER_TEMP: '/runner-temp', INSTALL_PULL_PAUSE: '0' },
     });
     const calls = () => (existsSync(join(dir, 'calls')) ? readFileSync(join(dir, 'calls'), 'utf8').trim().split('\n') : []);
     return body({ call, calls });
@@ -135,3 +140,30 @@ for (const cut of ['gtmworks-image.tar', 'gtmworks-sandbox-image.tar']) {
     assert.equal(lines.some(line => line.includes(' tag ')), false, 'nothing is tagged');
   }, { failLoad: cut }));
 }
+
+// On run 49889974857 Docker Hub refused every anonymous pull for a few minutes ('incorrect username or password', then
+// 'too many failed login attempts') and every install area failed on the first image it ran from Docker Hub, each pulled
+// once, mid-area (#3572). The machine now pulls each of them before any area starts, again after a pause when refused.
+const dockerHubImages = () => run('images').stdout.trim().split('\n').filter(image => !image.startsWith('mcr.microsoft.com/'));
+test('pull pulls every Docker Hub image the proof lists into the machine, each by its pinned name', () => withDocker(({ call, calls }) => {
+  const out = call('pull');
+  assert.equal(out.status, 0, out.stderr);
+  const expected = dockerHubImages();
+  assert.ok(expected.includes('registry:2.8.3@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373'));
+  assert.deepEqual(calls().sort(), expected.map(image => `--host tcp://127.0.0.1:2375 pull -q ${image}`).sort());
+}));
+
+const registry = 'registry:2.8.3@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373';
+test('pull tries an image Docker Hub refuses again, and passes once it is pulled', () => withDocker(({ call, calls }) => {
+  const out = call('pull');
+  assert.equal(out.status, 0, out.stderr);
+  assert.equal(calls().filter(line => line.endsWith(` pull -q ${registry}`)).length, 3, 'two refusals, then the pull');
+}, { failPulls: { [registry]: 2 } }));
+
+test('pull fails naming the image Docker Hub refused on every attempt', () => withDocker(({ call, calls }) => {
+  const out = call('pull');
+  assert.notEqual(out.status, 0);
+  assert.match(out.stderr, new RegExp(`install machine: ${registry.replace(/[.]/g, '\\.')} was not pulled after 5 attempts`));
+  assert.equal(calls().filter(line => line.endsWith(` pull -q ${registry}`)).length, 5);
+  assert.ok(calls().some(line => line.endsWith(' pull -q alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab')), 'the other images are still pulled');
+}, { failPulls: { [registry]: 99 } }));

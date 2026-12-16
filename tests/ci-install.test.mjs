@@ -142,9 +142,9 @@ test('the install and measurement jobs share one composite action for their mach
   }
   const action = load(readFileSync('.github/actions/install-machine/action.yml', 'utf8'));
   assert.equal(action.runs.using, 'composite');
-  assert.deepEqual(action.runs.steps.map(step => step.name), ['start the isolated Docker machine', 'download the image', 'download the work sandbox image', 'load the images']);
+  assert.deepEqual(action.runs.steps.map(step => step.name), ['start the isolated Docker machine', 'download the image', 'download the work sandbox image', 'load the images', 'pull the images the areas run from Docker Hub']);
   for (const step of action.runs.steps.filter(step => step.run)) assert.equal(step.shell, 'bash', `${step.name} names its shell`);
-  const [start, image, sandbox, loadBoth] = action.runs.steps;
+  const [start, image, sandbox, loadBoth, pull] = action.runs.steps;
   assert.equal(start.run.trim(), 'bash scripts/ci-install-machine.sh start');
   // #3305: each archive is checked against the digest the image job wrote, and downloaded again when it was cut short.
   assert.equal(image.uses, './.github/actions/download-archive');
@@ -157,6 +157,10 @@ test('the install and measurement jobs share one composite action for their mach
   // is caught by the checked download before the load (#3305, which takes over #3293's second download after a failed load).
   assert.equal(loadBoth.run.trim(), 'bash scripts/ci-install-machine.sh load');
   assert.equal(loadBoth['continue-on-error'], undefined, 'a failed load fails the job');
+  // #3572: every Docker Hub image the areas run is pulled before any area, each tried again when refused
+  // (tests/ci-install-machine.test.mjs); an image still refused after that fails the job here, before an area starts.
+  assert.equal(pull.run.trim(), 'bash scripts/ci-install-machine.sh pull');
+  assert.equal(pull['continue-on-error'], undefined, 'an image never pulled fails the job');
   for (const name of ['install', measureJob]) {
     const used = ci.jobs[name].steps.find(step => step.uses === './.github/actions/install-machine');
     assert.deepEqual(used.with, { 'image-sha256': '${{ needs.image.outputs.image-sha256 }}', 'sandbox-sha256': '${{ needs.image.outputs.sandbox-sha256 }}' }, `${name} passes the action the image job's two digests`);
