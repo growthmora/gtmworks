@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engineServing } from './engine-records.mjs';
 import { wakeAgentReplies } from '../lib/agent-replies.mjs';
-import { openBotChat, sendBotChat } from '../lib/engine/bot-chat.mjs';
+import { agentTurn, openBotChat, sendBotChat } from '../lib/engine/bot-chat.mjs';
 
 // #1031 (spec #1017): an Agent messages another from its team chat with the Engine's own message_agent, and the reply
 // comes back into its Bot Chat; the pinned Engine wakes nobody then (docs/engine-probes/bot-mode.md, question 6). The
@@ -85,6 +85,31 @@ test('a reply that landed before the asking turn stored its last words, a page o
   messages().splice(at,0,notice); messages().push(last);
   const before=fake.settings.runs.length;
   assert.deepEqual(await wakeAgentReplies(database,{seen:new Map()}),{woken:1});
+  assert.equal(fake.settings.runs.length,before+1);
+ } finally { await fake.close(); }
+});
+
+test('a reply too long for the Engine\'s notice still starts one Run, and the chat reads it back from the Agent\'s log (#3548)',async()=>{
+ const fake=await engineServing(rs);
+ try {
+  for(const profile of [alpha,beta]) fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+  fake.settings.messageAsks=input=>input.includes('Ask Beta')?{target:beta,message:'The week\'s leads, by source?'}:null;
+  const long='الليدز اللي دخلت الأسبوع ده: ٤٢، والمصادر اتراجعت.\n'.repeat(30).trim();
+  fake.settings.messageAgentReply=()=>long;
+  fake.settings.messageAgentLogs=true;
+  const connection={address:fake.address,managementAddress:fake.managementAddress,key:fake.settings.key,profile:alpha};
+  const chat=/** @type {string} */((await openBotChat(connection,{name:'Alpha'})).session);
+  await sendBotChat(connection,{session:chat,input:'Message from Mona: Ask Beta for the leads.',idempotencyKey:'send-long'});
+  const messages=()=>fake.settings.sessions.get(chat)?.messages??[];
+  await until(()=>messages().some(message=>message.display_kind==='process_complete'));
+  const notice=messages().find(message=>message.display_kind==='process_complete');
+  assert.match(notice.content,/showing last 0 chars\]\n\]\n\n\[INTERNAL NOTIFICATION/u,'the Engine kept none of the reply in its notice');
+  assert.deepEqual(agentTurn(notice,messages()),[{kind:'unread',profile:beta}],'before the Agent read its log, the reply is neither shown nor called undelivered');
+  const before=fake.settings.runs.length;
+  assert.deepEqual(await wakeAgentReplies(database,{seen:new Map()}),{woken:1});
+  await until(()=>!!fake.settings.runs[before]?.liveDone);
+  assert.deepEqual(agentTurn(notice,messages()),[{kind:'answered',profile:beta,body:long}]);
+  assert.deepEqual(await wakeAgentReplies(database,{seen:new Map()}),{woken:0},'the log read in the woken turn wakes nothing more');
   assert.equal(fake.settings.runs.length,before+1);
  } finally { await fake.close(); }
 });

@@ -129,7 +129,6 @@
  "tests/spec-engine-records.ts",
  "tests/standing-permissions.spec.ts",
  "tests/stored-cards-off.spec.ts",
- "tests/team-chat-agents.spec.ts",
  "tests/team-chat-routines.spec.ts",
  "tests/team-work.spec.ts",
  "tests/unsent-draft.spec.ts",
