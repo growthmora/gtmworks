@@ -101,7 +101,7 @@ test('a write counts as acknowledged only from its one successful answer, routed
   assert.equal(press({}), 1, 'a 200 and the stored change');
   assert.equal(press({ kept: true }), 1, 'and still there after rollback');
   assert.equal(press({ kept: false }), 0, 'lost after rollback');
-  assert.equal(press({ stored: false }), 0, 'acknowledged, never stored');
+  assert.equal(press({ stored: false }), null, 'a 200 with nothing read back stored: not proved either way');
   assert.equal(press({ answers: [{ status: 500, request: 'r1' }] }), 0, 'refused, yet stored: a contradiction');
   assert.equal(press({ answers: [{ status: 500, request: 'r1' }], stored: false }), null, 'refused and not stored: nothing was acknowledged');
   assert.equal(press({ answers: [] }), null, 'the connection dropped after storage, no answer at all: a lost acknowledgement, not one');
@@ -117,7 +117,7 @@ test('a write counts as acknowledged only from its one successful answer, routed
   assert.equal(once([{ key: 'ack', count: press({}) }]).verdict, 'pass');
   assert.equal(once([{ key: 'ack', count: press({ answers: [{ status: 500, request: 'r1' }] }) }]).verdict, 'fail');
   assert.equal(once([{ key: 'ack', count: press({ answers: [] }) }]).verdict, 'inconclusive');
-  assert.equal(once([{ key: 'ack', count: press({ stored: false }) }]).verdict, 'fail');
+  assert.equal(once([{ key: 'ack', count: press({ stored: false }) }]).verdict, 'inconclusive');
 });
 
 test('the live read proves the held Turn only by a line naming its own send key (#3532)', () => {

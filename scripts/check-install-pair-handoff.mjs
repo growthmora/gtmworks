@@ -32,7 +32,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { chromium } from 'playwright';
 import { compareBuilds, identityFrom } from './pair-build-identity.mjs';
-import { acknowledgedWrite, destinationsOf as destinationsIn, evidenceFormat, judgeAgain, liveReadCarried, overall, routedTo, withRequests } from './pair-handoff-verdict.mjs';
+import { acknowledgedWrite, destinationsOf, evidenceFormat, judgeAgain, liveReadCarried, overall, routedTo, withRequests } from './pair-handoff-verdict.mjs';
 import { ownerKey, ownerKeyHeader, openTurnsPath } from '../lib/open-turns-read.mjs';
 
 const origin=process.env.APP_ORIGIN||'http://127.0.0.1:3000';
@@ -389,7 +389,7 @@ try {
  };
  /** Which containers answered the requests carrying a synthetic identifier (`?pair=<id>`); a line naming none is kept as
   * null, not observed (#3532). */
- const destinationsOf=async(/** @type {string} */ id)=>destinationsIn((await gatewayLog()).filter(line=>line.pair===id));
+ const destinationsOfPair=async(/** @type {string} */ id)=>destinationsOf((await gatewayLog()).filter(line=>line.pair===id));
  // The served routing, with the run's own log, from here on: nothing else of it changes.
  await inside(gateway,['sh','-c',`: > ${pairLogFile}`]);
  await route(logged(slowServed(servedConf)),'the served routing, with the run\'s log');
@@ -1161,7 +1161,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  const dualThrough=boardAddress?await callback(origin,dualId,boardAddress):'no address';
  const dualDirect=boardAddress?await callback(`http://${ownerIp}:3000`,dualId,boardAddress):'no address';
  await sleep(1500);
- const dualDelivery={id:dualId,owner:'web',destinations:[...await destinationsOf(dualId),...(typeof dualDirect==='number'&&dualDirect<300?['second owner']:[])],effects:await cardsByMail(dualId)};
+ const dualDelivery={id:dualId,owner:'web',destinations:[...await destinationsOfPair(dualId),...(typeof dualDirect==='number'&&dualDirect<300?['second owner']:[])],effects:await cardsByMail(dualId)};
  note(`dual delivery: through the gateway ${dualThrough}, straight to the second owner ${dualDirect}`);
  await docker('DELETE',`/containers/${secondOwner}?force=true`).catch(()=>null);
  // A delivery routed to the page process: every API route sent to B; a callback and the old tab's API (API skew).
@@ -1172,8 +1172,8 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  const skewApi=await oldTab.evaluate(async pair=>{ const answer=await fetch(`/api/health?pair=${pair}`,{cache:'no-store'}).catch(()=>null); return answer?.status??'failed'; },skewPair);
  await route(alone(),'all to A');
  await sleep(1500);
- const strayDelivery={id:strayId,owner:'web',destinations:await destinationsOf(strayId),effects:await cardsByMail(strayId)};
- const skewDelivery={id:skewPair,owner:'web',destinations:await destinationsOf(skewPair),effects:skewApi===200?1:0};
+ const strayDelivery={id:strayId,owner:'web',destinations:await destinationsOfPair(strayId),effects:await cardsByMail(strayId)};
+ const skewDelivery={id:skewPair,owner:'web',destinations:await destinationsOfPair(skewPair),effects:skewApi===200?1:0};
  note(`delivery to the page process: callback ${strayStatus} reached ${strayDelivery.destinations.join(',')||'none'}; the old tab's API ${skewApi} reached ${skewDelivery.destinations.join(',')||'none'}`);
 
  // ---- Broken fixtures of open tabs (#3525): page parts routed whatever build drew them, and no fail-closed ----
@@ -1296,7 +1296,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  const savedOnce=(press,theme)=>acknowledgedWrite({answers:press.actions,stored:press.saved===theme,lines:log,owner:'web'});
  /** The gateway's lines of the browser's own requests (#3532), by each one's id; a request with no id, or none logged,
   * is a destination not observed (null), never left out. @param {{request?:string|null}[]} requests */
- const requestDestinations=requests=>[...new Set(requests.flatMap(asked=>{ const lines=asked.request?log.filter(line=>line.request===asked.request):[]; return lines.length?destinationsIn(lines):[null]; }))];
+ const requestDestinations=requests=>[...new Set(requests.flatMap(asked=>{ const lines=asked.request?log.filter(line=>line.request===asked.request):[]; return lines.length?destinationsOf(lines):[null]; }))];
  observe('old tab: delayed replies across the switch, of its own build','exactlyOnce',[delayed]);
  observe('old tab: lazily loaded files of its own build','exactlyOnce',[oldLazy.map(found=>({key:found.file,count:found.status===200?1:0}))]);
  observe('old tab: API after the switch','exactlyOnce',[oldApi.map(found=>({key:found.path,count:found.status===200?1:0}))]);
@@ -1311,10 +1311,10 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  // Each request is matched with its own lines (#3532): a file and an API call by its `pair` marker, an RSC read and a
  // Server Action by the gateway's id of the request the browser saw answered.
  observe('old tab: every request served by the build that drew it, its API by the owner','oneOwner',[[
-  {id:'old tab: its own build\'s files',owner:'web',destinations:oldLazy.length?destinationsIn(oldLazy.flatMap(found=>{ const lines=log.filter(line=>line.pair===found.pair); return lines.length?lines:[{to:null}]; })):[],effects:oldLazy.length&&!oldLazyMissing.length?1:0},
+  {id:'old tab: its own build\'s files',owner:'web',destinations:oldLazy.length?destinationsOf(oldLazy.flatMap(found=>{ const lines=log.filter(line=>line.pair===found.pair); return lines.length?lines:[{to:null}]; })):[],effects:oldLazy.length&&!oldLazyMissing.length?1:0},
   {id:'old tab: its RSC reads',owner:'web',destinations:softMove.reads.length?requestDestinations(softMove.reads):[],effects:softMove.reads.length?1:null},
   {id:'old tab: its Server Action',owner:'web',destinations:requestDestinations(switchedTheme.actions.filter(action=>typeof action.status==='number')),effects:savedOnce(switchedTheme,secondTheme)},
-  ...oldApi.map(found=>({id:`old tab: API ${found.path}`,owner:'web',destinations:destinationsIn(log.filter(line=>line.pair===found.pair)),effects:found.status===200?1:0}))]]);
+  ...oldApi.map(found=>({id:`old tab: API ${found.path}`,owner:'web',destinations:destinationsOf(log.filter(line=>line.pair===found.pair)),effects:found.status===200?1:0}))]]);
  // The candidate-era tab after rollback: its files, RSC read and Server Action each on B, once.
  const bLines=log.filter(line=>line.identity===builds.B&&line.at>=bTheme.from-60000&&line.at<=bTheme.to+10000);
  /** One effect on B (#3532): answered, and each of the request's own gateway lines names B as the one who answered; a
@@ -1358,17 +1358,17 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  // address it called from), and its effect read back once.
  const callersOf=(/** @type {typeof log} */ lines)=>[...new Set(lines.map(line=>line.from))];
  observe('one owner and one effect per synthetic identifier','oneOwner',[[
-  {id:'a Turn sent before the switch',owner:'web',destinations:await destinationsOf(baselineTurn.pair),effects:baselineDelivered},
-  {id:'a Turn held across the switch',owner:'web',destinations:await destinationsOf(heldTurn.pair),effects:heldDelivered},
+  {id:'a Turn sent before the switch',owner:'web',destinations:await destinationsOfPair(baselineTurn.pair),effects:baselineDelivered},
+  {id:'a Turn held across the switch',owner:'web',destinations:await destinationsOfPair(heldTurn.pair),effects:heldDelivered},
   // The live read is one effect when it carried the held Turn itself: a line naming its send key (#3532).
-  {id:'the Conversation\'s live read',owner:'web',destinations:await destinationsOf(streamPair),effects:liveReadCarried(streamRead,heldTurn.sendKey)},
-  {id:'the board stream',owner:'web',destinations:await destinationsOf(boardPair),effects:boardLive.status===101?1:0},
-  {id:'the Screen, held by the Owner',owner:'web',destinations:await destinationsOf(screenPairs.owner),effects:ownerHeld?1:0},
-  {id:'the Screen, a second claim',owner:'web',destinations:await destinationsOf(screenPairs.second),effects:secondScreen.refused?1:0},
+  {id:'the Conversation\'s live read',owner:'web',destinations:await destinationsOfPair(streamPair),effects:liveReadCarried(streamRead,heldTurn.sendKey)},
+  {id:'the board stream',owner:'web',destinations:await destinationsOfPair(boardPair),effects:boardLive.status===101?1:0},
+  {id:'the Screen, held by the Owner',owner:'web',destinations:await destinationsOfPair(screenPairs.owner),effects:ownerHeld?1:0},
+  {id:'the Screen, a second claim',owner:'web',destinations:await destinationsOfPair(screenPairs.second),effects:secondScreen.refused?1:0},
   {id:'a queued job (a Plan board file)',owner:'worker',destinations:callersOf(jobLines),effects:jobDone?jobStored:null},
   {id:'a due timer (a held Agent change)',owner:'worker',destinations:callersOf(timerLines),effects:timerCount},
-  {id:'mail to the local sink',owner:'web',destinations:await destinationsOf(mailPair),effects:mailsBefore===null||mailsAfter===null?null:mailsAfter-mailsBefore},
-  {id:'a callback (mail handed over)',owner:'web',destinations:await destinationsOf(callbackId),effects:callbackCards}]]);
+  {id:'mail to the local sink',owner:'web',destinations:await destinationsOfPair(mailPair),effects:mailsBefore===null||mailsAfter===null?null:mailsAfter-mailsBefore},
+  {id:'a callback (mail handed over)',owner:'web',destinations:await destinationsOfPair(callbackId),effects:callbackCards}]]);
  brokenFixture('dual delivery to a second owner','oneOwner',[[dualDelivery]]);
  brokenFixture('a delivery routed to the page process','oneOwner',[[strayDelivery]]);
  brokenFixture('duplicate effect','exactlyOnce',[[{key:'the same comment sent twice',count:countIn(doubled,history2)}]]);

@@ -233,8 +233,8 @@ export const destinationsOf=lines=>[...new Set(lines.flatMap(line=>line.to??[nul
  * (`answers`, each with the gateway's id of its request), the effect stored when it was read back (`stored`), the gateway's
  * lines (`lines`), the process that must have answered (`owner`, or none to leave the route unjudged) and, after a
  * rollback, whether the effect is still there (`kept`). No answer at all (a lost acknowledgement) or only a refusal with
- * nothing stored is no acknowledgement: null. A refusal with the effect stored, an acknowledgement with nothing stored, or
- * an answer routed to another process is a contradiction: 0. More than one answer is more than one write. One 200 whose
+ * nothing stored is no acknowledgement: null; nor does a 200 with nothing read back stored yet prove one (null, as the
+ * issue's table has it). A refusal with the effect stored, or an answer routed to another process, is a contradiction: 0. More than one answer is more than one write. One 200 whose
  * request the gateway did not log, or logged with no destination, is null.
  * @param {{answers:{status?:number|string,request?:string|null,notFound?:string|null,error?:string}[],stored:boolean,lines:{request?:string|null,to:(string|null)[]|null}[],owner?:string|null,kept?:boolean}} press
  * @returns {number|null} */
@@ -244,7 +244,7 @@ export function acknowledgedWrite({answers,stored,lines,owner=null,kept}) {
  if(replies.length>1) return replies.length;
  const [reply]=replies;
  if(reply.status!==200||reply.notFound) return stored?0:null;
- if(!stored) return 0;
+ if(!stored) return null;
  if(owner) {
   if(!reply.request) return null;
   const routed=routedTo(lines.filter(line=>line.request===reply.request),owner);
