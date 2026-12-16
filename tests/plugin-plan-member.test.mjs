@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { planBoardTools } from '../lib/engine/plan-board-tools.mjs';
 
 // #3421: an Agent added to a Plan board works it with a board Member's acts as its tools (lib/engine/gtmworks-plugin/
 // board.py), on every profile, as itself. The plugin's Python runs with gtmworks's route for member Agents stood in by a
@@ -180,11 +181,9 @@ test('every member tool asks gtmworks with the Company key and its own profile, 
  assert.deepEqual(said.every_ask,[['Bearer the-company-key','ag-writer',true]]);
  assert.equal(said.first_ask.path,'/api/plan-board/member/boards');
  assert.deepEqual(said.boards,{success:true,boards:[{id:'70000000-0000-4000-8000-000000000001',name:'Launch',role:'member'}]});
- assert.deepEqual(said.tools.map(([name,toolset])=>[name,toolset]),[
-  'plan_list_boards','plan_get_board','plan_get_card','plan_add_card_to_list','plan_update_card_details','plan_move_card',
-  'plan_archive_card','plan_restore_card','plan_add_checklist_item','plan_update_checklist_item','plan_delete_checklist_item',
-  'plan_attach_file_to_card','plan_add_comment',
- ].map(name=>[name,'gtmworks']));
+ // The member tools the plugin's manifest names (lib/engine/plan-board-tools.mjs, #3539), each in the plugin's toolset.
+ assert.deepEqual(said.tools.map(([name,toolset])=>[name,toolset]).sort(),
+  planBoardTools.filter(name=>name.startsWith('plan_')).map(name=>[name,'gtmworks']).sort());
 });
 
 test('a board the Agent is not on reads as not there, and an Observer is told it changes nothing (#3421)',()=>{
