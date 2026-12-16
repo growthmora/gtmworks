@@ -1,0 +1,82 @@
+# A Conversation's own messages, read without landing in a sub-agent's session (#3534)
+
+**The plugin's read lands where the Engine's own does for every session but one a sub-agent ran under, and there it
+lands on the Conversation's own session.** The Engine's read of a session's messages (`GET
+/api/sessions/<id>/messages`, `hermes_cli/web_routers/sessions.py` `get_session_messages`) reads the session its resume
+would land on: `resolve_resume_session_id` (`hermes_state_messages.py`) follows the compression chain to its tip, then
+walks `parent_session_id` forward, the newest child at each step, to the deepest session holding messages. A sub-agent's
+child is passed over only by the `_delegate_from` mark on its `model_config`, and a live sub-agent row was seen without
+it (`conversation-socket.md`, section 8; #3400). gtmworks's plugin answers the same read
+(`GET /api/plugins/gtmworks/session-messages?profile=&session=&limit=&offset=&include_compacted=&inline_images=`,
+`lib/engine/gtmworks-plugin/session_reads.py`) with the Engine's own steps and one more condition: a child whose own row
+says a sub-agent made it (`source = 'subagent'`) is never taken, marked or not, holding rows or not.
+
+Measured on 2026-12-16 on `nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002`,
+the image `scripts/engine-template.yml` pins, unmodified, with this release's managed configuration and gtmworks's plugin
+where the template mounts them. Each case's sessions are written with the Engine's own store (`SessionDB` on the
+profile's `state.db`: `create_session`, `append_message`, and `publish_compression_child` for the compressed case, the
+call `agent/conversation_compression.py` `_publish_rotated_compaction` makes), 98 rows each (two pages of 50) with words
+of their own. The Engine's route reads both pages first, before any sub-agent child exists: that is the truth. Then the
+sub-agent children are added (`source: subagent`; only `marked` carries `_delegate_from`), the plugin's first page is
+read, one more empty sub-agent child is added under the session it landed on, newer than every other, and the plugin's
+second page is read.
+
+| Case | The sessions | Engine before | Engine after | Plugin, both pages | Plugin's 98 rows are the truth, in order |
+| --- | --- | --- | --- | --- | --- |
+| alone | a session, no child | itself | itself | itself | yes |
+| unmarked | a sub-agent child with 7 rows, no mark | itself | **the sub-agent's** | itself | yes, no sub-agent row |
+| marked | the same child with its mark | itself | itself | itself | yes |
+| nested | parent → continuation (`api_server`) → unmarked sub-agent with rows | continuation | **the sub-agent's** | continuation | yes |
+| sibling | parent → continuation, and a newer empty unmarked sub-agent of the parent | continuation | **the parent** | continuation | yes |
+| hop | root → middle → tip, and a newer empty unmarked sub-agent of the middle | tip | **the middle** | tip | yes |
+| squeezed | a compressed session's continuation with an unmarked sub-agent with rows | continuation (100 rows with its ancestor's) | **the sub-agent's** | continuation | yes, 100 rows |
+
+Two lines more: with no sub-agent anywhere the plugin's first page is the Engine's, every field of every row; and a
+session the store does not hold is the route's 404 `{"detail":"Session not found"}`, as the Engine's is.
+
+The bold cells are the Engine's read going wrong: into the sub-agent's rows (#3400, which gtmworks then drew as nothing,
+#3447), or, worse because nothing tells, to an older session of the lineage when the newest child is an empty sub-agent's
+(the sibling and hop cases; a read across two pages then joins two sessions' rows). The plugin's column is the fix.
+
+What the plugin leans on, each checked by this probe at a pin bump: `hermes_state_compression._CHAIN_STEP_SQL` (the
+compression chain's step, holding one `ORDER BY`, before which the condition is put; the plugin refuses to read when it
+holds another number), `_CHAIN_CAP`, `hermes_state_common._sql_json_extract`, `_legacy_reset_child_sql` and
+`_RESET_END_REASONS_SQL` (the child step of `resolve_resume_session_id`, written out in the plugin as the Engine writes
+it), `SessionDB.get_session`, `_read_ctx` and `get_messages(..., latest=True, include_compacted=, include_ancestors=True)`,
+and the route module's `_with_db`, `_project_for_display`, `_history_profile_home` and `_serving_profile`.
+
+Run it again with `sh docs/engine-probes/session-read/run.sh` (about a minute). On a rootless Docker run it as
+`STACK_PUBLISH=1 STACK_INTERNAL=0 sh docs/engine-probes/session-read/run.sh`.
+
+```
+1 alone: the Engine's read before any sub-agent child landed on: the asked session
+1.1 alone: the Engine's read now lands on: the asked session
+1.2 alone: the plugin's two pages land on: the asked session, the asked session
+1.3 alone: the plugin's two pages are the Engine's first read, row for row, in order: true (98 rows; a sub-agent's row among them: false)
+2 unmarked: the Engine's read before any sub-agent child landed on: the asked session
+2.1 unmarked: the Engine's read now lands on: c
+2.2 unmarked: the plugin's two pages land on: the asked session, the asked session
+2.3 unmarked: the plugin's two pages are the Engine's first read, row for row, in order: true (98 rows; a sub-agent's row among them: false)
+3 marked: the Engine's read before any sub-agent child landed on: the asked session
+3.1 marked: the Engine's read now lands on: the asked session
+3.2 marked: the plugin's two pages land on: the asked session, the asked session
+3.3 marked: the plugin's two pages are the Engine's first read, row for row, in order: true (98 rows; a sub-agent's row among them: false)
+4 nested: the Engine's read before any sub-agent child landed on: k
+4.1 nested: the Engine's read now lands on: c
+4.2 nested: the plugin's two pages land on: k, k
+4.3 nested: the plugin's two pages are the Engine's first read, row for row, in order: true (98 rows; a sub-agent's row among them: false)
+5 sibling: the Engine's read before any sub-agent child landed on: k
+5.1 sibling: the Engine's read now lands on: the asked session
+5.2 sibling: the plugin's two pages land on: k, k
+5.3 sibling: the plugin's two pages are the Engine's first read, row for row, in order: true (98 rows; a sub-agent's row among them: false)
+6 hop: the Engine's read before any sub-agent child landed on: t
+6.1 hop: the Engine's read now lands on: m
+6.2 hop: the plugin's two pages land on: t, t
+6.3 hop: the plugin's two pages are the Engine's first read, row for row, in order: true (98 rows; a sub-agent's row among them: false)
+7 squeezed: the Engine's read before any sub-agent child landed on: t
+7.1 squeezed: the Engine's read now lands on: c
+7.2 squeezed: the plugin's two pages land on: t, t
+7.3 squeezed: the plugin's two pages are the Engine's first read, row for row, in order: true (100 rows; a sub-agent's row among them: false)
+8 alone: the plugin's first page and the Engine's, every field of every row, equal: true
+9 a session the store does not hold, on the plugin's route: 404 {"detail":"Session not found"}
+```

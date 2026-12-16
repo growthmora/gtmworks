@@ -1142,6 +1142,10 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   sweep(/** @type {string} */ run) { const stream=streams.get(run); streams.delete(run); for(const reader of stream?.readers||[]) reader.end(); },
   // A read of a session's messages page that fails (#1408): given the page's offset and limit, true answers 500.
   messagesFail:/** @type {(offset:number,limit:number)=>boolean} */(()=>false),
+  // #3534: the plugin's read of a session's messages walks as the Engine's does, into a sub-agent's session, for the guard behind
+  // it; and how many pages were read with it.
+  pluginReadStrays:false,
+  pluginMessageReads:0,
   backlogLimit:1000,runSeconds:41,sessionDelay:0,memoryDelay:0,memoryInFlight:0,memoryAtOnce:0,
   // The folders the dashboard's file routes read (#194), by the Engine's own absolute path: each entry is the folder's
   // path to the entries `/api/files?path=` reports (a name, whether it is a folder, its size, its mtime, and `resolves`:
@@ -2721,11 +2725,14 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    // The pinned release's resolve_resume_session_id (hermes_state_messages.py, #3400): from a session, the newest child that
    // is no branch, no sub-agent's marked _delegate_from and no tool's, down to 32 deep, and the deepest that holds messages;
    // the session itself when none does. A sub-agent's child that lost its mark is walked into.
-   const resumeTip=(/** @type {string} */ from)=>{
+   // gtmworks's plugin reads with the same walk and one more condition (#3534, gtmworks-plugin/session_reads.py): a child
+   // whose own row says a sub-agent made it is never taken, marked or not. `settings.pluginReadStrays` has the plugin's read
+   // walk as the Engine's does, for the guard behind it.
+   const resumeTip=(/** @type {string} */ from,{subagents=true}={})=>{
     let current=from; let best=null; const seen=new Set([from]);
     for(let depth=0;depth<32;depth++) {
      if(settings.sessions.get(current)?.messages.length) best=current;
-     const child=[...settings.sessions].filter(([,row])=>row.parent_session_id===current&&!row.branched_from&&!row.delegate_from&&row.source!=='tool')
+     const child=[...settings.sessions].filter(([,row])=>row.parent_session_id===current&&!row.branched_from&&!row.delegate_from&&row.source!=='tool'&&(subagents||row.source!=='subagent'))
       .sort((a,b)=>(b[1].started_at??0)-(a[1].started_at??0))[0]?.[0];
      if(!child||seen.has(child)) break;
      current=child; seen.add(child);
@@ -2733,12 +2740,15 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     return best??from;
    };
    const sessionMessages=url.pathname.match(/^\/api\/sessions\/([^/]+)\/messages$/);
-   if(sessionMessages&&request.method==='GET') {
-    const asked=decodeURIComponent(sessionMessages[1]); const named=settings.sessions.get(asked);
+   const pluginMessages=url.pathname==='/api/plugins/gtmworks/session-messages';
+   if((sessionMessages||pluginMessages)&&request.method==='GET') {
+    if(pluginMessages) settings.pluginMessageReads=(settings.pluginMessageReads??0)+1;
+    const asked=pluginMessages?url.searchParams.get('session')??'':decodeURIComponent(sessionMessages[1]); const named=settings.sessions.get(asked);
     // A session the Engine made and has not stored yet is not found (#1921, tests/fake-hermes-socket/sessions.mjs storeLater).
     if(!named||settings.chat?.unstored?.has(asked)||named.profile!==(url.searchParams.get('profile')||'default')) return send(response,404,{detail:'Session not found'});
-    // The read lands where a resume would (#3400): the session's deepest child holding messages.
-    const id=resumeTip(asked); const found=settings.sessions.get(id)??named;
+    // The read lands where a resume would (#3400): the session's deepest child holding messages; the plugin's never in a
+    // sub-agent's (#3534).
+    const id=resumeTip(asked,{subagents:!pluginMessages||!!settings.pluginReadStrays}); const found=settings.sessions.get(id)??named;
     const limit=Math.min(Number(url.searchParams.get('limit')??500),500); const offset=Number(url.searchParams.get('offset')??0);
     if(settings.messagesFail(offset,limit)) return send(response,500,{detail:'Internal Server Error'});
     let messages=found.messages;
@@ -2746,7 +2756,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      const summary=messages.findIndex(message=>message.role==='user'&&String(message.content).startsWith('[CONTEXT COMPACTION'));
      messages=summary>=0?messages.slice(summary):messages.filter(message=>!message.compacted);
     }
-    const latest=url.searchParams.get('order')==='latest';
+    const latest=pluginMessages||url.searchParams.get('order')==='latest';
     const end=latest?Math.max(0,messages.length-offset):0;
     let page=latest?messages.slice(Math.max(0,end-limit),end):messages.slice(offset,offset+limit);
     // Every stored row has its own id, as the Engine's rows do (`message_uid`, docs/engine-probes/conversation-read.md): a
@@ -3744,7 +3754,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    if(typeof pause==='number') setTimeout(ended,pause); else Promise.resolve(pause).then(ended,ended);
    return;
   }
-  if(settings.sessionDelay>0&&request.method==='GET'&&/^\/api\/sessions\/[^/]+\/messages(\?|$)/.test(request.url||'')) { if(Number.isFinite(settings.sessionDelay)) setTimeout(()=>manage(request,response),settings.sessionDelay); return; }
+  if(settings.sessionDelay>0&&request.method==='GET'&&/^\/api\/(sessions\/[^/]+\/messages|plugins\/gtmworks\/session-messages)(\?|$)/.test(request.url||'')) { if(Number.isFinite(settings.sessionDelay)) setTimeout(()=>manage(request,response),settings.sessionDelay); return; }
   // `memoryDelay` holds a memory read that long (#769), Infinity for ever; `memoryAtOnce` is the most memory reads it held at once.
   if(settings.memoryDelay>0&&request.method==='GET'&&/^\/api\/learning\/(graph|node)(\?|$)/.test(request.url||'')) {
    settings.memoryInFlight++; settings.memoryAtOnce=Math.max(settings.memoryAtOnce,settings.memoryInFlight);

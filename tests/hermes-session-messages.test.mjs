@@ -31,7 +31,7 @@ test('the last messages of a session are read a page at a time from the newest, 
   const first=await readSessionMessages(connection(fake),'session-page',{offset:4,limit:2});
   assert.deepEqual(first.state==='found'&&first.messages.map(message=>message.content),['Message 0']);
   assert.equal(first.state==='found'&&first.more,false,'a short page is the first');
-  assert.ok(fake.settings.managementRequests.some(request=>request.path?.includes('/messages?')&&request.path.includes('include_compacted=true')&&request.path.includes('inline_images=false')),'compacted messages are asked for, and no image inlined');
+  assert.ok(fake.settings.managementRequests.some(request=>request.path?.includes('/session-messages?')&&request.path.includes('include_compacted=true')&&request.path.includes('inline_images=false')),'compacted messages are asked for, and no image inlined');
  } finally { await fake.close(); }
 });
 
@@ -264,4 +264,83 @@ test('a page read for context that names another session than the page adds none
   assert.deepEqual(read.state==='found'&&read.prefix,[],'the page before names another session');
   assert.deepEqual(read.state==='found'&&read.suffix,[],'the page after names another session');
  } finally { await new Promise(resolve=>server.close(()=>resolve(undefined))); }
+});
+
+// #3534: a Conversation whose Agent ran sub-agents is read as its own session, never the sub-agent's. Its pages are read with
+// gtmworks's plugin (gtmworks-plugin/session_reads.py), whose walk is the Engine's but never takes a child a sub-agent made,
+// marked or not, holding rows or not (docs/engine-probes/session-read.md measured each case below on the pinned Engine).
+// Each session holds 98 rows with words of its own, so two pages of 50 cover it, and the two pages read must be the intended
+// session's rows, in order: not only the reply, the count and no repeats.
+const rowsOf=(/** @type {string} */ name,/** @type {number} */ count=98)=>Array.from({length:count},(_,at)=>at%2===0?user(at+1,`${name}-${at}`):replied(at+1,`${name}-${at}`));
+const words=(/** @type {string} */ name,/** @type {number} */ count=98)=>rowsOf(name,count).map(row=>row.content);
+/** The two pages of a session, oldest first, each read with a change made between them. @param {any} fake @param {string} session @param {()=>void} [between] */
+async function twoPages(fake,session,between=()=>{}) {
+ const newest=await readSessionMessages(connection(fake),session,{offset:0,limit:50});
+ between();
+ const older=await readSessionMessages(connection(fake),session,{offset:50,limit:50});
+ assert.equal(newest.state,'found'); assert.equal(older.state,'found');
+ return [...(older.state==='found'?older.messages:[]),...(newest.state==='found'?newest.messages:[])].map(message=>message.content);
+}
+const sub=(/** @type {string} */ parent,/** @type {number} */ started_at,/** @type {number} */ count=7,/** @type {object} */ more={})=>({profile,source:'subagent',parent_session_id:parent,started_at,messages:rowsOf('CHILD',count),...more});
+
+test('a Conversation whose Agent ran a sub-agent whose row lost its mark reads its own rows on both pages, the reply included (#3534)',async()=>{
+ const fake=await fakeHermes();
+ try {
+  fake.settings.sessions.set('conv-own',{profile,started_at:1,messages:rowsOf('own')});
+  fake.settings.sessions.set('conv-own-child',sub('conv-own',2));
+  const read=await twoPages(fake,'conv-own');
+  assert.deepEqual(read,words('own'));
+  assert.equal(read.at(-1),'own-97','the Agent\'s last reply is the page\'s last row');
+  assert.ok(fake.settings.pluginMessageReads>0,'the pages are read with gtmworks\'s plugin');
+  // A marked child, and a child of a sub-agent that holds no rows, are passed over as well.
+  fake.settings.sessions.set('conv-own-marked',sub('conv-own',3,7,{delegate_from:'conv-own'}));
+  fake.settings.sessions.set('conv-own-empty',sub('conv-own',4,0));
+  assert.deepEqual(await twoPages(fake,'conv-own'),words('own'));
+ } finally { await fake.close(); }
+});
+
+test('a continuation of the Conversation\'s session stays its read when a sub-agent runs under it, beside it, or appears between the pages (#3534)',async()=>{
+ const fake=await fakeHermes();
+ try {
+  // parent → its continuation (an API session) → an unmarked sub-agent with rows: the continuation's own 98 rows.
+  fake.settings.sessions.set('nest-p',{profile,started_at:1,messages:rowsOf('parent')});
+  fake.settings.sessions.set('nest-k',{profile,source:'api_server',parent_session_id:'nest-p',started_at:2,messages:rowsOf('cont')});
+  fake.settings.sessions.set('nest-c',sub('nest-k',3));
+  assert.deepEqual(await twoPages(fake,'nest-p'),words('cont'));
+  // A newer, empty, unmarked sub-agent of the parent, added after the newest page was read: the older page is still the
+  // continuation's (the Engine's own walk stops in it and answers the parent's rows).
+  assert.deepEqual(await twoPages(fake,'nest-p',()=>fake.settings.sessions.set('nest-late',sub('nest-p',9,0))),words('cont'));
+  // Two hops: root → middle → tip, an empty sub-agent of the middle newer than the tip, added between the pages: the tip's.
+  fake.settings.sessions.set('hop-r',{profile,started_at:1,messages:rowsOf('root')});
+  fake.settings.sessions.set('hop-m',{profile,source:'api_server',parent_session_id:'hop-r',started_at:2,messages:rowsOf('middle')});
+  fake.settings.sessions.set('hop-t',{profile,source:'api_server',parent_session_id:'hop-m',started_at:3,messages:rowsOf('tip')});
+  assert.deepEqual(await twoPages(fake,'hop-r',()=>fake.settings.sessions.set('hop-late',sub('hop-m',9,0))),words('tip'));
+  // A session too short for a second page ends where it ends, with no rows of another.
+  fake.settings.sessions.set('short-p',{profile,started_at:1,messages:rowsOf('short',12)});
+  const newest=await readSessionMessages(connection(fake),'short-p',{offset:0,limit:50});
+  fake.settings.sessions.set('short-late',sub('short-p',9,0));
+  assert.deepEqual(newest.state==='found'&&newest.messages.map(message=>message.content),words('short',12));
+  assert.equal(newest.state==='found'&&newest.more,false);
+ } finally { await fake.close(); }
+});
+
+test('a read that still lands in a sub-agent\'s session is never drawn, and one whose session cannot be told is not either (#3534, #3400)',async()=>{
+ const fake=await fakeHermes();
+ try {
+  // The guard behind the plugin's read: had it walked as the Engine does, the sub-agent's rows are not this session's.
+  fake.settings.pluginReadStrays=true;
+  fake.settings.sessions.set('guard-p',{profile,started_at:1,messages:rowsOf('own')});
+  fake.settings.sessions.set('guard-c',sub('guard-p',2));
+  const read=await readSessionMessages(connection(fake),'guard-p');
+  assert.equal(read.state,'unreachable');
+  assert.equal(read.state!=='found'&&read.strayed,true);
+  assert.equal(read.messages,null);
+  assert.ok(!JSON.stringify(read).includes('CHILD'));
+  // A session the read landed on whose own row the profile cannot read is not taken for this session's.
+  fake.settings.sessions.set('guard-q',{profile,started_at:1,messages:rowsOf('own')});
+  fake.settings.sessions.set('guard-d',{profile:'co-elsewhere',source:'api_server',parent_session_id:'guard-q',started_at:2,messages:rowsOf('cont')});
+  const unknown=await readSessionMessages(connection(fake),'guard-q');
+  assert.equal(unknown.state,'unreachable');
+  assert.equal(unknown.state!=='found'&&unknown.strayed,undefined);
+ } finally { await fake.close(); }
 });
