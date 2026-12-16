@@ -316,8 +316,10 @@ test('a stack that does not start says what holds the stack\'s ports (#1621)', t
 // Docker reads its config from an empty directory of its own, as an install on a person's machine pulls with no
 // account, and no job or step points it back at the runner's.
 test('every workflow that runs Docker does so with no account of the runner\'s', () => {
- const withDocker = workflows.filter(({ text }) => /\bdocker\b|supabase start|docker\/(login|setup-buildx)-action/.test(text));
- assert.deepEqual(withDocker.map(({ path }) => path).sort(), ['ci.yml', 'design-compare.yml', 'release.yml'].map(name => `${dir}/${name}`));
+ // A step runs Docker when it uses one of Docker's actions, or its script runs `docker` or starts Supabase's containers.
+ const runsDocker = step => /^docker\//.test(step.uses ?? '') || /(^|[\s;&|(])docker\s|supabase start/m.test(step.run ?? '');
+ const withDocker = workflows.filter(({ yaml }) => Object.values(yaml.jobs ?? {}).some(job => (job.steps ?? []).some(runsDocker)));
+ for (const name of ['ci.yml', 'design-compare.yml', 'release.yml']) assert.ok(withDocker.some(({ path }) => path === `${dir}/${name}`), `${name} runs Docker`);
  for (const { path, yaml } of withDocker) {
   assert.equal(yaml.env?.DOCKER_CONFIG, '/tmp/docker-no-account', `${path} sets DOCKER_CONFIG for every job`);
   for (const [name, job] of Object.entries(yaml.jobs ?? {})) {

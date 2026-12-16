@@ -38,11 +38,8 @@ concurrency:
   group: release-${{ github.event.workflow_run.path == '.github/workflows/ci.yml' && (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' && 'main' || format('ci-{0}-{1}-{2}', github.event.workflow_run.event, github.event.workflow_run.head_branch, github.event.workflow_run.head_sha)) || github.event.workflow_run.head_branch }}
   cancel-in-progress: false
 
-# Docker runs with no account (#3570): GitHub's runner image holds a Docker Hub login in ~/.docker/config.json that
-# Docker Hub now refuses, and every pull sent it, to mirror.gcr.io and Docker Hub alike, so every install area failed on its
-# first pinned image ("incorrect username or password", then "too many failed login attempts"). An install pulls with no
-# account on a person's machine, so the proof does too: the CLI reads its config from an empty directory of its own,
-# and a step that logs in to a registry writes that login there.
+# Docker runs with no account (#3570), as ci.yml says why: the runner's own Docker Hub login is refused by Docker Hub.
+# A login-action step below writes its ghcr.io login into this directory; the public-package check reads with none.
 env:
   DOCKER_CONFIG: /tmp/docker-no-account
   IMAGE: ghcr.io/${{ github.repository }}
