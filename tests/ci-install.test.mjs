@@ -220,7 +220,7 @@ test('only the proxy area installs the test packages: its browser check is the o
 // first pull. A person's fresh install pulls with no account, so every step that pulls for the machine, or on it, reads
 // an empty client config of its own, and nothing in the proof logs in to fill it.
 test('every step that pulls for the isolated machine or on it pulls with no Docker account', () => {
-  const noAccount = '${{ runner.temp }}/no-docker-account';
+  const noAccount = '${{ runner.temp }}/no-account';
   for (const name of ['install', measureJob]) {
     const steps = jobSteps(ci.jobs[name]);
     const pulling = steps.filter(step => step.env?.DOCKER_HOST === 'tcp://127.0.0.1:2375' || /ci-install-machine\.sh start/.test(step.run ?? ''));
