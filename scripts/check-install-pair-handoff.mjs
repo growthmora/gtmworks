@@ -1094,6 +1094,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  // visits, the Plan board gate and the denied board, and the failed candidate retired. Every time is recorded on the
  // run's monotonic clock, so where each fault fell against the commit is read from them, never assumed.
  phase('failures: slow, unready, mismatched and dead candidates at each boundary of a switch, with work in flight');
+ const failuresFrom=now();
  // The mismatched candidate: a second build of A's own source (its identity is its own, neither A's nor B's), started
  // once as a page process and kept aside, which takes the candidate's name when that fault is made.
  const mismatchName=`${candidateName}-mismatch`, displacedName=`${candidateName}-displaced`;
