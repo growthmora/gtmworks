@@ -19,7 +19,7 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { COMMENT_JQ, STAMP_LINE as stampLine, byRecorder, readLedger, stampOf } from './flaky-ledger.mjs';
+import { COMMENT_JQ, STAMP_LINE as stampLine, byRecorder, readLedger, stampCommitOf, stampOf } from './flaky-ledger.mjs';
 import { recordingIssue } from './flaky-record.mjs';
 import { closedIssues } from './flaky-repeat.mjs';
 
@@ -116,10 +116,12 @@ export function withShape(body, shape) {
 }
 
 /** The body with the time its fix closed it, the line the count reads (a reopened and closed issue is counted from its last
- * close). */
-export function withStamp(body, closedAt) {
+ * close), and the default branch's commit at that close when it is given, which the recorder holds a later recording to
+ * (#3529). */
+export function withStamp(body, closedAt, commit) {
   const text = String(body ?? '');
-  return stampLine.test(text) ? text.replace(stampLine, `Fix closed: ${closedAt}`) : `${text.replace(/\s+$/, '')}\n\nFix closed: ${closedAt}\n`;
+  const line = `Fix closed: ${closedAt}${commit ? ` at ${commit}` : ''}`;
+  return stampLine.test(text) ? text.replace(stampLine, line) : `${text.replace(/\s+$/, '')}\n\n${line}\n`;
 }
 
 /** The recorder's own words for a recording: its comment on a test's open issue starts so, and each recording it lists (an
@@ -150,7 +152,7 @@ export function ledgerOf(issue, entries, issues) {
 }
 
 /** When an issue's fix closed it (scripts/flaky-ledger.mjs, beside the line it reads). */
-export { stampOf };
+export { stampCommitOf, stampOf };
 
 /** The flaky issues a pull request body closes that leave the shape unknown, from the issues as read (number, title, labels,
  * body). An issue that is not flaky is none of this check's business. */
@@ -327,9 +329,11 @@ function stamp(env) {
   if (!issue || shapeOf(issue.body) === UNKNOWN) { console.log(`#${event.number} closed with its shape unknown: it counts toward no shape.`); return; }
   // The stamp is the issue's own record of this close: a later reopen (the recorder's, when the fix did not hold, #2902)
   // takes GitHub's own closed time away, and the count still reads it.
-  const stamped = withStamp(issue.body, event.closed_at);
+  // GITHUB_SHA of an `issues` event is the default branch's last commit, which the merge that closed the issue is in (#3529).
+  const commit = /^[0-9a-f]{40}$/.test(env.GITHUB_SHA ?? '') ? env.GITHUB_SHA : undefined;
+  const stamped = withStamp(issue.body, event.closed_at, commit);
   if (stamped !== issue.body) patchBody(env.REPO, issue.number, stamped);
-  console.log(`#${issue.number}: Shape: ${shapeOf(issue.body)}, fix closed ${event.closed_at}.`);
+  console.log(`#${issue.number}: Shape: ${shapeOf(issue.body)}, fix closed ${event.closed_at}${commit ? ` at ${commit}` : ''}.`);
 }
 
 /** Counts the shapes of the last 14 days from every stamp and opens the design issue of a shape that reached 3, or adds to its

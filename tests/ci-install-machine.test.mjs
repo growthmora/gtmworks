@@ -135,3 +135,28 @@ for (const cut of ['gtmworks-image.tar', 'gtmworks-sandbox-image.tar']) {
     assert.equal(lines.some(line => line.includes(' tag ')), false, 'nothing is tagged');
   }, { failLoad: cut }));
 }
+
+// #3571: on run 49889974857 every install area failed on its first helper pull, the runner's Docker client sending
+// Docker Hub an account it refused ("incorrect username or password", then "too many failed login attempts"), and the
+// mirror, handed the same account, refused it too ("authentication failed"), so no pull reached a registry. The machine is
+// isolated and every image it pulls is public: its client holds no account, so the mirror serves and Docker Hub answers
+// as it does anyone.
+test('client gives the machine\'s Docker client a configuration with no account, for the job\'s environment', () => {
+  const temp = mkdtempSync(join(tmpdir(), 'install-client-'));
+  try {
+    const client = () => spawnSync('bash', ['scripts/ci-install-machine.sh', 'client'], { encoding: 'utf8', env: { ...process.env, RUNNER_TEMP: temp, HOME: '/home/runner' } });
+    // No account, credential store or helper; only the runner's own plugin folder, so its `docker compose` stays found.
+    const accountFree = { cliPluginsExtraDirs: ['/home/runner/.docker/cli-plugins'] };
+    const out = client();
+    assert.equal(out.status, 0, out.stderr);
+    const dir = join(temp, 'install-docker-config');
+    assert.equal(out.stdout, `DOCKER_CONFIG=${dir}\n`, 'one line for $GITHUB_ENV');
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8')), accountFree);
+    // A second run, on a reused runner, still leaves no account behind.
+    writeFileSync(join(dir, 'config.json'), JSON.stringify({ auths: { 'https://index.docker.io/v1/': { auth: 'eDp5' } } }));
+    assert.equal(client().status, 0);
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8')), accountFree);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+});

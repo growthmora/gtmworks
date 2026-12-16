@@ -13,6 +13,11 @@ inputs:
 runs:
   using: composite
   steps:
+    # The machine's Docker client holds no account (#3571): every later step of the job, the machine's start among them,
+    # reads an empty Docker configuration, so a refused account on the runner fails no pull and the mirror serves them.
+    - name: the machine's Docker client holds no account
+      shell: bash
+      run: bash scripts/ci-install-machine.sh client >> "$GITHUB_ENV"
     # One isolated Docker machine for this area alone: the area of scripts/ci-install-check.sh the job names runs on it,
     # and the job's last step removes it, also after a failure, on a runner that is reused.
     - name: start the isolated Docker machine

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -245,6 +245,10 @@ test('the area specs job runs on a pull request only, from the list `changes` gi
   // #3557: the plan leaves out the `specs` stage's own list, and an unreadable one leaves out nothing.
   assert.ok(classify.includes('bash scripts/pr-specs.sh "$BASE_SHA" > "$RUNNER_TEMP/repeated-specs" || : > "$RUNNER_TEMP/repeated-specs"'), 'the specs stage\'s list is read');
   assert.match(classify, /node scripts\/area-specs\.mjs plan "\$RUNNER_TEMP\/repeated-specs" < "\$RUNNER_TEMP\/changed-files"/);
+  // #3563: the list is left out only when the `specs` stage repeats exactly it: `specs=true` and within the repeat's budget.
+  assert.ok(classify.includes('budget=$(node scripts/ci-areas.mjs --spec-budget) || budget=0'), 'the repeat\'s own budget is read');
+  assert.ok(classify.includes(`if [[ $(sed -n 's/^specs=//p' <<< "$areas") != true ]] || (( repeated_count > budget )); then`), 'the guard reads the stage\'s answer and the budget');
+  assert.ok(classify.indexOf(': > "$RUNNER_TEMP/repeated-specs"\n') < classify.indexOf('node scripts/area-specs.mjs plan'), 'the list is emptied before the plan reads it');
   assert.ok(jobs.check.needs.includes('area-specs'), 'the required check waits for the stage');
   const env = jobs.check.steps.at(-1).env;
   assert.equal(env.AREA_SPECS_RUN, "${{ github.event_name == 'pull_request' && needs.changes.outputs.area-specs-run == 'true' }}");
@@ -699,7 +703,7 @@ const supersededCommand = (runs, env) => {
     encoding: 'utf8',
     env: { PATH: `${dir}:${process.env.PATH}`, RUNS: join(dir, 'runs.jsonl'), GH_ARGS: join(dir, 'args'), GITHUB_OUTPUT: output, REPO: 'o/r', RUN_ID: '90', HEAD_SHA: 'bbbbbbb1', HEAD_REF: 'feature', ...env },
   });
-  const answer = { ...result, output: readFileSync(output, 'utf8'), args: readFileSync(join(dir, 'args'), 'utf8') };
+  const answer = { ...result, output: readFileSync(output, 'utf8'), args: existsSync(join(dir, 'args')) ? readFileSync(join(dir, 'args'), 'utf8') : '' };
   rmSync(dir, { recursive: true, force: true });
   return answer;
 };
@@ -719,12 +723,29 @@ test('the superseded step reads the newer runs for the branch and writes its ans
   assert.match(ours.output, /^by=run 100 on head aaaaaaa/m);
 });
 
+// #3540: an edit on a commit the pull request moved past ends green in its edit-code-result job, naming the newer head;
+// `check` takes that head as the run that supersedes it, reads no runs, and judges nothing of this one.
+test('the superseded step takes the newer head an edit read, without reading the branch\'s runs', () => {
+  const moved = supersededCommand([], { EDIT_RUN: 'true', EDIT_SUPERSEDED_BY: 'ccccccc1234' });
+  assert.equal(moved.status, 0, moved.stderr);
+  assert.match(moved.output, /^by=head ccccccc$/m);
+  assert.match(moved.stdout, /superseded by head ccccccc/);
+  assert.equal(moved.args, '', 'no runs are read');
+  // The verdict step of such a run, the one step of `check` the superseded answer does not skip, passes naming the head;
+  // every other step that can fail is skipped on that answer (the test below).
+  const edit = { EDIT_ONLY: 'true', FAST_RESULT: 'skipped', FAST_STEPS: '', COMPONENTS_RUN: 'false', ...notAsked, ...skippedHeavy };
+  const passed = run({ ...edit, SUPERSEDED_BY: 'head ccccccc' });
+  assert.equal(passed.status, 0, passed.stderr);
+});
+
 test('check asks whether a newer run superseded it before any step can fail, and only when a stage was cancelled', async () => {
   const { load } = await import('js-yaml');
   const { check } = load(readFileSync('.github/workflows/ci.yml', 'utf8')).jobs;
   const [, first] = check.steps;
   assert.equal(first.id, 'superseded');
-  assert.equal(first.if, "${{ github.event_name == 'pull_request' && contains(needs.*.result, 'cancelled') }}");
+  // #3540: an edit whose commit the pull request moved past asks too, though nothing of its run was cancelled.
+  assert.equal(first.if, "${{ github.event_name == 'pull_request' && (contains(needs.*.result, 'cancelled') || needs.edit-code-result.outputs.superseded-by != '') }}");
+  assert.equal(first.env.EDIT_SUPERSEDED_BY, '${{ needs.edit-code-result.outputs.superseded-by }}');
   assert.equal(first.run, 'node scripts/ci-verdict.mjs superseded');
   assert.equal(first.env.RUN_ID, '${{ github.run_id }}');
   assert.equal(first.env.HEAD_SHA, '${{ github.event.pull_request.head.sha }}');
