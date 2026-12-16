@@ -54,6 +54,7 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.messageAgentReply=(message,target)=>target==='default'?'Pong.':message.startsWith('Every lead')?longReply:'42 leads came in.';
  fake.settings.reply=(input:string)=>input.startsWith('[gtmworks]')?'Reach says 42 leads: I will plan the week with that.':'I asked.';
 });
+test.afterEach(()=>{ if(fake) fake.settings.messageAgentLogs=false; });
 test.afterAll(async()=>{ await fake?.close(); });
 
 test('an Agent messages another from its team chat: both chats show both sides, and the asking Agent carries on once',async({page})=>{
@@ -156,5 +157,4 @@ test('a reply too long for the Engine\'s notice is drawn whole, once, on the web
  // Reach's own chat holds its reply once, under its own name.
  await page.goto(`/c/rs-learning/team/${reach}`);
  await expect(page.locator('.msg[data-author=agent] .bubble').filter({hasText:'مصدر 24'})).toHaveCount(1);
- fake.settings.messageAgentLogs=false;
 });

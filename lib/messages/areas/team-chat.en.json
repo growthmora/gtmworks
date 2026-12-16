@@ -28,5 +28,5 @@
   "teamChatFilesRefused": "The Agent's engine did not take the files, so the message was not sent. Try again.",
   "teamChatMaybeSent": "This message may have been sent already. Check the chat before you send it again.",
   "teamChatUnsettled": "The Agent's chat is not settled yet. Try again in a moment.",
-  "teamChatReplyUnread": "{0} replied, but the reply is too long to show here."
+  "teamChatReplyUnread": "The answer from {0} came back, but it can’t be shown here."
 }

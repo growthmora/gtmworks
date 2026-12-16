@@ -254,7 +254,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    :message.kind&&message.kind in profileLines?<li key={`${message.kind}${message.id}`} className={`note${rise(index)}`} data-author="engine" data-kind={message.kind}><span><b><bdi>{t(profileLines[message.kind as keyof typeof profileLines],message.to||'')}</bdi></b> <bdi dir="auto">{message.body}</bdi></span></li>
    // A message another profile was sent and that did not reach it (#1031): one line naming it, the Engine's words aside.
    :message.kind==='undelivered'?<li key={`undelivered${message.id}`} className={`note${rise(index)}`} data-author="engine" data-kind="undelivered" role="status"><span><bdi>{t('teamChatUndelivered',message.to||'')}</bdi></span></li>
-   // A reply that came back with its words clipped by the Engine and no record of them in the chat (#3548): it came back, and
+   // What came back for a message whose words the Engine clipped, with no record of them in the chat (#3548): it came back, and
    // nothing is guessed or called undelivered.
    :message.kind==='replyUnread'?<li key={`replyUnread${message.id}`} className={`note${rise(index)}`} data-author="engine" data-kind="replyUnread" role="status"><span><bdi>{t('teamChatReplyUnread',message.to||'')}</bdi></span></li>
    // A Routine that failed says so in the team chat (#1029), in plain words, under its name; the Engine's notice is not shown.

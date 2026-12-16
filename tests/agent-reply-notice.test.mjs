@@ -63,8 +63,10 @@ test('a failure the runner reports reads as undelivered; a clipped notice with n
  const error='{"error": "The teammate could not be reached.", "reason": "runtime_unavailable"}';
  assert.deepEqual(turnOf(withNotice(`[IMPORTANT: Background process ${fixture.process} exited (exit code 1).\nCommand: ${fixture.command}\nOutput:\n${error}\n]\n\n${fixture.footer}`)),undelivered);
  assert.deepEqual(turnOf(withNotice(`${head}${error}]\n\n${fixture.footer}`)),undelivered,'an error line reads as one whatever the exit');
- // A failing runner whose words were clipped too: it said it did not deliver.
- assert.deepEqual(turnOf(withNotice(`[IMPORTANT: Background process ${fixture.process} exited (exit code 1).\nCommand: ${fixture.command}\nOutput:\n[… output truncated — showing last 0 chars]\n]\n\n${fixture.footer}`)),undelivered);
+ // A failing exit whose words were clipped: the runner exits 1 for an outcome it does not know too, so it is no failure it
+ // said, and with no log it reads as unread.
+ const clippedExit=withNotice(`[IMPORTANT: Background process ${fixture.process} exited (exit code 1).\nCommand: ${fixture.command}\nOutput:\n[… output truncated — showing last 0 chars]\n]\n\n${fixture.footer}`);
+ assert.deepEqual(turnOf(clippedExit.slice(0,noticeAt+1)),unread);
  // The clipped notice with no log on the pages read: it came back, unread.
  const missing=copy(); missing.splice(logCallAt,2);
  assert.deepEqual(turnOf(missing),unread);
@@ -78,6 +80,7 @@ test('only the log of the same process, command, delivery, target and tool call 
  const cases={
   'another process':setLog(copy(),{session_id:'proc_000000000000'}),
   'another command':setLog(copy(),{command:fixture.command.replace(fixture.file,otherFile)}),
+  'another target in the command':setLog(copy(),{command:fixture.command.replace(/-p \S+$/,'-p ag-cccccccccccccccccccccccccccccccc')}),
   'another delivery':setLog(copy(),{output:otherLine}),
   'still running':setLog(copy(),{status:'running'}),
   'not settled':setLog(copy(),{output:fixture.resultLine.replace('"status": "settled"','"status": "queued"').replace('"status":"settled"','"status":"queued"')}),
@@ -90,6 +93,11 @@ test('only the log of the same process, command, delivery, target and tool call 
  };
  assert.notEqual(otherLine,fixture.resultLine);
  for(const [name,messages] of Object.entries(cases)) assert.deepEqual(turnOf(messages),unread,name);
+});
+
+test('the log\'s command, redacted otherwise than the notice\'s, is bound by the DM file and target it names',()=>{
+ const messages=setLog(copy(),{command:fixture.command.replace(/--author '[^']*'/,"--author '***'")});
+ assert.deepEqual(turnOf(messages),answered(fixture.reply));
 });
 
 test('two logs with different replies for the one delivery are no record of either',()=>{

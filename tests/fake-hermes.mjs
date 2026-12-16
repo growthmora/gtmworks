@@ -1684,14 +1684,14 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  const readDeliveryLog=(run,found)=>{
   if(!settings.messageAgentLogs||!inputText(run.input).startsWith('[gtmworks]')) return;
   const notice=found.messages.findLast(message=>message.display_kind==='process_complete');
-  const process=notice&&/^\[IMPORTANT: Background process (\S+)/.exec(String(notice.content))?.[1];
-  const logged=process&&settings.deliveryLogs.get(process);
+  const proc=notice&&/^\[IMPORTANT: Background process (\S+)/.exec(String(notice.content))?.[1];
+  const logged=proc&&settings.deliveryLogs.get(proc);
   if(!logged) return;
   const call=`call_${randomUUID().replaceAll('-','').slice(0,12)}`;
   const at=Date.now()/1000;
   const lines=logged.output.split('\n'); if(lines.at(-1)==='') lines.pop();
-  found.messages.push({role:'assistant',content:'',tool_calls:[{id:call,type:'function',function:{name:'process_manage',arguments:JSON.stringify({action:'log',session_id:process.slice(0,9)})}}],finish_reason:'tool_calls',timestamp:at},
-   {role:'tool',tool_call_id:call,tool_name:'process_manage',content:JSON.stringify({session_id:process,command:logged.command,status:'exited',output:lines.join('\n'),total_lines:lines.length,showing:`${lines.length} lines`}),timestamp:at});
+  found.messages.push({role:'assistant',content:'',tool_calls:[{id:call,type:'function',function:{name:'process_manage',arguments:JSON.stringify({action:'log',session_id:proc.slice(0,9)})}}],finish_reason:'tool_calls',timestamp:at},
+   {role:'tool',tool_call_id:call,tool_name:'process_manage',content:JSON.stringify({session_id:proc,command:logged.command,status:'exited',output:lines.join('\n'),total_lines:lines.length,showing:`${lines.length} lines`}),timestamp:at});
  };
  // The delivery, on the Engine and never in the sandbox: the target's Bot Chat, made if it has none, holds the message
  // under the head message_agent writes (bot_mode_dm.py:288) and the target's answer; then the reply comes back to the
