@@ -51,16 +51,19 @@ export function appAreas(root = '.') {
   return [...new Set([...Object.keys(AREA_SPECS), ...folders('app/c/[slug]'), ...folders('app/api')])].sort();
 }
 
+/** A path inside a folder under `app/c/[slug]/` or `app/api/`, the folder's name captured. */
+const APP_PATH = /^app\/(?:c\/\[slug\]|api)\/([^/]+)\//;
+
 /** The area a changed path under `app/c/[slug]/` or `app/api/` names, whether or not its folder is still there: none for a
  * file at the top, a route group, a slot or a dynamic segment. */
 export function appSegment(path) {
-  const app = /^app\/(?:c\/\[slug\]|api)\/([^/]+)\//.exec(path);
+  const app = APP_PATH.exec(path);
   return app && !/^[[(@]/.test(app[1]) ? app[1] : null;
 }
 
 /** The areas a changed path belongs to: the folder it sits in, or every area a `lib/` file is named after. */
 export function areasOf(path, areas) {
-  if (/^app\/(?:c\/\[slug\]|api)\/[^/]+\//.test(path)) {
+  if (APP_PATH.test(path)) {
     const area = appSegment(path);
     return area && areas.includes(area) ? [area] : [];
   }
@@ -86,6 +89,7 @@ export function specsOf(area, specs) {
  */
 export function selectSpecs(paths, { repeated = [], areas = appAreas(), specs = browserSpecs(), times = shardTimes(), budget = BUDGET_SECONDS, lanes = LANES } = {}) {
   const skip = new Set(repeated);
+  // The app's areas, and every one a changed path names, its folder deleted or not (#3557).
   const named = [...new Set([...areas, ...paths.map(appSegment).filter(Boolean)])];
   const chosen = new Set();
   for (const area of new Set(paths.flatMap(path => areasOf(path, named)))) {
