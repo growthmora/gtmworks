@@ -227,6 +227,7 @@ test('an Activity log line opens the App, Routine, Agent setting and Member it i
   const rows=page.locator('.lgp-body');
   await rows.getByRole('link',{name:/Airtable/}).click();
   await expect(page).toHaveURL(new RegExp(`/c/${slug}/settings\\?section=apps&app=airtable$`));
+  const tr=await t(page);
   // The Routines Settings draws, grouped by Agent: a group is the section its Agent's heading names.
   const settings=page.getByRole('dialog',{name:'Settings'});
   const group=(id:string)=>settings.locator(`section[aria-labelledby="rt-h-${id}"]`);
@@ -240,7 +241,6 @@ test('an Activity log line opens the App, Routine, Agent setting and Member it i
    await expect(routine(agent,'aa00000000b1')).toHaveClass(/\bis-flash\b/);
    await expect(routine(agent,'aa00000000b1')).toBeInViewport();
   };
-  const tr=await t(page);
   await opened();
   // The Routine's own row is the thing the line names, so Settings reveals it; the other Agent's same-named one stays put.
   await expect(group(agent).locator('.rt-row').filter({hasText:'Weekly report'})).toHaveCount(1);
