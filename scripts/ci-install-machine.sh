@@ -54,7 +54,7 @@ machine_image='docker:28.5.1-dind@sha256:ea9d20492ca1caaaba78e68453433895d256173
 no_account() {
   local own=${DOCKER_CONFIG:-$HOME/.docker} config=$RUNNER_TEMP/docker-no-account
   mkdir -p "$config"
-  [[ -e $config/cli-plugins || ! -d $own/cli-plugins ]] || ln -s "$own/cli-plugins" "$config/cli-plugins"
+  [[ $own == "$config" || ! -d $own/cli-plugins ]] || ln -sfn "$own/cli-plugins" "$config/cli-plugins"
   export DOCKER_CONFIG=$config
   [[ -z ${GITHUB_ENV:-} ]] || printf 'DOCKER_CONFIG=%s\n' "$config" >> "$GITHUB_ENV"
 }

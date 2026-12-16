@@ -114,15 +114,19 @@ test('start reads every registry with no account, for its own pulls and for the 
   const home = join(dir, 'home');
   mkdirSync(join(home, '.docker', 'cli-plugins'), { recursive: true });
   writeFileSync(join(home, '.docker', 'config.json'), JSON.stringify({ auths: { 'https://index.docker.io/v1/': { auth: 'refused' } } }));
-  const out = call('start', { HOME: home, DOCKER_CONFIG: '' });
+  const env = { HOME: home, DOCKER_CONFIG: '' };
+  const out = call('start', env);
   assert.equal(out.status, 0, out.stderr);
   const config = join(temp, 'docker-no-account');
   assert.ok(configs().length > 0 && configs().every(line => line === config), 'every call of start sends no account');
   assert.equal(existsSync(join(config, 'config.json')), false, 'the folder holds no login');
   assert.equal(realpathSync(join(config, 'cli-plugins')), realpathSync(join(home, '.docker', 'cli-plugins')), 'the command plugins are kept');
   assert.deepEqual(readFileSync(join(dir, 'github-env'), 'utf8').split('\n'), [`DOCKER_CONFIG=${config}`, ''], 'the later steps send no account either');
-  // A second start on a reused runner finds the folder already made.
-  assert.equal(call('start', { HOME: home, DOCKER_CONFIG: '' }).status, 0);
+  // A second start on a reused runner finds the folder and its link already made, and one the job's environment already
+  // points at the folder neither links the folder to itself nor loses the plugins.
+  assert.equal(call('start', env).status, 0);
+  assert.equal(call('start', { ...env, DOCKER_CONFIG: config }).status, 0);
+  assert.equal(realpathSync(join(config, 'cli-plugins')), realpathSync(join(home, '.docker', 'cli-plugins')), 'the plugins are still linked');
 }));
 
 test('stop removes the machine and is no failure when there is none', () => withDocker(({ call, calls }) => {
