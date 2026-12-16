@@ -5,6 +5,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { load } from 'js-yaml';
+import { specFileBudget } from '../scripts/ci-areas.mjs';
 
 // Which CI jobs an event starts (#405, replacing the draft rule of #333): a draft pull request runs what its files need,
 // exactly as a ready one does, and marking it ready starts nothing by itself. A pull request runs the light stage only
@@ -226,13 +227,13 @@ test('a spec the specs stage will not repeat stays in the area specs stage', () 
   const unrepeated = classify('pull_request', page, '', '', {}, ['tests/numbers.spec.ts'], { mainRenames: helper });
   assert.equal(unrepeated.specs, 'false');
   assert.equal(unrepeated['area-specs'], 'tests/numbers-extra.spec.ts tests/numbers.spec.ts');
-  // Ten specs by the three-dot diff, eleven by the merge: no shards are asked for, and the stage repeats none of them.
-  const ten = Array.from({ length: 10 }, (_, n) => `tests/numbers-${n}.spec.ts`);
-  const over = classify('pull_request', [...page, ...ten], '', '', {}, ten, { mainRenames: helper });
+  // The budget's count by the three-dot diff, one more by the merge: no shards are asked for, and the stage repeats none.
+  const atBudget = Array.from({ length: specFileBudget }, (_, n) => `tests/numbers-${n}.spec.ts`);
+  const over = classify('pull_request', [...page, ...atBudget], '', '', {}, atBudget, { mainRenames: helper });
   assert.equal(over.specs, 'true');
   assert.equal(over.integration, 'false');
   const kept = [over['area-specs'], over['area-specs-left']].join(' ').split(' ').filter(Boolean).sort();
-  assert.deepEqual(kept, [...ten, 'tests/numbers-extra.spec.ts'].sort());
+  assert.deepEqual(kept, [...atBudget, 'tests/numbers-extra.spec.ts'].sort());
 });
 
 // #2800 (decision 0175): a push to main runs the queue's fast gate, so the CI workflow on main is red only when the gate

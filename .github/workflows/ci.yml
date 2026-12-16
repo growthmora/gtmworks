@@ -187,9 +187,9 @@ jobs:
               # either can hold a spec the other does not.
               if [[ "$EVENT_NAME" == pull_request && $(sed -n 's/^integration=//p' <<< "$areas") != true ]]; then
                 bash scripts/pr-specs.sh "$BASE_SHA" > "$RUNNER_TEMP/repeated-specs" || : > "$RUNNER_TEMP/repeated-specs"
-                repeated=$(tr -cd '\0' < "$RUNNER_TEMP/repeated-specs" | wc -c)
+                repeated_count=$(tr -cd '\0' < "$RUNNER_TEMP/repeated-specs" | wc -c)
                 budget=$(node scripts/ci-areas.mjs --spec-budget) || budget=0
-                if [[ $(sed -n 's/^specs=//p' <<< "$areas") != true ]] || (( repeated > budget )); then
+                if [[ $(sed -n 's/^specs=//p' <<< "$areas") != true ]] || (( repeated_count > budget )); then
                   : > "$RUNNER_TEMP/repeated-specs"
                 fi
                 node scripts/area-specs.mjs plan "$RUNNER_TEMP/repeated-specs" < "$RUNNER_TEMP/changed-files"
