@@ -54,7 +54,7 @@ test('every Docker Hub image the proof lists is pinned by digest', () => {
 });
 
 // A stand-in `docker` that writes each call on a line of its own and answers `info` once the machine has been started.
-function withDocker(body, { failMirror = false, failLoad = '', env = {} } = {}) {
+function withDocker(body, { failMirror = false, failLoad = '' } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'install-machine-'));
   try {
     writeFileSync(join(dir, 'docker'), `#!/bin/sh
@@ -70,11 +70,11 @@ esac
 `);
     chmodSync(join(dir, 'docker'), 0o755);
     const call = (...args) => spawnSync('bash', ['scripts/ci-install-machine.sh', ...args], {
-      encoding: 'utf8', env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, RUNNER_TEMP: join(dir, 'runner-temp'), GITHUB_ENV: '', ...env },
+      encoding: 'utf8', env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, RUNNER_TEMP: join(dir, 'runner-temp'), GITHUB_ENV: join(dir, 'github-env') },
     });
     const calls = () => (existsSync(join(dir, 'calls')) ? readFileSync(join(dir, 'calls'), 'utf8').trim().split('\n') : []);
     const configs = () => readFileSync(join(dir, 'configs'), 'utf8').trim().split('\n');
-    return body({ call, calls, configs, temp: join(dir, 'runner-temp') });
+    return body({ call, calls, configs, temp: join(dir, 'runner-temp'), githubEnv: join(dir, 'github-env') });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -104,29 +104,15 @@ test('start falls back to Docker Hub by the same digest when the mirror cannot a
   assert.match(machine, machineRun(machineImage));
 }, { failMirror: true }));
 
-// #3578: the runner's Docker client held a Docker Hub login that Docker Hub no longer took ("incorrect username or
-// password", then "too many failed login attempts for username or IP address"). The client sends that login with each
-// pull it asks the machine for; mirror.gcr.io refuses a pull carrying it ("unauthorized: authentication failed"), so the
-// daemon fell back to Docker Hub, which refused it too, and every install area failed on its first helper image. The
-// machine's pulls carry no login: `start` points this and every later step of the job at a client config with none.
-test('start gives this step and the job\'s later steps a Docker client config with no registry login, so the mirror serves their pulls', () => {
-  const temp = mkdtempSync(join(tmpdir(), 'install-machine-runner-'));
-  const githubEnv = join(temp, 'github-env');
-  writeFileSync(githubEnv, '');
-  try {
-    withDocker(({ call, configs }) => {
-      const out = call('start');
-      assert.equal(out.status, 0, out.stderr);
-      const client = join(temp, 'install-docker-client');
-      assert.deepEqual(JSON.parse(readFileSync(join(client, 'config.json'), 'utf8')), {}, 'no login, no credential helper');
-      assert.ok(configs().every(config => config === client), 'start\'s own pulls carry no login either');
-      assert.match(readFileSync(githubEnv, 'utf8'), new RegExp(`^DOCKER_CONFIG=${client.replace(/[.]/g, '\\.')}$`, 'm'),
-        'the job\'s later steps use the same client config');
-    }, { env: { RUNNER_TEMP: temp, GITHUB_ENV: githubEnv } });
-  } finally {
-    rmSync(temp, { recursive: true, force: true });
-  }
-});
+// #3578: the machine's pulls carry no registry login; scripts/ci-install-machine.sh's start says why.
+test('start gives this step and the job\'s later steps a Docker client config with no registry login, so the mirror serves their pulls', () => withDocker(({ call, configs, temp, githubEnv }) => {
+  const out = call('start');
+  assert.equal(out.status, 0, out.stderr);
+  const client = join(temp, 'install-docker-client');
+  assert.deepEqual(JSON.parse(readFileSync(join(client, 'config.json'), 'utf8')), {}, 'no login, no credential helper');
+  assert.ok(configs().every(config => config === client), 'start\'s own pulls carry no login either');
+  assert.equal(readFileSync(githubEnv, 'utf8'), `DOCKER_CONFIG=${client}\n`, 'the job\'s later steps use the same client config');
+}));
 
 test('stop removes the machine and is no failure when there is none', () => withDocker(({ call, calls }) => {
   const out = call('stop');

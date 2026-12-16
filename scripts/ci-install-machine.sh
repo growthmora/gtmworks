@@ -49,17 +49,17 @@ machine_image='docker:28.5.1-dind@sha256:ea9d20492ca1caaaba78e68453433895d256173
 # daemon then falls back to Docker Hub. The runner's client held a Docker Hub login Docker Hub no longer took, so every
 # install area failed on its first image. Start's own pulls, and every later step of the job (through GITHUB_ENV), use a
 # client config with no login; the CLI plugins (compose, buildx) a user's config holds come along.
-anonymous_client() {
+use_anonymous_docker_client() {
   local dir="${RUNNER_TEMP:?}/install-docker-client"
   mkdir -p "$dir"
   printf '{}\n' > "$dir/config.json"
-  [ ! -d "$HOME/.docker/cli-plugins" ] || [ -e "$dir/cli-plugins" ] || ln -s "$HOME/.docker/cli-plugins" "$dir/cli-plugins"
+  [ ! -d "$HOME/.docker/cli-plugins" ] || [ -e "$dir/cli-plugins" ] || [ -L "$dir/cli-plugins" ] || ln -s "$HOME/.docker/cli-plugins" "$dir/cli-plugins"
   export DOCKER_CONFIG=$dir
   [ -z "${GITHUB_ENV:-}" ] || printf 'DOCKER_CONFIG=%s\n' "$dir" >> "$GITHUB_ENV"
 }
 
 start() {
-  anonymous_client
+  use_anonymous_docker_client
   stop
   local image="mirror.gcr.io/library/$machine_image"
   docker pull -q "$image" > /dev/null || image=$machine_image
