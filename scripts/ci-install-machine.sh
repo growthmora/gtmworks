@@ -8,7 +8,8 @@ cd "$(dirname "$0")/.."
 #   images   every image the install proof pulls: the compose file, the Engine template, the fixed older releases' own
 #            mailbox, the app's build bases and the checks' helper images
 #   start    start the machine on 127.0.0.1:2375, removing what an earlier run on a reused runner left first; it reads
-#            Docker Hub through Google's mirror for availability, not speed (#3159), unlike the cache rejected above
+#            Docker Hub through Google's mirror for availability, not speed (#3159), unlike the cache rejected above, and
+#            gives the job a Docker client with no registry login (#3564)
 #   load     load the run's app and work sandbox images, which the job downloaded into RUNNER_TEMP, into the machine
 #   stop     remove the machine, whatever of it is there
 machine=tcp://127.0.0.1:2375
@@ -43,7 +44,16 @@ machine_image='docker:28.5.1-dind@sha256:ea9d20492ca1caaaba78e68453433895d256173
 # The machine reads Docker Hub through Google's mirror of it, as CI's builders do (#2817): Docker Hub answered 502 to its
 # pull of the pinned proxy image on run 49057692723 (#3159). The mirror serves the same bytes by the same digest, and the
 # daemon falls back to Docker Hub for an image the mirror cannot serve.
+#
+# The machine stands in for a person's own, which pulls without a login (#3564): the runner image's Docker client carries
+# a Docker Hub login in ~/.docker/config.json, sends it with every pull it asks of the machine, and Docker Hub refused it
+# on run 49889974857 (`unauthorized: incorrect username or password`), failing every install area on its first Docker
+# Hub image. From here on the job's client is one with no login, this step's own pulls and the job's later steps alike.
 start() {
+  export DOCKER_CONFIG=$RUNNER_TEMP/install-docker-config
+  mkdir -p "$DOCKER_CONFIG"
+  printf '{}\n' > "$DOCKER_CONFIG/config.json"
+  [[ -z ${GITHUB_ENV:-} ]] || printf 'DOCKER_CONFIG=%s\n' "$DOCKER_CONFIG" >> "$GITHUB_ENV"
   stop
   local image="mirror.gcr.io/library/$machine_image"
   docker pull -q "$image" > /dev/null || image=$machine_image

@@ -54,11 +54,14 @@ test('every Docker Hub image the proof lists is pinned by digest', () => {
 });
 
 // A stand-in `docker` that writes each call on a line of its own and answers `info` once the machine has been started.
-function withDocker(body, { failMirror = false, failLoad = '' } = {}) {
+// `start` writes the job's Docker client into RUNNER_TEMP, so its tests give it a folder of their own (`ownTemp`).
+function withDocker(body, { failMirror = false, failLoad = '', ownTemp = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'install-machine-'));
+  const runnerTemp = ownTemp ? join(dir, 'runner-temp') : '/runner-temp';
   try {
     writeFileSync(join(dir, 'docker'), `#!/bin/sh
 printf '%s\\n' "$*" >> "${dir}/calls"
+printf '%s %s\\n' "\${DOCKER_CONFIG:-unset}" "$(cat "\${DOCKER_CONFIG:-/nonexistent}/config.json" 2> /dev/null | tr -d ' \\n')" >> "${dir}/configs"
 case "$*" in *' info') grep -q -- '--name install-docker' "${dir}/calls";; ${failMirror ? "'pull -q mirror.gcr.io/'*) exit 1;;" : ''} ${failLoad ? `*' load --input '*/${failLoad}) touch "${dir}/load-$$"; echo 'unexpected EOF' >&2; exit 1;;` : ''} esac
 # A load ends only once both loads have started, so loads run one after the other never finish (#411).
 case "$*" in *' load --input '*)
@@ -69,10 +72,12 @@ esac
 `);
     chmodSync(join(dir, 'docker'), 0o755);
     const call = (...args) => spawnSync('bash', ['scripts/ci-install-machine.sh', ...args], {
-      encoding: 'utf8', env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, RUNNER_TEMP: '/runner-temp' },
+      encoding: 'utf8', env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, RUNNER_TEMP: runnerTemp, GITHUB_ENV: join(dir, 'github-env') },
     });
+    const configs = () => readFileSync(join(dir, 'configs'), 'utf8').trim().split('\n');
+    const githubEnv = () => (existsSync(join(dir, 'github-env')) ? readFileSync(join(dir, 'github-env'), 'utf8') : '');
     const calls = () => (existsSync(join(dir, 'calls')) ? readFileSync(join(dir, 'calls'), 'utf8').trim().split('\n') : []);
-    return body({ call, calls });
+    return body({ call, calls, configs, githubEnv, runnerTemp });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -93,14 +98,26 @@ test('start removes what a reused runner kept, starts the machine from the mirro
   assert.equal(pull, `pull -q mirror.gcr.io/library/${machineImage}`);
   assert.match(machine, machineRun(`mirror.gcr.io/library/${machineImage}`));
   assert.ok(waits.length > 0 && waits.every(line => line === '--host tcp://127.0.0.1:2375 info'), 'it waits for the machine');
-}));
+}, { ownTemp: true }));
 
 test('start falls back to Docker Hub by the same digest when the mirror cannot answer', () => withDocker(({ call, calls }) => {
   const out = call('start');
   assert.equal(out.status, 0, out.stderr);
   const machine = calls().find(line => line.startsWith('run '));
   assert.match(machine, machineRun(machineImage));
-}, { failMirror: true }));
+}, { failMirror: true, ownTemp: true }));
+
+// #3564: the runner image's Docker client carries a Docker Hub login (~/.docker/config.json) that Docker Hub began
+// refusing (`unauthorized: incorrect username or password`), and the client sends it with every pull it asks of the
+// machine, so every install area failed on its first Docker Hub image. The machine stands in for a person's own, which
+// pulls without a login: from `start` on, the job's client is one with no login, its own steps included.
+test('start and every later step of the job use a Docker client with no registry login', () => withDocker(({ call, configs, githubEnv, runnerTemp }) => {
+  const out = call('start');
+  assert.equal(out.status, 0, out.stderr);
+  const client = join(runnerTemp, 'install-docker-config');
+  for (const line of configs()) assert.equal(line, `${client} {}`, 'start\'s own calls send no login');
+  assert.equal(githubEnv(), `DOCKER_CONFIG=${client}\n`, 'the job\'s later steps use the same client');
+}, { ownTemp: true }));
 
 test('stop removes the machine and is no failure when there is none', () => withDocker(({ call, calls }) => {
   const out = call('stop');
