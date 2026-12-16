@@ -87,7 +87,18 @@ jobs:
       repeat: ${{ steps.repeat.outputs.repeat }}
       repeat-shards: ${{ steps.repeat.outputs.repeat-shards }}
     steps:
-      - uses: actions/checkout@v4
+      # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
+      - id: checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: wait before checking out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        run: sleep $(( 60 + RANDOM % 60 ))
+      - name: check out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@v4
         with:
           fetch-depth: 0
       - uses: actions/setup-node@v4
@@ -227,10 +238,21 @@ jobs:
     outputs:
       steps: ${{ steps.fast.outputs.steps }}
     steps:
-      - uses: actions/checkout@v4
+      # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
+      - id: checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
         with:
           # The blocking-calls guard compares a pull request's changed specs with its base, which a shallow checkout
           # does not hold (tests/blocking-calls.test.mjs, #2659).
+          fetch-depth: 0
+      - name: wait before checking out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        run: sleep $(( 60 + RANDOM % 60 ))
+      - name: check out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@v4
+        with:
           fetch-depth: 0
       - uses: actions/setup-node@v4
         id: node
@@ -321,7 +343,16 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
+      - id: checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
+      - name: wait before checking out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        run: sleep $(( 60 + RANDOM % 60 ))
+      - name: check out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@v4
       - name: Supabase images cache key
         id: images
         run: echo "key=$(bash scripts/supabase-images.sh key)" >> "$GITHUB_OUTPUT"
@@ -358,7 +389,16 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
+      - id: checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
+      - name: wait before checking out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        run: sleep $(( 60 + RANDOM % 60 ))
+      - name: check out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -392,7 +432,16 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
+      - id: checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
+      - name: wait before checking out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        run: sleep $(( 60 + RANDOM % 60 ))
+      - name: check out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         id: node
         with:
@@ -479,7 +528,16 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
+      - id: checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
+      - name: wait before checking out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        run: sleep $(( 60 + RANDOM % 60 ))
+      - name: check out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         id: node
         with:
@@ -553,7 +611,16 @@ jobs:
       # A failure on main opens or updates the budget-regression issue; a green push to main closes it.
       issues: write
     steps:
-      - uses: actions/checkout@v4
+      # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
+      - id: checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
+      - name: wait before checking out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        run: sleep $(( 60 + RANDOM % 60 ))
+      - name: check out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -646,7 +713,16 @@ jobs:
       image-sha256: ${{ steps.digests.outputs.image }}
       sandbox-sha256: ${{ steps.digests.outputs.sandbox }}
     steps:
-      - uses: actions/checkout@v4
+      # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
+      - id: checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
+      - name: wait before checking out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        run: sleep $(( 60 + RANDOM % 60 ))
+      - name: check out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@v4
       # Docker Hub's images through Google's mirror of it (#2817): the builder's own image, then every base it reads.
       # A base falls back to Docker Hub when the mirror cannot answer; the builder's image comes from the mirror alone,
       # pinned by digest to the bytes Docker Hub serves for the tag the action pulled by default.
@@ -787,7 +863,16 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
+      - id: checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
+      - name: wait before checking out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        run: sleep $(( 60 + RANDOM % 60 ))
+      - name: check out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         id: node
         with:
@@ -928,9 +1013,20 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
+      - id: checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
         with:
           # The diff against the pull request's base commit needs it, which a shallow checkout does not hold.
+          fetch-depth: 0
+      - name: wait before checking out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        run: sleep $(( 60 + RANDOM % 60 ))
+      - name: check out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@v4
+        with:
           fetch-depth: 0
       - uses: actions/setup-node@v4
         id: node
@@ -1027,7 +1123,16 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
+      - id: checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
+      - name: wait before checking out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        run: sleep $(( 60 + RANDOM % 60 ))
+      - name: check out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         id: node
         with:
@@ -1127,7 +1232,16 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
+      - id: checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
+      - name: wait before checking out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        run: sleep $(( 60 + RANDOM % 60 ))
+      - name: check out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         id: node
         with:
@@ -1225,7 +1339,16 @@ jobs:
       contents: read
       issues: write
     steps:
-      - uses: actions/checkout@v4
+      # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
+      - id: checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
+      - name: wait before checking out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        run: sleep $(( 60 + RANDOM % 60 ))
+      - name: check out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -1254,7 +1377,16 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
+      - id: checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
+      - name: wait before checking out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        run: sleep $(( 60 + RANDOM % 60 ))
+      - name: check out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         id: node
         with:
@@ -1340,7 +1472,16 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
+      - id: checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
+      - name: wait before checking out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        run: sleep $(( 60 + RANDOM % 60 ))
+      - name: check out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         id: node
         with:
@@ -1552,7 +1693,16 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
+      - id: checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
+      - name: wait before checking out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        run: sleep $(( 60 + RANDOM % 60 ))
+      - name: check out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@v4
       # The isolated Docker machine and the image the run built once, as one action the install matrix also uses (#411).
       - uses: ./.github/actions/install-machine
         with:
@@ -1592,7 +1742,16 @@ jobs:
     outputs:
       superseded-by: ${{ steps.edit.outputs.superseded-by }}
     steps:
-      - uses: actions/checkout@v4
+      # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
+      - id: checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
+      - name: wait before checking out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        run: sleep $(( 60 + RANDOM % 60 ))
+      - name: check out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@v4
       # #2407: an edit alone runs no suite, so its green must rest on the commit's code result and never hide it: the
       # suites' newest result that is not skipped must be green, and a failed or cancelled one fails here. A suite still
       # running is waited for, bounded (#2443): GitHub judges a workflow's newest check suite on the commit, and this
@@ -1620,7 +1779,18 @@ jobs:
       actions: read
     steps:
       # Two commits, so a pull request's merge commit has the base it was tested on as its first parent (#2760).
-      - uses: actions/checkout@v4
+      # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
+      - id: checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: wait before checking out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        run: sleep $(( 60 + RANDOM % 60 ))
+      - name: check out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@v4
         with:
           fetch-depth: 2
       # #2867: a newer push or edit cancels a pull request's run in progress, and this job still runs. When a stage was

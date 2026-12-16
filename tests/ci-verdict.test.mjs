@@ -741,8 +741,10 @@ test('the superseded step takes the newer head an edit read, without reading the
 test('check asks whether a newer run superseded it before any step can fail, and only when a stage was cancelled', async () => {
   const { load } = await import('js-yaml');
   const { check } = load(readFileSync('.github/workflows/ci.yml', 'utf8')).jobs;
-  const [, first] = check.steps;
-  assert.equal(first.id, 'superseded');
+  // The steps before it only check the commit out (again after a wait when the first try fails, #3589).
+  const at = check.steps.findIndex(step => step.id === 'superseded');
+  const first = check.steps[at];
+  for (const step of check.steps.slice(0, at)) assert.ok(step.uses?.startsWith('actions/checkout@') || /^sleep /.test(step.run ?? ''), step.name ?? step.uses);
   // #3540: an edit whose commit the pull request moved past asks too, though nothing of its run was cancelled.
   assert.equal(first.if, "${{ github.event_name == 'pull_request' && (contains(needs.*.result, 'cancelled') || needs.edit-code-result.outputs.superseded-by != '') }}");
   assert.equal(first.env.EDIT_SUPERSEDED_BY, '${{ needs.edit-code-result.outputs.superseded-by }}');
@@ -757,6 +759,6 @@ test('check asks whether a newer run superseded it before any step can fail, and
   assert.equal(check.permissions.actions, 'read');
   // Every step that can fail the job after it is skipped on a superseded run, and the verdict is told why.
   // The merge queue's summary fails nothing, and a queue run is never cancelled for a newer one.
-  for (const step of check.steps.slice(2, -1).filter(step => !step.if?.includes('merge_group'))) assert.match(step.if ?? '', /steps\.superseded\.outputs\.by == ''/, step.name);
+  for (const step of check.steps.slice(at + 1, -1).filter(step => !step.if?.includes('merge_group'))) assert.match(step.if ?? '', /steps\.superseded\.outputs\.by == ''/, step.name);
   assert.equal(check.steps.at(-1).env.SUPERSEDED_BY, '${{ steps.superseded.outputs.by }}');
 });
