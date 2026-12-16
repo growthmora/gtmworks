@@ -54,11 +54,18 @@ test('every Docker Hub image the proof lists is pinned by digest', () => {
 });
 
 // A stand-in `docker` that writes each call on a line of its own and answers `info` once the machine has been started.
-function withDocker(body, { failMirror = false, failLoad = '' } = {}) {
+// A pull of an image named in `refusePull` is refused that many times first, as Docker Hub refused every install area's
+// pulls on run 49889974857 (#3566). A stand-in `sleep` writes each wait, so the retries' waits cost the test nothing.
+function withDocker(body, { failMirror = false, failLoad = '', refusePull = {} } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'install-machine-'));
   try {
+    writeFileSync(join(dir, 'sleep'), `#!/bin/sh\nprintf '%s\\n' "$1" >> "${dir}/sleeps"\n`);
+    chmodSync(join(dir, 'sleep'), 0o755);
     writeFileSync(join(dir, 'docker'), `#!/bin/sh
 printf '%s\\n' "$*" >> "${dir}/calls"
+${Object.entries(refusePull).map(([image, times]) => `case "$*" in *' pull -q ${image}')
+  n=$(grep -c -x -F -- "$*" "${dir}/calls"); [ "$n" -gt ${times} ] || { echo 'toomanyrequests: too many failed login attempts' >&2; exit 1; };;
+esac`).join('\n')}
 case "$*" in *' info') grep -q -- '--name install-docker' "${dir}/calls";; ${failMirror ? "'pull -q mirror.gcr.io/'*) exit 1;;" : ''} ${failLoad ? `*' load --input '*/${failLoad}) touch "${dir}/load-$$"; echo 'unexpected EOF' >&2; exit 1;;` : ''} esac
 # A load ends only once both loads have started, so loads run one after the other never finish (#411).
 case "$*" in *' load --input '*)
@@ -71,8 +78,8 @@ esac
     const call = (...args) => spawnSync('bash', ['scripts/ci-install-machine.sh', ...args], {
       encoding: 'utf8', env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, RUNNER_TEMP: '/runner-temp' },
     });
-    const calls = () => (existsSync(join(dir, 'calls')) ? readFileSync(join(dir, 'calls'), 'utf8').trim().split('\n') : []);
-    return body({ call, calls });
+    const lines = file => (existsSync(join(dir, file)) ? readFileSync(join(dir, file), 'utf8').trim().split('\n') : []);
+    return body({ call, calls: () => lines('calls'), sleeps: () => lines('sleeps') });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -135,3 +142,40 @@ for (const cut of ['gtmworks-image.tar', 'gtmworks-sandbox-image.tar']) {
     assert.equal(lines.some(line => line.includes(' tag ')), false, 'nothing is tagged');
   }, { failLoad: cut }));
 }
+
+// Every install area failed on run 49889974857 within the same minute (#3566): the machine pulled each image once, the
+// first time a `docker run` or `compose up` named it, and Docker Hub refused every anonymous pull while the mirror served
+// none either. The runs before and after it passed. `pull` fetches every Docker Hub image the proof runs before the area
+// starts, each tried again over minutes, so an incident of a minute fails no area.
+const listed = run('images').stdout.trim().split('\n');
+const fromDockerHub = listed.filter(image => !/^[a-z0-9.-]+\.[a-z]+(:\d+)?\//.test(image));
+const node = 'node:22.14.0-alpine3.21@sha256:9bef0ef1e268f60627da9ba7d7605e8831d5b56ad07487d24d1aa386336d1944';
+
+test('pull fetches every Docker Hub image the proof runs onto the machine, and no other', () => withDocker(({ call, calls }) => {
+  const out = call('pull');
+  assert.equal(out.status, 0, out.stderr);
+  assert.ok(fromDockerHub.includes(node) && fromDockerHub.length > 5, 'the list is the proof\'s images');
+  assert.deepEqual(calls().sort(), fromDockerHub.map(image => `--host tcp://127.0.0.1:2375 pull -q ${image}`).sort());
+}));
+
+test('pull tries a refused image again, waiting longer each time, and passes once a try gets it', () => withDocker(({ call, calls, sleeps }) => {
+  const out = call('pull');
+  assert.equal(out.status, 0, out.stderr);
+  assert.equal(calls().filter(line => line.endsWith(` pull -q ${node}`)).length, 4, 'three refusals, then the image');
+  const waits = sleeps().map(Number);
+  assert.equal(waits.length, 3, 'one wait before each try again');
+  assert.ok(waits.every((wait, i) => i === 0 || wait > waits[i - 1]), 'each wait is longer than the one before');
+}, { refusePull: { [node]: 3 } }));
+
+test('pull fails naming the image no try got, after every try, and still fetches the others', () => withDocker(({ call, calls, sleeps }) => {
+  const out = call('pull');
+  assert.notEqual(out.status, 0, 'an image the machine never got fails the step');
+  assert.match(out.stderr, new RegExp(`install check failed: pull ${node.replace(/[.]/g, '\\.')}`));
+  const tries = calls().filter(line => line.endsWith(` pull -q ${node}`)).length;
+  assert.ok(tries >= 5, `it tried ${tries} times`);
+  // Minutes, so the try after the last wait falls after an incident like run 49889974857's.
+  assert.ok(sleeps().map(Number).reduce((a, b) => a + b, 0) >= 180, 'its waits add up to three minutes or more');
+  for (const image of fromDockerHub.filter(image => image !== node)) {
+    assert.ok(calls().includes(`--host tcp://127.0.0.1:2375 pull -q ${image}`), `${image} is still pulled`);
+  }
+}, { refusePull: { [node]: 99 } }));

@@ -1,6 +1,7 @@
 # The machine and the images every install area starts from (#406, #411), written once so the `install` matrix and the
-# `install-measure` job cannot drift apart: one isolated Docker machine for the area alone, and the app and work sandbox
-# images the run's `image` job made (#608), loaded into that machine under the tags a source install names.
+# `install-measure` job cannot drift apart: one isolated Docker machine for the area alone, the registry images the
+# proof runs (#3566), and the app and work sandbox images the run's `image` job made (#608), loaded into that machine
+# under the tags a source install names.
 name: Install machine
 description: Start the isolated Docker machine an install area runs on and load the run's images into it.
 inputs:
@@ -18,6 +19,11 @@ runs:
     - name: start the isolated Docker machine
       shell: bash
       run: bash scripts/ci-install-machine.sh start
+    # Every Docker Hub image the install proof runs, pulled before the area starts and each tried again over minutes
+    # (#3566): a registry that refuses for a minute fails no area, as it failed every one on run 49889974857.
+    - name: pull the registry images
+      shell: bash
+      run: bash scripts/ci-install-machine.sh pull
     # The image the run built once (#403), loaded under the tag the source install's compose file names. Each archive is
     # checked against the digest the image job wrote, and downloaded again when it was cut short (#3305).
     - name: download the image

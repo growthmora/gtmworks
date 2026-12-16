@@ -142,10 +142,14 @@ test('the install and measurement jobs share one composite action for their mach
   }
   const action = load(readFileSync('.github/actions/install-machine/action.yml', 'utf8'));
   assert.equal(action.runs.using, 'composite');
-  assert.deepEqual(action.runs.steps.map(step => step.name), ['start the isolated Docker machine', 'download the image', 'download the work sandbox image', 'load the images']);
+  assert.deepEqual(action.runs.steps.map(step => step.name), ['start the isolated Docker machine', 'pull the registry images', 'download the image', 'download the work sandbox image', 'load the images']);
   for (const step of action.runs.steps.filter(step => step.run)) assert.equal(step.shell, 'bash', `${step.name} names its shell`);
-  const [start, image, sandbox, loadBoth] = action.runs.steps;
+  const [start, pull, image, sandbox, loadBoth] = action.runs.steps;
   assert.equal(start.run.trim(), 'bash scripts/ci-install-machine.sh start');
+  // #3566: the registry images reach the machine before the area starts, each tried again over minutes
+  // (tests/ci-install-machine.test.mjs), and an image no try got fails the job there, by its name.
+  assert.equal(pull.run.trim(), 'bash scripts/ci-install-machine.sh pull');
+  assert.equal(pull['continue-on-error'], undefined, 'a failed pull fails the job');
   // #3305: each archive is checked against the digest the image job wrote, and downloaded again when it was cut short.
   assert.equal(image.uses, './.github/actions/download-archive');
   assert.deepEqual(image.with, { name: 'gtmworks-image', file: 'gtmworks-image.tar', sha256: '${{ inputs.image-sha256 }}' });
