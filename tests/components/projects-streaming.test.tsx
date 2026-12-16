@@ -32,6 +32,12 @@ function Streamed({ waiting }: { waiting?: Promise<string> }) {
 }
 // The boundary sits inside the page's frame, as the transcript does in the chat (app/conversation/view.tsx): a frame that
 // draws nothing new passes a changed context down to what it holds.
+/** The comment that opens the boundary the server drew in `box`, which React's reveal script marks. */
+const boundaryOf = (box: Element) => {
+ const walker = document.createTreeWalker(box, NodeFilter.SHOW_COMMENT);
+ for (let node = walker.nextNode(); node; node = walker.nextNode()) if ((node as Comment).data.startsWith('$')) return node as Comment & { _reactRetry?: () => void };
+ return null;
+};
 const page = (content: ReactNode) => <ProjectsProvider company="co-1" slug="rs"><Names/><main><Suspense fallback={<p data-fallback>Loading</p>}>{content}</Suspense></main></ProjectsProvider>;
 
 test('a projects read that lands while a boundary still streams in leaves the boundary to its streamed content (#3535)', async () => {
@@ -42,9 +48,7 @@ test('a projects read that lands while a boundary still streams in leaves the bo
  document.body.append(box);
  // Its content has arrived and waits to be revealed: React's own reveal script marks the boundary so ("$~", react-dom's
  // `$RC`), and the page goes on hydrating everything else meanwhile.
- const walker = document.createTreeWalker(box, NodeFilter.SHOW_COMMENT);
- let marker: Comment | null = null;
- for (let node = walker.nextNode(); node; node = walker.nextNode()) if ((node as Comment).data.startsWith('$')) { marker = node as Comment; break; }
+ const marker = boundaryOf(box);
  expect(marker, 'the server left the boundary to come').toBeTruthy();
  marker!.data = '$~';
  roots.push(hydrateRoot(box, page(<Streamed/>), { onRecoverableError: () => {} }));
@@ -69,9 +73,7 @@ test('a reader of the projects inside a boundary still streaming in hydrates as 
  const box = document.createElement('div'); box.dataset.streaming = '';
  box.innerHTML = renderToString(streamed(<Streamed/>));
  document.body.append(box);
- const walker = document.createTreeWalker(box, NodeFilter.SHOW_COMMENT);
- let marker: (Comment & { _reactRetry?: () => void }) | null = null;
- for (let node = walker.nextNode(); node; node = walker.nextNode()) if ((node as Comment).data === '$') { marker = node as Comment; break; }
+ const marker = boundaryOf(box);
  expect(marker, 'the server drew the boundary').toBeTruthy();
  marker!.data = '$~';
  const mismatches: unknown[] = [];

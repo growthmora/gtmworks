@@ -99,6 +99,8 @@ export type Steer={stop?:()=>Promise<string|null>,answer?:(text:string)=>Promise
 // Turn, a retry waits or a lost turn holds the rest back; `held` while a reply waits to be continued (a rate limit's
 // retry, #1493). `person` is whose browser keeps the queue.
 export type QueueTurn={busy:boolean,held:boolean,person:string};
+// The waits before a queue refused because a Turn runs looks again: the first, doubled after each refusal up to the last.
+const firstLookAgain=1000, lastLookAgain=8000;
 const isCommand=(typed:string)=>/^\/\w/.test(typed)&&!/^\/agent(\s|$)/.test(typed);
 // The typed session commands the page runs as their buttons do (#1509, B59; Hermes Desktop's slash-session-commands.ts):
 // /steer and /queue (and their aliases /s and /q) on the page's steer and queue, /retry as Regenerate on the last message. /undo is
@@ -204,11 +206,12 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
    });
   } finally {
    handing.current=false;
-   if(again) setHanded(count=>count+1);
    // Refused because a Turn runs that this page may already have seen end (the server hears of a Turn's end a moment after
-   // the page can, #3535): no end may come to wake the queue, so it looks again after a wait, longer each time.
-   else if(busyRefused) { const wait=Math.min(1000*2**busyTries.current++,8000); clearTimeout(lookAgain.current); lookAgain.current=setTimeout(()=>setHanded(count=>count+1),wait); }
+   // the page can, #3535): no end may come to wake the queue, so it looks again after a wait, longer each time it is
+   // refused in a row.
+   if(busyRefused) { const wait=Math.min(firstLookAgain*2**busyTries.current,lastLookAgain); busyTries.current+=1; clearTimeout(lookAgain.current); lookAgain.current=setTimeout(()=>setHanded(count=>count+1),wait); }
    else busyTries.current=0;
+   if(again) setHanded(count=>count+1);
   }
  },[queueing?.person,conversation.id,change]); // eslint-disable-line react-hooks/exhaustive-deps, react-hooks/memo-dependencies -- sendNow reads this render's sending
  const head=nextUp(queue);
