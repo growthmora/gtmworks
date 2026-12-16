@@ -426,10 +426,13 @@ test('Move all cards of three cards, and of none, leaves the page\'s count of it
   await expect.poll(()=>own.length,{timeout:5000}).toBe(3);
   expect(await cardNames(boardFrame,'Done')).toEqual(['One','Two','Three']);
   await othersRenameDrawnAsItCame('Second');
-  // None moved: no change comes back, and the one write counted is taken away at once.
+  // None moved: no change comes back, and the one write counted is taken away at once. The board settles first: a read the
+  // page makes itself after its own write (the test stack's disorder asks for one, addons/plan-board/disorder.mjs) holds the
+  // board busy until it is drawn, and is the page's own, not one the other person's change caused.
   answer=saved(one.page,'POST','lists/');
   await moveAll('Ideas','Done');
   await (await answer).finished();
+  await settled(boardFrame.locator('#canvas'),'the board');
   await othersRenameDrawnAsItCame('Two');
   expect(own).toHaveLength(3);
   expect(await cardNames(boardFrame,'Done')).toEqual(['One','Two','Three']);
@@ -446,7 +449,8 @@ test('Move all cards of three cards, and of none, leaves the page\'s count of it
   holdingOwn=false;
   for(const send of heldOwn.splice(0)) send();
   await expect.poll(()=>cardNames(boardFrame,'Ideas')).toEqual(['Solo']);
-  expect(await cardNames(boardFrame,'Done')).toEqual(['One','Again','Three']);
+  // The read the other person's change asked for may still be on its way: the board holds their change once it is drawn.
+  await expect.poll(()=>cardNames(boardFrame,'Done')).toEqual(['One','Again','Three']);
   expect(own).toHaveLength(4);
  } finally { await one.context.close(); await other.context.close(); }
 });
