@@ -239,6 +239,29 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   LANE=0 bash scripts/web.sh build
   GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes npx playwright test "${filters[@]}" --repeat-each=10 --retries=0
   ;;
+ area-specs)
+  # The browser specs of the app areas a pull request changes, each run once (#3536): the workflow's `changes` job lists
+  # them (scripts/area-specs.mjs, which holds the map and the time budget) and passes them here as arguments. They run as the
+  # shards run them, with the suite's own retry and the measured and alone projects left to their jobs.
+  shift
+  (( $# > 0 )) || { echo 'the area-specs stage takes the spec files to run' >&2; exit 2; }
+  for spec in "$@"; do [[ $spec =~ ^tests/[A-Za-z0-9._-]+\.spec\.ts$ && -f $spec ]] || { echo "the area-specs stage takes spec files in tests/: $spec" >&2; exit 2; }; done
+  # Playwright takes a positional argument as a regex over the test's path: escape each, so the file selects itself alone.
+  filters=()
+  for spec in "$@"; do filters+=("$(printf '%s' "$spec" | sed 's/[.[\*^$()+?{}|]/\\&/g')"); done
+  # The files Playwright lists for those filters must be exactly the ones given, as in `specs`: a spec the filter missed, or
+  # another it caught, would otherwise pass unrun or run unasked.
+  expected=$(printf '%s\n' "${@##*/}" | sort)
+  listed=$(GTMWORKS_HOSTED_ELSEWHERE=true npx playwright test "${filters[@]}" --list --reporter=json | node -e '
+let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);const f=new Set;const w=x=>{for(const y of x.suites||[]){for(const t of y.specs||[])f.add(t.file.replace(/^.*\//,""));w(y)}};w(r);console.log([...f].sort().join("\n"))})')
+  [[ $listed == "$expected" ]] || { echo "the area-specs stage selected other files than it was given: $listed" >&2; exit 1; }
+  load_images
+  images_loaded
+  start_lanes
+  wait_lanes
+  LANE=0 bash scripts/web.sh build
+  GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes GTMWORKS_HOSTED_ELSEWHERE=true npx playwright test "${filters[@]}"
+  ;;
  flaky-repeat)
   # The tests of every `flaky` issue a pull request closes, each run 50 times with no retry (#2545, docs/testing.md). The
   # workflow's `changes` job reads the closed issues and writes the tests as a JSON file (scripts/flaky-repeat.mjs plan);
@@ -465,5 +488,5 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   export INSTALL_LANE_FOREIGN_OWNER=1
   DOCKER_HOST=$machine bash scripts/ci-install-check.sh "$@"
   ;;
-  *) echo 'usage: ./ci.sh check | fast | static | components | database | images | integration | smoke | boot | specs | flaky-repeat | disorder <seed> | chat-open | cloud-verify | budgets | install [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | measure | pair-handoff]' >&2; exit 2;;
+  *) echo 'usage: ./ci.sh check | fast | static | components | database | images | integration | smoke | boot | specs | area-specs | flaky-repeat | disorder <seed> | chat-open | cloud-verify | budgets | install [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | measure | pair-handoff]' >&2; exit 2;;
 esac

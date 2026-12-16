@@ -185,6 +185,26 @@ test('a pull request that changes a browser spec starts the repeated specs stage
   assert.equal(started({ event: 'pull_request', draft: false, files: heavyFiles }).includes('specs'), false);
 });
 
+// #3536: a pull request that changes an app area runs that area's browser specs once, from the list the real step gives;
+// the merge queue and main never plan it, and a pull request that already runs the whole browser suite does not either.
+test('a pull request that changes an app area starts the area specs stage with its specs, and the queue and main never do', () => {
+  const page = ['app/c/[slug]/numbers/page.tsx'];
+  const specs = ['tests/numbers-board.spec.ts', 'tests/numbers.spec.ts', 'tests/plan-board.spec.ts'];
+  const pull = classify('pull_request', page, '', '', {}, specs);
+  assert.equal(pull['area-specs-run'], 'true');
+  assert.equal(pull['area-specs'], 'tests/numbers-board.spec.ts tests/numbers.spec.ts');
+  assert.equal(pull['area-specs-left'], '');
+  assert.ok(started({ event: 'pull_request', draft: false, files: page, answers: pull }).includes('area-specs'));
+  for (const event of ['merge_group', 'push']) {
+    const answers = classify(event, page, '', '', {}, specs);
+    assert.equal(answers['area-specs-run'], undefined, event);
+    assert.equal(started({ event, files: page, answers }).includes('area-specs'), false, event);
+  }
+  // An area with no spec, and an edit alone, ask for nothing.
+  assert.equal(classify('pull_request', ['app/c/[slug]/routines/page.tsx'], '', '', {}, specs)['area-specs-run'], 'false');
+  assert.equal(classify('pull_request', page, 'edited', '', {}, specs)['area-specs-run'], undefined);
+});
+
 // #2800 (decision 0175): a push to main runs the queue's fast gate, so the CI workflow on main is red only when the gate
 // is; the whole suite runs in `Full suite after merge`.
 test('a push to main runs the fast gate for a code change, and none of the heavy ones for documents only', () => {
@@ -195,7 +215,7 @@ test('a push to main runs the fast gate for a code change, and none of the heavy
 // #1219, #1071: main takes pull requests through the merge queue, so the workflow runs for a group of it, by a push's
 // rule: every suite unless every file of the group's change is a document. The first job's real step is run here, over
 // a throwaway repository whose main is the group's base, with the event GitHub sends for a group.
-function classify(event, files, action = '', baseFrom = '', extra = {}) {
+function classify(event, files, action = '', baseFrom = '', extra = {}, baseFiles = []) {
   const dir = mkdtempSync(join(tmpdir(), 'ci-group-'));
   try {
     const git = (...args) => execFileSync('git', ['-c', 'user.name=ci', '-c', 'user.email=ci@example.invalid', ...args], { cwd: dir, encoding: 'utf8' }).trim();
@@ -207,6 +227,12 @@ function classify(event, files, action = '', baseFrom = '', extra = {}) {
     copyFileSync(resolve('scripts/browser-shards.mjs'), join(dir, 'scripts/browser-shards.mjs'));
     mkdirSync(join(dir, 'tests'));
     copyFileSync(resolve('tests/browser-shard-times.json'), join(dir, 'tests/browser-shard-times.json'));
+    // #3536: a pull request's step maps the app areas it changes to their browser specs, the files of the base it names.
+    copyFileSync(resolve('scripts/area-specs.mjs'), join(dir, 'scripts/area-specs.mjs'));
+    for (const file of baseFiles) {
+      mkdirSync(join(dir, dirname(file)), { recursive: true });
+      writeFileSync(join(dir, file), 'base\n');
+    }
     git('add', '.');
     git('commit', '-q', '-m', 'base');
     const base = git('rev-parse', 'HEAD');

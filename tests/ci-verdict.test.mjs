@@ -14,7 +14,7 @@ import { join, resolve } from 'node:path';
 // when any area failed or was cancelled. The fast job's steps (scripts/ci-fast.mjs, #258) are listed one by one, and
 // each must succeed; its component tests may be skipped only when the first job did not ask for them.
 const script = resolve('scripts/ci-verdict.mjs');
-const stages = ['IMAGE', 'DATABASE', 'SMOKE', 'BOOT', 'INTEGRATION', 'SPECS', 'FLAKY_REPEAT', 'CHAT_OPEN', 'CLOUD_VERIFY', 'INSTALL'];
+const stages = ['IMAGE', 'DATABASE', 'SMOKE', 'BOOT', 'INTEGRATION', 'SPECS', 'AREA_SPECS', 'FLAKY_REPEAT', 'CHAT_OPEN', 'CLOUD_VERIFY', 'INSTALL'];
 const fastSteps = 'discovery=success docs=success i18n=success probes=success openapi=success lint=success typecheck=success knip=success node=success components=success';
 const green = {
   CHANGES_RESULT: 'success', FAST_RESULT: 'success', FAST_STEPS: fastSteps, COMPONENTS_RUN: 'true',
@@ -50,7 +50,7 @@ test('a light pull request passes with every queue stage skipped, and a stage it
 // for and must be green; the browser shards, the image, the chat's open time, the cloud walk and the install proof are
 // not, and pass skipped, as they run after the merge in `Full suite after merge` and block nothing.
 test('the fast gate passes with the whole suite skipped, and is red when the smoke set or the boot proof is not green', () => {
-  const gate = Object.fromEntries(['IMAGE', 'INTEGRATION', 'SPECS', 'FLAKY_REPEAT', 'CHAT_OPEN', 'CLOUD_VERIFY', 'INSTALL'].flatMap(stage => [[`${stage}_RUN`, 'false'], [`${stage}_RESULT`, 'skipped']]));
+  const gate = Object.fromEntries(['IMAGE', 'INTEGRATION', 'SPECS', 'AREA_SPECS', 'FLAKY_REPEAT', 'CHAT_OPEN', 'CLOUD_VERIFY', 'INSTALL'].flatMap(stage => [[`${stage}_RUN`, 'false'], [`${stage}_RESULT`, 'skipped']]));
   assert.equal(verdict(gate), 0);
   for (const stage of ['SMOKE', 'BOOT']) {
     for (const result of ['failure', 'cancelled', 'skipped']) assert.equal(verdict({ ...gate, [`${stage}_RESULT`]: result }), 1, `${stage} ${result}`);
@@ -199,7 +199,7 @@ test('the flaky repeat is a job of its own: asked for by `changes` on a pull req
   const arm = ci.slice(start, ci.indexOf('\n  ;;', start));
   assert.match(arm, /start_lanes\n  wait_lanes\n  LANE=0 bash scripts\/web\.sh build\n  GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=\$lanes node scripts\/flaky-repeat\.mjs run "\$tests"/);
   assert.doesNotMatch(arm, /--retries=[1-9]/, 'no retry');
-  assert.ok(ci.includes('| specs | flaky-repeat | disorder <seed> | chat-open |'), 'the usage lists the stage');
+  assert.ok(ci.includes('| specs | area-specs | flaky-repeat | disorder <seed> | chat-open |'), 'the usage lists the stage');
 });
 
 test('the flaky repeat: skipped passes only when `changes` answered false, and a failed or cancelled run is red (#2545)', () => {
@@ -210,6 +210,67 @@ test('the flaky repeat: skipped passes only when `changes` answered false, and a
   for (const result of ['failure', 'cancelled']) assert.equal(verdict({ FLAKY_REPEAT_RUN: 'false', FLAKY_REPEAT_RESULT: result }), 1, result);
   // A `changes` job that failed answers nothing: the repeat is then asked for, and its skip is red with it.
   assert.equal(verdict({ CHANGES_RESULT: 'failure', FLAKY_REPEAT_RUN: '', FLAKY_REPEAT_RESULT: 'skipped' }), 1);
+});
+
+// #3536: a pull request runs, once, the browser specs of the app areas it changes, in a job of its own that `changes` hands
+// the list; `check` is red when the list was not empty and the job is not green, and the job runs on a pull request only.
+test('the area specs stage: skipped passes only with no list, and a failed, cancelled or skipped run of a list is red (#3536)', () => {
+  assert.equal(verdict({ AREA_SPECS_RUN: 'true', AREA_SPECS_RESULT: 'success' }), 0);
+  for (const result of ['failure', 'cancelled', 'skipped']) assert.equal(verdict({ AREA_SPECS_RUN: 'true', AREA_SPECS_RESULT: result }), 1, result);
+  assert.equal(verdict({ AREA_SPECS_RUN: 'false', AREA_SPECS_RESULT: 'skipped' }), 0);
+  for (const result of ['failure', 'cancelled']) assert.equal(verdict({ AREA_SPECS_RUN: 'false', AREA_SPECS_RESULT: result }), 1, result);
+  // The stage alone failing turns the verdict red: it is a stage the script knows, not a name it ignores.
+  const run = spawnSync(process.execPath, [script], { encoding: 'utf8', env: { PATH: process.env.PATH, ...green, AREA_SPECS_RUN: 'true', AREA_SPECS_RESULT: 'failure' } });
+  assert.equal(run.status, 1);
+  assert.match(run.stdout, /AREA_SPECS_RUN=true AREA_SPECS_RESULT=failure/);
+});
+
+test('the area specs job runs on a pull request only, from the list `changes` gives, and check reads it (#3536)', async () => {
+  const { load } = await import('js-yaml');
+  const { jobs } = load(readFileSync('.github/workflows/ci.yml', 'utf8'));
+  const job = jobs['area-specs'];
+  assert.ok(job, 'the workflow has an area-specs job');
+  assert.deepEqual(job.needs, ['changes']);
+  assert.equal(job.if, "${{ !cancelled() && github.event_name == 'pull_request' && needs.changes.outputs.area-specs-run == 'true' }}");
+  assert.ok(job['timeout-minutes'] >= 30, 'a ceiling for a hang');
+  const step = job.steps.find(entry => entry.name === 'area specs');
+  // The list reaches the script through the environment, never inside the command's text.
+  assert.equal(step.env.AREA_SPECS, '${{ needs.changes.outputs.area-specs }}');
+  assert.equal(step.env.AREA_SPECS_LEFT, '${{ needs.changes.outputs.area-specs-left }}');
+  assert.doesNotMatch(step.run, /\$\{\{/);
+  assert.match(step.run, /\.\/ci\.sh area-specs "\$\{specs\[@\]\}"/);
+  assert.equal(jobs.changes.outputs['area-specs-run'], '${{ steps.classify.outputs.area-specs-run }}');
+  assert.equal(jobs.changes.outputs['area-specs'], '${{ steps.classify.outputs.area-specs }}');
+  assert.match(jobs.changes.steps.find(entry => entry.id === 'classify').run, /node scripts\/area-specs\.mjs plan < "\$RUNNER_TEMP\/changed-files"/);
+  assert.ok(jobs.check.needs.includes('area-specs'), 'the required check waits for the stage');
+  const env = jobs.check.steps.at(-1).env;
+  assert.equal(env.AREA_SPECS_RUN, "${{ github.event_name == 'pull_request' && needs.changes.outputs.area-specs-run == 'true' }}");
+  assert.equal(env.AREA_SPECS_RESULT, '${{ needs.area-specs.result }}');
+  // Evaluated for each event: only a pull request with a list runs it; the queue, main and a manual run never do.
+  const evaluate = (source, context) => new Function('github', 'needs', 'cancelled',
+    `return (${source.replace(/^\$\{\{|\}\}$/g, '').trim().replace(/\b(github|needs)((?:\.[\w-]+)+)/g, path => path.split('.').map((part, n) => (n ? `?.[${JSON.stringify(part)}]` : part)).join(''))});`,
+  )(context.github, context.needs, () => false);
+  const needs = run => ({ changes: { result: 'success', outputs: run === undefined ? {} : { 'area-specs-run': run } } });
+  for (const event of ['pull_request', 'merge_group', 'push', 'workflow_dispatch']) {
+    assert.equal(evaluate(job.if, { github: { event_name: event }, needs: needs('true') }), event === 'pull_request', event);
+    assert.equal(evaluate(env.AREA_SPECS_RUN, { github: { event_name: event }, needs: needs('true') }), event === 'pull_request', event);
+  }
+  // No list, and a run that never planned (an edit, the queue, main: no output at all), start nothing and ask for nothing.
+  for (const run of ['false', undefined]) {
+    assert.equal(evaluate(job.if, { github: { event_name: 'pull_request' }, needs: needs(run) }), false, String(run));
+    assert.equal(evaluate(env.AREA_SPECS_RUN, { github: { event_name: 'pull_request' }, needs: needs(run) }), false, String(run));
+  }
+  // ci.sh runs the listed specs once: no repeat, the measured and alone projects left to their jobs.
+  const ci = readFileSync('ci.sh', 'utf8');
+  const start = ci.indexOf('\n area-specs)');
+  assert.ok(start >= 0, 'ci.sh has an area-specs arm');
+  const arm = ci.slice(start, ci.indexOf('\n  ;;', start));
+  assert.match(arm, /GTMWORKS_HOSTED_ELSEWHERE=true npx playwright test "\$\{filters\[@\]\}"$/);
+  assert.doesNotMatch(arm, /--repeat-each/);
+  assert.ok(arm.includes('the area-specs stage selected other files than it was given'), 'the listed files are checked first');
+  // The job's lanes are the ones the budget was planned for, beside the map (scripts/area-specs.mjs).
+  const { LANES } = await import('../scripts/area-specs.mjs');
+  assert.equal(step.env.GTMWORKS_TEST_LANES, String(LANES));
 });
 
 // #2342, #2432: the repeated specs stage runs only on a pull request that adds or changes a browser spec, and repeats
@@ -459,7 +520,7 @@ test('ci.yml decides the suites in its first job, gates each suite on it, and ju
   const step = jobs.check.steps.at(-1);
   assert.equal(step.run, 'node scripts/ci-verdict.mjs');
   assert.equal(jobs.check.if, '${{ always() }}');
-  assert.deepEqual(jobs.check.needs, ['changes', 'fast', 'image', 'database', 'smoke', 'boot', 'integration', 'chat-open', 'cloud-verify', 'specs', 'flaky-repeat', 'install', 'edit-code-result']);
+  assert.deepEqual(jobs.check.needs, ['changes', 'fast', 'image', 'database', 'smoke', 'boot', 'integration', 'chat-open', 'cloud-verify', 'specs', 'area-specs', 'flaky-repeat', 'install', 'edit-code-result']);
   // The image build is judged by what the full browser suite or the install proof asked for, by the job's own result,
   // and by the manual run the measurement always makes (#403, #411); a pull request asks for none (#2494).
   assert.equal(step.env.IMAGE_RUN, "${{ needs.changes.outputs.integration == 'true' || needs.changes.outputs.install != 'false' || github.event_name == 'workflow_dispatch' }}");
