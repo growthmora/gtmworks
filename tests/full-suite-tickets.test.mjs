@@ -242,10 +242,10 @@ function fakeGh({ open = [], closed = [], events = {}, timeline = {}, pulls = {}
     if (m) { if (!(m[1] in pulls)) throw new Error('HTTP 404'); return JSON.stringify(pulls[m[1]]); }
     m = line.match(/^api repos\/o\/r\/compare\/(\S+)$/);
     if (m) { if (!(m[1] in compare)) throw new Error('HTTP 404'); return JSON.stringify({ status: compare[m[1]] }); }
-    m = line.match(/^api --method (POST|PATCH) (repos\/o\/r\/issues(?:\/\d+(?:\/comments)?)?) --input -$/);
+    m = line.match(/^api --method (POST|PATCH|PUT) (repos\/o\/r\/issues(?:\/\d+(?:\/comments|\/labels)?)?) --input -$/);
     if (m) {
       if (refuse && refuse.test(m[2])) throw Object.assign(new Error('failed'), { stderr: 'HTTP 502' });
-      written.push({ path: m[2], data: JSON.parse(input), ...(m[1] === 'PATCH' ? { method: 'PATCH' } : {}) });
+      written.push({ path: m[2], data: JSON.parse(input), ...(m[1] === 'POST' ? {} : { method: m[1] }) });
       return JSON.stringify({ number: 900 + written.length, html_url: `https://example.test/${written.length}` });
     }
     throw new Error(`unexpected call: ${line}`);
@@ -655,9 +655,14 @@ test('an incident whose failing tests do not fit its body keeps every test in co
   assert.deepEqual(items.map(item => item.title), [INCIDENT_TITLE]);
   const github = fakeGh();
   assert.equal(file(github, items).failed, false);
-  const [created, ...comments] = github.written;
+  const [created, ...rest] = github.written;
+  const ready = rest.pop();
+  const comments = rest;
   assert.equal(created.path, 'repos/o/r/issues');
-  for (const { data } of github.written) assert.ok(data.body.length <= BODY_LIMIT, `${data.body.length} characters`);
+  for (const { data } of [created, ...comments]) assert.ok(data.body.length <= BODY_LIMIT, `${data.body.length} characters`);
+  // Ready for a session only once every failing test is on it (#3610's review).
+  assert.deepEqual(created.data.labels, ['bug', 'priority:p0', 'needs-info', 'area:ci']);
+  assert.deepEqual([ready.method, ready.path, ready.data.labels], ['PUT', 'repos/o/r/issues/901/labels', ['bug', 'priority:p0', 'ready-for-agent', 'area:ci']]);
   assert.match(created.data.body, /they are in the comments below/);
   assert.equal((created.data.body.match(/^- \[ \] The job /gm) ?? []).length, 2, 'a check for each job, in the body');
   assert.ok(comments.length > 1 && comments.every(item => item.path === 'repos/o/r/issues/901/comments'), 'the comments are on the incident it opened');
@@ -692,4 +697,23 @@ test('a named test keeps its own ticket beside the incident, and its shard is no
   assert.deepEqual(items.map(item => item.title), [testTitle, INCIDENT_TITLE]);
   assert.deepEqual(items[1].jobs.map(job => job.name), ['install-backup-engines', 'integration (1)', 'install-updater']);
   assert.equal(typeof items[0].olderThanFix, 'string', 'the test is still held back by a fix its run lacks');
+});
+
+test('an incident whose failing tests could not all be posted stays needs-info, never ready with part of its evidence (#3610\'s review)', () => {
+  const many = Array.from({ length: 400 }, (_, index) => [`a long test name ${'x'.repeat(200)} ${index}`, 'unexpected', [result('failed', `fault ${'y'.repeat(200)} ${index}`)]]);
+  const items = tickets({ jobs: [{ name: 'suite / integration (1)', conclusion: 'failure', html_url: 'https://x/job/1' }], shards: [shard(1, ...many), shard(2, ...many)], sha, runUrl });
+  const github = fakeGh({ refuse: /^repos\/o\/r\/issues\/901\/comments$/ });
+  assert.equal(file(github, items).failed, true);
+  assert.deepEqual(github.written.map(item => item.path), ['repos/o/r/issues']);
+  assert.ok(github.written[0].data.labels.includes('needs-info'));
+});
+
+test('an incident claimed between the list and the read again is named by the incident a new job opens (#3610\'s review)', () => {
+  const [first] = incidentOf(runJobs.slice(0, 2));
+  const later = incidentOf([...runJobs.slice(0, 2), { name: 'suite / cloud-verify', conclusion: 'failure', html_url: 'https://x/job/500', step: 'walk' }], 'def456');
+  // The list shows #50 unclaimed; read again, it is being built.
+  const github = fakeGh({ open: [{ number: 50, title: INCIDENT_TITLE, body: first.body, labels: [] }], now: { 50: { number: 50, state: 'open', title: INCIDENT_TITLE, body: first.body, labels: [{ name: 'building' }] } } });
+  file(github, later);
+  const opened = github.written.find(item => item.path === 'repos/o/r/issues');
+  assert.match(opened.data.body, /while #50, the incident before, was being built/);
 });

@@ -260,6 +260,7 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
     # html-functional, playwright-report/*.log): the measured repeats write a report and a server log of their own over
     # the same paths.
     if (( ${#functional[@]} > 0 )); then
+      rm -rf playwright-report/html-functional
       [[ ! -d playwright-report/html ]] || mv playwright-report/html playwright-report/html-functional
       [[ ! -f playwright-report/server.log ]] || mv playwright-report/server.log playwright-report/server-functional.log
     fi

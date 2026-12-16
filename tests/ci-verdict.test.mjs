@@ -343,6 +343,9 @@ test('the repeated specs stage runs on a pull request only, and check reads its 
   assert.ok(measuredArm.includes('mv playwright-report/html playwright-report/html-functional'), 'the functional report is kept');
   assert.ok(measuredArm.includes('mv playwright-report/server.log playwright-report/server-functional.log'), 'lane 0\'s functional server log is kept');
   assert.doesNotMatch(measuredArm, /mktemp/, 'nothing leaves the folders the job uploads');
+  assert.ok(measuredArm.indexOf('rm -rf playwright-report/html-functional') < measuredArm.indexOf('mv playwright-report/html playwright-report/html-functional'), 'a report from an earlier run is replaced, never nested');
+  const log = specs.steps.find(entry => entry.with?.name === 'lane-server-log-specs-functional');
+  assert.deepEqual([log?.if, log?.with.path], ['always()', 'playwright-report/server-functional.log'], 'the functional server log is kept whatever the result');
   const upload = specs.steps.find(entry => entry.with?.name === 'playwright-report-specs-functional');
   assert.equal(upload?.with.path, 'playwright-report/html-functional/');
   assert.equal(upload.if, 'always()');

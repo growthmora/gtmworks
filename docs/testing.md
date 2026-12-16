@@ -485,7 +485,8 @@ whole browser suite for about 25 minutes, and a flake anywhere in it ejected goo
   incidents is added to the checks of the newest one nobody is building (`building`), read again just before the write,
   and otherwise opens an incident of its own, so it always has a ticket that holds it; a job whose own ticket from before
   is still open gets its comment there. An incident's body stays under GitHub's limit: failing tests it cannot hold go
-  in comments on it. A test's run whose commit is older
+  in comments on it, and it waits as `needs-info` until they all are, then turns `ready-for-agent`. GitHub's REST has no
+  conditional write, so an edit or a claim in the second between the read again and the write is the one window left. A test's run whose commit is older
   than the fix that closed the test's ticket failed for the fault already fixed: it comments on that closed ticket, which
   stays closed, and opens no new one (#3033: a run on a commit before #3015 ended after #3015 closed #3007, and opened
   #3033 for the same test). The ticket is the newest closed as completed, read from every page of the closed

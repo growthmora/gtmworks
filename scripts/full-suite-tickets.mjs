@@ -362,8 +362,9 @@ export function fileTickets({ repository, sha, items, gh, log = console.log }) {
     const comment = (number, bodies) => {
       for (const body of bodies) {
         try { log(post(`repos/${repository}/issues/${number}/comments`, { body }).html_url); }
-        catch (error) { log(`::warning::could not comment on #${number} for the CI incident: ${firstLineOf(error)}`); failed = true; return; }
+        catch (error) { log(`::warning::could not comment on #${number} for the CI incident: ${firstLineOf(error)}`); failed = true; return false; }
       }
+      return true;
     };
     const read = number => { try { return JSON.parse(gh(['api', `repos/${repository}/issues/${number}`])); } catch (error) { log(`::warning::could not read #${number} again: ${firstLineOf(error)}`); return undefined; } };
     const building = issue => (issue.labels ?? []).some(label => (label.name ?? label) === 'building');
@@ -385,9 +386,13 @@ export function fileTickets({ repository, sha, items, gh, log = console.log }) {
       rest = rest.filter(job => !held.includes(job));
     }
     if (rest.length === 0) return;
+    // The body is written as read just before: GitHub's REST has no conditional write, so an edit or a claim in the
+    // second between the read and the write is the one window left (#3610's review); a claim before the read is kept.
     const target = incidents.findLast(issue => !building(issue));
+    let seenBuilding = incidents.findLast(building)?.number;
     if (target) {
       const now = read(target.number);
+      if (now && now.state !== 'closed' && building(now)) seenBuilding = now.number;
       if (now && now.state !== 'closed' && !building(now)) {
         let written = false;
         try { write(gh, 'PATCH', `repos/${repository}/issues/${target.number}`, { body: withChecks(now.body, rest, at, url) }); written = true; }
@@ -395,12 +400,16 @@ export function fileTickets({ repository, sha, items, gh, log = console.log }) {
         if (written) { comment(target.number, incidentComments({ jobs: rest, sha: at, runUrl: url, added: rest })); return; }
       }
     }
-    const after = incidents.findLast(building)?.number;
-    const ticket = incidentTicket({ jobs: rest, sha: at, runUrl: url, after });
+    const ticket = incidentTicket({ jobs: rest, sha: at, runUrl: url, after: seenBuilding });
+    // An incident whose failing tests go in comments is ready for a session only once they are all on it: until then it
+    // waits as `needs-info` (#3610's review).
+    const whole = ticket.comments.length === 0;
     let opened;
-    try { opened = post(`repos/${repository}/issues`, { title: INCIDENT_TITLE, body: ticket.body, labels: INCIDENT_LABELS }); log(opened.html_url); }
+    try { opened = post(`repos/${repository}/issues`, { title: INCIDENT_TITLE, body: ticket.body, labels: whole ? INCIDENT_LABELS : INCIDENT_LABELS.map(label => label === 'ready-for-agent' ? 'needs-info' : label) }); log(opened.html_url); }
     catch (error) { log(`::warning::could not open the CI incident: ${firstLineOf(error)}`); failed = true; return; }
-    if (ticket.comments.length > 0) comment(opened.number, ticket.comments);
+    if (whole || !comment(opened.number, ticket.comments)) return;
+    try { write(gh, 'PUT', `repos/${repository}/issues/${opened.number}/labels`, { labels: INCIDENT_LABELS }); }
+    catch (error) { log(`::warning::could not mark #${opened.number} ready once its failing tests were on it: ${firstLineOf(error)}`); failed = true; }
   };
   for (const item of items) {
     if (item.jobs) { fileIncident(item); continue; }
