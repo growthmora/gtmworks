@@ -32,7 +32,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { chromium } from 'playwright';
 import { compareBuilds, identityFrom } from './pair-build-identity.mjs';
-import { acknowledgedWrite, destinationsOf, evidenceFormat, judgeAgain, liveReadCarried, overall, routedTo, withRequests } from './pair-handoff-verdict.mjs';
+import { acknowledgedWrite, destinationsOf, evidenceFormat, judgeAgain, liveReadCarried, overall, ownerReadDuring, routedTo, withRequests } from './pair-handoff-verdict.mjs';
 import { ownerKey, ownerKeyHeader, openTurnsPath } from '../lib/open-turns-read.mjs';
 
 const origin=process.env.APP_ORIGIN||'http://127.0.0.1:3000';
@@ -817,12 +817,16 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  note(`candidate-era tab opened on Settings at generation ${bIdentity}`);
  // A page drawn by B while the held Turn works (#3532): B holds no Turn, so it reads the Turns open now from the owner
  // (lib/open-turns-read.mjs) and draws the held Turn's Agent working. The owner is asked, through the gateway's `/api/`,
- // whether the held Turn is still open, so a Turn that ended first decides nothing.
+ // whether the held Turn is still open, so a Turn that ended first decides nothing; and B's own read of the owner during the
+ // render is found in the gateway's log, so an Agent drawn working from a Routine or the database proves nothing (#3561).
  const heldOpen=async()=>{ const answer=await fetch(`${origin}${openTurnsPath}?company=${company}`,{headers:{[ownerKeyHeader]:/** @type {string} */ (await ownerKey({SUPABASE_SERVICE_ROLE_KEY:service}))}}).catch(()=>null); const body=answer?.ok?await answer.json().catch(()=>null):null; return Array.isArray(body?.turns)?body.turns.some(turn=>turn.conversation===heldTurn.conversation):null; };
  const openBefore=await heldOpen();
+ // The render's wall-clock window, to find B's own owner read among the gateway's lines (ownerReadDuring, #3561).
+ const renderStart=Date.now();
  const workingPage=await call('GET',`/c/${slug}/home`,admin.cookie).catch(()=>({status:'failed',text:''}));
+ const renderEnd=Date.now();
  const openAfter=await heldOpen();
- const workingDrawn={status:workingPage.status,drawnBy:generationOf(workingPage.text??''),working:new RegExp(`data-agent="${profile.id}"[^>]*data-state="working"`).test(workingPage.text??''),open:openBefore===true&&openAfter===true?true:openBefore===null||openAfter===null?null:false};
+ const workingDrawn={status:workingPage.status,drawnBy:generationOf(workingPage.text??''),working:new RegExp(`data-agent="${profile.id}"[^>]*data-state="working"`).test(workingPage.text??''),open:openBefore===true&&openAfter===true?true:openBefore===null||openAfter===null?null:false,start:renderStart,end:renderEnd};
  note(`a page drawn by ${workingDrawn.drawnBy} with the held Turn ${workingDrawn.open?'open':'not seen open'}: its Agent ${workingDrawn.working?'working':'not drawn working'}`);
  // The old tab's lazily loaded files: every static file of A's build, asked as its own loader asks (`?dpl=<A>`).
  const oldLazy=await lazyFiles(oldTab,a.statics,builds.A,token('pair-lazy-a'));
@@ -1340,7 +1344,8 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  brokenFixture('the key in the server manifest that holds it','noExposure',[keyKept]);
  observe('writes during the overlap, read back after rollback','exactlyOnce',[[{key:'description saved during the overlap',count:drafted.status===200?countIn(draft,history1)?1:0:null},{key:'comment during the overlap',count:overlapCommented.status===201?countIn(overlapComment,history1):null},{key:'baseline comment on A',count:countIn(baselineComment,history2)},{key:'comment sent across the switch (late answer)',count:/ 201 /.test(lateStatus)?countIn(lateComment,history2):null},{key:'move during the overlap',count:overlapMove.status===200?moveIds.length>=2?1:0:null}]]);
  observe('lost acknowledgement and retry: comment exactly once','exactlyOnce',[[{key:'comment sent again after its answer was lost',count:countIn(lostAck,history2)}]]);
- observe('a page drawn by B draws an Agent mid-Turn working, read from the owner','exactlyOnce',[[{key:'the held Turn\'s Agent drawn working by B',count:workingDrawn.status===200&&workingDrawn.drawnBy==='B'&&workingDrawn.open===true?(workingDrawn.working?1:0):null}]]);
+ observe('a page drawn by B draws an Agent mid-Turn working, read from the owner','exactlyOnce',[[{key:'the held Turn\'s Agent drawn working by B',count:workingDrawn.status===200&&workingDrawn.drawnBy==='B'&&workingDrawn.open===true?(workingDrawn.working?1:0):null},
+  {key:'B read the owner\'s open Turns while drawing it',count:workingDrawn.status===200&&workingDrawn.drawnBy==='B'?ownerReadDuring(log,{reader:'candidate',owner:'web',start:workingDrawn.start,end:workingDrawn.end}):null}]]);
  observe('Agent events exactly once','exactlyOnce',[[{key:'baseline Turn on A',count:baselineDelivered},{key:'Turn held across warm-up and switch',count:heldDelivered}]]);
  observe('acknowledged write before B failed, after rollback','exactlyOnce',[[{key:'theme saved by B\'s Server Action before B failed',count:ackKept(acknowledged,afterFail)}]]);
  observe('in-flight work when B failed','exactlyOnce',[[{key:'page in flight on B',count:inFlightResult.status===200?1:0}]]);
