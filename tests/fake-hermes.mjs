@@ -83,7 +83,8 @@ const pluginLoaded=(settings,name)=>settings.bundledPlugin===true||settings.plug
 // #1384: the three Plan card tools the plugin registers on every profile it loads on, the main Agent's among them.
 // #1385: the cover image an AI act's Run hands: a 1×1 PNG.
 const planCover='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
-const planCardTools=Object.freeze(['gtmworks_plan_card','gtmworks_plan_board','gtmworks_plan_comment','gtmworks_plan_suggest']);
+// #3534: and the reader of a ZIP a person attached (zips.py), on every profile too.
+const planCardTools=Object.freeze(['gtmworks_plan_card','gtmworks_plan_board','gtmworks_plan_comment','gtmworks_plan_suggest','gtmworks_read_zip']);
 /** @param {any} settings @param {string} name */
 const pluginToolOffered=(settings,name)=>pluginLoaded(settings,name)&&MAIN_PROFILE.test(name);
 /** @param {any} settings @param {string} name */

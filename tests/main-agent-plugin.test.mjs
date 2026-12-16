@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { engineServing } from './engine-records.mjs';
-import { companyProfile, publishingRule, doingWorkRule, reviewRule, connectingRule, profileConfig } from '../lib/agent-toolsets.mjs';
+import { companyProfile, publishingRule, doingWorkRule, reviewRule, connectingRule, zipRule, profileConfig } from '../lib/agent-toolsets.mjs';
 import { provideProfile } from '../lib/engine/agents.mjs';
 import { releasePlugin, pluginRevision, readOfferedPlugin, readProfilePluginState } from '../lib/engine/plugin.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
@@ -37,8 +37,9 @@ test('the install\'s plugin is offered on the main Agent\'s profile with its own
   await provided(fake,own);
   fake.settings.bundledPluginDescription=await descriptionOf();
   assert.ok((await offered(fake,main)).includes('gtmworks'),'the main Agent is offered the plugin\'s toolset');
-  // Another Agent is offered the plugin's toolset with the four Plan card tools alone (#1384, #1385), none of the main Agent's.
-  assert.deepEqual(await toolsOf(fake,own),['gtmworks_plan_card','gtmworks_plan_board','gtmworks_plan_comment','gtmworks_plan_suggest'],'another Agent is offered the Plan card tools alone');
+  // Another Agent is offered the plugin's toolset with the four Plan card tools (#1384, #1385) and the ZIP reader (#3534)
+  // alone, none of the main Agent's.
+  assert.deepEqual(await toolsOf(fake,own),['gtmworks_plan_card','gtmworks_plan_board','gtmworks_plan_comment','gtmworks_plan_suggest','gtmworks_read_zip'],'another Agent is offered the every-Agent tools alone');
   assert.ok((await toolsOf(fake,main)).includes('gtmworks_make_agent'),'the main Agent is offered its own tools beside them');
   const connection={...install(fake),profile:main};
   assert.deepEqual(await readOfferedPlugin(connection),{state:'found',offered:true,current:true});
@@ -65,7 +66,7 @@ test('the plugin\'s rule is the one the install checks hold, so a wording change
  const source=readFileSync('lib/engine/gtmworks-plugin/__init__.py','utf8');
  const block=/RULE = \(([\s\S]*?)\)\n/.exec(source)?.[1]??'';
  const text=[...block.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(found=>JSON.parse(`"${found[1]}"`)).join('');
- assert.equal(text,`## Publishing and spending\n${publishingRule}\n\n## Doing the work\n${doingWorkRule}\n\n## Handing work in for review\n${reviewRule}\n\n## Connecting an app\n${connectingRule}`,'the plugin\'s RULE and lib/agent-toolsets.mjs say the same');
+ assert.equal(text,`## Publishing and spending\n${publishingRule}\n\n## Doing the work\n${doingWorkRule}\n\n## Handing work in for review\n${reviewRule}\n\n## Connecting an app\n${connectingRule}\n\n## A ZIP a person attached\n${zipRule}`,'the plugin\'s RULE and lib/agent-toolsets.mjs say the same');
  // #1128: a board worker working a Card may still make the further Cards it needs; any other Card waits for a person.
  assert.match(doingWorkRule,/make a Card on the board only when a person asks for one/);
  assert.match(doingWorkRule,/or when you are working a Card that needs more Cards/);

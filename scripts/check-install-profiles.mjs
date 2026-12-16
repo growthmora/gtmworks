@@ -77,7 +77,7 @@ const {startConversationTurn}=await import(`${process.cwd()}/lib/conversation-st
 const {agentEngine,askedTurn,chooseTurn}=await import(`${process.cwd()}/lib/engine/handle.mjs`);
 const {chatOf}=await import(`${process.cwd()}/lib/open-turns.mjs`);
 const {findBotChat,sendBotChat}=await import(`${process.cwd()}/lib/engine/bot-chat.mjs`);
-const {companyProfile,profileConfig,noAgentGets,fixedToolsets,appToolset,forbiddenOf,profileSettingsDiffer,isMainAgentProfile,mainAgentToolset,publishingRule,doingWorkRule,reviewRule,connectingRule}=await import(`${process.cwd()}/lib/agent-toolsets.mjs`);
+const {companyProfile,profileConfig,noAgentGets,fixedToolsets,appToolset,forbiddenOf,profileSettingsDiffer,isMainAgentProfile,mainAgentToolset,publishingRule,doingWorkRule,reviewRule,connectingRule,zipRule}=await import(`${process.cwd()}/lib/agent-toolsets.mjs`);
 const {baselineSoul}=await import(`${process.cwd()}/lib/company-profiles.mjs`);
 const {provideProfile}=await import(`${process.cwd()}/lib/engine/agents.mjs`);
 const {sharedSkillNames}=await import(`${process.cwd()}/lib/shared-skills.mjs`);
@@ -151,8 +151,9 @@ const profileOf=async(person,agent)=>{ const [found]=await checked(person.from('
 // gets: the terminal, the files and code execution included (#393), no tool no Agent gets on, every Agent's own App's
 // tools beside the set (probe #1039 question 1), and every Agent's commands starting in the Company's work folder with
 // no person needed to approve each code call. No worker loop wrote its tools.
-// The Plan board tools every Agent's profile is offered: a mention's (#1384, plan.py) and a board member's (#3421, board.py).
-const everyAgentsPlanTools=['gtmworks_plan_card','gtmworks_plan_board','gtmworks_plan_comment','gtmworks_plan_suggest',
+// The tools every Agent's profile is offered: the Plan board's, a mention's (#1384, plan.py) and a board member's (#3421,
+// board.py), and the reader of a ZIP a person attached (#3534, zips.py).
+const everyAgentsPlanTools=['gtmworks_read_zip','gtmworks_plan_card','gtmworks_plan_board','gtmworks_plan_comment','gtmworks_plan_suggest',
  'plan_list_boards','plan_get_board','plan_get_card','plan_add_card_to_list','plan_update_card_details','plan_move_card',
  'plan_archive_card','plan_restore_card','plan_add_comment','plan_add_checklist_item','plan_update_checklist_item',
  'plan_delete_checklist_item','plan_attach_file_to_card'];
@@ -389,7 +390,7 @@ try {
  // four Agents, and the fake model sees the marker in the first one's requests alone, on the other Engine never.
  const promptOf=raw=>{ try { const body=JSON.parse(raw); const system=body.messages?.find(message=>message.role==='system')?.content;
   return {body,text:typeof system==='string'?system:Array.isArray(system)?system.map(part=>part?.text||'').join('\n'):''}; } catch { return null; } };
- const rules=[publishingRule,doingWorkRule,reviewRule,connectingRule];
+ const rules=[publishingRule,doingWorkRule,reviewRule,connectingRule,zipRule];
  const ruleIn=sent=>sent.some(raw=>{ const one=promptOf(raw); return one?.body?.tools?.length&&rules.every(rule=>one.text.includes(rule)); });
  const memory=[], runAsks=[];
  for(const entry of pair) for(const [agent,profile] of [[entry.agent,entry.profile],[entry.second,entry.secondProfile]])
@@ -1309,7 +1310,7 @@ try {
  const [a,job,ideaAfter]=await Promise.all([cardFlow,jobFlow,triage]);
  // #1056, #1128: every board session's prompt carries gtmworks's rules, the second Agent's worker and its reviewer
  // included; a worker working a Card may still make the further Cards it needs.
- const rules=[publishingRule,doingWorkRule,reviewRule,connectingRule];
+ const rules=[publishingRule,doingWorkRule,reviewRule,connectingRule,zipRule];
  assert.ok(seen.prompts.length>=3,`board sessions asked the model: ${seen.prompts.length}`);
  assert.ok(seen.prompts.every(text=>rules.every(rule=>text.includes(rule))),'every rule is in every board session\'s prompt');
  writeProof({step:'kanban',marker,sandbox_host:a.host,pwd:a.pwd,profile:worker,attachment_path:attachment.stored_path,attachment_write:a.written,board:{

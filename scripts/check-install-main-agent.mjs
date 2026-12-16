@@ -84,8 +84,9 @@ const api=(path,init={})=>fetch(`${connection.address}${path}`,{...init,headers:
 const toolsets=async name=>(await (await api(`/p/${encodeURIComponent(name)}/v1/toolsets`)).json()).data.filter(one=>one.enabled).map(one=>one.name);
 const toolsetOf=async(name,toolset)=>(await (await api(`/p/${encodeURIComponent(name)}/v1/toolsets`)).json()).data.find(one=>one.enabled&&one.name===toolset)??null;
 // The plugin's tools every Agent's profile is offered (lib/engine/gtmworks-plugin/plan.py, #1384).
-// The Plan board tools every Agent's profile is offered: a mention's (#1384, plan.py) and a board member's (#3421, board.py).
-const planCardTools=['gtmworks_plan_card','gtmworks_plan_board','gtmworks_plan_comment','gtmworks_plan_suggest',
+// The tools every Agent's profile is offered: the Plan board's, a mention's (#1384, plan.py) and a board member's (#3421,
+// board.py), and the reader of a ZIP a person attached (#3534, zips.py).
+const planCardTools=['gtmworks_read_zip','gtmworks_plan_card','gtmworks_plan_board','gtmworks_plan_comment','gtmworks_plan_suggest',
  'plan_list_boards','plan_get_board','plan_get_card','plan_add_card_to_list','plan_update_card_details','plan_move_card',
  'plan_archive_card','plan_restore_card','plan_add_comment','plan_add_checklist_item','plan_update_checklist_item',
  'plan_delete_checklist_item','plan_attach_file_to_card'];
