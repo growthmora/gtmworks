@@ -310,3 +310,19 @@ test('a stack that does not start says what holds the stack\'s ports (#1621)', t
   '  tcp ESTAB 0 0 10\\.1\\.0\\.20:24322 140\\.82\\.112\\.21:443 users:\\(\\("Runner\\.Worker",pid=2215,fd=310\\)\\)',
   'containers:', '  other 0\\.0\\.0\\.0:24324->8025/tcp', ''].join('\n')));
 });
+
+// The runner image's ~/.docker/config.json holds a Docker Hub login that Docker Hub refuses (#3570): every pull sent it,
+// to mirror.gcr.io and Docker Hub alike, and every install area failed on its first pinned image. A workflow that runs
+// Docker reads its config from an empty directory of its own, as an install on a person's machine pulls with no
+// account, and no job or step points it back at the runner's.
+test('every workflow that runs Docker does so with no account of the runner\'s', () => {
+ const withDocker = workflows.filter(({ text }) => /\bdocker\b|supabase start|docker\/(login|setup-buildx)-action/.test(text));
+ assert.deepEqual(withDocker.map(({ path }) => path).sort(), ['ci.yml', 'design-compare.yml', 'release.yml'].map(name => `${dir}/${name}`));
+ for (const { path, yaml } of withDocker) {
+  assert.equal(yaml.env?.DOCKER_CONFIG, '/tmp/docker-no-account', `${path} sets DOCKER_CONFIG for every job`);
+  for (const [name, job] of Object.entries(yaml.jobs ?? {})) {
+   const envs = [job.env, ...(job.steps ?? []).map(step => step.env)].filter(Boolean);
+   for (const env of envs) assert.equal(env.DOCKER_CONFIG, undefined, `${path} ${name} keeps the workflow's DOCKER_CONFIG`);
+  }
+ }
+});

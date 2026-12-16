@@ -32,6 +32,14 @@ on:
         description: Built page to capture instead of the screen's default (optional, e.g. a fixture Conversation)
         default: ''
 
+# Docker runs with no account (#3570): GitHub's runner image holds a Docker Hub login in ~/.docker/config.json that
+# Docker Hub now refuses, and every pull sent it, to mirror.gcr.io and Docker Hub alike, so every install area failed on its
+# first pinned image ("incorrect username or password", then "too many failed login attempts"). An install pulls with no
+# account on a person's machine, so the proof does too: the CLI reads its config from an empty directory of its own,
+# and a step that logs in to a registry writes that login there.
+env:
+  DOCKER_CONFIG: /tmp/docker-no-account
+
 jobs:
   compare:
     runs-on: ubuntu-latest
