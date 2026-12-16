@@ -1,0 +1,6 @@
+{
+ "issue": 3548,
+ "date": "2026-12-16",
+ "en": { "title": "A long reply from another agent shows in the team chat", "body": "When one agent asks another and the answer is long, the team chat now shows the whole answer under the agent who wrote it, instead of saying the message was not delivered." },
+ "ar": { "title": "الرد الطويل من وكيل تاني بيظهر في شات الفريق", "body": "لما وكيل يسأل وكيل تاني والرد يكون طويل، شات الفريق بقى بيعرض الرد كله باسم الوكيل اللي كتبه، بدل ما يقول إن الرسالة ماوصلتش." }
+}

@@ -3,7 +3,7 @@ import { getI18n } from '@/lib/i18n-server';
 import type { supabase } from '@/lib/supabase';
 import { feedSince } from '@/lib/numbers.mjs';
 import { canCreateCard } from '@/lib/card-permissions.mjs';
-import { agentLogFilter, latestActivity, pickTab, type DetailsTab } from '@/lib/agent-details.mjs';
+import { agentLogFilter, agentTurns, latestActivity, pickTab, type DetailsTab } from '@/lib/agent-details.mjs';
 import { agentFaceStates, type AgentFaceState } from '@/lib/agent-face-states';
 import type { LogRow } from '@/lib/activity-log.mjs';
 import { FeedWhen, LogDays } from '@/app/c/[slug]/log/log-client';
@@ -19,7 +19,7 @@ import { companyKnowledgeHref } from '@/lib/settings-overlay.mjs';
 import { AgentBoardTasks } from '@/app/agent-board-tasks';
 import { AgentActivity } from '@/app/agent-activity';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
-import { openTurnsOf } from '@/lib/open-turns.mjs';
+import { openTurnsRead } from '@/lib/open-turns-read.mjs';
 
 type Db=Awaited<ReturnType<typeof supabase>>;
 export type AgentDetailsView={status:AgentFaceState,tab:DetailsTab,tabs:Record<DetailsTab,ReactNode>};
@@ -31,13 +31,10 @@ const logShown=50;
 export async function agentDetails(db:Db,{company,companyName,agent,name:named,slug,me,role:roled,tab,conversation}:{company:string,companyName:string,agent:string,name:string|PromiseLike<string>,slug:string,me:string,role:string|PromiseLike<string>,tab?:string,conversation?:string}):Promise<AgentDetailsView> {
  // The Agent's state for the reader (#699), the sidebar's own read; the open Turn above says only what it is doing.
  const stateRead=agentFaceStates(db,company);
- // The Turns this server holds open for the Agent on the Engine's socket (#1473, #1511), in anyone's Conversation; the
- // rows read with the reader's session name only theirs, so a teammate's Turn says only that it is a teammate's.
- const turns=openTurnsOf(company).filter(turn=>turn.agent===agent);
- const open=turns.map(turn=>turn.conversation);
- // A Team chat's Turn (#2081) is held under a key that is no Conversation's id, and no Member's own: it is only looked up
- // among the rows a Member started, which would fail on it as a uuid.
- const privateOpen=turns.filter(turn=>!turn.team).map(turn=>turn.conversation);
+ // The Turns the owner holds open for the Agent on the Engine's socket (#1473, #1511), in anyone's Conversation, read
+ // from the owner wherever this render runs (#3532); the rows read with the reader's session name only theirs, so a
+ // teammate's Turn says only that it is a teammate's.
+ const {privateOpen,run:runOf}=agentTurns(await openTurnsRead(company),agent);
  const [{t,language},name,role,{data:logRows,count},{data:mine}]=await Promise.all([getI18n(),named,roled,
   db.from('company_log').select(logColumns,{count:'exact'}).eq('company_id',company).or(agentLogFilter(agent)).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(logShown),
   privateOpen.length?db.from('conversations').select('id').eq('company_id',company).in('id',privateOpen):Promise.resolve({data:[]}),
@@ -45,8 +42,7 @@ export async function agentDetails(db:Db,{company,companyName,agent,name:named,s
  const writer=canCreateCard({role});
  const rows=(logRows||[]) as LogRow[];
  // The earliest of its open Turns gives the row its start (#1606).
- const since=Math.min(...turns.map(turn=>turn.since??Infinity));
- const run=open.length?{startedAt:Number.isFinite(since)?new Date(since).toISOString():undefined,mine:!!mine?.length}:undefined;
+ const run=runOf(!!mine?.length);
  const [{of:faceOf},people]=await Promise.all([stateRead,logPeople(db,company)]);
  const recent=latestActivity(rows,feedSince());
 

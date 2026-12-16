@@ -18,6 +18,9 @@
 // pull request that changes more browser spec files than the repeat's budget (#2317) is asked for the browser suite once
 // instead, in its shards, with the image, the chat's open time and the cloud walk, and for no repeat: those stages are then
 // required like the queue's.
+// The area specs stage is one stage too (#3536): a pull request runs, once, the browser specs of the app areas it changes
+// (scripts/area-specs.mjs); it is red when `changes` listed specs and it is not green, and passes skipped when the list is
+// empty, as it always is in the merge queue, on main and on a manual run.
 // The flaky repeat is one too (#2545): a pull request that closes an issue labelled `flaky` repeats its tests 50 times in a
 // job of its own, which `changes` asks for once it has read the closed issues; it is red when asked for and not green, and
 // passes skipped when nothing asked for it (every event but a pull request answers `false`). A draft pull request runs
@@ -56,7 +59,15 @@ export function superseded({ runId, headSha, headRepo, prNumber, edit = false, r
 }
 
 function supersededStep() {
-  const { REPO, RUN_ID, HEAD_SHA, HEAD_REF, HEAD_REPO, PR_NUMBER, EDIT_RUN, GITHUB_OUTPUT } = process.env;
+  const { REPO, RUN_ID, HEAD_SHA, HEAD_REF, HEAD_REPO, PR_NUMBER, EDIT_RUN, EDIT_SUPERSEDED_BY, GITHUB_OUTPUT } = process.env;
+  // An edit whose commit the pull request moved past (#3540): its edit-code-result job read the newer head and ended
+  // green, so this run judges nothing; the newer head's run does.
+  if (EDIT_SUPERSEDED_BY) {
+    const by = `head ${EDIT_SUPERSEDED_BY.slice(0, 7)}`;
+    console.log(`This edit's commit was superseded by ${by}.`);
+    if (GITHUB_OUTPUT) appendFileSync(GITHUB_OUTPUT, `by=${by}\n`);
+    return;
+  }
   const read = spawnSync('gh', ['api', `repos/${REPO}/actions/workflows/ci.yml/runs?event=pull_request&branch=${encodeURIComponent(HEAD_REF ?? '')}&per_page=100`, '--jq', '.workflow_runs[] | {id, head_sha, head_repo: .head_repository.full_name, prs: [.pull_requests[]?.number]}'], { encoding: 'utf8', timeout: 120_000 });
   // A read that fails proves no newer run, so the verdict stays as strict as before.
   if (read.status !== 0) console.error(`Reading the branch's runs failed: ${(read.stderr || read.error?.message || '').trim()}`);
@@ -69,7 +80,7 @@ function supersededStep() {
 function verdict() {
   const env = process.env;
   // The navigation budgets are not a stage: they run on main only and never judge a pull request (#257, #805).
-  const stages = ['IMAGE', 'DATABASE', 'SMOKE', 'BOOT', 'INTEGRATION', 'SPECS', 'FLAKY_REPEAT', 'CHAT_OPEN', 'CLOUD_VERIFY', 'INSTALL'];
+  const stages = ['IMAGE', 'DATABASE', 'SMOKE', 'BOOT', 'INTEGRATION', 'SPECS', 'AREA_SPECS', 'FLAKY_REPEAT', 'CHAT_OPEN', 'CLOUD_VERIFY', 'INSTALL'];
   const keys = ['CHANGES_RESULT', 'FAST_RESULT', 'EDIT_ONLY', 'COMPONENTS_RUN', ...stages.flatMap(stage => [`${stage}_RUN`, `${stage}_RESULT`])];
   console.log(keys.map(key => `${key}=${env[key] ?? ''}`).join(' '));
   const fast = new Map((env.FAST_STEPS ?? '').split(' ').filter(Boolean).map(pair => pair.split('=')));

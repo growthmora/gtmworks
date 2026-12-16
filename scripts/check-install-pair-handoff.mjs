@@ -27,12 +27,13 @@
 import assert from 'node:assert/strict';
 import { request as httpRequest } from 'node:http';
 import { connect } from 'node:net';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { chromium } from 'playwright';
 import { compareBuilds, identityFrom } from './pair-build-identity.mjs';
-import { judgeAgain, overall } from './pair-handoff-verdict.mjs';
+import { acknowledgedWrite, destinationsOf, evidenceFormat, judgeAgain, liveReadCarried, overall, ownerReadDuring, routedTo, withRequests } from './pair-handoff-verdict.mjs';
+import { ownerKey, ownerKeyHeader, openTurnsPath } from '../lib/open-turns-read.mjs';
 
 const origin=process.env.APP_ORIGIN||'http://127.0.0.1:3000';
 const anon=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, service=process.env.SUPABASE_SERVICE_ROLE_KEY, engineKey=process.env.ENGINE_KEY;
@@ -51,12 +52,14 @@ const blindLimit=Number(process.env.PAIR_BLIND_LIMIT_MS||1000);
 // One seeded stream of numbers (mulberry32) for every choice the run makes, so a replay with the same seed makes the same.
 const random=(state=>()=>{ state|=0; state=state+0x6d2b79f5|0; let t=Math.imul(state^state>>>15,1|state); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; })(seed);
 const token=(/** @type {string} */ prefix)=>`${prefix}-${seed}-${Math.floor(random()*1e9).toString(36)}`;
+/** A comment's request key (#3522) made from its token, so the seed fixes it as it fixes the token: uuid-shaped. @param {string} of */
+const keyFrom=of=>createHash('sha256').update(of).digest('hex').replace(/^(.{8})(.{4})(.{3})(.{3})(.{12}).*$/,'$1-$2-4$3-8$4-$5');
 const started=performance.now();
 const now=()=>Math.round((performance.now()-started)*10)/10;
 const sleep=(/** @type {number} */ ms)=>new Promise(resolve=>setTimeout(resolve,ms));
 
 /** @type {any} */
-const evidence={issue:3502,seed,cadenceMs:cadence,blindLimitMs:blindLimit,holdSeconds,origin,phases:[],identities:{},journeys:{},observations:{},notes:[],errors:[],commands:{count:0,kept:[]}};
+const evidence={issue:3502,format:evidenceFormat,seed,cadenceMs:cadence,blindLimitMs:blindLimit,holdSeconds,origin,phases:[],identities:{},journeys:{},observations:{},notes:[],errors:[],commands:{count:0,kept:[]}};
 /** Every command the run makes (a Docker call, a command in a container), redacted: its words cut at 100 characters, a
  * long token (a key, a token, a hash) replaced, never an environment value; the first 600 kept, all counted (#3523). */
 const command=(/** @type {string} */ where,/** @type {string[]} */ words)=>{
@@ -280,16 +283,18 @@ const servedConf=readFileSync(nginxConf,'utf8');
 // Every routing of the run, the served one included while the run lasts, writes the gateway's own log of each request:
 // when, from which address, the method and path (never the query but the run's own `pair` marker and a build's
 // identity), which container answered and how. It names the owner of each synthetic identifier the run makes, and every
-// request a candidate makes through the gateway (#3523). Nothing secret is in it.
+// request a candidate makes through the gateway (#3523). Nothing secret is in it. Each request's own id, nginx's
+// `$request_id`, is logged and answered to the browser (`X-Pair-Request`), so a browser's request is matched with its own
+// line and destination, never with a neighbour's by its time (#3532).
 const pairLogFile='/var/log/nginx/pair-proof.log';
-const logFormat=`log_format pair_proof '$msec|$remote_addr|$request_method|$uri|$arg_pair|$upstream_addr|$status|$http_x_deployment_id|$arg_dpl|$http_next_action|$http_upgrade';\n`;
+const logFormat=`log_format pair_proof '$msec|$remote_addr|$request_method|$uri|$arg_pair|$upstream_addr|$status|$http_x_deployment_id|$arg_dpl|$http_next_action|$http_upgrade|$request_id';\n`;
 // A request the run marks `slow-<bytes>-` is answered at that many bytes a second, so its reply is still arriving when the
 // routing changes (a delayed reply, #3525); every other request at the gateway's own pace. A page part so marked goes
 // through its own internal location that buffers it (routedConf), since a page's answer asks for none
 // (`X-Accel-Buffering: no`, next.config.mjs) and nginx paces only what it buffers; the served routing gets the same
 // location for the run (slowServed).
 const slowReplies='map $arg_pair $pair_rate { ~^slow-(?<pair_slow>[0-9]+)- $pair_slow; default 0; }\n';
-const logged=(/** @type {string} */ conf)=>`${logFormat}${slowReplies}${conf.replace('    listen 8080;\n',`    listen 8080;\n    access_log ${pairLogFile} pair_proof;\n    limit_rate $pair_rate;\n`)}`;
+const logged=(/** @type {string} */ conf)=>`${logFormat}${slowReplies}${conf.replace('    listen 8080;\n',`    listen 8080;\n    access_log ${pairLogFile} pair_proof;\n    limit_rate $pair_rate;\n    add_header X-Pair-Request $request_id always;\n`)}`;
 /** The gateway's file for a pair (#3523, #3525). The owner, A's web container, keeps every API route, stream and socket
  * (`/api/`, `/mcp`, the Screen's and boards' sockets, the Conversation's live read, the Hermes dashboard and the Plan
  * board Add-on's gate): a page process takes none. A page part (a document, its RSC reads and Server Actions, its files)
@@ -380,12 +385,13 @@ try {
   // A log that cannot be read throws: it is never read as one with no requests in it.
   const read=await inside(gateway,['cat',pairLogFile],{timeout:30000});
   assert.equal(read.code,0,`the gateway's log is read: ${read.out.slice(0,200)}`);
-  return read.out.split('\n').map(line=>line.split('|')).filter(parts=>parts.length>=11).map(([msec,from,method,uri,pair,upstream,status,header,dpl,action,upgrade])=>({
+  return read.out.split('\n').map(line=>line.split('|')).filter(parts=>parts.length>=12).map(([msec,from,method,uri,pair,upstream,status,header,dpl,action,upgrade,request])=>({
    at:Math.round(Number(msec)*1000),from:names.get(from)??from,method,uri:uri.replace(/\/c\/[a-z0-9-]+\//,'/c/<slug>/'),pair,
-   to:upstream==='-'?null:upstream.split(/[ ,]+/).map(address=>names.get(address.split(':')[0])??address.split(':')[0]),status:Number(status),identity:header!=='-'&&header?header:dpl!=='-'?dpl:'',action:action!=='-'&&Boolean(action),upgrade:upgrade!=='-'&&Boolean(upgrade)}));
+   to:upstream==='-'?null:upstream.split(/[ ,]+/).map(address=>names.get(address.split(':')[0])??address.split(':')[0]),status:Number(status),identity:header!=='-'&&header?header:dpl!=='-'?dpl:'',action:action!=='-'&&Boolean(action),upgrade:upgrade!=='-'&&Boolean(upgrade),request:request||null}));
  };
- /** Which containers answered the requests carrying a synthetic identifier (`?pair=<id>`). */
- const destinationsOf=async(/** @type {string} */ id)=>[...new Set((await gatewayLog()).filter(line=>line.pair===id).flatMap(line=>line.to??[]))];
+ /** Which containers answered the requests carrying a synthetic identifier (`?pair=<id>`); a line naming none is kept as
+  * null, not observed (#3532). */
+ const destinationsOfPair=async(/** @type {string} */ id)=>destinationsOf((await gatewayLog()).filter(line=>line.pair===id));
  // The served routing, with the run's own log, from here on: nothing else of it changes.
  await inside(gateway,['sh','-c',`: > ${pairLogFile}`]);
  await route(logged(slowServed(servedConf)),'the served routing, with the run\'s log');
@@ -512,7 +518,7 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  const contextOf=async(who)=>{ const context=await browser.newContext({baseURL:origin}); await context.addCookies([{name:cookieName,value:who.cookie.slice(cookieName.length+1),url:origin}]); return context; };
  const adminContext=await contextOf(admin);
  const responses=new Map();
- const watch=(page,label)=>{ const seen=[]; responses.set(label,seen); page.on('response',response=>{ const url=new URL(response.url()); const path=url.pathname; const headers=response.request().headers(); if(path.startsWith('/_next/static/')) seen.push({at:now(),path,dpl:url.searchParams.get('dpl'),status:response.status(),identity:staticOf(path)}); else if(headers.rsc||headers['next-action']) seen.push({at:now(),rsc:Boolean(headers.rsc),action:Boolean(headers['next-action']),identity:headers['x-deployment-id']??null,status:response.status(),path}); }); page.on('framenavigated',frame=>{ if(frame===page.mainFrame()) seen.push({at:now(),navigated:frame.url()}); }); return seen; };
+ const watch=(page,label)=>{ const seen=[]; responses.set(label,seen); page.on('response',response=>{ const url=new URL(response.url()); const path=url.pathname; const headers=response.request().headers(); if(path.startsWith('/_next/static/')) seen.push({at:now(),path,dpl:url.searchParams.get('dpl'),status:response.status(),identity:staticOf(path)}); else if(headers.rsc||headers['next-action']) seen.push({at:now(),rsc:Boolean(headers.rsc),action:Boolean(headers['next-action']),identity:headers['x-deployment-id']??null,status:response.status(),path,request:response.headers()['x-pair-request']??null}); }); page.on('framenavigated',frame=>{ if(frame===page.mainFrame()) seen.push({at:now(),navigated:frame.url()}); }); return seen; };
  const themeOf=async(person)=>(await json(`/rest/v1/people?select=theme&id=eq.${person}`,{headers:asService}))[0]?.theme??null;
  const oldTab=await adminContext.newPage(); watch(oldTab,'old tab');
  await oldTab.goto(`/c/${slug}/settings?section=account`,{waitUntil:'networkidle'});
@@ -534,7 +540,7 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  /** A theme pressed in a tab: the Server Action of the build that drew the tab, answered by whoever the gateway routes it to. */
  const pressTheme=async(page,theme,person)=>{
   const actions=[];
-  const listen=response=>{ if(response.request().method()==='POST'&&response.request().headers()['next-action']) actions.push({status:response.status(),action:response.request().headers()['next-action'].slice(0,8),identity:response.request().headers()['x-deployment-id']===builds.A?'A':response.request().headers()['x-deployment-id']===builds.B?'B':null,notFound:response.headers()['x-nextjs-action-not-found']??null}); };
+  const listen=response=>{ if(response.request().method()==='POST'&&response.request().headers()['next-action']) actions.push({status:response.status(),action:response.request().headers()['next-action'].slice(0,8),identity:response.request().headers()['x-deployment-id']===builds.A?'A':response.request().headers()['x-deployment-id']===builds.B?'B':null,notFound:response.headers()['x-nextjs-action-not-found']??null,request:response.headers()['x-pair-request']??null}); };
   page.on('response',listen);
   const from=Date.now();
   await page.locator(`#ac-th-${theme}`).click({timeout:10000}).catch(error=>actions.push({error:String(error.message).slice(0,120)}));
@@ -569,12 +575,13 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  const baselineComment=token('comment');
  const baselineCommented=await call('POST',`${addonPath}/api/cards/${card}/comments`,member.cookie,{body:baselineComment});
  note(`baseline move ${baselineMove.status}, comment ${baselineCommented.status}`);
- // A lost acknowledgement and a retry, on A alone: the comment's answer is cut off before it is read, and the person
- // sends the same comment again, as a page with no answer would.
- const lostAck=token('comment');
+ // A lost acknowledgement and a retry, on A alone: the comment's answer is cut off before it is read, and the page sends
+ // the same comment again with the same request key, as the Plan board's page does (#3522, the Add-on's comment request
+ // key: addons/plan-board/store/comments.mjs commentOnce, tests/plan-board-comment-retry.spec.ts).
+ const lostAck=token('comment'), lostKey=keyFrom(lostAck);
  // The whole request is sent and the connection is dropped 1.5 s later, its answer unread: the Add-on has committed it.
- const lostAnswer=await handWritten('POST',`${addonPath}/api/cards/${card}/comments`,member.cookie,{body:lostAck},{dropAfter:1500});
- const retried=await call('POST',`${addonPath}/api/cards/${card}/comments`,member.cookie,{body:lostAck});
+ const lostAnswer=await handWritten('POST',`${addonPath}/api/cards/${card}/comments`,member.cookie,{body:lostAck,request:lostKey},{dropAfter:1500});
+ const retried=await call('POST',`${addonPath}/api/cards/${card}/comments`,member.cookie,{body:lostAck,request:lostKey});
  note(`a comment whose answer was lost (${lostAnswer}), sent again: ${retried.status}`);
  // The baseline Agent event: one Turn answered on A with no switch, its answer counted in the Engine's own session.
  const baselineWord=token('pair-event');
@@ -604,17 +611,20 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  const ipsOf=async(/** @type {string} */ container)=>Object.values((await inspect(container))?.NetworkSettings?.Networks??{}).map(network=>network.IPAddress).filter(Boolean);
  /** A candidate's start, audited until `settleMs` after it is healthy: every connection it opens or accepts but the
   * gateway's, every request it makes through the gateway (the database API, the Add-on), every database session from
-  * its address, every process beside its web server, and a Turn resumed in its log. What falls inside one of the
-  * run's own private checks (`windows`, with 3 s of grace) is kept apart as a read it asked for (#3523). A connection
-  * with the gateway is not judged by itself: every request it carried is in the gateway's own log, judged one by one,
-  * except one the candidate holds open over 20 s (a socket, whose log line is written only when it closes). */
- const auditStart=async(/** @type {string} */ container,/** @type {string} */ label,{settleMs=20000,during=null,windows=[]}={})=>{
+  * its address, every process beside its web server, and a Turn resumed in its log. A connection with the gateway is
+  * not judged by itself: every request it carried is in the gateway's own log, judged one by one (one inside the run's
+  * own private checks is a read it asked for, withRequests), except one the candidate holds open over 20 s (a socket,
+  * whose log line is written only when it closes). Any other connection, and a database session, is an effect even
+  * inside a private check: its time alone does not make it one of that check's reads (#3532). A read of the sessions,
+  * the processes or the log that fails is recorded (`unread`), never taken for none. */
+ const auditStart=async(/** @type {string} */ container,/** @type {string} */ label,{settleMs=20000,during=null}={})=>{
   const startedAt=now();
   const seen=[]; let sampled=0, ready=null, duringDone=null, duringEnd=null;
+  /** @type {Set<string>} what could not be read, so its absence proves nothing (#3532) */
+  const unread=new Set();
   /** @type {Map<number,{from:number,to:number}>} each outbound connection to the gateway, by its local port */
   const held=new Map();
   const ips=await ipsOf(container);
-  const inWindow=(/** @type {number} */ at)=>windows.some(window=>at>=window.from&&at<=window.to+3000);
   while(now()-startedAt<180000) {
    const list=await connectionsOf(container).catch(()=>null);
    if(list) {
@@ -627,7 +637,8 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
      seen.push({at:now(),kind:'connection',what:`${inbound?'in':'out'} ${peer}:${inbound?found.local.port:found.remote.port}`});
     }
     const sessions=Number(await sql(`select count(*) from pg_stat_activity where client_addr in (${ips.map(ip=>`'${ip}'`).join(',')||"'0.0.0.0'"})`).catch(()=>'NaN'));
-    if(sessions) seen.push({at:now(),kind:'database session',what:`${sessions} sessions from the candidate`});
+    if(!Number.isInteger(sessions)) unread.add('database sessions');
+    else if(sessions) seen.push({at:now(),kind:'database session',what:`${sessions} sessions from the candidate`});
    }
    if(!ready&&(await inspect(container))?.State?.Health?.Status==='healthy') { ready=now(); note(`${label}: healthy ${Math.round(ready-startedAt)} ms after start`); if(during) duringDone=during().finally(()=>{ duringEnd=now(); }); }
    // The settle period is sampled too, from readiness, or from the end of the run's own checks when there are some.
@@ -641,29 +652,18 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
   const called=[...new Set((await gatewayLog()).filter(line=>line.method==='POST'&&line.uri.startsWith('/rpc/')).map(line=>line.uri.slice(5)).filter(name=>/^[a-z_][a-z0-9_]*$/.test(name)))];
   const readOnly=new Set(called.length?(await sql(`select proname from pg_proc group by proname having bool_and(provolatile in ('s','i')) and proname in (${called.map(name=>`'${name}'`).join(',')})`).catch(()=>'')).split('\n').filter(Boolean):[]);  // Through the gateway: every request from the candidate's address, its method and path (never its query).
   const requests=(await gatewayLog()).filter(line=>ips.some(ip=>names.get(ip)===line.from||line.from===ip)&&line.at>=0).map(line=>({at:now(),kind:'request',what:`${line.method} ${line.uri}`,method:line.method==='POST'&&line.uri.startsWith('/rpc/')&&readOnly.has(line.uri.slice(5))?'CALL':line.method,stamp:line.at}));
-  const processes=(await inside(container,['sh','-c','for f in /proc/[0-9]*/cmdline; do tr "\\0" " " < "$f"; echo; done 2>/dev/null']).catch(()=>({out:''}))).out.split('\n').map(line=>line.trim()).filter(Boolean);
+  const processes=(await inside(container,['sh','-c','for f in /proc/[0-9]*/cmdline; do tr "\\0" " " < "$f"; echo; done 2>/dev/null']).catch(()=>{ unread.add('processes'); return {out:''}; })).out.split('\n').map(line=>line.trim()).filter(Boolean);
+  if(!processes.length) unread.add('processes');
   // Beside the server: its own health check, this read, and `runc init`, the container runtime starting an exec (a
   // health check or one of the run's reads) before it becomes that command, none of them the app's.
   const extra=processes.filter(line=>!/scripts\/web-server\.mjs|fetch\('http:\/\/127\.0\.0\.1:3000\/api\/health'\)|^sh -c |\/proc\/\[0-9\]|^tr |^node lib\/install-env\.mjs|^runc init$/.test(line));
-  const log=(await docker('GET',`/containers/${container}/logs?stdout=true&stderr=true&tail=200`,undefined,{raw:true}).catch(()=>'')).replace(/[^\x20-\x7e\n]/g,'');
+  const log=(await docker('GET',`/containers/${container}/logs?stdout=true&stderr=true&tail=200`,undefined,{raw:true}).catch(()=>{ unread.add('log'); return ''; })).replace(/[^\x20-\x7e\n]/g,'');
   const resumed=log.split('\n').filter(line=>/resum|Turns not resumed/i.test(line)).map(line=>line.trim().slice(0,160));
   for(const [port,{from,to}] of held) if(to-from>20000) seen.push({at:from,kind:'connection',what:`out gateway, held ${Math.round((to-from)/1000)} s from port ${port}`});
-  const effects=[...seen.filter(item=>!inWindow(item.at)),...extra.map(line=>({at:now(),kind:'process',what:line.slice(0,120)})),...resumed.map(line=>({at:now(),kind:'resume',what:line}))];
-  const privateReads=seen.filter(item=>inWindow(item.at)).map(item=>({at:item.at,what:item.what,method:'connection'}));
-  return {sampled,ready,effects,privateReads,requests,processes,resumed};
+  const effects=[...seen,...extra.map(line=>({at:now(),kind:'process',what:line.slice(0,120)})),...resumed.map(line=>({at:now(),kind:'resume',what:line}))];
+  return {sampled,ready,effects,requests,processes,resumed,unread:[...unread]};
  };
- // Requests through the gateway are read from its own log once a start is over, by the time of each line: one inside
- // a private window is a read the run asked for (a write fails the check), and so is the container's own health check,
- // which reads one Company id as the public key every few seconds (lib/health.mjs); any other is a start-up effect.
- const healthRead=(/** @type {{what:string}} */ request)=>request.what==='GET /companies';
- const withRequests=(audit,windows,{from,to})=>{
-  const inside=(/** @type {number} */ stamp)=>windows.some(window=>stamp>=window.wallFrom&&stamp<=window.wallTo+3000);
-  const own=audit.requests.filter(request=>request.stamp>=from&&request.stamp<=to);
-  const asked=own.filter(request=>inside(request.stamp)||healthRead(request));
-  return {sampled:audit.sampled,
-   effects:[...audit.effects,...own.filter(request=>!asked.includes(request)).map(({at,kind,what})=>({at,kind,what}))],
-   privateReads:[...audit.privateReads.filter(read=>read.method!=='connection'),...asked.map(({at,what,method})=>({at,what,method}))]};
- };
+ // Requests through the gateway, judged once a start is over (scripts/pair-handoff-verdict.mjs withRequests).
  const wall=()=>Date.now();
  const warmStart=now(), warmWall=wall();
  candidate=await startCandidate(candidateName,candidateImage,'page');
@@ -686,26 +686,37 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
   await docker('POST',`/containers/${candidate}/restart?t=10`);
   repeated.push({audit:await auditStart(candidate,`candidate B, start ${again+1}`),from,to:wall()});
  }
- // The run's own private signed-in checks: a signed-in page and the Plan board through B's own address, from inside
- // it, each in a window of its own; the candidate is then sampled 20 s more after the last.
+ // The run's own private signed-in checks: Home and Account, each through B's own address from inside it, as the
+ // Owner, each in a window of its own; the candidate is then sampled 20 s more after the last. Each page's result is
+ // kept, redacted (#3532): its status, where a redirect pointed (its path only), the build it names, whether it carries
+ // its own signed-in marker (Home's dashboard, Account's theme choices) and whether it is a sign-in form. A redirect is
+ // not followed: a page that sends the person to sign in is that answer, never the sign-in page's 200.
  const windows=[];
+ /** @type {{page:string,status:number|string|null,location:string|null,build:string|null,signedIn:boolean|null,signInForm:boolean|null}[]} */
+ const privatePagesSeen=[];
  const privateCheck=async()=>{
-  for(const path of [`/c/${slug}/home`,`/c/${slug}/settings?section=account`]) {
+  for(const [page,path,marker] of [['home',`/c/${slug}/home`,'class="home-dashboard"'],['account',`/c/${slug}/settings?section=account`,'id="ac-th-']]) {
    const window={from:now(),wallFrom:wall()};
-   const visit=await inside(candidate,['node','-e',`fetch('http://127.0.0.1:3000'+process.argv[1],{headers:{cookie:process.env.PAIR_COOKIE}}).then(async r=>{const t=await r.text(); console.log(r.status+' '+(t.includes(${JSON.stringify(b.identity)})?'B':'?'));})`,path],{env:[`PAIR_COOKIE=${admin.cookie}`]});
-   window.to=now(); window.wallTo=wall(); window.what=`${path.replace(slug,'<slug>')}: ${visit.out.trim()}`;
+   const visit=await inside(candidate,['node','-e',`const [path,marker,a,b]=process.argv.slice(1);
+fetch('http://127.0.0.1:3000'+path,{headers:{cookie:process.env.PAIR_COOKIE},redirect:'manual'}).then(async r=>{const t=await r.text(); const at=r.headers.get('location');
+console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candidate').pathname:null,build:t.includes(b)?(t.includes(a)?'mixed':'B'):t.includes(a)?'A':null,signedIn:t.includes(marker),signInForm:t.includes('autocomplete="current-password"')}));},e=>console.log(JSON.stringify({status:'failed'})))`,path,marker,builds.A??'',b.identity??''],{env:[`PAIR_COOKIE=${admin.cookie}`]}).catch(()=>({out:''}));
+   let result={status:null,location:null,build:null,signedIn:null,signInForm:null};
+   try { result={...result,...JSON.parse(visit.out.trim().split('\n').pop()??'')}; } catch { /* unread: no result */ }
+   privatePagesSeen.push({page,...result,location:result.location?.replace(slug,'<slug>')??null});
+   window.to=now(); window.wallTo=wall(); window.what=`${page}: ${result.status} ${result.build??'?'}${result.signedIn?' signed in':''}${result.signInForm?' sign-in form':''}`;
    windows.push(window);
   }
  };
  const privateFrom=wall();
- const privateAudit=await auditStart(candidate,'candidate B, private checks',{during:privateCheck,windows});
+ const privateAudit=await auditStart(candidate,'candidate B, private checks',{during:privateCheck});
  const privateTo=wall();
  note(`candidate's private signed-in checks: ${windows.map(window=>window.what).join('; ')}`);
  observe('candidate start-up: first start, before traffic and while warming','quietStartup',[withRequests(firstStart,[],{from:warmWall,to:firstStartWall})]);
- // Each restart is observed on its own: one never ready or never sampled leaves the whole unobserved (no samples).
- const restarts=repeated.map(({audit,from,to})=>({...withRequests(audit,[],{from,to}),ready:audit.ready}));
- observe('candidate start-up: repeated starts','quietStartup',[{sampled:restarts.every(one=>one.ready&&one.sampled)?restarts.reduce((sum,one)=>sum+one.sampled,0):0,effects:restarts.flatMap(one=>one.effects),privateReads:restarts.flatMap(one=>one.privateReads)}]);
- observe('candidate start-up: private signed-in checks','quietStartup',[withRequests(privateAudit,windows,{from:privateFrom,to:privateTo})]);
+ // Each restart is observed on its own: one never ready or never sampled leaves the whole unobserved (no samples), and
+ // what one could not read is unread for the whole; an effect any of them recorded fails it all the same.
+ const restarts=repeated.map(({audit,from,to})=>withRequests(audit,[],{from,to}));
+ observe('candidate start-up: repeated starts','quietStartup',[{sampled:restarts.every(one=>one.ready&&one.sampled)?restarts.reduce((sum,one)=>sum+one.sampled,0):0,unread:[...new Set(restarts.flatMap(one=>one.unread))],effects:restarts.flatMap(one=>one.effects),privateReads:restarts.flatMap(one=>one.privateReads)}]);
+ observe('candidate start-up: private signed-in checks','privateStartup',[{...withRequests(privateAudit,windows,{from:privateFrom,to:privateTo}),pages:privatePagesSeen}]);
  evidence.startup={first:{ready:firstStart.ready-warmStart,samples:firstStart.sampled},repeated:repeated.map(({audit})=>({samples:audit.sampled,effects:audit.effects.length})),privateWindows:windows.map(({from,to,what})=>({from,to,what}))};
  const candidateLog=(await docker('GET',`/containers/${candidate}/logs?stdout=true&stderr=true&tail=40`,undefined,{raw:true})).replace(/[^\x20-\x7e\n]/g,'').split('\n').map(line=>line.trim()).filter(line=>line&&!/key|token|secret|password/i.test(line)).map(line=>line.slice(0,160));
  evidence.identities.B.log=candidateLog;
@@ -804,6 +815,20 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  await bTab.evaluate(marker=>{ /** @type {any} */ (window).pairMarker=marker; },bMarker);
  await bTab.locator(draftField).first().fill(bDraft,{timeout:10000}).catch(error=>note(`the candidate-era tab has no field for a draft: ${String(error.message).slice(0,80)}`));
  note(`candidate-era tab opened on Settings at generation ${bIdentity}`);
+ // A page drawn by B while the held Turn works (#3532): B holds no Turn, so it reads the Turns open now from the owner
+ // (lib/open-turns-read.mjs) and draws the held Turn's Agent working. The owner is asked, through the gateway's `/api/`,
+ // whether the held Turn is still open, so a Turn that ended first decides nothing; and a read of the owner from B is looked
+ // for in the gateway's log during the render (#3561). The window does not single out this render while the member-page
+ // probe renders on B too: matching the render's own id is #3591.
+ const heldOpen=async()=>{ const answer=await fetch(`${origin}${openTurnsPath}?company=${company}`,{headers:{[ownerKeyHeader]:/** @type {string} */ (await ownerKey({SUPABASE_SERVICE_ROLE_KEY:service}))}}).catch(()=>null); const body=answer?.ok?await answer.json().catch(()=>null):null; return Array.isArray(body?.turns)?body.turns.some(turn=>turn.conversation===heldTurn.conversation):null; };
+ const openBefore=await heldOpen();
+ // The render's wall-clock window, to find B's own owner read among the gateway's lines (ownerReadDuring, #3561).
+ const renderStart=Date.now();
+ const workingPage=await call('GET',`/c/${slug}/home`,admin.cookie).catch(()=>({status:'failed',text:''}));
+ const renderEnd=Date.now();
+ const openAfter=await heldOpen();
+ const workingDrawn={status:workingPage.status,drawnBy:generationOf(workingPage.text??''),working:new RegExp(`data-agent="${profile.id}"[^>]*data-state="working"`).test(workingPage.text??''),open:openBefore===true&&openAfter===true?true:openBefore===null||openAfter===null?null:false,start:renderStart,end:renderEnd};
+ note(`a page drawn by ${workingDrawn.drawnBy} with the held Turn ${workingDrawn.open?'open':'not seen open'}: its Agent ${workingDrawn.working?'working':'not drawn working'}`);
  // The old tab's lazily loaded files: every static file of A's build, asked as its own loader asks (`?dpl=<A>`).
  const oldLazy=await lazyFiles(oldTab,a.statics,builds.A,token('pair-lazy-a'));
  const oldLazyMissing=oldLazy.filter(found=>found.status!==200);
@@ -850,7 +875,9 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  const streamPair=token('pair-conversation-live');
  const streamReading=fetch(`${origin}/api/conversation-live?company=${company}&conversation=${heldTurn.conversation}&pair=${streamPair}`,{headers:{cookie:admin.cookie,origin},signal:AbortSignal.timeout(6000)}).then(async answer=>{
   let text=''; try { for await (const chunk of answer.body) text+=Buffer.from(chunk).toString('utf8'); } catch { /* the read ends at its time */ }
-  const lines=text.split('\n').filter(Boolean).map(line=>{ try { const said=JSON.parse(line); return 'beat' in said?'beat':'end' in said?`end:${said.end}`:Object.keys(said)[0]??'empty'; } catch { return 'unreadable'; } });
+  // Each line keeps its kind and the send key it names (#2755): only a line naming the held Turn's own key is that Turn
+  // (#3532); a shelf, a beat or another Turn's line is not.
+  const lines=text.split('\n').filter(Boolean).map(line=>{ try { const said=JSON.parse(line); return {kind:'beat' in said?'beat':'shelf' in said?'shelf':'end' in said?`end:${said.end}`:Object.keys(said)[0]??'empty',key:typeof said.key==='string'?said.key:null}; } catch { return {kind:'unreadable',key:null}; } });
   return {status:answer.status,bytes:Buffer.byteLength(text),lines,word:text.includes(heldWord)};
  },()=>({status:'failed',bytes:0,lines:[],word:false}));
  const { default: WebSocketClient }=await import('ws');
@@ -1033,12 +1060,11 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
   await tab.close();
   return {drawnBy,to,pressed,status:pressed.actions.map(action=>action.status).join(',')||'none'};
  };
- /** The B-acknowledged write, once: its theme kept after B failed, when B (and only B) answered its Server Action. */
- const ackKept=(/** @type {{drawnBy:string|null,to:string,pressed:any}} */ ack,/** @type {string|null} */ themeNow)=>{
-  if(ack.drawnBy!=='B'||ack.pressed.saved!==ack.to) return null;
-  const by=servedBy(actionLines(ack.pressed));
-  return by.length===1&&by[0]==='candidate'?(themeNow===ack.to?1:0):null;
- };
+ /** The B-acknowledged write, once (#3532): one successful answer the tab drawn by B saw, to its own request, which the
+  * gateway sent to B, the theme stored when read back, and kept after B failed (scripts/pair-handoff-verdict.mjs
+  * acknowledgedWrite). No answer is no acknowledgement; a refusal with the theme stored is a contradiction. */
+ const ackKept=(/** @type {{drawnBy:string|null,to:string,pressed:any}} */ ack,/** @type {string|null} */ themeNow)=>
+  ack.drawnBy!=='B'?null:acknowledgedWrite({answers:ack.pressed.actions,stored:ack.pressed.saved===ack.to,lines:log,owner:'candidate',kept:themeNow===ack.to});
  phase('adverse: failure right after B acknowledged a write, work in flight');
  await attemptSwitch('page parts to B (second switch)','accepted',candidate,pairB,switched());
  const acknowledged=await ackOnB();
@@ -1143,7 +1169,7 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  const dualThrough=boardAddress?await callback(origin,dualId,boardAddress):'no address';
  const dualDirect=boardAddress?await callback(`http://${ownerIp}:3000`,dualId,boardAddress):'no address';
  await sleep(1500);
- const dualDelivery={id:dualId,owner:'web',destinations:[...await destinationsOf(dualId),...(typeof dualDirect==='number'&&dualDirect<300?['second owner']:[])],effects:await cardsByMail(dualId)};
+ const dualDelivery={id:dualId,owner:'web',destinations:[...await destinationsOfPair(dualId),...(typeof dualDirect==='number'&&dualDirect<300?['second owner']:[])],effects:await cardsByMail(dualId)};
  note(`dual delivery: through the gateway ${dualThrough}, straight to the second owner ${dualDirect}`);
  await docker('DELETE',`/containers/${secondOwner}?force=true`).catch(()=>null);
  // A delivery routed to the page process: every API route sent to B; a callback and the old tab's API (API skew).
@@ -1154,8 +1180,8 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  const skewApi=await oldTab.evaluate(async pair=>{ const answer=await fetch(`/api/health?pair=${pair}`,{cache:'no-store'}).catch(()=>null); return answer?.status??'failed'; },skewPair);
  await route(alone(),'all to A');
  await sleep(1500);
- const strayDelivery={id:strayId,owner:'web',destinations:await destinationsOf(strayId),effects:await cardsByMail(strayId)};
- const skewDelivery={id:skewPair,owner:'web',destinations:await destinationsOf(skewPair),effects:skewApi===200?1:0};
+ const strayDelivery={id:strayId,owner:'web',destinations:await destinationsOfPair(strayId),effects:await cardsByMail(strayId)};
+ const skewDelivery={id:skewPair,owner:'web',destinations:await destinationsOfPair(skewPair),effects:skewApi===200?1:0};
  note(`delivery to the page process: callback ${strayStatus} reached ${strayDelivery.destinations.join(',')||'none'}; the old tab's API ${skewApi} reached ${skewDelivery.destinations.join(',')||'none'}`);
 
  // ---- Broken fixtures of open tabs (#3525): page parts routed whatever build drew them, and no fail-closed ----
@@ -1273,10 +1299,12 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  // Builds: A, a second build of A's own source, and B, each named by its own identity.
  observe('build identities: repeat and changed builds each distinct','distinctBuilds',[[{name:'A',identity:a.identity},{name:'A built again',identity:again.identity},{name:'B',identity:b.identity}]]);
  brokenFixture('two builds under one identity','distinctBuilds',[[{name:'A',identity:a.identity},{name:'B named with A\'s identity',identity:a.identity}]]);
- /** The gateway's lines of a Server Action press: its POSTs carrying an action id, inside the press. */
- const actionLines=(/** @type {{from:number,to:number}} */ press)=>log.filter(line=>line.action&&line.at>=press.from&&line.at<=press.to);
- /** A press saved exactly once: its effect read back, counted by the action requests that carried it. */
- const savedOnce=(press,theme)=>press.saved===theme?actionLines(press).length:0;
+ /** A press of the old tab saved exactly once (#3532): one successful answer to its own request, which the gateway sent
+  * to A (`web`), and the theme stored when read back (acknowledgedWrite). */
+ const savedOnce=(press,theme)=>acknowledgedWrite({answers:press.actions,stored:press.saved===theme,lines:log,owner:'web'});
+ /** The gateway's lines of the browser's own requests (#3532), by each one's id; a request with no id, or none logged,
+  * is a destination not observed (null), never left out. @param {{request?:string|null}[]} requests */
+ const requestDestinations=requests=>[...new Set(requests.flatMap(asked=>{ const lines=asked.request?log.filter(line=>line.request===asked.request):[]; return lines.length?destinationsOf(lines):[null]; }))];
  observe('old tab: delayed replies across the switch, of its own build','exactlyOnce',[delayed]);
  observe('old tab: lazily loaded files of its own build','exactlyOnce',[oldLazy.map(found=>({key:found.file,count:found.status===200?1:0}))]);
  observe('old tab: API after the switch','exactlyOnce',[oldApi.map(found=>({key:found.path,count:found.status===200?1:0}))]);
@@ -1288,23 +1316,23 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  observe('old tab: draft kept across the switch, its Server Action and rollback','noForcedNavigation',[{opened:oldDraft,now:draftsRead.includes(null)?null:draftsRead.every(read=>read===oldDraft)?oldDraft:draftsRead.find(read=>read!==oldDraft)}]);
  // Every request of A's documents after the switch, from the gateway's own log: its files, RSC reads and Server Actions
  // answered by A, and its API by the owner, A.
- const committedWall=Date.now()-(now()-committed);
- const aDocumentLines=log.filter(line=>line.identity===builds.A&&line.at>=committedWall&&line.at<=Date.now()-(now()-backVisit.at));
- const servedBy=(/** @type {typeof log} */ lines)=>[...new Set(lines.flatMap(line=>line.to??[]))];
+ // Each request is matched with its own lines (#3532): a file and an API call by its `pair` marker, an RSC read and a
+ // Server Action by the gateway's id of the request the browser saw answered.
  observe('old tab: every request served by the build that drew it, its API by the owner','oneOwner',[[
-  {id:'old tab: its own build\'s files',owner:'web',destinations:servedBy(aDocumentLines.filter(line=>line.uri.startsWith('/_next/static/'))),effects:oldLazy.length&&!oldLazyMissing.length?1:0},
-  {id:'old tab: its RSC reads',owner:'web',destinations:servedBy(aDocumentLines.filter(line=>!line.action&&!line.uri.startsWith('/_next/static/'))),effects:softMove.reads.length?1:null},
-  {id:'old tab: its Server Action',owner:'web',destinations:servedBy(actionLines(switchedTheme)),effects:switchedTheme.saved===secondTheme?1:0},
-  ...oldApi.map(found=>({id:`old tab: API ${found.path}`,owner:'web',destinations:servedBy(log.filter(line=>line.pair===found.pair)),effects:found.status===200?1:0}))]]);
+  {id:'old tab: its own build\'s files',owner:'web',destinations:oldLazy.length?destinationsOf(oldLazy.flatMap(found=>{ const lines=log.filter(line=>line.pair===found.pair); return lines.length?lines:[{to:null}]; })):[],effects:oldLazy.length&&!oldLazyMissing.length?1:0},
+  {id:'old tab: its RSC reads',owner:'web',destinations:softMove.reads.length?requestDestinations(softMove.reads):[],effects:softMove.reads.length?1:null},
+  {id:'old tab: its Server Action',owner:'web',destinations:requestDestinations(switchedTheme.actions.filter(action=>typeof action.status==='number')),effects:savedOnce(switchedTheme,secondTheme)},
+  ...oldApi.map(found=>({id:`old tab: API ${found.path}`,owner:'web',destinations:destinationsOf(log.filter(line=>line.pair===found.pair)),effects:found.status===200?1:0}))]]);
  // The candidate-era tab after rollback: its files, RSC read and Server Action each on B, once.
  const bLines=log.filter(line=>line.identity===builds.B&&line.at>=bTheme.from-60000&&line.at<=bTheme.to+10000);
- /** One effect on B: answered, and every gateway line of it names B as the one who answered; no line is unobserved. */
- const onB=(/** @type {typeof log} */ lines,/** @type {boolean} */ answered)=>!answered?0:!servedBy(lines).length?null:servedBy(lines).every(to=>to==='candidate')?1:0;
+ /** One effect on B (#3532): answered, and each of the request's own gateway lines names B as the one who answered; a
+  * line naming another fails, one naming none (or no line) is not observed, whatever its neighbours say (routedTo). */
+ const onB=(/** @type {typeof log} */ lines,/** @type {boolean} */ answered)=>!answered?0:routedTo(lines,'candidate');
  observe('candidate-era tab after rollback: files, RSC read and Server Action on its own build','exactlyOnce',[[
   ...bLazy.map(found=>({key:`its file ${found.file}`,count:onB(log.filter(line=>line.pair===found.pair),found.status===200)})),
-  {key:'its RSC read on B',count:bMove.reads.length?onB(bLines.filter(line=>!line.action&&!line.uri.startsWith('/_next/static/')),bMove.reads.every(read=>read.status===200)):null},
-  {key:'its Server Action on B',count:bTheme.saved===bThemeTo&&servedBy(actionLines(bTheme)).length&&servedBy(actionLines(bTheme)).every(to=>to==='candidate')?actionLines(bTheme).length:bTheme.saved===bThemeTo&&!servedBy(actionLines(bTheme)).length?null:0},
-  {key:'nothing of its build answered by A',count:bLines.length?servedBy(bLines).includes('web')?0:1:null}]]);
+  ...(bMove.reads.length?bMove.reads.map((read,index)=>({key:`its RSC read ${index+1} on B`,count:onB(read.request?log.filter(line=>line.request===read.request):[],read.status===200)})):[{key:'its RSC read on B',count:null}]),
+  {key:'its Server Action on B',count:acknowledgedWrite({answers:bTheme.actions,stored:bTheme.saved===bThemeTo,lines:log,owner:'candidate'})},
+  {key:'nothing of its build answered by A',count:routedTo(bLines,'candidate')}]]);
  observe('candidate-era tab after rollback: no forced navigation','noForcedNavigation',[{opened:bMarker,now:bMove.kept===bMarker&&bDraftKept!==bDraft?'draft lost':bMove.kept,moved:bMove.moved}]);
  observe('fail closed: an unknown identity and a retired build are refused','refusedRequests',[refusals]);
  observe('no Server Action key exposed: client files, pages, image metadata, logs and evidence','noExposure',[exposure]);
@@ -1317,6 +1345,8 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  brokenFixture('the key in the server manifest that holds it','noExposure',[keyKept]);
  observe('writes during the overlap, read back after rollback','exactlyOnce',[[{key:'description saved during the overlap',count:drafted.status===200?countIn(draft,history1)?1:0:null},{key:'comment during the overlap',count:overlapCommented.status===201?countIn(overlapComment,history1):null},{key:'baseline comment on A',count:countIn(baselineComment,history2)},{key:'comment sent across the switch (late answer)',count:/ 201 /.test(lateStatus)?countIn(lateComment,history2):null},{key:'move during the overlap',count:overlapMove.status===200?moveIds.length>=2?1:0:null}]]);
  observe('lost acknowledgement and retry: comment exactly once','exactlyOnce',[[{key:'comment sent again after its answer was lost',count:countIn(lostAck,history2)}]]);
+ observe('a page drawn by B draws an Agent mid-Turn working, read from the owner','exactlyOnce',[[{key:'the held Turn\'s Agent drawn working by B',count:workingDrawn.status===200&&workingDrawn.drawnBy==='B'&&workingDrawn.open===true?(workingDrawn.working?1:0):null},
+  {key:'B read the owner\'s open Turns while drawing it',count:workingDrawn.status===200&&workingDrawn.drawnBy==='B'?ownerReadDuring(log,{reader:'candidate',owner:'web',start:workingDrawn.start,end:workingDrawn.end}):null}]]);
  observe('Agent events exactly once','exactlyOnce',[[{key:'baseline Turn on A',count:baselineDelivered},{key:'Turn held across warm-up and switch',count:heldDelivered}]]);
  observe('acknowledged write before B failed, after rollback','exactlyOnce',[[{key:'theme saved by B\'s Server Action before B failed',count:ackKept(acknowledged,afterFail)}]]);
  observe('in-flight work when B failed','exactlyOnce',[[{key:'page in flight on B',count:inFlightResult.status===200?1:0}]]);
@@ -1337,17 +1367,17 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  // address it called from), and its effect read back once.
  const callersOf=(/** @type {typeof log} */ lines)=>[...new Set(lines.map(line=>line.from))];
  observe('one owner and one effect per synthetic identifier','oneOwner',[[
-  {id:'a Turn sent before the switch',owner:'web',destinations:await destinationsOf(baselineTurn.pair),effects:baselineDelivered},
-  {id:'a Turn held across the switch',owner:'web',destinations:await destinationsOf(heldTurn.pair),effects:heldDelivered},
-  // The live read is one effect when it carried the Turn itself: a line that is neither a beat nor an end of nothing.
-  {id:'the Conversation\'s live read',owner:'web',destinations:await destinationsOf(streamPair),effects:streamRead.status!==200?0:streamRead.lines.some(kind=>kind!=='beat'&&kind!=='end:none'&&kind!=='end:unreachable'&&kind!=='unreadable')?1:0},
-  {id:'the board stream',owner:'web',destinations:await destinationsOf(boardPair),effects:boardLive.status===101?1:0},
-  {id:'the Screen, held by the Owner',owner:'web',destinations:await destinationsOf(screenPairs.owner),effects:ownerHeld?1:0},
-  {id:'the Screen, a second claim',owner:'web',destinations:await destinationsOf(screenPairs.second),effects:secondScreen.refused?1:0},
+  {id:'a Turn sent before the switch',owner:'web',destinations:await destinationsOfPair(baselineTurn.pair),effects:baselineDelivered},
+  {id:'a Turn held across the switch',owner:'web',destinations:await destinationsOfPair(heldTurn.pair),effects:heldDelivered},
+  // The live read is one effect when it carried the held Turn itself: a line naming its send key (#3532).
+  {id:'the Conversation\'s live read',owner:'web',destinations:await destinationsOfPair(streamPair),effects:liveReadCarried(streamRead,heldTurn.sendKey)},
+  {id:'the board stream',owner:'web',destinations:await destinationsOfPair(boardPair),effects:boardLive.status===101?1:0},
+  {id:'the Screen, held by the Owner',owner:'web',destinations:await destinationsOfPair(screenPairs.owner),effects:ownerHeld?1:0},
+  {id:'the Screen, a second claim',owner:'web',destinations:await destinationsOfPair(screenPairs.second),effects:secondScreen.refused?1:0},
   {id:'a queued job (a Plan board file)',owner:'worker',destinations:callersOf(jobLines),effects:jobDone?jobStored:null},
   {id:'a due timer (a held Agent change)',owner:'worker',destinations:callersOf(timerLines),effects:timerCount},
-  {id:'mail to the local sink',owner:'web',destinations:await destinationsOf(mailPair),effects:mailsBefore===null||mailsAfter===null?null:mailsAfter-mailsBefore},
-  {id:'a callback (mail handed over)',owner:'web',destinations:await destinationsOf(callbackId),effects:callbackCards}]]);
+  {id:'mail to the local sink',owner:'web',destinations:await destinationsOfPair(mailPair),effects:mailsBefore===null||mailsAfter===null?null:mailsAfter-mailsBefore},
+  {id:'a callback (mail handed over)',owner:'web',destinations:await destinationsOfPair(callbackId),effects:callbackCards}]]);
  brokenFixture('dual delivery to a second owner','oneOwner',[[dualDelivery]]);
  brokenFixture('a delivery routed to the page process','oneOwner',[[strayDelivery]]);
  brokenFixture('duplicate effect','exactlyOnce',[[{key:'the same comment sent twice',count:countIn(doubled,history2)}]]);

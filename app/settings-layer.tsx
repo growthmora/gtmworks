@@ -25,7 +25,7 @@ export default async function SettingsLayer({slug,query}:{slug:string,query:Sett
  const of=await companyOf(slug);
  // Signed out (a session that ran out while a page stayed open, a link): sign in, then back to these Settings with their
  // own state (section, agent, period) kept.
- if(!of) { const kept=new URLSearchParams(Object.entries({section:query.section,agent:query.agent,period:query.period,routine:query.routine}).filter((entry):entry is [string,string]=>typeof entry[1]==='string')).toString();
+ if(!of) { const kept=new URLSearchParams(Object.entries({section:query.section,agent:query.agent,period:query.period,routine:query.routine,app:query.app,tab:query.tab}).filter((entry):entry is [string,string]=>typeof entry[1]==='string')).toString();
   redirect(`/sign-in?next=${encodeURIComponent(`/c/${slug}/settings${kept?`?${kept}`:''}`)}`); }
  const {user,company}=of;
  if(!company) return null;

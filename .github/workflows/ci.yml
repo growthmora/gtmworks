@@ -3,7 +3,8 @@
 # numbers (the shard count, every job's time limit), which no document copies. A job of the full check has a ceiling for
 # a hang, at least 30 minutes and well clear of its slowest green run, never a limit near its own time (#1558, #1635).
 # A pull request runs the light stage only (#2494): `changes`, `fast` (the static checks, the node tests and the component
-# tests), `database` when the database changed, and the repeated specs stage when a browser spec changed. The merge queue
+# tests), `database` when the database changed, the repeated specs stage when a browser spec changed, and the area specs
+# stage, once, when an app area with browser specs changed (#3536). The merge queue
 # and a push to main run the fast gate (#2800, decision 0175, ADR 0055): the light stage with the database, the app's boot
 # proof and the browser smoke set (tests/smoke.json), so a group finishes in minutes and a flake elsewhere ejects no good
 # work. The whole suite (every browser shard, the chat's open time, the cloud walk, the image and every install area) runs
@@ -78,12 +79,26 @@ jobs:
       smoke: ${{ steps.classify.outputs.smoke }}
       boot: ${{ steps.classify.outputs.boot }}
       edit-only: ${{ steps.classify.outputs.edit-only }}
+      area-specs-run: ${{ steps.classify.outputs.area-specs-run }}
+      area-specs: ${{ steps.classify.outputs.area-specs }}
+      area-specs-left: ${{ steps.classify.outputs.area-specs-left }}
       flaky-repeat: ${{ steps.flaky.outputs.flaky-repeat }}
       flaky-tests: ${{ steps.flaky.outputs.flaky-tests }}
       repeat: ${{ steps.repeat.outputs.repeat }}
       repeat-shards: ${{ steps.repeat.outputs.repeat-shards }}
     steps:
-      - uses: actions/checkout@v4
+      # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
+      - id: checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: wait before checking out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        run: sleep $(( 60 + RANDOM % 60 ))
+      - name: check out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@v4
         with:
           fetch-depth: 0
       - uses: actions/setup-node@v4
@@ -174,6 +189,22 @@ jobs:
             if git diff --no-ext-diff --no-renames --name-only -z "$range" -- > "$RUNNER_TEMP/changed-files"; then
               # An answer the script cannot give keeps the event's own default above.
               if answer=$(node scripts/ci-areas.mjs $main < "$RUNNER_TEMP/changed-files"); then areas=$answer; fi
+              # #3536: a pull request runs the browser specs of the app areas it changes, once (scripts/area-specs.mjs), unless
+              # it already runs the whole browser suite (over the specs budget, #2317). The queue and main never do (#2800).
+              # It leaves out the specs the `specs` stage repeats, from that stage's own list (#3557); a list it cannot read
+              # leaves out none, so a spec runs here once more rather than in neither stage. The list is left out only when
+              # that stage repeats exactly it (#3563): `specs=true` here, and no more files than the repeat's budget, past
+              # which `ci.sh specs` repeats none. `specs` is the three-dot diff's answer and the list the merge commit's, so
+              # either can hold a spec the other does not.
+              if [[ "$EVENT_NAME" == pull_request && $(sed -n 's/^integration=//p' <<< "$areas") != true ]]; then
+                bash scripts/pr-specs.sh "$BASE_SHA" > "$RUNNER_TEMP/repeated-specs" || : > "$RUNNER_TEMP/repeated-specs"
+                repeated_count=$(tr -cd '\0' < "$RUNNER_TEMP/repeated-specs" | wc -c)
+                budget=$(node scripts/ci-areas.mjs --spec-budget) || budget=0
+                if [[ $(sed -n 's/^specs=//p' <<< "$areas") != true ]] || (( repeated_count > budget )); then
+                  : > "$RUNNER_TEMP/repeated-specs"
+                fi
+                node scripts/area-specs.mjs plan "$RUNNER_TEMP/repeated-specs" < "$RUNNER_TEMP/changed-files"
+              fi
             fi
           fi
           echo "$areas" | tee -a "$GITHUB_OUTPUT"
@@ -207,10 +238,21 @@ jobs:
     outputs:
       steps: ${{ steps.fast.outputs.steps }}
     steps:
-      - uses: actions/checkout@v4
+      # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
+      - id: checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
         with:
           # The blocking-calls guard compares a pull request's changed specs with its base, which a shallow checkout
           # does not hold (tests/blocking-calls.test.mjs, #2659).
+          fetch-depth: 0
+      - name: wait before checking out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        run: sleep $(( 60 + RANDOM % 60 ))
+      - name: check out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@v4
+        with:
           fetch-depth: 0
       - uses: actions/setup-node@v4
         id: node
@@ -301,7 +343,16 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
+      - id: checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
+      - name: wait before checking out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        run: sleep $(( 60 + RANDOM % 60 ))
+      - name: check out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@v4
       - name: Supabase images cache key
         id: images
         run: echo "key=$(bash scripts/supabase-images.sh key)" >> "$GITHUB_OUTPUT"
@@ -338,7 +389,16 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
+      - id: checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
+      - name: wait before checking out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        run: sleep $(( 60 + RANDOM % 60 ))
+      - name: check out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -372,7 +432,16 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
+      - id: checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
+      - name: wait before checking out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        run: sleep $(( 60 + RANDOM % 60 ))
+      - name: check out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         id: node
         with:
@@ -459,7 +528,16 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
+      - id: checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
+      - name: wait before checking out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        run: sleep $(( 60 + RANDOM % 60 ))
+      - name: check out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         id: node
         with:
@@ -533,7 +611,16 @@ jobs:
       # A failure on main opens or updates the budget-regression issue; a green push to main closes it.
       issues: write
     steps:
-      - uses: actions/checkout@v4
+      # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
+      - id: checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
+      - name: wait before checking out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        run: sleep $(( 60 + RANDOM % 60 ))
+      - name: check out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -626,7 +713,16 @@ jobs:
       image-sha256: ${{ steps.digests.outputs.image }}
       sandbox-sha256: ${{ steps.digests.outputs.sandbox }}
     steps:
-      - uses: actions/checkout@v4
+      # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
+      - id: checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
+      - name: wait before checking out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        run: sleep $(( 60 + RANDOM % 60 ))
+      - name: check out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@v4
       # Docker Hub's images through Google's mirror of it (#2817): the builder's own image, then every base it reads.
       # A base falls back to Docker Hub when the mirror cannot answer; the builder's image comes from the mirror alone,
       # pinned by digest to the bytes Docker Hub serves for the tag the action pulled by default.
@@ -767,7 +863,16 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
+      - id: checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
+      - name: wait before checking out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        run: sleep $(( 60 + RANDOM % 60 ))
+      - name: check out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         id: node
         with:
@@ -908,9 +1013,20 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
+      - id: checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
         with:
           # The diff against the pull request's base commit needs it, which a shallow checkout does not hold.
+          fetch-depth: 0
+      - name: wait before checking out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        run: sleep $(( 60 + RANDOM % 60 ))
+      - name: check out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@v4
+        with:
           fetch-depth: 0
       - uses: actions/setup-node@v4
         id: node
@@ -992,6 +1108,116 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # The browser specs of the app areas a pull request changes, each run once (#3536): `changes` maps each changed file under
+  # `app/c/[slug]/<area>/`, `app/api/<area>/` and `lib/<area>*` to that area's specs (scripts/area-specs.mjs, the one map,
+  # with the stage's time budget beside it) and passes the list here. A fault in a spec the change breaks is caught on the
+  # pull request, never as a `Full suite after merge` p0. It runs on a pull request only: the merge queue stays the fast
+  # gate (#2800, ADR 0055). It starts no image: the app is built from the checkout, as `specs` builds it.
+  area-specs:
+    needs: [changes]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.changes.outputs.area-specs-run == 'true' }}
+    runs-on: ubuntu-latest
+    # The specs it runs are planned to 20 minutes of tests on four lanes (scripts/area-specs.mjs, beside the map), after a
+    # setup of about 8 (the images, four lanes, the build): 45 leaves half again for a slow runner.
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
+      - id: checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
+      - name: wait before checking out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        run: sleep $(( 60 + RANDOM % 60 ))
+      - name: check out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        id: node
+        with:
+          node-version: 22
+      # The dependencies and the browser the fast job already saved, exactly as the shards restore them (#404): a miss
+      # installs the browser alone, on the runner image's own system packages and fonts.
+      - name: restore dependencies
+        id: modules
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            node_modules
+            !node_modules/.vite
+            !node_modules/.cache
+          key: node-modules-${{ runner.os }}-node-${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}
+      - name: install dependencies
+        if: ${{ steps.modules.outputs.cache-hit != 'true' }}
+        run: npm ci
+      - name: save dependencies
+        if: ${{ steps.modules.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            node_modules
+            !node_modules/.vite
+            !node_modules/.cache
+          key: node-modules-${{ runner.os }}-node-${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}
+      - name: browser version
+        id: browser-version
+        run: echo "version=$(node -p "require('playwright-core/package.json').version")-$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+      - name: restore the browser
+        id: browser
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ steps.browser-version.outputs.version }}
+      - name: install the browser
+        if: ${{ steps.browser.outputs.cache-hit != 'true' }}
+        run: npx playwright install chromium
+      - name: save the browser
+        if: ${{ steps.browser.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ steps.browser-version.outputs.version }}
+      # The stack's images from the cache the supabase-images job keeps (#259).
+      - name: Supabase images cache key
+        id: images
+        run: echo "key=$(bash scripts/supabase-images.sh key)" >> "$GITHUB_OUTPUT"
+      - name: restore the Supabase images
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/supabase-images
+          key: ${{ steps.images.outputs.key }}
+      - name: area specs
+        env:
+          # The `changes` job's list (scripts/area-specs.mjs), passed through the environment, never into the script's text.
+          AREA_SPECS: ${{ needs.changes.outputs.area-specs }}
+          AREA_SPECS_LEFT: ${{ needs.changes.outputs.area-specs-left }}
+          # One browser test lane per worker, each on a whole stack of its own (tests/lane.mjs, #69).
+          GTMWORKS_TEST_LANES: "4"
+          SUPABASE_IMAGES_ARCHIVE: ${{ runner.temp }}/supabase-images/images.tar
+        run: |
+          if [[ -n $AREA_SPECS_LEFT ]]; then echo "::notice::Past the stage's budget, left to Full suite after merge: $AREA_SPECS_LEFT"; fi
+          read -ra specs <<< "$AREA_SPECS"
+          ./ci.sh area-specs "${specs[@]}"
+      # Recovered at the upload when the store loses its answer, never by running the tests again (#3211).
+      - name: upload Playwright report
+        if: always()
+        uses: ./.github/actions/upload-playwright-report
+        with:
+          name: playwright-report-area-specs
+          path: playwright-report/html/
+          retention-days: 30
+      # Each lane's app server and stack write their output to files, not the job log: a server that never answers its
+      # web-server check (Playwright's 240 s) says why only there. The stacks run on local test credentials only.
+      - name: upload the lanes' server logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lane-server-logs-area-specs
+          path: playwright-report/*.log
+          if-no-files-found: ignore
+          retention-days: 14
+
   # A pull request that closes an issue labelled `flaky` repeats that issue's tests 50 times with no retry (#2545), why and
   # how in docs/testing.md. The `changes` job reads the closed issues and answers `flaky-repeat`; a pull request that closes
   # no flaky issue skips this job. It runs on every event of the pull request, an edit included, so a closing line added
@@ -1006,7 +1232,16 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
+      - id: checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
+      - name: wait before checking out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        run: sleep $(( 60 + RANDOM % 60 ))
+      - name: check out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         id: node
         with:
@@ -1104,7 +1339,16 @@ jobs:
       contents: read
       issues: write
     steps:
-      - uses: actions/checkout@v4
+      # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
+      - id: checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
+      - name: wait before checking out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        run: sleep $(( 60 + RANDOM % 60 ))
+      - name: check out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -1133,7 +1377,16 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
+      - id: checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
+      - name: wait before checking out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        run: sleep $(( 60 + RANDOM % 60 ))
+      - name: check out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         id: node
         with:
@@ -1219,7 +1472,16 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
+      - id: checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
+      - name: wait before checking out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        run: sleep $(( 60 + RANDOM % 60 ))
+      - name: check out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         id: node
         with:
@@ -1307,7 +1569,7 @@ jobs:
   # public address behind a proxy; the update between releases (`./ci.sh install update`); the previous release's own archive restored (`./ci.sh install previous-archive`, split from the update area by #389); the latest published release, read from the releases list, updated to this one (`./ci.sh install release-update`, #483); an install the release before the work sandbox made, with two Companies, updated to this one (`./ci.sh install sandbox-update`, #397), and its updates that fail (`./ci.sh install sandbox-update-failed`, split from it by #1446); the staged removal of Agent levels (`./ci.sh install staged-update`) and its updates that fail (`./ci.sh install staged-update-failed`, split from it by #1446); the measured sizes and the default sandbox limits a render finishes within (`./ci.sh install sizes`, #400); a release that pins another Engine image (`./ci.sh install engines-update`); the one-line install; and Update now's updater (#443). A fault in one area cannot
   # hide or cause another's: fail-fast is off, so one red area leaves the others running to their end, and the job's name
   # is the area that failed. An area adds its name to the changes job's `all_areas` and a case to scripts/ci-install-check.sh,
-  # and one that updates from a fixed release its name to area_release_commit and the checkout's fetch-depth too
+  # and one that updates from a fixed release its name to area_release_commit and the job's CHECKOUT_DEPTH too
   # (#407–#409, #1446). The matrix is the changes job's `install-areas` (#2368): every area on main and in the queue, and
   # on a pull request the two areas that start an Agent's Turn when the change is the code that starts it.
   # Every entry loads the one app image the `image` job built (#403), under the tag a source install's compose file names,
@@ -1335,13 +1597,30 @@ jobs:
     # 11.3 min for backup, run 44897434186).
     permissions:
       contents: read
+    env:
+      # Only the update and previous-archive areas install the last release before the Engines, a fixed commit
+      # (#378, C1), and the sandbox-update and staged-update areas and their -failed halves the last release before the
+      # work sandbox, another fixed commit (#397). Both checkouts read it, so a second one fetches what the first would
+      # have (#3579).
+      CHECKOUT_DEPTH: ${{ (matrix.area == 'update' || matrix.area == 'previous-archive' || matrix.area == 'sandbox-update' || matrix.area == 'sandbox-update-failed' || matrix.area == 'staged-update' || matrix.area == 'staged-update-failed') && '0' || '1' }}
     steps:
-      - uses: actions/checkout@v4
+      # The checkout's own three tries all fall within about 35 seconds, and on run 49889974857 a fault of GitHub's network
+      # (`curl 56 GnuTLS recv error`, `early EOF`) outlasted them, so the updater area ran nothing (#3579). A failed first
+      # checkout is tried once more after a wait of a minute or more, with a random part as every area checks out in the
+      # same minute, as a cut-short image download is downloaded again (#3305); the second one's failure fails the job.
+      - id: checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
         with:
-          # Only the update and previous-archive areas install the last release before the Engines, a fixed commit
-          # (#378, C1), and the sandbox-update and staged-update areas and their -failed halves the last release before the
-          # work sandbox, another fixed commit (#397).
-          fetch-depth: ${{ (matrix.area == 'update' || matrix.area == 'previous-archive' || matrix.area == 'sandbox-update' || matrix.area == 'sandbox-update-failed' || matrix.area == 'staged-update' || matrix.area == 'staged-update-failed') && '0' || '1' }}
+          fetch-depth: ${{ env.CHECKOUT_DEPTH }}
+      - name: wait before checking out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        run: sleep $(( 60 + RANDOM % 60 ))
+      - name: check out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: ${{ env.CHECKOUT_DEPTH }}
       # The fixed commit of main the area updates from, if any (area_release_commit, scripts/ci-install-lib.sh), and that
       # commit's image kept in the Actions cache under it (#423): the image of a fixed commit is the same on every run, so
       # the area loads it instead of spending about three minutes building it again.
@@ -1414,7 +1693,16 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
+      - id: checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
+      - name: wait before checking out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        run: sleep $(( 60 + RANDOM % 60 ))
+      - name: check out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@v4
       # The isolated Docker machine and the image the run built once, as one action the install matrix also uses (#411).
       - uses: ./.github/actions/install-machine
         with:
@@ -1448,23 +1736,39 @@ jobs:
       # The job reads this commit's check runs (#2407), and which of its workflow runs ended cancelled (#2648).
       checks: read
       actions: read
+      # And the pull request's current head (#3540): an edit on a commit the pull request moved past ends at once.
+      pull-requests: read
+    # The newer head when this edit's commit is no longer the pull request's; `check` then judges nothing of this run.
+    outputs:
+      superseded-by: ${{ steps.edit.outputs.superseded-by }}
     steps:
-      - uses: actions/checkout@v4
+      # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
+      - id: checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
+      - name: wait before checking out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        run: sleep $(( 60 + RANDOM % 60 ))
+      - name: check out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@v4
       # #2407: an edit alone runs no suite, so its green must rest on the commit's code result and never hide it: the
       # suites' newest result that is not skipped must be green, and a failed or cancelled one fails here. A suite still
       # running is waited for, bounded (#2443): GitHub judges a workflow's newest check suite on the commit, and this
       # edit's suite is the newest, so its verdict is final and the code run it raced is given time to finish first.
       - name: an edit alone waits for, and passes on, the commit's green suites
+        id: edit
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
           RUN_ID: ${{ github.run_id }}
           EDIT_WAIT_SECONDS: '5400'
         run: node scripts/pr-edit-code-result.mjs
 
   check:
-    needs: [changes, fast, image, database, smoke, boot, integration, chat-open, cloud-verify, specs, flaky-repeat, install, edit-code-result]
+    needs: [changes, fast, image, database, smoke, boot, integration, chat-open, cloud-verify, specs, area-specs, flaky-repeat, install, edit-code-result]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -1475,16 +1779,28 @@ jobs:
       actions: read
     steps:
       # Two commits, so a pull request's merge commit has the base it was tested on as its first parent (#2760).
-      - uses: actions/checkout@v4
+      # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
+      - id: checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: wait before checking out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        run: sleep $(( 60 + RANDOM % 60 ))
+      - name: check out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@v4
         with:
           fetch-depth: 2
       # #2867: a newer push or edit cancels a pull request's run in progress, and this job still runs. When a stage was
       # cancelled, it asks whether a newer run of this pull request superseded it: one on a newer head, or, for an edit's
       # run, a newer edit. If one did, that run judges the pull request, every step that judges below is skipped and the
-      # verdict passes naming it. Any other cancel (by hand, a job past its ceiling) stays red.
+      # verdict passes naming it. Any other cancel (by hand, a job past its ceiling) stays red. An edit whose commit is no
+      # longer the pull request's head (#3540) is superseded the same way, by the head its edit-code-result job read.
       - name: a run a newer one superseded
         id: superseded
-        if: ${{ github.event_name == 'pull_request' && contains(needs.*.result, 'cancelled') }}
+        if: ${{ github.event_name == 'pull_request' && (contains(needs.*.result, 'cancelled') || needs.edit-code-result.outputs.superseded-by != '') }}
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -1496,6 +1812,8 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           # An edit's run is in a group of its own (the concurrency above): only a newer edit supersedes it on its head.
           EDIT_RUN: ${{ github.event.action == 'edited' && github.event.changes.base == null }}
+          # #3540: an edit whose commit the pull request moved past, read by its edit-code-result job.
+          EDIT_SUPERSEDED_BY: ${{ needs.edit-code-result.outputs.superseded-by }}
         run: node scripts/ci-verdict.mjs superseded
       # #1332: a pull request is opened only with its ticket's acceptance list ticked. Its body is read from the event, so
       # a body ticked later is read again by the next push or edit.
@@ -1573,6 +1891,8 @@ jobs:
           INTEGRATION_RESULT: ${{ needs.integration.result }}
           SPECS_RUN: ${{ github.event_name == 'pull_request' && needs.changes.outputs.specs != 'false' }}
           SPECS_RESULT: ${{ needs.specs.result }}
+          AREA_SPECS_RUN: ${{ github.event_name == 'pull_request' && needs.changes.outputs.area-specs-run == 'true' }}
+          AREA_SPECS_RESULT: ${{ needs.area-specs.result }}
           FLAKY_REPEAT_RUN: ${{ needs.changes.outputs.flaky-repeat }}
           FLAKY_REPEAT_RESULT: ${{ needs.flaky-repeat.result }}
           CHAT_OPEN_RUN: ${{ (needs.changes.outputs.integration == 'true' && needs.changes.outputs.repeat != 'true') || needs.changes.result != 'success' }}

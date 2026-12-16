@@ -1,11 +1,11 @@
 import { uuid } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
 import { lockedBoard } from './access.mjs';
-import { claimCopyRequest, copyOne, readCopyRequest, requestOf } from './card-actions.mjs';
+import { claimCopyRequest, copyOne, readCopyRequest } from './card-actions.mjs';
 import { changeOne } from './cards.mjs';
 import { labelOff, labelOn } from './labels.mjs';
 import { step } from './positions.mjs';
-import { iso } from './rows.mjs';
+import { iso, requestOf } from './rows.mjs';
 
 // Plan cards selected together (#1378, spec #1365 story 35): up to 20 cards of one board moved, copied, labelled, marked
 // complete or not, or archived in one write; archived ones are restored or deleted together from Archived items (#1381). The selection is changed in one transaction, so it all

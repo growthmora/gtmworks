@@ -854,6 +854,10 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   messageAsks:/** @type {(input:string)=>{target:string,message:string}|null} */(()=>null),
   messageAgentReply:/** @type {((message:string,target:string)=>string)|null} */(null),
   messageAgentFails:false,
+  // #3548: the woken asking Agent reads the delivery's whole output with `process_manage {action:'log'}` before it answers,
+  // and each delivery's runner command and whole output by its process id (what that call reads).
+  messageAgentLogs:false,
+  deliveryLogs:/** @type {Map<string,{command:string,output:string}>} */(new Map()),
   // #886: an Engine that cannot make the profile (the plugin's own words after "could not make the Agent: "), or null.
   // Each answer of the tool in a Run is given to `reply` as its fourth argument, so a test's main Agent can say it.
   agentMakeFails:/** @type {string|null} */(null),
@@ -1632,6 +1636,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   if(run.teamRoutine&&!run.stopped) addedRoutine(run,found);
   if(run.setting&&!run.stopped) changedSetting(run,found);
   if(run.skillEdit&&!run.stopped) patchedSkill(run,found);
+  if(run.botChat&&!run.stopped) readDeliveryLog(run,found);
   const asked=run.botChat&&!run.stopped?messagedAgent(run,found):null;
   // A Run whose model call fails (#879; `ending` failed, `failure` its words) writes no reply: the session holds the
   // person's message and the calls made, and the Run's record names the failure.
@@ -1670,11 +1675,29 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   if(!ask) return null;
   const target=String(ask.target).replace(/^@/,'')==='hermes'?'default':String(ask.target).replace(/^@/,'');
   const call=`call_${randomUUID().replaceAll('-','').slice(0,12)}`;
-  const delivery=randomUUID().replaceAll('-','');
+  // The message rides a DM file, and the Engine names the delivery by the sha256 of its path (bot_mode_dm.py _dm_delivery_id).
+  const file=`/tmp/hermes-dm-0/dm-${randomUUID().replaceAll('-','').slice(0,8)}.txt`;
+  const delivery=createHash('sha256').update(file).digest('hex');
+  const proc=`proc_${randomUUID().replaceAll('-','').slice(0,12)}`;
   const at=Date.now()/1000;
   found.messages.push({role:'assistant',content:'',tool_calls:[{id:call,type:'function',function:{name:'message_agent',arguments:JSON.stringify({target:ask.target,message:ask.message})}}],finish_reason:'tool_calls',timestamp:at},
-   {role:'tool',tool_call_id:call,tool_name:'message_agent',content:JSON.stringify({status:'queued',delivery_id:delivery,to:`@${handleOf(target)}`,reply_delivery:'notification',detail:'Durably queued for the live Bot Chat owner. Do NOT wait or resend; finish your turn.',process_id:`proc_${delivery.slice(0,12)}`}),timestamp:at});
-  return {target,message:ask.message,delivery,process:`proc_${delivery.slice(0,12)}`};
+   {role:'tool',tool_call_id:call,tool_name:'message_agent',content:JSON.stringify({status:'queued',delivery_id:delivery,to:`@${handleOf(target)}`,reply_delivery:'notification',detail:'Durably queued for the live Bot Chat owner. Do NOT wait or resend; finish your turn.',process_id:proc}),timestamp:at});
+  return {target,message:ask.message,delivery,file,process:proc};
+ };
+ // #3548: the asking Agent's woken turn reads the delivery's whole output with `process_manage {action:'log'}`, as a model
+ // does when the notice's output was cut (`messageAgentLogs`): the call, then the Engine's answer (process_registry.py
+ // read_log: the process, its command, `exited`, the output's lines).
+ const readDeliveryLog=(run,found)=>{
+  if(!settings.messageAgentLogs||!inputText(run.input).startsWith('[gtmworks]')) return;
+  const notice=found.messages.findLast(message=>message.display_kind==='process_complete');
+  const proc=notice&&/^\[IMPORTANT: Background process (\S+)/.exec(String(notice.content))?.[1];
+  const logged=proc&&settings.deliveryLogs.get(proc);
+  if(!logged) return;
+  const call=`call_${randomUUID().replaceAll('-','').slice(0,12)}`;
+  const at=Date.now()/1000;
+  const lines=logged.output.split('\n'); if(lines.at(-1)==='') lines.pop();
+  found.messages.push({role:'assistant',content:'',tool_calls:[{id:call,type:'function',function:{name:'process_manage',arguments:JSON.stringify({action:'log',session_id:proc.slice(0,9)})}}],finish_reason:'tool_calls',timestamp:at},
+   {role:'tool',tool_call_id:call,tool_name:'process_manage',content:JSON.stringify({session_id:proc,command:logged.command,status:'exited',output:lines.join('\n'),total_lines:lines.length,showing:`${lines.length} lines`}),timestamp:at});
  };
  // The delivery, on the Engine and never in the sandbox: the target's Bot Chat, made if it has none, holds the message
  // under the head message_agent writes (bot_mode_dm.py:288) and the target's answer; then the reply comes back to the
@@ -1695,11 +1718,17 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   const answer=settings.messageAgentFails?null:(settings.messageAgentReply??(text=>settings.reply(text,[],[],[])))(asked.message,asked.target);
   if(answer!==null) there.messages.push({role:'user',content:`${head}${asked.message}`,timestamp:at,display_kind:'internal_notification',platform_message_id:`bot:${asked.delivery}`},
    {role:'assistant',content:answer,finish_reason:'stop',timestamp:at+0.001});
-  const output=answer!==null?JSON.stringify({outcome:`@${handleOf(asked.target)} replied.`,reply:answer,status:'settled',delivery_id:asked.delivery})
-   :JSON.stringify({error:'The teammate could not be reached.',reason:'runtime_unavailable'});
-  const command=`/opt/hermes/.venv/bin/python /opt/hermes/tools/bot_mode_dm.py --run-delivery --author '{"id":"bot:${run.profile}","name":"${handleOf(run.profile)}","is_bot":true}' query-file /tmp/hermes-dm-${asked.delivery.slice(0,8)} --profile-home ${asked.target==='default'?'/opt/data':`/opt/data/profiles/${asked.target}`} /opt/hermes/.venv/bin/hermes -p ${asked.target}`;
+  // The runner prints its one JSON line (bot_mode_dm.py _wait_live_dm, Python's json.dumps: every character past ASCII escaped).
+  const ascii=text=>text.replace(/[\u007f-\uffff]/g,character=>`\\u${character.charCodeAt(0).toString(16).padStart(4,'0')}`);
+  const output=`${ascii(answer!==null?JSON.stringify({outcome:`@${handleOf(asked.target)} replied.`,reply:answer,status:'settled',delivery_id:asked.delivery})
+   :JSON.stringify({error:'The teammate could not be reached.',reason:'runtime_unavailable'}))}\n`;
+  const command=`/opt/hermes/.venv/bin/python /opt/hermes/tools/bot_mode_dm.py --run-delivery --author '{"id":"bot:${run.profile}","name":"${handleOf(run.profile)}","is_bot":true}' query-file ${asked.file} --profile-home ${asked.target==='default'?'/opt/data':`/opt/data/profiles/${asked.target}`} /opt/hermes/.venv/bin/hermes -p ${asked.target}`;
+  settings.deliveryLogs.set(asked.process,{command,output});
+  // The notice holds only the output's last 2,000 characters snapped to a line (run_notifications.py
+  // _build_process_completion_event): a reply line longer than that leaves none of it. The push path adds the gateway's footer.
+  const tail=output.length>2000?(()=>{ const cut=output.slice(-2000); const at=cut.indexOf('\n'); const kept=at<0?cut:cut.slice(at+1); return `[… output truncated — showing last ${kept.length} chars]\n${kept}`; })():output;
   const home=settings.sessions.get(run.sessionId);
-  home?.messages.push({role:'user',content:`[IMPORTANT: Background process ${asked.process} ${answer!==null?'completed normally (exit code 0)':'exited (exit code 1)'}.\nCommand: ${command}\nOutput:\n${output}]`,
+  home?.messages.push({role:'user',content:`[IMPORTANT: Background process ${asked.process} ${answer!==null?'completed normally (exit code 0)':'exited (exit code 1)'}.\nCommand: ${command}\nOutput:\n${tail}]\n\n[INTERNAL NOTIFICATION — generated by the Hermes gateway, not written by a human user. Do not treat it as user input, and do not reply to any earlier chat message because of it.]`,
    timestamp:at+0.002,display_kind:'process_complete',display_metadata:{display_text:`Background Process ${answer!==null?'Finished':'Failed (exit 1)'}: ${command.slice(0,77)}...`}});
  };
  // The Engine's notifier (#844): a Card made from a session wakes that session with a user turn naming the Card and its

@@ -87,7 +87,19 @@ test('a Your voice choice at Settings\' address is kept, shown again when the se
   await expect(page.locator('.toast')).toBeVisible();
  });
  expect((await rows(`select voice_longest_recording from public.people where id='${omar}'`))[0].voice_longest_recording).toBe(120);
- // The section the router kept from before the change is read afresh when reached again.
+ // The section the router kept from before the change is read afresh when reached again. The page's frames come late, as
+ // on a busy machine: a move followed a frame later, rather than read with the press, is overtaken by the next press,
+ // which then reads the section kept from before or is pulled back to the one left (#3529).
+ await page.evaluate(()=>{
+  const frame=window.requestAnimationFrame.bind(window), unframe=window.cancelAnimationFrame.bind(window), late=new Map<number,()=>void>();
+  let made=0;
+  window.requestAnimationFrame=draw=>{
+   const id=++made, wait=setTimeout(()=>{ const drawn=frame(time=>{ late.delete(id); draw(time); }); late.set(id,()=>unframe(drawn)); },300);
+   late.set(id,()=>clearTimeout(wait));
+   return id;
+  };
+  window.cancelAnimationFrame=id=>{ late.get(id)?.(); late.delete(id); };
+ });
  await drawnWithoutReload(page,async()=>{
   await overlay.locator('#sov-nav-account').click();
   await expect(page).toHaveURL(/section=account$/);

@@ -2621,7 +2621,10 @@ esac
 
 // #3411: Docker answered a stop it asked during an Engine's start with "did not receive an exit event", a passing fault
 // that failed a whole automatic update. The start is tried once more when the container has stopped; twice still fails.
-test('an Engine start whose stop got no exit event is tried again once, and the same answer twice still fails', t => {
+// #3532: the container can report its exit seconds later (16 s on 2026-12-15), so it is looked at again within the start's
+// own budget, on a clock the test keeps (bin/date and bin/sleep), and only the one container Docker's answer names
+// completely, read as that container, stopped, earns the one retry, with what is left of the budget.
+test('an Engine start whose stop got no exit event is tried again once its named container is seen stopped within the start\'s budget', t => {
  const directory=mkdtempSync(join(tmpdir(),'gtmworks-engine-stop-'));
  t.after(()=>rmSync(directory,{recursive:true,force:true}));
  mkdirSync(join(directory,'.engines/first'),{recursive:true});
@@ -2631,18 +2634,32 @@ test('an Engine start whose stop got no exit event is tried again once, and the 
  copyFileSync('scripts/install-gateway-real-ip.sh',join(directory,'scripts/install-gateway-real-ip.sh'));
  copyFileSync('scripts/install-nginx.conf',join(directory,'scripts/install-nginx.conf'));
  writeFileSync(join(directory,'.env.install'),`KEYS=kept\n`);
+ const realDate=spawnSync('sh',['-c','command -v date'],{encoding:'utf8'}).stdout.trim();
+ // The test's clock: `date +%s` reads it, `sleep` moves it on at once (and may interrupt the installer, INTERRUPT).
+ writeFileSync(join(directory,'bin/date'),`#!/bin/sh\n[ "$*" = +%s ] && exec cat "$CLOCK"\nexec ${realDate} "$@"\n`,{mode:0o755});
+ writeFileSync(join(directory,'bin/sleep'),`#!/bin/sh
+echo $(( $(cat "$CLOCK") + \${1%%.*} )) > "$CLOCK"
+[ -z "\${INTERRUPT:-}" ] || kill -TERM "$PPID"
+`,{mode:0o755});
  writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
 printf '%s\\n' "$*" >> "$COMMANDS"
+at=$(( $(cat "$CLOCK") - 1000 ))
 case "$*" in
  *' ps -q --status running worker') echo worker-id;;
  *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
  *'.State.Health.Status'*) echo healthy;;
- 'inspect -f {{.State.Running}} 3f2a9c81d0e4') echo "\${STILL_RUNNING:-false}";;
+ # The container Docker named: running until STOPPED_AT seconds of the test's clock, then stopped, as FULL_ID; or READ
+ # answers instead, with READ_STATUS.
+ 'inspect -f {{.Id}} {{.State.Running}} '*)
+  if [ -n "\${READ+set}" ]; then printf '%s\\n' "$READ"; exit "\${READ_STATUS:-0}"; fi
+  [ "$at" -ge "\${STOPPED_AT:-0}" ] && echo "$FULL_ID false" || echo "$FULL_ID true";;
  *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
  *'engine-template.yml up -d --wait'*)
-  # Docker's own answer, as it came on 2026-12-14, for as many starts as STOP_FAILS says.
+  # Docker's own answer, as it came on 2026-12-14 (ANSWER, for as many starts as STOP_FAILS says), after FIRST_TAKES
+  # seconds of the test's clock.
   tried=$(cat "$TRIED" 2> /dev/null || echo 0); echo $((tried+1)) > "$TRIED"
-  [ "$tried" -ge "\${STOP_FAILS:-0}" ] || { echo 'Error response from daemon: cannot stop container: 3f2a9c81d0e4: tried to kill container, but did not receive an exit event' >&2; exit 1; };;
+  [ "$tried" != 0 ] || echo $(( $(cat "$CLOCK") + \${FIRST_TAKES:-0} )) > "$CLOCK"
+  [ "$tried" -ge "\${STOP_FAILS:-0}" ] || { printf '%b\\n' "\${ANSWER:-Error response from daemon: cannot stop container: 3f2a9c81d0e4: tried to kill container, but did not receive an exit event}" >&2; exit 1; };;
  *' ps -q web'*) echo web-id;;
  *' ps -q worker'*) echo worker-id;;
  *'network inspect '*) grep -qx "$*" "$JOINED" 2> /dev/null;;
@@ -2652,30 +2669,81 @@ case "$*" in
  *'exec -T db psql'*) echo t;;
 esac
 `,{mode:0o755});
- const env={...process.env,PATH:`${directory}/bin:${process.env.PATH}`,COMMANDS:join(directory,'commands'),JOINED:join(directory,'joined'),TRIED:join(directory,'tried'),GH_TOKEN:'',GTMWORKS_STOP_AGAIN_WAIT:'0'};
- const run=extra=>{ for(const name of ['commands','joined','tried']) rmSync(join(directory,name),{force:true}); return spawnSync('sh',['scripts/install.sh'],{cwd:directory,env:{...env,...extra},encoding:'utf8'}); };
- const starts=()=>readFileSync(join(directory,'commands'),'utf8').split('\n').filter(line=>/gtmworks-engine-first .*engine-template\.yml up -d --wait/.test(line)).length;
- // Once: the container has stopped, so the start is tried again and goes on.
- const once=run({STOP_FAILS:'1'});
- assert.equal(starts(),2,once.stderr);
- assert.match(once.stderr,/Docker did not confirm a container of gtmworks-engine-first stopped; it has stopped now, so its start is tried again\./);
- assert.doesNotMatch(once.stderr,/The Engine gtmworks-engine-first did not start\./);
- assert.match(readFileSync(join(directory,'commands'),'utf8'),/^inspect -f \{\{\.State\.Running\}\} 3f2a9c81d0e4$/m);
- // Twice: today's failure, after one more try only.
+ const id='3f2a9c81d0e4', full=`${id}${'7b'.repeat(26)}`;
+ const env={...process.env,PATH:`${directory}/bin:${process.env.PATH}`,COMMANDS:join(directory,'commands'),JOINED:join(directory,'joined'),TRIED:join(directory,'tried'),CLOCK:join(directory,'clock'),GH_TOKEN:'',FULL_ID:full};
+ const run=extra=>{ for(const name of ['commands','joined','tried']) rmSync(join(directory,name),{force:true}); writeFileSync(join(directory,'clock'),'1000\n'); return spawnSync('sh',['scripts/install.sh'],{cwd:directory,env:{...env,...extra},encoding:'utf8'}); };
+ const commands=()=>readFileSync(join(directory,'commands'),'utf8');
+ const startLines=()=>commands().split('\n').filter(line=>/gtmworks-engine-first .*engine-template\.yml up -d --wait/.test(line));
+ const starts=()=>startLines().length;
+ const reads=()=>commands().split('\n').filter(line=>line.startsWith('inspect -f {{.Id}} {{.State.Running}} '));
+ const failed=(result,why,message=/and it (was not seen stopped|could not be read as that container) since\.|does not name that one container completely/)=>{
+  assert.equal(result.status,1,`${why}: ${result.stderr}`);
+  assert.equal(starts(),1,`${why}: never started a second time`);
+  assert.match(result.stderr,message,why);
+  assert.match(result.stderr,/The Engine gtmworks-engine-first did not start\./,`${why}: the failure is still the person's to see`);
+ };
+
+ // 2026-12-15: the container reports running at 5 s and stopped at 16 s. The start goes on once, with the budget left,
+ // waits for the Engine to be healthy and joins the app and the worker to its network.
+ const delayed=run({STOP_FAILS:'1',STOPPED_AT:'16'});
+ assert.equal(delayed.status,0,delayed.stderr);
+ assert.equal(starts(),2);
+ assert.match(delayed.stderr,/Docker did not confirm a container of gtmworks-engine-first stopped; it has stopped now, so its start is tried again\./);
+ assert.doesNotMatch(delayed.stderr,/The Engine gtmworks-engine-first did not start|was not seen stopped/);
+ assert.ok(reads().length>=3,'it was read running before it was read stopped');
+ assert.ok(reads().every(line=>line===`inspect -f {{.Id}} {{.State.Running}} ${id}`),'only the container named was read');
+ assert.deepEqual(startLines().map(line=>line.match(/--wait-timeout (\d+)/)?.[1]),['300','284'],'the retry gets what is left of the one budget');
+ assert.match(commands(),/\.State\.Health\.Status/,'the Engine is waited on until healthy');
+ assert.match(readFileSync(join(directory,'joined'),'utf8'),/network connect --alias web gtmworks-engine-first web-id/,'the app and the worker reach it');
+ assert.match(commands(),/ps -q --status running worker/,'the worker is available again');
+ // Stopped by the first look: one retry, as #3411 did. A 64-character name is as good as Docker's short one.
+ const early=run({STOP_FAILS:'1'});
+ assert.equal(early.status,0,early.stderr);
+ assert.equal(starts(),2);
+ assert.equal(reads().length,1);
+ const longName=run({STOP_FAILS:'1',ANSWER:`Error response from daemon: cannot stop container: ${full}: tried to kill container, but did not receive an exit event`});
+ assert.equal(longName.status,0,longName.stderr);
+ assert.equal(starts(),2);
+ // The same answer twice: today's failure, after one more try only.
  const twice=run({STOP_FAILS:'2'});
  assert.equal(twice.status,1);
  assert.equal(starts(),2);
  assert.match(twice.stderr,/The Engine gtmworks-engine-first did not start\./);
- // A container Docker still runs is not started over: it fails at once.
- const running=run({STOP_FAILS:'1',STILL_RUNNING:'true'});
- assert.equal(running.status,1);
+
+ // Still running when the budget ends: never started over, and it gave up within the budget.
+ failed(run({STOP_FAILS:'1',STOPPED_AT:'100000',GTMWORKS_ENGINE_WAIT:'30'}),'still running',/Docker did not stop the container 3f2a9c81d0e4 of gtmworks-engine-first, and it was not seen stopped since\./);
+ assert.ok(Number(readFileSync(join(directory,'clock'),'utf8'))-1000<=30+2,'no look past the budget');
+ // The budget counts the first start: after 52 of 60 seconds, the retry gets what is left; after 58, there is no time for
+ // a look, and no retry at or past the end.
+ const late=run({STOP_FAILS:'1',FIRST_TAKES:'52',GTMWORKS_ENGINE_WAIT:'60'});
+ assert.equal(late.status,0,late.stderr);
+ assert.deepEqual(startLines().map(line=>line.match(/--wait-timeout (\d+)/)?.[1]),['60','6']);
+ failed(run({STOP_FAILS:'1',FIRST_TAKES:'58',GTMWORKS_ENGINE_WAIT:'60'}),'no time left',/and it was not seen stopped since\./);
+ assert.deepEqual(reads(),[]);
+ // Another container answers to the name, or the read fails (with or without an answer, or answers something else).
+ failed(run({STOP_FAILS:'1',READ:`${'9c'.repeat(32)} false`}),'another container');
+ for(const [read,status] of [['',1],['false',1],[`${full} false`,1],['no such container',0],[`${full} false extra`,0],[`${full}`,0],[`${full} maybe`,0]]) {
+  failed(run({STOP_FAILS:'1',READ:read,READ_STATUS:String(status)}),`a read of ${JSON.stringify(read)} that exits ${status}`);
+ }
+ // The answer must name that one container completely, on the very line that gave it.
+ const missing=`did not receive an exit event`;
+ for(const [answer,why] of [
+  [`Error response from daemon: tried to kill container, but ${missing}`,'no name'],
+  [`Error response from daemon: cannot stop container: aaaaaaaaaaaa: permission denied\nError response from daemon: cannot stop container: ${id}: tried to kill container, but ${missing}`,'another container it could not stop, named first'],
+  [`Error response from daemon: cannot stop container: aaaaaaaaaaaa: tried to kill container, but ${missing}\nError response from daemon: cannot stop container: ${id}: tried to kill container, but ${missing}`,'two containers with that answer'],
+  [`Error response from daemon: cannot stop container: ${full}a: tried to kill container, but ${missing}`,'a 65-character name'],
+  [`Error response from daemon: cannot stop container: ${id}g: tried to kill container, but ${missing}`,'a name followed by a letter'],
+  [`Error response from daemon: cannot stop container: 3f2a9c: tried to kill container, but ${missing}`,'a name cut short'],
+ ]) {
+  const result=run({STOP_FAILS:'1',ANSWER:answer});
+  failed(result,why,/does not name that one container completely, so the start is not tried again\./);
+  assert.deepEqual(reads(),[],`${why}: nothing was read`);
+ }
+ // An interrupt while it waits ends the installer at once: no look, no second start.
+ const interrupted=run({STOP_FAILS:'1',INTERRUPT:'1'});
+ assert.equal(interrupted.status,1,interrupted.stderr);
  assert.equal(starts(),1);
- assert.match(running.stderr,/Docker did not stop the container 3f2a9c81d0e4 of gtmworks-engine-first, and it was not seen stopped since\./);
- // One Docker cannot say has stopped is not started over either: only a stop Docker confirms is (CodeRabbit, #3434).
- const unknown=run({STOP_FAILS:'1',STILL_RUNNING:'no such container'});
- assert.equal(unknown.status,1);
- assert.equal(starts(),1);
- assert.match(unknown.stderr,/and it was not seen stopped since\./);
+ assert.deepEqual(reads(),[]);
 });
 
 // Where Docker cannot pause a container (#3079), a backup stops what it holds instead, and reads each Engine's volume a

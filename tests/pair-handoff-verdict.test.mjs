@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { accessUnchanged, blindness, caught, coherentPairs, continuity, exactlyOnce, judgeAgain, liveEvents, missedFixtures, noCandidateEffects, noForcedNavigation, overall, expectedObservations, journeys, routingGate, sameOwners, unexercised } from '../scripts/pair-handoff-verdict.mjs';
+import { accessUnchanged, blindness, caught, coherentPairs, continuity, exactlyOnce, judgeAgain, liveEvents, missedFixtures, noCandidateEffects, noForcedNavigation, overall, expectedObservations, journeys, routingGate, sameOwners, unexercised, evidenceFormat } from '../scripts/pair-handoff-verdict.mjs';
 
 // #3502: every invariant of the isolated pair handoff proof has a passing control and a deliberately broken
 // counterexample its check catches, on bounded fixtures from one fixed seed, so the checks the live run judges by are
@@ -28,6 +28,8 @@ const passing = {
   routingGate: [[{ what: 'ready, pinned', expected: 'accepted', routed: true }]],
   ranToEnd: [true],
   quietStartup: [{ sampled: 40, effects: [], privateReads: [{ at: 1, what: 'home', method: 'GET' }] }],
+  privateStartup: [{ sampled: 40, ready: 10, unread: [], effects: [], privateReads: [{ at: 1, what: 'GET /rest/v1/people', method: 'GET' }],
+    pages: ['home', 'account'].map(page => ({ page, status: 200, location: null, build: 'B', signedIn: true, signInForm: false })) }],
   oneOwner: [[{ id: 'callback-1', owner: 'web', destinations: ['web'], effects: 1 }]],
   exclusiveControl: [{ holders: ['Owner'], secondClaim: 'refused', lease: 'human', pageProcess: 421 }],
   distinctBuilds: [[{ name: 'A', identity: 'ga' }, { name: 'B', identity: 'gb' }]],
@@ -51,7 +53,7 @@ const broken = {
 /** Every observation a run records, each passing (a broken fixture caught); `exercised` is the same list without the
  * invariants an isolated run cannot exercise, the only way a run could be go. */
 const exercised = expectedObservations.filter(({ check }) => check !== 'unexercised');
-const complete = (expected = exercised) => ({ observations: Object.fromEntries(expected.map(({ name, check, fixture }) => [name, fixture ? { check, args: broken[check], expect: 'fail' } : { check, args: passing[check] }])) });
+const complete = (expected = exercised) => ({ format: evidenceFormat, observations: Object.fromEntries(expected.map(({ name, check, fixture }) => [name, fixture ? { check, args: broken[check], expect: 'fail' } : { check, args: passing[check] }])) });
 
 test('continuity: a steady probe passes; an error, a closed connection, a gap or a probe that ran too seldom does not', () => {
   const steady=probe();

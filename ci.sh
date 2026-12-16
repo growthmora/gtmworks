@@ -188,28 +188,24 @@ case "${1:-check}" in
   # repeats failed. Only the pull request's own spec files repeat, never the specs that import a changed helper (#2432):
   # that selection is often the whole suite, whose ten repeats cannot fit this job's hour, and the merge queue runs the
   # whole suite once. A helper-only change has nothing to repeat
-  # and skips the stage, and so does a change to more spec files than the budget below. `alone` and `measured` stay in: their projects run one worker, so a changed chat-steps,
-  # message-drawn, face-frames, settings-engine-fanout or navigation spec is repeated with the machine to itself, as `chat-open` and `budgets`
-  # give it.
+  # and skips the stage, and so does a change to more spec files than the budget below. A changed spec of the `alone` or
+  # `measured` project (chat-steps, message-drawn, face-frames, settings-engine-fanout, navigation) is repeated apart
+  # from the others, after them, with the machine to itself as `chat-open` and `budgets` give it (#3598): every lane but
+  # lane 0 is stopped first and the run has one lane. Run beside the other lanes' stacks, its first opens read 1.2 to 1.5
+  # seconds on a cold, shared machine against a one-second budget, where `chat-open` reads 0.4 on the same commit.
   shift
   base=${1:-}
   [[ $base =~ ^[a-f0-9]{40}$ ]] || { echo 'the specs stage takes the pull request base commit' >&2; exit 2; }
-  # The checkout is GitHub's pull request merge commit, "Merge <head> into <base>": its first parent is the base branch
-  # this run tests against. The event's base commit is where the branch was cut, so a branch that merged main would
-  # count main's own changes too.
-  tested=$base
-  if [[ $(git log -1 --format=%s HEAD) =~ ^Merge\ [0-9a-f]{40}\ into\ [0-9a-f]{40}$ ]]; then tested=$(git rev-parse HEAD^1); fi
-  # Added or changed spec files, never a deleted one (a path Playwright cannot find fails the run) nor the proxy suite's
-  # (`integration` runs those on the proxy stack). The diff's own status is read: a base the checkout lacks fails the
-  # stage, not a silent empty list.
+  # The spec files this pull request adds or changes, from the one list the `area-specs` plan also leaves out (#3557). The
+  # list's own status is read: a base the checkout lacks fails the stage, not a silent empty list.
   changed_file=$(mktemp)
-  if ! git diff --no-ext-diff --no-renames --name-only -z --diff-filter=d "$tested" HEAD -- 'tests/*.spec.ts' 'tests/**/*.spec.ts' > "$changed_file"; then
+  if ! bash scripts/pr-specs.sh "$base" > "$changed_file"; then
     rm -f "$changed_file"
-    echo "the specs stage cannot read the diff against $tested" >&2
+    echo 'the specs stage cannot read the spec files this pull request changes' >&2
     exit 1
   fi
   changed=()
-  while IFS= read -r -d '' spec; do [[ $spec == tests/proxy/* ]] || changed+=("$spec"); done < "$changed_file"
+  while IFS= read -r -d '' spec; do changed+=("$spec"); done < "$changed_file"
   rm -f "$changed_file"
   if (( ${#changed[@]} == 0 )); then
     echo 'this pull request adds or changes no browser spec; the merge queue runs the whole suite' >&2
@@ -232,12 +228,64 @@ case "${1:-check}" in
   listed=$(npx playwright test "${filters[@]}" --list --reporter=json | node -e '
 let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);const f=new Set;const w=x=>{for(const y of x.suites||[]){for(const t of y.specs||[])f.add(t.file.replace(/^.*\//,""));w(y)}};w(r);console.log([...f].sort().join("\n"))})')
   [[ $listed == "$expected" ]] || { echo "the specs stage selected other files than the pull request's specs: $listed" >&2; exit 1; }
+  # The measured ones are the files Playwright lists for the `alone` and `measured` projects; the rest are functional.
+  measured_files=$(npx playwright test "${filters[@]}" --project=alone --project=measured --list --reporter=json --pass-with-no-tests | node -e '
+let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);const f=new Set;const w=x=>{for(const y of x.suites||[]){for(const t of y.specs||[])f.add(t.file.replace(/^.*\//,""));w(y)}};w(r);console.log([...f].sort().join("\n"))})')
+  functional=()
+  measured=()
+  for i in "${!changed[@]}"; do
+    if grep -qxF -- "${changed[i]##*/}" <<< "$measured_files"; then measured+=("${filters[i]}"); else functional+=("${filters[i]}"); fi
+  done
+  # Only the functional repeats need more than lane 0.
+  (( ${#functional[@]} > 0 )) || lanes=1
   load_images
   images_loaded
   start_lanes
   wait_lanes
   LANE=0 bash scripts/web.sh build
-  GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes npx playwright test "${filters[@]}" --repeat-each=10 --retries=0
+  status=0
+  if (( ${#functional[@]} > 0 )); then
+    GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes npx playwright test "${functional[@]}" --repeat-each=10 --retries=0 || status=$?
+  fi
+  if (( ${#measured[@]} > 0 )); then
+    for ((n = 1; n < lanes; n++)); do npx --no-install supabase stop --project-id "repo-lane-$n" > /dev/null 2>&1 || true; done
+    # The functional repeats' report is kept beside the measured one's, which Playwright writes over the same folder.
+    functional_report=''
+    if (( ${#functional[@]} > 0 )) && [[ -d playwright-report/html ]]; then
+      functional_report=$(mktemp -d)
+      mv playwright-report/html "$functional_report/functional"
+    fi
+    GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=1 npx playwright test "${measured[@]}" --project=alone --project=measured --no-deps --repeat-each=10 --retries=0 || status=$?
+    if [[ -n $functional_report ]]; then
+      mkdir -p playwright-report/html
+      mv "$functional_report/functional" playwright-report/html/functional
+      rm -rf "$functional_report"
+    fi
+  fi
+  exit "$status"
+  ;;
+ area-specs)
+  # The browser specs of the app areas a pull request changes, each run once (#3536): the workflow's `changes` job lists
+  # them (scripts/area-specs.mjs, which holds the map and the time budget) and passes them here as arguments. They run as the
+  # shards run them, with the suite's own retry and the measured and alone projects left to their jobs.
+  shift
+  (( $# > 0 )) || { echo 'the area-specs stage takes the spec files to run' >&2; exit 2; }
+  for spec in "$@"; do [[ $spec =~ ^tests/[A-Za-z0-9._-]+\.spec\.ts$ && -f $spec ]] || { echo "the area-specs stage takes spec files in tests/: $spec" >&2; exit 2; }; done
+  # Playwright takes a positional argument as a regex over the test's path: escape each, so the file selects itself alone.
+  filters=()
+  for spec in "$@"; do filters+=("$(printf '%s' "$spec" | sed 's/[.[\*^$()+?{}|]/\\&/g')"); done
+  # The files Playwright lists for those filters must be exactly the ones given, as in `specs`: a spec the filter missed, or
+  # another it caught, would otherwise pass unrun or run unasked.
+  expected=$(printf '%s\n' "${@##*/}" | sort)
+  listed=$(GTMWORKS_HOSTED_ELSEWHERE=true npx playwright test "${filters[@]}" --list --reporter=json | node -e '
+let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);const f=new Set;const w=x=>{for(const y of x.suites||[]){for(const t of y.specs||[])f.add(t.file.replace(/^.*\//,""));w(y)}};w(r);console.log([...f].sort().join("\n"))})')
+  [[ $listed == "$expected" ]] || { echo "the area-specs stage selected other files than it was given: $listed" >&2; exit 1; }
+  load_images
+  images_loaded
+  start_lanes
+  wait_lanes
+  LANE=0 bash scripts/web.sh build
+  GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes GTMWORKS_HOSTED_ELSEWHERE=true npx playwright test "${filters[@]}"
   ;;
  flaky-repeat)
   # The tests of every `flaky` issue a pull request closes, each run 50 times with no retry (#2545, docs/testing.md). The
@@ -465,5 +513,5 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   export INSTALL_LANE_FOREIGN_OWNER=1
   DOCKER_HOST=$machine bash scripts/ci-install-check.sh "$@"
   ;;
-  *) echo 'usage: ./ci.sh check | fast | static | components | database | images | integration | smoke | boot | specs | flaky-repeat | disorder <seed> | chat-open | cloud-verify | budgets | install [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | measure | pair-handoff]' >&2; exit 2;;
+  *) echo 'usage: ./ci.sh check | fast | static | components | database | images | integration | smoke | boot | specs | area-specs | flaky-repeat | disorder <seed> | chat-open | cloud-verify | budgets | install [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | measure | pair-handoff]' >&2; exit 2;;
 esac

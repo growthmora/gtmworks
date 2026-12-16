@@ -22,6 +22,7 @@ test('the images are the install\'s pinned images and the checks\' helpers, each
     'node:22.14.0-alpine3.21@sha256:9bef0ef1e268f60627da9ba7d7605e8831d5b56ad07487d24d1aa386336d1944',
     'curlimages/curl:8.12.1@sha256:94e9e444bcba979c2ea12e27ae39bee4cd10bc7041a472c4727a558e213744e6',
     'registry:2.8.3@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373',
+    'caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7',
     'mcr.microsoft.com/playwright:v1.64.1-noble',
   ]) assert.ok(images.includes(image), `${image} is listed`);
   for (const image of images) {
@@ -36,7 +37,8 @@ test('the images are the install\'s pinned images and the checks\' helpers, each
 // CI's install machine resolves Docker Hub tags through mirror.gcr.io first (#3159), so an image the proof runs from
 // Docker Hub by tag alone runs whatever bytes the registry that answers holds; a digest fixes them (#3164). The checks'
 // helpers are named once each, in scripts/ci-install-lib.sh, and the proof's files run them by those names only.
-// The installer's and the gtmworks command's own helpers are pinned too (#3186): no tag is let through.
+// The installer's and the gtmworks command's own helpers are pinned too (#3186): no tag is let through. The proxy
+// area's HTTPS proxy is one of the helpers (#3598): it ran as `caddy:2`, off the list, by whatever bytes answered.
 test('every Docker Hub image the proof lists is pinned by digest', () => {
   const images = run('images').stdout.trim().split('\n');
   const dockerHub = images.filter(image => !/^[a-z0-9.-]+\.[a-z]+(:\d+)?\//.test(image));
@@ -45,11 +47,11 @@ test('every Docker Hub image the proof lists is pinned by digest', () => {
   }
   const lib = readFileSync('scripts/ci-install-lib.sh', 'utf8');
   const helpers = [...lib.matchAll(/^([a-z]+_image)='([^']+)'$/gm)];
-  assert.deepEqual(helpers.map(([, name]) => name), ['node_image', 'alpine_image', 'curl_image', 'registry_image']);
+  assert.deepEqual(helpers.map(([, name]) => name), ['node_image', 'alpine_image', 'curl_image', 'registry_image', 'caddy_image']);
   for (const [, , image] of helpers) assert.ok(images.includes(image), `${image} is listed as the lib names it`);
   for (const file of ['scripts/ci-install-check.sh', 'scripts/ci-install-lib.sh']) {
     const code = readFileSync(file, 'utf8').split('\n').filter(line => !/^\s*#/.test(line) && !/^[a-z]+_image='/.test(line)).join('\n');
-    assert.doesNotMatch(code, /\b(alpine:3|node:22\.14|curlimages\/curl:|registry:2)/, `${file} runs each helper by its pinned name`);
+    assert.doesNotMatch(code, /\b(alpine:3|node:22\.14|curlimages\/curl:|registry:2|caddy:2)/, `${file} runs each helper by its pinned name`);
   }
 });
 
@@ -135,3 +137,28 @@ for (const cut of ['gtmworks-image.tar', 'gtmworks-sandbox-image.tar']) {
     assert.equal(lines.some(line => line.includes(' tag ')), false, 'nothing is tagged');
   }, { failLoad: cut }));
 }
+
+// #3571: on run 49889974857 every install area failed on its first helper pull, the runner's Docker client sending
+// Docker Hub an account it refused ("incorrect username or password", then "too many failed login attempts"), and the
+// mirror, handed the same account, refused it too ("authentication failed"), so no pull reached a registry. The machine is
+// isolated and every image it pulls is public: its client holds no account, so the mirror serves and Docker Hub answers
+// as it does anyone.
+test('client gives the machine\'s Docker client a configuration with no account, for the job\'s environment', () => {
+  const temp = mkdtempSync(join(tmpdir(), 'install-client-'));
+  try {
+    const client = () => spawnSync('bash', ['scripts/ci-install-machine.sh', 'client'], { encoding: 'utf8', env: { ...process.env, RUNNER_TEMP: temp, HOME: '/home/runner' } });
+    // No account, credential store or helper; only the runner's own plugin folder, so its `docker compose` stays found.
+    const accountFree = { cliPluginsExtraDirs: ['/home/runner/.docker/cli-plugins'] };
+    const out = client();
+    assert.equal(out.status, 0, out.stderr);
+    const dir = join(temp, 'install-docker-config');
+    assert.equal(out.stdout, `DOCKER_CONFIG=${dir}\n`, 'one line for $GITHUB_ENV');
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8')), accountFree);
+    // A second run, on a reused runner, still leaves no account behind.
+    writeFileSync(join(dir, 'config.json'), JSON.stringify({ auths: { 'https://index.docker.io/v1/': { auth: 'eDp5' } } }));
+    assert.equal(client().status, 0);
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8')), accountFree);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+});

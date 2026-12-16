@@ -172,8 +172,9 @@ function agentLines(message:SessionMessage,context:SessionMessage[],{agents,agen
  return turn.map((part,offset)=>{
   if(part.kind==='asked') return line('to',part.profile,part.body,offset);
   if(part.kind==='from') return line('from',part.profile,part.body);
-  // A delivery that failed says so in one line, naming the profile it was for; the Engine's words are not shown.
-  if(part.body===null) return {id,author:'engine',author_name:'',body:'',to:agents.get(part.profile)?.name??handleOfProfile(part.profile),created_at:at,kind:'undelivered'};
+  // A delivery that failed says so in one line, naming the profile it was for; the Engine's words are not shown. A reply
+  // whose words the Engine clipped and no record on the pages read holds says it came back, never that it failed (#3548).
+  if(part.kind==='undelivered'||part.kind==='unread') return {id,author:'engine',author_name:'',body:'',to:agents.get(part.profile)?.name??handleOfProfile(part.profile),created_at:at,kind:part.kind==='unread'?'replyUnread':'undelivered'};
   return line('reply',part.profile,part.body);
  });
 }
@@ -236,12 +237,14 @@ export function drawn({messages,context,from,newest,names,agentName,agents,waits
 // shortcut: ten minutes of age stands in for a Run the session route cannot name; upgrade if a chat turn is seen to run
 // longer while a page opens onto it.
 const openSeconds=10*60*1000;
-const openTurn=(messages:ConversationMessage[])=>{
+export const openTurn=(messages:ConversationMessage[])=>{
  const last=messages.at(-1);
  // A failed Routine's notice is not answered: the Engine mutes the Agent's reply to it. A Routine's result is drawn as
  // the Agent's words, but the Agent's answer to it is still to come, so its turn is open.
  // A past question's or Permission request's card (#2834) is no reply either: the Turn went on after it was answered.
- if(!last||last.kind==='routineFailed'||(last.author==='agent'&&last.kind!=='routine'&&last.kind!=='asked')) return false;
+ // Nor is another Agent's message or reply to this one (#1031, #3548): it is drawn under that Agent's name, and this
+ // Agent's answer to it is still to come.
+ if(!last||last.kind==='routineFailed'||(last.author==='agent'&&last.kind!=='routine'&&last.kind!=='asked'&&last.kind!=='fromAgent')) return false;
  const at=Date.parse(last.created_at);
  return !Number.isFinite(at)||Date.now()-at<openSeconds;
 };
@@ -278,7 +281,8 @@ export function unansweredMessageId(stored:SessionMessage[],messages:Conversatio
   // A person's message, or a Routine's result or failure, begins another Turn: what follows answers that one, not this.
   if(later.author==='person'||later.kind==='routine'||later.kind==='routineFailed') break;
   // A settled question's or Permission request's card is the Turn going on, no reply to it (#2834).
-  if(later.author==='agent'&&!isAside(later)) return null;
+  // Another Agent's message or reply to this one (#1031) is no answer of this Agent's either (#3548).
+  if(later.author==='agent'&&!isAside(later)&&later.kind!=='fromAgent') return null;
  }
  return id;
 }

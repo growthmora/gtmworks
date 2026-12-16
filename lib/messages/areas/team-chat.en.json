@@ -27,5 +27,6 @@
   "teamChatAnswerFailed": "The answer was not sent. Try again.",
   "teamChatFilesRefused": "The Agent's engine did not take the files, so the message was not sent. Try again.",
   "teamChatMaybeSent": "This message may have been sent already. Check the chat before you send it again.",
-  "teamChatUnsettled": "The Agent's chat is not settled yet. Try again in a moment."
+  "teamChatUnsettled": "The Agent's chat is not settled yet. Try again in a moment.",
+  "teamChatReplyUnread": "The reply from {0} could not be read here."
 }

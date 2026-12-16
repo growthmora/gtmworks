@@ -22,7 +22,8 @@ In the merge queue and on a push to `main`, "yes" means unless every changed fil
 suite runs when its own files change, as the list below the table says.
 
 A pull request runs the light stage only (#2494): `changes`, `fast` (the static checks, the node tests and the component
-tests), `database` when the database changed, the repeated `specs` stage when a browser spec changed, and `flaky-repeat`
+tests), `database` when the database changed, the repeated `specs` stage when a browser spec changed, `area-specs` (the
+browser specs of the app areas it changes, once, #3536) when it changes an app area with browser specs, and `flaky-repeat`
 when the pull request closes an issue labelled `flaky`; `check` is still the one required status, and it reads those. No
 browser shard, image, chat's open time, cloud walk or install area runs on a pull request's head, whatever the change touches, a change to the CI definition, `ci.sh`, `scripts/`, the `Dockerfile`
 or the install path included: the merge queue tests the pull request on the newest `main`, so a head's own full run is
@@ -50,6 +51,7 @@ running full run holds such an edit.
 | `boot` | the app image builds, and the app and its worker start from it and answer their health check (`scripts/ci-image.sh`, #2800) | never | yes | yes | | |
 | `integration` | the whole-app browser suite: the proxy suite, the journeys, first run | never | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
 | `specs` | the browser specs a pull request adds or changes, each ten times with no retry | when a browser spec changes | never | never | | |
+| `area-specs` | the browser specs of the app areas a pull request changes, each once (#3536): each changed file under `app/c/[slug]/<area>/`, `app/api/<area>/` and `lib/<area>*` maps to that area's specs (`scripts/area-specs.mjs`, the one map, with the stage's time budget beside it), an area whose folder the change deletes included, leaving out the specs the `specs` stage repeats, read from that stage's own list (`scripts/pr-specs.sh`, #3557); past the budget the first shard that fits runs and the job names the specs it left to `Full suite after merge` | when a changed file is in an app area with browser specs | never | never | | |
 | `flaky-repeat` | the tests of every `flaky` issue the pull request closes, each 50 times with no retry (#2545) | when the body closes a `flaky` issue, on every event of the pull request, an edit included | never | never | | |
 | `chat-open` | the chat opens within a second; sixteen moving faces keep their frame rate | never | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
 | `cloud-verify` | the main journey, walked on the dev server a cloud session uses | never | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
@@ -398,7 +400,9 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   lane's database with `laneRowsAsync` and `laneRunAsync` (`tests/fresh-seed.ts`), or a child process with `execFile`.
   The seed's restore (`tests/seed-restore.ts`) is the one named exception. `tests/blocking-calls.json` lists today's uses
   and only shrinks: a new use fails, a line whose use is gone fails, and a pull request fails until a spec it changes has
-  no synchronous call left and its line is removed.
+  no synchronous call left and its line is removed. A local run (`GTMWORKS_BASE_SHA` unset) compares the working tree
+  with its merge base with `origin/main`, so it fails as its pull request would (#3537); without `origin/main` it checks
+  the tree alone.
 - The nightly `Time zones` workflow (`time-zones.yml`, #266) runs the node tests (`npm test`) and `./ci.sh components`
   under `TZ=Africa/Cairo` and `TZ=America/Sao_Paulo`. The day boundary is checked with fixed instants in the runner's
   zone, so it holds whatever the hour; the run is set for an hour when Sao Paulo is still on the day before Cairo and
@@ -472,10 +476,14 @@ whole browser suite for about 25 minutes, and a flake anywhere in it ejected goo
   is defined once in `ci.yml`. It is never cancelled mid-run: a push that lands meanwhile waits, and a newer one takes its
   place. Nothing requires it.
 - **Each of its failures is a ticket by itself** (`scripts/full-suite-tickets.mjs`): one `bug`, `priority:p0`,
-  `ready-for-agent` issue per browser test that failed every attempt, and one per failing job whose failure names no
-  test (an install area, the cloud walk, a shard that never reached its tests). Past ten failing tests in one run, each
-  failing job gets one ticket listing them instead. A ticket still open for the same title (`Full suite after merge
-  fails: …`, every open `priority:p0` issue read) gets a comment with the new run. A test's run whose commit is older
+  `ready-for-agent` issue per browser test that failed every attempt, and one CI incident, also `area:ci`, for every
+  failing job whose failure names no test (an install area, the cloud walk, a shard that never reached its tests): the
+  jobs are evidence of one fault more often than not, so one session owns them, with a check for each job and the jobs
+  grouped by the step they failed at (#3598; run 49889974857 had opened 22 job tickets and 22 sessions). Past ten failing
+  tests in one run, each failing job lists them in the incident instead. A ticket still open for the same title (`Full
+  suite after merge fails: …`, every open `priority:p0` issue read) gets a comment with the new run; a job new to the open
+  incident is added to its checks unless it is labelled `building`, and is named in the comment either way, and a job
+  whose own ticket from before is still open gets its comment there. A test's run whose commit is older
   than the fix that closed the test's ticket failed for the fault already fixed: it comments on that closed ticket, which
   stays closed, and opens no new one (#3033: a run on a commit before #3015 ended after #3015 closed #3007, and opened
   #3033 for the same test). The ticket is the newest closed as completed, read from every page of the closed
@@ -684,8 +692,11 @@ one ledger instead of an issue each:
 - **A fix's close stays closed.** Nothing reopens an issue for a watch. If its test is recorded again within 7 days of the
   fix's close (the `Fix closed:` stamp `flaky-shape.yml` writes on a person's close as completed with a shape set; a close
   as completed with no stamp, such as the old sweep's, is no fix), the job reopens the issue as
-  `ready-for-agent` at once, with a comment that the fix did not hold (#2544). After 7 days, a recording counts in the
-  ledger like any other.
+  `ready-for-agent` at once, with a comment that the fix did not hold (#2544). A stamp names the default branch's commit
+  at the close (`Fix closed: <time> at <commit>`), which holds the fix, and a recording counts against the fix only when
+  its run's commit holds that one (GitHub's compare): a run begun on a commit before the fix ran the code it replaced,
+  though its recorder ran after the close (#3529). A stamp of before, with no commit, or a compare GitHub cannot answer,
+  counts by time alone. After 7 days, a recording counts in the ledger like any other.
 - **The move of the issues of before** (`flaky-move.yml`, `scripts/flaky-move.mjs`): once, when it lands on `main` and by
   hand, each open `flaky` issue that no `ready-for-agent`, `ready-for-human` or `priority:*` label holds has the recordings
   its comments hold from the last 14 days written to the ledger, then closes as not planned with one comment saying where
@@ -778,7 +789,7 @@ Each issue carries one `Shape:` line in its body. The recorder writes `Shape: un
 - **Other** (#2891, #2902): a cause that fits none of the six is set as `Shape: other: <the cause it found, in one line>` (`set <issue> "other: <cause>"`). Both design issues opened before it (#2848, #2858) were built on shapes set to the nearest of five. `check` accepts `other` only with its cause: `Shape: other` with none fails it, naming the form. An `other` issue counts toward no design issue.
 - **Check**: `check` reads each `flaky` issue a pull request's body closes, and fails the pull request that leaves one unknown, with one error per issue naming the six shapes, `other: <cause>` and the command (`node scripts/flaky-shape.mjs check-pr`). The issue is read from GitHub, so after setting the shape push or edit the pull request to have `check` read it again. An issue that is not `flaky` is not looked at.
 - **Existing issues**: the `Flaky shape` workflow (`.github/workflows/flaky-shape.yml`) gives every open `flaky` issue with no `Shape:` line `Shape: unknown`, when `scripts/flaky-shape.mjs` lands on `main` and on demand (`gh workflow run flaky-shape.yml`); an issue that has the line is left alone, so it is a once. 
-- **Counted**: when a person closes a `flaky` issue as completed with a shape set, the workflow's `stamp` job writes `Fix closed: <time>` into the issue (the issue's own record of the close, which the recorder reads for the 7 days a fix is held to, and which stays when a later reopen takes GitHub's closed time away; it reads the issue again first, so a later edit is kept), and its `count` job, one at a time, counts the stamped issues of each shape whose test last failed inside 14 days: an issue counts by its newest recording (the recorder's comments and the recordings it listed), or by its stamp when it has none, never by the close itself, so a pull request that only proves an earlier fix held opens no design issue (#2927: #2982, #3060, #3073, #3086, #3093 and #2780 closed old issues on 2026-12-12 and opened #3055 and #3068). The count reads every stamp and no event, so a run GitHub drops from its queue loses nothing. A close by CI's own tooling (`github-actions[bot]`) is not a fix, and an issue closed with its shape unknown or `other` counts toward none.
+- **Counted**: when a person closes a `flaky` issue as completed with a shape set, the workflow's `stamp` job writes `Fix closed: <time> at <commit>` into the issue (the default branch's commit at the close, #3529; the issue's own record of the close, which the recorder reads for the 7 days a fix is held to, and which stays when a later reopen takes GitHub's closed time away; it reads the issue again first, so a later edit is kept), and its `count` job, one at a time, counts the stamped issues of each shape whose test last failed inside 14 days: an issue counts by its newest recording (the recorder's comments and the recordings it listed), or by its stamp when it has none, never by the close itself, so a pull request that only proves an earlier fix held opens no design issue (#2927: #2982, #3060, #3073, #3086, #3093 and #2780 closed old issues on 2026-12-12 and opened #3055 and #3068). The count reads every stamp and no event, so a run GitHub drops from its queue loses nothing. A close by CI's own tooling (`github-actions[bot]`) is not a fix, and an issue closed with its shape unknown or `other` counts toward none.
 - **The ledger dates it too** (#3113): an issue's newest recording is also read from the flaky test ledger (its tests' entries, `ledgerOf`, of the ledger's 14 days), since the recorder writes the ledger first and only warns when its comment on the issue fails; a retry whose comment failed still dates its issue. An issue stamped before the window is read too when the ledger holds a retry of its test inside it, so a reopened issue whose fix did not hold counts by that retry; an issue closed as a duplicate sits out, as its test's retries date the issue it duplicates, so one problem is one vote (#3179). A ledger that cannot be read fails the count, which decides nothing until the next close's count.
 - **Unread, not counted** (#3113): an issue whose comments cannot be read sits out that count, with a warning, so neither its body nor its stamp dates it on evidence the count never read; the count goes on for every other issue, and the next close's count reads it again.
 - **Opened**: when one shape is set on 3 such issues, and no design issue of the shape is open, one issue opens at `priority:p0`, titled `design: fix the source of the "<shape>" flaky shape …`, naming the three and what the spec asks for at that shape's source. A fourth issue of the shape adds itself to that issue's list, with one comment, and opens no other; the design issue is found by its marker under any `priority:*` label, so triage may move its priority. A design issue that was closed has had its fix: the issues it named are not counted again, nor is an issue whose test last failed before that close, so the next one needs 3 new ones that failed after it. Only a close as completed or as a duplicate (triage's close of a source built under another issue: #2848, a duplicate of #2753) is the source fixed and moves that cutoff; a close as not planned moves no count (#3113). An issue named by a design issue of another shape, moved to this shape since, is not counted again for a failure before that design issue closed as its source fixed; a failure after that close is a recurrence and counts here, and while the design issue is open, or after it closed as not planned, the issue counts here (#3226). The design issue carries no `flaky` label, so the recorder leaves it alone.

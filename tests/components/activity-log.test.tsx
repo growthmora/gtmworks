@@ -217,10 +217,16 @@ test('the kind and period filters load the log with every filter in its address 
  const screen = await render(view(filters()));
  await screen.getByLabelText('Kind').selectOptions('apps');
  expect(push.mock.calls.at(-1)).toEqual([`/c/rs-learning/log?who=${encodeURIComponent(who)}&kind=apps`]);
- push.mockClear();
- await screen.rerender(view(filters({ kind: 'apps' })));
+ // A second choice before the first address arrives keeps the first, never the props the page was drawn with.
  await screen.getByLabelText('Period').selectOptions('7');
  expect(push.mock.calls.at(-1)![0]).toMatch(new RegExp(`^/c/rs-learning/log\\?who=${encodeURIComponent(who)}&kind=apps&period=7&tz=`));
+ push.mockClear();
+ // A chosen range starts as seven days, today included, whatever the reader's zone.
+ await screen.rerender(view(filters({ kind: 'apps' })));
+ await screen.getByLabelText('Period').selectOptions('range');
+ const rangeUrl = new URL(push.mock.calls.at(-1)![0], 'http://x');
+ const fromDay = rangeUrl.searchParams.get('from')!, toDay = rangeUrl.searchParams.get('to')!;
+ expect(Date.parse(`${toDay}T00:00:00Z`) - Date.parse(`${fromDay}T00:00:00Z`)).toBe(6 * 86400000);
  push.mockClear();
  await screen.rerender(view(filters({ kind: 'apps', period: 'range', from: '2026-12-08', to: '2026-12-14', zone: 'UTC' })));
  await screen.getByLabelText('From').fill('2026-12-09');

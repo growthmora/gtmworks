@@ -1,9 +1,10 @@
+import { createHash } from 'node:crypto';
 import { agentMentionsIn, longestComment, mentionsIn, reactions } from '../comments.mjs';
 import { agentRole, guest } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
 import { idOf, lockedCard, notFound, readBoard } from './access.mjs';
 import { entryColumns, recordActivity, voterShown } from './activity.mjs';
-import { aboutCard, iso } from './rows.mjs';
+import { aboutCard, iso, requestOf } from './rows.mjs';
 import { linksChecked } from './mention-links.mjs';
 
 // A Plan card's comments, its history and watching it (#1376, #1701).
@@ -148,7 +149,10 @@ export const withdrawMentions=async(db,of,id)=>{
  * @param {Connection} db @param {Asker} by @param {string} cardId @param {{body?:unknown}} body
  */
 export async function commentOne(db,by,cardId,body) {
- const card=await lockedCard(db,by,cardId,{may:'comment'});
+ return writeComment(db,by,await lockedCard(db,by,cardId,{may:'comment'}),body);
+}
+/** A comment written on a Plan card already locked for the person to comment on (`lockedCard`). @param {Connection} db @param {Asker} by @param {{id:string,board:string,list:string}} card @param {{body?:unknown}} body */
+async function writeComment(db,by,card,body) {
  const said=await commentBody(db,by,card.board,body.body);
  // A member Agent's comment (#3421) is the Agent's own: its author, and the Agent that wrote it, are both the Agent.
  const [made]=await db.query(`insert into plan_board.comments(company_id,board_id,card_id,person_id,body,mentions,agents,agent_id) values ($1,$2,$3,$4,$5,$6,$7,$8) returning id`,
@@ -157,6 +161,38 @@ export async function commentOne(db,by,cardId,body) {
  if(!by.asksNoAgent) await askAgents(db,by,card,made.id,said.agents);
  await recordActivity(db,by,{...aboutCard(card),kind:'comment.added',after:{comment:made.id}});
  return commentRead(db,made.id);
+}
+
+/**
+ * A comment a person's page writes, once for its request key (#3522): the key the page made for the one comment the
+ * person means to write, sent with every attempt at it. Who may comment on the card is asked first on every attempt, so a
+ * person who lost the board since is refused before anything of an earlier attempt is read. The key is then held in this
+ * transaction (plan_board.comment_requests, under the person's Company and the person): a second attempt waits for the
+ * first to commit and is answered with the comment it wrote, written and recorded nothing again (`entries` 0: no change of
+ * it comes on the socket); a first attempt that failed before its commit held nothing, so the next one writes the comment.
+ * The key names the card and the words it was made for: sent with another card or other words it is refused, never
+ * answered with what it wrote. A comment deleted since is gone for its key as for anyone. A body with no key (a page
+ * older than #3522) writes a comment each time, as before. @param {Connection} db @param {Asker} by @param {string} cardId
+ * @param {{body?:unknown,request?:unknown}} body
+ */
+export async function commentOnce(db,by,cardId,body) {
+ const request=requestOf(body.request);
+ if(request===null) throw new Refused(400,'requestInvalid');
+ if(!request) return commentOne(db,by,cardId,body);
+ const card=await lockedCard(db,by,cardId,{may:'comment'});
+ const digest=createHash('sha256').update(typeof body.body==='string'?body.body:JSON.stringify(body.body??null)).digest('hex');
+ const [held]=await db.query(`insert into plan_board.comment_requests(company_id,person_id,request_key,card_id,body_digest) values ($1,$2,$3,$4,$5)
+  on conflict (company_id,person_id,request_key) do update set request_key=excluded.request_key
+  returning card_id as card,body_digest as digest,comment_id as comment,(xmax=0) as fresh`,[by.company,by.person,request,card.id,digest]);
+ if(!held.fresh) {
+  if(held.card!==card.id||held.digest!==digest) throw new Refused(409,'requestReused');
+  const [kept]=held.comment?await db.query(`select ${commentColumns} from plan_board.comments c where c.id=$1 and c.card_id=$2`,[held.comment,card.id]):[];
+  if(!kept) throw new Refused(404,'commentGone');
+  return {...commentOf(kept),entries:0};
+ }
+ const made=await writeComment(db,by,card,body);
+ await db.query('update plan_board.comment_requests set comment_id=$4 where company_id=$1 and person_id=$2 and request_key=$3',[by.company,by.person,request,made.id]);
+ return made;
 }
 
 /**
@@ -239,10 +275,11 @@ export const commentsStore=({inCompany})=>({
    return {card:card.id,comments,cursor,runs,activity:activity.map(entry=>voterShown({...entry,at:new Date(entry.at).toISOString()},board.settings,by.person))};
   },{snapshot:true}),
   /**
-   * A comment written on a Plan card by one who may comment on it (#1376): Markdown, mentioning people of the board.
-   * @param {Asker} by @param {string} cardId @param {{body?:unknown}} body
+   * A comment written on a Plan card by one who may comment on it (#1376): Markdown, mentioning people of the board;
+   * once for the request key its page sent (#3522, `commentOnce`).
+   * @param {Asker} by @param {string} cardId @param {{body?:unknown,request?:unknown}} body
    */
-  addComment:(by,cardId,body)=>inCompany(by,db=>commentOne(db,by,cardId,body)),
+  addComment:(by,cardId,body)=>inCompany(by,db=>commentOnce(db,by,cardId,body)),
   /**
    * A comment's text changed by its author, marked edited; the people it already mentioned may stay mentioned though no
    * longer on the board. The same text writes nothing. @param {Asker} by @param {string} commentId @param {{body?:unknown}} body

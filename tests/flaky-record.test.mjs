@@ -231,6 +231,28 @@ test('a recording within 7 days of a fix\'s close reopens the issue at once; aft
   assert.equal(fixClosedAt(fixed(3, { state_reason: 'not_planned' })), undefined);
 });
 
+// #3529: its fix (d74e5f9) closed it at 19:53:24; run 49889399089 began at 19:50:38 on 20cc270, the commit before the fix, its
+// test passed only on its retry, and its recorder ran at 20:11, after the close, so the issue was reopened though the run
+// never held the fix. A stamp that names the fix's commit reopens only on a recording whose commit holds it.
+test('a recording after a fix\'s close reopens the issue only when its commit holds the fix; a stamp with no commit, or a commit GitHub cannot compare, counts as before', () => {
+  const fix = 'd74e5f97f3c0e4fcdf6e613c05fcf2142f66920a';
+  const fixed = { number: 5, title: TITLE, body: withStamp('text\n\nShape: render or timer', new Date(now - 3 * DAY).toISOString(), fix), state: 'closed', state_reason: 'completed', closed_at: new Date(now - 3 * DAY).toISOString(), labels: ['flaky'] };
+  const on = (sha, n) => ({ ...entry(1, TITLE, n), sha });
+  const asked = [];
+  const holds = { '727ddea': true, [fix]: true, '20cc270': false };
+  const contains = (commit, sha) => { asked.push([commit, sha]); return holds[sha]; };
+  assert.deepEqual(issuePlans({ entries: [on('20cc270', 1)], issues: [fixed], now, contains }), [], 'a run begun before the fix ran the code it replaced');
+  assert.deepEqual(asked, [[fix, '20cc270']]);
+  const [after] = issuePlans({ entries: [on('20cc270', 1), on('727ddea', 2)], issues: [fixed], now, contains });
+  assert.deepEqual([after.action, after.reason, after.recordings.map(item => item.sha)], ['reopen', 'fix', ['727ddea']], 'a run on a later commit held the fix, so it did not hold');
+  assert.equal(issuePlans({ entries: [on(fix, 3)], issues: [fixed], now, contains })[0]?.reason, 'fix', 'the fix\'s own commit, as the merge queue ran it, holds it');
+  assert.equal(issuePlans({ entries: [on('unknown', 4)], issues: [fixed], now, contains })[0]?.reason, 'fix', 'a commit GitHub cannot compare counts, so a fault is never hidden');
+  const old = { ...fixed, body: withStamp('text\n\nShape: render or timer', new Date(now - 3 * DAY).toISOString()) };
+  asked.length = 0;
+  assert.equal(issuePlans({ entries: [on('20cc270', 1)], issues: [old], now, contains })[0]?.reason, 'fix', 'a stamp of before, with no commit, counts by time');
+  assert.deepEqual(asked, [], 'and asks nothing');
+});
+
 // #2466: its fix closed it at 2026-12-11T23:12:08Z, the old watch reopened it in `needs-info` at once, and at 08:55 the
 // recorder readied it on 12 recordings, the last at 17:13 the day before, all from before the fix's close (#2927).
 test('an open issue whose body carries a Fix closed stamp counts only the recordings after it, as a closed one counts after its close', () => {
@@ -342,6 +364,22 @@ test('record: a recording within 7 days of a fix\'s close reopens the issue as r
   assert.equal(later.issue(12).state, 'closed', 'after 7 days a recording is counted in the ledger, not acted on');
   assert.equal(later.issue(12).comments.length, 0);
   assert.equal(ledgerRecordings(later).length, 1);
+});
+
+test('record: a recording after a fix\'s close on a commit before the fix leaves the issue closed; on one after it, reopens it (#3529)', t => {
+  const fix = 'd74e5f97f3c0e4fcdf6e613c05fcf2142f66920a';
+  const fixed = { number: 12, title: TITLE, body: withStamp('text\n\nShape: render or timer', new Date(Date.now() - DAY).toISOString(), fix), state: 'closed', state_reason: 'completed', closed_at: new Date(Date.now() - DAY).toISOString(), labels: ['flaky'] };
+  const github = fakeGitHub(t, { issues: [fixed], compares: { [`${fix}...abc1234`]: 'behind' } });
+  record(github, shardsFolder(t), 1);
+  assert.equal(github.issue(12).state, 'closed', 'the run never held the fix');
+  assert.equal(ledgerRecordings(github).length, 1, 'its recording is still in the ledger');
+  const held = fakeGitHub(t, { issues: [fixed], compares: { [`${fix}...abc1234`]: 'ahead' } });
+  record(held, shardsFolder(t), 1);
+  assert.equal(held.issue(12).state, 'open');
+  assert.match(held.issue(12).comments[0].body, /the fix did not hold/);
+  const unknown = fakeGitHub(t, { issues: [fixed] });
+  record(unknown, shardsFolder(t), 1);
+  assert.equal(unknown.issue(12).state, 'open', 'a compare GitHub cannot answer reopens it, so a fault is never hidden');
 });
 
 test('record: two runs recording at once lose no recording, even when both open the ledger', async t => {

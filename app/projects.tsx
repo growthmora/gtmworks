@@ -1,11 +1,12 @@
 'use client';
 import './projects.css';
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { lookColours } from '@/lib/agent-look';
 import { useSidebarChats, useSidebarProjectMarks } from './sidebar-live';
+import { noChange } from '@/lib/hydrated';
 
 // A person's projects (#1497; design-reference-conversation/9-projects-floating-box.html): each is one of the Engine's
 // own projects, a folder of an Agent's work folder, read back from the Engine through app/api/projects each time (ADR
@@ -22,8 +23,33 @@ type Projects={company:string,slug:string,read:Read|null,refresh:()=>Promise<voi
  projectOf:(conversation:string|undefined)=>Placed|null,find:(agent:string,id:string)=>Placed|null,
  openIdea:(project:Placed)=>void};
 
-const ProjectsContext=createContext<Projects|null>(null);
-export const useProjects=()=>useContext(ProjectsContext);
+// What the provider hands down changes only with the Company: the projects read reaches each reader through a store it
+// subscribes to (`useProjects`), never through a new context value. A context value that changes reaches every Suspense
+// boundary under it, and one whose content is still streaming in from the server is then drawn again in the browser
+// beside its streamed copy (a Conversation's transcript, #172, #3535): the projects read lands at any time while a page
+// opens.
+type Held=Omit<Projects,'read'|'projectOf'|'find'>&{subscribe:(listener:()=>void)=>()=>void,current:()=>Read|null};
+const ProjectsContext=createContext<Held|null>(null);
+const unread=()=>null;
+const placedIn=(read:Read|null):Placed[]=>read?read.agents.flatMap(agent=>agent.projects.map(project=>({...project,agent:agent.agent,agentName:agent.name}))):[];
+export function useProjects():Projects|null {
+ const held=useContext(ProjectsContext);
+ const read=useSyncExternalStore(held?.subscribe??noChange,held?.current??unread,unread);
+ return useMemo(()=>{
+  if(!held) return null;
+  const placed=placedIn(read);
+  const {company,slug,refresh,act,openIdea}=held;
+  return {company,slug,read,refresh,act,openIdea,
+   projectOf:(conversation:string|undefined)=>conversation?placed.find(project=>!project.hidden&&project.conversations.includes(conversation))??null:null,
+   find:(agent:string,id:string)=>placed.find(project=>project.agent===agent&&project.id===id)??null};
+ },[held,read]);
+}
+/** The projects read, held where a reader subscribes to it. */
+function readStore() {
+ let current:Read|null=null; const listeners=new Set<()=>void>();
+ return {current:()=>current,set:(next:Read)=>{ current=next; listeners.forEach(listener=>listener()); },
+  subscribe:(listener:()=>void)=>{ listeners.add(listener); return ()=>{ listeners.delete(listener); }; }};
+}
 
 /** A project's key in the sidebar and in the person's own order of projects (#3426): its Agent and the Engine's id. */
 export const projectKey=(project:{agent:string,id:string})=>`${project.agent} ${project.id}`;
@@ -48,6 +74,7 @@ async function readProjects(company:string):Promise<Read|null> {
 
 export function ProjectsProvider({company,slug,children}:{company:string,slug:string,children:ReactNode}) {
  const [read,setRead]=useState<Read|null>(null);
+ const [store]=useState(readStore); const {subscribe,current}=store;
  // `pending`: a read a changed mark asked for failed and is asked again, whatever the poll tells meanwhile, until any read
  // lands; `failures` sets how long the next try waits.
  const pending=useRef(false); const failures=useRef(0);
@@ -57,9 +84,9 @@ export function ProjectsProvider({company,slug,children}:{company:string,slug:st
  const readInOrder=useCallback(async()=>{
   const mine=++issued.current; const got=await readProjects(company);
   if(got) { pending.current=false; failures.current=0; }
-  if(got&&mine>drawnRead.current) { drawnRead.current=mine; setRead(got); }
+  if(got&&mine>drawnRead.current) { drawnRead.current=mine; setRead(got); store.set(got); }
   return got;
- },[company]);
+ },[company,store]);
  const refresh=useCallback(async()=>{ await readInOrder(); },[readInOrder]);
  // Read once the tab shows, and again whenever the sidebar's poll brings a different list of Conversations: one just
  // started in a project joins it there. A tab in the background reads nothing until it shows (#1692).
@@ -110,11 +137,8 @@ export function ProjectsProvider({company,slug,children}:{company:string,slug:st
   if(!answer?.ok||!data) return {ok:false as const,error:typeof data?.error==='string'?data.error:'projectUnavailable'};
   return {ok:true as const,data};
  },[company]);
- const placed=useMemo(()=>read?read.agents.flatMap(agent=>agent.projects.map(project=>({...project,agent:agent.agent,agentName:agent.name}))):[],[read]);
- const projectOf=useCallback((conversation:string|undefined)=>conversation?placed.find(project=>!project.hidden&&project.conversations.includes(conversation))??null:null,[placed]);
- const find=useCallback((agent:string,id:string)=>placed.find(project=>project.agent===agent&&project.id===id)??null,[placed]);
  const [idea,setIdea]=useState<Placed|null>(null);
- const value=useMemo(()=>({company,slug,read,refresh,act,projectOf,find,openIdea:setIdea}),[company,slug,read,refresh,act,projectOf,find]);
+ const value=useMemo(()=>({company,slug,refresh,act,openIdea:setIdea,subscribe,current}),[company,slug,refresh,act,subscribe,current]);
  return <ProjectsContext.Provider value={value}>{children}{idea&&<IdeaPanel key={`${idea.agent} ${idea.id}`} project={idea} close={()=>setIdea(null)}/>}</ProjectsContext.Provider>;
 }
 

@@ -16,7 +16,7 @@ registerHooks({resolve(specifier,context,next) {
  if(base) for(const extension of ['','.ts','.tsx']) { const url=new URL(base.href+extension); if(file(url)) return {url:url.href,shortCircuit:true}; }
  return next(specifier,context);
 }});
-const {drawn,unansweredMessageId}=await import('../lib/team-chat.ts');
+const {drawn,openTurn,unansweredMessageId}=await import('../lib/team-chat.ts');
 
 const start=Date.UTC(2026,11,13,10,0,0)/1000;
 let row=0;
@@ -60,4 +60,22 @@ test('a Run with no delivery, or one whose message the page does not hold, names
  const session=[person('Nour','my hello',nourDelivery,5)];
  assert.equal(failedOf(session,omarDelivery),null);
  assert.equal(failedOf(session,undefined),null);
+});
+
+// #3548: another Agent's reply coming back into this chat is drawn under that Agent's name; it is no answer of this Agent's.
+const reach=`ag-${'c'.repeat(32)}`;
+const agentReply=(text,seconds)=>({id:++row,role:'user',display_kind:'process_complete',timestamp:start+seconds,
+ content:`[IMPORTANT: Background process proc_000000000001 completed normally (exit code 0).\nCommand: python bot_mode_dm.py --run-delivery query-file /tmp/hermes-dm-0/dm-1.txt hermes -p ${reach}\nOutput:\n${JSON.stringify({reply:text,status:'settled'})}\n]`});
+const drawWithReach=session=>drawn({messages:session,context:session,from:0,newest:true,names:new Map(),agentName:'Mona',agents:new Map([[reach,{id:'reach',name:'Reach'}]]),waits:new Map()});
+
+test('another Agent\'s reply is no answer: the Run that failed after it is still its own message\'s, and the turn is open',()=>{
+ const session=[person('Omar','ask Reach',omarDelivery,0),agentReply('42 leads.',5)];
+ const messages=drawWithReach(session);
+ assert.equal(messages.at(-1)?.kind,'fromAgent');
+ const id=unansweredMessageId(session,messages,omarDelivery);
+ assert.equal(messages.find(message=>message.id===id)?.body,'ask Reach');
+ // Drawn now, with Mona's own answer still to come: the chat is writing.
+ const now=messages.map(message=>({...message,created_at:new Date().toISOString()}));
+ assert.equal(openTurn(now),true);
+ assert.equal(openTurn([...now,{id:99,author:'agent',author_name:'Mona',body:'Reach says 42.',created_at:new Date().toISOString()}]),false);
 });

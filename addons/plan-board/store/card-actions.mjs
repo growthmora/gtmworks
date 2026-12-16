@@ -8,7 +8,7 @@ import { copyValues } from './custom-fields.mjs';
 import { featuresOf } from './features.mjs';
 import { copyAttachments, copyChecklists, copyFiles, copyStickers, labelsThere, listDropped, notErasing } from './copies.mjs';
 import { positionOf, spreadAfter } from './positions.mjs';
-import { aboutCard, cardColumns, cardOf, cardRead, cardRow, mirrored, nameOf, locationColumns } from './rows.mjs';
+import { aboutCard, cardColumns, cardOf, cardRead, cardRow, mirrored, nameOf, locationColumns, requestOf } from './rows.mjs';
 
 // The open card's actions (#1379, #1701): a copy or a mirror of it, deleting it from the archive, merging another into
 // it, votes, and its JSON export.
@@ -21,12 +21,6 @@ import { aboutCard, cardColumns, cardOf, cardRead, cardRow, mirrored, nameOf, lo
  */
 const copyParts=Object.freeze(['checklists','labels','members','attachments','comments','stickers','fields']);
 
-/**
- * A copy's request key (#1814), as its body names it: a uuid, none when the body has none (an older page), or null when
- * it is not a uuid.
- * @param {unknown} value
- */
-export const requestOf=value=>value===undefined||value===null?'':typeof value==='string'&&uuid.test(value)?value.toLowerCase():null;
 /**
  * The request key of a copy held in its transaction (#1814): a row in plan_board.copy_requests with this person's copies,
  * inserted once, so a second send of the key waits for the first to commit and answers with what it made. Returns the
@@ -173,15 +167,18 @@ export async function voteOn(db,by,cardId,on) {
 export const cardActionsStore=({inCompany,pool})=>({
 
   /**
-   * The copy request keys older than a day, deleted by the Add-on's own pass (#1814), one Company at a time: a key is
-   * answered only for the day a retry may come.
+   * The copy (#1814) and comment (#3522) request keys older than a day, deleted by the Add-on's own pass, one Company at
+   * a time: a key is answered only for the day a retry may come.
    */
-  async sweepCopyRequests() {
+  async sweepRequestKeys() {
    const companies=(await pool.query('select company_id from plan_board.companies')).rows.map(row=>row.company_id);
    let swept=0;
    for(const company of companies) {
-    try { swept+=(await inCompany({company},db=>db.query("delete from plan_board.copy_requests where made_at < now() - interval '1 day' returning 1"),{fenced:false})).length; }
-    catch(error) { console.error(`Deleting old copy requests failed for a Company: ${/** @type {Error} */(error).message}`); }
+    try {
+     swept+=(await inCompany({company},async db=>[...await db.query("delete from plan_board.copy_requests where made_at < now() - interval '1 day' returning 1"),
+      ...await db.query("delete from plan_board.comment_requests where made_at < now() - interval '1 day' returning 1")],{fenced:false})).length;
+    }
+    catch(error) { console.error(`Deleting old request keys failed for a Company: ${/** @type {Error} */(error).message}`); }
    }
    return swept;
   },
