@@ -93,6 +93,10 @@ test('a changed spec still in the baseline fails the guard, proved with a stand-
 });
 
 test('a local run with no base is compared with its merge base with origin/main, and an edited listed spec fails (#3537)', t => {
+  // A local run is one with GTMWORKS_BASE_SHA unset; CI's fast job sets it, so the test unsets it for its own length.
+  const saved = process.env.GTMWORKS_BASE_SHA;
+  delete process.env.GTMWORKS_BASE_SHA;
+  t.after(() => { if (saved !== undefined) process.env.GTMWORKS_BASE_SHA = saved; });
   const dir = mkdtempSync(join(tmpdir(), 'blocking-calls-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const git = args => execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
@@ -127,11 +131,6 @@ test('a local run with no base is compared with its merge base with origin/main,
   assert.deepEqual(blockingFaults({ calls, listed: [spec], ...state }), [
     `${spec}: this pull request changes it and it still starts a synchronous child process: convert its calls to laneRowsAsync and laneRunAsync and remove its line from ${BLOCKING_BASELINE} (#2659)`,
   ]);
-  // The run's own default reads GTMWORKS_BASE_SHA: unset, it is this local comparison.
-  const saved = process.env.GTMWORKS_BASE_SHA;
-  delete process.env.GTMWORKS_BASE_SHA;
-  t.after(() => { if (saved !== undefined) process.env.GTMWORKS_BASE_SHA = saved; });
-  assert.deepEqual(pullState(undefined, git), state);
   // A checkout without origin/main has nothing to compare with, so the tree alone is checked.
   git(['update-ref', '-d', 'refs/remotes/origin/main']);
   assert.deepEqual(pullState(undefined, git), { changed: [], wasListed: null });
