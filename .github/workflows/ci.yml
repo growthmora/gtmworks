@@ -1457,11 +1457,26 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      # The checkout's own three tries all fall within about 35 seconds, and on run 49889974857 a fault of GitHub's network
+      # (`curl 56 GnuTLS recv error`, `early EOF`) outlasted them, so the updater area ran nothing (#3579). A failed first
+      # checkout is tried once more after a wait of a minute or more, with a random part as every area checks out in the
+      # same minute, as a cut-short image download is downloaded again (#3305); the second one's failure fails the job.
+      - id: checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
         with:
           # Only the update and previous-archive areas install the last release before the Engines, a fixed commit
           # (#378, C1), and the sandbox-update and staged-update areas and their -failed halves the last release before the
           # work sandbox, another fixed commit (#397).
+          fetch-depth: ${{ (matrix.area == 'update' || matrix.area == 'previous-archive' || matrix.area == 'sandbox-update' || matrix.area == 'sandbox-update-failed' || matrix.area == 'staged-update' || matrix.area == 'staged-update-failed') && '0' || '1' }}
+      - name: wait before checking out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        run: sleep $(( 60 + RANDOM % 60 ))
+      - name: check out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@v4
+        with:
+          # The first checkout's, unchanged.
           fetch-depth: ${{ (matrix.area == 'update' || matrix.area == 'previous-archive' || matrix.area == 'sandbox-update' || matrix.area == 'sandbox-update-failed' || matrix.area == 'staged-update' || matrix.area == 'staged-update-failed') && '0' || '1' }}
       # The fixed commit of main the area updates from, if any (area_release_commit, scripts/ci-install-lib.sh), and that
       # commit's image kept in the Actions cache under it (#423): the image of a fixed commit is the same on every run, so
