@@ -78,6 +78,9 @@ async function readButtons() {
   if (mine !== reading) return;
   held.boardRules = rules;
   const buttons = (rules ?? []).filter(rule => rule.trigger.kind === 'button' && rule.enabled && !rule.stopped);
+  // The same buttons as drawn draw nothing again (#3492): the first read, once the board is drawn, never redraws an open
+  // card. The card's Automation popover, which draws every rule, is drawn again all the same.
+  if (JSON.stringify(buttons) === JSON.stringify(held.buttons)) { if (held.opened && held.popover === 'cardAutomation') redrawCard(); return; }
   held.buttons = buttons;
   drawBoardButtons();
   if (held.opened) redrawCard();
