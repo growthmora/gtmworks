@@ -54,11 +54,12 @@ test('every Docker Hub image the proof lists is pinned by digest', () => {
 });
 
 // A stand-in `docker` that writes each call on a line of its own and answers `info` once the machine has been started.
-function withDocker(body, { failMirror = false, failLoad = '' } = {}) {
+function withDocker(body, { failMirror = false, failLoad = '', extraEnv = () => ({}) } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'install-machine-'));
   try {
     writeFileSync(join(dir, 'docker'), `#!/bin/sh
 printf '%s\\n' "$*" >> "${dir}/calls"
+printf '%s\\n' "\${DOCKER_CONFIG:-(the runner's)}" >> "${dir}/configs"
 case "$*" in *' info') grep -q -- '--name install-docker' "${dir}/calls";; ${failMirror ? "'pull -q mirror.gcr.io/'*) exit 1;;" : ''} ${failLoad ? `*' load --input '*/${failLoad}) touch "${dir}/load-$$"; echo 'unexpected EOF' >&2; exit 1;;` : ''} esac
 # A load ends only once both loads have started, so loads run one after the other never finish (#411).
 case "$*" in *' load --input '*)
@@ -68,11 +69,12 @@ case "$*" in *' load --input '*)
 esac
 `);
     chmodSync(join(dir, 'docker'), 0o755);
+    const { DOCKER_CONFIG, GITHUB_ENV, ...env } = process.env;
     const call = (...args) => spawnSync('bash', ['scripts/ci-install-machine.sh', ...args], {
-      encoding: 'utf8', env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, RUNNER_TEMP: '/runner-temp' },
+      encoding: 'utf8', env: { ...env, PATH: `${dir}:${process.env.PATH}`, RUNNER_TEMP: '/runner-temp', ...extraEnv(dir) },
     });
-    const calls = () => (existsSync(join(dir, 'calls')) ? readFileSync(join(dir, 'calls'), 'utf8').trim().split('\n') : []);
-    return body({ call, calls });
+    const lines = file => (existsSync(join(dir, file)) ? readFileSync(join(dir, file), 'utf8').trim().split('\n') : []);
+    return body({ call, calls: () => lines('calls'), configs: () => lines('configs'), dir });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -101,6 +103,28 @@ test('start falls back to Docker Hub by the same digest when the mirror cannot a
   const machine = calls().find(line => line.startsWith('run '));
   assert.match(machine, machineRun(machineImage));
 }, { failMirror: true }));
+
+// The runner image keeps a Docker Hub login in ~/.docker/config.json, which Docker Hub refused from 2026-12-16 on
+// ("incorrect username or password"): the CLI sends it with each pull of a Docker Hub image, the machine's daemon offers it
+// to mirror.gcr.io, which refuses it ("authentication failed"), then to Docker Hub, which refuses it too, and every
+// install area failed on its first pull (#3575; run 49900253984 proved both refusals and the same pull, with no
+// account, served by the mirror). The machine and every later step of the job therefore use Docker with no account:
+// each image the proof pulls is a public one.
+test('start uses Docker with no account, and so does every later step of the job', () => {
+  const runnerTemp = mkdtempSync(join(tmpdir(), 'runner-temp-'));
+  try {
+    withDocker(({ call, configs, dir }) => {
+      const out = call('start');
+      assert.equal(out.status, 0, out.stderr);
+      const noAccount = join(runnerTemp, 'no-account');
+      assert.ok(configs().length > 0 && configs().every(config => config === noAccount), 'each of start\'s own calls, the fallback pull included');
+      assert.ok(existsSync(noAccount), 'the empty Docker config exists');
+      assert.equal(readFileSync(join(dir, 'github-env'), 'utf8'), `DOCKER_CONFIG=${noAccount}\n`, 'the later steps read it from GITHUB_ENV');
+    }, { failMirror: true, extraEnv: dir => ({ RUNNER_TEMP: runnerTemp, GITHUB_ENV: join(dir, 'github-env') }) });
+  } finally {
+    rmSync(runnerTemp, { recursive: true, force: true });
+  }
+});
 
 test('stop removes the machine and is no failure when there is none', () => withDocker(({ call, calls }) => {
   const out = call('stop');
