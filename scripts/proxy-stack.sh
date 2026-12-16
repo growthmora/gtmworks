@@ -47,7 +47,14 @@ CADDY
 # are (#2817, #3164); Docker Hub by the same digest, so the same bytes, when the mirror cannot answer.
 caddy_image='caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7'
 caddy="mirror.gcr.io/library/$caddy_image"
+# Only the login is left out: the selected context is kept, so Caddy starts on the daemon its certificate is read from and
+# it is removed on, never on the default one beside it (CodeRabbit on #3596).
 mkdir "$work/no-account"
+context=$(docker context show 2>/dev/null || echo default)
+if [[ $context != default ]]; then
+  ln -s "${DOCKER_CONFIG:-$HOME/.docker}/contexts" "$work/no-account/contexts"
+  printf '{"currentContext": "%s"}\n' "$context" > "$work/no-account/config.json"
+fi
 DOCKER_CONFIG="$work/no-account" docker pull -q "$caddy" >/dev/null || caddy=$caddy_image
 DOCKER_CONFIG="$work/no-account" docker run -d --name gtmworks-proxy-caddy --network host -v gtmworks-proxy-caddy-data:/data -v "$work/Caddyfile:/etc/caddy/Caddyfile:ro" "$caddy" >/dev/null
 for attempt in $(seq 1 60); do

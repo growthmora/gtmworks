@@ -147,14 +147,15 @@ function stackStandIns({ failMirror = false } = {}) {
  const bin = mkdtempSync(join(tmpdir(), 'proxy-stack-'));
  const stub = (name, body) => { writeFileSync(join(bin, name), `#!/usr/bin/env bash\n${body}\n`); chmodSync(join(bin, name), 0o755); };
  // `docker image ls -q` names the image; `docker exec … cat root.crt` gives a certificate; `docker logs -f` ends at once.
- // A call made with an empty client config (no Docker Hub login) is written with `no-account: ` before it.
- stub('docker', `account=; [[ -n \${DOCKER_CONFIG:-} && -d $DOCKER_CONFIG && -z $(ls -A "$DOCKER_CONFIG") ]] && account='no-account: '; echo "$account$*" >> '${join(bin, 'calls')}'; case "$*" in ${failMirror ? "'pull -q mirror.gcr.io/'*) exit 1;; " : ''}'image ls'*) echo image;; 'exec gtmworks-proxy-caddy'*) echo certificate;; esac; exit 0`);
+ // A call made with a client config of its own and no Docker Hub login in it is written with `no-account (<its context>): `
+ // before it; `docker context show` names $STAND_IN_CONTEXT, `default` when unset.
+ stub('docker', `account=; if [[ -n \${DOCKER_CONFIG:-} ]] && ! grep -qs auths "$DOCKER_CONFIG/config.json"; then account="no-account ($(sed -n 's/.*"currentContext": *"\\([^"]*\\)".*/\\1/p' "$DOCKER_CONFIG/config.json" 2>/dev/null | grep . || echo default)): "; fi; echo "$account$*" >> '${join(bin, 'calls')}'; case "$*" in 'context show') echo "\${STAND_IN_CONTEXT:-default}";; ${failMirror ? "'pull -q mirror.gcr.io/'*) exit 1;; " : ''}'image ls'*) echo image;; 'exec gtmworks-proxy-caddy'*) echo certificate;; esac; exit 0`);
  stub('npx', 'printf \'API_URL="http://127.0.0.1:1"\\nSERVICE_ROLE_KEY="service"\\nJWT_SECRET="secret-secret-secret-secret-secret"\\n\'');
  stub('curl', 'exit 0');
  return bin;
 }
-const runStack = (bin, tunnelPort) => new Promise(done => {
- const child = spawn('bash', ['scripts/proxy-stack.sh'], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, PROXY_PORT: '24999', PROXY_TUNNEL_PORT: String(tunnelPort) } });
+const runStack = (bin, tunnelPort, env = {}) => new Promise(done => {
+ const child = spawn('bash', ['scripts/proxy-stack.sh'], { env: { ...process.env, ...env, PATH: `${bin}:${process.env.PATH}`, PROXY_PORT: '24999', PROXY_TUNNEL_PORT: String(tunnelPort) } });
  let out = '';
  child.stdout.on('data', chunk => { out += chunk; });
  child.stderr.on('data', chunk => { out += chunk; });
@@ -181,8 +182,8 @@ test('the proxy stack reports ready on the tunnel\'s own ready line (#2939)', as
 // Docker Hub refuses, sent with every pull. Caddy is pulled and run with an empty client config, so anonymously, pinned
 // by digest and read through Google's mirror of Docker Hub first (#2817, #3164); Docker Hub by the same digest, so the
 // same bytes, when the mirror cannot answer.
-const escaped = text => text.replace(/[.]/g, '\\.');
-const caddyRun = image => new RegExp(`^no-account: run -d --name gtmworks-proxy-caddy .* ${escaped(image)}$`, 'm');
+const escaped = text => text.replace(/[.()]/g, '\\$&');
+const caddyRun = (image, context = 'default') => new RegExp(`^${escaped(`no-account (${context}): run -d --name gtmworks-proxy-caddy`)} .* ${escaped(image)}$`, 'm');
 for (const failMirror of [false, true]) {
  test(`the proxy stack's Caddy is pinned by digest and comes from ${failMirror ? 'Docker Hub when the mirror cannot answer' : 'the mirror'} (#3565)`, async () => {
   const bin = stackStandIns({ failMirror });
@@ -192,12 +193,26 @@ for (const failMirror of [false, true]) {
    const calls = readFileSync(join(bin, 'calls'), 'utf8');
    const [, caddy] = readFileSync('scripts/proxy-stack.sh', 'utf8').match(/^caddy_image='(caddy:[\d.]+@sha256:[a-f0-9]{64})'$/m) ?? [];
    assert.ok(caddy, 'scripts/proxy-stack.sh pins caddy_image by version and digest');
-   assert.match(calls, new RegExp(`^no-account: pull -q ${escaped(`mirror.gcr.io/library/${caddy}`)}$`, 'm'));
+   assert.match(calls, new RegExp(`^${escaped(`no-account (default): pull -q mirror.gcr.io/library/${caddy}`)}$`, 'm'));
    assert.match(calls, caddyRun(failMirror ? caddy : `mirror.gcr.io/library/${caddy}`));
    assert.doesNotMatch(calls, /caddy:2(\s|$)/m, 'no unpinned caddy:2 is run');
   } finally { rmSync(bin, { recursive: true, force: true }); }
  });
 }
+
+// Without the login, Caddy still starts on the daemon the rest of the stack reads its certificate from and removes it on
+// (CodeRabbit on #3596): the client's selected context is kept, so a machine on a context of its own does not leave Caddy
+// and its volume on the default daemon.
+test('the proxy stack pulls and runs Caddy on the selected Docker context, without its login (#3565)', async () => {
+ const bin = stackStandIns();
+ try {
+  const { status, out } = await runStack(bin, await freePort(), { STAND_IN_CONTEXT: 'remote' });
+  assert.equal(status, 0, out);
+  const calls = readFileSync(join(bin, 'calls'), 'utf8');
+  assert.match(calls, /^no-account \(remote\): pull -q mirror\.gcr\.io\/library\/caddy:/m);
+  assert.match(calls, /^no-account \(remote\): run -d --name gtmworks-proxy-caddy /m);
+ } finally { rmSync(bin, { recursive: true, force: true }); }
+});
 
 // Another process on the tunnel's port answered the old check, so the stack said ready while the browser's traffic went
 // to that process (late review of #2969): the tunnel exits on EADDRINUSE, and the stack does not start and names holders.
