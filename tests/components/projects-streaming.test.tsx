@@ -57,3 +57,34 @@ test('a projects read that lands while a boundary still streams in leaves the bo
  expect(box.querySelector('[data-streamed]'), 'the boundary waits for its streamed content').toBeNull();
  expect(box.querySelector('[data-fallback]')?.textContent).toBe('Loading');
 });
+
+// A boundary right under the provider is not reached by its changed context: it stays waiting for its streamed content,
+// and hydrates that content later. A reader of the projects inside it must then hydrate with what the server drew, not
+// with the read that landed meanwhile, or React finds the server's text not matching and throws the content away (React
+// error 418, conversation-list under the disorderly Engine); the read is drawn once it has hydrated.
+test('a reader of the projects inside a boundary still streaming in hydrates as the server drew it, then draws the read that landed meanwhile (#3535)', async () => {
+ const answers = projectsRead();
+ const streamed = (content: ReactNode) => <ProjectsProvider company="co-1" slug="rs"><Suspense fallback={<p data-fallback>Loading</p>}><Names/>{content}</Suspense></ProjectsProvider>;
+ // The server's HTML with the boundary's content in place, as React's reveal leaves it, still marked to be revealed ("$~").
+ const box = document.createElement('div'); box.dataset.streaming = '';
+ box.innerHTML = renderToString(streamed(<Streamed/>));
+ document.body.append(box);
+ const walker = document.createTreeWalker(box, NodeFilter.SHOW_COMMENT);
+ let marker: (Comment & { _reactRetry?: () => void }) | null = null;
+ for (let node = walker.nextNode(); node; node = walker.nextNode()) if ((node as Comment).data === '$') { marker = node as Comment; break; }
+ expect(marker, 'the server drew the boundary').toBeTruthy();
+ marker!.data = '$~';
+ const mismatches: unknown[] = [];
+ roots.push(hydrateRoot(box, streamed(<Streamed/>), { onRecoverableError: error => mismatches.push(error) }));
+ await expect.poll(() => answers.length, { timeout: 4000 }).toBeGreaterThan(0);
+ for (const answer of answers.splice(0)) answer(Response.json(projects));
+ await new Promise(drawn => requestAnimationFrame(() => requestAnimationFrame(drawn)));
+ expect(box.querySelector('[data-names]')?.textContent, 'not hydrated yet: the server\'s words').toBe('none');
+
+ // Revealed: it hydrates as the server drew it, and then draws the read.
+ marker!.data = '$';
+ marker!._reactRetry?.();
+ await expect.poll(() => box.querySelector('[data-names]')?.textContent, { timeout: 4000 }).toBe('Launch');
+ expect(mismatches, 'the server\'s HTML matched what hydrated').toEqual([]);
+ expect(box.querySelector('[data-streamed]')?.textContent).toBe('drawn in the browser');
+});
