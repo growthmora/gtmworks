@@ -256,7 +256,8 @@ export function acknowledgedWrite({answers,stored,lines,owner=null,kept}) {
 
 /** A page process read the owner during one render (#3561), from the gateway's lines: every line from `reader` to the
  * owner's open Turns (`openTurnsPath`) logged between `start` and `end` (wall-clock milliseconds) answered 200 and was routed to `owner` (routedTo). No such
- * line is 0: what the page drew came from elsewhere (a Routine, the database), not from the owner.
+ * line is 0: what the page drew came from elsewhere (a Routine, the database), not from the owner. Another render from
+ * the same reader inside the window is not told apart from the measured one (#3591).
  * @param {{at:number,from:string,uri:string,status:number,to:(string|null)[]|null}[]} lines
  * @param {{reader:string,owner:string,start:number,end:number}} render @returns {0|1|null} */
 export function ownerReadDuring(lines,{reader,owner,start,end}) {

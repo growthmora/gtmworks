@@ -817,8 +817,9 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  note(`candidate-era tab opened on Settings at generation ${bIdentity}`);
  // A page drawn by B while the held Turn works (#3532): B holds no Turn, so it reads the Turns open now from the owner
  // (lib/open-turns-read.mjs) and draws the held Turn's Agent working. The owner is asked, through the gateway's `/api/`,
- // whether the held Turn is still open, so a Turn that ended first decides nothing; and B's own read of the owner during the
- // render is found in the gateway's log, so an Agent drawn working from a Routine or the database proves nothing (#3561).
+ // whether the held Turn is still open, so a Turn that ended first decides nothing; and a read of the owner from B is looked
+ // for in the gateway's log during the render (#3561). The window does not single out this render while the member-page
+ // probe renders on B too: matching the render's own id is #3591.
  const heldOpen=async()=>{ const answer=await fetch(`${origin}${openTurnsPath}?company=${company}`,{headers:{[ownerKeyHeader]:/** @type {string} */ (await ownerKey({SUPABASE_SERVICE_ROLE_KEY:service}))}}).catch(()=>null); const body=answer?.ok?await answer.json().catch(()=>null):null; return Array.isArray(body?.turns)?body.turns.some(turn=>turn.conversation===heldTurn.conversation):null; };
  const openBefore=await heldOpen();
  // The render's wall-clock window, to find B's own owner read among the gateway's lines (ownerReadDuring, #3561).
