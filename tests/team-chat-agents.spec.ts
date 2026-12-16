@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
@@ -12,7 +11,7 @@ import { connectOutsideAssistant, outsideAssistantTokens } from './outside-assis
 // Engine's head and its reply in the other Agent's chat (made by the Engine if it had none), and the reply back in the
 // asking Agent's chat as a process notice, with nothing waking it. The lane's worker starts the one Run that carries the
 // asking Agent on (lib/agent-replies.mjs). No wrapper or head of the Engine's is ever drawn.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const query=(sql:string)=>laneRunAsync(sql);
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const mainProfile=`co-${company.replaceAll('-','')}`;
@@ -34,13 +33,13 @@ test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
- query(`update public.people set name='Omar',language='en' where id='${omar}'`);
- query(`update public.hermes_agents set is_default=false where company_id='${company}' and is_default`);
- query(`insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','co-${company.replaceAll('-','')}',true)
+ await query(`update public.people set name='Omar',language='en' where id='${omar}'`);
+ await query(`update public.hermes_agents set is_default=false where company_id='${company}' and is_default`);
+ await query(`insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','co-${company.replaceAll('-','')}',true)
   on conflict (company_id) do update set tools_confirmed=true,tools_pending=false`);
  mona=randomUUID(); reach=randomUUID();
  // Two Agents, each on its own Engine profile, the main one shown to every Member and Reach shown to the Owner.
- query(`do $$ begin
+ await query(`do $$ begin
   insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${reach}','${company}',true);
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
    ('${mona}','${company}','${randomUUID()}','Mona',true,'${profileOf(mona)}'),
@@ -116,11 +115,11 @@ test('a message to the Engine\'s root profile, and its reply, are plain lines na
  await expect.poll(()=>wakes(mona).length,{timeout:30000}).toBe(before+1);
  await noWrapper(page);
  // The same lines in Egyptian Arabic.
- query(`update public.people set language='ar' where id='${omar}'`);
+ await query(`update public.people set language='ar' where id='${omar}'`);
  await page.reload();
  await expect(page.locator('.note[data-kind=profileTo]')).toHaveText('لـ @hermes Ping from Mona.');
  await expect(page.locator('.note[data-kind=profileReply]')).toHaveText('رد من @hermes Pong.');
- query(`update public.people set language='en' where id='${omar}'`);
+ await query(`update public.people set language='en' where id='${omar}'`);
 });
 
 test('a reply too long for the Engine\'s notice is drawn whole, once, on the web and to an Outside assistant, and never as undelivered',async({page,browser})=>{
