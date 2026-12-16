@@ -1,0 +1,101 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { caught, evidenceFormat, failedCandidate, failureCases, faultBoundary, inFlight, judgeAgain } from '../scripts/pair-handoff-verdict.mjs';
+
+// #3526: a candidate that fails at each boundary of a switch. The checks the pair handoff proof judges each case by,
+// each with a passing control, the broken counterexample it catches, and a missing observation it never reads as a pass.
+// Times are the run's monotonic clock in ms: the gate validates at 100, the routing to the candidate is written at 200
+// and reloaded at 600.
+
+const validated = { at: 100, passed: true };
+const commit = { from: 200, reloaded: 600, to: 900 };
+const recovery = { detected: 1500, routed: { from: 1600, to: 2100 }, confirmed: true, addon: { status: 200, role: 'contributor' }, denied: 404 };
+const visits = [{ at: 50, identity: 'A' }, { at: 700, identity: 'B' }, { at: 1550, identity: 'A' }, { at: 2200, identity: 'A' }];
+const pinned = { running: 'sha256:2565f9787589', pinned: 'sha256:2565f9787589' };
+
+test('the matrix has twenty cases: four failures at five boundaries', () => {
+  assert.equal(failureCases.length, 20);
+  assert.ok(failureCases.includes('dead candidate, after an acknowledged write'));
+  assert.ok(failureCases.includes('slow candidate, between validation and commit'));
+});
+
+test('a fault is placed by the times recorded against the commit, not by what the case meant', () => {
+  assert.equal(faultBoundary({ fault: { at: 50 }, validated }), 'before validation');
+  assert.equal(faultBoundary({ fault: { at: 150 }, validated }), 'between validation and commit');
+  assert.equal(faultBoundary({ fault: { at: 150 }, validated, commit }), 'between validation and commit');
+  assert.equal(faultBoundary({ fault: { at: 400 }, validated, commit }), 'during commit');
+  assert.equal(faultBoundary({ fault: { at: 601 }, validated, commit }), 'after commit');
+  assert.equal(faultBoundary({ fault: { at: null }, validated, commit }), null);
+});
+
+test('before the commit: a refused candidate with nothing routed passes; a gate that passed it, or a request that reached it, fails', () => {
+  const refused = { boundary: 'before routing', fault: { at: 50 }, validated: { at: 100, passed: false }, commit: null, candidateLines: 0, visits: visits.slice(0, 1), addon: pinned };
+  assert.equal(failedCandidate(refused).verdict, 'pass');
+  assert.equal(failedCandidate({ ...refused, validated: { at: 100, passed: true } }).verdict, 'fail', 'the gate passed a dead candidate');
+  assert.equal(failedCandidate({ ...refused, candidateLines: 2 }).verdict, 'fail', 'a request reached a candidate never routed');
+  assert.equal(caught(failedCandidate({ ...refused, candidateLines: 1 })).verdict, 'pass');
+  const between = { ...refused, boundary: 'between validation and commit', fault: { at: 150 }, validated, revalidated: { at: 180, passed: false } };
+  assert.equal(failedCandidate(between).verdict, 'pass');
+  assert.equal(failedCandidate({ ...between, revalidated: { at: 180, passed: true } }).verdict, 'fail', 'the look before the commit passed it');
+  assert.equal(failedCandidate({ ...refused, candidateLines: null }).verdict, 'inconclusive', 'the gateway\'s log not read');
+  assert.equal(failedCandidate({ ...refused, visits: [] }).verdict, 'inconclusive', 'no visit observed');
+});
+
+test('from the commit: routed back to verified A passes; never routed back, not confirmed or the gate refusing after it fails', () => {
+  const after = { boundary: 'immediately after commit', fault: { at: 700 }, validated, revalidated: { at: 180, passed: true }, commit, recovery, visits, addon: pinned };
+  const judged = failedCandidate(after);
+  assert.equal(judged.verdict, 'pass');
+  assert.equal(judged.detectedAfter, 800);
+  assert.equal(failedCandidate({ ...after, recovery: null }).verdict, 'fail', 'never routed back');
+  assert.equal(failedCandidate({ ...after, recovery: { ...recovery, confirmed: false } }).verdict, 'fail', 'A not seen serving');
+  assert.equal(failedCandidate({ ...after, recovery: { ...recovery, addon: { status: 503, role: null } } }).verdict, 'fail', 'the Plan board gate refusing');
+  assert.equal(failedCandidate({ ...after, recovery: { ...recovery, denied: 200 } }).verdict, 'fail', 'the denied board read');
+  assert.equal(failedCandidate({ ...after, recovery: { ...recovery, confirmed: null } }).verdict, 'inconclusive', 'the route back not seen');
+  assert.equal(failedCandidate({ ...after, boundary: 'during commit', fault: { at: 400 } }).verdict, 'pass');
+});
+
+test('a visit served the candidate outside its routed time, an unknown build or another Add-on fails; a fault off its boundary is inconclusive', () => {
+  const after = { boundary: 'after an acknowledged write', fault: { at: 800 }, validated, commit, recovery, visits, addon: pinned };
+  assert.equal(failedCandidate(after).verdict, 'pass');
+  assert.equal(failedCandidate({ ...after, visits: [...visits, { at: 2300, identity: 'B' }] }).verdict, 'fail', 'B served after the route back');
+  assert.equal(failedCandidate({ ...after, visits: [...visits, { at: 1000, identity: null }] }).verdict, 'fail', 'a build no one verified (the mismatched one)');
+  assert.equal(failedCandidate({ ...after, addon: { running: 'sha256:000000000000', pinned: pinned.pinned } }).verdict, 'fail', 'another Add-on');
+  assert.equal(failedCandidate({ ...after, fault: { at: 400 } }).verdict, 'inconclusive', 'the fault landed during the commit, not after it');
+  assert.equal(failedCandidate({ ...after, fault: null }).verdict, 'inconclusive');
+});
+
+test('work in flight: reads answered and writes once pass; an interrupted read, a resent write or a lost acknowledgement fails', () => {
+  const control = [
+    { what: 'a page asked as the candidate failed', method: 'GET', status: 200, to: ['candidate', 'web'], sent: [600, 600] },
+    { what: 'a comment through the gate', method: 'POST', status: 201, to: ['web'], sent: [900], stored: 1 },
+    // Tried on a dead candidate it never reached (0 bytes sent), then answered by A: never sent twice.
+    { what: 'a write that never reached the dead candidate', method: 'POST', status: 200, to: ['candidate', 'web'], sent: [0, 800], stored: 1 },
+    // Held by a candidate that then failed: refused, not resent, stored nowhere.
+    { what: 'the candidate-era tab\'s Server Action', method: 'POST', status: 502, to: ['candidate'], sent: [700], stored: 0 },
+  ];
+  assert.equal(inFlight(control).verdict, 'pass');
+  assert.equal(inFlight([...control, { what: 'a page', method: 'GET', status: 502, to: ['candidate'], sent: [600] }]).verdict, 'fail', 'an interrupted read');
+  const resent = { what: 'a write held by the candidate', method: 'POST', status: 200, to: ['candidate', 'web'], sent: [700, 700], stored: 1 };
+  assert.equal(inFlight([...control, resent]).verdict, 'fail', 'a blind resend');
+  assert.equal(caught(inFlight([resent])).verdict, 'pass');
+  assert.equal(inFlight([...control, { what: 'a comment', method: 'POST', status: 201, to: ['web'], sent: [900], stored: 0 }]).verdict, 'fail', 'acknowledged and lost');
+  assert.equal(inFlight([...control, { what: 'a comment', method: 'POST', status: 201, to: ['web'], sent: [900], stored: 2 }]).verdict, 'fail', 'stored twice');
+  // An unknown state left whole: not acknowledged, stored once, never resent.
+  assert.equal(inFlight([...control, { what: 'a write cut off', method: 'POST', status: 502, to: ['candidate'], sent: [700], stored: 1 }]).verdict, 'pass');
+  assert.equal(inFlight([...control, { what: 'a write', method: 'POST', status: 201, to: ['web'], sent: [900], stored: null }]).verdict, 'inconclusive', 'its effect not read');
+  assert.equal(inFlight([...control, { what: 'a page', method: 'GET', status: 200, to: null }]).verdict, 'inconclusive', 'no gateway line');
+  assert.equal(inFlight([]).verdict, 'inconclusive');
+});
+
+test('evidence formats are placed by the order they came, not by their ticket\'s number', () => {
+  const refused = { check: 'failedCandidate', args: [{ boundary: 'before routing', fault: { at: 50 }, validated: { at: 100, passed: false }, commit: null, candidateLines: 0, visits: [{ at: 1, identity: 'A' }] }] };
+  const expected = [{ name: 'case', check: 'failedCandidate', defined: 3526 }, { name: 'older', check: 'exactlyOnce', defined: 3532 }];
+  const once = { check: 'exactlyOnce', args: [[{ key: 'saved', count: 1 }]] };
+  assert.equal(evidenceFormat, 3526);
+  const current = judgeAgain({ format: evidenceFormat, observations: { case: refused, older: once } }, expected);
+  assert.equal(current.case.verdict, 'pass');
+  assert.equal(current.older.verdict, 'pass', 'a format after #3532, though its number is lower');
+  const before = judgeAgain({ format: 3532, observations: { case: refused, older: once } }, expected);
+  assert.equal(before.case.verdict, 'inconclusive', 'evidence written before #3526 certifies none of its cases');
+  assert.equal(before.older.verdict, 'pass');
+});

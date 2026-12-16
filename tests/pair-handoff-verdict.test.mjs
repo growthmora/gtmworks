@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { accessUnchanged, blindness, caught, coherentPairs, continuity, exactlyOnce, judgeAgain, liveEvents, missedFixtures, noCandidateEffects, noForcedNavigation, overall, expectedObservations, journeys, routingGate, sameOwners, unexercised, evidenceFormat } from '../scripts/pair-handoff-verdict.mjs';
+import { accessUnchanged, blindness, caught, coherentPairs, continuity, exactlyOnce, judgeAgain, liveEvents, missedFixtures, noCandidateEffects, noForcedNavigation, overall, expectedObservations, journeys, routingGate, sameOwners, unexercised, evidenceFormat, failureCases } from '../scripts/pair-handoff-verdict.mjs';
 
 // #3502: every invariant of the isolated pair handoff proof has a passing control and a deliberately broken
 // counterexample its check catches, on bounded fixtures from one fixed seed, so the checks the live run judges by are
@@ -35,6 +35,8 @@ const passing = {
   distinctBuilds: [[{ name: 'A', identity: 'ga' }, { name: 'B', identity: 'gb' }]],
   noExposure: [[{ place: 'client files', found: false }]],
   refusedRequests: [[{ what: 'unknown identity', status: 421 }]],
+  failedCandidate: [{ boundary: 'before routing', fault: { at: 5 }, validated: { at: 10, passed: false }, commit: null, candidateLines: 0, visits: [{ at: 1, identity: 'A' }] }],
+  inFlight: [[{ what: 'a page', method: 'GET', status: 200, to: ['candidate', 'web'], sent: [600, 600] }]],
 };
 const broken = {
   continuity: [[0, 100, 200].map(at => ({ at, end: at + 10, ok: false, status: 502 })), { from: 0, to: 200 }, { cadence: 100, blindLimit: 1000 }],
@@ -49,6 +51,8 @@ const broken = {
   refusedRequests: [[{ what: 'unknown identity', status: 200 }]],
   noForcedNavigation: [{ opened: 'm', now: '' }],
   accessUnchanged: [[{ what: 'private board', before: 404, after: 200 }]],
+  failedCandidate: [{ boundary: 'before routing', fault: { at: 5 }, validated: { at: 10, passed: false }, commit: null, candidateLines: 1, visits: [{ at: 1, identity: 'A' }] }],
+  inFlight: [[{ what: 'a write', method: 'POST', status: 200, to: ['candidate', 'web'], sent: [700, 700], stored: 1 }]],
 };
 /** Every observation a run records, each passing (a broken fixture caught); `exercised` is the same list without the
  * invariants an isolated run cannot exercise, the only way a run could be go. */
@@ -238,7 +242,11 @@ test('the expected observations are exactly the ones the run records', () => {
   assert.deepEqual(probed, journeys);
   // A name as the string it is: an escaped quote (`tab\'s`) read as the quote.
   const literal = (call, prefix = '') => [...driver.matchAll(new RegExp(`\\b${call}\\('((?:[^'\\\\]|\\\\.)*)'`, 'g'))].map(([, name]) => prefix + name.replace(/\\(.)/g, '$1'));
-  const perJourney = (call, prefix = '') => [...driver.matchAll(new RegExp(`\\b${call}\\(\`([^\`]*)\``, 'g'))].flatMap(([, name]) => journeys.map(journey => prefix + name.replace('${name}', journey)));
+  // A template name over every journey it names (`${name}`), every failed candidate's case (`${label}`, #3526) and the
+  // cases where the candidate acknowledged a write first (`${ackLabel}`).
+  const over = (names, field, values) => names.flatMap(name => name.includes(field) ? values.map(value => name.replace(field, value)) : [name]);
+  const perJourney = (call, prefix = '') => [...driver.matchAll(new RegExp(`\\b${call}\\(\`([^\`]*)\``, 'g'))].flatMap(([, name]) =>
+    over(over(over([name], '${name}', journeys), '${label}', failureCases), '${ackLabel}', failureCases.filter(label => label.endsWith('after an acknowledged write'))).map(one => prefix + one));
   const recorded = new Set([...literal('observe'), ...perJourney('observe'), ...literal('brokenFixture', 'broken fixture: '), ...perJourney('brokenFixture', 'broken fixture: ')]);
   assert.deepEqual([...recorded].sort(), expectedObservations.map(({ name }) => name).sort());
 });

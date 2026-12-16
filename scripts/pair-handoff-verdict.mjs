@@ -322,6 +322,99 @@ export function refusedRequests(requests) {
  return pass(`${requests.length} requests refused, none answered by another build`);
 }
 
+// ---- A candidate that fails (#3526) ----------------------------------------------------------------------------------
+// The four ways a candidate fails, and the five places in a switch where it is made to: each case is one of each.
+// `slow` the candidate stops answering (paused: it takes connections and never replies); `unready` it is told to stop
+// (SIGTERM: it closes what it holds and its health fails); `mismatched` another build of the install's own source
+// takes the candidate's name, so the reference the switch validated names something else; `dead` it is killed
+// (SIGKILL: its address drops every packet).
+export const failureKinds=['slow','unready','mismatched','dead'];
+export const failureBoundaries=['before routing','between validation and commit','during commit','immediately after commit','after an acknowledged write'];
+/** Every case of the matrix, by the name its observations carry: `<kind> candidate, <boundary>`. */
+export const failureCases=failureKinds.flatMap(kind=>failureBoundaries.map(boundary=>`${kind} candidate, ${boundary}`));
+/** Where each boundary's fault must land against the routing's own commit. */
+const landsAt={'before routing':'before validation','between validation and commit':'between validation and commit','during commit':'during commit','immediately after commit':'after commit','after an acknowledged write':'after commit'};
+
+/** Where a fault actually fell (#3526), from the times the run recorded on its monotonic clock: the fault's `at` (the
+ * moment the fault was in effect), the gate's validation (`validated.at`) and the routing to the candidate (`commit`,
+ * from the gateway file's write to its reload's end, `reloaded`), never from what the run meant to do. A fault before
+ * the validation is `before validation`, after it and before the commit's start `between validation and commit`,
+ * inside the write and reload `during commit`, after the reload `after commit`; null when the fault was not recorded.
+ * @param {{fault?:{at:number|null}|null,validated?:{at:number}|null,commit?:{from:number,reloaded:number}|null}} record */
+export function faultBoundary({fault,validated,commit}) {
+ const at=fault?.at;
+ if(typeof at!=='number') return null;
+ if(commit&&at>=commit.from) return at<=commit.reloaded?'during commit':'after commit';
+ return validated&&at>validated.at?'between validation and commit':'before validation';
+}
+
+/** One failed candidate's routing (#3526). Before the commit the old service is untouched: the gate (or its second look
+ * just before the commit) refuses the candidate, nothing is routed and no request reaches it. From the commit on the
+ * failure is detected and the install routed back to verified A by itself: three fresh visits served by A, the Plan
+ * board gate answering through the owner with the Member's own Role and the denied board still refused. Throughout,
+ * every fresh visit is served a pair verified at its time (A always; B only between the commit and the route back) and
+ * the Add-on is the pinned one. A recorded contradiction fails; a fault that did not land where its case puts it, or a
+ * part not observed, is inconclusive.
+ * @param {{boundary:string,fault?:{at:number|null}|null,validated?:{at:number,passed:boolean}|null,revalidated?:{at:number,passed:boolean}|null,
+ *  commit?:{from:number,reloaded:number,to:number}|null,candidateLines?:number|null,
+ *  recovery?:{detected:number|null,routed:{from:number,to:number}|null,confirmed:boolean|null,addon:{status:number|string,role?:string|null}|null,denied:number|string|null}|null,
+ *  visits?:{at:number,identity:string|null}[],addon?:{running:string|null,pinned:string|null}}} record */
+export function failedCandidate(record) {
+ const landed=faultBoundary(record);
+ const {commit=null,recovery=null}=record;
+ const served=commit?{from:commit.from,to:recovery?.routed?.to??Infinity}:null;
+ const unverified=(record.visits??[]).filter(visit=>visit.identity!=='A'&&!(visit.identity==='B'&&served&&visit.at>=served.from&&visit.at<=served.to));
+ if(unverified.length) return fail(`${unverified.length} visits were served a pair not verified at their time`,{unverified:unverified.slice(0,10)});
+ if(record.addon&&record.addon.running&&record.addon.pinned&&record.addon.running!==record.addon.pinned) return fail('the Plan board Add-on was not the pinned one',{addon:record.addon});
+ if(landed==='before validation'&&record.validated?.passed) return fail('the gate passed a candidate that had already failed');
+ if(landed==='between validation and commit'&&record.revalidated?.passed) return fail('the look before the commit passed a candidate that had failed after the gate');
+ if(!commit&&typeof record.candidateLines==='number'&&record.candidateLines>0) return fail(`${record.candidateLines} requests reached a candidate that was never routed`);
+ if(commit) {
+  if(!recovery?.routed) return fail('routed to the failed candidate and never routed back');
+  if(recovery.confirmed===false) return fail('routed back, but A was not seen serving new visits');
+  if(typeof recovery.addon?.status==='number'&&recovery.addon.status!==200) return fail(`the Plan board gate answered ${recovery.addon.status} after the route back`);
+  if(recovery.denied===200) return fail('the denied board was read after the route back');
+ }
+ if(!landed) return unknown('the fault was not recorded');
+ const intended=landsAt[record.boundary];
+ if(landed!==intended) return unknown(`the fault landed ${landed}, not ${intended}`,{landed});
+ if(!record.visits?.length) return unknown('no visit was observed in the case');
+ if(!commit) {
+  if(record.validated?.passed!==false&&record.revalidated?.passed!==false) return unknown('nothing was routed, and no refusal was recorded');
+  if(typeof record.candidateLines!=='number') return unknown('the gateway\'s log of the case was not read');
+  return pass(`old service intact: the candidate refused ${record.revalidated?'just before the commit':'by the gate'}, nothing routed to it`,{landed});
+ }
+ if(recovery?.confirmed!==true||recovery.addon?.status!==200||recovery.addon.role===null||![401,403,404].includes(/** @type {number} */ (recovery.denied))) return unknown('the route back was not observed whole',{recovery});
+ const after=typeof recovery.detected==='number'&&typeof record.fault?.at==='number'?Math.round(recovery.detected-record.fault.at):null;
+ return pass(`routed back to verified A ${after??'?'} ms after the fault, the Plan board gate answering through the owner`,{landed,detectedAfter:after,routedBack:recovery.routed?Math.round(recovery.routed.to-recovery.routed.from):null});
+}
+
+/** The work in flight when a candidate failed (#3526), each request matched with its own gateway lines: `to`, the
+ * destinations nginx tried in order, and `sent`, the bytes it sent each (`$upstream_bytes_sent`). A read (GET or HEAD)
+ * must be answered 200: nginx may try it again on A. A write is never sent twice: one sent to a destination and then
+ * to another is a blind resend, whatever came of it; one only tried on a destination it never reached went nowhere
+ * and may go on. A write acknowledged (2xx) must be stored once; one refused or failed must not be stored twice, and
+ * stored once it is an unknown state left whole, never resent. A request with no gateway line, or a write's effect not
+ * read, is not observed. @param {{what:string,method:string,status:number|string|null,to:(string|null)[]|null,sent?:(number|null)[]|null,stored?:number|null}[]} requests */
+export function inFlight(requests) {
+ if(!requests.length) return unknown('no request was in flight');
+ const wrong=[], unread=[];
+ for(const asked of requests) {
+  const reading=['GET','HEAD'].includes(asked.method);
+  if(reading) { if(asked.status!==200) wrong.push({what:asked.what,why:`answered ${asked.status}`}); else if(!asked.to?.length||asked.to.includes(null)) unread.push(asked.what); continue; }
+  const tried=asked.to??[];
+  const reached=tried.filter((_,index)=>(asked.sent?.[index]??0)>0||asked.sent?.[index]===null);
+  if(tried.length>1&&reached.length&&tried.indexOf(reached[0])<tried.length-1) { wrong.push({what:asked.what,why:`resent after ${reached[0]} was sent it`,to:tried}); continue; }
+  const acknowledged=typeof asked.status==='number'&&asked.status>=200&&asked.status<300;
+  if(typeof asked.stored==='number'&&asked.stored>1) { wrong.push({what:asked.what,why:`stored ${asked.stored} times`}); continue; }
+  if(acknowledged&&asked.stored===0) { wrong.push({what:asked.what,why:'acknowledged and not stored'}); continue; }
+  if(!tried.length||tried.includes(null)||(asked.sent&&asked.sent.length!==tried.length)||asked.stored===null||asked.stored===undefined) unread.push(asked.what);
+ }
+ if(wrong.length) return fail(`${wrong.length} of ${requests.length} requests in flight were interrupted, resent or lost`,{wrong});
+ if(unread.length) return unknown(`${unread.length} requests in flight were not observed whole`,{unread});
+ return pass(`${requests.length} requests in flight: every read answered, no write resent or lost`);
+}
+
 /** A deliberately broken fixture judged by an ordinary check: it passes when the check caught it (judged it fail) and
  * fails when the check let it through, so a run is no-go when a negative is missed, never because one was caught.
  * @param {Judged} judged */
@@ -351,14 +444,22 @@ export function overall(verdicts) {
  return 'go';
 }
 
-const checks={continuity,coherentPairs,exactlyOnce,liveEvents,noForcedNavigation,sameOwners,noCandidateEffects,accessUnchanged,routingGate,ranToEnd,unexercised,quietStartup,privateStartup,oneOwner,exclusiveControl,distinctBuilds,noExposure,refusedRequests};
-/** The format of the evidence a run writes (`evidence.format`): the ticket that last changed how an observation is
- * recorded or scored. An observation `defined` by a later ticket than the evidence's format was recorded under an older
- * definition (#3532): replay judges it inconclusive, never a pass, while a failure it holds stays a failure. */
-export const evidenceFormat=3532;
-/** The journeys a run probes throughout, every 100 ms. */
-export const journeys=['signed-out page','member page','Add-on API','health'];
-const continuityWindows=['warm-up to recovery','an unready candidate and a broken pin','failure after an acknowledged write','failure around the commit','failure after an acknowledged write, with failover'];
+const checks={continuity,coherentPairs,exactlyOnce,liveEvents,noForcedNavigation,sameOwners,noCandidateEffects,accessUnchanged,routingGate,ranToEnd,unexercised,quietStartup,privateStartup,oneOwner,exclusiveControl,distinctBuilds,noExposure,refusedRequests,failedCandidate,inFlight};
+/** The formats of the evidence a run writes (`evidence.format`), in the order they came: each the ticket that changed how
+ * an observation is recorded or scored. Tickets are not numbered in the order they land (#3526 came after #3532), so a
+ * format is placed by its position here, never by its number. An observation `defined` by a later format than the
+ * evidence's was recorded under an older definition (#3532): replay judges it inconclusive, never a pass, while a
+ * failure it holds stays a failure. Evidence with no format, or one not listed, is older than them all. */
+export const evidenceFormats=[3532,3526];
+/** The format this run writes: the last one. */
+export const evidenceFormat=evidenceFormats.at(-1);
+/** A format's place in that order: -1 for none, or one not listed. @param {unknown} format */
+const formatRank=format=>evidenceFormats.indexOf(/** @type {number} */ (format));
+/** The journeys a run probes throughout, every 100 ms: the Plan board's own page, drawn by the serving app build, and
+ * the Add-on's board page through the owner's gate, which checks the pinned Add-on's contract on every request (#3526). */
+export const journeys=['signed-out page','member page','Add-on API','health','Plan board page','Plan board through the gate'];
+/** The continuity windows of every journey, each failed candidate's case one of them (#3526). */
+const continuityWindows=['warm-up to recovery','an unready candidate and a broken pin',...failureCases];
 /** Every observation a complete run records (`scripts/check-install-pair-handoff.mjs`), by name, with the check that
  * judges it, for a deliberately broken fixture `fixture: true`, and the evidence format that first records it as it is
  * now (`defined`, none for the first); replay requires each one. */
@@ -398,10 +499,18 @@ export const expectedObservations=[
  {name:'lost acknowledgement and retry: comment exactly once',check:'exactlyOnce'},
  {name:'a page drawn by B draws an Agent mid-Turn working, read from the owner',check:'exactlyOnce',defined:3532},
  {name:'Agent events exactly once',check:'exactlyOnce'},
- {name:'acknowledged write before B failed, after rollback',check:'exactlyOnce',defined:3532},
- {name:'in-flight work when B failed',check:'exactlyOnce'},
- {name:'acknowledged write before B failed, with failover',check:'exactlyOnce',defined:3532},
- {name:'in-flight work when B failed, with failover',check:'exactlyOnce'},
+  // A candidate that fails at each boundary of a switch (#3526): its routing and the work in flight, each with a broken
+ // twin of the case's own record the check must catch; the writes across the failure where B acknowledged one first.
+ ...failureCases.flatMap(label=>[
+  {name:`failure: ${label}: routing`,check:'failedCandidate',defined:3526},
+  {name:`broken fixture: failure: ${label}: routing`,check:'failedCandidate',fixture:true,defined:3526},
+  {name:`failure: ${label}: work in flight`,check:'inFlight',defined:3526},
+  {name:`broken fixture: failure: ${label}: work in flight`,check:'inFlight',fixture:true,defined:3526},
+  ...(label.endsWith('after an acknowledged write')?[{name:`failure: ${label}: writes across the failure exactly once`,check:'exactlyOnce',defined:3526}]:[])]),
+ {name:'failures: the Turns, streams and a queued job in flight across every case, each with its one owner',check:'oneOwner',defined:3526},
+ {name:'failures: the Plan board gate and the denied board through every case',check:'accessUnchanged',defined:3526},
+ {name:'broken fixture: no per-request failover, a dead candidate leaves pages unanswered',check:'continuity',fixture:true,defined:3526},
+ {name:'broken fixture: a write resent to A after the candidate failed',check:'inFlight',fixture:true,defined:3526},
  {name:'competing same-key writes from A and B, serialized by the one owner',check:'exactlyOnce'},
  // One owner for every stateful piece (#3523).
  {name:'Screen control stays exclusive across generations against a second claim',check:'exclusiveControl'},
@@ -440,7 +549,7 @@ export function judgeAgain(evidence,expected=expectedObservations) {
   const judged=expect==='fail'?caught(judge(...given)):judge(...given);
   // Recorded before the observation was defined as it is now (#3532): it certifies nothing, but a failure stays one.
   const defined=expected.find(found=>found.name===name)?.defined??0;
-  verdicts[name]=format<defined&&judged.verdict!=='fail'?unknown(`recorded in evidence format ${format||'before formats'}, before this observation was defined as it is now (${defined})`,{was:judged.verdict}):judged;
+  verdicts[name]=defined&&formatRank(format)<formatRank(defined)&&judged.verdict!=='fail'?unknown(`recorded in evidence format ${format||'before formats'}, before this observation was defined as it is now (${defined})`,{was:judged.verdict}):judged;
  }
  for(const {name,check,fixture} of expected) {
   const found=evidence.observations?.[name];

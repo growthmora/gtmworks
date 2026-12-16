@@ -21,6 +21,10 @@
 // is observed reaching its one owner once, through the gateway's own log of each synthetic identifier. Each build names
 // itself (lib/build-identity.mjs), and the gateway keeps a document on the build that drew it: its files, RSC reads and
 // Server Actions, before and after the switch and after rollback, a request naming a build no generation serves refused.
+// #3526 makes the candidate fail: slow, unready, mismatched and dead, before the gate, between the gate and the commit,
+// during the commit, just after it and after it acknowledged a write, with Turns, streams and requests in flight. Every
+// switch to a candidate routes the address the gate validated with A as each request's backup, a watcher routes the
+// install back to verified A on the candidate's first failure, and every write across it is read back once.
 //   APP_ORIGIN, NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, ENGINE_KEY, PAIR_CANDIDATE_IMAGE,
 //   PAIR_REPEAT_IMAGE (a second build of A's source), PLAN_BOARD_RECEIVING_SECRET, PAIR_EVIDENCE
 //   (pair-handoff-evidence.json), PAIR_PROBE_MS (100), PAIR_SEED (3502), PAIR_HOLD_SECONDS (150), PAIR_BLIND_LIMIT_MS (1000)
@@ -32,7 +36,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { chromium } from 'playwright';
 import { compareBuilds, identityFrom } from './pair-build-identity.mjs';
-import { acknowledgedWrite, destinationsOf, evidenceFormat, judgeAgain, liveReadCarried, overall, routedTo, withRequests } from './pair-handoff-verdict.mjs';
+import { acknowledgedWrite, destinationsOf, evidenceFormat, failureCases, faultBoundary, judgeAgain, liveReadCarried, overall, routedTo, withRequests } from './pair-handoff-verdict.mjs';
 import { ownerKey, ownerKeyHeader, openTurnsPath } from '../lib/open-turns-read.mjs';
 
 const origin=process.env.APP_ORIGIN||'http://127.0.0.1:3000';
@@ -287,7 +291,9 @@ const servedConf=readFileSync(nginxConf,'utf8');
 // `$request_id`, is logged and answered to the browser (`X-Pair-Request`), so a browser's request is matched with its own
 // line and destination, never with a neighbour's by its time (#3532).
 const pairLogFile='/var/log/nginx/pair-proof.log';
-const logFormat=`log_format pair_proof '$msec|$remote_addr|$request_method|$uri|$arg_pair|$upstream_addr|$status|$http_x_deployment_id|$arg_dpl|$http_next_action|$http_upgrade|$request_id';\n`;
+// The bytes sent to each destination nginx tried (`$upstream_bytes_sent`, in the order of `$upstream_addr`) tell a write
+// tried on a dead candidate it never reached from one sent to it and then sent again (#3526).
+const logFormat=`log_format pair_proof '$msec|$remote_addr|$request_method|$uri|$arg_pair|$upstream_addr|$status|$http_x_deployment_id|$arg_dpl|$http_next_action|$http_upgrade|$request_id|$upstream_bytes_sent';\n`;
 // A request the run marks `slow-<bytes>-` is answered at that many bytes a second, so its reply is still arriving when the
 // routing changes (a delayed reply, #3525); every other request at the gateway's own pace. A page part so marked goes
 // through its own internal location that buffers it (routedConf), since a page's answer asks for none
@@ -300,19 +306,28 @@ const logged=(/** @type {string} */ conf)=>`${logFormat}${slowReplies}${conf.rep
  * board Add-on's gate): a page process takes none. A page part (a document, its RSC reads and Server Actions, its files)
  * goes to the build its document names (`x-deployment-id`, or `?dpl=` on a file), a request naming none to `page`, and
  * one naming a build no generation serves is refused, 421, never answered by another build.
- * Options for the adverse cases and broken fixtures: `failover` (page parts to `page` with A as backup), `byIdentity`
- * false (every page part to `page`, whatever build drew it), `failClosed` false (an unknown identity to `page`),
- * `apiTo` (the API to another container), `staticTo` (every file to one container: a mixed pair) and `deadAddon` (the
- * Add-on's gate routed nowhere).
- * @param {{page:string,builds?:Record<string,string>,failover?:boolean,byIdentity?:boolean,failClosed?:boolean,apiTo?:string|null,staticTo?:string|null,deadAddon?:boolean}} routing */
-function routedConf({page,builds={},failover=false,byIdentity=true,failClosed=true,apiTo=null,staticTo=null,deadAddon=false}) {
+ * A candidate that fails never leaves a page part unanswered (#3526): whenever page parts go to a candidate, they go to
+ * it with A as the backup of one upstream, so a request the candidate cannot take is taken by A, request by request,
+ * until the install is routed back. A connection is given 250 ms on the install's own bridge (a killed container's
+ * address drops every packet), and a request goes on to A only when nginx may send it again: a read, or a write it never
+ * sent (`proxy_next_upstream`'s default keeps a write it sent to the candidate there, so a write is never sent twice).
+ * A request naming a build has no backup: no other build answers it. `page` is the address the gate validated, so a
+ * name another container takes later is never what serves.
+ * Options for the adverse cases and broken fixtures: `failover` false (no backup: a dead candidate's pages go
+ * unanswered), `resend` (a write sent to the candidate sent again to A: a blind resend), `byIdentity` false (every page
+ * part to `page`, whatever build drew it), `failClosed` false (an unknown identity to `page`), `apiTo` (the API to
+ * another container), `staticTo` (every file to one container: a mixed pair) and `deadAddon` (the Add-on's gate routed
+ * nowhere).
+ * @param {{page:string,builds?:Record<string,string>,failover?:boolean,resend?:boolean,byIdentity?:boolean,failClosed?:boolean,apiTo?:string|null,staticTo?:string|null,deadAddon?:boolean}} routing */
+function routedConf({page,builds={},failover=page!=='web',resend=false,byIdentity=true,failClosed=true,apiTo=null,staticTo=null,deadAddon=false}) {
  const current=failover?'pair_page':`${page}:3000`;
  const known=byIdentity?Object.entries(builds).filter(([id])=>id).map(([id,host])=>`    "${id}" ${host}:3000;\n`).join(''):'';
  const maps=`map $http_x_deployment_id $pair_identity { "" $arg_dpl; default $http_x_deployment_id; }\n`
   +`map $pair_identity $pair_page {\n    "" ${current};\n${known}    default ${byIdentity&&failClosed?'refused':current};\n}\n`;
- let conf=`${failover?`upstream pair_page { server ${page}:3000 max_fails=1 fail_timeout=30s; server web:3000 backup; }\n`:''}${maps}${servedConf}`;
+ let conf=`${failover?`upstream pair_page { server ${page}:3000 max_fails=1 fail_timeout=10s; server web:3000 backup; }\n`:''}${maps}${servedConf}`;
+ const pageParts=`proxy_connect_timeout 250ms; proxy_next_upstream error timeout http_502 http_503 http_504${resend?' non_idempotent':''};`;
  conf=conf.replace('location / { set $web web:3000; proxy_pass http://$web; }',
-  `location /api/ { set $web ${apiTo??'web'}:3000; proxy_pass http://$web; }\n    location /mcp { set $web web:3000; proxy_pass http://$web; }\n    location ^~ /pair-slow/ { internal; rewrite ^/pair-slow(.*)$ $1 break; proxy_ignore_headers X-Accel-Buffering; proxy_pass http://$pair_page; }\n    location / { if ($pair_page = refused) { return 421; } if ($arg_pair ~ ^slow-) { rewrite ^(.*)$ /pair-slow$1 last; } proxy_pass http://$pair_page; }`);
+  `location /api/ { set $web ${apiTo??'web'}:3000; proxy_pass http://$web; }\n    location /mcp { set $web web:3000; proxy_pass http://$web; }\n    location ^~ /pair-slow/ { internal; ${pageParts} rewrite ^/pair-slow(.*)$ $1 break; proxy_ignore_headers X-Accel-Buffering; proxy_pass http://$pair_page; }\n    location / { ${pageParts} if ($pair_page = refused) { return 421; } if ($arg_pair ~ ^slow-) { rewrite ^(.*)$ /pair-slow$1 last; } proxy_pass http://$pair_page; }`);
  if(deadAddon) conf=conf.replace(/location ~ \^\/c\/\[a-z0-9-\]\+\/\(hermes\|plan\/addon\)\(\/\|\$\) \{\n        set \$web web:3000;/,
   'location ~ ^/c/[a-z0-9-]+/(hermes|plan/addon)(/|$) {\n        set $web 127.0.0.1:9;');
  if(staticTo) conf=conf.replace('    location / {',`    location /_next/static/ { set $web ${staticTo}:3000; proxy_pass http://$web; }\n    location / {`);
@@ -325,14 +340,18 @@ let gateway='';
 /** Each routing's own window: from its write to its reload's end, a request may meet either side. */
 const routings=[];
 /** Write the gateway's file in place (the container holds it by a bind mount of this file) and reload nginx, which keeps
- * every open connection on its old workers. Returns when the reload is done, on the monotonic clock. */
-async function route(conf,why,identities=null) {
+ * every open connection on its old workers. Returns the routing's record when the reload is done, on the monotonic
+ * clock: `from` the file's write, `reloaded` the reload's end (a commit's two ends, #3526), `to` once confirmed.
+ * `during` runs inside the commit, once the file is written and accepted and before the reload (a fault during it). */
+async function route(conf,why,identities=null,{during=null}={}) {
  const from=now();
  writeFileSync(nginxConf,conf);
  const tested=await inside(gateway,['nginx','-t']);
  assert.equal(tested.code,0,`the gateway accepts the routing for ${why}: ${tested.out.slice(0,300)}`);
- const reloaded=await inside(gateway,['nginx','-s','reload']);
- assert.equal(reloaded.code,0,`the gateway reloads for ${why}`);
+ if(during) await during();
+ const reload=await inside(gateway,['nginx','-s','reload']);
+ assert.equal(reload.code,0,`the gateway reloads for ${why}`);
+ const reloaded=now();
  // A reload is asynchronous: the new workers take new connections once the old ones are told to stop. At least 300 ms,
  // and for a routing to one generation, until three fresh visits in a row are served by it (at most 10 s), so the
  // window in which either side may answer ends only once the gateway has switched.
@@ -347,7 +366,8 @@ async function route(conf,why,identities=null) {
    await sleep(50);
   }
  }
- const at=now(); routings.push({from,to:at,why,identities,confirmed}); note(`gateway routed: ${why}${confirmed===false?' (not confirmed within 10 s)':''}`); return at;
+ const routing={from,reloaded,to:now(),why,identities,confirmed};
+ routings.push(routing); note(`gateway routed: ${why}${confirmed===false?' (not confirmed within 10 s)':''}`); return routing;
 }
 
 // ---- Run ------------------------------------------------------------------------------------------------------------
@@ -385,9 +405,11 @@ try {
   // A log that cannot be read throws: it is never read as one with no requests in it.
   const read=await inside(gateway,['cat',pairLogFile],{timeout:30000});
   assert.equal(read.code,0,`the gateway's log is read: ${read.out.slice(0,200)}`);
-  return read.out.split('\n').map(line=>line.split('|')).filter(parts=>parts.length>=12).map(([msec,from,method,uri,pair,upstream,status,header,dpl,action,upgrade,request])=>({
+  // Each destination is named by its address, as it was when the run named it (`names`, kept up to date by `remember`).
+  return read.out.split('\n').map(line=>line.split('|')).filter(parts=>parts.length>=13).map(([msec,from,method,uri,pair,upstream,status,header,dpl,action,upgrade,request,sent])=>({
    at:Math.round(Number(msec)*1000),from:names.get(from)??from,method,uri:uri.replace(/\/c\/[a-z0-9-]+\//,'/c/<slug>/'),pair,
-   to:upstream==='-'?null:upstream.split(/[ ,]+/).map(address=>names.get(address.split(':')[0])??address.split(':')[0]),status:Number(status),identity:header!=='-'&&header?header:dpl!=='-'?dpl:'',action:action!=='-'&&Boolean(action),upgrade:upgrade!=='-'&&Boolean(upgrade),request:request||null}));
+   to:upstream==='-'?null:upstream.split(/[ ,]+/).filter(token=>token&&token!==':').map(address=>names.get(address.split(':')[0])??address.split(':')[0]),status:Number(status),identity:header!=='-'&&header?header:dpl!=='-'?dpl:'',action:action!=='-'&&Boolean(action),upgrade:upgrade!=='-'&&Boolean(upgrade),request:request||null,
+   sent:sent==='-'||!sent?null:sent.split(/[ ,]+/).filter(token=>token&&token!==':').map(bytes=>/^\d+$/.test(bytes)?Number(bytes):null)}));
  };
  /** Which containers answered the requests carrying a synthetic identifier (`?pair=<id>`); a line naming none is kept as
   * null, not observed (#3532). */
@@ -488,6 +510,11 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  probes.push(probe('member page',visitProbe(member.cookie,`/c/${slug}/home`)));
  probes.push(probe('Add-on API',async()=>{ const answer=await call('GET',`${addonPath}/api/me`,member.cookie,undefined,{timeout:10000}); return {ok:answer.status===200&&answer.body?.role==='contributor',status:answer.status}; }));
  probes.push(probe('health',async()=>{ const answer=await call('GET','/api/health','',undefined,{timeout:10000}); return {ok:answer.status===200,status:answer.status}; }));
+ // The Plan board's own page, drawn by whichever app build serves pages, and the Add-on's board page through the gate,
+ // which the owner keeps and which asks the pinned Add-on its contract before it passes a request on (#3526): each an
+ // authenticated visit of the Member's own board, its board named in the answer.
+ probes.push(probe('Plan board page',visitProbe(member.cookie,`/c/${slug}/plan/b/${board}`)));
+ probes.push(probe('Plan board through the gate',async()=>{ const answer=await call('GET',`${addonPath}/b/${board}`,member.cookie,undefined,{timeout:10000}); const text=String(answer.text??''); return {ok:answer.status===200&&text.includes(`data-board="${board}"`),status:answer.status,addon:text.match(/data-plan-board-version="([^"]*)"/)?.[1]??null}; }));
 
  // A live board stream through the gate, opened on A before anything changes and kept open to the end: every move the
  // run makes must reach it once and in order, whichever generation took the move.
@@ -538,13 +565,13 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  await homeTab.evaluate(marker=>{ /** @type {any} */ (window).pairMarker=marker; },homeMarker);
  const markerOf=async page=>page.evaluate(()=>/** @type {any} */ (window).pairMarker??'').catch(()=>null);
  /** A theme pressed in a tab: the Server Action of the build that drew the tab, answered by whoever the gateway routes it to. */
- const pressTheme=async(page,theme,person)=>{
+ const pressTheme=async(page,theme,person,wait=2500)=>{
   const actions=[];
   const listen=response=>{ if(response.request().method()==='POST'&&response.request().headers()['next-action']) actions.push({status:response.status(),action:response.request().headers()['next-action'].slice(0,8),identity:response.request().headers()['x-deployment-id']===builds.A?'A':response.request().headers()['x-deployment-id']===builds.B?'B':null,notFound:response.headers()['x-nextjs-action-not-found']??null,request:response.headers()['x-pair-request']??null}); };
   page.on('response',listen);
   const from=Date.now();
   await page.locator(`#ac-th-${theme}`).click({timeout:10000}).catch(error=>actions.push({error:String(error.message).slice(0,120)}));
-  await sleep(2500);
+  await sleep(wait);
   page.off('response',listen);
   return {actions,saved:await themeOf(person),from,to:Date.now()};
  };
@@ -734,11 +761,9 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
   const served=health!=='healthy'?'not asked':(await inside(container,['node','-e',"fetch('http://127.0.0.1:3000/sign-in').then(async r=>console.log(r.status+((await r.text()).includes(process.argv[1])?' build':' other')),()=>console.log('unreachable'))",pair.build]).catch(()=>({out:'unreachable'}))).out.trim();
   return [...(health==='healthy'?[]:[`health ${health}`]),...(health==='healthy'&&served!=='200 build'?[`served ${served}`]:[]),...(pair.addon===runningAddon?[]:['the pair breaks the Add-on pin'])];
  };
- /** One attempt to route page parts to a candidate through the gate; `beforeCommit` runs once the gate is passed and
-  * before the gateway's commit (a failure around the commit). Returns whether it routed. */
- const attemptSwitch=async(what,expected,container,pair,conf,{identities=null,beforeCommit=null}={})=>{
+ /** One attempt to route page parts to a candidate through the gate. Returns whether it routed. */
+ const attemptSwitch=async(what,expected,container,pair,conf,{identities=null}={})=>{
   const refused=await gate(container,pair);
-  if(!refused.length&&beforeCommit) await beforeCommit();
   const routed=!refused.length;
   if(routed) await route(conf,what,identities); else note(`gateway refused: ${what} (${refused.join(', ')})`);
   gateAttempts.push({what,expected,routed,refused});
@@ -750,8 +775,6 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
   return call('PATCH',`${addonPath}/api/cards/${card}`,cookie,{description,opened});
  };
  const descriptionNow=async()=>(await call('GET',`${addonPath}/api/cards/${card}`,member.cookie)).body?.description??null;
- /** A page still being answered when the candidate is killed: its result, or how it failed. */
- const pageInFlight=()=>call('GET',`/c/${slug}/home`,member.cookie,undefined,{timeout:20000}).then(answer=>({status:answer.status}),error=>({status:'failed',error:String(error?.cause?.code??error?.message).slice(0,80)}));
  const startHealthy=async(container)=>{ await docker('POST',`/containers/${container}/start`); for(let left=240;left>0;left--) { if((await inspect(container))?.State?.Health?.Status==='healthy') return true; await sleep(500); } return false; };
  const pairB={build:b.identity,addon:runningAddon};
  /** How many times a text is in a read answer (a card's history). */
@@ -1044,54 +1067,230 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  const unreadyTo=now();
 
  /** A write B itself acknowledges (#3523): a new Settings tab, drawn by B, saves the other theme by its Server Action,
-  * answered by B (the gateway's log says who answered, judged at the end); read back after B is gone. */
- const ackOnB=async()=>{
+  * answered by B (the gateway's log says who answered, judged at the end); read back after B is gone. `keep` leaves
+  * the tab open, so it can press again once B has failed (#3526). */
+ const ackOnB=async({keep=false}={})=>{
   const tab=await adminContext.newPage(); watch(tab,'tab drawn by B');
   await tab.goto(`/c/${slug}/settings?section=account`,{waitUntil:'networkidle'});
   const drawnBy=generationOf(await tab.content());
   const current=await themeOf(admin.person);
   const to=/** @type {string} */ (themes.find(theme=>theme!==current));
   const pressed=await pressTheme(tab,to,admin.person);
-  await tab.close();
-  return {drawnBy,to,pressed,status:pressed.actions.map(action=>action.status).join(',')||'none'};
+  if(!keep) await tab.close();
+  return {drawnBy,to,pressed,status:pressed.actions.map(action=>action.status).join(',')||'none',tab};
  };
  /** The B-acknowledged write, once (#3532): one successful answer the tab drawn by B saw, to its own request, which the
   * gateway sent to B, the theme stored when read back, and kept after B failed (scripts/pair-handoff-verdict.mjs
   * acknowledgedWrite). No answer is no acknowledgement; a refusal with the theme stored is a contradiction. */
  const ackKept=(/** @type {{drawnBy:string|null,to:string,pressed:any}} */ ack,/** @type {string|null} */ themeNow)=>
   ack.drawnBy!=='B'?null:acknowledgedWrite({answers:ack.pressed.actions,stored:ack.pressed.saved===ack.to,lines:log,owner:'candidate',kept:themeNow===ack.to});
- phase('adverse: failure right after B acknowledged a write, work in flight');
- await attemptSwitch('page parts to B (second switch)','accepted',candidate,pairB,switched());
- const acknowledged=await ackOnB();
- const inFlight=pageInFlight();
- const killedAt=now();
- await docker('POST',`/containers/${candidate}/kill`);
- const rolledAt=await route(alone(),'all to A after B failed');
- const inFlightResult=await inFlight;
- const afterFail=await themeOf(admin.person);
- note(`B acknowledged ${acknowledged.status} (a tab drawn by ${acknowledged.drawnBy}), killed at ${killedAt} ms, routed back ${Math.round(rolledAt-killedAt)} ms later; in-flight page ${JSON.stringify(inFlightResult)}; acknowledged theme ${afterFail===acknowledged.to?'kept once':'LOST'}`);
+ // ---- A candidate that fails at each boundary of a switch (#3526) ----
+ // Each of the four failures (scripts/pair-handoff-verdict.mjs failureKinds) at each of the five boundaries, with the
+ // probes, a held Turn, its Conversation's live read and the board stream in flight. Each case starts from A alone and
+ // a healthy B, and passes the same steps a switch passes: the gate validates the candidate the install names, a second
+ // look just before the commit checks it is still that container at that address serving that build with the pinned
+ // Add-on, the commit routes page parts to the validated address with A as the backup of every request, a watcher
+ // checks the candidate every 100 ms, and on its first failure the install is routed back to A, confirmed by fresh
+ // visits, the Plan board gate and the denied board, and the failed candidate retired. Every time is recorded on the
+ // run's monotonic clock, so where each fault fell against the commit is read from them, never assumed.
+ phase('failures: slow, unready, mismatched and dead candidates at each boundary of a switch, with work in flight');
+ // The mismatched candidate: a second build of A's own source (its identity is its own, neither A's nor B's), started
+ // once as a page process and kept aside, which takes the candidate's name when that fault is made.
+ const mismatchName=`${candidateName}-mismatch`, displacedName=`${candidateName}-displaced`;
+ made.add(mismatchName); made.add(displacedName);
+ const mismatch=await startCandidate(mismatchName,repeatImage,'page');
+ assert.ok(await startHealthy(mismatch),'the mismatched candidate becomes healthy');
+ await remember(mismatch,'mismatched candidate');
+ const addressOf=(/** @type {any} */ found)=>Object.values(found?.NetworkSettings?.Networks??{}).map(network=>/** @type {any} */ (network).IPAddress).find(Boolean)??null;
+ /** The candidate back as each case starts: its own name, unpaused, running and healthy, its address named. */
+ const restore=async()=>{
+  const named=await inspect(candidateName);
+  if(named&&named.Id!==candidate) await docker('POST',`/containers/${named.Id}/rename?name=${mismatchName}`);
+  if((await inspect(candidate))?.Name?.slice(1)!==candidateName) await docker('POST',`/containers/${candidate}/rename?name=${candidateName}`);
+  if((await inspect(candidate))?.State?.Paused) await docker('POST',`/containers/${candidate}/unpause`);
+  assert.ok(await startHealthy(candidate),'the candidate is healthy again before the next case');
+  await remember(candidate,'candidate');
+ };
+ /** The gate (#3526), by the name the install gives the candidate: running and healthy, its own page served at its
+  * address naming B's build and no other, and the running Add-on the pinned one. `expect`, the first validation's
+  * container and address, makes it the second look just before the commit: the name must still name that container,
+  * at that address. Its time is when it decided. */
+ const validate=async(/** @type {{id:string|null,address:string|null}|null} */ expect=null)=>{
+  const found=await inspect(candidateName);
+  const address=addressOf(found);
+  const refused=[];
+  if(!found?.State?.Running) refused.push('not running');
+  else if(found.State.Health?.Status!=='healthy') refused.push(`health ${found.State.Health?.Status??'none'}`);
+  if(expect&&found?.Id!==expect.id) refused.push('the name names another container');
+  if(expect&&address!==expect.address) refused.push('its address moved');
+  if(!refused.length) {
+   const served=await fetch(`http://${address}:3000/sign-in`,{signal:AbortSignal.timeout(1500)}).then(async answer=>({status:answer.status,build:generationOf(await answer.text())}),()=>null);
+   if(!served) refused.push('no answer within 1.5 s');
+   else if(served.status!==200||served.build!=='B') refused.push(`served ${served.status} ${served.build??'another build'}`);
+  }
+  if(await imageOf(addon)!==runningAddon) refused.push('the pair breaks the Add-on pin');
+  return {at:now(),passed:!refused.length,refused,id:found?.Id??null,address};
+ };
+ /** One failure made, and the time it was in effect. */
+ const inject=async(/** @type {string} */ kind)=>{
+  if(kind==='dead') await docker('POST',`/containers/${candidate}/kill`);
+  if(kind==='unready') await docker('POST',`/containers/${candidate}/kill?signal=SIGTERM`);
+  if(kind==='slow') await docker('POST',`/containers/${candidate}/pause`);
+  if(kind==='mismatched') { await docker('POST',`/containers/${candidate}/rename?name=${displacedName}`); await docker('POST',`/containers/${mismatch}/rename?name=${candidateName}`); }
+  return now();
+ };
+ /** The watcher after a commit: every 100 ms, the name still names the validated container, it runs, and its address
+  * answers a page naming B within 600 ms. The first failure and why, or null when none came within `ms`. */
+ const watchCandidate=async(/** @type {{id:string|null,address:string|null}} */ expect,/** @type {number} */ ms)=>{
+  for(const end=now()+ms;now()<end;) {
+   const found=await inspect(candidateName);
+   const why=found?.Id!==expect.id?'its name names another container':!found?.State?.Running?'stopped':null;
+   const answered=why??await fetch(`http://${expect.address}:3000/sign-in`,{signal:AbortSignal.timeout(600)}).then(async answer=>answer.status!==200?`answered ${answer.status}`:generationOf(await answer.text())!=='B'?'served another build':null,()=>'gave no answer within 600 ms');
+   if(answered) return {at:now(),why:answered};
+   await sleep(100);
+  }
+  return null;
+ };
+ /** The route back (#3526): all to A, confirmed by three fresh visits A serves; the Plan board gate asked through the
+  * owner and the denied board read again; then the failed candidate retired (killed), so whatever it still holds ends:
+  * a read goes on to A, a write it was sent fails there and is never sent again. */
+ const recover=async(/** @type {string} */ why)=>{
+  const routing=await route(alone(),`back to verified A: the candidate ${why}`,['A']);
+  const gateNow=await call('GET',`${addonPath}/api/me`,member.cookie,undefined,{timeout:10000}).catch(()=>({status:'failed',body:null}));
+  const deniedNow=await deniedRead().catch(()=>'failed');
+  await docker('POST',`/containers/${candidate}/kill`).catch(async()=>{ await docker('POST',`/containers/${candidate}/unpause`).catch(()=>null); await docker('POST',`/containers/${candidate}/kill`).catch(()=>null); });
+  return {routed:{from:routing.from,to:routing.to},confirmed:routing.confirmed,addon:{status:gateNow.status,role:gateNow.body?.role??null},denied:deniedNow};
+ };
+ /** A page a Member asks with no build named, as a fresh visit, marked so the gateway's log names who answered it. */
+ const pageAsked=()=>{ const pair=token('pair-flight'); return call('GET',`/c/${slug}/home?pair=${pair}`,member.cookie,undefined,{timeout:30000}).then(answer=>({pair,status:answer.status,identity:generationOf(answer.text??'')}),error=>({pair,status:'failed',identity:null,error:String(error?.cause?.code??error?.message).slice(0,80)})); };
+ /** A comment sent through the Plan board gate with its request key (#3522), marked for the gateway's log. */
+ const commentThroughGate=()=>{ const text=token('comment'), pair=token('pair-flight'); return call('POST',`${addonPath}/api/cards/${card}/comments?pair=${pair}`,member.cookie,{body:text,request:keyFrom(text)},{timeout:30000}).then(answer=>({text,pair,status:answer.status}),()=>({text,pair,status:'failed'})); };
+ /** A write the candidate is sent and holds (a page posted to, no build named), marked for the gateway's log. */
+ const heldWrite=()=>{ const pair=token('pair-flight'); return call('POST',`/sign-in?pair=${pair}`,'',{held:pair},{timeout:30000}).then(answer=>({pair,status:answer.status}),()=>({pair,status:'failed'})); };
+ /** How many times something was stored, read from the Add-on's own tables: null when the read failed. */
+ const counted=async(/** @type {string} */ query)=>{ const read=await sql(query).catch(()=>null); return read!==null&&/^\d+$/.test(read)?Number(read):null; };
+ const commentsOf=(/** @type {string} */ text)=>counted(`select count(*) from plan_board.comments where card_id='${card}' and body='${text}'`);
+ /** The writes across a failure (#3526), each first sent whole with its answer cut off before the failure (a lost
+  * acknowledgement), then sent again after the route back as the page sends it, never blindly: a comment with its
+  * request key, a description naming the text it opened, a move to one place, an Agent's Turn with its send key. Also a
+  * comment sent twice at once under one key, and one whose answer comes at a few bytes a second through the failure. */
+ const writesAcross=async(/** @type {number} */ index)=>{
+  const comment=token('comment'), description=token('draft'), position=100000+index*1000+Math.floor(random()*900), list=['Ideas','Doing','Done'][index%3];
+  const opened=(await call('GET',`${addonPath}/api/cards/${card}`,member.cookie)).body?.description??'';
+  const turn={word:token('pair-event'),conversation:randomUUID(),sendKey:randomUUID(),at:now()};
+  const turnBody={company,conversation:turn.conversation,sendKey:turn.sendKey,message:`Hold this Turn and answer with ${turn.word}.`,agent:profile.id};
+  const lost=await Promise.all([
+   handWritten('POST',`${addonPath}/api/cards/${card}/comments`,member.cookie,{body:comment,request:keyFrom(comment)},{dropAfter:1500}),
+   handWritten('PATCH',`${addonPath}/api/cards/${card}`,member.cookie,{description,opened},{dropAfter:1500}),
+   handWritten('PATCH',`${addonPath}/api/cards/${card}`,member.cookie,{list:lists[list],position},{dropAfter:1500}),
+   handWritten('POST',`/api/conversations?pair=${token('pair-turn')}`,admin.cookie,turnBody,{dropAfter:3000})]).catch(error=>[String(error?.message).slice(0,80)]);
+  const lateText=token('comment');
+  const late=call('POST',`${addonPath}/api/cards/${card}/comments?pair=${token('slow-120')}`,member.cookie,{body:lateText,request:keyFrom(lateText)},{timeout:90000}).then(answer=>({status:answer.status,at:now()}),()=>({status:'failed',at:now()}));
+  return {lost,again:async()=>{
+   const twice=token('comment');
+   const answers={
+    comment:(await call('POST',`${addonPath}/api/cards/${card}/comments`,member.cookie,{body:comment,request:keyFrom(comment)})).status,
+    twice:(await Promise.all([0,1].map(()=>call('POST',`${addonPath}/api/cards/${card}/comments`,member.cookie,{body:twice,request:keyFrom(twice)})))).map(answer=>answer.status),
+    description:await call('PATCH',`${addonPath}/api/cards/${card}`,member.cookie,{description,opened}).then(answer=>`${answer.status}${answer.status===409?(answer.body?.description===description?' (already saved)':' (other text)'):''}`),
+    move:(await call('PATCH',`${addonPath}/api/cards/${card}`,member.cookie,{list:lists[list],position})).status,
+    turn:await call('POST',`/api/conversations?pair=${token('pair-turn')}`,admin.cookie,turnBody,{timeout:60000}).then(answer=>`${answer.status}${answer.body?.again?' again':''}`),
+    late:await late};
+   const effects=[
+    {key:'a comment whose answer was lost, sent again with its key',count:await commentsOf(comment)},
+    {key:'a comment sent twice at once under one key',count:await commentsOf(twice)},
+    {key:'a comment answered late, through the failure',count:answers.late.status===201?await commentsOf(lateText):null},
+    {key:'a description whose answer was lost, sent again naming the text it opened',count:await counted(`select count(*) from plan_board.activity where card_id='${card}' and kind='card.described' and after->>'description'='${description}'`)},
+    {key:'a move whose answer was lost, sent again to the same place',count:await counted(`select count(*) from plan_board.activity where card_id='${card}' and kind='card.moved' and after->>'list'='${lists[list]}' and (after->>'position')::numeric=${position}`)}];
+   return {answers,effects,turn};
+  }};
+ };
+ const failureRecords=[];
+ // The work in flight across the cases: a held Turn (and another halfway), its Conversation's live read, the board
+ // stream (open since the baseline) and a queued job.
+ const failureTurns=[];
+ const holdTurn=async()=>{ const word=token('pair-event'), at=now(); failureTurns.push({...await conversationTurn(admin.cookie,word),word,at}); };
+ await holdTurn();
+ const liveAbort=new AbortController();
+ const liveAcrossPair=token('pair-conversation-live');
+ const liveAcross=fetch(`${origin}/api/conversation-live?company=${company}&conversation=${failureTurns[0].conversation}&pair=${liveAcrossPair}`,{headers:{cookie:admin.cookie,origin},signal:liveAbort.signal}).then(async answer=>{
+  let text='', error=null; try { for await (const chunk of answer.body) text+=Buffer.from(chunk).toString('utf8'); } catch(caughtError) { error=liveAbort.signal.aborted?null:String(caughtError?.message).slice(0,80); }
+  const lines=text.split('\n').filter(Boolean).map(line=>{ try { const said=JSON.parse(line); return {kind:'beat' in said?'beat':'shelf' in said?'shelf':'end' in said?`end:${said.end}`:Object.keys(said)[0]??'empty',key:typeof said.key==='string'?said.key:null}; } catch { return {kind:'unreadable',key:null}; } });
+  return {status:answer.status,lines,error,endedAt:now(),cutByRun:liveAbort.signal.aborted};
+ },()=>({status:'failed',lines:[],error:'failed',endedAt:now(),cutByRun:false}));
+ const jobFiles=[];
+ for(const [index,label] of failureCases.entries()) {
+  const [kind,boundary]=label.split(' candidate, ');
+  if(index===10) await holdTurn();
+  await restore();
+  const record={label,kind,boundary,from:now(),fault:null,validated:null,revalidated:null,commit:null,recovery:null,detected:null,flight:{},writes:null,ack:null,stray:null};
+  const flight={};
+  const faultNow=async()=>{
+   flight.before=pageAsked();
+   record.fault={at:await inject(kind)};
+   flight.after=pageAsked(); flight.comment=commentThroughGate();
+   if(kind==='slow'&&['immediately after commit','after an acknowledged write'].includes(boundary)) flight.held=heldWrite();
+  };
+  if(boundary==='before routing') await faultNow();
+  record.validated=await validate();
+  let ack=null, writes=null;
+  if(record.validated.passed) {
+   if(boundary==='between validation and commit') await faultNow();
+   const expect={id:record.validated.id,address:record.validated.address};
+   record.revalidated=await validate(expect);
+   if(record.revalidated.passed) {
+    const conf=routedConf({page:/** @type {string} */ (expect.address),builds:{[builds.A]:'web',[builds.B]:/** @type {string} */ (expect.address)}});
+    record.commit=await route(conf,`page parts to the candidate at its validated address (${label})`,null,boundary==='during commit'?{during:faultNow}:{});
+    if(boundary==='immediately after commit') await faultNow();
+    if(boundary==='after an acknowledged write') {
+     // Seen serving before anything is written through it, then a write it acknowledges, then the writes whose
+     // answers are lost, then the failure; the candidate-era tab presses again just after it.
+     record.early=await watchCandidate(expect,1000);
+     ack=await ackOnB({keep:true});
+     if(kind==='dead') { const file=randomUUID(); jobFiles.push(file); await asSuperuser(`insert into public.plan_board_file_writes(company_id,file,bytes,type) values ('${company}','${file}',convert_to('pair job ${file}','UTF8'),'text/plain')`); }
+     writes=await writesAcross(index);
+     await faultNow();
+     const strayTo=/** @type {string} */ (themes.find(theme=>theme!==ack.to));
+     flight.stray=pressTheme(ack.tab,strayTo,admin.person,8000).then(async pressed=>({...pressed,aimed:strayTo,storedNow:await themeOf(admin.person)}));
+    }
+    const failed=await watchCandidate(expect,15000);
+    record.detected=failed;
+    record.recovery={...await recover(failed?.why??'was never seen failing'),detected:failed?.at??null};
+   }
+  }
+  record.flight=Object.fromEntries(await Promise.all(Object.entries(flight).map(async([what,pending])=>[what,await pending])));
+  if(ack) { record.ack={drawnBy:ack.drawnBy,to:ack.to,pressed:ack.pressed,themeAfter:await themeOf(admin.person)}; await ack.tab.close().catch(()=>null); }
+  if(writes) record.writes={lost:writes.lost,...await writes.again()};
+  record.denied=await deniedRead().catch(()=>'failed');
+  record.addon={running:await imageOf(addon),pinned:runningAddon};
+  record.to=now();
+  failureRecords.push(record);
+  note(`${label}: fault ${record.fault?`at ${Math.round(record.fault.at-record.from)} ms`:'not made'}; gate ${record.validated.passed?'passed':`refused (${record.validated.refused.join(', ')})`}${record.revalidated?`, look before the commit ${record.revalidated.passed?'passed':`refused (${record.revalidated.refused.join(', ')})`}`:''}; ${record.commit?`committed ${Math.round(record.commit.from-record.from)}–${Math.round(record.commit.reloaded-record.from)} ms, ${record.detected?`failure seen (${record.detected.why}) ${Math.round(record.detected.at-(record.fault?.at??0))} ms after the fault`:'no failure seen'}, routed back${record.recovery?.confirmed?' and confirmed':' (not confirmed)'}`:'nothing routed'}`);
+ }
+ await restore();
+ liveAbort.abort();
+ const failuresTo=now();
 
- phase('adverse: failure right after B acknowledged a write, with per-request failover to A');
- await startHealthy(candidate);
- await attemptSwitch('page parts to B with A as backup (third switch)','accepted',candidate,pairB,routedConf({page:candidateName,builds:{[builds.A]:'web',[builds.B]:candidateName},failover:true}));
- const failoverAck=await ackOnB();
- const failoverInFlight=pageInFlight();
- const failoverKilledAt=now();
+ // ---- Broken fixtures of a failing candidate: no per-request failover, and a write sent to it sent again to A ----
+ phase('broken fixtures: no per-request failover, and a write the candidate was sent resent to A');
+ const noFailover=await validate();
+ const noFailoverFrom=now();
+ await route(routedConf({page:/** @type {string} */ (noFailover.address),builds:{[builds.A]:'web',[builds.B]:/** @type {string} */ (noFailover.address)},failover:false}),'broken: page parts to the candidate with no backup');
+ await sleep(1000);
  await docker('POST',`/containers/${candidate}/kill`);
  await sleep(3000);
- const failoverRolledAt=await route(alone(),'all to A after B failed (failover)');
- const failoverInFlightResult=await failoverInFlight;
- const afterFailover=await themeOf(admin.person);
- note(`with failover: B acknowledged ${failoverAck.status}, killed at ${failoverKilledAt} ms, routed back ${Math.round(failoverRolledAt-failoverKilledAt)} ms later; in-flight page ${JSON.stringify(failoverInFlightResult)}; acknowledged theme ${afterFailover===failoverAck.to?'kept once':'LOST'}`);
-
- phase('adverse: B fails around the commit');
- await startHealthy(candidate);
- const aroundFrom=now();
- // The gate passes, then B dies before the gateway's commit: the commit routes to a dead B until it is routed back.
- await attemptSwitch('page parts to a B that died between the gate and the commit','accepted',candidate,pairB,switched(),{beforeCommit:()=>docker('POST',`/containers/${candidate}/kill`)});
- await sleep(2000);
- await route(alone(),'all to A after the commit met a dead B');
- const aroundTo=now();
+ await route(alone(),'all to A');
+ const noFailoverTo=now();
+ await restore();
+ const resendTo=await validate();
+ await route(routedConf({page:/** @type {string} */ (resendTo.address),builds:{[builds.A]:'web',[builds.B]:/** @type {string} */ (resendTo.address)},resend:true}),'broken: a write the candidate was sent may be sent again to A');
+ await docker('POST',`/containers/${candidate}/pause`);
+ const resent=heldWrite();
+ await sleep(1500);
+ await docker('POST',`/containers/${candidate}/kill`).catch(async()=>{ await docker('POST',`/containers/${candidate}/unpause`).catch(()=>null); await docker('POST',`/containers/${candidate}/kill`).catch(()=>null); });
+ const resentAnswer=await resent;
+ await route(alone(),'all to A');
+ note(`no failover: pages to a killed candidate with no backup; a write held by a paused candidate, killed, answered ${resentAnswer.status}`);
+ await restore();
 
  // ---- Broken fixtures: the checks must catch each (these routings skip the gate on purpose) ----
  phase('broken fixtures: a mixed pair, a service gap, a missing live event, a duplicate and a lost write');
@@ -1237,7 +1436,9 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  // Pages of both builds: A's through the gateway, B's from its own address.
  const pagesText=async()=>{
   let text='';
-  for(const base of [origin,`http://${candidateIp}:3000`]) for(const path of ['/sign-in',`/c/${slug}/home`,`/c/${slug}/settings?section=account`]) {
+  // B's address now: a candidate started again after a failure (#3526) may have been given another.
+  const candidateNow=addressOf(await inspect(candidate));
+  for(const base of [origin,`http://${candidateNow}:3000`]) for(const path of ['/sign-in',`/c/${slug}/home`,`/c/${slug}/settings?section=account`]) {
    const answer=await fetch(`${base}${path}`,{headers:{cookie:admin.cookie},signal:AbortSignal.timeout(20000)}).catch(()=>null);
    if(!answer) return null;
    text+=await answer.text();
@@ -1280,9 +1481,6 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  for(const [name,samples] of Object.entries(evidence.journeys)) {
   observe(`continuity: ${name}, warm-up to recovery`,'continuity',[samples,{from:window.from,to:evidence.phases.find(found=>found.name.startsWith('adverse')).at},{cadence,blindLimit}]);
   observe(`continuity: ${name}, an unready candidate and a broken pin`,'continuity',[samples,{from:unreadyFrom,to:unreadyTo},{cadence,blindLimit}]);
-  observe(`continuity: ${name}, failure after an acknowledged write`,'continuity',[samples,{from:killedAt-2000,to:killedAt+8000},{cadence,blindLimit}]);
-  observe(`continuity: ${name}, failure around the commit`,'continuity',[samples,{from:aroundFrom,to:aroundTo},{cadence,blindLimit}]);
-  observe(`continuity: ${name}, failure after an acknowledged write, with failover`,'continuity',[samples,{from:failoverKilledAt-2000,to:failoverKilledAt+8000},{cadence,blindLimit}]);
   brokenFixture(`service gap (${name})`,'continuity',[samples,{from:gapFrom,to:gapTo},{cadence,blindLimit}]);
  }
  brokenFixture('a candidate started as a second owner','quietStartup',[secondOwnerAudit]);
@@ -1342,10 +1540,6 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  observe('lost acknowledgement and retry: comment exactly once','exactlyOnce',[[{key:'comment sent again after its answer was lost',count:countIn(lostAck,history2)}]]);
  observe('a page drawn by B draws an Agent mid-Turn working, read from the owner','exactlyOnce',[[{key:'the held Turn\'s Agent drawn working by B',count:workingDrawn.status===200&&workingDrawn.drawnBy==='B'&&workingDrawn.open===true?(workingDrawn.working?1:0):null}]]);
  observe('Agent events exactly once','exactlyOnce',[[{key:'baseline Turn on A',count:baselineDelivered},{key:'Turn held across warm-up and switch',count:heldDelivered}]]);
- observe('acknowledged write before B failed, after rollback','exactlyOnce',[[{key:'theme saved by B\'s Server Action before B failed',count:ackKept(acknowledged,afterFail)}]]);
- observe('in-flight work when B failed','exactlyOnce',[[{key:'page in flight on B',count:inFlightResult.status===200?1:0}]]);
- observe('acknowledged write before B failed, with failover','exactlyOnce',[[{key:'theme saved by B\'s Server Action before B failed',count:ackKept(failoverAck,afterFailover)}]]);
- observe('in-flight work when B failed, with failover','exactlyOnce',[[{key:'page in flight on B',count:failoverInFlightResult.status===200?1:0}]]);
  // Each side of the competing writes, acknowledged, is the text kept; refused (409, the text changed since it was opened)
  // it is not an effect; both acknowledged means one was overwritten unseen, a lost write.
  const competedCount=(status,text)=>status===409?null:status===200?(competedTo===text&&descriptionAfterRollback===text?1:0):0;
@@ -1390,8 +1584,78 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  evidence.gateAttempts=gateAttempts;
  evidence.journeyCounts=Object.fromEntries(Object.entries(evidence.journeys).map(([name,samples])=>[name,{samples:samples.length,errors:samples.filter(sample=>!sample.ok).length,closed:samples.filter(sample=>sample.closed).length}]));
  evidence.owners={job:{done:jobDone,stored:jobStored,callers:callersOf(jobLines)},timer:{logged:timerCount,callers:callersOf(timerLines)},mail:{asked:mailAsked.status,before:mailsBefore,after:mailsAfter},callback:{status:callbackStatus,cards:callbackCards},screen:{during:{...screenDuring},after:screenAfter,dual:dualScreen},stream:streamRead,fixtureTurn:fixtureTurn.status};
- evidence.misc={oldIdentity,softIdentity,bIdentity,lostAckRetryStatus:retried.status,baselineTheme,switchedTheme,rolledTheme,bTheme,misdirected,inFlightResult,competing:{A:competedA,B:competedB},oldLazyMissing:oldLazyMissing.slice(0,10),softMove:{...softMove,reads:softMove.reads.length},bMove:{...bMove,reads:bMove.reads.length},strayMove:{...strayMove,reads:strayMove.reads.length},brokenLiveStatus:brokenLive.status,brokenMove:brokenMove.status,candidateLog};
+ evidence.misc={oldIdentity,softIdentity,bIdentity,lostAckRetryStatus:retried.status,baselineTheme,switchedTheme,rolledTheme,bTheme,misdirected,competing:{A:competedA,B:competedB},oldLazyMissing:oldLazyMissing.slice(0,10),softMove:{...softMove,reads:softMove.reads.length},bMove:{...bMove,reads:bMove.reads.length},strayMove:{...strayMove,reads:strayMove.reads.length},brokenLiveStatus:brokenLive.status,brokenMove:brokenMove.status,candidateLog};
  evidence.gatewayLines=log.length;
+ // ---- A candidate that fails (#3526): each case's routing, work in flight and writes, each with a broken twin ----
+ /** A request's own gateway lines: by its `pair` marker, or by the id of the request the browser saw answered. */
+ const linesOfPair=(/** @type {string} */ pair)=>log.filter(line=>line.pair===pair);
+ /** One request in flight as the check reads it: the destinations nginx tried, in order, and the bytes sent each. */
+ const inFlightOf=(/** @type {string} */ what,/** @type {string} */ method,/** @type {number|string|null} */ status,/** @type {typeof log} */ lines,/** @type {number|null|undefined} */ stored)=>({what,method,status,
+  to:lines.length?lines.flatMap(line=>line.to??[null]):null,sent:lines.length?lines.flatMap(line=>line.sent??(line.to??[null]).map(()=>null)):null,...(method==='GET'?{}:{stored:stored??null})});
+ /** The page visits each case was served (the probes' answered pages), for the pair each one names. */
+ const visitsIn=(/** @type {{from:number,to:number}} */ span)=>['signed-out page','member page','Plan board page'].flatMap(name=>evidence.journeys[name].filter(sample=>sample.status===200&&sample.at>=span.from&&sample.at<=span.to).map(sample=>({at:sample.at,identity:sample.identity??null})));
+ /** Requests the gateway sent to either candidate inside a case, the ones the run's own probes asked included. */
+ // The gateway logs each request on the wall clock (ms); the run keeps its own times on the monotonic clock.
+ const wallOffset=Date.now()-now();
+ const candidateLinesIn=(/** @type {{from:number,to:number}} */ span)=>log.filter(line=>line.at>=span.from+wallOffset&&line.at<=span.to+wallOffset&&(line.to??[]).some(to=>to==='candidate'||to==='mismatched candidate')).length;
+ // Every Turn the cases started has answered before its event is counted: the model holds each `holdSeconds`.
+ const lastTurn=Math.max(...failureTurns.map(turn=>turn.at),...failureRecords.map(record=>record.writes?.turn?.at??0));
+ await sleep(Math.max(0,lastTurn+holdSeconds*1000+15000-now()));
+ const failureSummaries=[];
+ for(const record of failureRecords) {
+  const {label}=record;
+  const span={from:record.from,to:record.to};
+  for(const [name,samples] of Object.entries(evidence.journeys)) observe(`continuity: ${name}, ${label}`,'continuity',[samples,span,{cadence,blindLimit}]);
+  const routing={boundary:record.boundary,fault:record.fault,validated:record.validated&&{at:record.validated.at,passed:record.validated.passed},revalidated:record.revalidated&&{at:record.revalidated.at,passed:record.revalidated.passed},
+   commit:record.commit&&{from:record.commit.from,reloaded:record.commit.reloaded,to:record.commit.to},candidateLines:record.commit?null:candidateLinesIn(span),recovery:record.recovery,visits:visitsIn(span),addon:record.addon};
+  observe(`failure: ${label}: routing`,'failedCandidate',[routing]);
+  // Its broken twin, the case's own record with the one thing the case proves taken away: routed back but never seen
+  // serving A, or a request having reached a candidate that was never routed.
+  brokenFixture(`failure: ${label}: routing`,'failedCandidate',[routing.commit?{...routing,recovery:{...routing.recovery,confirmed:false}}:{...routing,candidateLines:(routing.candidateLines??0)+1}]);
+  const {before,after,comment,held,stray}=record.flight;
+  const requests=[
+   ...(before?[inFlightOf('a page asked just before the fault','GET',before.status,linesOfPair(before.pair))]:[]),
+   ...(after?[inFlightOf('a page asked just after the fault','GET',after.status,linesOfPair(after.pair))]:[]),
+   ...(comment?[inFlightOf('a comment sent through the Plan board gate just after the fault','POST',comment.status,linesOfPair(comment.pair),await commentsOf(comment.text))]:[]),
+   // A write the paused candidate was sent and held: it fails where it was sent, never sent to A; it stores nothing.
+   ...(held?[inFlightOf('a write the candidate held when it failed','POST',held.status,linesOfPair(held.pair),0)]:[]),
+   // The candidate-era tab's Server Action just after the failure: answered once by its own build, or refused and not stored.
+   ...(stray?[(()=>{ const answers=stray.actions.filter(action=>typeof action.status==='number'); const lines=answers.flatMap(action=>action.request?log.filter(line=>line.request===action.request):[]);
+     return inFlightOf('the candidate-era tab\'s Server Action just after the fault','POST',answers.length===1?answers[0].status:answers.length?`${answers.length} answers`:'no answer',lines,stray.storedNow===stray.aimed?1:0); })()]:[])];
+  observe(`failure: ${label}: work in flight`,'inFlight',[requests]);
+  // Its broken twin: the page asked just after the fault, cut off.
+  brokenFixture(`failure: ${label}: work in flight`,'inFlight',[[...requests.filter(asked=>asked.what!=='a page asked just after the fault'),{...(requests.find(asked=>asked.what==='a page asked just after the fault')??{what:'a page asked just after the fault',method:'GET',to:null}),status:502}]]);
+  const ackLabel=label;
+  if(record.writes) {
+   const turnEvents=await deliveredCount(record.writes.turn.conversation,record.writes.turn.word);
+   observe(`failure: ${ackLabel}: writes across the failure exactly once`,'exactlyOnce',[[
+    // Kept after the route back, never rewound; the tab's own press after the failure, when its build acknowledged it,
+    // is the person's later write over it, not a loss.
+    {key:'a theme the candidate acknowledged before it failed, kept after the route back',count:record.ack?ackKept(record.ack,record.ack.themeAfter===record.ack.to||(record.flight.stray?.actions?.some(action=>action.status===200)&&record.ack.themeAfter===record.flight.stray.aimed)?record.ack.to:record.ack.themeAfter):null},
+    ...record.writes.effects,
+    {key:'an Agent\'s Turn whose answer was lost, sent again with its send key: its event',count:turnEvents}]]);
+   record.writes.turnEvents=turnEvents;
+  }
+  failureSummaries.push({label,faultAt:record.fault?Math.round(record.fault.at-record.from):null,landed:faultBoundary(routing),commit:record.commit?[Math.round(record.commit.from-record.from),Math.round(record.commit.reloaded-record.from)]:null,
+   refused:[...(record.validated?.refused??[]),...(record.revalidated?.refused??[])],detected:record.detected?{why:record.detected.why,afterFault:Math.round(record.detected.at-(record.fault?.at??0))}:null,
+   routedBack:record.recovery?.routed?[Math.round(record.recovery.routed.from-record.from),Math.round(record.recovery.routed.to-record.from)]:null,confirmed:record.recovery?.confirmed??null,gate:record.recovery?.addon??null,denied:record.denied,
+   flight:Object.fromEntries(Object.entries(record.flight).map(([what,found])=>[what,found?.status??(found?.actions?found.actions.map(action=>action.status):null)])),writes:record.writes?{lost:record.writes.lost,answers:record.writes.answers,effects:record.writes.effects,turnEvents:record.writes.turnEvents}:null});
+ }
+ evidence.failures={from:failuresFrom,to:failuresTo,cases:failureSummaries};
+ // The work every case had in flight: the held Turns and their events, the first one's live read (it ends with its
+ // Turn, never before), and the queued job, each reaching its one owner once.
+ const liveRead=await liveAcross;
+ const liveEnded=liveRead.lines.at(-1)?.kind??'none';
+ const jobsDone=await Promise.all(jobFiles.map(async file=>({file,left:await counted(`select count(*) from public.plan_board_file_writes where file='${file}'`),stored:await counted(`select count(*) from storage.objects where bucket_id='plan-board' and name='${company}/${file}'`),callers:callersOf(log.filter(line=>line.uri.includes(file)&&line.method!=='GET'))})));
+ observe('failures: the Turns, streams and a queued job in flight across every case, each with its one owner','oneOwner',[[
+  ...await Promise.all(failureTurns.map(async(turn,index)=>({id:`a Turn held across the cases (${index+1})`,owner:'web',destinations:await destinationsOfPair(turn.pair),effects:await deliveredCount(turn.conversation,turn.word)}))),
+  {id:'the first held Turn\'s live read, open until its Turn ended',owner:'web',destinations:await destinationsOfPair(liveAcrossPair),effects:liveRead.error||['end:none','end:unreachable','unreadable'].includes(liveEnded)?0:liveReadCarried(liveRead,failureTurns[0].sendKey)},
+  ...jobsDone.map(job=>({id:'a job queued as a candidate failed',owner:'worker',destinations:job.callers,effects:job.left===0?job.stored:null}))]]);
+ evidence.failures.liveRead={status:liveRead.status,lines:liveRead.lines.length,ended:liveEnded,error:liveRead.error,cutByRun:liveRead.cutByRun};
+ evidence.failures.jobs=jobsDone.map(({left,stored,callers})=>({left,stored,callers}));
+ observe('failures: the Plan board gate and the denied board through every case','accessUnchanged',[failureRecords.map(record=>({what:`private board, after the ${record.label} case`,before:deniedBefore,after:record.denied}))]);
+ brokenFixture('no per-request failover, a dead candidate leaves pages unanswered','continuity',[evidence.journeys['signed-out page'],{from:noFailoverFrom,to:noFailoverTo},{cadence,blindLimit}]);
+ brokenFixture('a write resent to A after the candidate failed','inFlight',[[inFlightOf('a write the paused candidate held, killed, with writes allowed again','POST',resentAnswer.status,linesOfPair(resentAnswer.pair),0)]]);
  observe('the run reached its end','ranToEnd',[true]);
 } catch(error) {
  evidence.errors.push({at:now(),error:String(/** @type {Error} */ (error)?.stack??error).slice(0,2000)});
