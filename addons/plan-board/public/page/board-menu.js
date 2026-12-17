@@ -1,4 +1,4 @@
-import { api, boardPage, canChange, canvas, cutShort, el, failedWith, newestBoardNamed, say, t } from './shared.js';
+import { api, boardPage, canChange, canvas, cutShort, el, failedWith, madeOf, say, t } from './shared.js';
 import { boardId, refresh, write } from './board.js';
 import { draw } from './lists.js';
 import { archiveList, closeOpenMenu } from './list-menu.js';
@@ -492,9 +492,9 @@ function drawCopy(body) {
     held.menuSaid = '';
     try {
       let made = await api('POST', `boards/${boardId}/copy`, { name: named, ...(chose ? { visibility: chose } : {}), cards: keep.checked });
-      // Saved with its answer cut (#3618): the copy is the newest board by its name, read back from the workspace's.
-      if (cutShort(made)) made = await newestBoardNamed(named, boardId);
-      if (made?.id) { location.href = new URL(`b/${made.id}`, document.baseURI).href; return; }
+      // Saved with its answer cut (#3618): the copy is the board its 201 named in its header.
+      if (cutShort(made)) made = { id: madeOf(made) };
+      if (made.id) { location.href = new URL(`b/${made.id}`, document.baseURI).href; return; }
       held.menuSaid = t('boardMadeUnseen', named); drawBoardMenu();
     } catch (error) { held.menuSaid = failedWith(error); drawBoardMenu(); }
   };

@@ -71,20 +71,15 @@ const lost = cause => Object.assign(new Error(cause?.message ?? 'lost'), { lost:
 const cutMark = Symbol('cut');
 /**
  * Whether `api` answered a write made outside the board's queue whose 2xx came and whose body the network cut (#3618):
- * the write was saved, as the API answers a 2xx only then, and what it made is not known. Its caller reads its own
+ * the write was saved, as the API answers a 2xx only then, and the answer's words are lost. Its caller reads its own
  * state back before drawing, as the board's queue reads the board again after a lost write.
  */
 export const cutShort = answer => Boolean(answer?.[cutMark]);
 /**
- * The board just made by a write whose answer was cut (#3618): the newest the person reads by that name, other than
- * `except` (the board copied), or null when none is or the boards could not be read.
+ * What a cut write made, by the id its 201 named in a header before the body (the Add-on's `madeHeader`, app.mjs), or
+ * null: never a board guessed by its name, which another write may share (CodeRabbit on #3620).
  */
-export async function newestBoardNamed(name, except = null) {
-  const folded = String(name).replace(/\s+/g, ' ').trim();
-  const boards = await api('GET', 'boards').catch(() => []);
-  const named = (Array.isArray(boards) ? boards : []).filter(board => board.id !== except && board.name === folded);
-  return named.sort((one, other) => Date.parse(other.madeAt) - Date.parse(one.madeAt))[0] ?? null;
-}
+export const madeOf = answer => answer?.[cutMark]?.made ?? null;
 /** The Add-on's API, under the gate's address (the page's base). */
 /**
  * One call of the Add-on's API. A write of the board's queue (`own`) names this page, so its change comes back on the
@@ -117,7 +112,7 @@ export async function api(method, path, body, own = false, headers = {}) {
       if (stop?.signal.aborted || (stop && !(error instanceof SyntaxError))) throw lost(error);
       // Outside the queue it is marked cut (#3618): a 2xx was sent once the store had saved it, so its caller reads back
       // what it made before drawing it, never an answer with nothing in it.
-      return writes && answer.ok && !(error instanceof SyntaxError) ? { [cutMark]: true } : {};
+      return writes && answer.ok && !(error instanceof SyntaxError) ? { [cutMark]: { made: answer.headers?.get('X-Plan-Board-Made') || null } } : {};
     });
     if (!answer.ok) throw Object.assign(new Error(read.error || String(answer.status)), { status: answer.status, reason: read.error, answered: read });
     return read;

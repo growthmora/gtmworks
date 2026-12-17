@@ -1,4 +1,4 @@
-import { api, boardPage, el, failedWith, t } from './shared.js';
+import { api, boardPage, cutShort, el, failedWith, madeOf, t } from './shared.js';
 import { boardId, write } from './board.js';
 import { closed, drawBoardMenu, heads, morePanels, showPanel } from './board-menu.js';
 import { visibilityWord } from './activity-words.js';
@@ -65,8 +65,14 @@ function drawFromTemplate(body) {
     if (making) return;
     making = true;
     held.menuSaid = '';
-    try { const made = await api('POST', `boards/${boardId}/from-template`, { name: named, visibility: seen.value, cards: keep.checked }); location.href = new URL(`b/${made.id}`, document.baseURI).href; }
-    catch (error) { making = false; held.menuSaid = failedWith(error); drawBoardMenu(); }
+    try {
+      let made = await api('POST', `boards/${boardId}/from-template`, { name: named, visibility: seen.value, cards: keep.checked });
+      // Saved with its answer cut (#3618): the board is the one its 201 named in its header. Unnamed, it is said made,
+      // and making stays on, so a second press makes no second board.
+      if (cutShort(made)) made = { id: madeOf(made) };
+      if (made.id) { location.href = new URL(`b/${made.id}`, document.baseURI).href; return; }
+      held.menuSaid = t('boardMadeUnseen', named); drawBoardMenu();
+    } catch (error) { making = false; held.menuSaid = failedWith(error); drawBoardMenu(); }
   };
   name.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); go(); } });
   body.append(el('label', { for: 'from-template-name', text: t('boardName') }), name, el('label', { for: 'from-template-visibility', text: t('visibility') }), seen,

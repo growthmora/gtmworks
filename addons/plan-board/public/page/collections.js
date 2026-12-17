@@ -1,4 +1,4 @@
-import { api, el, failedWith, t } from './shared.js';
+import { api, cutShort, el, failedWith, madeOf, t } from './shared.js';
 import { boardId } from './board.js';
 import { drawBoardMenu, morePanels, showPanel } from './board-menu.js';
 import { visiting } from './who.js';
@@ -51,7 +51,11 @@ function drawCollections(body) {
     held.menuSaid = '';
     try {
       const made = await api('POST', 'collections', { name: named });
-      await api('PUT', `collections/${made.id}/boards/${boardId}`);
+      // Saved with its answer cut (#3618): the collection is the one its 201 named in its header; unnamed, this board
+      // is not put in it, and the panel's read below shows it as the store holds it.
+      const id = cutShort(made) ? madeOf(made) : made.id;
+      if (id) await api('PUT', `collections/${id}/boards/${boardId}`);
+      else held.menuSaid = t('changeCutShort');
     } catch (error) { held.menuSaid = failedWith(error); }
     making = false;
     await readCollections();

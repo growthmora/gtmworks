@@ -35,26 +35,19 @@ sharing.start();
 // Where the page went: a copy's `location.href`, set by the page, kept by the test.
 const went = () => String(globalThis.location.href);
 
-test('Copy whose answer is cut opens the copy read back by its name, never b/undefined (#3618)', async () => {
+test('Copy whose answer is cut opens the copy its 201 named in its header, never b/undefined nor a board of the same name (#3618)', async () => {
   menu.showPanel('copy');
   await drawn();
   document.getElementById('copy-board-name').value = 'Plan for May';
   document.getElementById('copy-board-button').click();
   await drawn();
-  only('POST', 'boards/b1/copy').answerCut(201);
+  only('POST', 'boards/b1/copy').answerCut(201, { 'X-Plan-Board-Made': 'b9' });
   await drawn();
-  // The workspace's boards: an older board of that name, and the copy, made last.
-  only('GET', 'boards').answer([
-    { id: 'b0', name: 'Plan for May', madeAt: '2026-11-01T10:00:00.000Z' },
-    { id: 'b1', name: 'Plan', madeAt: '2026-10-01T10:00:00.000Z' },
-    { id: 'b9', name: 'Plan for May', madeAt: '2026-12-17T10:00:00.000Z' },
-  ]);
-  await drawn();
+  assert.equal(page.open('GET', 'boards').length, 0, 'no board is looked for by its name');
   assert.ok(went().endsWith('/b/b9'), `the copy is opened, not ${went()}`);
-  assert.ok(!went().includes('undefined'));
 });
 
-test('Copy whose answer is cut and whose boards cannot be read says the board was made, and opens nothing (#3618)', async () => {
+test('Copy whose answer is cut with no board named says the board was made, and opens nothing (#3618)', async () => {
   globalThis.location = new URL('b/b1', document.baseURI);
   menu.showPanel('copy');
   await drawn();
@@ -62,8 +55,6 @@ test('Copy whose answer is cut and whose boards cannot be read says the board wa
   document.getElementById('copy-board-button').click();
   await drawn();
   only('POST', 'boards/b1/copy').answerCut(201);
-  await drawn();
-  only('GET', 'boards').fail(500);
   await drawn();
   assert.ok(went().endsWith('/b/b1'), 'the page stays where it is');
   assert.ok(menuText().includes('The board was made, but its answer was lost on the way. Look for “Plan for June” in your boards.'), menuText());
@@ -147,4 +138,77 @@ test('A sticker uploaded whose answer is cut is read back with the person\'s sti
   await drawn();
   assert.deepEqual(held.myStickers.map(one => one.id), ['s1', 's0'], 'the stickers the store holds');
   assert.ok(held.myStickers.every(one => one.file), 'none without its file');
+});
+
+test('a sticker read back after a cut upload keeps one uploaded while the read was on its way (#3618, CodeRabbit on #3620)', async () => {
+  card.openCard('c1', { push: false });
+  await drawn();
+  held.myStickers = [{ id: 's1', file: 'f1', name: 'star.png' }, { id: 's0', file: 'f0', name: 'Old' }];
+  card.openPopover('stickers');
+  await drawn();
+  const input = cardWindow.querySelector('.picker input[type="file"]');
+  Object.defineProperty(input, 'files', { value: [new File(['png'], 'moon.png', { type: 'image/png' })], configurable: true });
+  input.dispatchEvent(new Event('change'));
+  await drawn();
+  only('POST', 'me/stickers').answerCut(201, { 'X-Plan-Board-Made': 's2' });
+  await drawn();
+  const back = only('GET', 'me/stickers');
+  // Another upload finished while the read was on its way: it is in the list the page holds, not in the read.
+  held.myStickers = [{ id: 's3', file: 'f3', name: 'sun.png' }, ...held.myStickers];
+  back.answer([{ id: 's2', file: 'f2', name: 'moon.png' }, { id: 's1', file: 'f1', name: 'star.png' }, { id: 's0', file: 'f0', name: 'Old' }]);
+  await drawn();
+  assert.deepEqual(held.myStickers.map(one => one.id), ['s3', 's2', 's1', 's0'], 'the newer upload is kept beside what the store holds');
+  card.closeCard(false);
+  await drawn();
+});
+
+test('From template whose answer is cut opens the board its 201 named, never b/undefined (#3618, CodeRabbit on #3620)', async () => {
+  globalThis.location = new URL('b/b1', document.baseURI);
+  held.board.template = true;
+  menu.showPanel('fromTemplate');
+  await drawn();
+  document.getElementById('from-template-name').value = 'May launch';
+  document.getElementById('from-template-button').click();
+  await drawn();
+  only('POST', 'boards/b1/from-template').answerCut(201, { 'X-Plan-Board-Made': 'b7' });
+  await drawn();
+  assert.ok(went().endsWith('/b/b7'), `the board made is opened, not ${went()}`);
+  held.board.template = false;
+  menu.closeBoardMenu();
+});
+
+test('a collection made whose answer is cut puts this board in the collection its 201 named, never collections/undefined (#3618, CodeRabbit on #3620)', async () => {
+  menu.showPanel('collections');
+  await drawn();
+  only('GET', 'collections').answer([]);
+  await drawn();
+  document.getElementById('new-collection-name').value = 'Launches';
+  document.getElementById('make-collection').click();
+  await drawn();
+  only('POST', 'collections').answerCut(201, { 'X-Plan-Board-Made': 'k1' });
+  await drawn();
+  only('PUT', 'collections/k1/boards/b1').answer({});
+  await drawn();
+  assert.equal(page.sent.filter(one => /undefined/.test(one.path)).length, 0, 'nothing is sent for an undefined collection');
+  only('GET', 'collections').answer([{ id: 'k1', name: 'Launches', boards: ['b1'] }]);
+  await drawn();
+  assert.notEqual(document.getElementById('collection-k1').getAttribute('checked'), null, 'the board is shown in it, as the store holds it');
+  menu.closeBoardMenu();
+});
+
+test('a notification marked read whose answer is cut reads the notifications again for their count, never undefined (#3618, CodeRabbit on #3620)', async () => {
+  const note = { id: 9, read: false, at: '2026-12-17T10:00:00.000Z', kind: 'comment.added', card: { id: 'c1', name: 'Shoot the launch' }, board: { id: 'b1', name: 'Plan' }, by: { id: 'p2', name: 'Sara' }, about: {} };
+  document.getElementById('bell').click();
+  await drawn();
+  for (const one of page.open('GET', /^notifications\?/)) one.answer({ notifications: [note], unread: 1 });
+  await drawn();
+  assert.equal(document.getElementById('bell-count').hidden, false, 'one unread is counted');
+  document.querySelector('.bell-note-mark').click();
+  await drawn();
+  only('PUT', 'notifications/9').answerCut(200);
+  await drawn();
+  only('GET', /^notifications\?/).answer({ notifications: [{ ...note, read: true }], unread: 0 });
+  await drawn();
+  const shown = document.getElementById('bell-count');
+  assert.ok(shown.hidden && !textOf(shown).includes('undefined'), `the count the store holds, none, not ${textOf(shown)}`);
 });

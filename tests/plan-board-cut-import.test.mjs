@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { importPage } from '../addons/plan-board/pages.mjs';
 import { drawn, pageInNode, textOf } from './plan-board-page.mjs';
 
-// #3618: an import whose 2xx came and whose body the network cut was saved, and the board it made is not known. Its
-// board is read back as the newest of the workspace's by its name and its report read by that board's id, the address
-// keeping it, with a word that the Guests' links (in the answer alone) were lost; never a report or a retry for an
-// undefined board. Not read back, the form says to look for the board before trying again and stays as it was.
+// #3618: an import whose 201 came and whose body the network cut was saved, and its words are lost. Its board is the
+// one its 201 named in its header (`X-Plan-Board-Made`), never one guessed by its name, and its report is read by it,
+// the address keeping it, with a word that the Guests' links (in the answer alone) were lost; never a report or a retry
+// for an undefined board. With no board named, the form says to look for it before trying again and stays as it was.
 
 const at = { language: 'en', theme: 'device', prefix: '/c/rs/plan/addon', role: 'owner', person: 'p1', company: 'c1', companyName: 'RS', photos: false, makesCompanies: false };
 const page = await pageInNode(importPage(at), { address: 'import' });
@@ -35,12 +35,10 @@ test('the export is read and its people matched, Sara as a Guest by her email', 
   assert.ok(document.querySelector('form.import-match'), 'the people are offered to match');
 });
 
-test('an import whose answer is cut and whose board is not read back says to look for it, and the form stays (#3618)', async () => {
+test('an import whose answer is cut with no board named says to look for it, and the form stays (#3618)', async () => {
   document.querySelector('form.import-match').dispatchEvent(new Event('submit'));
   await drawn();
   only('POST', 'imports').answerCut(201);
-  await drawn();
-  only('GET', 'boards').answer([{ id: 'b0', name: 'Another board', madeAt: '2026-11-01T10:00:00.000Z' }]);
   await drawn();
   assert.equal(page.sent.filter(one => /undefined/.test(one.path)).length, 0, 'nothing is read for an undefined board');
   assert.deepEqual(addresses, [], 'the address keeps no board');
@@ -48,13 +46,12 @@ test('an import whose answer is cut and whose board is not read back says to loo
   assert.ok(document.querySelector('form.import-match'), 'the form stays');
 });
 
-test('an import whose answer is cut reads its board back by its name and draws its report, saying the Guests\' links were lost (#3618)', async () => {
+test('an import whose answer is cut reads the report of the board its 201 named, saying the Guests\' links were lost (#3618)', async () => {
   document.querySelector('form.import-match').dispatchEvent(new Event('submit'));
   await drawn();
-  only('POST', 'imports').answerCut(201);
+  only('POST', 'imports').answerCut(201, { 'X-Plan-Board-Made': 'b5' });
   await drawn();
-  only('GET', 'boards').answer([{ id: 'b0', name: 'Plan', madeAt: '2026-11-01T10:00:00.000Z' }, { id: 'b5', name: 'Plan', madeAt: '2026-12-17T10:00:00.000Z' }]);
-  await drawn();
+  assert.equal(page.open('GET', 'boards').length, 0, 'no board is looked for by its name');
   assert.deepEqual(addresses, ['/c/rs/plan/addon/import?board=b5'], 'the address keeps the board read back');
   only('GET', 'imports/b5').answer(reportOf('b5'));
   await drawn();

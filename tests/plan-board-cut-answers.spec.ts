@@ -7,7 +7,8 @@ import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 // #3618: a Plan board write made outside the board's queue whose 2xx came and whose body the network cut was saved, and
 // what it made is not known to the page. Through the lane's real gate and store, with a loopback that hands the browser
 // the Add-on's own status and headers and half its JSON before closing (as tests/plan-board-comment-retry.spec.ts does,
-// #3613): Copy board opens the copy read back by its name, never `b/undefined`, and Share's visibility shows the audience
+// #3613): Copy board opens the copy its 201 named in its header, never `b/undefined` nor an older board of its name, and
+// Share's visibility shows the audience
 // the store saved, never a failure. Synthetic people of the seed alone, the lane's own database.
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const en=cataloguesOf('addons/plan-board/messages').en;
@@ -29,41 +30,49 @@ async function call(request:APIRequestContext,method:string,path:string,body?:un
 }
 
 /**
- * A loopback server that answers each request with what it is handed: the status and headers of the Add-on's own answer,
- * its Content-Length the whole JSON's, then only the start of the JSON, and the connection closed before the rest, as a
- * network that cuts a 2xx short after its headers. The browser reads the body and fails (ERR_CONTENT_LENGTH_MISMATCH).
+ * A loopback server that answers each request with what it is handed: the status and headers of the Add-on's own answer
+ * (the board a 201 made, `x-plan-board-made`, among them), its Content-Length the whole JSON's, then only the start of
+ * the JSON, and the connection closed before the rest, as a network that cuts a 2xx short after its headers. The browser
+ * reads the body and fails (ERR_CONTENT_LENGTH_MISMATCH).
  */
 async function cutter() {
- const handed:Array<{status:number,json:string}>=[];
+ const handed:Array<{status:number,json:string,made:string|undefined}>=[];
  const server=http.createServer((request,response)=>{
   request.resume();
-  const {status,json}=handed.shift() as {status:number,json:string};
-  response.writeHead(status,{'content-type':'application/json','content-length':String(Buffer.byteLength(json))});
+  const {status,json,made}=handed.shift() as {status:number,json:string,made:string|undefined};
+  response.writeHead(status,{'content-type':'application/json','content-length':String(Buffer.byteLength(json)),...(made?{'x-plan-board-made':made}:{})});
   response.write(json.slice(0,Math.floor(json.length/2)));
   setTimeout(()=>response.socket?.destroy(),50);
  });
  await new Promise<void>(done=>server.listen(0,'127.0.0.1',done));
  const {port}=server.address() as import('node:net').AddressInfo;
  return {
-  /** The request let through to the Add-on (where it is saved), and its answer then cut short on its way back. */
-  async cut(route:Route) {
+  /**
+   * The request let through to the Add-on (where it is saved), and its answer then cut short on its way back; `meanwhile`
+   * runs after it is saved and before the page has its answer.
+   */
+  async cut(route:Route,meanwhile:()=>Promise<unknown>=async()=>{}) {
    const answer=await route.fetch();
-   handed.push({status:answer.status(),json:await answer.text()});
+   await meanwhile();
+   handed.push({status:answer.status(),json:await answer.text(),made:answer.headers()['x-plan-board-made']});
    return route.continue({url:`http://127.0.0.1:${port}/cut`});
   },
   close:()=>new Promise<void>(done=>server.close(()=>done())),
  };
 }
 
-test('in the browser, Copy board whose 201 is cut opens the copy read back by its name, and a visibility change whose 200 is cut shows what the store saved (#3618)',async({browser})=>{
+test('in the browser, Copy board whose 201 is cut opens the copy its answer named, not a newer board of its name, and a visibility change whose 200 is cut shows what the store saved (#3618)',async({browser})=>{
  const admin=await signedIn(browser,'reviewer@example.com');
  const loopback=await cutter();
  const faults:string[]=[];
  admin.page.on('pageerror',error=>faults.push(error.message));
  try {
   const board=(await call(admin.request,'POST','boards',{name:'Cut copies',visibility:'company'})).body.id as string;
-  // An older board of the copy's name: the copy read back is the newest of that name, not this one.
-  const older=(await call(admin.request,'POST','boards',{name:'Cut copies, May',visibility:'company'})).body.id as string;
+  // Boards of the copy's name made by someone else: one before the copy, and one after it is saved and before its cut
+  // answer reaches the page (CodeRabbit on #3620). The page opens the copy its 201 named, neither of these.
+  const others:string[]=[];
+  const another=async()=>{ others.push((await call(admin.request,'POST','boards',{name:'Cut copies, May',visibility:'company'})).body.id as string); };
+  await another();
   await admin.page.goto(`${frame}/b/${board}`);
   const inner=admin.page.frameLocator('iframe');
 
@@ -82,13 +91,14 @@ test('in the browser, Copy board whose 201 is cut opens the copy read back by it
   await expect(inner.getByText(en.saveFailed)).toHaveCount(0);
   expect(await laneRowsAsync(`select visibility from plan_board.boards where id='${board}'`)).toEqual([{visibility:'public'}]);
 
-  // Copy board: the copy is saved and its 201 cut. The page reads the workspace's boards and opens the copy.
-  await admin.page.route(`**/plan/addon/api/boards/${board}/copy`,route=>loopback.cut(route));
+  // Copy board: the copy is saved, another board of its name is made, and the copy's 201 is cut after its headers.
+  await admin.page.route(`**/plan/addon/api/boards/${board}/copy`,route=>loopback.cut(route,another));
   await inner.getByRole('button',{name:en.boardMenu,exact:true}).click();
   await inner.locator('#menu-copy').click();
   await inner.locator('#copy-board-name').fill('Cut copies, May');
   await inner.locator('#copy-board-button').click();
-  const copies=()=>laneRowsAsync<{id:string}>(`select id from plan_board.boards where name='Cut copies, May' and id<>'${older}'`);
+  await expect.poll(()=>others.length).toBe(2);
+  const copies=()=>laneRowsAsync<{id:string}>(`select id from plan_board.boards where name='Cut copies, May' and id not in ('${others.join("','")}')`);
   await expect.poll(async()=>(await copies()).length).toBe(1);
   const copied=(await copies())[0].id;
   await expect.poll(()=>admin.page.frames().some(one=>one.url().includes(`/addon/b/${copied}`))).toBe(true);

@@ -352,7 +352,12 @@ export function drawStickersPopover(card, shell) {
         // with no file put in the shared list.
         if (!cutShort(made)) held.myStickers = [made, ...(held.myStickers ?? [])];
         else {
-          try { held.myStickers = await api('GET', 'me/stickers'); held.myStickersRead = true; }
+          try {
+            // An upload that finished while this read was on its way is kept, as the first read keeps one (readMyStickers).
+            const read = await api('GET', 'me/stickers');
+            held.myStickers = [...(held.myStickers ?? []).filter(one => !read.some(known => known.id === one.id)), ...read];
+            held.myStickersRead = true;
+          }
           catch { say(t('changeCutShort')); return; }
         }
         if (held.popover === 'stickers') drawCard();

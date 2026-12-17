@@ -1,4 +1,4 @@
-import { api, cutShort, el, locale, newestBoardNamed, say, t } from './shared.js';
+import { api, cutShort, el, locale, madeOf, say, t } from './shared.js';
 import { roleWord } from './activity-words.js';
 
 // Bringing a board in from another product's export (#1398, spec #1365 stories 99 to 101), for a Company Administrator:
@@ -76,13 +76,13 @@ function matching(exported, preview) {
     say(t('importWriting'));
     try {
       let done = await api('POST', 'imports', { exported, matches, name: name.value });
-      // Saved with its answer cut (#3618): the board is the newest by its name, read back, and its report read by its
-      // id; the Guests' links were in the answer alone. Not found, the form says to look for it before trying again.
+      // Saved with its answer cut (#3618): the board is the one its 201 named in its header, and its report is read by
+      // it; the Guests' links were in the answer alone. Unnamed, the form says to look for it before trying again.
       const cut = cutShort(done);
       if (cut) {
-        const board = await newestBoardNamed(name.value);
+        const board = madeOf(done);
         if (!board) { said.replaceChildren(alert(t('importFailed', name.value.trim() || preview.name))); say(''); button.disabled = false; return; }
-        done = { board: board.id, guests: [] };
+        done = { board, guests: [] };
       }
       history.replaceState(null, '', `${location.pathname}?board=${done.board}`);
       const credential = { key: key.value.trim(), token: token.value.trim() };

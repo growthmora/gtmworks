@@ -4,10 +4,10 @@ import { homePage } from '../addons/plan-board/pages.mjs';
 import { drawn, pageInNode } from './plan-board-page.mjs';
 
 // #3618: Create new board with a photo of the library makes the board through the API, then sets the photo as its
-// background. A 2xx whose body the network cut was saved, and the board it made is not known: the board is read back
-// as the newest of the workspace's by its name, its photo set on it, and it is opened; never `b/undefined`, and never a
-// photo sent for no board. The workspace's page in its own process (plan-board-cut-writes.test.mjs has the board's, and
-// Copy's board not read back, which this Create says the same way with the same `newestBoardNamed`).
+// background. A 201 whose body the network cut was saved, and its words are lost: the board is the one its 201 named in
+// its header (`X-Plan-Board-Made`), its photo set on it, and it is opened; never `b/undefined`, never a board guessed by
+// its name, and never a photo sent for no board. The workspace's page in its own process (plan-board-cut-writes.test.mjs
+// has the board's, and Copy with no board named, which this Create says the same way).
 
 const at = { language: 'en', theme: 'device', prefix: '/c/rs/plan/addon', role: 'member', person: 'p1', company: 'c1', companyName: 'RS', photos: true, makesCompanies: false };
 const page = await pageInNode(homePage(at, []));
@@ -33,17 +33,13 @@ async function createCut(name) {
   form.querySelector('input[name="name"]').value = name;
   form.dispatchEvent(new Event('submit'));
   await drawn();
-  only('POST', 'boards').answerCut(201);
+  only('POST', 'boards').answerCut(201, { 'X-Plan-Board-Made': 'b9' });
   await drawn();
 }
 
-test('Create whose answer is cut opens the board read back by its name, its photo set on it (#3618)', async () => {
+test('Create whose answer is cut opens the board its 201 named in its header, its photo set on it (#3618)', async () => {
   await createCut('Launch week');
-  only('GET', 'boards').answer([
-    { id: 'b0', name: 'Launch week', madeAt: '2026-11-01T10:00:00.000Z' },
-    { id: 'b9', name: 'Launch week', madeAt: '2026-12-17T10:00:00.000Z' },
-  ]);
-  await drawn();
+  assert.equal(page.open('GET', 'boards').length, 0, 'no board is looked for by its name');
   only('PUT', 'boards/b9/background').answer({});
   await drawn();
   assert.equal(page.sent.filter(one => /undefined/.test(one.path)).length, 0, 'nothing is sent for no board');
