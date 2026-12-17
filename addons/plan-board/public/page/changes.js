@@ -20,13 +20,26 @@ export const received = message => {
   // Too many waiting (behind a slow read, a drag, a rename or this page's own writes): they are let go, and the
   // board read again once nothing holds it, a read that holds them all.
   if (inbox.length >= largestInbox) {
-    inbox.length = 0;
+    inbox.push(message);
+    letGo();
     if (held.loading) held.loadAgain = true; else if (busy() || held.waiting > 0) held.stale = true; else load();
     return;
   }
   inbox.push(message);
   drain();
 };
+/** A rule made, changed or stopped, or a change a rule made (#1392): an open Automation panel reads its rules again. */
+const ofRules = message => Boolean(message.entry?.rule) || /^rule\./.test(message.entry?.kind ?? '');
+/**
+ * The changes waiting let go for a read of the board, which holds them (#3674): what that read does not bring is done
+ * for them now. A read draws the board and an open Activity panel (load), never the board's rules: an open Automation
+ * panel is told of a rule change among them.
+ */
+export function letGo() {
+  const rules = inbox.some(message => message.id > held.lastChange && ofRules(message));
+  inbox.length = 0;
+  if (rules) held.rulesChanged?.();
+}
 export function drain() {
   if (!held.board || held.loading || behind || busy()) return;
   // A change put on the page from what it held, whose board is read again once it is drawn (apply's 'read').
@@ -38,7 +51,7 @@ export function drain() {
     if (!(message.id > held.lastChange)) continue;
     held.lastChange = message.id;
     // A rule made, changed or stopped, or a change a rule made, reaches an open Automation panel (#1392).
-    if (message.entry?.rule || /^rule\./.test(message.entry?.kind ?? '')) held.rulesChanged?.();
+    if (ofRules(message)) held.rulesChanged?.();
     // A Plan card changed is no longer old, for card aging (#1381), whoever changed it.
     const aged = message.entry?.card ? touch(message.entry.card, message.entry.at) : false;
     // This page's own change is on it already: the board is drawn again only when a card it changed looks younger.
@@ -47,13 +60,13 @@ export function drain() {
     if (message.own) {
       // A write this page lost (#3166) may be saved after the board was read again: the board is read again for its change,
       // never taken as one the page already drew, since that read may be older than it.
-      if (held.lost > 0) { held.lost--; inbox.length = 0; refresh(); return; }
+      if (held.lost > 0) { held.lost--; letGo(); refresh(); return; }
       held.ownOnItsWay--; changed ||= aged; ownChanged = true; continue;
     }
     if (held.waiting > 0) { held.stale = true; continue; }
-    if (held.ownOnItsWay > 0) { inbox.length = 0; refresh(); return; }
+    if (held.ownOnItsWay > 0) { letGo(); refresh(); return; }
     const applied = apply(message);
-    if (!applied) { inbox.length = 0; refresh(); return; }
+    if (!applied) { letGo(); refresh(); return; }
     if (applied === 'read') readAfter = true;
     // The board was deleted: nothing more is put on it.
     if (!held.board) { inbox.length = 0; return; }
@@ -127,9 +140,11 @@ function apply({ entry, spreadOut }) {
       // A list this page saw archived (list.archived above) holds the Plan cards it had then, and none of them could change
       // while it was archived: it is back at once, as quickly as any other change, not after a read of the whole board
       // (#3659). The read that follows brings what the page may miss (a label or a member of the board changed meanwhile);
-      // a list read archived, whose Plan cards the page never held, waits for that read.
+      // a list read archived, whose Plan cards the page never held, waits for that read. So does one holding a mirror or a
+      // link to a board: what it shows of another board is the person's to see only as a read says it is now.
       const list = held.board.archivedLists.find(one => one.id === entry.list);
       if (!list || !Array.isArray(list.cards)) return false;
+      if (list.cards.some(card => card.mirrorOf || roleOf(card.name, location.origin)?.role === 'board')) return false;
       held.board.archivedLists.splice(held.board.archivedLists.indexOf(list), 1);
       list.archivedAt = null;
       held.board.lists.push(list);

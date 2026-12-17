@@ -30,7 +30,7 @@ const kept = () => JSON.parse(localStorage.getItem('gtmworks:unsent') ?? 'null')
 const draftOf = (place: string) => kept()?.drafts[place];
 // A window over the same Card, as a reload, Back or a new visit draws it; the route answers the Card and each write.
 const windowOf = (card: CompanyCard, person: string) => <LanguageProvider language="en"><LooksProvider looks={{ agents: {}, removed: {} }}><div className="gw">
- <CardWindow company={company} id={card.id} me={person} seen={null} writer reviewer cardHref={id => `#${id}`} fileHref={() => '#'} showCard={() => {}} onBoard={() => {}} onClose={() => {}}/>
+ <CardWindow company={company} id={card.id} me={person} seen={null} writer cardHref={id => `#${id}`} fileHref={() => '#'} showCard={() => {}} onBoard={() => {}} onClose={() => {}}/>
 </div></LooksProvider></LanguageProvider>;
 async function open(card: CompanyCard, person = 'p1') {
  vi.stubGlobal('fetch', async (url: string) => url.startsWith('/api/board/card?')

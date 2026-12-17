@@ -1,0 +1,6 @@
+{
+ "issue": 3674,
+ "date": "2026-12-17",
+ "en": { "title": "The Activity and Automation panels keep up with every change", "body": "On the Plan board, when someone else's change makes your page read the board again (a list restored that you saw archived, for example), an open Activity panel now shows that change and an open Automation panel shows a rule made meanwhile, without a reload." },
+ "ar": { "title": "لوحتين النشاط والأتمتة بيتابعوا كل تغيير", "body": "في بورد الخطة، لما تغيير من حد تاني يخلّي صفحتك تقرا البورد من الأول (زي قايمة اترجّعت وانت شايفها مأرشفة)، لوحة النشاط المفتوحة بقت بتوريك التغيير ده، ولوحة الأتمتة المفتوحة بتوريك القاعدة اللي اتعملت في الوقت ده، من غير ما تعمل ريلود." }
+}

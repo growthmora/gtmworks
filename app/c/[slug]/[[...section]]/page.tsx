@@ -54,7 +54,7 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
  // for a Member goes there, with a link (#2984).
  if(section==='work/new'||section==='work/kanban') {
   const plan=await db.rpc('addons_on',{c:company.id}).then(({data})=>Array.isArray(data)&&data.includes('plan-board')?`/c/${slug}/${catalogueAddon('plan-board')?.path??'plan'}`:null,()=>null);
-  return <Page title={title}><main className="content"><Board key={company.id} company={company.id} name={company.name} slug={slug} writer={canCreate} reviewer={manage} admin={canOwner} me={user.id} creating={section==='work/new'} plan={plan}/></main></Page>;
+  return <Page title={title}><main className="content"><Board key={company.id} company={company.id} name={company.name} slug={slug} writer={canCreate} manager={manage} admin={canOwner} me={user.id} creating={section==='work/new'} plan={plan}/></main></Page>;
  }
  const {data:companyHermesAgents}=section==='agents'?await db.from('hermes_agents').select('id,connection_id,name,is_default').eq('company_id',company.id).order('name'):{data:[]};
  // The Skills page (#2039): its list, or Add a skill (`?add`) for a person who may add one, which reads no Agent's Skills.
@@ -69,7 +69,7 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
  const message=pageAlert(asked.message,t);
  if(section==='approvals') {
   const {items}=await approvalQueue(db,company.id,user.id,role);
-  return <Page title={title}><main className="content"><Waiting key={`${company.id}:waiting`} company={company.id} slug={slug} writer={canCreate} reviewer={manage} me={user.id} items={items} message={message}
+  return <Page title={title}><main className="content"><Waiting key={`${company.id}:waiting`} company={company.id} slug={slug} writer={canCreate} me={user.id} items={items} message={message}
    people={{slug}}/></main></Page>;
  }
  const waitingRows=section==='home'?await approvalQueue(db,company.id,user.id,role).then(({waiting,available})=>available?waiting:null):null;

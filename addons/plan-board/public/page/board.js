@@ -1,9 +1,10 @@
 import { api, boardPage, canChange, canvas, el, failedWith, later, say, t } from './shared.js';
-import { drain, inbox } from './changes.js';
+import { drain, letGo } from './changes.js';
 import { draw } from './lists.js';
 import { closeCard, foundOf, openCard } from './card.js';
 import { readHistory } from './comments.js';
 import { closed, readArchived } from './board-menu.js';
+import { readActivity } from './activity.js';
 import { held } from './state.js';
 import { hold, region } from './settled.js';
 import { readOrder } from './read-order.js';
@@ -159,7 +160,10 @@ export const load = () => {
     draw();
     // The board's open, timed to its first Plan card drawn (#3419).
     boardDrawn();
+    // An open Activity panel or Archived items panel holds what was read (#3674): a change the page could not put on
+    // it, or let go waiting, is in them once read again.
     if (held.menuPanel === 'archived') readArchived();
+    if (held.menuOpen && held.menuPanel === 'activity') readActivity();
     if (startCard) { openCard(startCard, { push: false }); startCard = undefined; }
     else if (held.opened && !foundOf(held.opened)) closeCard(false);
     else if (held.opened && !held.cell) readHistory();
@@ -176,7 +180,7 @@ export const load = () => {
     else canvas.replaceChildren(el('p', { class: 'empty', text: t('loadFailed') }));
     behind = true;
     // Every change that came meanwhile was saved before the next read begins, which holds it.
-    inbox.length = 0;
+    letGo();
     readAgain = setTimeout(load, later(readTries++));
   }).finally(() => {
     held.loading = false;

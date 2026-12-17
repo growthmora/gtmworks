@@ -1013,3 +1013,68 @@ test('a page drawn by another Add-on reloads under an open card, waits for an Au
   expect(((await call(page.request,'GET',`boards/${board}`)).body as {description:string}).description).toBe('');
  } finally { await one.context.close(); }
 });
+
+// #3674: a change the page cannot put on the board (a list restored that the page read archived, whose Plan cards it
+// never held) reads the board again, and that read leaves nothing stale: an open Activity panel is read again with it,
+// and a rule change waiting behind the refused change still reaches an open Automation panel.
+test('a change the page cannot put on the board reaches an open Activity panel, and a rule change waiting behind it an open Automation panel (#3674)',async({browser})=>{
+ const one=await signedIn(browser,'reviewer@example.com');
+ const other=await signedIn(browser,'manager@example.com');
+ try {
+  const {board,lists}=await boardWith(one.page.request,'Refused',['Ideas','Shelf','Box','Crate']);
+  for(const list of [lists.Shelf,lists.Box,lists.Crate]) expect((await call(one.page.request,'PATCH',`lists/${list}`,{archived:true})).status).toBe(200);
+  let changes=0;
+  other.page.on('websocket',socket=>socket.on('framereceived',({payload})=>{ if(String(payload).includes('"kind":"change"')) changes++; }));
+  await other.page.goto(`${frame}/b/${board}`);
+  const theirs=inside(other.page);
+  await expect(theirs.locator('#live')).toHaveText(en.live);
+  await expect.poll(()=>listNames(theirs)).toEqual(['Ideas']);
+
+  // The Activity panel open: a list the page read archived is restored by the other person, and the page, which never
+  // held its Plan cards, reads the board again; the panel says the restore without a reload.
+  await mark(other.page);
+  await theirs.getByRole('button',{name:en.boardMenu,exact:true}).click();
+  await theirs.locator('#menu-activity').click();
+  const restored=(name:string)=>theirs.locator('#activity-list li p').filter({hasText:fill(en.didListRestored,'','',name).trim()});
+  await expect(theirs.locator('#activity-list li').first()).toBeVisible();
+  await expect(restored('Shelf')).toHaveCount(0);
+  await call(one.page.request,'PATCH',`lists/${lists.Shelf}`,{archived:false});
+  await expect.poll(()=>listNames(theirs)).toEqual(['Ideas','Shelf']);
+  await expect(restored('Shelf')).toHaveCount(1);
+
+  // The Automation panel open, and the board's next read held once it is fetched: a list the page read archived is
+  // restored and a rule made while that read is out, so both wait behind it. The read drawn, the restore is refused, and
+  // the rule waiting behind it is in the open panel without a reload. The board menu is closed first: Escape goes back to
+  // its menu, then closes it.
+  const menu=theirs.getByRole('dialog',{name:en.boardMenu,exact:true});
+  await other.page.keyboard.press('Escape');
+  await other.page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await theirs.locator('#automation-button').click();
+  const panel=theirs.locator('#automation-panel');
+  await expect(panel).toBeVisible();
+  await expect(panel.locator('.rule')).toHaveCount(0);
+  let fetched!:()=>void, release!:()=>void;
+  const isFetched=new Promise<void>(done=>{ fetched=done; }), released=new Promise<void>(done=>{ release=done; });
+  const boardRead=`${addon}/api/boards/${board}`;
+  await other.page.route(url=>url.pathname===boardRead,async route=>{
+   if(route.request().method()!=='GET') return route.fallback();
+   const answer=await route.fetch();
+   fetched();
+   await released;
+   await route.fulfill({response:answer});
+  },{times:1});
+  // A restore the page cannot put on: the board is read again, and that read is held once fetched.
+  await call(one.page.request,'PATCH',`lists/${lists.Box}`,{archived:false});
+  await isFetched;
+  const waiting=changes;
+  await call(one.page.request,'PATCH',`lists/${lists.Crate}`,{archived:false});
+  expect((await call(one.page.request,'POST',`boards/${board}/rules`,{name:'Joins on Ideas',trigger:{kind:'card',event:'added',list:lists.Ideas},actions:[{do:'join'}]})).status).toBe(201);
+  await expect.poll(()=>changes).toBe(waiting+2);
+  release();
+  await expect.poll(()=>listNames(theirs)).toEqual(['Ideas','Shelf','Box','Crate']);
+  await expect(panel.locator('.rule')).toHaveCount(1);
+  await expect(panel.locator('.rule')).toContainText('Joins on Ideas');
+  expect(await stayed(other.page)).toBe(true);
+ } finally { await Promise.all([one.context.close(),other.context.close()]); }
+});

@@ -4,6 +4,7 @@ import { engineServing, withNoEngine } from './engine-records.mjs';
 import { readCompanyCard } from '../lib/company-card.mjs';
 import { readCompanyBoard } from '../lib/company-board.mjs';
 import { commentLimit, commentOnCard, continueCard, stopCard } from '../lib/company-card-talk.mjs';
+import { isEngineRead } from './fake-hermes.mjs';
 
 // Spec #831 (#838): a person talks to the work on a Card, on the Company's fake Engine through the Engine handle. A
 // comment is the Engine's own, under the writer's name, which gtmworks writes as its author because the Engine records
@@ -31,7 +32,7 @@ const reader=({name='Omar Abdo',seen=agents,role='owner',rows=[]}={})=>({rpc:asy
 }});
 // The reader's session for the board read: the Card rows and the active Members as well.
 const boardReader=()=>({rpc:reader().rpc,from:()=>{ const read={select:()=>read,eq:()=>read,not:()=>read,is:()=>read,then:(done,failed)=>Promise.resolve({data:[],error:null}).then(done,failed)}; return read; }});
-const writes=fake=>fake.settings.managed.filter(request=>request.method!=='GET'&&String(request.path).startsWith('/api/plugins/kanban'));
+const writes=fake=>fake.settings.managed.filter(request=>!isEngineRead(request)&&String(request.path).startsWith('/api/plugins/kanban'));
 
 test('a comment shows under the writer\'s name for every reader, and a Card that is not stopped stays where it is', async () => {
  const fake=await engineServing(company);

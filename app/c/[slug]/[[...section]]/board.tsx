@@ -53,7 +53,7 @@ const BoardOrchestration=lazy(()=>import('@/app/board-orchestration'));
 // of them with one call of the Engine's bulk route: → Todo, → Ready, Block, Unblock, Complete, Archive, a priority, an Agent.
 // Dragging one chosen Task carries all of them into the column, with the same refusals a single Task gets.
 //
-// Delete for good (#2161, app/board-delete.tsx): an Administrator or a Manager (`reviewer`) alone has the Trash zone under the columns, Delete
+// Delete for good (#2161, app/board-delete.tsx): an Administrator or a Manager (`manager`) alone has the Trash zone under the columns, Delete
 // on the bulk bar and in the Task window's More menu, each asking once and naming what goes with the Tasks; every other Role has none of them.
 //
 // The Engine's own page, above and on the columns (#2156): the attention strip of the Tasks the Engine flags, search by id,
@@ -77,7 +77,7 @@ export type { BoardCard } from '@/app/board-read';
 const kanbanDocs='https://hermes-agent.nousresearch.com/docs/user-guide/features/kanban';
 type Agent={id:string,name:string};
 
-export default function Board({company,name,slug,writer,reviewer=false,admin=false,me='',creating=false,plan=null}:{company:string,name:string,slug:string,writer:boolean,reviewer?:boolean,admin?:boolean,me?:string,creating?:boolean,plan?:string|null}) {
+export default function Board({company,name,slug,writer,manager=false,admin=false,me='',creating=false,plan=null}:{company:string,name:string,slug:string,writer:boolean,manager?:boolean,admin?:boolean,me?:string,creating?:boolean,plan?:string|null}) {
  const {t,language}=useI18n(); const b=useBulkText(); const dl=useDeleteText();
  const planAbout=t('boardAboutPlan','{0}').split('{0}');
  const read=useBoard(company); const board=useBoardChoice(company);
@@ -171,7 +171,7 @@ export default function Board({company,name,slug,writer,reviewer=false,admin=fal
  const columnName=(column:string)=>columnText(workflow,column,t,language==='ar');
  const labelOf=useCardLabel(columnName);
  const bulk=useBulk({company,cards:cards??[],columns:workflow?.columns??[],manual:workflow?.manual??{},columnName,onBoard:accept,refresh:()=>rereadBoard(company)});
- // Delete for good (#2161, app/board-delete.tsx): an Administrator or a Manager (`reviewer`) alone is given the Trash zone, the bulk bar's
+ // Delete for good (#2161, app/board-delete.tsx): an Administrator or a Manager (`manager`) alone is given the Trash zone, the bulk bar's
  // Delete and the window's; the server refuses every other Role again. The Tasks deleted are let go of the choice, and the window of a Task
  // deleted closes.
  const deleting=useDelete({company,cards:cards??[],onBoard:accept,refresh:()=>rereadBoard(company)});
@@ -262,7 +262,7 @@ export default function Board({company,name,slug,writer,reviewer=false,admin=fal
   <div className="board-tools">
    <span className="bt-desk">{!showArchived&&<BoardFilters cards={cards??[]} lines={lines} filter={filter} onFilter={setFilter} onClear={clearAll} cleared={cleared}/>}
     {showArchived&&!cleared&&<button type="button" className="ib" aria-label={t('boardClearFilters')} title={t('boardClearFilters')} onClick={clearAll}><ShellIcon name="x"/></button>}</span>
-   <BoardSwitcher company={company} manage={reviewer} onChanged={()=>rereadBoard(company)}/>
+   <BoardSwitcher company={company} manage={manager} onChanged={()=>rereadBoard(company)}/>
    <a className="ib board-docs" href={kanbanDocs} target="_blank" rel="noopener noreferrer" aria-label={t('boardDocs')} title={t('boardDocsHint')}>?</a>
    <BoardFilterMenu button={filterMenu} cards={cards??[]} lines={lines} filter={filter} onFilter={setFilter} archived={{on:showArchived,count:archivedTotal,toggle:toggleArchived}} lanes={{on:lanes,toggle:()=>setLanes(!lanes)}}
     refresh={refresh} nudge={writer?()=>void nudge():undefined} onClear={clearAll} cleared={cleared}/>
@@ -284,7 +284,7 @@ export default function Board({company,name,slug,writer,reviewer=false,admin=fal
    onArchive={()=>void archiving.archive([...selected],{done:()=>setSelected(new Set())})}
    onPriority={value=>void act(bulk.priority([...selected],value))} onAssign={(value,agent,reclaim)=>void act(bulk.assign([...selected],value,agent,reclaim))}
    onAll={()=>setSelected(new Set(drawn.map(card=>card.id)))} onClear={()=>{ setSelected(new Set()); bulk.clearLeft(); deleting.clearLeft(); }}
-   onDelete={reviewer?()=>deleting.ask([...selected],removed):undefined} deleteLabel={dl('deleteAction')}/>}
+   onDelete={manager?()=>deleting.ask([...selected],removed):undefined} deleteLabel={dl('deleteAction')}/>}
   {bulk.left}
   {archiving.left}
   {deleting.left}
@@ -295,7 +295,7 @@ export default function Board({company,name,slug,writer,reviewer=false,admin=fal
   {!showArchived&&cards&&<AttentionStrip cards={cards} onOpen={showCard} dismissed={attentionHidden} onDismiss={()=>setAttentionHidden(true)}/>}
   {!showArchived&&writer&&<p className="sr-only" id="board-drag-hint">{t('cardDragHint')}</p>}
   {!showArchived&&<KanbanBoard label={t('workBoard')} busy={read.state==='reading'} cards={drawn.map(card=>({id:card.id,title:card.title,column:card.column}))} columnName={columnName}
-   renderOverlay={id=>{ const card=drawn.find(found=>found.id===id); return card?cardView(card,true):null; }} onMove={(id,to)=>move(id,to)} onTrash={reviewer?trashed:undefined} trash={{label:dl('deleteTrash'),hint:dl('deleteTrashHint'),drop:dl('deleteDropHint')}}
+   renderOverlay={id=>{ const card=drawn.find(found=>found.id===id); return card?cardView(card,true):null; }} onMove={(id,to)=>move(id,to)} onTrash={manager?trashed:undefined} trash={{label:dl('deleteTrash'),hint:dl('deleteTrashHint'),drop:dl('deleteDropHint')}}
    carried={id=>selected.size>1&&selected.has(id)?selected:null}>
    {(workflow?.columns??[]).map(column=>{
     const list=drawn.filter(card=>card.column===column.key);
@@ -311,15 +311,15 @@ export default function Board({company,name,slug,writer,reviewer=false,admin=fal
     </KanbanColumn>;
    })}
   </KanbanBoard>}
-  {open&&<CardWindow key={`${company}:${board}`} company={company} cardBoard={cardOn} id={open} me={me} seen={cards?.find(card=>card.id===open)??null} writer={writer} reviewer={reviewer} board={cards??[]} lines={lines} columns={workflow?.columns} manual={workflow?.manual} cardHref={cardHref} fileHref={(card,file)=>`/c/${slug}/files/board/${encodeURIComponent(card)}/${encodeURIComponent(file)}?${boardQuery(company,cardOn)}`} showCard={showCard} onBoard={accept}
-   archive={writer?(id,done)=>void archiving.archive([id],{done}):undefined} restore={writer?id=>archiving.restore([id]):undefined} remove={reviewer?(id,title)=>deleting.ask([id],removed,{id,title}):undefined} removeLabel={dl('deleteTask')} onClose={closeCard}/>}
+  {open&&<CardWindow key={`${company}:${board}`} company={company} cardBoard={cardOn} id={open} me={me} seen={cards?.find(card=>card.id===open)??null} writer={writer} board={cards??[]} lines={lines} columns={workflow?.columns} manual={workflow?.manual} cardHref={cardHref} fileHref={(card,file)=>`/c/${slug}/files/board/${encodeURIComponent(card)}/${encodeURIComponent(file)}?${boardQuery(company,cardOn)}`} showCard={showCard} onBoard={accept}
+   archive={writer?(id,done)=>void archiving.archive([id],{done}):undefined} restore={writer?id=>archiving.restore([id]):undefined} remove={manager?(id,title)=>deleting.ask([id],removed,{id,title}):undefined} removeLabel={dl('deleteTask')} onClose={closeCard}/>}
   {archiving.confirm}
   {deleting.confirm}
   {/* A right-click on a Task (#2535, app/board-menu.tsx): the Task window's acts, or the bulk bar's on a chosen Task; a Viewer's stays the browser's. */}
   <TaskMenu company={company} writer={writer} cards={cards??[]} selected={selected} columnName={columnName} workflow={read.board} onBoard={accept} reread={()=>rereadBoard(company)}
-   one={{archive:id=>void archiving.archive([id]),remove:reviewer?id=>deleting.ask([id],removed):undefined}}
+   one={{archive:id=>void archiving.archive([id]),remove:manager?id=>deleting.ask([id],removed):undefined}}
    bar={{busy:bulk.busy,move:to=>void act(bulk.move([...selected],to)),complete:async(ids,summary)=>{ const done=await bulk.move(ids,'done',{summary}); if(done) letGo(done.changed); return !!done; },
-    archive:()=>void archiving.archive([...selected],{done:()=>setSelected(new Set())}),remove:reviewer?()=>deleting.ask([...selected],removed):undefined}}/>
+    archive:()=>void archiving.archive([...selected],{done:()=>setSelected(new Set())}),remove:manager?()=>deleting.ask([...selected],removed):undefined}}/>
  {orchestrating&&<Suspense fallback={null}><BoardOrchestration company={company} onClose={()=>{ setOrchestrating(false); requestAnimationFrame(()=>orchOpener.current?.focus()); }}/></Suspense>}
  {newTask}
  </div></div>;

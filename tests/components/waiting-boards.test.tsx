@@ -53,7 +53,7 @@ const stub = () => {
 const show = async () => {
  const screen = await render(<LanguageProvider language="en"><div className="gw">
   <CountPill href="/c/rs-learning/approvals" company={company} count={0}/>
-  <Waiting company={company} slug="rs-learning" writer reviewer me="p1" items={[]} people={{ slug: 'rs-learning' }}/>
+  <Waiting company={company} slug="rs-learning" writer me="p1" items={[]} people={{ slug: 'rs-learning' }}/>
   <section className="stats" aria-label={i18n('en').t('workFigures')}><HomeFigures company={company} slug="rs-learning" rows={0}/></section>
   <main className="numbers-page"><WaitingPanel company={company} slug="rs-learning" writer count={0}><i/></WaitingPanel>
    <AgentsWeek company={company} slug="rs-learning" role="owner" logged={[]}/></main>
@@ -139,7 +139,7 @@ test('a Card opened by an address that names its board previews that board\'s Ca
  address.search = 'card=t_same0001&board=nile';
  // The window's own read cannot answer here, so what it draws is the preview the page passed it.
  await render(<LanguageProvider language="en"><div className="gw"><main className="content">
-  <Waiting company={company} slug="rs-learning" writer reviewer me="p1" items={[]} people={{ slug: 'rs-learning' }}/>
+  <Waiting company={company} slug="rs-learning" writer me="p1" items={[]} people={{ slug: 'rs-learning' }}/>
  </main></div></LanguageProvider>);
  await expect.poll(() => document.querySelector('dialog')?.textContent ?? '').toContain('The Nile card');
  expect(document.querySelector('dialog')!.textContent).not.toContain('The default board card');

@@ -7392,7 +7392,6 @@ begin
  if mine is null or mine='viewer' then raise exception 'cardNotAllowed' using errcode='42501'; end if;
  if act is null or act not in ('moved','changed','commented','stopped','continued','passed','sent_back')
   or card is null or card !~ '^[A-Za-z0-9_-]{1,64}$' then raise exception 'cardLineUnknown' using errcode='22023'; end if;
- if act in ('passed','sent_back') and mine not in ('owner','manager') then raise exception 'cardNotAllowed' using errcode='42501'; end if;
  if agent is not null then
   select a.name into agent_name from public.hermes_agents a where a.id=agent and a.company_id=c and public.agent_visible_to(c,me,a.id);
   if agent_name is null then raise exception 'cardAgentNotFound' using errcode='P0002'; end if;

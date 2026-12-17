@@ -334,6 +334,7 @@ jobs:
         run: ./ci.sh fast
       # The failing tests' reports and each step's result (#3633), which `Full suite after merge` reads to name each failing
       # component or node test in its ticket, as it names a browser shard's, and to keep a red step no test accounts for.
+      # A components step stopped at its limit writes no JSON report; components-unfinished.json names what it ran (#3690).
       - name: keep the failing tests' reports
         if: ${{ failure() && steps.fast.outcome == 'failure' }}
         uses: actions/upload-artifact@v4
@@ -341,6 +342,7 @@ jobs:
           name: fast-tests
           path: |
             ci-ledger/fast/components.json
+            ci-ledger/fast/components-unfinished.json
             ci-ledger/fast/node-failures.jsonl
             ci-ledger/fast/steps.json
           if-no-files-found: ignore

@@ -7,6 +7,7 @@ import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { engineServingWithTaskWindow as engineServing } from './engine-records.mjs';
 import { cardChannels, reassignCard, reclaimCard, setCardChannel, terminateCardRun, triageCard } from '../lib/company-card-recovery.mjs';
+import { isEngineRead } from './fake-hermes.mjs';
 
 // Spec #2118 (#2159): a Member who may write specifies or decomposes a Task in Triage, reclaims or reassigns one, ends a
 // running Run and turns the Engine's notification toggles on and off, each the Engine's own act on its Kanban board, with
@@ -43,7 +44,7 @@ function reader({role='owner',logFails=false}={}) {
 const ask=(_db,card)=>({company,person:omar,card});
 // The Engine names the board on every path (#2162): the route is the path, the board its query.
 const pathOf=request=>new URL(String(request.path),'http://engine').pathname;
-const writes=fake=>fake.settings.managementRequests.filter(request=>request.method!=='GET'&&String(request.path).startsWith('/api/plugins/kanban')).map(request=>`${request.method} ${new URL(request.path,'http://m').pathname.replace('/api/plugins/kanban','')}`);
+const writes=fake=>fake.settings.managementRequests.filter(request=>!isEngineRead(request)&&String(request.path).startsWith('/api/plugins/kanban')).map(request=>`${request.method} ${new URL(request.path,'http://m').pathname.replace('/api/plugins/kanban','')}`);
 
 test('Specify and Decompose call the Engine on a Task in Triage with the person\'s name as author, and only there', async () => {
  const fake=await engineServing(company);

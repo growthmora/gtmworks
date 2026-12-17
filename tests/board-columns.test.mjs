@@ -163,8 +163,9 @@ test('a Task the Engine handed to a person after its Agent asked again is a ques
  assert.equal(waitsOn({ status: 'triage', blockLoop: false, maker: 'omar' }, members), null);
 });
 
-// Spec #831 (#841; ADR 0050 item 5): what waits on whom is worked out from the board read. A question waits on the person
-// who made it, else every Administrator and Manager; a review only on those who may decide it. A Task is given to an
+// Spec #831 (#841; ADR 0050 items 5 and 6): what waits on whom is worked out from the board read. A question waits on the
+// person who made it, else every Administrator and Manager; a review only on those who may decide it, every Member who may
+// write (#3678). A Task is given to an
 // Agent only, so a Task moving by itself waits on no one. A person who is no longer a Member is waited on by nobody.
 test('a question waits on its maker, else the Administrators and Managers; a review on those who decide it; nothing else waits', () => {
  const members = new Set(['mona', 'omar', 'sara', 'vic']);
@@ -174,7 +175,7 @@ test('a question waits on its maker, else the Administrators and Managers; a rev
  // A former Member is waited on by nobody: the question goes to the next in line.
  assert.deepEqual(waitsOn({ ...blocked, maker: 'gone' }, members), { leads: true });
  for (const card of [{ status: 'review', maker: 'mona' }, { status: 'review', maker: null }])
-  assert.deepEqual(waitsOn(card, members), { leads: true });
+  assert.deepEqual(waitsOn(card, members), { writers: true });
  // A Task the Engine handed to a person after its Agent asked again (triage, blockLoop) waits as a question does.
  assert.deepEqual(waitsOn({ status: 'triage', maker: 'mona', blockLoop: true }, members), { person: 'mona' });
  for (const status of ['triage', 'todo', 'scheduled', 'ready', 'running'])
@@ -182,10 +183,13 @@ test('a question waits on its maker, else the Administrators and Managers; a rev
  for (const status of ['done', 'archived']) assert.equal(waitsOn({ status, maker: 'omar' }, members), null, status);
 });
 
-test('a Task waits on the reader when it waits on them by name, or on the Administrators and Managers and they are one', () => {
+test('a Task waits on the reader when it waits on them by name, on the Administrators and Managers and they are one, or on the Members who may write and they are one', () => {
  assert.equal(waitsOnReader({ person: 'mona' }, { me: 'mona', role: 'contributor' }), true);
  assert.equal(waitsOnReader({ person: 'mona' }, { me: 'omar', role: 'owner' }), false);
  for (const [role, mine] of [['owner', true], ['manager', true], ['contributor', false], ['viewer', false], [null, false]])
   assert.equal(waitsOnReader({ leads: true }, { me: 'x', role }), mine, String(role));
+ // #3678 (ADR 0050 item 6): a review waits on every Member who may write, a Contributor included, never on a Viewer.
+ for (const [role, mine] of [['owner', true], ['manager', true], ['contributor', true], ['viewer', false], [null, false]])
+  assert.equal(waitsOnReader(waitsOn({ status: 'review', maker: 'omar' }, new Set(['omar'])), { me: 'x', role }), mine, String(role));
  assert.equal(waitsOnReader(null, { me: 'mona', role: 'owner' }), false);
 });
