@@ -1,4 +1,4 @@
-import { api, el, locale, say, t } from './shared.js';
+import { api, cutShort, el, locale, newestBoardNamed, say, t } from './shared.js';
 import { roleWord } from './activity-words.js';
 
 // Bringing a board in from another product's export (#1398, spec #1365 stories 99 to 101), for a Company Administrator:
@@ -75,11 +75,20 @@ function matching(exported, preview) {
     button.disabled = true;
     say(t('importWriting'));
     try {
-      const done = await api('POST', 'imports', { exported, matches, name: name.value });
+      let done = await api('POST', 'imports', { exported, matches, name: name.value });
+      // Saved with its answer cut (#3618): the board is the newest by its name, read back, and its report read by its
+      // id; the Guests' links were in the answer alone. Not found, the form says to look for it before trying again.
+      const cut = cutShort(done);
+      if (cut) {
+        const board = await newestBoardNamed(name.value);
+        if (!board) { said.replaceChildren(alert(t('importFailed', name.value.trim() || preview.name))); say(''); button.disabled = false; return; }
+        done = { board: board.id, guests: [] };
+      }
       history.replaceState(null, '', `${location.pathname}?board=${done.board}`);
       const credential = { key: key.value.trim(), token: token.value.trim() };
       key.value = ''; token.value = '';
       await report(done.board, done.guests, credential);
+      if (cut && Object.values(matches).some(match => 'guest' in match)) root.prepend(alert(t('importGuestLinksLost')));
     } catch (error) { said.replaceChildren(alert(refused(error, t('importFailed', name.value.trim() || preview.name)))); say(''); button.disabled = false; }
   } },
   el('p', { class: 'note', text: t('importFound', preview.name, String(preview.counts.lists.in), String(preview.counts.cards.in), String(preview.counts.comments.in), String(preview.counts.attachments.in)) }),

@@ -68,6 +68,23 @@ export const later = tries => tries === 0 ? 200 : Math.min(1000 * 2 ** (tries - 
 export const writeLimit = 300_000;
 /** A write let go at `writeLimit`: it may have been saved, unlike one the store refused (#3166). */
 const lost = cause => Object.assign(new Error(cause?.message ?? 'lost'), { lost: true, cause });
+const cutMark = Symbol('cut');
+/**
+ * Whether `api` answered a write made outside the board's queue whose 2xx came and whose body the network cut (#3618):
+ * the write was saved, as the API answers a 2xx only then, and what it made is not known. Its caller reads its own
+ * state back before drawing, as the board's queue reads the board again after a lost write.
+ */
+export const cutShort = answer => Boolean(answer?.[cutMark]);
+/**
+ * The board just made by a write whose answer was cut (#3618): the newest the person reads by that name, other than
+ * `except` (the board copied), or null when none is or the boards could not be read.
+ */
+export async function newestBoardNamed(name, except = null) {
+  const folded = String(name).replace(/\s+/g, ' ').trim();
+  const boards = await api('GET', 'boards').catch(() => []);
+  const named = (Array.isArray(boards) ? boards : []).filter(board => board.id !== except && board.name === folded);
+  return named.sort((one, other) => Date.parse(other.made_at) - Date.parse(one.made_at))[0] ?? null;
+}
 /** The Add-on's API, under the gate's address (the page's base). */
 /**
  * One call of the Add-on's API. A write of the board's queue (`own`) names this page, so its change comes back on the
@@ -98,7 +115,9 @@ export async function api(method, path, body, own = false, headers = {}) {
       // board again. A body read whole that is empty or no JSON is read as nothing, as before; so is a cut one of a write
       // made outside the queue, whose caller has no read-back of its own (CodeRabbit on #3616: visibility, sharing).
       if (stop?.signal.aborted || (stop && !(error instanceof SyntaxError))) throw lost(error);
-      return {};
+      // Outside the queue it is marked cut (#3618): a 2xx was sent once the store had saved it, so its caller reads back
+      // what it made before drawing it, never an answer with nothing in it.
+      return writes && answer.ok && !(error instanceof SyntaxError) ? { [cutMark]: true } : {};
     });
     if (!answer.ok) throw Object.assign(new Error(read.error || String(answer.status)), { status: answer.status, reason: read.error, answered: read });
     return read;

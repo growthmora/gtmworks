@@ -1,5 +1,5 @@
 import { drawPopoverAct } from './acts.js';
-import { api, boardPage, canChange, el, failedWith, say, t } from './shared.js';
+import { api, boardPage, canChange, cutShort, el, failedWith, say, t } from './shared.js';
 import { current, write } from './board.js';
 import { fileAddress, stickerImage } from './lists.js';
 import { cardWindow, drawCard, openPopover, redrawFront, saveCard, when } from './card.js';
@@ -345,7 +345,11 @@ export function drawStickersPopover(card, shell) {
       if (!imageTypes.includes(file.type)) { say(t('notImage')); return; }
       if (file.size > largestFile) { say(t('fileTooLarge', file.name)); return; }
       api('POST', 'me/stickers', file, false, { 'Content-Type': file.type, 'X-Plan-Board-Upload': encodeURIComponent(file.name) })
-        .then(made => { held.myStickers = [made, ...(held.myStickers ?? [])]; if (held.popover === 'stickers') drawCard(); }, error => say(failedWith(error)));
+        // Saved with its answer cut (#3618): the person's stickers are read back, the new one among them, rather than one
+        // with no file put in the shared list.
+        .then(made => cutShort(made) ? api('GET', 'me/stickers').then(read => { held.myStickers = read; held.myStickersRead = true; }, () => say(t('changeCutShort')))
+          : void (held.myStickers = [made, ...(held.myStickers ?? [])]))
+        .then(() => { if (held.popover === 'stickers') drawCard(); }, error => say(failedWith(error)));
     }, imageTypes.join(',')));
 }
 

@@ -1,4 +1,4 @@
-import { api, el, say, t } from './shared.js';
+import { api, cutShort, el, newestBoardNamed, say, t } from './shared.js';
 import { photoLibrary } from './photo-library.js';
 import { reading, region } from './settled.js';
 
@@ -141,9 +141,13 @@ if (createForm && photosOn) {
     making = true;
     if (submit) submit.disabled = true;
     try {
-      const made = template
+      let made = template
         ? await api('POST', `boards/${template}/from-template`, { name, visibility: data.get('visibility'), cards: data.get('cards') === '1' })
         : await api('POST', 'boards', { name, visibility: data.get('visibility') });
+      // Saved with its answer cut (#3618): the board is the newest by its name, read back from the workspace's. Not
+      // found, it is said made and the form stays shut, so a second press makes no second board.
+      if (cutShort(made)) made = await newestBoardNamed(name);
+      if (!made?.id) { say(t('boardMadeUnseen', name)); return; }
       await api('PUT', `boards/${made.id}/background`, undefined, false, { 'X-Plan-Board-Photo': chosen.id }).catch(() => say(t('saveFailed')));
       location.href = new URL(`b/${made.id}`, document.baseURI).href;
     } catch {
