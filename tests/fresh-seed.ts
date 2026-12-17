@@ -1,9 +1,8 @@
 import { test as base, type TestInfo } from './offline-browser';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { seedSnapshotOf, dbContainerOf } from './lane.mjs';
+import { seedSnapshotOf } from './lane.mjs';
+import { laneRows, laneRun, closeLaneDb } from './lane-db.mjs';
 import { noSlowReads } from './slow-reads';
 import { restoreSeed } from './seed-restore';
 
@@ -21,27 +20,22 @@ export * from './offline-browser';
 // beforeAll, a test that runs again on the lane that ran the file keeps that file's data, as it did.
 const snapshot = seedSnapshotOf();
 const marker = join(dirname(snapshot), 'seeded-for');
-const execFileAsync = promisify(execFile);
-const asJson = (sql: string) => `select coalesce(json_agg(row_to_json(r)), '[]') from (${sql}) r;`;
-// psql in the lane's own database container, as its owner, without blocking this process. The fake Engine (`laneHermes`)
-// answers from the worker's own process, so a blocking read or write starves it: the page's request meets a silent Engine
-// and its route answers 503 (#1229, #1404). Every spec reads and writes with these two, and never with a synchronous
-// child process (#2659).
-const psqlAs = ['-U', 'supabase_admin', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1'];
+// The lane's database through one pool of connections per worker (tests/lane-db.mjs, #3655), never a synchronous call:
+// the fake Engine (`laneHermes`) answers from the worker's own process, so a blocking read or write starves it: the
+// page's request meets a silent Engine and its route answers 503 (#1229, #1404). Every spec reads and writes with these
+// two, and never with a synchronous child process (#2659).
 
-/** The rows a query reads on this lane's database. The Supabase CLI (`npx supabase db query`) answers the same but took
- * 3 to 6 s a call on a loaded runner, all of it with the fake Engine unable to answer (#1907). */
+/** The rows a query reads on this lane's database. A `docker exec` of psql per call cost about 100 ms on a quiet machine
+ * (#2114), and the Supabase CLI (`npx supabase db query`) 3 to 6 s on a loaded runner (#1907). */
 export async function laneRowsAsync<T = Record<string, unknown>>(sql: string): Promise<T[]> {
-  const { stdout } = await execFileAsync('docker', ['exec', dbContainerOf(), 'psql', ...psqlAs, '-q', '-At', '-c', asJson(sql)],
-    { encoding: 'utf8', timeout: 30_000 });
-  return JSON.parse(stdout);
+  return await laneRows(sql) as T[];
 }
 
 /** A statement that changes the lane's database, run without blocking this process (#1907): the same reason as
- * `laneRowsAsync`. It answers with the text psql prints, so a spec's scalar read keeps its assertion as written. */
+ * `laneRowsAsync`. It answers with the text psql prints (`psql -At`), so a spec's scalar read keeps its assertion as
+ * written. */
 export async function laneRunAsync(sql: string): Promise<string> {
-  const { stdout } = await execFileAsync('docker', ['exec', dbContainerOf(), 'psql', ...psqlAs, '-q', '-At', '-c', sql], { encoding: 'utf8', timeout: 30_000 });
-  return stdout.trim();
+  return await laneRun(sql);
 }
 
 // The lane's seed is restored for this run's file and repeat, and, for a beforeAll (`worker`), in this worker. `again`
@@ -70,7 +64,12 @@ function seed(info: TestInfo, { worker, again = false }: { worker: boolean, agai
 // test that inserts its own rows and runs again in the same file.
 export function freshSeed(info: TestInfo, again = false) { seed(info, { worker: true, again }); }
 
-export const test = base.extend<{ seededFile: void }>({
+export const test = base.extend<{ seededFile: void }, { laneDb: void }>({
+  // The worker's pool of the lane's database ends with the worker (#3655).
+  laneDb: [async ({}, use) => {
+    await use();
+    await closeLaneDb();
+  }, { scope: 'worker', auto: true }],
   seededFile: [async ({}, use, testInfo) => {
     if (['functional', 'alone', 'measured'].includes(testInfo.project.name)) seed(testInfo, { worker: false });
     await use();
