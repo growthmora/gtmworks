@@ -317,6 +317,18 @@ jobs:
           # queue group, where that part of the guard is skipped.
           GTMWORKS_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: ./ci.sh fast
+      # The failing tests' reports (#3633), which `Full suite after merge` reads to name each failing component or node
+      # test in its ticket, as it names a browser shard's.
+      - name: keep the failing tests' reports
+        if: ${{ failure() && steps.fast.outcome == 'failure' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: fast-tests
+          path: |
+            ci-ledger/fast/components.json
+            ci-ledger/fast/node-failures.jsonl
+          if-no-files-found: ignore
+          retention-days: 7
       - name: save npx packages
         if: ${{ steps.npx.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4

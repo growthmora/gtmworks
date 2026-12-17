@@ -24,13 +24,15 @@ export const steps = [
   { name: 'typecheck', command: 'npm run typecheck' },
   // Unused files, exports and dependencies (knip.json), as T3 Code checks them (#81).
   { name: 'knip', command: 'npx --no-install knip --no-progress' },
-  // `npm test`'s files, offline as `npm test` runs them (#266); the flags must come before the glob.
-  { name: 'node', command: 'node --import ./tests/offline.mjs --test --test-reporter=spec \'tests/**/*.test.mjs\'', yields: true },
+  // `npm test`'s files, offline as `npm test` runs them (#266); the flags must come before the glob. Its failing tests are
+  // also written to $LEDGER/node-failures.jsonl, which `Full suite after merge` reads to name them (#3633).
+  { name: 'node', command: 'node --import ./tests/offline.mjs --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./scripts/node-test-failures.mjs --test-reporter-destination="$LEDGER/node-failures.jsonl" \'tests/**/*.test.mjs\'', yields: true },
   // Screens as components in headless Chromium (#81), in one run: the tests take seconds, so shards would only repeat
   // the install and the browser (spec #255 D2). Naming the reporters replaces Vitest's own choice, so the GitHub one that
   // marks failures on the pull request is named too when it runs there. CI's workflow brings the browser; elsewhere the
-  // step installs it, after the discovery gate.
-  { name: 'components', command: '{ [ "${CI:-}" = true ] || npx playwright install chromium; } && npm run test:components -- --reporter=default ${GITHUB_ACTIONS:+--reporter=github-actions}', yields: true },
+  // step installs it, after the discovery gate. Vitest's JSON report, with each test's line, goes to
+  // $LEDGER/components.json, which `Full suite after merge` reads to name a failing test (#3633).
+  { name: 'components', command: '{ [ "${CI:-}" = true ] || npx playwright install chromium; } && npm run test:components -- --reporter=default ${GITHUB_ACTIONS:+--reporter=github-actions} --reporter=json --outputFile.json="$LEDGER/components.json" --includeTaskLocation', yields: true },
 ];
 
 // A step still running this long after the run began is stopped and red, and its log lists what still ran under it
