@@ -452,6 +452,9 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   lane="$here/scripts/install-lane-machine.sh"
   trap 'bash "$lane" remove "$work" $$ || true' EXIT
   bash "$lane" guard $$ "$work"
+  # What an earlier interrupted run left (its machine, its work folder and checkout) goes first, before this run's builds
+  # and the room check below: a leftover that fills the disk would otherwise stop every run at that check (#3636).
+  bash "$lane" reclaim "$work"
   git worktree add -q --detach "$work/src" HEAD
   export RUNNER_TEMP=$work/tmp INSTALL_REF
   INSTALL_REF=$(git rev-parse HEAD)
@@ -487,7 +490,7 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   # The fixed release an area updates from (#3640), built here as CI's step before the proof builds it
   # (keep_release_image, through scripts/docker-build.sh) and loaded under gtmworks-release:<commit>, which the area's
   # release_image then finds on the machine instead of building it there, out of reach of the session's proxy. The
-  # whole proof builds one area's of each fixed commit; an area with no fixed release builds nothing.
+  # whole proof builds one area of each fixed commit; an area with no fixed release builds nothing.
   release_areas=${1:-update sandbox-update}
   for area in $release_areas; do
     commit=$(cd "$work/src" && bash -c '. scripts/ci-install-lib.sh; area_release_commit "$1"' _ "$area")
@@ -509,8 +512,9 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   # Behind an HTTPS proxy (a cloud session) Node reaches GitHub through it, as curl and git do.
   [[ -z ${HTTPS_PROXY:-}${https_proxy:-} ]] || export NODE_USE_ENV_PROXY=1
   # Docker Hub's images through mirror.gcr.io, as CI's machine reads them, because a cloud session's anonymous pulls hit
-  # Docker Hub's rate limit (#3624); Docker Hub answers what the mirror cannot serve.
-  bash scripts/ci-install-machine.sh pull $images
+  # Docker Hub's rate limit (#3624); Docker Hub answers what the mirror cannot serve. It prints the reference each image
+  # is saved by: on a classic image store a mirror-served image's tag, never a Docker Hub request for its digest (#3636).
+  images=$(bash scripts/ci-install-machine.sh pull $images)
   # The machine takes a copy of them all: on a host short of room the run stops here, saying how to free some, rather
   # than half-way through the proof (#3624).
   bash "$lane" room

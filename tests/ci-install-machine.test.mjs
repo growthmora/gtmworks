@@ -226,8 +226,21 @@ test('pull never sends another registry\'s image to the mirror, and pulls nothin
   ]);
 });
 
-test('pull asks Docker Hub by the same reference when the tagged mirror image is still not found by its digest, as a classic image store may', () => {
+// #3636: a classic image store finds the tagged mirror image by its tag but not by the Docker Hub digest (its digest is
+// the mirror's), so asking Docker Hub for it spent one anonymous Hub pull per pinned image, the limit the mirror is there
+// to spare. `pull` prints instead, for each image, the reference to save: the one given when it resolves on this host,
+// or the tag the mirror's image was given, which a save carries into the machine under the install's name.
+test('pull asks Docker Hub nothing after the mirror served an image a classic image store cannot find by its digest, and prints its tag to save', () => {
   const { out, calls } = pulls([alpine], { digestBlind: true });
   assert.equal(out.status, 0, out.stderr);
-  assert.deepEqual(calls, [`pull -q mirror.gcr.io/library/${alpine}`, `tag mirror.gcr.io/library/${alpine} alpine:3.21`, `pull -q ${alpine}`]);
+  assert.deepEqual(calls, [`pull -q mirror.gcr.io/library/${alpine}`, `tag mirror.gcr.io/library/${alpine} alpine:3.21`]);
+  assert.equal(out.stdout, 'alpine:3.21\n');
+});
+
+test('pull prints, in order, the reference to save for each image: the given one wherever it resolves on this host', () => {
+  const { out } = pulls([playwright, alpine, postgres], { present: [alpine], refuse: [`mirror.gcr.io/${postgres}`] });
+  assert.equal(out.status, 0, out.stderr);
+  assert.equal(out.stdout, [playwright, alpine, postgres, ''].join('\n'));
+  const containerd = pulls([alpine]);
+  assert.equal(containerd.out.stdout, `${alpine}\n`, 'a store that finds the tagged image by its digest saves it by that digest');
 });

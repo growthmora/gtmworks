@@ -11,7 +11,8 @@ cd "$(dirname "$0")/.."
 #            mailbox, the app's build bases and the checks' helper images
 #   start    start the machine on 127.0.0.1:2375, removing what an earlier run on a reused runner left first; it reads
 #            Docker Hub through Google's mirror for availability, not speed (#3159), unlike the cache rejected above
-#   pull     pull on this host each image given that it lacks, Docker Hub's through mirror.gcr.io (`./ci.sh install`, #3624)
+#   pull     pull on this host each image given that it lacks, Docker Hub's through mirror.gcr.io (`./ci.sh install`, #3624),
+#            and print the reference of each to save into the lane's machine (#3636)
 #   load     load the run's app and work sandbox images, which the job downloaded into RUNNER_TEMP, into the machine
 #   stop     remove the machine, whatever of it is there
 machine=tcp://127.0.0.1:2375
@@ -63,21 +64,24 @@ mirror_ref() {
 # hit its rate limit; then tagged under the install's name without its digest (a digest is no tag's target). Docker Hub
 # answers only what the mirror cannot serve. Every Docker Hub image the list holds names a tag
 # (tests/ci-install-machine.test.mjs holds them to name:tag@digest).
+# It prints, a line each, the reference `./ci.sh install` saves into its machine (#3636): the one given wherever it
+# resolves on this host, as on Docker's containerd image store, which finds a tagged image by its digest too; else, after
+# the mirror served it, that tag. A classic image store finds the tagged image by the mirror's digest only, and asking
+# Docker Hub for its own would cost an anonymous Hub pull for a manifest; saved by its tag, the machine loads it under
+# that name. (A save by a digest carries no name: a classic store loads it untagged.)
 pull() {
   local image mirror
   for image; do
-    docker image inspect "$image" > /dev/null 2>&1 && continue
-    if mirror=$(mirror_ref "$image"); then
-      if docker pull -q "$mirror" > /dev/null 2>&1; then
+    if ! docker image inspect "$image" > /dev/null 2>&1; then
+      if mirror=$(mirror_ref "$image") && docker pull -q "$mirror" > /dev/null 2>&1; then
         docker tag "$mirror" "${image%@*}"
-        # Docker's containerd image store then finds it by its digest too; the classic store may not, and Docker Hub's
-        # answer by that digest is then only its manifest, the layers being these.
-        docker image inspect "$image" > /dev/null 2>&1 && continue
+        docker image inspect "$image" > /dev/null 2>&1 || image=${image%@*}
       else
-        echo "mirror.gcr.io cannot serve $image: pulling it from Docker Hub" >&2
+        [[ -z $mirror ]] || echo "mirror.gcr.io cannot serve $image: pulling it from Docker Hub" >&2
+        docker pull -q "$image" > /dev/null
       fi
     fi
-    docker pull -q "$image" > /dev/null
+    printf '%s\n' "$image"
   done
 }
 

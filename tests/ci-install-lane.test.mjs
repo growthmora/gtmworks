@@ -348,3 +348,24 @@ test('a host Docker with room above the floor runs the lane', async t => {
   assert.doesNotMatch(stderr, /GB free/);
   cleanedUp(run.state);
 });
+
+// A machine an interrupted run left behind can be what puts the host's Docker under the floor (#3636): the lane removes
+// it before it reads the free space, so that leftover no longer stops every run at the check. Here the stand-in `df`
+// reports 3 GB while that machine is on this host and the floor and more once it is gone.
+test('a machine an earlier run left behind is removed before the lane reads the free space, so a leftover that fills the disk does not stop it', async t => {
+  const dir = mkdtempSync(join(root, 'df-leftover-'));
+  writeFileSync(join(dir, 'df'), `#!/bin/sh
+[ "$*" = "-Pk /var/lib/docker" ] || exec /bin/df "$@"
+free=$(( ${floor + 1} * 1024 * 1024 ))
+grep -qs '^gtmworks-install-lane gtmworks.install-lane=/an/earlier/run$' "$FAKE_DOCKER_STATE"/local/* && free=$(( 3 * 1024 * 1024 ))
+echo 'Filesystem 1024-blocks Used Available Capacity Mounted on'
+echo "/dev/vda 264000000 1000 $free 1% /var/lib/docker"
+`);
+  chmodSync(join(dir, 'df'), 0o755);
+  const run = lane(t, { leftover: true, env: { PATH: `${bin}:${dir}:${process.env.PATH}`, FAKE_DOCKER_ROOT: '/var/lib/docker' } });
+  const [{ code }, stderr] = await Promise.all([run.ended, run.written]);
+  assert.equal(code, 0, stderr);
+  assert.doesNotMatch(stderr, /GB free/);
+  assert.equal(existsSync(join(run.state, 'started')), true, 'this run\'s machine started');
+  cleanedUp(run.state);
+});
