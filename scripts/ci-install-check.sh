@@ -4188,12 +4188,15 @@ for kept in "$RUNNER_TEMP" ${PAIR_EVIDENCE_OUT:+"$PAIR_EVIDENCE_OUT"}; do cp pai
 node scripts/pair-handoff-verdict.mjs pair-handoff-evidence.json --fixtures || fail 'every deliberately broken fixture is caught'
 }
 
+# A whole run sampled for the lane's floor (./ci.sh install with INSTALL_ROOM_SAMPLES, #3681) has each area's start marked
+# in the samples, so scripts/install-lane-room.mjs sees which areas ran and where the free space was lowest.
+mark_area() { [[ -z ${INSTALL_ROOM_SAMPLES:-} ]] || printf '%s area %s\n' "$(date +%s)" "$1" >> "$INSTALL_ROOM_SAMPLES"; }
 # The area named by the one argument, or all of them in the order the proof has always run them, then the measurement
 # (#406, #408). A CI job names one area; `./ci.sh install` without one still runs the whole proof. Each area of `all` runs
 # in a subshell of its own (#411): an area's fail_prefix, EXIT trap, HOME or cwd cannot reach the next one, and an area
 # that relies on the prefix or the trap sets it at its start.
 case "${1:-all}" in
- all) (first_install); (companies); (agents); (agents_sandbox); (backup); (backup_engines); (proxy); (rollback); (update); (previous_archive); (release_update); (sandbox_update); (sandbox_update_failed); (staged_update); (staged_update_failed); (sandbox_rollback); (sizes); (engines_update); (one_line); (updater); (measure);;
+ all) mark_area first_install; (first_install); mark_area companies; (companies); mark_area agents; (agents); mark_area agents_sandbox; (agents_sandbox); mark_area backup; (backup); mark_area backup_engines; (backup_engines); mark_area proxy; (proxy); mark_area rollback; (rollback); mark_area update; (update); mark_area previous_archive; (previous_archive); mark_area release_update; (release_update); mark_area sandbox_update; (sandbox_update); mark_area sandbox_update_failed; (sandbox_update_failed); mark_area staged_update; (staged_update); mark_area staged_update_failed; (staged_update_failed); mark_area sandbox_rollback; (sandbox_rollback); mark_area sizes; (sizes); mark_area engines_update; (engines_update); mark_area one_line; (one_line); mark_area updater; (updater); mark_area measure; (measure);;
  first-install) first_install;;
  companies) companies;;
  agents) agents;;
