@@ -35,14 +35,18 @@ const unknown=(/** @type {string} */ reason,detail={})=>({verdict:/** @type {Ver
  * the window with no successful answer, counted from the window's start to the first success, between successes, and
  * from the last success to the window's end. @param {Sample[]} samples @param {{from:number,to:number}} window */
 export function blindness(samples,window) {
- const inside=samples.filter(sample=>sample.at>=window.from&&sample.at<=window.to).sort((a,b)=>a.at-b.at);
+ // Every sample whose request overlapped the window counts (#3527): one begun before it and answered (or failed, or cut)
+ // inside it is that window's, never left out because it started a moment earlier.
+ const inside=samples.filter(sample=>sample.at<=window.to&&(typeof sample.end==='number'?sample.end:sample.at)>=window.from).sort((a,b)=>a.at-b.at);
  const gaps=inside.slice(1).map((sample,index)=>sample.at-inside[index].at).sort((a,b)=>a-b);
  const cadence=gaps.length?gaps[Math.floor(gaps.length/2)]:null;
- const answered=inside.filter(sample=>sample.ok).map(sample=>sample.end??sample.at);
+ const answered=inside.filter(sample=>sample.ok).map(sample=>Math.min(window.to,Math.max(window.from,sample.end??sample.at)));
  let longest=0, last=window.from;
  for(const at of answered) { longest=Math.max(longest,at-last); last=at; }
  longest=Math.max(longest,window.to-last);
- return {samples:inside.length,errors:inside.filter(sample=>!sample.ok).length,closed:inside.filter(sample=>sample.closed).length,cadence,longestBlind:Math.round(longest)};
+ // The longest any one request waited for its answer, within the window.
+ const longestWait=Math.round(Math.max(0,...inside.filter(sample=>typeof sample.end==='number').map(sample=>Math.min(window.to,/** @type {number} */ (sample.end))-Math.max(window.from,sample.at))));
+ return {samples:inside.length,errors:inside.filter(sample=>!sample.ok).length,closed:inside.filter(sample=>sample.closed).length,cadence,longestBlind:Math.round(longest),longestWait};
 }
 
 /** Continuity of one journey: samples at the expected cadence, none failed, no connection closed, and no blind interval
@@ -53,6 +57,9 @@ export function continuity(samples,window,limits) {
  if(seen.errors) return fail(`${seen.errors} probe answers failed`,seen);
  if(seen.closed) return fail(`${seen.closed} connections closed`,seen);
  if(seen.samples<3||seen.cadence===null) return unknown('too few samples to judge the window',seen);
+ // One request that itself waited longer than the limit is a gap the probe saw, whatever its cadence (#3527): a slow
+ // probe makes the window inconclusive only when no request of it waited that long.
+ if(seen.longestWait>limits.blindLimit) return fail(`a request waited ${seen.longestWait} ms for its answer, over ${limits.blindLimit} ms`,seen);
  if(seen.cadence>limits.cadence*3) return unknown(`the probe ran every ${seen.cadence} ms, not every ${limits.cadence} ms`,seen);
  if(seen.longestBlind>limits.blindLimit) return fail(`a blind interval of ${seen.longestBlind} ms, over ${limits.blindLimit} ms`,seen);
  return pass(`no error, no closed connection, longest blind interval ${seen.longestBlind} ms`,seen);
@@ -60,16 +67,29 @@ export function continuity(samples,window,limits) {
 
 /** Every visit served one generation only, the one allowed at its time: before the switch's commit A alone, after it the
  * allowed set (B for a new visit, A or B for an old tab's own requests). @param {{at:number,identity:string|null|undefined,assets?:{identity:string|null,status:number|string}[]}[]} visits @param {(at:number)=>string[]} allowed */
-export function coherentPairs(visits,allowed) {
+export function coherentPairs(visits,allowed,{browserVisits=0}={}) {
  if(!visits.length) return unknown('no visit recorded');
- const wrong=[];
+ const wrong=[], unread=[];
  for(const visit of visits) {
   const ok=allowed(visit.at);
   if(!visit.identity||!ok.includes(visit.identity)) { wrong.push({at:visit.at,identity:visit.identity??null,why:'page'}); continue; }
-  const bad=(visit.assets??[]).filter(asset=>asset.status!==200||(asset.identity&&asset.identity!==visit.identity));
-  if(bad.length) wrong.push({at:visit.at,identity:visit.identity,why:'assets',assets:bad.slice(0,5)});
+  // A browser's visit (#3527) is judged by what it was served, never by a pathname: its document answered 200, every file
+  // it loaded named its own build (`dpl`), arrived whole and with its build's own bytes (`digest` against the build's
+  // manifest, `expected`, null for a path its build does not have), none failed before an answer, and its code ran.
+  if(typeof visit.status==='number'&&visit.status!==200) { wrong.push({at:visit.at,identity:visit.identity,why:`document ${visit.status}`}); continue; }
+  const bad=(visit.assets??[]).filter(asset=>asset.status!==200||(asset.identity&&asset.identity!==visit.identity)
+   ||(asset.dplIdentity!==undefined&&asset.dplIdentity!==visit.identity)||asset.expected===null||(typeof asset.expected==='string'&&asset.digest!==asset.expected));
+  if(bad.length) { wrong.push({at:visit.at,identity:visit.identity,why:'assets',assets:bad.slice(0,5)}); continue; }
+  if(visit.failed?.length) { wrong.push({at:visit.at,identity:visit.identity,why:'requests failed before an answer',failed:visit.failed.slice(0,5)}); continue; }
+  if(visit.executed===false) { wrong.push({at:visit.at,identity:visit.identity,why:'its code never ran'}); continue; }
+  if(visit.browser&&(!visit.assets?.length||visit.assets.some(asset=>typeof asset.expected!=='string'||asset.dplIdentity===undefined)||typeof visit.status!=='number'||typeof visit.executed!=='boolean'||!Array.isArray(visit.failed))) unread.push({at:visit.at,route:visit.route??null});
  }
- return wrong.length?fail(`${wrong.length} of ${visits.length} visits were not one coherent pair`,{wrong:wrong.slice(0,10)}):pass(`${visits.length} visits each served one coherent, allowed pair`);
+ if(wrong.length) return fail(`${wrong.length} of ${visits.length} visits were not one coherent pair`,{wrong:wrong.slice(0,10)});
+ if(unread.length) return unknown(`${unread.length} browser visits were not observed whole (document status, files and their bytes, failures, execution)`,{unread});
+ // The browser visits a complete run makes (a new tab, a voluntary refresh) must be there and recorded as such.
+ const browsed=visits.filter(visit=>visit.browser).length;
+ if(browsed<browserVisits) return unknown(`${browsed} browser visits recorded, not ${browserVisits}`);
+ return pass(`${visits.length} visits each served one coherent, allowed pair`);
 }
 
 /** Every intended effect is in durable storage exactly once: an effect read back zero times is lost, more than once
@@ -92,6 +112,9 @@ export function liveEvents(expected,received,stream={}) {
  if(!expected.length) return unknown('no live event was expected');
  const {closedAt=null,window=null}=stream;
  if(closedAt!==null&&window&&closedAt>=window.from&&closedAt<=window.to) return fail(`the stream closed at ${closedAt} ms, inside its window`,{closedAt});
+ // A received event the run never caused is a contradiction kept, never filtered away (#3527).
+ const unexpected=[...new Set(received.filter(id=>!expected.includes(id)))];
+ if(unexpected.length) return fail(`${unexpected.length} live events the run did not cause`,{unexpected});
  const missing=expected.filter(id=>!received.includes(id));
  const doubled=expected.filter(id=>received.filter(seen=>seen===id).length>1);
  const order=received.filter(id=>expected.includes(id));
@@ -303,28 +326,52 @@ export function liveReadCarried(read,key) {
 /** One owner and one effect per synthetic identifier (#3523): each delivery (a Turn's send, a stream, a Screen
  * socket, a queued job, a timer, a callback, a mail) reached exactly one process, the one that owns it, and had its
  * effect exactly once. A second destination is a dual delivery; none, or an effect not read, decides nothing.
- * @param {{id:string,owner:string,destinations:(string|null)[],effects:number|null}[]} deliveries */
-export function oneOwner(deliveries) {
+ * Each identifier is one row (#3527): two rows of one identifier are one delivery split, judged as a second effect, and a
+ * row with no identifier is not observed. An effect counts only when it is exactly one: a negative delta, or none, is no
+ * effect. With `expected` (the owner each identifier must have, from scripts/pair-handoff-verdict.mjs, never from the
+ * evidence: an exact `id`, or a `prefix` for numbered ones), a row naming another owner, or an identifier with no
+ * expected owner, fails, and an exact identifier left out is not observed.
+ * @param {{id:string,owner:string,destinations:(string|null)[],effects:number|null}[]} deliveries
+ * @param {{id:string,owner:string,prefix?:boolean,min?:number}[]|null} [expected] */
+export function oneOwner(deliveries,expected=null) {
  if(!deliveries.length) return unknown('no delivery recorded');
  // An effect is counted only from a whole number read back: a failed read (null, NaN) is not a count.
  const counted=(/** @type {unknown} */ effects)=>Number.isInteger(effects);
  // A destination the gateway did not name (null) is not observed, never dropped: a known wrong one still fails (#3532).
- const known=(/** @type {(string|null)[]} */ destinations)=>destinations.filter(to=>to!==null);
- const wrong=deliveries.filter(found=>known(found.destinations).some(to=>to!==found.owner)||new Set(known(found.destinations)).size>1||(counted(found.effects)&&(found.effects===0||found.effects>1)));
- if(wrong.length) return fail(`${wrong.length} of ${deliveries.length} deliveries did not reach one owner once`,{wrong:wrong.slice(0,10)});
- const unread=deliveries.filter(found=>!found.destinations.length||found.destinations.includes(null)||!counted(found.effects));
- if(unread.length) return unknown(`${unread.length} deliveries were not observed`,{unread:unread.map(found=>found.id)});
+ const known=(/** @type {(string|null)[]} */ destinations)=>(destinations??[]).filter(to=>to!==null);
+ const named=(/** @type {unknown} */ id)=>typeof id==='string'&&id.length>0;
+ const ids=deliveries.filter(found=>named(found.id)).map(found=>found.id);
+ const split=[...new Set(ids.filter((id,index)=>ids.indexOf(id)!==index))];
+ const ruleOf=(/** @type {string} */ id)=>expected?.find(rule=>rule.prefix?id.startsWith(rule.id):id===rule.id)??null;
+ const misowned=expected?deliveries.filter(found=>named(found.id)&&ruleOf(found.id)?.owner!==found.owner).map(found=>({id:found.id,owner:found.owner,expected:ruleOf(found.id)?.owner??null})):[];
+ const wrong=deliveries.filter(found=>known(found.destinations).some(to=>to!==found.owner)||new Set(known(found.destinations)).size>1||(counted(found.effects)&&found.effects!==1));
+ if(wrong.length||split.length||misowned.length) return fail(`${wrong.length+split.length+misowned.length} of ${deliveries.length} deliveries did not reach one owner once`,{wrong:wrong.slice(0,10),split,misowned});
+ // An exact identifier must be there; numbered ones (a prefix) at least `min` times, so leaving some out is not observed.
+ const absent=(expected??[]).filter(rule=>rule.prefix?ids.filter(id=>id.startsWith(rule.id)).length<(rule.min??1):!ids.includes(rule.id)).map(rule=>rule.id);
+ const unread=deliveries.filter(found=>!named(found.id)||!found.destinations?.length||found.destinations.includes(null)||!counted(found.effects));
+ if(unread.length||absent.length) return unknown(`${unread.length+absent.length} deliveries were not observed`,{unread:unread.map(found=>found.id??null),absent});
  return pass(`${deliveries.length} deliveries each reached their one owner, once`);
 }
 
 /** Exclusive Screen control (ADR 0060) across generations against a second claim: one person holds control, the
  * second claim is refused, and the Engine's lease is a person's. Two holders at once, or a second claim granted, is a
- * dual claim. @param {{holders:string[],secondClaim:'refused'|'granted'|null,lease:string|null}} control */
+ * dual claim. With the whole observation (#3527, `whole` true): the holder's stream established (`handshake`), the same
+ * Owner's socket still open through rollback (`ownerClosed` null; a close code there is control lost mid-hold, a
+ * disruption, and fails), and each second claim refused because that holder holds it (`refusals`, each `held` by
+ * `ownerName`); a refusal for another reason (`failed`, `notAllowed`) proves nothing of the holder and is inconclusive.
+ * @param {{holders:string[],secondClaim:'refused'|'granted'|null,lease:string|null,pageProcess?:number|string|null,whole?:boolean,handshake?:boolean|null,ownerClosed?:number|null,ownerName?:string|null,refusals?:{phase:string,refused:string|null,by?:string|null}[]}} control */
 export function exclusiveControl(control) {
  if(control.holders.length>1||control.secondClaim==='granted') return fail(`${control.holders.length} holders at once, second claim ${control.secondClaim}`,control);
  // The page process must refuse the Screen's socket (421): one it opened (101, or any other answer) is a second way in.
  if(typeof control.pageProcess==='number'&&control.pageProcess!==421) return fail(`the page process answered the Screen's socket ${control.pageProcess}`,control);
+ if(control.whole&&typeof control.ownerClosed==='number') return fail(`the Owner's Screen socket closed (${control.ownerClosed}) while it held control`,control);
  if(control.holders.length!==1||control.secondClaim!=='refused'||control.lease!=='human'||control.pageProcess!==421) return unknown('the Screen\'s control was not observed whole',control);
+ if(control.whole) {
+  if(control.handshake!==true) return unknown('the holder\'s stream was never established',control);
+  if(control.ownerClosed!==null) return unknown('whether the Owner\'s socket stayed open was not read',control);
+  const refusals=control.refusals??[];
+  if(refusals.length<2||refusals.some(found=>found.refused!=='held'||!control.ownerName||found.by!==control.ownerName)) return unknown('a second claim was not seen refused because the Owner holds control',control);
+ }
  return pass('one holder; the second claim was refused; the Engine\'s lease is that person\'s',control);
 }
 
@@ -527,12 +574,200 @@ export function inFlight(requests) {
  * candidate before the fault (`sentBeforeFault` true). The gateway's log gives a request's start and its total bytes,
  * not when they left, so that overlap is not observed here: inconclusive, never a pass, kept apart from whether the
  * write was resent (inFlight). One whose bytes left after the fault was not in flight at it: inconclusive too.
- * @param {{began?:boolean|null,sentBeforeFault?:boolean|null}|null} observed */
+ * From #3527 the candidate's own sockets are sampled (`sockets`), from a watcher in its network namespace that keeps
+ * running while it is paused, with the bytes TCP received on each (`heldConnection`): the write was in flight at the
+ * fault when one of the gateway's connections had received its first part before the fault and received the rest after
+ * it, while open. One whose bytes all arrived after the fault was not in flight at it, which fails, since the case did
+ * not exercise a write in flight. No such connection, or no byte counts, is not observed.
+ * @param {{began?:boolean|null,sentBeforeFault?:boolean|null,sockets?:{faultAt:number,firstPart:number,secondPart:number,growthAtMost?:number|null,gateway?:string|string[]|null,samples:{at:number,connections:{peer:string,rx?:number,received?:number|null}[]}[]}|null}|null} observed */
 export function inFlightAtFault(observed) {
  if(!observed) return unknown('no write was in flight at the fault');
- if(observed.sentBeforeFault===true) return pass('its bytes reached the candidate before the fault');
- if(observed.sentBeforeFault===false) return unknown('its bytes left after the fault: it was not in flight at it');
- return unknown('when its bytes reached the candidate is not observed: the gateway logs a request\'s start and total bytes, not when they left',{began:observed.began??null});
+ const seen=observed.sockets?heldConnection(observed.sockets):null;
+ const sent=observed.sockets?seen?.sentBeforeFault??null:observed.sentBeforeFault;
+ if(sent===true) return pass('its connection had received the first part of it before the fault and the rest after it',{connection:seen});
+ if(sent===false) return fail('its bytes left after the fault: no write was in flight on the candidate at it',{connection:seen});
+ return unknown('when its bytes reached the candidate is not observed',{began:observed.began??null,connection:seen});
+}
+
+/** The write's own connection among the candidate's sampled sockets (#3527), by the bytes TCP received on each
+ * (`received`): one of the gateway's connections (`gateway`, its addresses) that received at least `secondPart` more
+ * bytes after the fault than before it (at most `growthAtMost`, so another write's larger body is never taken for it).
+ * It was sent before the fault (`sentBeforeFault` true) when that connection had already received at least `firstPart`
+ * bytes in a sample before the fault; false when every such connection received its bytes only after the fault (a
+ * `firstPart` of 0 asks only that); null when none is seen, or the samples hold no byte counts.
+ * @param {{faultAt:number,firstPart:number,secondPart:number,growthAtMost?:number|null,gateway?:string|string[]|null,samples:{at:number,connections:{peer:string,rx?:number,received?:number|null}[]}[]}} sockets */
+export function heldConnection({faultAt,firstPart,secondPart,growthAtMost=null,gateway=null,samples}) {
+ const gateways=[gateway??[]].flat().filter(Boolean);
+ if(!gateways.length||!(secondPart>0)||typeof firstPart!=='number') return {peer:null,sentBeforeFault:null,why:'no gateway address or no bytes expected'};
+ /** @type {Map<string,{before:number|null,after:number|null}>} */
+ const peers=new Map();
+ for(const sample of samples??[]) for(const found of sample.connections??[]) {
+  if(!gateways.some(address=>String(found.peer).startsWith(`${address}:`))||typeof found.received!=='number') continue;
+  const seen=peers.get(found.peer)??{before:null,after:null};
+  if(sample.at<faultAt) seen.before=Math.max(seen.before??0,found.received); else seen.after=Math.max(seen.after??0,found.received);
+  peers.set(found.peer,seen);
+ }
+ const grew=[...peers].filter(([,seen])=>seen.after!==null&&seen.after-(seen.before??0)>=secondPart&&(typeof growthAtMost!=='number'||seen.after-(seen.before??0)<=growthAtMost));
+ const before=grew.find(([,seen])=>firstPart>0&&seen.before!==null&&seen.before>=firstPart);
+ if(before) return {peer:before[0],...before[1],sentBeforeFault:true};
+ if(grew.length) return {peer:grew[0][0],...grew[0][1],sentBeforeFault:false};
+ return {peer:null,sentBeforeFault:null,peers:peers.size};
+}
+
+// ---- The integrated replay's stricter checks (#3527) ------------------------------------------------------------------
+/** The Plan board's composer in a real browser, its first answer cut (#3613, #3527): the first comment sent twice under
+ * one key (the cut attempt, then one more), stored once under that key on the expected card by the expected person,
+ * drawn once as that stored comment, the box let go, no error thrown in the page and no failure shown; then a second
+ * comment, answered whole, sent once, stored once and drawn once. A third send, a second row, a box held or an error
+ * fails; what was not seen is inconclusive.
+ * @param {{attempts:{request:string,body:string,cut:boolean}[],errors:string[],error?:string|null,drawnBy?:string|null,first:{words:string,cleared:boolean|null,drawn:number|null,drawnId:string|null,persisted:{id:string,card:string,author:string,key:string|null}[]|null,saveFailed?:number|null},second:{words:string,cleared:boolean|null,drawn:number|null,drawnId:string|null,persisted:{id:string,card:string,author:string,key:string|null}[]|null},expected:{card:string,author:string}}} observed */
+export function composerUsable({attempts,errors,error=null,first,second,expected}) {
+ const wrong=[], unread=[];
+ if(errors?.length) wrong.push(`${errors.length} errors thrown in the page`);
+ const firsts=(attempts??[]).filter(found=>found.body===first?.words), seconds=(attempts??[]).filter(found=>found.body===second?.words);
+ if(firsts.length>2) wrong.push(`the first comment sent ${firsts.length} times`);
+ if(firsts.length===2&&firsts[0].request!==firsts[1].request) wrong.push('the retry sent another key');
+ if(firsts.length&&!firsts[0].cut) unread.push('the first answer was not cut');
+ if(seconds.length>1) wrong.push(`the second comment sent ${seconds.length} times`);
+ for(const [what,one,sent,retried] of /** @type {[string,any,any[],boolean][]} */ ([['first',first,firsts,true],['second',second,seconds,false]])) {
+  if(!one) { unread.push(what); continue; }
+  if(Array.isArray(one.persisted)&&one.persisted.length!==1) { wrong.push(`the ${what} comment stored ${one.persisted.length} times`); continue; }
+  const [kept]=one.persisted??[];
+  if(kept&&(kept.card!==expected.card||kept.author!==expected.author||(sent[0]&&kept.key!==sent[0].request))) wrong.push(`the ${what} comment stored on another card, by another person or under another key`);
+  if(typeof one.drawn==='number'&&one.drawn!==1) wrong.push(`the ${what} comment drawn ${one.drawn} times`);
+  if(kept&&one.drawnId&&one.drawnId!==kept.id) wrong.push(`the ${what} comment drawn is not the one stored`);
+  if(one.cleared===false) wrong.push(`the box held after the ${what} comment`);
+  if(!kept||one.drawn!==1||!one.drawnId||one.cleared!==true||sent.length!==(retried?2:1)) unread.push(`the ${what} comment`);
+ }
+ if(typeof first?.saveFailed==='number'&&first.saveFailed>0) wrong.push('a failure was shown for a saved comment');
+ if(wrong.length) return fail(wrong.join('; '),{error});
+ if(error||unread.length||typeof first?.saveFailed!=='number') return unknown(`not observed whole: ${[...unread,...(error?[error]:[])].join(', ')||'whether a failure was shown'}`);
+ return pass('the cut comment sent once more under its key, saved and drawn once, the box let go; the next one saved and drawn once');
+}
+
+// Each judges the raw observations it is given, so the evidence can be judged again: the answers a person's tab saw, and
+// what the install's own tables held when read, never a count the run worked out.
+
+/** Two writes of one card's description, opened from the same text and sent at once through A and B (#3527): exactly one
+ * acknowledged (200), the other refused as a conflict (409), and the acknowledged text the one both durable reads hold.
+ * Two acknowledged is a write overwritten unseen; none acknowledged leaves no winner; any other answer, or a read that
+ * holds another text, fails; a read that was not made is not observed.
+ * @param {{sides:{side:string,status:number|string|null,text:string}[],reads:(string|null|undefined)[]}} observed */
+export function competingWrites({sides,reads}) {
+ if((sides??[]).length!==2) return unknown('the two competing writes were not both recorded');
+ const other=sides.filter(found=>found.status!==200&&found.status!==409);
+ if(other.some(found=>typeof found.status==='number')) return fail(`a competing write was answered ${other.map(found=>found.status).join(', ')}`,{sides});
+ if(other.length) return unknown('a competing write\'s answer was not seen',{sides});
+ const winners=sides.filter(found=>found.status===200);
+ if(winners.length!==1) return fail(`${winners.length} of the two competing writes acknowledged`,{sides,reads});
+ const [winner]=winners;
+ const wrongReads=(reads??[]).filter(text=>typeof text==='string'&&text!==winner.text);
+ if(wrongReads.length) return fail('a durable read holds another text than the acknowledged one',{sides,reads});
+ if((reads??[]).length<2||reads.some(text=>typeof text!=='string')) return unknown('both durable reads were not made',{sides,reads});
+ return pass(`write through ${winner.side} acknowledged and kept on both reads; the other refused as a conflict`,{sides});
+}
+
+/** A comment whose answer was lost, sent again with its request key (#3522, #3527), judged from the install's own rows: the
+ * retry answered whole with a comment (`retry`: its status and the id its body names), exactly one comment of those words
+ * on the card (`persisted`, each with its card, author and request key), that comment the one the retry named, written by
+ * the expected person on the expected card under the expected key, and one `comment.added` history entry for it (`added`,
+ * and `frames`, the board stream's entries for it, when read). A retry refused or failed while the comment was stored
+ * fails: the person was told it failed.
+ * @param {{retry:{status:number|string|null,id?:string|null,complete?:boolean|null},persisted:{id:string,card:string,author:string,key:string|null}[]|null,added:number|null,frames?:number|null,expected:{card:string,author:string,key:string}}} observed */
+export function retriedOnce({retry,persisted,added,frames=null,expected}) {
+ if(persisted&&persisted.length===0) return fail('the comment was lost');
+ if(persisted&&persisted.length>1) return fail(`the comment was stored ${persisted.length} times`,{ids:persisted.map(found=>found.id)});
+ if(typeof retry?.status==='number'&&retry.status!==201&&retry.status!==200) return fail(`the retry was answered ${retry.status}`,{retry});
+ const [kept]=persisted??[];
+ if(kept&&(kept.card!==expected.card||kept.author!==expected.author||kept.key!==expected.key)) return fail('the stored comment is not the one sent: another card, author or key',{kept,expected});
+ if(kept&&retry?.id&&retry.id!==kept.id) return fail('the retry named another comment than the one stored',{retry,kept:kept.id});
+ if(typeof added==='number'&&added!==1) return fail(`${added} history entries for the comment`);
+ if(typeof frames==='number'&&frames!==1) return fail(`the board stream carried the comment ${frames} times`);
+ if(!kept||typeof retry?.status!=='number'||!retry.id||retry.complete!==true||typeof added!=='number'||typeof frames!=='number') return unknown('the retry\'s answer, the stored comment, its history or its stream was not observed whole',{retry,persisted,added,frames});
+ return pass('one comment, the one the retry named, with one history entry and one stream entry');
+}
+
+/** Each move the run made (#3527), anchored to what it meant before anything is read back: its person, card, list and
+ * position, and the history rows that appeared for that card while it was made (`recorded`). Exactly one such row, with
+ * those values, and that same row read back after the rollback (`persisted`, the card's moves then) with no second row of
+ * the same move. A move not acknowledged (no 200) decides nothing.
+ * With `required` (the moves a run must make, by label and position, fixed in this file), a move left out, or made to
+ * another position, is not the run's move: left out is not observed, moved elsewhere fails.
+ * @param {{intended:{label:string,actor:string,card:string,list:string,position:number,status:number|string|null,recorded:{id:string,actor:string,card:string,list:string,position:number}[]|null}[],persisted:{id:string,actor:string,card:string,list:string,position:number}[]|null}} observed
+ * @param {{label:string,position:number}[]|null} [required] */
+export function movesKept({intended,persisted},required=null) {
+ if(!intended?.length) return unknown('no move recorded');
+ const misplaced=(required??[]).filter(rule=>intended.some(move=>move.label===rule.label&&Number(move.position)!==rule.position)).map(rule=>rule.label);
+ if(misplaced.length) return fail(`${misplaced.join(', ')} not made where the run makes it`);
+ const left=(required??[]).filter(rule=>intended.filter(move=>move.label===rule.label).length!==1).map(rule=>rule.label);
+ if(left.length) return unknown(`${left.join(', ')} not recorded once`,{left});
+ // Rows recorded for one move are never another's: the ids, in the order the moves were made, rise.
+ const ids=intended.flatMap(move=>(move.recorded??[]).map(row=>Number(row.id)));
+ if(ids.some((id,index)=>index>0&&id<=ids[index-1])) return fail('the moves\' rows are not in the order they were made');
+ const same=(/** @type {any} */ row,/** @type {any} */ move)=>row.actor===move.actor&&row.card===move.card&&row.list===move.list&&Number(row.position)===Number(move.position);
+ const wrong=[], unread=[];
+ for(const move of intended) {
+  if(move.status!==200) { unread.push(move.label); continue; }
+  if(!move.recorded) { unread.push(move.label); continue; }
+  const ours=move.recorded.filter(row=>same(row,move));
+  if(ours.length!==1||move.recorded.length!==1) { wrong.push({move:move.label,why:`${move.recorded.length} history rows while it was made, ${ours.length} of them this move`}); continue; }
+  if(!persisted) { unread.push(move.label); continue; }
+  const kept=persisted.filter(row=>row.id===ours[0].id);
+  if(kept.length!==1||!same(kept[0],move)) { wrong.push({move:move.label,why:'its row is not read back after the rollback as it was made'}); continue; }
+  const again=persisted.filter(row=>row.id!==ours[0].id&&same(row,move));
+  if(again.length) wrong.push({move:move.label,why:`${again.length} more rows of the same move`});
+ }
+ if(wrong.length) return fail(`${wrong.length} of ${intended.length} moves were not kept once as made`,{wrong});
+ if(unread.length) return unknown(`${unread.length} moves were not observed`,{unread});
+ return pass(`${intended.length} moves each kept once on their card and list, after the rollback`);
+}
+
+/** Files a tab fetched as its own lazy loader does (#3525, #3527), judged by their bytes: each answered 200 with the bytes
+ * its build's manifest holds for that path (`expected`, the digest read from the build itself; null when its build has no
+ * such path), never by status alone. With `module`, a deferred module of the build loaded into the tab's retained
+ * document must have run there (`executed`). @param {{file:string,status:number|string,digest?:string|null,expected?:string|null}[]} files
+ * @param {{executed:boolean|null,file?:string|null}|null} [module] */
+export function servedBytes(files,module=null) {
+ if(!files?.length) return unknown('no file was fetched');
+ const wrong=files.filter(found=>(typeof found.status==='number'&&found.status!==200)||found.expected===null||(typeof found.expected==='string'&&typeof found.digest==='string'&&found.digest!==found.expected));
+ if(wrong.length) return fail(`${wrong.length} of ${files.length} files were not their build's own bytes`,{wrong:wrong.slice(0,10)});
+ if(module&&module.executed===false) return fail('the deferred module did not run in the tab\'s document',{module});
+ const unread=files.filter(found=>found.status!==200||typeof found.expected!=='string'||typeof found.digest!=='string');
+ if(unread.length) return unknown(`${unread.length} files were not read whole`,{unread:unread.slice(0,10)});
+ if(module&&module.executed!==true) return unknown('whether the deferred module ran was not observed',{module});
+ return pass(`${files.length} files each their build's own bytes${module?', and its deferred module ran':''}`);
+}
+
+/** Replies to an old tab held across a switch (#3525, #3527): each begun before the commit and finished after it, sent by
+ * the gateway to A (`routed`, from its own line), answered 200 and whole: the file with A's own bytes, the RSC read a
+ * component answer naming A's build and no other (`names`), whole: the bytes of the same read made on A just before and
+ * after (`reference`) when those two are one fixed answer, else their one length (`referenceSizes`: a page whose answer
+ * carries per-request values of a fixed length); references that differ in length too leave it not observed.
+ * @param {{commit:number|null,file:{start:number,end:number,status:number|string,digest:string|null,expected:string|null,routed:0|1|null}|null,rsc:{start:number,end:number,status:number|string,type:string|null,digest:string|null,reference:(string|null)[],routed:0|1|null}|null}} observed */
+export function delayedReplies({commit,file,rsc}) {
+ if(!commit) return unknown('the switch was never confirmed: nothing crossed it');
+ const wrong=[], unread=[];
+ for(const [what,reply] of /** @type {[string,any][]} */ ([['file',file],['RSC read',rsc]])) {
+  if(!reply) { unread.push(what); continue; }
+  if(typeof reply.status==='number'&&reply.status!==200) { wrong.push(`${what} answered ${reply.status}`); continue; }
+  if(reply.routed===0) { wrong.push(`${what} sent to another build`); continue; }
+  if(what==='file'&&typeof reply.expected==='string'&&typeof reply.digest==='string'&&reply.digest!==reply.expected) { wrong.push('the file is not A\'s bytes'); continue; }
+  if(what==='RSC read'&&reply.type!==null&&reply.type!==undefined&&!/text\/x-component/.test(reply.type)) { wrong.push(`the RSC read answered ${reply.type}`); continue; }
+  const [first,second]=reply.reference??[];
+  if(what==='RSC read'&&typeof first==='string'&&first===second&&typeof reply.digest==='string'&&reply.digest!==first) { wrong.push('the RSC read is not A\'s whole answer'); continue; }
+  const [firstSize,secondSize]=reply.referenceSizes??[];
+  const fixedSize=typeof firstSize==='number'&&firstSize===secondSize?firstSize:null;
+  if(what==='RSC read'&&fixedSize!==null&&typeof reply.size==='number'&&reply.size!==fixedSize) { wrong.push(`the RSC read is ${reply.size} bytes, not A's whole ${fixedSize}`); continue; }
+  if(what==='RSC read'&&(reply.names==='B'||reply.names==='mixed')) { wrong.push(`the RSC read names ${reply.names}`); continue; }
+  if(!(reply.start<commit&&reply.end>commit)) { unread.push(`${what} did not cross the commit`); continue; }
+  if(reply.status!==200||reply.routed!==1||typeof reply.digest!=='string'||(what==='RSC read'&&!reply.type)) { unread.push(what); continue; }
+  if(what==='file'&&typeof reply.expected!=='string') unread.push('A\'s bytes of the file');
+  if(what==='RSC read'&&!(typeof first==='string'&&first===second)&&fixedSize===null) unread.push('a fixed reference of the RSC read');
+  if(what==='RSC read'&&reply.names!=='A') unread.push('the build the RSC read names');
+ }
+ if(wrong.length) return fail(wrong.join('; '),{file,rsc});
+ if(unread.length) return unknown(`not observed: ${unread.join(', ')}`,{file,rsc});
+ return pass('the file and the RSC read each crossed the commit, sent to A and answered whole with A\'s bytes');
 }
 
 /** A deliberately broken fixture judged by an ordinary check: it passes when the check caught it (judged it fail) and
@@ -564,7 +799,7 @@ export function overall(verdicts) {
  return 'go';
 }
 
-const checks={continuity,coherentPairs,exactlyOnce,liveEvents,noForcedNavigation,sameOwners,noCandidateEffects,accessUnchanged,routingGate,ranToEnd,unexercised,quietStartup,privateStartup,oneOwner,exclusiveControl,distinctBuilds,noExposure,refusedRequests,failedCandidate,inFlight,inFlightAtFault};
+const checks={continuity,coherentPairs,exactlyOnce,liveEvents,noForcedNavigation,sameOwners,noCandidateEffects,accessUnchanged,routingGate,ranToEnd,unexercised,quietStartup,privateStartup,oneOwner,exclusiveControl,distinctBuilds,noExposure,refusedRequests,failedCandidate,inFlight,inFlightAtFault,identitiesRecorded,composerUsable,competingWrites,retriedOnce,movesKept,servedBytes,delayedReplies};
 /** The formats of the evidence a run writes (`evidence.format`), in the order they came: each the ticket that changed how
  * an observation is recorded or scored. Tickets are not numbered in the order they land, so a
  * format is placed by its position here, never by its number. An observation `defined` by a later format than the
@@ -578,8 +813,9 @@ const checks={continuity,coherentPairs,exactlyOnce,liveEvents,noForcedNavigation
  * it took in #3623: a Server Action's finish from the tab's own read of its answer to the end (Playwright's `finished()`
  * never resolved for one) and a failed candidate's failover witnessed by a marked read sent right after the fault, without
  * #3623's connection audit, so it sits before 3623 and certifies none of 3623's observations. 3630 is that branch with
- * #3623 taken in, whose pull request (#3630) records both: older evidence certifies none of #3619's observations. */
-export const evidenceFormats=[3532,3526,3561,3615,3591,3619,3623,3630];
+ * #3623 taken in, whose pull request (#3630) records both: older evidence certifies none of #3619's observations. 3527, the integrated
+ * replay after them, judges its observations from raw answers, bytes, rows and sockets. */
+export const evidenceFormats=[3532,3526,3561,3615,3591,3619,3623,3630,3527];
 /** The format this run writes: the last one. */
 export const evidenceFormat=evidenceFormats.at(-1);
 /** A format's place in that order: -1 for none, or one not listed. @param {unknown} format */
@@ -589,6 +825,24 @@ const formatRank=format=>evidenceFormats.indexOf(/** @type {number} */ (format))
 export const journeys=['signed-out page','member page','Add-on API','health','Plan board through the gate'];
 /** The continuity windows of every journey, each failed candidate's case one of them (#3526). */
 const continuityWindows=['warm-up to recovery','an unready candidate and a broken pin',...failureCases];
+/** The owner each synthetic identifier of the overlap must reach (#3527), fixed here so the evidence cannot name its own. */
+export const syntheticOwners=[['a Turn sent before the switch','web'],['a Turn held across the switch','web'],['the Conversation\'s live read','web'],['the board stream','web'],
+ ['the Screen, held by the Owner','web'],['the Screen, a second claim','web'],['a queued job (a Plan board file)','worker'],['a due timer (a held Agent change)','worker'],
+ ['mail to the local sink','web'],['a callback (mail handed over)','web']].map(([id,owner])=>({id,owner}));
+/** The owners of the work held through the failures: numbered identifiers, by their prefix. */
+export const failureOwners=[{id:'a Turn held across the cases (',owner:'web',prefix:true,min:4},{id:'the live read of the Turn held across the cases (',owner:'web',prefix:true,min:4},{id:'a job queued as the candidate failed (',owner:'worker',prefix:true,min:12}];
+/** An old tab's requests after the switch: every one A's, its build's and the owner's. */
+export const oldTabOwners=[{id:'old tab: its own build\'s files',owner:'web'},{id:'old tab: its RSC reads',owner:'web'},{id:'old tab: its Server Action',owner:'web'},{id:'old tab: API ',owner:'web',prefix:true,min:2}];
+/** The identities a run must record (#3527), each read from what ran, never from what was meant. */
+export const identityFields=['revision','A.image','A.identity','A.build','B.image','B.identity','B.build','repeat.identity','addon.image','addon.version','engine.image','worker.image','gateway.image','db.image'];
+/** Every identity the run must record is there (#3527): a missing one leaves the run unidentified, never a pass.
+ * @param {Record<string,unknown>} identities */
+export function identitiesRecorded(identities) {
+ const value=(/** @type {string} */ path)=>path.split('.').reduce((/** @type {any} */ at,key)=>at?.[key],identities);
+ const missing=identityFields.filter(path=>{ const found=value(path); return typeof found!=='string'||!found; });
+ return missing.length?unknown(`${missing.join(', ')} not recorded`,{missing}):pass(`${identityFields.length} identities recorded`);
+}
+
 /** Every observation a complete run records (`scripts/check-install-pair-handoff.mjs`), by name, with the check that
  * judges it, for a deliberately broken fixture `fixture: true`, and the evidence format that first records it as it is
  * now (`defined`, none for the first); replay requires each one. */
@@ -599,33 +853,40 @@ export const expectedObservations=[
  {name:'candidate start-up: repeated starts',check:'quietStartup',defined:3623},
  {name:'candidate start-up: private signed-in checks',check:'privateStartup',defined:3623},
  {name:'broken fixture: a candidate started as a second owner',check:'quietStartup',fixture:true},
- {name:'coherent pairs: probes, new tab and voluntary refresh',check:'coherentPairs'},
+ {name:'coherent pairs: probes, new tab and voluntary refresh',check:'coherentPairs',defined:3527,browserVisits:2},
  {name:'broken fixture: mixed pair',check:'coherentPairs',fixture:true},
  // Open tabs across builds (#3525).
  {name:'build identities: repeat and changed builds each distinct',check:'distinctBuilds'},
  {name:'broken fixture: two builds under one identity',check:'distinctBuilds',fixture:true},
- {name:'old tab: delayed replies across the switch, of its own build',check:'exactlyOnce'},
- {name:'old tab: lazily loaded files of its own build',check:'exactlyOnce'},
+ {name:'old tab: delayed replies across the switch, of its own build',check:'delayedReplies',defined:3527},
+ {name:'broken fixture: a delayed reply cut short',check:'delayedReplies',fixture:true,defined:3527},
+ {name:'old tab: lazily loaded files of its own build',check:'servedBytes',defined:3527},
  {name:'old tab: API after the switch',check:'exactlyOnce'},
  {name:'old tab: Server Action saved exactly once after the switch',check:'exactlyOnce',defined:3630},
  {name:'old tab: Server Action saved exactly once after rollback',check:'exactlyOnce',defined:3630},
  {name:'old tab: no forced navigation after its Server Action',check:'noForcedNavigation'},
  {name:'old tab: no forced navigation on an in-app move after the switch',check:'noForcedNavigation'},
  {name:'old tab: draft kept across the switch, its Server Action and rollback',check:'noForcedNavigation'},
- {name:'old tab: every request served by the build that drew it, its API by the owner',check:'oneOwner',defined:3630},
+ {name:'old tab: every request served by the build that drew it, its API by the owner',check:'oneOwner',defined:3527,owners:oldTabOwners},
  {name:'candidate-era tab after rollback: files, RSC read and Server Action on its own build',check:'exactlyOnce',defined:3630},
+ {name:'candidate-era tab after rollback: its files are its build\'s own bytes',check:'servedBytes',defined:3527},
  {name:'candidate-era tab after rollback: no forced navigation',check:'noForcedNavigation'},
  {name:'fail closed: an unknown identity and a retired build are refused',check:'refusedRequests'},
  {name:'no Server Action key exposed: client files, pages, image metadata, logs and evidence',check:'noExposure'},
- {name:'broken fixture: old tab routed to the other build, its files',check:'exactlyOnce',fixture:true},
+ {name:'broken fixture: old tab routed to the other build, its files',check:'servedBytes',fixture:true,defined:3527},
  {name:'broken fixture: misdirected Server Action',check:'exactlyOnce',fixture:true},
  {name:'broken fixture: unintended navigation, an old tab\'s RSC read on the other build',check:'noForcedNavigation',fixture:true},
  {name:'broken fixture: lost draft, an old tab reloaded',check:'noForcedNavigation',fixture:true},
  {name:'broken fixture: API skew, an old tab\'s API answered off the owner',check:'oneOwner',fixture:true},
  {name:'broken fixture: unknown identity served by the current build',check:'refusedRequests',fixture:true},
  {name:'broken fixture: the key in the server manifest that holds it',check:'noExposure',fixture:true},
- {name:'writes during the overlap, read back after rollback',check:'exactlyOnce'},
- {name:'lost acknowledgement and retry: comment exactly once',check:'exactlyOnce'},
+ {name:'writes during the overlap, read back after rollback',check:'exactlyOnce',defined:3527},
+ {name:'moves: each intended move kept once, on its card, list and position, after the rollback',check:'movesKept',defined:3527,moves:[{label:'baseline move to Doing',position:1000},{label:'a move to Done during the overlap',position:2000}]},
+ {name:'broken fixture: a move read back on another list',check:'movesKept',fixture:true,defined:3527},
+ {name:'lost acknowledgement and retry: comment exactly once',check:'retriedOnce',defined:3527},
+ {name:'broken fixture: a retry refused while its comment was stored',check:'retriedOnce',fixture:true,defined:3527},
+ {name:'the Plan board composer, its answer cut: saved and drawn once, the box usable, nothing thrown',check:'composerUsable',defined:3527},
+ {name:'broken fixture: the composer stuck on a cut answer',check:'composerUsable',fixture:true,defined:3527},
  {name:'a page drawn by B draws an Agent mid-Turn working, read from the owner',check:'exactlyOnce',defined:3591},
  {name:'Agent events exactly once',check:'exactlyOnce'},
   // A candidate that fails at each boundary of a switch (#3526): its routing and the work in flight, each with a broken
@@ -637,23 +898,27 @@ export const expectedObservations=[
   // the tab's own read of its answer (#3619), so it is defined by the format that records that read.
   {name:`failure: ${label}: work in flight`,check:'inFlight',defined:label.endsWith('after an acknowledged write')?3630:3615},
   {name:`broken fixture: failure: ${label}: work in flight`,check:'inFlight',fixture:true,defined:3615},
-  ...(heldCases.includes(label)?[{name:`failure: ${label}: a write in flight on the candidate at the fault`,check:'inFlightAtFault',defined:3615}]:[]),
+  ...(heldCases.includes(label)?[{name:`failure: ${label}: a write in flight on the candidate at the fault`,check:'inFlightAtFault',defined:3527},
+   {name:`broken fixture: failure: ${label}: a write sent only after the fault`,check:'inFlightAtFault',fixture:true,defined:3527}]:[]),
   ...(label.endsWith('after an acknowledged write')?[{name:`failure: ${label}: writes across the failure exactly once`,check:'exactlyOnce',defined:3630},
    {name:`broken fixture: failure: ${label}: writes across the failure exactly once`,check:'exactlyOnce',fixture:true,defined:3615}]:[])]),
- {name:'failures: the Turns, streams and a queued job in flight across every case, each with its one owner',check:'oneOwner',defined:3615},
+ {name:'failures: the Turns, streams and a queued job in flight across every case, each with its one owner',check:'oneOwner',defined:3527,owners:failureOwners},
  {name:'failures: the Plan board gate and the denied board through every case',check:'accessUnchanged',defined:3615},
  {name:'broken fixture: no per-request failover, a dead candidate leaves pages unanswered',check:'continuity',fixture:true,defined:3615},
  {name:'broken fixture: a write resent to A after the candidate failed',check:'inFlight',fixture:true,defined:3615},
- {name:'competing same-key writes from A and B, serialized by the one owner',check:'exactlyOnce'},
+ {name:'competing same-key writes from A and B, serialized by the one owner',check:'competingWrites',defined:3527},
+ {name:'broken fixture: both competing writes refused, one of them stored',check:'competingWrites',fixture:true,defined:3527},
  // One owner for every stateful piece (#3523).
- {name:'Screen control stays exclusive across generations against a second claim',check:'exclusiveControl'},
+ {name:'Screen control stays exclusive across generations against a second claim',check:'exclusiveControl',defined:3527,whole:true},
+ {name:'broken fixture: the Owner\'s Screen socket closed between phases',check:'exclusiveControl',fixture:true,defined:3527,whole:true},
  {name:'broken fixture: dual Screen claim through a second owner',check:'exclusiveControl',fixture:true},
- {name:'one owner and one effect per synthetic identifier',check:'oneOwner',defined:3532},
+ {name:'one owner and one effect per synthetic identifier',check:'oneOwner',defined:3527,owners:syntheticOwners},
+ {name:'broken fixture: one delivery split into two rows',check:'oneOwner',fixture:true,defined:3527,owners:syntheticOwners},
  {name:'broken fixture: dual delivery to a second owner',check:'oneOwner',fixture:true},
  {name:'broken fixture: a delivery routed to the page process',check:'oneOwner',fixture:true},
  {name:'broken fixture: duplicate effect',check:'exactlyOnce',fixture:true},
  {name:'broken fixture: lost write (a rewind)',check:'exactlyOnce',fixture:true},
- {name:'board stream on A: every move once, in order, across generations',check:'liveEvents'},
+ {name:'board stream on A: every move once, in order, across generations',check:'liveEvents',defined:3527},
  {name:'broken fixture: missing live event',check:'liveEvents',fixture:true},
  {name:'single owners: gateway, web A, worker, Add-on, Engine, database',check:'sameOwners'},
  {name:'database: roles, grants and migrations unchanged',check:'sameOwners'},
@@ -662,6 +927,7 @@ export const expectedObservations=[
  {name:'access: the private board stays refused',check:'accessUnchanged'},
  {name:'broken fixture: widened access',check:'accessUnchanged',fixture:true},
  {name:'routing gate: a ready, pinned candidate accepted; an unready one and a broken pin refused',check:'routingGate'},
+ {name:'identities: revision, both apps\' images and builds, the pinned Add-on, Engine, worker and gateway',check:'identitiesRecorded',defined:3527},
  {name:'the run reached its end',check:'ranToEnd'},
 ];
 /** Every verdict of a run judged again from the observations its evidence file holds (`observations.<name>` is
@@ -675,13 +941,23 @@ export function judgeAgain(evidence,expected=expectedObservations) {
  /** @type {Record<string,Judged>} */
  const verdicts={};
  const format=Number.isInteger(/** @type {any} */ (evidence).format)?/** @type {any} */ (evidence).format:0;
- for(const [name,{check,args,expect}] of Object.entries(evidence.observations??{})) {
+ for(const [name,{check,args:recorded,expect}] of Object.entries(evidence.observations??{})) {
   const judge=/** @type {Record<string,(...args:any[])=>Judged>} */ (checks)[check];
+  // A continuity window's samples named by their journey (`{journey}`, compacted) are that journey's samples as recorded.
+  const args=check==='continuity'&&recorded?.[0]&&typeof recorded[0]==='object'&&!Array.isArray(recorded[0])&&typeof recorded[0].journey==='string'?[/** @type {any} */ (evidence).journeys?.[recorded[0].journey]??[],...recorded.slice(1)]:recorded;
   if(!judge) { verdicts[name]=unknown(`no check named ${check}`); continue; }
-  const given=check==='coherentPairs'?[args[0],allowedFrom(args[1])]:args;
-  const judged=expect==='fail'?caught(judge(...given)):judge(...given);
+  const rule=/** @type {any} */ (expected.find(found=>found.name===name)??{});
+  // What a check is held to comes from here, never from the evidence (#3527): the owners each identifier must reach, the
+  // Screen judged whole, the browser visits a run makes.
+  const given=check==='coherentPairs'?[args[0],allowedFrom(args[1]),{browserVisits:rule.browserVisits??0}]
+   :check==='oneOwner'&&rule.owners?[args[0],rule.owners]
+   :check==='exclusiveControl'&&rule.whole?[{...args[0],whole:true}]
+   :check==='movesKept'&&rule.moves?[args[0],rule.moves]:args;
+  let judged;
+  try { judged=judge(...given); } catch(error) { judged=unknown(`the observation could not be read: ${String(/** @type {Error} */ (error)?.message).slice(0,80)}`); }
+  judged=expect==='fail'?caught(judged):judged;
   // Recorded before the observation was defined as it is now (#3532): it certifies nothing, but a failure stays one.
-  const defined=expected.find(found=>found.name===name)?.defined??0;
+  const defined=rule.defined??0;
   verdicts[name]=defined&&formatRank(format)<formatRank(defined)&&judged.verdict!=='fail'?unknown(`recorded in evidence format ${format||'before formats'}, before this observation was defined as it is now (${defined})`,{was:judged.verdict}):judged;
  }
  for(const {name,check,fixture} of expected) {
@@ -698,6 +974,44 @@ export function missedFixtures(evidence) {
  const verdicts=judgeAgain(evidence);
  return Object.entries(evidence.observations??{}).filter(([name,{expect}])=>expect==='fail'&&verdicts[name].verdict!=='pass').map(([name])=>name);
 }
+/** The evidence with every continuity window's samples named by their journey instead of copied (#3527): the same file,
+ * judged the same, without each journey's samples repeated in every window. Only samples identical to a journey's own
+ * are named; any other stays as it was. @param {any} evidence */
+export function compacted(evidence) {
+ const journeysOf=evidence.journeys??{};
+ const same=(/** @type {unknown} */ samples)=>Object.keys(journeysOf).find(name=>JSON.stringify(journeysOf[name])===JSON.stringify(samples))??null;
+ const cache=new Map();
+ const observations=Object.fromEntries(Object.entries(evidence.observations??{}).map(([name,observed])=>{
+  const first=/** @type {any} */ (observed).args?.[0];
+  if(/** @type {any} */ (observed).check!=='continuity'||!Array.isArray(first)) return [name,observed];
+  if(!cache.has(first)) cache.set(first,same(first));
+  const journey=cache.get(first);
+  return [name,journey?{.../** @type {any} */ (observed),args:[{journey},.../** @type {any} */ (observed).args.slice(1)]}:observed];
+ }));
+ // The verdicts written beside the observations are left out: replay judges them again from the observations alone.
+ const rest=Object.fromEntries(Object.entries(evidence).filter(([key])=>key!=='verdicts'));
+ return {...rest,observations};
+}
+
+/** Whether a run's broken fixtures are all there and all caught (#3527): every fixture a complete run records, by its
+ * name, its check and its kind, each judged caught. A fixture missing, recorded under another check or not as a fixture,
+ * or not caught, keeps the area from passing; one recorded beyond those expected is listed, and missed if not caught.
+ * This is the area's coverage of its fixtures only: the run's verdict is judgeAgain's.
+ * @param {{format?:number,observations?:Record<string,{check:string,args:any[],expect?:'fail'}>}} evidence */
+export function fixtureCoverage(evidence) {
+ const verdicts=judgeAgain(evidence);
+ const wanted=expectedObservations.filter(found=>found.fixture);
+ const missing=[], miskinded=[], missed=[];
+ for(const {name,check} of wanted) {
+  const found=evidence.observations?.[name];
+  if(!found) missing.push(name);
+  else if(found.check!==check||found.expect!=='fail') miskinded.push(name);
+  else if(verdicts[name]?.verdict!=='pass') missed.push(name);
+ }
+ const extra=Object.entries(evidence.observations??{}).filter(([name,{expect}])=>expect==='fail'&&!wanted.some(found=>found.name===name)).map(([name])=>name);
+ missed.push(...extra.filter(name=>verdicts[name]?.verdict!=='pass'));
+ return {expected:wanted.length,caught:wanted.length-missing.length-miskinded.length-missed.filter(name=>!extra.includes(name)).length,missing,miskinded,missed,extra,complete:!missing.length&&!miskinded.length&&!missed.length};
+}
 /** @param {{from:number,identities:string[]}[]} steps */
 export const allowedFrom=steps=>(/** @type {number} */ at)=>[...steps].filter(step=>step.from<=at).pop()?.identities??[];
 
@@ -706,11 +1020,19 @@ export const allowedFrom=steps=>(/** @type {number} */ at)=>[...steps].filter(st
 if(process.argv[1]&&import.meta.url===(await import('node:url')).pathToFileURL(process.argv[1]).href) {
  const { readFileSync }=await import('node:fs');
  const evidence=JSON.parse(readFileSync(process.argv[2],'utf8'));
+ // `--compact <out>` writes the evidence with each continuity window's samples named by their journey (`compacted`).
+ if(process.argv[3]==='--compact') {
+  const { writeFileSync }=await import('node:fs');
+  writeFileSync(process.argv[4],`${JSON.stringify(compacted(evidence))}\n`);
+  process.exit(0);
+ }
  if(process.argv[3]==='--fixtures') {
-  const missed=missedFixtures(evidence);
-  const fixtures=Object.values(evidence.observations??{}).filter(observed=>observed.expect==='fail').length;
-  if(!fixtures||missed.length) { console.error(`pair handoff: broken fixtures not caught: ${missed.join(', ')||'none recorded'}`); process.exit(1); }
-  console.log(`pair handoff: all ${fixtures} broken fixtures caught`);
+  const coverage=fixtureCoverage(evidence);
+  if(!coverage.complete) {
+   for(const [what,names] of [['missing',coverage.missing],['recorded under another check or kind',coverage.miskinded],['not caught',coverage.missed]]) if(names.length) console.error(`pair handoff: broken fixtures ${what}: ${names.join(', ')}`);
+   process.exit(1);
+  }
+  console.log(`pair handoff: all ${coverage.expected} expected broken fixtures recorded and caught${coverage.extra.length?` (and ${coverage.extra.length} more)`:''}; the run's own verdict is judged apart`);
   process.exit(0);
  }
  const verdicts=judgeAgain(evidence);
