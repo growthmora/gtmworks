@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -18,19 +18,34 @@ function build(env) {
  const dir=mkdtempSync(join(tmpdir(),'docker-build-ca-'));
  try {
   mkdirSync(join(dir,'bin'));
-  writeFileSync(join(dir,'bin/docker'),`#!/usr/bin/env bash\nprintf '%s\\n' "$@" > "${dir}/args"\n`);
+  // It also keeps the secret's file as the build read it, which the helper removes once the build has ended.
+  writeFileSync(join(dir,'bin/docker'),`#!/usr/bin/env bash\nprintf '%s\\n' "$@" > "${dir}/args"\nfor arg; do case $arg in id=build-ca,src=*) cp "\${arg#id=build-ca,src=}" "${dir}/secret";; esac; done\n`);
   chmodSync(join(dir,'bin/docker'),0o755);
   const ca=join(dir,'ca.crt');
   writeFileSync(ca,'-----BEGIN CERTIFICATE-----\n');
   const result=spawnSync('bash',[join(root,'scripts/docker-build.sh'),'-q','-t','gtmworks:ci','.'],{encoding:'utf8',
-   env:{PATH:`${join(dir,'bin')}:/usr/bin:/bin`,...env(ca,dir)}});
+   env:{PATH:`${join(dir,'bin')}:/usr/bin:/bin`,TMPDIR:dir,...env(ca,dir)}});
   assert.equal(result.status,0,result.stderr);
-  return readFileSync(join(dir,'args'),'utf8').trim().split('\n').map(arg=>arg.replaceAll(dir,'<dir>'));
+  const args=readFileSync(join(dir,'args'),'utf8').trim().split('\n');
+  const secret=args.find(arg=>arg.startsWith('id=build-ca,src='));
+  if(secret) {
+   // The bundle is a file of its own, gone once the build has ended; the session's CA file is left as it was.
+   assert.notEqual(secret,`id=build-ca,src=${ca}`);
+   assert.equal(existsSync(secret.slice('id=build-ca,src='.length)),false,'the bundle is removed after the build');
+   bundles.push(readFileSync(join(dir,'secret'),'utf8'));
+  }
+  return args.map(arg=>arg.startsWith('id=build-ca,src=')?'id=build-ca,src=<bundle>':arg.replaceAll(dir,'<dir>'));
  } finally { rmSync(dir,{recursive:true,force:true}); }
 }
+const bundles=[];
 
 test('the helper hands the CA the host trusts to the build as a secret, and only when that file is there',()=>{
- assert.deepEqual(build(ca=>({NODE_EXTRA_CA_CERTS:ca})),['build','--secret','id=build-ca,src=<dir>/ca.crt','-q','-t','gtmworks:ci','.']);
+ bundles.length=0;
+ assert.deepEqual(build(ca=>({NODE_EXTRA_CA_CERTS:ca})),['build','--secret','id=build-ca,src=<bundle>','-q','-t','gtmworks:ci','.']);
+ // #3641: a bundle of this host's own roots, then the extra CA. Turbopack (`next build`'s Google fonts) trusts
+ // SSL_CERT_FILE alone, so a lone extra CA there would be its only root.
+ const roots=['/etc/ssl/certs/ca-certificates.crt','/etc/pki/tls/certs/ca-bundle.crt','/etc/ssl/cert.pem'].find(path=>existsSync(path));
+ assert.equal(bundles[0],(roots?`${readFileSync(roots,'utf8')}\n`:'')+'-----BEGIN CERTIFICATE-----\n');
  // No CA, an empty name or a missing file: the plain build CI and a release run.
  for(const env of [()=>({}),()=>({NODE_EXTRA_CA_CERTS:''}),(_,dir)=>({NODE_EXTRA_CA_CERTS:join(dir,'missing.crt')})])
   assert.deepEqual(build(env),['build','-q','-t','gtmworks:ci','.']);
@@ -47,7 +62,7 @@ test('the helper builds on the host network with the HTTPS proxy and no-proxy li
  for(const env of [{HTTPS_PROXY:proxy,NO_PROXY:noProxy},{https_proxy:proxy,no_proxy:noProxy},{HTTPS_PROXY:proxy,NO_PROXY:noProxy,HTTP_PROXY:proxy,http_proxy:proxy}])
   assert.deepEqual(build(()=>env),['build',...withProxy,'-q','-t','gtmworks:ci','.']);
  // With the CA too: the secret first, then the proxy.
- assert.deepEqual(build(ca=>({NODE_EXTRA_CA_CERTS:ca,HTTPS_PROXY:proxy,NO_PROXY:noProxy})),['build','--secret','id=build-ca,src=<dir>/ca.crt',...withProxy,'-q','-t','gtmworks:ci','.']);
+ assert.deepEqual(build(ca=>({NODE_EXTRA_CA_CERTS:ca,HTTPS_PROXY:proxy,NO_PROXY:noProxy})),['build','--secret','id=build-ca,src=<bundle>',...withProxy,'-q','-t','gtmworks:ci','.']);
  // This host's daemon named by its socket is this host's too.
  assert.deepEqual(build(()=>({HTTPS_PROXY:proxy,NO_PROXY:noProxy,DOCKER_HOST:'unix:///var/run/docker.sock'})),['build',...withProxy,'-q','-t','gtmworks:ci','.']);
  // No HTTPS proxy (CI, a release), an empty one, or an HTTP proxy alone: the plain build on the build's own network. So
@@ -57,6 +72,8 @@ test('the helper builds on the host network with the HTTPS proxy and no-proxy li
   assert.deepEqual(build(()=>env),['build','-q','-t','gtmworks:ci','.']);
 });
 
+const caExport=/if \[ -f \/run\/secrets\/build-ca \]; then export NODE_EXTRA_CA_CERTS=\/run\/secrets\/build-ca SSL_CERT_FILE=\/run\/secrets\/build-ca; fi;/;
+
 test('every npm step of the Dockerfile trusts the build CA only while it runs, and the image keeps nothing of it',()=>{
  const dockerfile=read('Dockerfile');
  const runs=dockerfile.replace(/\\\n/g,' ').split('\n').filter(line=>/^RUN\b/.test(line));
@@ -65,8 +82,9 @@ test('every npm step of the Dockerfile trusts the build CA only while it runs, a
  assert.equal(npm.length,3,npm.join('\n'));
  for(const line of npm) {
   assert.match(line,/^RUN --mount=type=secret,id=build-ca\s/,line);
-  // A build given no secret has no file there and sets nothing.
-  assert.match(line,/if \[ -f \/run\/secrets\/build-ca \]; then export NODE_EXTRA_CA_CERTS=\/run\/secrets\/build-ca; fi;/,line);
+  // A build given no secret has no file there and sets nothing. Node reads NODE_EXTRA_CA_CERTS; Turbopack, which fetches
+  // the Google fonts in its own Rust code, reads SSL_CERT_FILE (#3641).
+  assert.match(line,caExport,line);
  }
  // No image setting names the CA or a proxy: the secret is mounted for one step and never written to a layer.
  for(const line of dockerfile.split('\n').filter(line=>/^(ENV|ARG|COPY|ADD)\b/.test(line)))
@@ -80,7 +98,7 @@ test('the Plan board Add-on\'s npm step trusts the build CA only while it runs, 
  assert.equal(npm.length,1,npm.join('\n'));
  for(const line of npm) {
   assert.match(line,/^RUN --mount=type=secret,id=build-ca\s/,line);
-  assert.match(line,/if \[ -f \/run\/secrets\/build-ca \]; then export NODE_EXTRA_CA_CERTS=\/run\/secrets\/build-ca; fi;/,line);
+  assert.match(line,caExport,line);
  }
  for(const line of dockerfile.split('\n').filter(line=>/^(ENV|ARG|COPY|ADD)\b/.test(line)))
   assert.doesNotMatch(line,/build-ca|NODE_EXTRA_CA_CERTS|proxy/i,line);
@@ -148,4 +166,49 @@ test('the install lane machine trusts the machine extra CA beside its own roots,
  // SSL_CERT_DIR adds a folder to the default one, so the machine's own roots stay.
  assert.match(start,/-v "\$\(realpath "\$NODE_EXTRA_CA_CERTS"\):\/etc\/gtmworks-extra-ca\/extra\.crt:ro" -e SSL_CERT_DIR=\/etc\/ssl\/certs:\/etc\/gtmworks-extra-ca/);
  assert.match(start,/docker run -d --privileged [^\n]*\\\n\s+\$\{ca\[@\]\+"\$\{ca\[@\]\}"\} -v "\$work\/src:\$work\/src" docker:/);
+});
+
+// #3641: the update areas build fixed older releases (scripts/ci-install-lib.sh release_image), whose Dockerfiles take no
+// CA. Where the helper hands one over, they are built from their Dockerfile rewritten as this one is; the commit's own
+// checkout is not changed, and CI's builds, which hand no CA over, read the commit's own Dockerfile.
+test('a fixed release\'s npm steps are rewritten to trust the build CA as this Dockerfile\'s do, and only for a build handed one',()=>{
+ const rewrite=dockerfile=>spawnSync('bash',['-c','. scripts/ci-install-lib.sh; release_dockerfile_with_ca'],{input:dockerfile,encoding:'utf8'}).stdout;
+ const lib=read('scripts/ci-install-lib.sh');
+ for(const commit of ['previous_release_commit','before_sandbox_release_commit']) {
+  const sha=lib.match(new RegExp(`^${commit}=([0-9a-f]{40})$`,'m'))[1];
+  const old=spawnSync('git',['show',`${sha}:Dockerfile`],{encoding:'utf8'});
+  if(old.status!==0) continue; // A shallow checkout without the commit: the case below holds the same lines.
+  const runs=rewrite(old.stdout).split('\n').filter(line=>/^RUN\b/.test(line)&&/\bnpm (ci|run build)\b/.test(line));
+  assert.equal(runs.length,3,runs.join('\n'));
+  for(const line of runs) { assert.match(line,/^RUN --mount=type=secret,id=build-ca\s/,line); assert.match(line,caExport,line); }
+ }
+ assert.equal(rewrite('FROM node AS build\nRUN npm ci\nRUN npm ci --omit=dev\nRUN npm run build\nRUN npm cache clean\nRUN echo npm ci\n'),
+  'FROM node AS build\n'+['npm ci','npm ci --omit=dev','npm run build'].map(step=>`RUN --mount=type=secret,id=build-ca if [ -f /run/secrets/build-ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/build-ca SSL_CERT_FILE=/run/secrets/build-ca; fi; ${step}\n`).join('')+'RUN npm cache clean\nRUN echo npm ci\n');
+ // This checkout's Dockerfile already trusts it: rewritten, it is the same file.
+ assert.equal(rewrite(read('Dockerfile')),read('Dockerfile'));
+});
+
+test('release_image builds a fixed release from its rewritten Dockerfile only when the helper hands a CA over',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'release-image-ca-'));
+ try {
+  mkdirSync(join(dir,'bin')); mkdirSync(join(dir,'src'));
+  writeFileSync(join(dir,'src/Dockerfile'),'FROM node\nRUN npm ci\n');
+  writeFileSync(join(dir,'ca.crt'),'ca\n');
+  // A stand-in docker: no image is on the machine yet, and a build keeps the Dockerfile it was handed.
+  writeFileSync(join(dir,'bin/docker'),`#!/usr/bin/env bash\necho "$*" >> "${dir}/log"\n[[ $1 != image ]] || exit 1\nif [[ $1 == build ]]; then while (( $# )); do [[ $1 != -f ]] || cp "$2" "${dir}/built"; shift; done; fi\n`);
+  chmodSync(join(dir,'bin/docker'),0o755);
+  const run=ca=>{
+   rmSync(join(dir,'log'),{force:true}); rmSync(join(dir,'built'),{force:true});
+   const out=spawnSync('bash',['-c',`. scripts/ci-install-lib.sh; release_image abc123 localhost:5000/gtmworks:0.0.0-main ${dir}/src`],{encoding:'utf8',
+    env:{PATH:`${join(dir,'bin')}:/usr/bin:/bin`,TMPDIR:dir,NODE_EXTRA_CA_CERTS:ca,GTMWORKS_RELEASE_IMAGES:''}});
+   assert.equal(out.status,0,out.stderr);
+   return readFileSync(join(dir,'log'),'utf8').trim().split('\n').find(line=>line.startsWith('build '));
+  };
+  const handed=run(join(dir,'ca.crt'));
+  assert.match(handed,new RegExp(`^build --secret id=build-ca,src=\\S+ -q -f ${dir}/tmp\\.\\w+/Dockerfile -t gtmworks-release:abc123 ${dir}/src$`),handed);
+  assert.match(readFileSync(join(dir,'built'),'utf8'),caExport);
+  assert.equal(readFileSync(join(dir,'src/Dockerfile'),'utf8'),'FROM node\nRUN npm ci\n','the release\'s own checkout is not changed');
+  assert.deepEqual(readdirSync(dir).filter(name=>name.startsWith('tmp.')),[],'the rewritten Dockerfile goes once the build has ended');
+  assert.equal(run(''),`build -q -t gtmworks-release:abc123 ${dir}/src`,'without a CA, the commit\'s own Dockerfile');
+ } finally { rmSync(dir,{recursive:true,force:true}); }
 });

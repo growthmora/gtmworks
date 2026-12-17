@@ -64,22 +64,27 @@ mirror_ref() {
 # hit its rate limit; then tagged under the install's name without its digest (a digest is no tag's target). Docker Hub
 # answers only what the mirror cannot serve. Every Docker Hub image the list holds names a tag
 # (tests/ci-install-machine.test.mjs holds them to name:tag@digest).
-# It prints, a line each, the reference `./ci.sh install` saves into its machine (#3636): the one given wherever it
-# resolves on this host, as on Docker's containerd image store, which finds a tagged image by its digest too; else, after
-# the mirror served it, that tag. A classic image store finds the tagged image by the mirror's digest only, and asking
-# Docker Hub for its own would cost an anonymous Hub pull for a manifest; saved by its tag, the machine loads it under
-# that name. (A save by a digest carries no name: a classic store loads it untagged.)
+# It prints, a line each, the reference `./ci.sh install` saves into its machine (#3636, #3641): an image pinned by
+# `name:tag@digest` by its tag, first pointed at that digest here, and any other as given. A save by a digest carries no
+# name, so the machine loaded it untagged and pulled the reference again from Docker Hub; the lane's machine, on the
+# containerd image store, keeps the index digest of an image saved by its tag and finds it by `name:tag@digest`. (A
+# classic image store finds the mirror's image by its tag alone, and asking Docker Hub for the digest would cost an
+# anonymous Hub pull for a manifest.)
 pull() {
   local image mirror
   for image; do
     if ! docker image inspect "$image" > /dev/null 2>&1; then
       if mirror=$(mirror_ref "$image") && docker pull -q "$mirror" > /dev/null 2>&1; then
         docker tag "$mirror" "${image%@*}"
-        docker image inspect "$image" > /dev/null 2>&1 || image=${image%@*}
       else
         [[ -z $mirror ]] || echo "mirror.gcr.io cannot serve $image: pulling it from Docker Hub" >&2
         docker pull -q "$image" > /dev/null
       fi
+    fi
+    # Only a reference with both a tag and a digest: a bare `name@digest` has no tag to save it by.
+    if [[ $image == *@* && ${image%@*} =~ :[^/]+$ ]]; then
+      ! docker image inspect "$image" > /dev/null 2>&1 || docker tag "$image" "${image%@*}"
+      image=${image%@*}
     fi
     printf '%s\n' "$image"
   done

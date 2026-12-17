@@ -124,8 +124,11 @@ case "${1:-}" in
     # By its absolute path: Docker reads a bare name such as ca.pem as a named volume, not this file.
     ca=(-v "$(realpath "$NODE_EXTRA_CA_CERTS"):/etc/gtmworks-extra-ca/extra.crt:ro" -e SSL_CERT_DIR=/etc/ssl/certs:/etc/gtmworks-extra-ca)
   fi
+  # On the containerd image store (#3641): a classic store keeps no digest for a loaded image, so the install's
+  # `name:tag@digest` references were each pulled from Docker Hub again; this store keeps the index digest of an image
+  # saved by its tag (scripts/ci-install-machine.sh pull prints each so), and finds it by that digest, as this host does.
   docker run -d --privileged --name "$name" --label "$(label "$work")" -e DOCKER_TLS_CERTDIR= -p "127.0.0.1:$port:2375" \
-    ${ca[@]+"${ca[@]}"} -v "$work/src:$work/src" docker:28.5.1-dind > /dev/null
+    ${ca[@]+"${ca[@]}"} -v "$work/src:$work/src" docker:28.5.1-dind --feature containerd-snapshotter > /dev/null
   ;;
  remove)
   work=$2 lane=$3

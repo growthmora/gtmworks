@@ -201,8 +201,8 @@ test('pull reads a missing Docker Hub image through mirror.gcr.io by the same re
   assert.equal(out.status, 0, out.stderr);
   // A digest cannot be a tag's target: the tag is the reference without it, and Docker then finds the image by both.
   assert.deepEqual(calls, [
-    `pull -q mirror.gcr.io/${postgres}`, `tag mirror.gcr.io/${postgres} supabase/postgres:17.6.1.136`,
-    `pull -q mirror.gcr.io/library/${alpine}`, `tag mirror.gcr.io/library/${alpine} alpine:3.21`,
+    `pull -q mirror.gcr.io/${postgres}`, `tag mirror.gcr.io/${postgres} supabase/postgres:17.6.1.136`, `tag ${postgres} supabase/postgres:17.6.1.136`,
+    `pull -q mirror.gcr.io/library/${alpine}`, `tag mirror.gcr.io/library/${alpine} alpine:3.21`, `tag ${alpine} alpine:3.21`,
   ]);
 });
 
@@ -220,8 +220,10 @@ test('pull fails when neither the mirror nor Docker Hub serves an image', () => 
 test('pull never sends another registry\'s image to the mirror, and pulls nothing the host already has', () => {
   const { out, calls } = pulls([playwright, alpine, 'docker.io/library/nginx:1.28.0-alpine'], { present: [alpine] });
   assert.equal(out.status, 0, out.stderr);
+  // The image already here is pointed at under its tag, which is what the machine is handed (#3641).
   assert.deepEqual(calls, [
     `pull -q ${playwright}`,
+    `tag ${alpine} alpine:3.21`,
     'pull -q mirror.gcr.io/library/nginx:1.28.0-alpine', 'tag mirror.gcr.io/library/nginx:1.28.0-alpine docker.io/library/nginx:1.28.0-alpine',
   ]);
 });
@@ -237,10 +239,17 @@ test('pull asks Docker Hub nothing after the mirror served an image a classic im
   assert.equal(out.stdout, 'alpine:3.21\n');
 });
 
-test('pull prints, in order, the reference to save for each image: the given one wherever it resolves on this host', () => {
-  const { out } = pulls([playwright, alpine, postgres], { present: [alpine], refuse: [`mirror.gcr.io/${postgres}`] });
+// #3641: a save by a digest carries no name, so the lane's machine loaded each pinned image untagged and pulled its
+// `name:tag@digest` from Docker Hub again. Saved by its tag, pointed at that digest here, the machine's containerd image
+// store keeps the image's index digest and finds it by the install's reference.
+test('pull prints, in order, the reference to save for each image: a pinned one by its tag, pointed at its digest, any other as given', () => {
+  const { out, calls } = pulls([playwright, alpine, postgres], { present: [alpine], refuse: [`mirror.gcr.io/${postgres}`] });
   assert.equal(out.status, 0, out.stderr);
-  assert.equal(out.stdout, [playwright, alpine, postgres, ''].join('\n'));
-  const containerd = pulls([alpine]);
-  assert.equal(containerd.out.stdout, `${alpine}\n`, 'a store that finds the tagged image by its digest saves it by that digest');
+  assert.equal(out.stdout, [playwright, 'alpine:3.21', 'supabase/postgres:17.6.1.136', ''].join('\n'));
+  assert.ok(calls.includes(`tag ${alpine} alpine:3.21`), 'the tag names the pinned digest before it is saved');
+  // A bare `name@digest` has no tag to save it by, and is printed as given.
+  const bare = 'example/tool@sha256:' + 'a'.repeat(64);
+  const untagged = pulls([bare], { present: [bare] });
+  assert.equal(untagged.out.stdout, `${bare}\n`);
+  assert.deepEqual(untagged.calls, []);
 });

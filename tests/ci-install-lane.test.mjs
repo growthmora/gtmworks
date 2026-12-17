@@ -16,7 +16,7 @@ const fakeDocker = String.raw`#!/usr/bin/env bash
 state=$FAKE_DOCKER_STATE
 host=$state/$(printf %s "${'${DOCKER_HOST:-local}'}" | tr -c 'A-Za-z0-9' _); mkdir -p "$host"
 case $1 in
- run) shift; name= label=
+ run) shift; name= label=; case " $* " in *' --privileged '*) printf '%s\n' "$@" > "$state/run-args";; esac
   while (($#)); do case $1 in --name) name=$2; shift;; --label) label=$2; shift;; esac; shift; done
   for f in "$host"/*; do [ -e "$f" ] || continue; read -r n _ < "$f"; [ "$n" != "$name" ] || { echo "Conflict: $name is in use" >&2; exit 125; }; done
   if [ -n "${'${FAKE_DOCKER_RUN_WAIT:-}'}" ]; then touch "$state/starting"; sleep "$FAKE_DOCKER_RUN_WAIT"; fi
@@ -358,5 +358,18 @@ echo "/dev/vda 264000000 1000 $free 1% /var/lib/docker"
   assert.equal(code, 0, stderr);
   assert.doesNotMatch(stderr, /GB free/);
   assert.equal(existsSync(join(run.state, 'started')), true, 'this run\'s machine started');
+  cleanedUp(run.state);
+});
+
+// #3641: on Docker 28's classic image store the machine kept no digest for an image the lane loaded, so each pinned
+// `name:tag@digest` the proof ran was pulled from Docker Hub again, the rate limit #3624 moved the pulls to the host to
+// avoid. The machine runs on the containerd image store, which keeps the index digest of an image saved by its tag.
+test('the lane starts its machine on the containerd image store', async t => {
+  const run = lane(t, {});
+  const [{ code }, stderr] = await Promise.all([run.ended, run.written]);
+  assert.equal(code, 0, stderr);
+  const args = readFileSync(join(run.state, 'run-args'), 'utf8').trim().split('\n');
+  // The machine's own start: the flag goes to its dockerd, after the image it runs.
+  assert.deepEqual(args.slice(-3), ['docker:28.5.1-dind', '--feature', 'containerd-snapshotter']);
   cleanedUp(run.state);
 });

@@ -165,6 +165,64 @@ if [ -n "\${UPDATE_SOURCE:-}" ]; then cp "$UPDATE_SOURCE" scripts/install.sh; fi
 // X-Real-IP, the auth rate limit's key, issue #41) would never load. The new config is checked before anything changes;
 // the gateway is recreated on it after migrations and before the app starts: the worker reaches the database through the
 // gateway, so no service restarts once the worker runs (tests/setup-code.test.mjs).
+// #3641: a cloud session's network re-signs every TLS connection, and the update's source download runs in an alpine
+// container that trusts alpine's roots alone, so `./ci.sh install agents` stopped at `certificate verify failed`. The
+// lane names its extra CA in GTMWORKS_EXTRA_CA; the download then trusts it beside alpine's roots. A real install names
+// none, and the download is the one it always was. The download block of install.sh runs here with stand-ins: a
+// `docker` that runs the container's script on this machine with /install and alpine's roots moved under a folder of
+// the test's, and a `wget` that records the file it would trust.
+test('the update download trusts GTMWORKS_EXTRA_CA beside alpine\'s roots only when it names a file, and keeps nothing of it', t => {
+ const source=readFileSync('scripts/install.sh','utf8');
+ const lines=source.split('\n');
+ const start=lines.findIndex(line=>line==='  rm -f .install-lock/extra-ca.crt');
+ const end=lines.findIndex((line,index)=>index>start&&line==='  rm -f .install-lock/extra-ca.crt');
+ assert.ok(start>0&&end>start,'install.sh has the download block');
+ assert.match(lines.slice(start,end).join('\n'),/docker run --rm -e GH_TOKEN -v "\$PWD:\/install" "\$alpine_image" sh -ec '/,'the container takes the same mount and no other');
+ const run=env=>{
+  const directory=mkdtempSync(join(tmpdir(),'gtmworks-update-ca-'));
+  try {
+   for(const folder of ['bin','.install-lock','alpine/etc/ssl/certs']) mkdirSync(join(directory,folder),{recursive:true});
+   writeFileSync(join(directory,'alpine/etc/ssl/certs/ca-certificates.crt'),'alpine roots\n');
+   writeFileSync(join(directory,'extra.crt'),'session ca\n');
+   writeFileSync(join(directory,'bin/wget'),`#!/bin/sh\nif [ -n "\${SSL_CERT_FILE:-}" ]; then cat "$SSL_CERT_FILE"; else echo 'no SSL_CERT_FILE'; fi > "${directory}/trusted"\n`,{mode:0o755});
+   writeFileSync(join(directory,'bin/tar'),'#!/bin/sh\n',{mode:0o755});
+   const script=`docker() {
+  ls .install-lock > "${directory}/handed"
+  while [ "$1" != "$alpine_image" ]; do shift; done; shift
+  body=$(printf '%s' "$3" | sed -e "s#/install#${directory}#g" -e "s#/etc/ssl#${directory}/alpine/etc/ssl#g" -e "s#/tmp/ca.crt#${directory}/bundle#g")
+  shift 3
+  sh -ec "$body" sh "$@"
+}
+alpine_image=${alpineImage} ref=main repository=${repository}
+${lines.slice(start,end+1).join('\n')}`;
+   const out=spawnSync('sh',['-eu','-c',script],{cwd:directory,encoding:'utf8',
+    env:{PATH:`${directory}/bin:/usr/bin:/bin`,GH_TOKEN:'',...env(directory)}});
+   assert.equal(out.status,0,out.stderr);
+   return {handed:readFileSync(join(directory,'handed'),'utf8'),trusted:readFileSync(join(directory,'trusted'),'utf8'),
+    left:readdirSync(join(directory,'.install-lock'))};
+  } finally { rmSync(directory,{recursive:true,force:true}); }
+ };
+ const withCa=run(directory=>({GTMWORKS_EXTRA_CA:join(directory,'extra.crt')}));
+ assert.equal(withCa.handed,'extra-ca.crt\n','the CA reaches the container through the install folder it mounts');
+ assert.equal(withCa.trusted,'alpine roots\nsession ca\n','alpine\'s own roots, then the extra CA');
+ assert.deepEqual(withCa.left,[],'no copy of the CA is left once the download is done');
+ // No variable, an empty one or a missing file: nothing handed over, and the download trusts alpine's roots alone.
+ for(const env of [()=>({}),()=>({GTMWORKS_EXTRA_CA:''}),directory=>({GTMWORKS_EXTRA_CA:join(directory,'missing.crt')})]) {
+  const plain=run(env);
+  assert.equal(plain.handed,'');
+  assert.equal(plain.trusted,'no SSL_CERT_FILE\n');
+ }
+});
+
+// #3641: `./ci.sh install` names the extra CA it already hands its machine and builds, for the install's helper
+// containers, only when that file is there.
+test('the install lane names the host\'s extra CA to the install as GTMWORKS_EXTRA_CA, and only when there is one', () => {
+ const lane=readFileSync('ci.sh','utf8').split('\n install)')[1].split('\n  ;;')[0];
+ const line='  if [[ -n ${NODE_EXTRA_CA_CERTS:-} && -f $NODE_EXTRA_CA_CERTS ]]; then export GTMWORKS_EXTRA_CA; GTMWORKS_EXTRA_CA=$(realpath "$NODE_EXTRA_CA_CERTS"); fi';
+ assert.ok(lane.includes(line),'the lane exports it under that condition');
+ assert.ok(lane.indexOf(line)<lane.indexOf('bash scripts/ci-install-check.sh'),'before the proof runs');
+});
+
 test('update checks the new gateway config before migrating and recreates the gateway on it before the app', t => {
  const directory=mkdtempSync(join(tmpdir(),'gtmworks-update-gateway-'));
  t.after(()=>rmSync(directory,{recursive:true,force:true}));

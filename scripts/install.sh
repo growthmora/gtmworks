@@ -2818,7 +2818,16 @@ elif [ "$operation" = update ]; then
   repository=$(sed -n 's/^ *"owner": *"\([a-zA-Z0-9-]*\)".*/\1/p' lib/repository.json 2> /dev/null || true)/gtmworks
   [ "$repository" != /gtmworks ] || { echo 'lib/repository.json names no owner: this checkout is not whole.' >&2; exit 1; }
   echo "Downloading update source: $ref"
+  # An extra CA the install lane names (GTMWORKS_EXTRA_CA, a cloud session's re-signing network, #3641) goes to the
+  # download beside alpine's own roots, through the install folder the container already mounts; a real install names
+  # none, and the download trusts alpine's roots alone, as it always did.
+  rm -f .install-lock/extra-ca.crt
+  if [ -n "${GTMWORKS_EXTRA_CA:-}" ] && [ -f "$GTMWORKS_EXTRA_CA" ]; then cp "$GTMWORKS_EXTRA_CA" .install-lock/extra-ca.crt; fi
   docker run --rm -e GH_TOKEN -v "$PWD:/install" "$alpine_image" sh -ec '
+    if [ -f /install/.install-lock/extra-ca.crt ]; then
+      cat /etc/ssl/certs/ca-certificates.crt /install/.install-lock/extra-ca.crt > /tmp/ca.crt
+      export SSL_CERT_FILE=/tmp/ca.crt
+    fi
     if [ -n "${GH_TOKEN:-}" ]; then
       wget -qO /install/.install-lock/source.tgz --header "Authorization: Bearer $GH_TOKEN" \
         "https://api.github.com/repos/$2/tarball/$1"
@@ -2828,6 +2837,7 @@ elif [ "$operation" = update ]; then
     echo "Extracting update source..."
     tar -xzf /install/.install-lock/source.tgz -C /install --strip-components=1
   ' sh "$ref" "$repository"
+  rm -f .install-lock/extra-ca.crt
   # The release this update downloaded finishes it with its own installer (#389): this one's steps are the previous
   # release's, which know neither the new release's migration stages nor its sandboxes. The lock, held on descriptor 9,
   # and the scratch folder with the previous Engine files pass to it; this run's exit cleanup does not run.
