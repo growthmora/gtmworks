@@ -124,9 +124,10 @@ export function withStamp(body, closedAt, merge) {
   return stampLine.test(text) ? text.replace(stampLine, line) : `${text.replace(/\s+$/, '')}\n\n${line}\n`;
 }
 
-/** How long before an issue's close the pull request that closed it merged, at most, and after it, for the two clocks. */
+/** How long before an issue's close the pull request that closed it merged, at most. */
 export const MERGE_BEFORE_CLOSE_MS = 2 * 60 * 1000;
-const MERGE_AFTER_CLOSE_MS = 5 * 1000;
+/** How long after the close its merge may read, at most: the merge's time and the close's are two clocks. */
+export const MERGE_AFTER_CLOSE_MS = 5 * 1000;
 const mergeTitle = pr => new RegExp(`(?:\\(#${pr}\\)\\s*$|^Merge pull request #${pr}\\b)`);
 
 /** The merge that closed issue `number` at `closedAt`, as `{ commit, pr }`, or undefined when the evidence does not name one
@@ -137,13 +138,18 @@ const mergeTitle = pr => new RegExp(`(?:\\(#${pr}\\)\\s*$|^Merge pull request #$
  * close, and its one commit whose title names it (a squash merge's `… (#n)`). A close by a person with no such merge, two
  * such pull requests, or a commit not found, is uncertain, and the stamp then names the time only. */
 export function closingMerge({ number, closedAt, references = [], commits = [], repo }) {
-  const pr = closingPullRequest({ number, closedAt, references, repo });
+  return mergeOf(closingPullRequest({ number, closedAt, references, repo }), commits);
+}
+
+/** Pull request `pr`'s one commit among `commits` (`{ sha, title }`), as `{ commit, pr }`, or undefined. */
+export function mergeOf(pr, commits = []) {
   if (pr === undefined) return undefined;
   const found = commits.filter(commit => /^[0-9a-f]{40}$/.test(commit.sha ?? '') && mergeTitle(pr).test(commit.title ?? ''));
   return found.length === 1 ? { commit: found[0].sha, pr } : undefined;
 }
 
-/** The one pull request of `closingMerge`'s evidence that closed issue `number` at `closedAt`, or undefined. */
+/** The one pull request of this repository whose body closes issue `number` and that merged just before `closedAt`, among
+ * the pull requests that mention it (`references`), or undefined for none or several. */
 export function closingPullRequest({ number, closedAt, references = [], repo }) {
   const closed = Date.parse(closedAt);
   if (!Number.isFinite(closed)) return undefined;
@@ -362,10 +368,13 @@ function readClosingMerge(env, number, closedAt) {
   try {
     const references = ghLines(['api', `repos/${env.REPO}/issues/${number}/timeline`, '-X', 'GET', '-f', 'per_page=100', '--paginate', '--jq', '.[] | select(.event == "cross-referenced" and .source.issue.pull_request != null) | {number: .source.issue.number, repo: .source.issue.repository.full_name, body: .source.issue.body, merged_at: .source.issue.pull_request.merged_at}']);
     // A close no pull request made for sure reads no commits.
-    if (closingPullRequest({ number, closedAt, references, repo: env.REPO }) === undefined) return undefined;
+    const pr = closingPullRequest({ number, closedAt, references, repo: env.REPO });
+    if (pr === undefined) return undefined;
+    // The newest 100 commits from the tip: the stamp runs within minutes of the close, and a merge further back is not found,
+    // so the stamp names the time alone.
     const tip = /^[0-9a-f]{40}$/.test(env.GITHUB_SHA ?? '') ? ['-f', `sha=${env.GITHUB_SHA}`] : [];
     const commits = ghLines(['api', '-X', 'GET', `repos/${env.REPO}/commits`, ...tip, '-f', 'per_page=100', '--jq', '.[] | {sha, title: (.commit.message | split("\n")[0])}']);
-    return closingMerge({ number, closedAt, references, commits, repo: env.REPO });
+    return mergeOf(pr, commits);
   } catch (error) {
     console.log(`::warning::could not read which merge closed #${number}, so its stamp names the time only: ${error.message.split('\n')[0]}`);
     return undefined;
