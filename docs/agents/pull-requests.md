@@ -46,7 +46,7 @@ conflict first, the same conflict the merge queue table below starts with (#3625
 
 | Case | How it reads | What the session does |
 | --- | --- | --- |
-| No CI run on the head | `gh api repos/growthmora/gtmworks/pulls/<n> --jq .mergeable_state` prints `dirty` | merge `main` into the branch, resolve the conflict, run the checks and push; the run starts on that push. A manual dispatch (`gh workflow run ci.yml --ref <branch>`) is the fallback only when the state is `clean`. Done when the head shows a `pull_request` CI run (`gh api "repos/growthmora/gtmworks/actions/runs?event=pull_request&head_sha=<sha>"`) |
+| No CI run on the head | `gh api repos/growthmora/gtmworks/pulls/<n> --jq .mergeable_state` prints `dirty` | merge `main` into the branch, resolve the conflict, run the checks and push; the run starts on that push. When the state is anything but `dirty` (`blocked` is what a missing required `check` reads), it is no conflict: a manual dispatch (`gh workflow run ci.yml --ref <branch>`) is then the fallback only to see why the workflow does not start, as a `workflow_dispatch` run does not count for the required `check`, and the `pull_request` run comes from the branch's next push (merging `main` into it). Done when the head shows a `pull_request` CI run (`gh api "repos/growthmora/gtmworks/actions/runs?event=pull_request&head_sha=<sha>"`) |
 
 ## GitHub refuses to arm auto-merge
 
