@@ -1630,7 +1630,9 @@ test('CI runs the one line twice, gtmworks status from a new shell, an update, a
  for(const pattern of [
   /line\(\) \{ curl -fsSL "\$GTMWORKS_GET" \| sh -s -- "\$@"; \}/,
   /GTMWORKS_RELEASES="file:\/\/\$releases"/,
-  /grep -E 'Digest: sha256:\[a-f0-9\]\{64\}' one-line\.log/,
+  // #3654: the release's own image, by the digest its install.sh pins, never a helper's pull that happened to show a digest.
+  /\[\[ \$first == \*@sha256:\* \]\] \|\| fail/,
+  /grep -Fx "gtmworks v0\.0\.0: \$first" one-line\.log \|\| fail 'the log shows the image pulled by digest'/,
   /if grep -Ei 'compose build\|\\\[\\\+\\\] Building' one-line\.log; then fail/,
   /http:\/\/gateway:8080\/api\/health 200/,
   /for run in again held version; do/,
