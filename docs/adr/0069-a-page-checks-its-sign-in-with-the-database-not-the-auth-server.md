@@ -1,0 +1,39 @@
+---
+status: accepted
+date: 2026-12-17
+---
+
+# A page checks its sign-in with the database, not the auth server
+
+Decided by Hermes on #3672, as a technical choice that keeps the sign-in check as strong as it was. It came from measuring a Member's page through a frozen candidate in the pair handoff (`./ci.sh install pair-handoff`).
+
+## Context
+
+Every page, and `/api/session`, found out who was signed in by asking Supabase Auth's `GET /user` with the session's access token (`lib/supabase` `signedInUser`). The proxy asked again before each request, only to refresh a lapsed session. Auth answers `/user` from its own tables. It refuses a session that a sign-out deleted (everywhere or here: `signOut({scope:'global'|'local'})`, a password link) and a person it has shut out (`banned_until`, which a closed account and a retired legacy Agent are given).
+
+Under the pair proof's load that answer was the slowest wait in a page's path. Across the run, `/user` averaged 73–80 ms against PostgREST's few ms. In the half second while a frozen candidate was retired, it averaged 334 ms (265–423 ms) against PostgREST's 54 ms. A Member's page that a frozen candidate held has to be drawn again on A within what is left of the 1000 ms limit, about 250 ms in the worst case measured. One round to Auth there took longer than that.
+
+The app does not hold the install's JWT secret (#446, `lib/install-env.mjs` `HOST_ONLY_ENV`). With it, a break-in into the app could mint a token for anyone. So the app cannot check a token's signature itself.
+
+## Decision
+
+1. **The proxy refreshes and does not check.** `proxy.ts` reads the session from its cookie with `getSession()`, which refreshes one whose access token ran out and writes the new tokens, as `getUser()` did. It asks Auth nothing else. Nothing in the proxy refused a request on its answer.
+2. **A page reads who the token names, then asks the database.** `signedInUser` takes the session's access token and refuses at once one that could never pass: wrong audience or role, another issuer, past its expiry, or no person or session named (`lib/session-token.mjs`). It then calls `public.session_is_live()` with that token, in the same round as the page's first reads (beside the reader's Companies).
+3. **The database's API checks the signature.** PostgREST answers only a token signed with the install's secret and not expired. `session_is_live()` then answers what only Auth's tables know: the token's session row still exists for its person and is not past its `not_after`, the person is not banned or deleted, and the audience is `authenticated`. It is `security definer`, executable by `authenticated` only, and changes nothing.
+4. **Nothing is drawn before it says yes.** A no, a refusal or a failed call is signed out, exactly as an Auth refusal was. Role, Company and board access stay live through row-level security on every read, as before.
+
+Auth is still asked where its own answer is the point: a sign-in, a refresh, the Account screen and the Outside assistant's OAuth flow.
+
+## Considered options
+
+- **Verify the signature in the app with the JWT secret.** Rejected: the secret stays with the installer and the database (#446).
+- **Check only the signature and expiry (PostgREST's own check).** Rejected: a session ended elsewhere, or a closed account, would keep drawing pages until its access token expired (an hour), which weakens the check.
+- **Asymmetric signing keys, so the app could verify with a public key.** Not taken here: it changes how Auth, PostgREST, Storage and Realtime are configured in every install. That is an install change of its own, not this page's.
+- **Keep Auth's `/user` and shorten the rest.** Measured: after the page's other rounds were cut, one Auth round alone was longer than the time left in the failure window.
+
+## Consequences
+
+- A page's sign-in check is one PostgREST call, beside its first reads, in place of two Auth rounds in series (the proxy's and the page's).
+- The check is as strong as before: a sign-out everywhere, a closed account and a deleted person are refused on the next page. `tests/page-sign-in-check.spec.ts` proves each against the real stack, with a bad signature, an expired token and a wrong audience.
+- A session cookie that Auth no longer knows is no longer cleared by the proxy on the next request. The page still treats it as signed out, and the next sign-in replaces it.
+- `public.session_is_live()` reads Auth's `sessions` and `users` tables. A future Auth release that renames them would fail the check closed (everyone signed out), and the database's checks would show it before a release.

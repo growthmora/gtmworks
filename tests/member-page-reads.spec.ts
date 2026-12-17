@@ -8,15 +8,18 @@ import type { AddressInfo } from 'node:net';
 // asked in four rounds, one after another: the proxy's sign-in check, the page's own beside the reader's Companies,
 // their Role, then the sidebar's and the page's reads, which waited for the Role though they need only the Company; four of
 // them were asked twice, and two more asked the database what the Role already said. Under the install's load each
-// round is a wait on the database or the auth server (a sign-in check took 40 to 125 ms there) and each read a share of
-// the web process's one thread, so the page took 600 ms and more on A after a frozen candidate held it.
+// round is a wait on the database or the auth server (a sign-in check took 40 to 125 ms there, and 265 to 423 ms while a
+// frozen candidate was retired) and each read a share of the web process's one thread, so the page took 600 ms and more
+// on A after a frozen candidate held it. The sign-in is now the database's answer, asked beside the first reads (ADR 0069).
 // The proxy still refreshes a session whose access has run out, where the browser's cookie can be written, and the
-// page's own check still refuses a session the auth server says has ended: both are proved here too.
+// page still refuses a session the database says is not live: both are proved here too. What the database checks (the
+// token's signature, a session ended elsewhere, a closed account) is proved against the real one in
+// tests/page-sign-in-check.spec.ts.
 // The app's own production build is served here against a stand-in for Supabase that holds every answer `hold` ms and
 // notes when each read arrives: reads asked together arrive together, and a round that waits for another arrives `hold`
 // later. The Company, the reader and their Role are the stand-in's; nothing is read from the lane.
 const hold = 400;
-const company = '10000000-0000-0000-0000-0000000000aa', person = '20000000-0000-0000-0000-0000000000bb';
+const company = '10000000-0000-0000-0000-0000000000aa', person = '20000000-0000-0000-0000-0000000000bb', sessionId = '30000000-0000-0000-0000-0000000000cc';
 type Read = { at: number, method: string, path: string, query: string, body: string };
 
 const table: Record<string, unknown> = {
@@ -25,17 +28,20 @@ const table: Record<string, unknown> = {
  members: [{ person_id: person, role: 'contributor', people: { id: person, name: 'Mona', photo: null } }],
 };
 const functions: Record<string, unknown> = { can_manage_company: false, conversation_can_write: true, is_install_owner: false, sidebar_view_kept: null };
+// The stand-in's own address, which the app takes as the public one, names the issuer of its tokens.
+let issuer = '';
 
 let supabase: Server, app: ChildProcess, origin = '', asked: Read[] = [], from = 0, ended = false;
 const b64 = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
 const expires = Math.floor(Date.now() / 1000) + 3600;
-const token = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: person, role: 'authenticated', exp: expires })}.stand-in`;
+/** A token as Auth signs one for the Member, its claims changed by `with`; the stand-in signs nothing. */
+const tokenWith = (claims: Record<string, unknown>) => `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: person, session_id: sessionId, aud: 'authenticated', role: 'authenticated', iss: issuer, exp: expires, ...claims })}.stand-in`;
 const session = (access: string, at: number) => `sb-gtmworks-auth-token=base64-${b64({ access_token: access, refresh_token: 'stand-in', token_type: 'bearer', expires_in: 3600, expires_at: at, user: { id: person } })}`;
-const cookie = session(token, expires);
+const cookie = () => session(tokenWith({}), expires);
 // A session whose access token has run out, and the one the auth server gives for its refresh token.
 const lapsed = Math.floor(Date.now() / 1000) - 60;
-const stale = session(`${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: person, role: 'authenticated', exp: lapsed })}.stand-in`, lapsed);
-const fresh = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: person, role: 'authenticated', exp: expires, fresh: true })}.stand-in`;
+const stale = () => session(tokenWith({ exp: lapsed }), lapsed);
+const fresh = () => tokenWith({ fresh: true });
 const portOf = (server: Server) => (server.address() as AddressInfo).port;
 
 test.beforeAll(async () => {
@@ -48,11 +54,10 @@ test.beforeAll(async () => {
    setTimeout(() => {
     answer.setHeader('content-type', 'application/json');
     const user = { id: person, aud: 'authenticated', role: 'authenticated', email: 'mona@example.com', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' };
-    // A session ended elsewhere (signed out everywhere, the account closed) is one the auth server no longer knows.
-    if (url.pathname === '/auth/v1/user' && ended) { answer.statusCode = 403; return answer.end(JSON.stringify({ code: 403, error_code: 'session_not_found', msg: 'Session from session_id claim in JWT does not exist' })); }
-    if (url.pathname === '/auth/v1/user') return answer.end(JSON.stringify(user));
-    if (url.pathname === '/auth/v1/token') return answer.end(JSON.stringify({ access_token: fresh, refresh_token: 'stand-in-next', token_type: 'bearer', expires_in: 3600, expires_at: expires, user }));
+    if (url.pathname === '/auth/v1/token') return answer.end(JSON.stringify({ access_token: fresh(), refresh_token: 'stand-in-next', token_type: 'bearer', expires_in: 3600, expires_at: expires, user }));
     const name = url.pathname.replace(/^\/rest\/v1\//, '');
+    // The database's answer whether the token's session is live: a session ended elsewhere is not.
+    if (name === 'rpc/session_is_live') return answer.end(JSON.stringify(!ended));
     if (name.startsWith('rpc/')) return answer.end(JSON.stringify(Object.hasOwn(functions, name.slice(4)) ? functions[name.slice(4)] : []));
     const rows = table[name] ?? [];
     const one = /vnd\.pgrst\.object/.test(request.headers.accept ?? '');
@@ -67,6 +72,7 @@ test.beforeAll(async () => {
  await new Promise(done => free.close(done));
  origin = `http://127.0.0.1:${port}`;
  const address = `http://127.0.0.1:${portOf(supabase)}`;
+ issuer = `${address}/auth/v1`;
  app = spawn('node', ['scripts/web-server.mjs'], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PORT: String(port), NEXT_PUBLIC_SUPABASE_URL: address, SUPABASE_PUBLIC_URL: address,
   NEXT_PUBLIC_SUPABASE_ANON_KEY: 'stand-in', SUPABASE_SERVICE_ROLE_KEY: 'stand-in', WEBHOOK_ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', APP_ORIGIN: origin,
   GTMWORKS_SELF_HOSTED: 'true', BUNDLED_HERMES_URL: 'http://127.0.0.1:9', HERMES_API_KEY: 'stand-in', GTMWORKS_WEB_ROLE: '' } });
@@ -86,7 +92,7 @@ test.afterAll(async () => {
 });
 
 /** The Company's home asked once as the Member: the page, and every read it asked, in the order they arrived. */
-async function home(sent = cookie) {
+async function home(sent = cookie()) {
  asked = [];
  from = performance.now();
  const answer = await fetch(`${origin}/c/pair-reads/home`, { headers: { cookie: sent }, redirect: 'manual' });
@@ -107,40 +113,44 @@ test('a Member\'s Company home checks the sign-in once and asks its reads in two
  // The sign-in check beside the reader's Companies, then everything else at once: the sidebar's and the page's reads
  // start once the Company is found, beside the reads of the reader's Role.
  expect(rounds, `the reads arrived in ${rounds} rounds:\n${list}`).toBeLessThanOrEqual(2);
+ const first = reads.filter(read => read.at - reads[0].at <= hold / 2).map(read => read.path);
+ expect(first, list).toEqual(expect.arrayContaining(['/rest/v1/rpc/session_is_live', '/rest/v1/companies']));
  // Each read once: the person's row gives the page's language and the sidebar's name and photo, the Members read gives
  // the reader's Role and every face, the Company's first-run answer comes with the Company, and the Agents the reader
- // sees are read once for the recent chats and the Team chat marks. The sign-in is checked once, by the page: the proxy
- // only reads the session from its cookie, to refresh it when it has run out.
- const keys = reads.filter(read => read.path !== '/auth/v1/user').map(read => `${read.method} ${read.path}${read.query} ${read.body}`);
+ // sees are read once for the recent chats and the Team chat marks. The sign-in is checked once, by the page, with the
+ // database: the proxy only reads the session from its cookie, to refresh it when it has run out, and the auth server
+ // is not asked at all.
+ const keys = reads.map(read => `${read.method} ${read.path}${read.query} ${read.body}`);
  expect(keys.filter((key, index) => keys.indexOf(key) !== index), `reads asked twice:\n${list}`).toEqual([]);
  expect(reads.filter(read => read.path === '/rest/v1/people'), list).toHaveLength(1);
  expect(reads.filter(read => read.path === '/rest/v1/members'), list).toHaveLength(1);
  expect(reads.filter(read => read.path === '/rest/v1/companies' && /select=work_mode(&|$)/.test(read.query)), list).toEqual([]);
- expect(reads.filter(read => read.path === '/auth/v1/user'), list).toHaveLength(1);
+ expect(reads.filter(read => read.path === '/rest/v1/rpc/session_is_live'), list).toHaveLength(1);
+ expect(reads.filter(read => read.path.startsWith('/auth/v1/')), list).toEqual([]);
  // Whether the reader manages the Company and writes in its chats is their Role's, read with it, never asked again.
  expect(reads.filter(read => /^\/rest\/v1\/rpc\/(can_manage_company|conversation_can_write)$/.test(read.path)), list).toEqual([]);
 });
 
 test('a session whose access has run out is still refreshed before the page, and its new tokens are kept (#3672)', async () => {
  test.setTimeout(60000);
- const { status, text, cookies, reads } = await home(stale);
+ const { status, text, cookies, reads } = await home(stale());
  const list = reads.map(read => `${Math.round(read.at)} ${read.method} ${read.path}${read.query}`).join('\n');
  expect(status, list).toBe(200);
  expect(text).toContain('home-dashboard');
  // Refreshed once, by the proxy, which can write the browser's cookie; the page then reads with the new token.
  expect(reads.filter(read => read.path === '/auth/v1/token'), list).toHaveLength(1);
  const kept = cookies.find(line => line.startsWith('sb-gtmworks-auth-token=base64-'))?.split(';')[0].slice('sb-gtmworks-auth-token=base64-'.length);
- expect(kept && JSON.parse(Buffer.from(kept, 'base64url').toString()).access_token, cookies.join('\n')).toBe(fresh);
+ expect(kept && JSON.parse(Buffer.from(kept, 'base64url').toString()).access_token, cookies.join('\n')).toBe(fresh());
 });
 
-test('a session the auth server says has ended draws no Member page, though its cookie still holds tokens (#3672)', async () => {
+test('a session the database says is not live draws no Member page, though its cookie still holds tokens (#3672)', async () => {
  test.setTimeout(60000);
  ended = true;
  try {
   const { status, location, text, reads } = await home();
   const list = reads.map(read => `${Math.round(read.at)} ${read.method} ${read.path}${read.query}`).join('\n');
-  // The page's own check asks the auth server, so a session ended elsewhere is refused there.
-  expect(reads.filter(read => read.path === '/auth/v1/user'), list).toHaveLength(1);
+  // The page's own check asks the database, so a session ended elsewhere is refused there.
+  expect(reads.filter(read => read.path === '/rest/v1/rpc/session_is_live'), list).toHaveLength(1);
   expect(text).not.toContain('home-dashboard');
   expect(text).not.toContain('sb-nav');
   expect(`${status} ${location ?? ''}`, list).toMatch(/^30[278] .*\/sign-in/);
