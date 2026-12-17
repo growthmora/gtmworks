@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { followSubagents, openTurns, sendTurn, subagents, turnEvents } from '../lib/engine/turns.mjs';
+import { followSubagents, forgetTurns, openTurns, sendTurn, subagents, turnEvents } from '../lib/engine/turns.mjs';
 import { fake, connection, until, ended, liveOf, handOver, subOf, onTheFakeEngine } from './conversation-turns-helpers.mjs';
 
 // The socket holder (lib/engine/turns.mjs, #1473) on the Hermes wire fake (tests/conversation-turns-helpers.mjs). A
@@ -141,4 +141,65 @@ test('a sub-agent working when the socket drops is followed again once it comes 
  fake.settings.chat.release(id);
  const done=await until(()=>subOf(conversation,id)?.state==='done'&&subOf(conversation,id),'the sub-agent to end');
  assert.deepEqual(done.lines,[{tool:'skills_list',preview:null}]);
+});
+
+// #3534 review: the page reads a Conversation where gtmworks's plugin says its next Turn belongs, past any sub-agent's
+// session. A resume the Engine took to another session of the line (an empty, unmarked sub-agent's row newer than the
+// Conversation's continuation stops the Engine's walk at the parent) opens nothing, so no Turn is written where the page
+// does not read; once the Engine lands where the page reads, the Conversation opens there. This is the guard behind the
+// plugin's restored marks (#3558): a dashboard that serves no such route leaves the resume as the Engine takes it.
+test('a Conversation the Engine would resume short of where its page reads opens nothing, and opens on its continuation once they agree',async()=>{
+ fake.settings.pluginMarksGone=true;
+ const conversation=randomUUID(); const parent=`gtmworks-${randomUUID()}`; const continuation=`gtmworks-${randomUUID()}`; const late=`gtmworks-${randomUUID()}`;
+ const rows=name=>[{role:'user',content:`${name} question`,timestamp:1},{role:'assistant',content:`${name} answer`,timestamp:2}];
+ fake.settings.sessions.set(parent,{profile:connection.profile,started_at:1,messages:rows('parent')});
+ fake.settings.sessions.set(continuation,{profile:connection.profile,source:'api_server',parent_session_id:parent,started_at:2,messages:rows('continuation')});
+ const sibling={profile:connection.profile,source:'subagent',parent_session_id:parent,started_at:9,messages:[]};
+ fake.settings.sessions.set(late,sibling);
+ fake.settings.chat.resumeWalks=true;
+ try {
+  assert.deepEqual(await openTurns(connection,{conversation,session:parent}),{state:'unreachable'},'the Engine resumes the parent, the page reads the continuation');
+  sibling.delegate_from=parent;
+  const opened=await openTurns(connection,{conversation,session:parent});
+  assert.equal(opened.state,'open');
+  assert.equal(opened.state==='open'&&opened.session,continuation,'the Turn is written where the page reads');
+ } finally { fake.settings.chat.resumeWalks=false; fake.settings.pluginMarksGone=false; }
+});
+
+// #3558: a Conversation whose sub-agent's row lost the Engine's _delegate_from mark took no new message: the Engine's resume
+// walked into the sub-agent's session and gtmworks refused to open it. gtmworks's plugin gives the row its mark back before
+// the resume (gtmworks-plugin/session_reads.py restore_marks), so the resume lands on the Conversation's own session, and
+// the next message starts a Turn written there.
+test('after a sub-agent whose row lost its mark ran, a new message starts a Turn written to the Conversation\'s own session',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ fake.settings.chat.markless=true;
+ fake.settings.chat.resumeWalks=true;
+ try {
+  await sendTurn({conversation,text:handOver('critic\nREPLY The draft reads well.')});
+  await ended(conversation);
+  const sub=subagents(conversation)[0];
+  await until(()=>subOf(conversation,sub.id)?.state==='done','the sub-agent to end');
+  await ended(conversation,2);
+  const child=[...fake.settings.sessions].find(([,row])=>row.source==='subagent'&&row.parent_session_id===session);
+  assert.ok(child,'the sub-agent wrote its own session under the Conversation\'s');
+  assert.equal(child[1].delegate_from,undefined,'its row lost the mark');
+  assert.ok(child[1].messages.length>0,'and holds rows, so the Engine\'s walk would land in it');
+  // gtmworks starts again, as a deploy does: the next message resumes the stored session.
+  forgetTurns();
+  const asks=(fake.settings.sessionMarkAsks??[]).length;
+  const opened=await openTurns(connection,{conversation,session});
+  assert.deepEqual(opened,{state:'open',session,made:false},'the resume lands on the Conversation\'s own session');
+  assert.ok((fake.settings.sessionMarkAsks??[]).length>asks,'the plugin was asked first');
+  assert.equal(child[1].delegate_from,session,'the row has its mark back, naming its parent');
+  const before=fake.settings.sessions.get(session).messages.length; const childRows=child[1].messages.length;
+  const sent=await sendTurn({conversation,text:'REPLY Thanks, noted.'});
+  assert.equal(sent.state,'started');
+  // What this process follows of the Conversation began again with it.
+  await ended(conversation);
+  const rows=fake.settings.sessions.get(session).messages;
+  assert.ok(rows.length>before,'the Turn is written to the Conversation\'s session');
+  assert.ok(rows.some(row=>row.role==='assistant'&&String(row.content).includes('Thanks, noted.')));
+  assert.equal(child[1].messages.length,childRows,'and nothing to the sub-agent\'s');
+ } finally { fake.settings.chat.markless=false; fake.settings.chat.resumeWalks=false; }
 });

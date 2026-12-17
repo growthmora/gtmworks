@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { DAY, gh, ghLines, readLedger, recordingLines, stampOf, writeLedger } from './flaky-ledger.mjs';
+import { DAY, gh, ghLines, readLedger, recordingLines, stampCommitOf, stampOf, writeLedger } from './flaky-ledger.mjs';
 
 // CI retries a failed browser test once (playwright.config.ts). A test that failed and then passed on that retry is a
 // recording, made on main and in the merge queue only (#1220): a pull request's own run records nothing, so a fault it
@@ -186,8 +186,11 @@ export function fixClosedAt(issue) {
  *    open one): `open` when it has no issue, `reopen` when its issue is closed, `ready` when its issue is open and nobody
  *    holds it;
  *  - anything else: nothing, since a recording is no work yet, and an issue someone holds is theirs.
+ * A fix's stamp that names its commit holds a recording to it: only a recording whose commit `contains` it is the fix not
+ * holding, since a run begun on a commit before the fix ran the code it replaced, though its recorder ran after the close
+ * (#3529). `contains(commit, sha)` answers true, false, or undefined when GitHub cannot say, which counts.
  * Returns `[{ action, reason: 'due' | 'fix', title, issue?, recordings }]`, one per issue. */
-export function issuePlans({ entries, issues, now }) {
+export function issuePlans({ entries, issues, now, contains = () => undefined }) {
   const byTitle = new Map();
   for (const entry of entries) byTitle.set(entry.title, [...(byTitle.get(entry.title) ?? []), entry]);
   const byIssue = new Map();
@@ -204,7 +207,8 @@ export function issuePlans({ entries, issues, now }) {
       if (!isHeld(issue.labels ?? []) && recent.length >= DUE_COUNT) plan = { action: 'ready', reason: 'due', title, issue: number, recordings: recent };
     } else {
       const fix = fixClosedAt(issue);
-      const early = fix === undefined ? [] : mine.filter(entry => entry.at > fix && entry.at - fix <= FIX_DAYS * DAY);
+      const commit = fix === undefined ? undefined : stampCommitOf(issue.body);
+      const early = fix === undefined ? [] : mine.filter(entry => entry.at > fix && entry.at - fix <= FIX_DAYS * DAY && (!commit || contains(commit, entry.sha) !== false));
       const from = countsFrom(issue);
       const recent = mine.filter(entry => entry.at > from && now - entry.at <= DUE_DAYS * DAY);
       if (early.length > 0) plan = { action: 'reopen', reason: 'fix', title, issue: number, recordings: early };
@@ -282,6 +286,20 @@ function readyIssue(repo, plan, issue, ledger) {
   console.log(`${plan.action === 'ready' ? 'Readied' : 'Reopened'} #${issue.number} as ready-for-agent (${plan.reason === 'fix' ? 'the fix did not hold' : `${plan.recordings.length} recordings within ${DUE_DAYS} days`}).`);
 }
 
+/** Whether the commit `sha` holds the commit `commit` (GitHub's compare: `sha` is it or after it), each pair asked once;
+ * undefined when GitHub cannot say. */
+export function commitContains(repo) {
+  const known = new Map();
+  return (commit, sha) => {
+    const key = `${commit}...${sha}`;
+    if (!known.has(key)) {
+      const status = sha ? attempt(`compare ${sha} with the fix's ${commit}`, () => gh(['api', `repos/${repo}/compare/${commit}...${sha}`, '--jq', '.status']).trim()) : undefined;
+      known.set(key, status === 'ahead' || status === 'identical' ? true : status === 'behind' || status === 'diverged' ? false : undefined);
+    }
+    return known.get(key);
+  };
+}
+
 /** The job: writes this run's recordings to the ledger, comments each on its test's open issue, then opens, reopens or
  * readies the issue of each test the ledger shows due. It reads the whole ledger, so a test a failed run left due is
  * handled by the next. No step of it fails it. */
@@ -305,7 +323,7 @@ export function record(env, [folder, sha, runUrl]) {
   const read = attempt('read the flaky test ledger', () => readLedger(repo, { now }));
   const known = new Set((read ?? []).map(entry => entry.key));
   const all = [...(read ?? []), ...entries.filter(entry => !known.has(entry.key))];
-  const plans = issuePlans({ entries: all, issues, now });
+  const plans = issuePlans({ entries: all, issues, now, contains: commitContains(repo) });
   if (plans.length === 0) console.log(`No test has ${DUE_COUNT} recordings within ${DUE_DAYS} days or a recording after a fix's close.`);
   for (const plan of plans) {
     if (plan.action === 'open') attempt(`open an issue for ${plan.title}`, () => openIssue(repo, plan, ledger));

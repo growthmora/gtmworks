@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { load } from 'js-yaml';
-import { TEST_TICKET_LIMIT, TICKET_LABELS, closedTicket, closerFix, failingTests, fileTickets, fixCommit, fixPulls, jobName, lacksFix, onMain, ticketTitle, tickets } from '../scripts/full-suite-tickets.mjs';
+import { BODY_LIMIT, INCIDENT_LABELS, INCIDENT_TITLE, TEST_TICKET_LIMIT, TICKET_LABELS, charter, closedTicket, closerFix, failingTests, fileTickets, fixCommit, fixPulls, jobName, lacksFix, onMain, ticketTitle, tickets } from '../scripts/full-suite-tickets.mjs';
 import { pages } from '../scripts/gh-rest.mjs';
 
 // #2800 (decision 0175, ADR 0055): `Full suite after merge` blocks nothing, so each of its failures opens a `priority:p0`,
@@ -56,7 +56,7 @@ test('each failing test opens its own p0 ticket, and its shard\'s failed job ope
   assert.match(first.comment, /^Failed again at abc123 \(\[run\]/);
 });
 
-test('a failing job that names no failing test opens a ticket of its own; check, the ticket job, the flaky record, the image cache and the budgets do not', () => {
+test('the failing jobs that name no failing test are one CI incident; check, the ticket job, the flaky record, the image cache and the budgets are not in it (#3598)', () => {
   const jobs = [
     { name: 'suite / install-updater', conclusion: 'failure', html_url: 'https://x/job/9' },
     { name: 'suite / cloud-verify', conclusion: 'timed_out', html_url: 'https://x/job/10' },
@@ -66,21 +66,23 @@ test('a failing job that names no failing test opens a ticket of its own; check,
   ];
   // Shard 2 never reached its tests: its report holds none that failed.
   const out = tickets({ jobs, shards: [shard(2, ['the home opens', 'expected', [result('passed')]])], sha, runUrl });
-  assert.deepEqual(out.map(item => item.title), [
-    'Full suite after merge fails: job install-updater',
-    'Full suite after merge fails: job cloud-verify',
-    'Full suite after merge fails: job integration (2)',
-  ]);
-  assert.match(out[0].body, /\[install-updater\]\(https:\/\/x\/job\/9\): failed, and named no failing test\./);
-  assert.match(out[1].body, /timed out/);
+  assert.deepEqual(out.map(item => item.title), [INCIDENT_TITLE]);
+  const [incident] = out;
+  assert.deepEqual(incident.jobs.map(job => job.name), ['install-updater', 'cloud-verify', 'integration (2)']);
+  assert.match(incident.body, /\[install-updater\]\(https:\/\/x\/job\/9\): failed, and named no failing test\./);
+  assert.match(incident.body, /\[cloud-verify\]\(https:\/\/x\/job\/10\): timed out/);
+  // Each job keeps the title of its own ticket from before, so one still open gets its comment there.
+  assert.equal(incident.jobs[0].title, 'Full suite after merge fails: job install-updater');
+  assert.match(incident.jobs[0].comment, /^Failed again at abc123 \(\[run\]/);
+  assert.match(incident.body, /## Hermes charter\n\nEvery gtmworks ticket carries these lines/);
 });
 
-test('past the limit, each failing job opens one ticket listing its tests, so one fault opens no wall of tickets', () => {
+test('past the limit, each failing job lists its tests in the CI incident, so one fault opens no wall of tickets', () => {
   const many = Array.from({ length: TEST_TICKET_LIMIT + 1 }, (_, index) => [`test ${index}`, 'unexpected', [result('failed', `fault ${index}`)]]);
   const jobs = [{ name: 'suite / integration (1)', conclusion: 'failure', html_url: 'https://x/job/1' }];
   const out = tickets({ jobs, shards: [shard(1, ...many)], sha, runUrl });
   assert.equal(out.length, 1);
-  assert.equal(out[0].title, 'Full suite after merge fails: job integration (1)');
+  assert.equal(out[0].title, INCIDENT_TITLE);
   assert.match(out[0].body, new RegExp(`${TEST_TICKET_LIMIT + 1} tests failed`));
   assert.match(out[0].body, /`frame\.spec\.ts › test 10` \(`tests\/frame\.spec\.ts:7`\): `fault 10`/);
   // At the limit, each test still has its own ticket.
@@ -197,6 +199,7 @@ const testTitle = 'Full suite after merge fails: frame.spec.ts › the sidebar o
 const fixSha = 'f1x000000000000000000000000000000000000f';
 const [testItem] = tickets({ jobs: [{ name: 'suite / integration (3)', conclusion: 'failure' }], shards: [shard(3, ['the sidebar opens', 'unexpected', [result('failed', 'boom')]])], sha, runUrl });
 const [jobItem] = tickets({ jobs: [{ name: 'suite / install-updater', conclusion: 'failure' }], shards: [], sha, runUrl });
+const [legacyJob] = jobItem.jobs;
 const closedIssue = (number, title, extra = {}) => ({ number, title, body: '', state: 'closed', state_reason: 'completed', closed_at: '2026-12-12T10:45:24Z', ...extra });
 const queueClose = commit => [{ event: 'referenced', commit_id: commit, created_at: '2026-12-12T10:45:22Z' }, { event: 'closed', commit_id: null, state_reason: null, created_at: '2026-12-12T10:45:24Z' }];
 
@@ -204,7 +207,7 @@ const queueClose = commit => [{ event: 'referenced', commit_id: commit, created_
  * time, an issue's timeline, a pull request (`pulls[n]`), GitHub's compare (`compare[\`${base}...${head}\`]` is its status),
  * the GraphQL read of an issue's closer (`graphql[n]` is its answer; an issue with none fails, as GraphQL that cannot be
  * read), and the writes, which it records. `refuse` fails the writes whose path it matches. */
-function fakeGh({ open = [], closed = [], events = {}, timeline = {}, pulls = {}, compare = {}, graphql = {}, refuse } = {}) {
+function fakeGh({ open = [], closed = [], events = {}, timeline = {}, pulls = {}, compare = {}, graphql = {}, refuse, now = {} } = {}) {
   const written = [];
   const calls = [];
   const paged = (items, page) => JSON.stringify(items.slice((page - 1) * 100, page * 100));
@@ -228,15 +231,22 @@ function fakeGh({ open = [], closed = [], events = {}, timeline = {}, pulls = {}
     if (m) return paged(events[m[1]] ?? [], Number(m[2]));
     m = line.match(/^api repos\/o\/r\/issues\/(\d+)\/timeline\?per_page=100&page=(\d+)$/);
     if (m) return paged(timeline[m[1]] ?? [], Number(m[2]));
+    // An issue read again: as `now` holds it, else as the lists hold it.
+    m = line.match(/^api repos\/o\/r\/issues\/(\d+)$/);
+    if (m) {
+      const issue = now[m[1]] ?? [...open.map(item => ({ state: 'open', ...item })), ...closed].find(item => String(item.number) === m[1]);
+      if (!issue) throw new Error('HTTP 404');
+      return JSON.stringify(issue);
+    }
     m = line.match(/^api repos\/o\/r\/pulls\/(\d+)$/);
     if (m) { if (!(m[1] in pulls)) throw new Error('HTTP 404'); return JSON.stringify(pulls[m[1]]); }
     m = line.match(/^api repos\/o\/r\/compare\/(\S+)$/);
     if (m) { if (!(m[1] in compare)) throw new Error('HTTP 404'); return JSON.stringify({ status: compare[m[1]] }); }
-    m = line.match(/^api --method POST (repos\/o\/r\/issues(?:\/\d+\/comments)?) --input -$/);
+    m = line.match(/^api --method (POST|PATCH|PUT) (repos\/o\/r\/issues(?:\/\d+(?:\/comments|\/labels)?)?) --input -$/);
     if (m) {
-      if (refuse && refuse.test(m[1])) throw Object.assign(new Error('failed'), { stderr: 'HTTP 502' });
-      written.push({ path: m[1], data: JSON.parse(input) });
-      return JSON.stringify({ html_url: `https://example.test/${written.length}` });
+      if (refuse && refuse.test(m[2])) throw Object.assign(new Error('failed'), { stderr: 'HTTP 502' });
+      written.push({ path: m[2], data: JSON.parse(input), ...(m[1] === 'POST' ? {} : { method: m[1] }) });
+      return JSON.stringify({ number: 900 + written.length, html_url: `https://example.test/${written.length}` });
     }
     throw new Error(`unexpected call: ${line}`);
   };
@@ -247,11 +257,12 @@ const heldBack = { closed: [closedIssue(39, testTitle)], events: { 39: queueClos
 
 test('a new ticket opens labelled bug, priority:p0 and ready-for-agent, and an open one gets a comment', () => {
   assert.deepEqual(TICKET_LABELS, ['bug', 'priority:p0', 'ready-for-agent']);
-  const github = fakeGh({ open: [{ number: 40, title: jobItem.title, body: '' }] });
+  // A job's own ticket from before, still open, gets its comment, as it did (#3598).
+  const github = fakeGh({ open: [{ number: 40, title: legacyJob.title, body: '' }] });
   assert.equal(file(github, [testItem, jobItem]).failed, false);
   assert.deepEqual(github.written, [
     { path: 'repos/o/r/issues', data: { title: testTitle, body: testItem.body, labels: ['bug', 'priority:p0', 'ready-for-agent'] } },
-    { path: 'repos/o/r/issues/40/comments', data: { body: jobItem.comment } },
+    { path: 'repos/o/r/issues/40/comments', data: { body: legacyJob.comment } },
   ]);
 });
 
@@ -346,7 +357,7 @@ test('a closed ticket whose last close was not as completed holds nothing back',
 // Point 3: a job's title names the job, not the fault.
 test('a job\'s ticket is never held back by a closed one: a new fault of the same job is a new ticket', () => {
   assert.equal(jobItem.olderThanFix, undefined);
-  const github = fakeGh({ ...heldBack, closed: [closedIssue(39, jobItem.title)] });
+  const github = fakeGh({ ...heldBack, closed: [closedIssue(39, legacyJob.title), closedIssue(38, INCIDENT_TITLE)] });
   file(github, [jobItem]);
   assert.deepEqual(github.written.map(item => item.path), ['repos/o/r/issues']);
   assert.ok(!github.calls.some(call => call.includes('/events')), 'its closed ticket is not even looked at');
@@ -396,7 +407,8 @@ test('the command lines print each ticket and the open issue that holds a title'
     const script = resolve('scripts/full-suite-tickets.mjs');
     const printed = execFileSync(process.execPath, [script, jobsFile, join(dir, 'times'), sha, runUrl], { encoding: 'utf8' })
       .trim().split('\n').map(line => JSON.parse(line));
-    assert.deepEqual(printed.map(item => item.title), ['Full suite after merge fails: frame.spec.ts › the sidebar opens', 'Full suite after merge fails: job install-proxy']);
+    assert.deepEqual(printed.map(item => item.title), ['Full suite after merge fails: frame.spec.ts › the sidebar opens', INCIDENT_TITLE]);
+    assert.deepEqual(printed[1].jobs.map(job => job.title), ['Full suite after merge fails: job install-proxy']);
     // A job's ticket has no message for a closed ticket: only a test's may be held back by a fix (#2927).
     assert.equal(typeof printed[0].olderThanFix, 'string');
     assert.equal(printed[1].olderThanFix, undefined);
@@ -423,7 +435,7 @@ else process.stdout.write('{"html_url":"https://example.test/41"}');
     assert.ok(calls.every(call => call.args[0] === 'api'), 'gh api alone');
     const opened = calls.find(call => call.args.join(' ') === 'api --method POST repos/o/r/issues --input -');
     assert.equal(JSON.parse(opened.input).title, printed[0].title);
-    assert.equal(JSON.parse(calls.find(call => call.args.join(' ').includes('/issues/40/comments')).input).body, printed[1].comment);
+    assert.equal(JSON.parse(calls.find(call => call.args.join(' ').includes('/issues/40/comments')).input).body, printed[1].jobs[0].comment);
     assert.equal(spawnSync(process.execPath, [script, 'file', jobsFile, join(dir, 'times'), sha, runUrl], { encoding: 'utf8', env: { ...env, REFUSE: '1' } }).status, 1, 'a ticket it could not open fails the job');
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -469,7 +481,8 @@ test('the issues the workflows open carry a category and a state: the budget-reg
   const create = step.run.split('\n').find(line => line.includes('gh issue create'));
   const budgetLabels = [...create.matchAll(/--label (\S+)/g)].map(match => match[1]);
   assert.deepEqual(budgetLabels, ['budget-regression', 'bug', 'priority:p0', 'ready-for-agent']);
-  for (const labels of [budgetLabels, TICKET_LABELS]) {
+  assert.deepEqual(INCIDENT_LABELS, [...TICKET_LABELS, 'area:ci'], 'the CI incident is a ticket of the CI area (#3598)');
+  for (const labels of [budgetLabels, TICKET_LABELS, INCIDENT_LABELS]) {
     assert.equal(labels.filter(label => categories.includes(label)).length, 1, `one category: ${labels}`);
     assert.equal(labels.filter(label => STATES.includes(label)).length, 1, `one state: ${labels}`);
   }
@@ -512,4 +525,195 @@ test('the fix of a queue-merged close is read from GraphQL, and a person\'s clos
   });
   assert.equal(fileTickets({ repository: 'o/r', sha: run, items: [item], gh: person.gh, log: () => {} }).failed, false);
   assert.deepEqual(person.written.map(written => written.path), ['repos/o/r/issues']);
+});
+
+// Run 49910111932 on main (#3598) failed at startup with no job: CI's `edit-code-result` job asked for `pull-requests:
+// read` (#3540), and a called workflow's job may ask for no more than its caller grants, which was `none`. Every scope
+// any job of ci.yml asks for is granted by the full suite's call, at least as wide.
+test('the full suite\'s call grants every permission each job of CI asks for, so the run starts', () => {
+  const rank = { none: 0, read: 1, write: 2 };
+  const ci = load(readFileSync('.github/workflows/ci.yml', 'utf8'));
+  // Every call of ci.yml, in any workflow: today the full suite's alone.
+  const calls = readdirSync('.github/workflows').filter(name => /\.ya?ml$/.test(name))
+    .flatMap(name => Object.entries(load(readFileSync(`.github/workflows/${name}`, 'utf8')).jobs ?? {}).map(([job, entry]) => ({ at: `${name} ${job}`, entry })))
+    .filter(({ entry }) => entry.uses === './.github/workflows/ci.yml');
+  assert.ok(calls.some(({ at }) => at === 'full-suite.yml suite'), 'the full suite calls CI');
+  for (const { at, entry } of calls) {
+    const granted = entry.permissions;
+    assert.ok(typeof granted === 'object', `${at} names its permissions`);
+    for (const [name, job] of [['(the workflow)', ci], ...Object.entries(ci.jobs)]) {
+      for (const [scope, level] of Object.entries(job.permissions ?? {})) {
+        assert.ok(rank[granted[scope] ?? 'none'] >= rank[level], `${name} asks for ${scope}: ${level}, which ${at} grants`);
+      }
+    }
+  }
+  assert.equal(calls.find(({ at }) => at === 'full-suite.yml suite').entry.permissions['pull-requests'], 'read', 'read only: the suite writes no pull request');
+});
+
+// ---- the CI incident (#3598) ----
+// Full suite after merge run 49889974857 turned one post-merge check into 22 job tickets (#3564–#3585) and 22 sessions,
+// with competing pull requests: 20 install areas and integration (1) failed on Docker Hub refusing the runner's sign-in,
+// and install-updater on its checkout. Those jobs are one incident, its causes told apart by the step each failed at.
+const runJobs = [
+  ...['measure', 'agents', 'proxy', 'agents-sandbox', 'first-install', 'rollback', 'backup', 'update', 'sandbox-update-failed', 'staged-update', 'engines-update', 'sandbox-rollback', 'release-update', 'companies', 'one-line', 'staged-update-failed', 'previous-archive', 'sandbox-update', 'sizes', 'backup-engines']
+    .map((area, n) => ({ name: `suite / install-${area}`, conclusion: 'failure', html_url: `https://x/job/${100 + n}`, step: 'install area' })),
+  { name: 'suite / integration (1)', conclusion: 'failure', html_url: 'https://x/job/200', step: 'browser suite' },
+  { name: 'suite / install-updater', conclusion: 'failure', html_url: 'https://x/job/300', step: 'Run actions/checkout@v4' },
+  // The aggregate, and the jobs that are never a ticket.
+  { name: 'suite / check', conclusion: 'failure', html_url: 'https://x/job/400', step: 'verdict' },
+  { name: 'suite / budgets', conclusion: 'failure' },
+  { name: 'suite / integration (2)', conclusion: 'success' },
+];
+const incidentOf = (jobs, at = sha) => tickets({ jobs, shards: [], sha: at, runUrl });
+
+test('the 22 jobs of run 49889974857 and its aggregate open exactly one CI incident, with a check and the link of every job (#3598)', () => {
+  const items = incidentOf(runJobs);
+  assert.deepEqual(items.map(item => item.title), [INCIDENT_TITLE]);
+  const github = fakeGh();
+  assert.equal(file(github, items).failed, false);
+  assert.equal(github.written.length, 1, 'one ticket, nothing else');
+  const [{ path, data }] = github.written;
+  assert.equal(path, 'repos/o/r/issues');
+  assert.deepEqual(data.labels, ['bug', 'priority:p0', 'ready-for-agent', 'area:ci']);
+  const failing = runJobs.slice(0, 22);
+  for (const job of failing) {
+    const name = job.name.replace('suite / ', '');
+    assert.ok(data.body.includes(`- [ ] The job \`${name}\` passes again on \`main\``), `${name} has its check`);
+    assert.ok(data.body.includes(`(${job.html_url})`), `${name}'s link is kept`);
+  }
+  assert.equal((data.body.match(/^- \[ \] The job /gm) ?? []).length, 22, 'a check for each job, none for the aggregate');
+  assert.doesNotMatch(data.body, /`check`|`budgets`/, 'the aggregate and the quiet jobs are no check');
+  // The causes are told apart: the checkout's failure is not the install areas'.
+  assert.match(data.body, /### The step `install area` \(20 jobs\)/);
+  assert.match(data.body, /### The step `browser suite` \(1 job\)/);
+  assert.match(data.body, /### The step `Run actions\/checkout@v4` \(1 job\)\n\n- \[install-updater\]\(https:\/\/x\/job\/300\): failed at the step `Run actions\/checkout@v4`/);
+  assert.match(data.body, /- \[ \] The job `install-updater` passes again on `main` \(failed at the step `Run actions\/checkout@v4`, \[job\]\(https:\/\/x\/job\/300\), at abc123, \[run\]\(https:\/\/github\.com\/owner\/gtmworks\/actions\/runs\/1\)\)\./);
+  // The full charter.
+  assert.ok(data.body.endsWith(charter), 'the Hermes charter, whole');
+});
+
+test('the same report again comments its evidence on the open incident and opens no ticket (#3598)', () => {
+  const [first] = incidentOf(runJobs);
+  const github = fakeGh({ open: [{ number: 50, title: INCIDENT_TITLE, body: first.body, labels: [{ name: 'ready-for-agent' }] }] });
+  assert.equal(file(github, incidentOf(runJobs, 'def456')).failed, false);
+  assert.deepEqual(github.written.map(item => item.path), ['repos/o/r/issues/50/comments'], 'one comment, no ticket, no edit');
+  const comment = github.written[0].data.body;
+  assert.match(comment, /^Failed again at def456 \(\[run\]/);
+  for (const job of runJobs.slice(0, 22)) assert.ok(comment.includes(`(${job.html_url})`), `${job.name}'s link`);
+  assert.doesNotMatch(comment, /New to this incident|Added to this ticket's checks/);
+});
+
+test('a job new to the open incident is added to its checks and marked in the comment; one beside an incident being built opens an incident of its own (#3598)', () => {
+  const [first] = incidentOf(runJobs.slice(0, 2));
+  const later = incidentOf([...runJobs.slice(0, 2), { name: 'suite / cloud-verify', conclusion: 'failure', html_url: 'https://x/job/500', step: 'walk' }], 'def456');
+  const github = fakeGh({ open: [{ number: 50, title: INCIDENT_TITLE, body: first.body, labels: [{ name: 'ready-for-agent' }] }] });
+  assert.equal(file(github, later).failed, false);
+  assert.deepEqual(github.written.map(item => [item.method ?? 'POST', item.path]), [['POST', 'repos/o/r/issues/50/comments'], ['PATCH', 'repos/o/r/issues/50'], ['POST', 'repos/o/r/issues/50/comments']]);
+  assert.doesNotMatch(github.written[0].data.body, /cloud-verify/, 'the jobs it holds get their evidence first');
+  const body = github.written[1].data.body;
+  assert.ok(body.startsWith(first.body.split('- [ ] Each fault is fixed')[0]), 'what the body held is kept');
+  assert.match(body, /- \[ \] The job `cloud-verify` passes again on `main` \(failed at the step `walk`, \[job\]\(https:\/\/x\/job\/500\), at def456,[^\n]*\n- \[ \] Each fault is fixed/);
+  assert.equal((body.match(/^- \[ \] The job /gm) ?? []).length, 3);
+  assert.match(github.written[2].data.body, /Added to this ticket's checks: `cloud-verify`\./);
+  assert.match(github.written[2].data.body, /\[cloud-verify\]\(https:\/\/x\/job\/500\): failed at the step `walk`, and named no failing test\. New to this incident\./);
+  // Being built: its body is never written, and the new job opens an incident of its own, which holds it.
+  const building = fakeGh({ open: [{ number: 50, title: INCIDENT_TITLE, body: first.body, labels: [{ name: 'building' }] }] });
+  assert.equal(file(building, later).failed, false);
+  assert.deepEqual(building.written.map(item => [item.method ?? 'POST', item.path]), [['POST', 'repos/o/r/issues/50/comments'], ['POST', 'repos/o/r/issues']]);
+  const opened = building.written[1].data;
+  assert.equal(opened.title, INCIDENT_TITLE);
+  assert.match(opened.body, /while #50, the incident before, was being built/);
+  assert.equal((opened.body.match(/^- \[ \] The job /gm) ?? []).length, 1);
+  assert.match(opened.body, /The job `cloud-verify` passes again/);
+  // Claimed since the list was read: the body read again says so, and it is not written.
+  const claimed = fakeGh({ open: [{ number: 50, title: INCIDENT_TITLE, body: first.body, labels: [] }], now: { 50: { number: 50, state: 'open', title: INCIDENT_TITLE, body: `${first.body}\n\nEdited by the session.`, labels: [{ name: 'building' }] } } });
+  file(claimed, later);
+  assert.ok(!claimed.written.some(item => item.method === 'PATCH'), 'a body claimed since the list was read is not written');
+  assert.equal(claimed.written.at(-1).path, 'repos/o/r/issues');
+  // Edited since: the check is added to the body as it is now, so the edit stays.
+  const edited = fakeGh({ open: [{ number: 50, title: INCIDENT_TITLE, body: first.body, labels: [] }], now: { 50: { number: 50, state: 'open', title: INCIDENT_TITLE, body: `${first.body}\n\nEdited by a person.`, labels: [] } } });
+  file(edited, later);
+  assert.match(edited.written.find(item => item.method === 'PATCH').data.body, /Edited by a person\.$/);
+  // A write that fails names nothing as added: the jobs open an incident of their own instead.
+  const refused = fakeGh({ open: [{ number: 50, title: INCIDENT_TITLE, body: first.body, labels: [] }], refuse: /^repos\/o\/r\/issues\/50$/ });
+  file(refused, later);
+  assert.ok(!refused.written.some(item => /Added to this ticket's checks/.test(item.data.body ?? '')));
+  assert.equal(refused.written.at(-1).path, 'repos/o/r/issues');
+});
+
+test('an incident closed since the list was read holds nothing: its jobs open a new one (#3598)', () => {
+  const [first] = incidentOf(runJobs.slice(0, 2));
+  const github = fakeGh({ open: [{ number: 50, title: INCIDENT_TITLE, body: first.body, labels: [] }], now: { 50: { number: 50, state: 'closed', title: INCIDENT_TITLE, body: first.body, labels: [] } } });
+  file(github, incidentOf(runJobs.slice(0, 2), 'def456'));
+  assert.deepEqual(github.written.map(item => item.path), ['repos/o/r/issues']);
+});
+
+test('an incident whose failing tests do not fit its body keeps every test in comments under GitHub\'s limit (#3598)', () => {
+  const many = Array.from({ length: 400 }, (_, index) => [`a long test name ${'x'.repeat(200)} ${index}`, 'unexpected', [result('failed', `fault ${'y'.repeat(200)} ${index}`)]]);
+  const jobs = [1, 2].map(n => ({ name: `suite / integration (${n})`, conclusion: 'failure', html_url: `https://x/job/${n}` }));
+  const items = tickets({ jobs, shards: [shard(1, ...many), shard(2, ...many)], sha, runUrl });
+  assert.deepEqual(items.map(item => item.title), [INCIDENT_TITLE]);
+  const github = fakeGh();
+  assert.equal(file(github, items).failed, false);
+  const [created, ...rest] = github.written;
+  const ready = rest.pop();
+  const comments = rest;
+  assert.equal(created.path, 'repos/o/r/issues');
+  for (const { data } of [created, ...comments]) assert.ok(data.body.length <= BODY_LIMIT, `${data.body.length} characters`);
+  // Ready for a session only once every failing test is on it (#3610's review).
+  assert.deepEqual(created.data.labels, ['bug', 'priority:p0', 'needs-info', 'area:ci']);
+  assert.deepEqual([ready.method, ready.path, ready.data.labels], ['PUT', 'repos/o/r/issues/901/labels', ['bug', 'priority:p0', 'ready-for-agent', 'area:ci']]);
+  assert.match(created.data.body, /they are in the comments below/);
+  assert.equal((created.data.body.match(/^- \[ \] The job /gm) ?? []).length, 2, 'a check for each job, in the body');
+  assert.ok(comments.length > 1 && comments.every(item => item.path === 'repos/o/r/issues/901/comments'), 'the comments are on the incident it opened');
+  const listed = comments.map(item => item.data.body).join('\n');
+  for (const index of [0, 199, 399]) assert.equal(listed.split(`x ${index}\``).length - 1, 2, `test ${index} of both shards is listed`);
+});
+
+test('a job whose own ticket from before is open comments there, and the others go to the incident (#3598)', () => {
+  const github = fakeGh({ open: [{ number: 3579, title: 'Full suite after merge fails: job install-updater', body: '' }] });
+  assert.equal(file(github, incidentOf(runJobs)).failed, false);
+  assert.deepEqual(github.written.map(item => item.path), ['repos/o/r/issues/3579/comments', 'repos/o/r/issues']);
+  assert.match(github.written[0].data.body, /\[install-updater\]\(https:\/\/x\/job\/300\)/);
+  assert.equal((github.written[1].data.body.match(/^- \[ \] The job /gm) ?? []).length, 21);
+  assert.doesNotMatch(github.written[1].data.body, /install-updater/);
+  // Every job's own ticket open: the incident opens not at all.
+  const all = fakeGh({ open: [{ number: 3579, title: 'Full suite after merge fails: job install-updater', body: '' }] });
+  file(all, incidentOf([runJobs[21]]));
+  assert.deepEqual(all.written.map(item => item.path), ['repos/o/r/issues/3579/comments']);
+});
+
+test('after the incident closes, a later failure opens a new incident (#3598)', () => {
+  const [first] = incidentOf(runJobs);
+  const github = fakeGh({ closed: [{ ...closedIssue(50, INCIDENT_TITLE), body: first.body }] });
+  file(github, incidentOf(runJobs.slice(0, 1), 'def456'));
+  assert.deepEqual(github.written.map(item => item.path), ['repos/o/r/issues']);
+  assert.equal(github.written[0].data.title, INCIDENT_TITLE);
+});
+
+test('a named test keeps its own ticket beside the incident, and its shard is no check of it (#3598)', () => {
+  const jobs = [...runJobs.slice(19, 22), { name: 'suite / integration (3)', conclusion: 'failure', html_url: 'https://x/job/3' }];
+  const items = tickets({ jobs, shards: [shard(3, ['the sidebar opens', 'unexpected', [result('failed', 'boom')]])], sha, runUrl });
+  assert.deepEqual(items.map(item => item.title), [testTitle, INCIDENT_TITLE]);
+  assert.deepEqual(items[1].jobs.map(job => job.name), ['install-backup-engines', 'integration (1)', 'install-updater']);
+  assert.equal(typeof items[0].olderThanFix, 'string', 'the test is still held back by a fix its run lacks');
+});
+
+test('an incident whose failing tests could not all be posted stays needs-info, never ready with part of its evidence (#3610\'s review)', () => {
+  const many = Array.from({ length: 400 }, (_, index) => [`a long test name ${'x'.repeat(200)} ${index}`, 'unexpected', [result('failed', `fault ${'y'.repeat(200)} ${index}`)]]);
+  const items = tickets({ jobs: [{ name: 'suite / integration (1)', conclusion: 'failure', html_url: 'https://x/job/1' }], shards: [shard(1, ...many), shard(2, ...many)], sha, runUrl });
+  const github = fakeGh({ refuse: /^repos\/o\/r\/issues\/901\/comments$/ });
+  assert.equal(file(github, items).failed, true);
+  assert.deepEqual(github.written.map(item => item.path), ['repos/o/r/issues']);
+  assert.ok(github.written[0].data.labels.includes('needs-info'));
+});
+
+test('an incident claimed between the list and the read again is named by the incident a new job opens (#3610\'s review)', () => {
+  const [first] = incidentOf(runJobs.slice(0, 2));
+  const later = incidentOf([...runJobs.slice(0, 2), { name: 'suite / cloud-verify', conclusion: 'failure', html_url: 'https://x/job/500', step: 'walk' }], 'def456');
+  // The list shows #50 unclaimed; read again, it is being built.
+  const github = fakeGh({ open: [{ number: 50, title: INCIDENT_TITLE, body: first.body, labels: [] }], now: { 50: { number: 50, state: 'open', title: INCIDENT_TITLE, body: first.body, labels: [{ name: 'building' }] } } });
+  file(github, later);
+  const opened = github.written.find(item => item.path === 'repos/o/r/issues');
+  assert.match(opened.data.body, /while #50, the incident before, was being built/);
 });

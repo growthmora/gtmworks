@@ -2,7 +2,8 @@
 // worker has reclaimed after writing it is read as the file the answer asked for (#1655).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fileInPath, sentFile } from '../lib/plan-board-gate.mjs';
+import { fileInPath, sentFile, sentPhoto } from '../lib/plan-board-gate.mjs';
+import { readProfilePhoto } from '../lib/plan-board-files.mjs';
 
 const company='10000000-0000-0000-0000-000000000001';
 const source='0b0a0000-0000-4000-8000-00000000a001';
@@ -33,4 +34,27 @@ test('the file a request asks for is read from the two paths that answer one, an
  for(const path of ['/api/files','/files/','/api/files/x','/files/../api/files/'+copy,'/other/files/'+copy,`/api/files/${copy}/x`]) {
   assert.equal(fileInPath(path),null,path);
  }
+});
+
+test('a face\'s photo is read from the profile photos only for the person the path asks for, by a name of a photo\'s shape (#3514)', async()=>{
+ const person='20000000-0000-4000-8000-000000000003', other='20000000-0000-4000-8000-000000000005';
+ const name=`${person}/0123456789abcdef0123456789abcdef.png`;
+ /** @type {string[]} */
+ const read=[];
+ const reading=async(/** @type {string} */ named)=>{ read.push(named); return {body:named}; };
+ assert.deepEqual(await sentPhoto(name,`/api/people/${person}/photo`,{reading}),{body:name});
+ assert.deepEqual(await sentPhoto(name,`/api/people/${person.toUpperCase()}/photo`,{reading}),{body:name});
+ for(const [named,path] of [[name,`/api/people/${other}/photo`],[name,`/api/files/${copy}`],[`${person}/../${other}/0123456789abcdef0123456789abcdef.png`,`/api/people/${person}/photo`],
+  [`${person}/0123456789abcdef0123456789abcdef.svg`,`/api/people/${person}/photo`],[`${company}/${copy}`,`/api/people/${person}/photo`]]) {
+  assert.equal(await sentPhoto(named,path,{reading}),null,`${named} at ${path}`);
+ }
+ assert.deepEqual(read,[name,name],'nothing else is read');
+ // The storage is asked for that name in the profile photos' bucket alone, with the server's key.
+ /** @type {string[]} */
+ const asked=[];
+ const fetching=async(/** @type {string} */ url)=>{ asked.push(url); return new Response('photo'); };
+ const storage={url:'http://storage.test',key:'server-key'};
+ assert.ok(await readProfilePhoto(name,{storage,fetching:/** @type {any} */(fetching)}));
+ assert.equal(await readProfilePhoto('../plan-board/x.png',{storage,fetching:/** @type {any} */(fetching)}),null);
+ assert.deepEqual(asked,[`http://storage.test/storage/v1/object/authenticated/profile-photos/${name}`]);
 });

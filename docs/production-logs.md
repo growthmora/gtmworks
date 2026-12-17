@@ -77,6 +77,12 @@ never sets `SENTRY_DSN` imports nothing for it and sends nothing.
   follows behind it (an `engine` line) and replaces it. No page is drawn with it. The Apps list's `engine` read opens one
   profile for each Agent the reader sees and the Company's own; it was 17 to 18 s on the production install before the
   `kept` line existed (#2477's measurement).
+- `"event":"dictation_done"`: one line per dictation sent to `POST /api/dictation` (#3587), written once the Engine has
+  answered. Fields: `company`, `agent`, `bytes` (the recording's size), `mimeType` (its type, such as `audio/webm`),
+  `state` (`transcribed`, `unavailable`: the Agent's profile has no speech-to-text provider, or `failed`) and `ms`,
+  whole milliseconds: `read` (the request's body read and parsed) and `engine` (the Engine's transcribe call). A
+  recording refused before it reached the Engine (too large, not audio, an Agent the reader does not see) writes none.
+  Never the words, the audio or the person.
 - `"event":"engine_state"`: a listener of a Company's Engine changed its health (#772, #781), written by the one
   transport (`lib/engine/transport.mjs`) for every caller, the web and the worker: one line per change of state, never
   one per call. Fields: `engine` (its host and port), `listener` (`api` or `management`), `state` (`slow`: a call timed

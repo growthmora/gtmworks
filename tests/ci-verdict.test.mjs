@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -245,6 +245,10 @@ test('the area specs job runs on a pull request only, from the list `changes` gi
   // #3557: the plan leaves out the `specs` stage's own list, and an unreadable one leaves out nothing.
   assert.ok(classify.includes('bash scripts/pr-specs.sh "$BASE_SHA" > "$RUNNER_TEMP/repeated-specs" || : > "$RUNNER_TEMP/repeated-specs"'), 'the specs stage\'s list is read');
   assert.match(classify, /node scripts\/area-specs\.mjs plan "\$RUNNER_TEMP\/repeated-specs" < "\$RUNNER_TEMP\/changed-files"/);
+  // #3563: the list is left out only when the `specs` stage repeats exactly it: `specs=true` and within the repeat's budget.
+  assert.ok(classify.includes('budget=$(node scripts/ci-areas.mjs --spec-budget) || budget=0'), 'the repeat\'s own budget is read');
+  assert.ok(classify.includes(`if [[ $(sed -n 's/^specs=//p' <<< "$areas") != true ]] || (( repeated_count > budget )); then`), 'the guard reads the stage\'s answer and the budget');
+  assert.ok(classify.indexOf(': > "$RUNNER_TEMP/repeated-specs"\n') < classify.indexOf('node scripts/area-specs.mjs plan'), 'the list is emptied before the plan reads it');
   assert.ok(jobs.check.needs.includes('area-specs'), 'the required check waits for the stage');
   const env = jobs.check.steps.at(-1).env;
   assert.equal(env.AREA_SPECS_RUN, "${{ github.event_name == 'pull_request' && needs.changes.outputs.area-specs-run == 'true' }}");
@@ -322,9 +326,32 @@ test('the repeated specs stage runs on a pull request only, and check reads its 
   assert.ok(arm.includes(`filters+=("$(printf '%s' "$spec" | sed 's/[.[\\*^$()+?{}|]/\\\\&/g')")`), 'each path is escaped for Playwright');
   assert.ok(arm.includes('npx playwright test "${filters[@]}" --list --reporter=json'), 'the selected files are listed');
   assert.ok(arm.includes('[[ $listed == "$expected" ]]'), 'the listed files must be the pull request\'s');
-  assert.match(arm, /npx playwright test "\$\{filters\[@\]\}" --repeat-each=10 --retries=0/);
-  // The alone and measured projects stay in, each with its one worker: a changed chat-steps or navigation spec is
-  // repeated there too, as `chat-open` and `budgets` give it the machine to itself.
+  // #3598: the functional specs repeat on the lanes; a changed spec of the `alone` or `measured` project repeats after
+  // them, apart, with every lane but lane 0 stopped and one lane, as `chat-open` and `budgets` give it the machine to
+  // itself: beside the other lanes' stacks its first opens read past its one-second budget.
+  assert.ok(arm.includes('npx playwright test "${filters[@]}" --project=alone --project=measured --list --reporter=json --pass-with-no-tests'), 'the measured specs are the ones those projects list');
+  assert.match(arm, /GTMWORKS_TEST_LANES=\$lanes npx playwright test "\$\{functional\[@\]\}" --repeat-each=10 --retries=0 \|\| status=\$\?/);
+  const measuredRun = arm.indexOf('if (( ${#measured[@]} > 0 )); then');
+  assert.ok(measuredRun > arm.indexOf('"${functional[@]}" --repeat-each=10'), 'the measured repeats run after the functional ones');
+  const measuredArm = arm.slice(measuredRun);
+  assert.ok(measuredArm.indexOf('npx --no-install supabase stop --project-id "repo-lane-$n"') < measuredArm.indexOf('--project=alone --project=measured --no-deps'), 'the other lanes are stopped first');
+  assert.match(measuredArm, /for \(\(n = 1; n < lanes; n\+\+\)\)/, 'every lane but lane 0');
+  // #3609's review: a lane that does not stop fails the stage, and the functional repeats' report and lane 0's server log
+  // stay where the job uploads them, apart from the measured repeats'.
+  assert.ok(measuredArm.includes('if ! npx --no-install supabase stop --project-id "repo-lane-$n" > "playwright-report/lane-$n-stop.log" 2>&1; then'), 'a stop is checked');
+  assert.match(measuredArm, /did not have the machine to themselves[^\n]*\n\s+status=1/, 'a lane that did not stop fails the stage');
+  assert.ok(measuredArm.includes('mv playwright-report/html playwright-report/html-functional'), 'the functional report is kept');
+  assert.ok(measuredArm.includes('mv playwright-report/server.log playwright-report/server-functional.log'), 'lane 0\'s functional server log is kept');
+  assert.doesNotMatch(measuredArm, /mktemp/, 'nothing leaves the folders the job uploads');
+  assert.ok(measuredArm.indexOf('rm -rf playwright-report/html-functional') < measuredArm.indexOf('mv playwright-report/html playwright-report/html-functional'), 'a report from an earlier run is replaced, never nested');
+  const log = specs.steps.find(entry => entry.with?.name === 'lane-server-log-specs-functional');
+  assert.deepEqual([log?.if, log?.with.path], ['always()', 'playwright-report/server-functional.log'], 'the functional server log is kept whatever the result');
+  const upload = specs.steps.find(entry => entry.with?.name === 'playwright-report-specs-functional');
+  assert.equal(upload?.with.path, 'playwright-report/html-functional/');
+  assert.equal(upload.if, 'always()');
+  assert.match(measuredArm, /GTMWORKS_TEST_LANES=1 npx playwright test "\$\{measured\[@\]\}" --project=alone --project=measured --no-deps --repeat-each=10 --retries=0 \|\| status=\$\?/);
+  assert.match(arm, /\(\( \$\{#functional\[@\]\} > 0 \)\) \|\| lanes=1\n  load_images/, 'a change to measured specs alone starts lane 0 only');
+  assert.match(arm, /exit "\$status"$/, 'either repeat\'s failure fails the stage, and neither hides the other');
   assert.doesNotMatch(arm, /GTMWORKS_HOSTED_ELSEWHERE/);
 });
 
@@ -699,7 +726,7 @@ const supersededCommand = (runs, env) => {
     encoding: 'utf8',
     env: { PATH: `${dir}:${process.env.PATH}`, RUNS: join(dir, 'runs.jsonl'), GH_ARGS: join(dir, 'args'), GITHUB_OUTPUT: output, REPO: 'o/r', RUN_ID: '90', HEAD_SHA: 'bbbbbbb1', HEAD_REF: 'feature', ...env },
   });
-  const answer = { ...result, output: readFileSync(output, 'utf8'), args: readFileSync(join(dir, 'args'), 'utf8') };
+  const answer = { ...result, output: readFileSync(output, 'utf8'), args: existsSync(join(dir, 'args')) ? readFileSync(join(dir, 'args'), 'utf8') : '' };
   rmSync(dir, { recursive: true, force: true });
   return answer;
 };
@@ -719,12 +746,31 @@ test('the superseded step reads the newer runs for the branch and writes its ans
   assert.match(ours.output, /^by=run 100 on head aaaaaaa/m);
 });
 
+// #3540: an edit on a commit the pull request moved past ends green in its edit-code-result job, naming the newer head;
+// `check` takes that head as the run that supersedes it, reads no runs, and judges nothing of this one.
+test('the superseded step takes the newer head an edit read, without reading the branch\'s runs', () => {
+  const moved = supersededCommand([], { EDIT_RUN: 'true', EDIT_SUPERSEDED_BY: 'ccccccc1234' });
+  assert.equal(moved.status, 0, moved.stderr);
+  assert.match(moved.output, /^by=head ccccccc$/m);
+  assert.match(moved.stdout, /superseded by head ccccccc/);
+  assert.equal(moved.args, '', 'no runs are read');
+  // The verdict step of such a run, the one step of `check` the superseded answer does not skip, passes naming the head;
+  // every other step that can fail is skipped on that answer (the test below).
+  const edit = { EDIT_ONLY: 'true', FAST_RESULT: 'skipped', FAST_STEPS: '', COMPONENTS_RUN: 'false', ...notAsked, ...skippedHeavy };
+  const passed = run({ ...edit, SUPERSEDED_BY: 'head ccccccc' });
+  assert.equal(passed.status, 0, passed.stderr);
+});
+
 test('check asks whether a newer run superseded it before any step can fail, and only when a stage was cancelled', async () => {
   const { load } = await import('js-yaml');
   const { check } = load(readFileSync('.github/workflows/ci.yml', 'utf8')).jobs;
-  const [, first] = check.steps;
-  assert.equal(first.id, 'superseded');
-  assert.equal(first.if, "${{ github.event_name == 'pull_request' && contains(needs.*.result, 'cancelled') }}");
+  // The steps before it only check the commit out (again after a wait when the first try fails, #3589).
+  const at = check.steps.findIndex(step => step.id === 'superseded');
+  const first = check.steps[at];
+  for (const step of check.steps.slice(0, at)) assert.ok(step.uses?.startsWith('actions/checkout@') || /^sleep /.test(step.run ?? ''), step.name ?? step.uses);
+  // #3540: an edit whose commit the pull request moved past asks too, though nothing of its run was cancelled.
+  assert.equal(first.if, "${{ github.event_name == 'pull_request' && (contains(needs.*.result, 'cancelled') || needs.edit-code-result.outputs.superseded-by != '') }}");
+  assert.equal(first.env.EDIT_SUPERSEDED_BY, '${{ needs.edit-code-result.outputs.superseded-by }}');
   assert.equal(first.run, 'node scripts/ci-verdict.mjs superseded');
   assert.equal(first.env.RUN_ID, '${{ github.run_id }}');
   assert.equal(first.env.HEAD_SHA, '${{ github.event.pull_request.head.sha }}');
@@ -736,6 +782,6 @@ test('check asks whether a newer run superseded it before any step can fail, and
   assert.equal(check.permissions.actions, 'read');
   // Every step that can fail the job after it is skipped on a superseded run, and the verdict is told why.
   // The merge queue's summary fails nothing, and a queue run is never cancelled for a newer one.
-  for (const step of check.steps.slice(2, -1).filter(step => !step.if?.includes('merge_group'))) assert.match(step.if ?? '', /steps\.superseded\.outputs\.by == ''/, step.name);
+  for (const step of check.steps.slice(at + 1, -1).filter(step => !step.if?.includes('merge_group'))) assert.match(step.if ?? '', /steps\.superseded\.outputs\.by == ''/, step.name);
   assert.equal(check.steps.at(-1).env.SUPERSEDED_BY, '${{ steps.superseded.outputs.by }}');
 });

@@ -1,0 +1,6 @@
+{
+ "issue": 3534,
+ "date": "2026-12-16",
+ "en": { "title": "A Conversation whose Agent ran sub-agents opens again, and Agents read the ZIPs you attach", "body": "A Conversation where the Agent handed work to sub-agents shows your messages and the Agent's reply again, on its page and to an Outside assistant, and an Agent can now read the text files inside a ZIP you attach to your message." },
+ "ar": { "title": "المحادثة اللي الـ Agent شغّل فيها Sub-agents بقت بتفتح تاني، والـ Agents بقوا بيقروا ملفات الـ ZIP اللي بتبعتها", "body": "المحادثة اللي الـ Agent وزّع فيها شغل على Sub-agents بقت بتعرض رسايلك ورد الـ Agent تاني، في صفحتها ولمساعد خارجي، والـ Agent بقى يقدر يقرا ملفات النص اللي جوا ملف ZIP بتبعته مع رسالتك." }
+}

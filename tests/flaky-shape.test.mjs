@@ -8,7 +8,7 @@ import { load } from 'js-yaml';
 import { dueIssue, issueTitle, ledgerEntries } from '../scripts/flaky-record.mjs';
 import { ledgerComments } from '../scripts/flaky-ledger.mjs';
 import {
-  OTHER, SHAPES, SHAPE_NAMES, WINDOW_DAYS, bareOther, causeOf, designIssue, designPlan, lastFailedAt, ledgerOf, shapeMessages, shapeOf, stampOf, unknownShapes, withDesignIssues, withShape, withStamp,
+  OTHER, SHAPES, SHAPE_NAMES, WINDOW_DAYS, bareOther, causeOf, designIssue, designPlan, lastFailedAt, ledgerOf, shapeMessages, shapeOf, stampCommitOf, stampOf, unknownShapes, withDesignIssues, withShape, withStamp,
 } from '../scripts/flaky-shape.mjs';
 
 // #2757: each flaky issue names its shape, `check` fails a closing pull request that leaves it unknown, and a shape set on 3
@@ -274,6 +274,22 @@ test('a stamp is written once and replaced by a later close', () => {
   assert.equal(stampOf('Fix closed: soon'), undefined);
 });
 
+// #3529: the stamp names the default branch's commit at the close, which holds the fix, so the recorder can tell a run that
+// held the fix from one begun on the commit before it.
+test('a stamp names the commit the fix closed at, when it is given, and a stamp without one still reads its time', () => {
+  const sha = 'd74e5f97f3c0e4fcdf6e613c05fcf2142f66920a';
+  const body = withStamp('text', '2026-12-16T19:53:24Z', sha);
+  assert.match(body, /^Fix closed: 2026-12-16T19:53:24Z at d74e5f97f3c0e4fcdf6e613c05fcf2142f66920a$/m);
+  assert.equal(stampOf(body), Date.parse('2026-12-16T19:53:24Z'));
+  assert.equal(stampCommitOf(body), sha);
+  const later = withStamp(body, '2026-12-17T10:00:00Z', 'abc1234');
+  assert.equal(stampCommitOf(later), 'abc1234', 'a later close replaces the commit with its own');
+  assert.equal(later.match(/Fix closed:/g).length, 1);
+  assert.equal(stampCommitOf(withStamp(body, '2026-12-17T10:00:00Z')), undefined, 'a close with no commit names none');
+  assert.equal(stampCommitOf(withStamp('text', '2026-12-01T10:00:00Z')), undefined, 'a stamp of before names no commit');
+  assert.equal(stampOf(withStamp('text', '2026-12-01T10:00:00Z')), Date.parse('2026-12-01T10:00:00Z'));
+});
+
 test('docs/testing.md lists every shape with the example from the spec', () => {
   const docs = readFileSync('docs/testing.md', 'utf8');
   assert.deepEqual(SHAPE_NAMES, ['several reads', 'socket order', 'render or timer', 'test wait', 'acted before ready', 'CI'], 'the spec names five, #3226 a sixth, then unknown');
@@ -363,12 +379,12 @@ const closeEvent = issue => ({ action: 'closed', issue: { number: issue.number, 
 test('stamp writes the time of the close into the issue as it is now, and an issue with its shape unknown is left alone', t => {
   const closing = flakyIssue(3, 'several reads');
   const edited = { ...closing, body: `${closing.body}\n\nAn edit made after the event.`, state: 'open' };
-  const { result, made } = run(t, ['stamp'], { event: closeEvent(closing), data: { single: { 3: edited } } });
+  const { result, made } = run(t, ['stamp'], { event: closeEvent(closing), data: { single: { 3: edited } }, env: { GITHUB_SHA: '0123456789abcdef0123456789abcdef01234567' } });
   assert.equal(result.status, 0, result.stderr);
   const patches = made.filter(call => call.includes('PATCH'));
   assert.equal(patches.length, 1);
   assert.equal(patches[0][3], `repos/o/r/issues/${closing.number}`);
-  assert.match(bodyOf(patches[0]), /^Fix closed: /m);
+  assert.match(bodyOf(patches[0]), /^Fix closed: \S+ at 0123456789abcdef0123456789abcdef01234567$/m, 'with the default branch\'s commit at the close, which holds the fix (#3529)');
   assert.match(bodyOf(patches[0]), /An edit made after the event\./, 'the issue is read again, so a later edit is kept');
   const unknown = flakyIssue(5, 'unknown');
   const none = run(t, ['stamp'], { event: closeEvent(unknown), data: { single: { 5: unknown } } });

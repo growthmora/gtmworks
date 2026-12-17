@@ -309,34 +309,88 @@ test('a Turn that hands work to a background sub-agent is waited for to the Agen
  }
 });
 
-test('a Conversation whose sub-agent\'s session the Engine reads in its place is never answered as that session (#3400)', async () => {
+test('a Conversation whose sub-agent\'s row lost its mark is read as its own: its messages and the Agent\'s reply, on the page and to the assistant (#3534, #3400)', async ({ page }) => {
  test.setTimeout(150000);
  const client = await connectOutsideAssistant(current);
  const chat = fake.settings.chat as unknown as { markless: boolean; subagents: Map<string, { goal: string }> };
- // As on the live install: the sub-agent's row lost the Engine's _delegate_from mark, so the Engine's read of the Conversation's
- // session resolves forward into the sub-agent's.
+ // As on the live install: the sub-agent's row lost the Engine's _delegate_from mark, so the Engine's own read of the
+ // Conversation's session resolves forward into the sub-agent's. gtmworks reads it with its plugin, which never does.
  chat.markless = true;
  try {
   const goal = 'Second critic pass';
   const started = await call(client, 'start_conversation', { company: 'rs-learning', agent: lead, message: `Have the critic read it again\nCALL delegate_task ${JSON.stringify({ goal, context: 'REPLY Still reads well.' })}\nREPLY The critic is on it.` });
   const conversation = started.conversation as string;
   const session = await sessionOf(conversation);
-  // The sub-agent wrote its own rows, and the Engine now answers them for the Conversation's session.
+  // The sub-agent wrote its own rows under the Conversation's session, with no mark.
   await expect.poll(() => (fake.settings.sessions.get(session)?.messages as Array<{ display_kind?: string }> | undefined)?.some(row => row.display_kind === 'async_delegation_complete') ?? false, { timeout: 30000 }).toBe(true);
-  expect([...fake.settings.sessions.values()].some(row => (row as { source?: string }).source === 'subagent' && (row as { parent_session_id?: string }).parent_session_id === session)).toBe(true);
-  // read_messages never answers the sub-agent's goal as the person's words nor its answer as the Agent's.
+  const child = [...fake.settings.sessions].find(([, row]) => (row as { source?: string }).source === 'subagent' && (row as { parent_session_id?: string }).parent_session_id === session);
+  expect(child).toBeTruthy();
+  expect((child![1] as { delegate_from?: string }).delegate_from).toBeUndefined();
+  // The Conversation's history before this Turn spans a second page (50 rows a page): 30 earlier exchanges, older than it.
+  const own = fake.settings.sessions.get(session) as { messages: Array<Record<string, unknown>> };
+  const earlier = Array.from({ length: 30 }, (_, at) => [
+   { id: 900000 + at * 2, role: 'user', content: `Earlier question ${at}`, timestamp: 1000 + at * 2 },
+   { id: 900001 + at * 2, role: 'assistant', content: `Earlier answer ${at}`, timestamp: 1001 + at * 2 },
+  ]).flat();
+  own.messages.unshift(...earlier);
+  // wait_for_reply answers the Agent's reply to the sub-agent's result, from the Conversation's own session.
+  const done = await call(client, 'wait_for_reply', { conversation, seconds: 30 });
+  expect(done).toMatchObject({ state: 'ended', outcome: 'done' });
+  expect(done.reply.body).toBe('Still reads well. (status=completed) ---');
+  // read_messages reads the Conversation's own messages on both pages, in order and each once: the earlier exchanges, then
+  // the person's, the Agent's words and its reply, and never the sub-agent's goal as the person's words.
+  const newest = await call(client, 'read_messages', { conversation });
+  expect(newest.hasMore).toBe(true);
+  const older = await call(client, 'read_messages', { conversation, offset: newest.nextOffset });
+  expect(older.hasMore).toBe(false);
+  const both = [...older.messages, ...newest.messages] as Array<{ id: number; author: string; body: string }>;
+  expect(new Set(both.map(message => message.id)).size).toBe(both.length);
+  const said = both.filter(message => message.author === 'person' || message.author === 'agent').map(message => `${message.author}: ${message.body.split('\n')[0]}`);
+  expect(said).toEqual([
+   ...Array.from({ length: 30 }, (_, at) => [`person: Earlier question ${at}`, `agent: Earlier answer ${at}`]).flat(),
+   'person: Have the critic read it again', 'agent: The critic is on it.', 'agent: Still reads well. (status=completed) ---',
+  ]);
+  const childWords = ((child![1] as { messages: Array<{ content: unknown }> }).messages).map(row => String(row.content)).filter(Boolean);
+  expect(childWords.length).toBeGreaterThan(0);
+  expect(both.filter(message => childWords.includes(message.body))).toEqual([]);
+  // The Conversation's page draws the same: the person's message and the Agent's reply, no could-not-be-read state.
+  await signIn(page, 'multi@example.com', `/c/rs-learning/conversations/${conversation}`);
+  await expect(page.locator('.msg[data-author=person]').last()).toContainText('Have the critic read it again', { timeout: 20000 });
+  await expect(page.locator('.msg[data-author=agent]').last()).toContainText('Still reads well.');
+  await expect(page.locator('.msg[data-author=person]').filter({ hasText: 'Have the critic read it again' })).toHaveCount(1);
+  await expect(page.locator('.msg[data-author=person]').filter({ hasText: 'Earlier question 29' })).toHaveCount(1);
+ } finally {
+  chat.markless = false;
+  await client.close();
+ }
+});
+
+test('a Conversation whose sub-agent\'s session the Engine reads in its place is never answered as that session (#3400)', async () => {
+ test.setTimeout(150000);
+ const client = await connectOutsideAssistant(current);
+ const chat = fake.settings.chat as unknown as { markless: boolean };
+ // The guard behind the plugin's read (#3447): had the read walked as the Engine's does, the sub-agent's rows are never
+ // the Conversation's.
+ chat.markless = true;
+ fake.settings.pluginReadStrays = true;
+ try {
+  const goal = 'Third critic pass';
+  const started = await call(client, 'start_conversation', { company: 'rs-learning', agent: lead, message: `Have the critic read it once more\nCALL delegate_task ${JSON.stringify({ goal, context: 'REPLY Reads well still.' })}\nREPLY The critic is on it again.` });
+  const conversation = started.conversation as string;
+  const session = await sessionOf(conversation);
+  await expect.poll(() => (fake.settings.sessions.get(session)?.messages as Array<{ display_kind?: string }> | undefined)?.some(row => row.display_kind === 'async_delegation_complete') ?? false, { timeout: 30000 }).toBe(true);
   const result = await client.callTool({ name: 'read_messages', arguments: { conversation } });
   const words = (result.content as Array<{ type: string; text?: string }>).find(part => part.type === 'text')?.text || '';
   expect(result.isError, words).toBe(true);
   expect(words).not.toContain(goal);
-  expect(words).not.toContain('Still reads well.');
-  // Nor does wait_for_reply take the sub-agent's answer as the reply.
+  expect(words).not.toContain('Reads well still.');
   const waited = await client.callTool({ name: 'wait_for_reply', arguments: { conversation, seconds: 5 } });
   const waitedWords = (waited.content as Array<{ type: string; text?: string }>).find(part => part.type === 'text')?.text || '';
-  expect(waitedWords).not.toContain('Still reads well.');
+  expect(waitedWords).not.toContain('Reads well still.');
   expect(waitedWords).not.toContain(goal);
  } finally {
   chat.markless = false;
+  fake.settings.pluginReadStrays = false;
   await client.close();
  }
 });

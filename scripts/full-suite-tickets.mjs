@@ -18,6 +18,12 @@ import { firstLineOf, pages, post as write, realGh } from './gh-rest.mjs';
 // person's, and a pull request's body read now may have been edited since its merge to close the ticket, so the REST
 // paths are only for when GraphQL cannot be read: the close's own commit or a commit referenced just before it, then the
 // pull request merged as it closed whose body closes the ticket (#3499).
+// A failing job whose failure names no test is evidence, not a repair of its own (#3598): run 49889974857 turned one fault
+// (Docker Hub refusing the runner's sign-in, and a checkout cut short) into 22 job tickets, 22 sessions and competing pull
+// requests. The jobs of a run are gathered into one CI incident (`INCIDENT_TITLE`, `area:ci`), with a check for each job
+// and its causes told apart by the step each failed at; a later run while it is open comments on it with its own
+// evidence, and adds a job new to it to its checks unless a session is building it (`building`), never dropping one. A
+// job whose own ticket from before (`Full suite after merge fails: job <name>`) is still open gets its comment there.
 // Only a test's ticket is held back so: a job's title names the job, not the fault, so a new fault of the same job is a
 // new ticket. The fix is the commit of the ticket's last close, a completed one, and only a fix `main` holds counts; a
 // comment there that fails opens the ticket after all, so the failure is never left unrecorded (#2927).
@@ -40,6 +46,8 @@ const QUIET = new Set(['check', 'tickets', 'flaky-record', 'supabase-images', 'b
 export const TEST_TICKET_LIMIT = 10;
 /** A ticket's labels: a category and a state, as every issue carries (docs/agents/triage-labels.md), and its priority. */
 export const TICKET_LABELS = ['bug', 'priority:p0', 'ready-for-agent'];
+/** The CI incident's labels: a ticket's, and its area, as every finding of CI carries (#3598). */
+export const INCIDENT_LABELS = [...TICKET_LABELS, 'area:ci'];
 
 /** A job's name inside this workflow: the caller's prefix (`suite / `) taken off. */
 export const jobName = name => String(name ?? '').replace(/^.+? \/ /, '');
@@ -107,8 +115,95 @@ function ticket({ title, what, detail, sha, runUrl, lines, perTest }) {
   return { title, body, comment, olderThanFix };
 }
 
-/** The tickets a run's failures open or comment on: a failing test each, and a failing job each whose failure names no
- * test; past the limit, one per failing job, listing its tests. */
+/** The CI incident's title: the failing jobs of a run that name no failing test are checks of one (#3598). */
+export const INCIDENT_TITLE = ticketTitle('CI incident, jobs that named no failing test');
+/** GitHub refuses an issue's body or a comment over 65,536 characters; the incident keeps under it with room to spare. */
+export const BODY_LIMIT = 65000;
+/** The incident's first closing check: a job's check added later goes before it. */
+const FAULT_CHECK = '- [ ] Each fault is fixed at its cause, never by skipping, quarantining or weakening a test or a check.';
+/** A job's check on the incident: the words that find it again in the incident's body. */
+const jobCheck = name => `The job \`${name}\` passes again on \`main\``;
+const checkLine = (job, sha, runUrl) => `- [ ] ${jobCheck(job.name)} (${job.step ? `failed at the step \`${job.step}\`` : 'no failed step recorded'}, [job](${job.url}), at ${sha}, [run](${runUrl})).`;
+const causeOf = job => job.step ? `The step \`${job.step}\`` : 'No failed step recorded';
+const names = jobs => jobs.map(job => `\`${job.name}\``).join(', ');
+/** Each job's evidence lines, under the cause it shares with others: the step it failed at. `marked` names the jobs
+ * new to the incident; without `tests`, a job's failing tests are left to the comments. */
+function causes(jobs, { marked = new Set(), tests = true } = {}) {
+  const groups = new Map();
+  for (const job of jobs) groups.set(causeOf(job), [...(groups.get(causeOf(job)) ?? []), job]);
+  return [...groups].flatMap(([cause, group]) => [
+    `### ${cause} (${group.length} ${group.length === 1 ? 'job' : 'jobs'})`,
+    '',
+    ...group.flatMap(job => [`${job.line}${marked.has(job.name) ? ' New to this incident.' : ''}`, ...(tests ? job.tests : [])]),
+    '',
+  ]);
+}
+
+/** Lines cut into texts of at most `limit` characters, each starting with `head`; a single longer line is cut short. */
+export function chunks(head, lines, limit = BODY_LIMIT) {
+  const out = [];
+  let text = head;
+  for (const raw of lines) {
+    const line = raw.length > limit - head.length - 2 ? `${raw.slice(0, limit - head.length - 3)}…` : raw;
+    if (text.length + 1 + line.length > limit) { out.push(text); text = head; }
+    text += `\n${line}`;
+  }
+  if (text !== head || out.length === 0) out.push(text);
+  return out;
+}
+
+/** The failing tests of the jobs, as comments under the limit, for an incident whose body cannot hold them. */
+const testComments = (jobs, sha) => chunks(`The failing tests of the run at ${sha}, by job:\n`, jobs.filter(job => job.tests.length > 0).flatMap(job => [`- [${job.name}](${job.url}):`, ...job.tests]))
+  .filter(() => jobs.some(job => job.tests.length > 0));
+
+/** The CI incident for failing jobs (#3598): its body, with a check for each job, under GitHub's limit, and the comments
+ * that carry the failing tests the body cannot hold. `after` is the incident being built that these jobs failed beside. */
+export function incidentTicket({ jobs, sha, runUrl, after }) {
+  const body = tests => [
+    `${jobs.length} ${jobs.length === 1 ? 'job' : 'jobs'} failed in \`Full suite after merge\` on \`main\` at ${sha} ([run](${runUrl})), and named no failing test of their own. That workflow runs the whole suite after each merge and blocks nothing (decision 0175, ADR 0055, #2800), so this ticket is how its failure reaches a fix.`,
+    '',
+    ...(after === undefined ? [] : [`These jobs failed while #${after}, the incident before, was being built, so they are an incident of their own rather than a change to the body a session builds from.`, '']),
+    'The jobs are the evidence of one incident, not separate repairs (#3598): one session owns it, reads each job below, and fixes each cause it finds at its cause. Jobs that failed at the same step may still have separate causes; each is told apart in the pull request, and none is dropped. Each later run where jobs fail again adds a comment below with its own evidence, and a job new to the incident is added to the checks while nobody is building it.',
+    '',
+    '## Causes',
+    '',
+    `Grouped by the step each job failed at.${tests ? '' : ' The jobs\' failing tests are too many for this body: they are in the comments below.'}`,
+    '',
+    ...causes(jobs, { tests }),
+    '## Acceptance',
+    '',
+    ...jobs.map(job => checkLine(job, sha, runUrl)),
+    FAULT_CHECK,
+    '- [ ] A test proves each fix where the fault was not a test\'s own.',
+    '',
+    charter,
+  ].join('\n');
+  const whole = body(true);
+  if (whole.length <= BODY_LIMIT) return { title: INCIDENT_TITLE, body: whole, comments: [] };
+  return { title: INCIDENT_TITLE, body: body(false), comments: testComments(jobs, sha) };
+}
+
+/** The incident's comments for a later run: its evidence by cause, the jobs new to it marked and named, each comment
+ * under GitHub's limit. A job is named as added only once its check is written. */
+function incidentComments({ jobs, sha, runUrl, added = [] }) {
+  const note = added.length === 0 ? [] : [`Added to this ticket's checks: ${names(added)}.`, ''];
+  return chunks(`Failed again at ${sha} ([run](${runUrl})):\n`, [...note, ...causes(jobs, { marked: new Set(added.map(job => job.name)) })]
+    .join('\n').trimEnd().split('\n'));
+}
+
+/** The incident's body with a check added for each job it lacks, before its closing checks. */
+export function withChecks(body, jobs, sha, runUrl) {
+  const lines = String(body ?? '').split('\n');
+  const at = lines.findIndex(line => line === FAULT_CHECK);
+  const added = jobs.map(job => checkLine(job, sha, runUrl));
+  if (at === -1) return [...lines, ...added].join('\n');
+  return [...lines.slice(0, at), ...added, ...lines.slice(at)].join('\n');
+}
+/** Whether the incident's body already holds a check for the job. */
+export const holdsJob = (body, name) => String(body ?? '').includes(jobCheck(name));
+
+/** The tickets a run's failures open or comment on: a failing test each, and one CI incident for every failing job whose
+ * failure names no test (#3598); past the limit, the failing jobs list their tests in the incident. */
 export function tickets({ jobs, shards, sha, runUrl }) {
   const failed = jobs.map(job => ({ ...job, name: jobName(job.name) }))
     .filter(job => (job.conclusion === 'failure' || job.conclusion === 'timed_out') && !QUIET.has(job.name));
@@ -124,13 +219,19 @@ export function tickets({ jobs, shards, sha, runUrl }) {
       }));
     }
   }
+  const incident = [];
   for (const job of failed) {
     const own = testsOf(job);
     if (perTest && own.length > 0) continue;
-    const lines = [`- [${job.name}](${job.html_url ?? runUrl}): ${job.conclusion === 'timed_out' ? 'timed out' : 'failed'}${own.length > 0 ? `, ${own.length} tests failed:` : ', and named no failing test.'}`];
-    for (const test of own) lines.push(`  - \`${test.name}\` (\`${test.where}\`): ${quote(test.failure)}`);
-    out.push(ticket({ title: ticketTitle(`job ${job.name}`), what: `The job \`${job.name}\``, detail: 'The job', sha, runUrl, lines }));
+    const url = job.html_url ?? runUrl;
+    const step = job.step || undefined;
+    const line = `- [${job.name}](${url}): ${job.conclusion === 'timed_out' ? 'timed out' : 'failed'}${step ? ` at the step \`${step}\`` : ''}${own.length > 0 ? `, ${own.length} tests failed:` : ', and named no failing test.'}`;
+    const tests = own.map(test => `  - \`${test.name}\` (\`${test.where}\`): ${quote(test.failure)}`);
+    // The comment its own ticket from before gets, while that ticket is open.
+    const { title, comment } = ticket({ title: ticketTitle(`job ${job.name}`), what: `The job \`${job.name}\``, detail: 'The job', sha, runUrl, lines: [line, ...tests] });
+    incident.push({ name: job.name, url, step, line, tests, title, comment });
   }
+  if (incident.length > 0) out.push({ ...incidentTicket({ jobs: incident, sha, runUrl }), sha, runUrl, jobs: incident });
   return out;
 }
 
@@ -252,7 +353,66 @@ export function fileTickets({ repository, sha, items, gh, log = console.log }) {
     return undefined;
   };
   let failed = false;
+  /** The CI incident (#3598): each job whose own ticket from before is open comments there. Each open incident that
+   * holds a job gets that job's evidence. The jobs none holds are added to the newest open incident nobody is building,
+   * read again just before the write so a claim or an edit since the list was read is kept; failing that, they open an
+   * incident of their own, so a job that fails while an incident is built always has a ticket that holds it. */
+  const fileIncident = item => {
+    const { sha: at, runUrl: url } = item;
+    const comment = (number, bodies) => {
+      for (const body of bodies) {
+        try { log(post(`repos/${repository}/issues/${number}/comments`, { body }).html_url); }
+        catch (error) { log(`::warning::could not comment on #${number} for the CI incident: ${firstLineOf(error)}`); failed = true; return false; }
+      }
+      return true;
+    };
+    const read = number => { try { return JSON.parse(gh(['api', `repos/${repository}/issues/${number}`])); } catch (error) { log(`::warning::could not read #${number} again: ${firstLineOf(error)}`); return undefined; } };
+    const building = issue => (issue.labels ?? []).some(label => (label.name ?? label) === 'building');
+    let rest = [];
+    for (const job of item.jobs) {
+      const own = recordingIssue(job.title, open);
+      if (own === undefined) { rest.push(job); continue; }
+      try { log(post(`repos/${repository}/issues/${own}/comments`, { body: job.comment }).html_url); }
+      catch (error) { log(`::warning::could not comment on #${own} for ${job.title}: ${firstLineOf(error)}`); failed = true; }
+    }
+    if (rest.length === 0) return;
+    // The open incidents as they are now, oldest first: one closed since the list was read holds nothing.
+    const incidents = open.filter(issue => issue.title === INCIDENT_TITLE || alsoRecords(issue.body).includes(INCIDENT_TITLE))
+      .sort((a, b) => a.number - b.number).map(issue => read(issue.number) ?? issue).filter(issue => issue.state !== 'closed');
+    for (const incident of incidents) {
+      const held = rest.filter(job => holdsJob(incident.body, job.name));
+      if (held.length === 0) continue;
+      comment(incident.number, incidentComments({ jobs: held, sha: at, runUrl: url }));
+      rest = rest.filter(job => !held.includes(job));
+    }
+    if (rest.length === 0) return;
+    // The body is written as read just before: GitHub's REST has no conditional write, so an edit or a claim in the
+    // second between the read and the write is the one window left (#3610's review); a claim before the read is kept.
+    const target = incidents.findLast(issue => !building(issue));
+    let seenBuilding = incidents.findLast(building)?.number;
+    if (target) {
+      const now = read(target.number);
+      if (now && now.state !== 'closed' && building(now)) seenBuilding = now.number;
+      if (now && now.state !== 'closed' && !building(now)) {
+        let written = false;
+        try { write(gh, 'PATCH', `repos/${repository}/issues/${target.number}`, { body: withChecks(now.body, rest, at, url) }); written = true; }
+        catch (error) { log(`::warning::could not add ${rest.length} jobs to the checks of #${target.number} (${firstLineOf(error)}); they open an incident of their own`); }
+        if (written) { comment(target.number, incidentComments({ jobs: rest, sha: at, runUrl: url, added: rest })); return; }
+      }
+    }
+    const ticket = incidentTicket({ jobs: rest, sha: at, runUrl: url, after: seenBuilding });
+    // An incident whose failing tests go in comments is ready for a session only once they are all on it: until then it
+    // waits as `needs-info` (#3610's review).
+    const whole = ticket.comments.length === 0;
+    let opened;
+    try { opened = post(`repos/${repository}/issues`, { title: INCIDENT_TITLE, body: ticket.body, labels: whole ? INCIDENT_LABELS : INCIDENT_LABELS.map(label => label === 'ready-for-agent' ? 'needs-info' : label) }); log(opened.html_url); }
+    catch (error) { log(`::warning::could not open the CI incident: ${firstLineOf(error)}`); failed = true; return; }
+    if (whole || !comment(opened.number, ticket.comments)) return;
+    try { write(gh, 'PUT', `repos/${repository}/issues/${opened.number}/labels`, { labels: INCIDENT_LABELS }); }
+    catch (error) { log(`::warning::could not mark #${opened.number} ready once its failing tests were on it: ${firstLineOf(error)}`); failed = true; }
+  };
   for (const item of items) {
+    if (item.jobs) { fileIncident(item); continue; }
     const number = recordingIssue(item.title, open);
     if (number !== undefined) {
       try { log(post(`repos/${repository}/issues/${number}/comments`, { body: item.comment }).html_url); }

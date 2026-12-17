@@ -8,6 +8,7 @@ import { connectionsTool, noteToolSignIns } from './company-apps.mjs';
 import { logActionFailure } from './diagnostics.mjs';
 import { fileTagName, takeFileTags } from './media-tags.mjs';
 import { ownReplyFile } from './reply-files.mjs';
+import { withoutWorkCopies } from './team-chat-words.mjs';
 import { replyMediaKind } from './file-preview.mjs';
 import { engineImagePath, imageHintLine, imageRefLine, pastedContent, referencePattern, referenceValue, screenshotLine } from './attachments.mjs';
 import { outsideAssistantOf } from './outside-assistant-mark.mjs';
@@ -102,7 +103,9 @@ function socketParts(text:string,images?:ReadonlySet<string>):{body:string,image
   refs.push(session?{kind:'session',value:session.session,line:found[0]}:{kind:found[1] as 'file'|'url',value:unquoted(found[2]),line:found[0]}); head++; }
  if(head&&head<lines.length&&lines[head]!=='') { refs.length=0; head=0; }
  if(!shown.length&&!refs.length) return marked?{body:text,images:[],refs:[],via:marked.assistant}:null;
- const body=lines.slice(head?head+1:0).join('\n');
+ // The block naming where the Agent's tools open the images' copies (#3558, lib/conversation-references.mjs) is the
+ // Agent's to read, never the person's words: cut in its exact shape, one path line for each image.
+ const body=withoutWorkCopies(lines.slice(head?head+1:0).join('\n'),shown.length,{upTo:true});
  return {body:body===engineQuestion&&shown.length?'':body,images:shown,refs,...(marked?{via:marked.assistant}:{})};
 }
 /** @param {SessionMessage} [message] */

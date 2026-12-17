@@ -74,7 +74,7 @@ test('replay judges the new checks again from their observations, and a caught b
 // (scripts/pair-handoff-verdict.mjs, which scripts/check-install-pair-handoff.mjs scores with), beside its positive control.
 // Scorer evidence only: synthetic answers and gateway lines, no install.
 const scoring = await import('../scripts/pair-handoff-verdict.mjs');
-const { acknowledgedWrite, exactlyOnce: once, liveReadCarried, privateStartup, routedTo, withRequests, evidenceFormat, destinationsOf } = scoring;
+const { acknowledgedWrite, exactlyOnce: once, liveReadCarried, ownerReadDuring, privateStartup, routedTo, withRequests, evidenceFormat, destinationsOf, expectedObservations } = scoring;
 
 test('a tab\'s request is credited only by its own gateway line: a neighbour\'s route never stands in for it (#3532)', () => {
   const line = (request, to) => ({ request, to });
@@ -118,6 +118,37 @@ test('a write counts as acknowledged only from its one successful answer, routed
   assert.equal(once([{ key: 'ack', count: press({ answers: [{ status: 500, request: 'r1' }] }) }]).verdict, 'fail');
   assert.equal(once([{ key: 'ack', count: press({ answers: [] }) }]).verdict, 'inconclusive');
   assert.equal(once([{ key: 'ack', count: press({ stored: false }) }]).verdict, 'inconclusive');
+});
+
+test('a write answered by the wrong process fails even when nothing was read back stored (#3561)', () => {
+  const press = (to, stored) => acknowledgedWrite({ answers: [{ status: 200, request: 'r1' }], stored, lines: [{ request: 'r1', to }], owner: 'candidate' });
+  assert.equal(press(['web'], false), 0, 'a known wrong route is judged before the stored check');
+  assert.equal(press(['candidate', 'web'], false), 0, 'tried B, then answered by A, nothing stored');
+  assert.equal(press(['candidate'], false), null, 'its own route, nothing stored: not proved either way');
+  assert.equal(press(null, false), null, 'no destination and nothing stored');
+  assert.equal(once([{ key: 'ack', count: press(['web'], false) }]).verdict, 'fail');
+});
+
+test('a page drawn by B is credited as read from the owner only by B\'s own owner read during that render (#3561)', () => {
+  const read = (over = {}) => ({ at: 150, from: 'candidate', uri: '/api/open-turns', status: 200, to: ['web'], ...over });
+  const during = lines => ownerReadDuring(lines, { reader: 'candidate', owner: 'web', start: 100, end: 200 });
+  assert.equal(during([read()]), 1, 'B asked the owner, through the gateway, while the page was drawn');
+  assert.equal(during([]), 0, 'no owner read: a Routine or the database drew the Agent working, not the owner');
+  assert.equal(during([read({ from: 'harness' })]), 0, 'the run\'s own question to the owner is not B\'s read');
+  assert.equal(during([read({ at: 99 })]), 0, 'a read before the render');
+  assert.equal(during([read({ at: 201 })]), 0, 'a read after the render');
+  assert.equal(during([read({ uri: '/api/health' })]), 0, 'another route');
+  assert.equal(during([read({ status: 403 })]), 0, 'refused by the owner');
+  assert.equal(during([read(), read({ status: 502 })]), 0, 'one read of the render failed');
+  assert.equal(during([read({ to: ['candidate'] })]), 0, 'answered by B itself');
+  assert.equal(during([read({ to: null })]), null, 'the gateway named no destination');
+  // Evidence of the format before this correlation certifies nothing of the observation.
+  const name = 'a page drawn by B draws an Agent mid-Turn working, read from the owner';
+  const expected = expectedObservations.filter(found => found.name === name);
+  assert.equal(expected[0].defined, 3561);
+  const drawn = { check: 'exactlyOnce', args: [[{ key: 'drawn', count: 1 }]] };
+  assert.equal(judgeAgain({ format: 3532, observations: { [name]: drawn } }, expected)[name].verdict, 'inconclusive');
+  assert.equal(judgeAgain({ format: evidenceFormat, observations: { [name]: drawn } }, expected)[name].verdict, 'pass');
 });
 
 test('the live read proves the held Turn only by a line naming its own send key (#3532)', () => {

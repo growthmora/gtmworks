@@ -131,7 +131,7 @@ export function parseInto(into, html) {
 
 const root = new URL('../addons/plan-board/', import.meta.url);
 // The test's own clock: the page's timers (a socket's silence, a poll) never keep node running once the test is done.
-const ownTimer = globalThis.setTimeout, ownClear = globalThis.clearTimeout;
+const ownTimer = globalThis.setTimeout, ownClear = globalThis.clearTimeout, ownInterval = globalThis.setInterval;
 /**
  * One page of the Plan board in node: its HTML read into the fake DOM, the Markdown reader the page loads first, then each
  * module the page names, a board page's areas in the order they start (areas.mjs) in place of start.js, which starts none.
@@ -181,6 +181,8 @@ export async function pageInNode(html, { address = '', clock = false } = {}) {
     ? (run, ms = 0) => { const timer = { run, at: now + ms }; timers.push(timer); return timer; }
     : (...asked) => { const timer = ownTimer(...asked); timer.unref?.(); return timer; };
   globalThis.clearTimeout = timer => { const at = timers.indexOf(timer); if (at < 0) ownClear(timer); else timers.splice(at, 1); };
+  // An interval a started area sets (filter.js's due-date tick) runs for real and keeps no test's process alive (#3492).
+  globalThis.setInterval = (...asked) => { const timer = ownInterval(...asked); timer.unref?.(); return timer; };
   /** The page's clock moved on `ms`: every timer it set by then runs, and those they set meanwhile, in their order. */
   const advance = ms => {
     now += ms;

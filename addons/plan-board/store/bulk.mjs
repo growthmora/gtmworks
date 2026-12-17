@@ -1,7 +1,7 @@
 import { uuid } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
 import { lockedBoard } from './access.mjs';
-import { claimCopyRequest, copyOne, readCopyRequest } from './card-actions.mjs';
+import { claimCopyRequest, copyOne, keepCopies, readCopyRequest } from './card-actions.mjs';
 import { changeOne } from './cards.mjs';
 import { labelOff, labelOn } from './labels.mjs';
 import { step } from './positions.mjs';
@@ -129,8 +129,7 @@ export const bulkStore=({inCompany})=>({
    } else {
     for(const card of ordered) keep(await changeOne(db,by,card.id,{archived:true}));
    }
-   if(request) await db.query('update plan_board.copy_requests set cards=$4 where company_id=$1 and person_id=$2 and request_key=$3',
-    [by.company,by.person,request,done.map(one=>/** @type {any} */(one).id)]);
+   if(request) await keepCopies(db,by,request,done.map(one=>/** @type {any} */(one).id));
    // How many changes this write sent on this board's socket, which the page that made it counts as its own; those on
    // another board a selection went to never come back to it.
    return {cards:done.map(card=>{ const rest={.../** @type {any} */(card)}; delete rest.spreadOut; return rest; }),skipped,entries:db.changes.filter(change=>change.entry.board===board).length,...(spreadOut.length?{spreadOut}:{})};

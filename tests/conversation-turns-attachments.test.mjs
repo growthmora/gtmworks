@@ -1,10 +1,26 @@
 import { test } from 'node:test';
+import { registerHooks } from 'node:module';
+import { existsSync, statSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { downloadAgentFile, listAgentFiles } from '../lib/engine/files.mjs';
 import { prepareReferences } from '../lib/conversation-references.mjs';
-import { attachReference, detachImage, openTurn, openTurns, readToolsets, sendTurn, turnEvents, turnRows } from '../lib/engine/turns.mjs';
-import { fake, connection, PROFILE, until, read, ended, liveOf, fileOf, pixel, sendWith, userRows, filesOn, stagedAt, onTheFakeEngine } from './conversation-turns-helpers.mjs';
+import { attachReference, copyFilesToWork, detachImage, openTurn, openTurns, readToolsets, sendTurn, turnEvents, turnRows } from '../lib/engine/turns.mjs';
+import { fake, connection, PROFILE, until, read, ended, liveOf, fileOf, pixel, sendWith, staging, userRows, filesOn, stagedAt, onTheFakeEngine } from './conversation-turns-helpers.mjs';
+import { sendStaged } from '../lib/conversation-start.mjs';
+
+// The thread's reader (lib/conversation-messages.ts) imports its neighbours without `.ts`, as Next resolves them, and
+// `server-only` is Next's (as tests/conversation-asked-words.test.mjs loads it).
+const root=pathToFileURL(`${process.cwd()}/`);
+const isFile=url=>existsSync(url)&&statSync(url).isFile();
+registerHooks({resolve(specifier,context,next) {
+ if(specifier==='server-only') return {url:'data:text/javascript,export {};',shortCircuit:true};
+ const base=specifier.startsWith('@/')?new URL(specifier.slice(2),root):/^\.\.?\//.test(specifier)&&context.parentURL?.startsWith('file:')?new URL(specifier,context.parentURL):null;
+ if(base) for(const extension of ['','.ts','.tsx']) { const url=new URL(base.href+extension); if(isFile(url)) return {url:url.href,shortCircuit:true}; }
+ return next(specifier,context);
+}});
+const {messageParts}=await import('../lib/conversation-messages.ts');
 
 const tooLarge={name:'huge.png',type:'image/png',body:Buffer.alloc(25*1024*1024+1,1)};
 
@@ -317,4 +333,57 @@ test('a stray image that cannot be let go refuses the next message with its word
  await ended(conversation);
  assert.equal(fake.settings.chat.turnImages.at(-1).length,1);
  assert.deepEqual(liveOf(session).images,[]);
+});
+
+// #3558: an image a person attached in a private Conversation is staged with `image.attach_bytes` for the model to see, as
+// before, and also copied with the same bytes into the Agent's own `attachments/` folder of the work folder, where its
+// tools run (the Team chat's guarded copy); the Engine's prompt names that path, and the thread never draws the block.
+test('an attached image is staged for the model and copied into the Agent\'s work folder, and the prompt names its path',async()=>{
+ const AGENT='ag-3a000000000000000000000000000358';
+ fake.settings.profiles.set(AGENT,{...fake.settings.profiles.get(PROFILE)});
+ const work=`/opt/data/work/${AGENT}`;
+ fake.settings.files.set(work,[]);
+ const agentConnection={...connection,profile:AGENT};
+ const conversation=randomUUID();
+ const {session}=await openTurns(agentConnection,{conversation,session:null});
+ const photo=fileOf('trainer photo.jpeg','image/jpeg','\xff\xd8\xff\xe0trainer');
+ const withCopies={...staging,turns:{...staging.turns,copyToWork:files=>copyFilesToWork(agentConnection,files)}};
+ const sent=await sendStaged(/** @type {any} */(withCopies),{conversation,message:'Build an ad around this photo',files:[photo],links:[],refs:[]});
+ assert.equal(sent.state,'started');
+ await ended(conversation);
+ // Staged for the model as before.
+ assert.deepEqual(fake.settings.chat.attached.filter(each=>each.live===liveOf(session).live).map(each=>each.kind),['image']);
+ // The same bytes in the work folder.
+ const path=`/work/${AGENT}/attachments/trainer photo.jpeg`;
+ const copy=fake.settings.fileBytes.get(`${work}/attachments/trainer photo.jpeg`)?.body;
+ const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
+ assert.ok(copy,'the copy is written');
+ assert.equal(digest(copy),digest(photo.body));
+ // The prompt the Engine received names the path its tools open it at.
+ assert.ok(fake.settings.chat.prompts.at(-1).includes(`- ${path}`),'the prompt names the copy');
+ // The thread reads the person's words and the image, never the block.
+ const [row]=fake.settings.sessions.get(session).messages.filter(each=>each.role==='user');
+ const parts=messageParts(row,AGENT);
+ assert.equal(parts.body,'Build an ad around this photo');
+ assert.equal(parts.images.length,1);
+});
+
+test('an image whose copy cannot be made still goes for the model to see, with no block of copies',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const failing={...staging,turns:{...staging.turns,copyToWork:async()=>({state:'unreachable'})}};
+ const sent=await sendStaged(/** @type {any} */(failing),{conversation,message:'',files:[pixel],links:[],refs:[]});
+ assert.equal(sent.state,'started');
+ await ended(conversation);
+ assert.deepEqual(userRows(session).map(row=>row.replace(/upload_\w+/,'upload')),[`What do you see in this image?\n@image:/opt/data/profiles/${PROFILE}/images/upload.png`]);
+});
+
+// #3611's review: a message whose images include some staged with "@" (which have no copy) names fewer copies than it has
+// images; the thread still draws the person's words alone.
+test('the copies block is never drawn, even when the message also carries an image staged with "@"',async()=>{
+ const profile='ag-3a000000000000000000000000000358';
+ const content=`Two pictures\n\n--- Your copies of the attached files ---\nOpen each attached file at its path below, in your work folder. A path the attached context gives on the Engine's disk is not in your workspace.\n- /work/${profile}/attachments/one.png\n@image:/opt/data/profiles/${profile}/images/upload_a1.png\n@image:/opt/data/profiles/${profile}/images/upload_b2.png`;
+ const parts=messageParts({role:'user',content},profile);
+ assert.equal(parts.body,'Two pictures');
+ assert.equal(parts.images.length,2);
 });

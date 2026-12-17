@@ -36,18 +36,22 @@ const snapshots = (...answers) => {
 // The command the step runs, with a `gh` stub in front of PATH that prints the snapshot: the exit status and the log
 // line are part of what `check` reads, so they are proved through the real process and not only through judge/report.
 const script = resolve('scripts/pr-edit-code-result.mjs');
-const command = checks => {
+const command = (checks, { head = 'abc', env = {} } = {}) => {
   const dir = mkdtempSync(join(tmpdir(), 'pr-edit-code-result-'));
   const fixture = join(dir, 'checks.jsonl');
+  const output = join(dir, 'output');
   writeFileSync(fixture, checks.map(check => JSON.stringify(check)).join('\n'));
-  // The workflow runs read answers no cancelled run; the check runs read answers the snapshot.
-  writeFileSync(join(dir, 'gh'), '#!/bin/sh\ncase "$2" in *actions/runs*) exit 0 ;; esac\ncat "$CHECKS"\n', { mode: 0o755 });
+  writeFileSync(output, '');
+  // The workflow runs read answers no cancelled run, the pull request read answers its head (#3540), and the check runs
+  // read answers the snapshot.
+  writeFileSync(join(dir, 'gh'), '#!/bin/sh\ncase "$2" in *actions/runs*) exit 0 ;; */pulls/*) echo "$PR_HEAD"; exit 0 ;; esac\ncat "$CHECKS"\n', { mode: 0o755 });
   const result = spawnSync(process.execPath, [script], {
     encoding: 'utf8',
-    env: { PATH: `${dir}:${process.env.PATH}`, CHECKS: fixture, REPO: 'o/r', HEAD_SHA: 'abc', RUN_ID: '99', EDIT_WAIT_SECONDS: '0' },
+    env: { PATH: `${dir}:${process.env.PATH}`, CHECKS: fixture, PR_HEAD: head, GITHUB_OUTPUT: output, REPO: 'o/r', HEAD_SHA: 'abc', RUN_ID: '99', PR_NUMBER: '7', EDIT_WAIT_SECONDS: '0', ...env },
   });
+  const answer = { ...result, output: readFileSync(output, 'utf8') };
   rmSync(dir, { recursive: true, force: true });
-  return result;
+  return answer;
 };
 
 test('a commit whose suites are green passes, and the edit\'s own check runs are no evidence', () => {
@@ -348,4 +352,68 @@ test('the edit runs in its own job that reads this commit\'s check runs, and the
   assert.ok(gate, 'check fails when the edit job is not green');
   assert.match(gate.run, /exit 1/);
   assert.ok(check.steps.indexOf(gate) < check.steps.length - 1, 'the verdict stays the last step');
+});
+
+// #3540: an edit on a commit the pull request has moved past is not its to judge. A newer push cancelled that head's code
+// run, and the newer head's own run judges the pull request; so the edit reads the head before it waits and on each
+// poll, and ends green naming the newer head, never waiting on nor failing over the cancelled run.
+const onlyCancelled = [job(2, 'fast', 'completed', 'cancelled'), job(100, 'check', 'completed', 'success')];
+const heads = (...answers) => {
+  let calls = 0;
+  return { fetchHead: () => answers[Math.min(calls++, answers.length - 1)], calls: () => calls };
+};
+
+test('an edit whose commit is no longer the head ends at once, superseded, and reads no check run (#3540)', async () => {
+  const { fetch, calls } = snapshots(onlyCancelled);
+  const clockNow = clock();
+  const { fetchHead } = heads('def4567890');
+  const verdict = await waitFor(fetch, { runId: '99', headSha: 'abc', fetchHead, waitSeconds: 5400, everySeconds: 60, ...clockNow });
+  assert.equal(verdict.state, 'superseded');
+  assert.equal(verdict.by, 'def4567890');
+  assert.equal(calls(), 0, 'no check run is read');
+  assert.equal(clockNow.now(), 0, 'nothing is waited for');
+  assert.deepEqual(report(verdict), [['log', "This edit's commit is superseded by def4567890: the pull request's head moved, so that head's own run judges it."]]);
+});
+
+test('a head that moves during the wait ends it at the next poll, superseded (#3540)', async () => {
+  const { fetch, calls } = snapshots(onlyCancelled);
+  const clockNow = clock();
+  const { fetchHead } = heads('abc', 'abc', 'def4567890');
+  const verdict = await waitFor(fetch, { runId: '99', headSha: 'abc', fetchHead, waitSeconds: 5400, everySeconds: 60, ...clockNow });
+  assert.equal(verdict.state, 'superseded');
+  assert.equal(verdict.by, 'def4567890');
+  assert.equal(clockNow.now(), 120_000, 'two polls, not the whole bound');
+  assert.equal(calls(), 2);
+  assert.deepEqual(errors(verdict), []);
+});
+
+test('on an unchanged head a cancelled code run still fails at the bound with "rerun the code" (#3540)', async () => {
+  const { fetch } = snapshots(onlyCancelled);
+  const { fetchHead, calls } = heads('abc');
+  const verdict = await waitFor(fetch, { runId: '99', headSha: 'abc', fetchHead, waitSeconds: 120, everySeconds: 60, ...clock() });
+  assert.equal(verdict.state, 'red');
+  assert.equal(calls(), 3, 'the head is read before the wait and on each poll');
+  assert.match(errors(verdict)[0], /rerun the code/);
+  // A head that could not be read moves nothing: the rules stay as before.
+  const unread = await waitFor(fetch, { runId: '99', headSha: 'abc', fetchHead: () => '', waitSeconds: 0, ...clock() });
+  assert.equal(unread.state, 'red');
+});
+
+test('the command passes a superseded edit, naming the newer head, and writes it for check (#3540)', () => {
+  const moved = command(onlyCancelled, { head: 'def4567890' });
+  assert.equal(moved.status, 0, moved.stderr);
+  assert.match(moved.stdout, /superseded by def4567890/);
+  assert.match(moved.output, /^superseded-by=def4567890$/m);
+  const same = command(onlyCancelled);
+  assert.equal(same.status, 1);
+  assert.match(same.stderr, /rerun the code/);
+  assert.equal(same.output, '');
+});
+
+test('the edit job reads the pull request\'s head and hands a newer one to check (#3540)', () => {
+  const { 'edit-code-result': edit } = load(readFileSync('.github/workflows/ci.yml', 'utf8')).jobs;
+  const step = edit.steps.find(s => s.run === 'node scripts/pr-edit-code-result.mjs');
+  assert.equal(step.env.PR_NUMBER, '${{ github.event.pull_request.number }}');
+  assert.equal(edit.permissions['pull-requests'], 'read');
+  assert.equal(edit.outputs['superseded-by'], `\${{ steps.${step.id}.outputs.superseded-by }}`);
 });

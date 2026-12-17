@@ -24,7 +24,8 @@ test('every Playwright HTML report a workflow uploads goes through the action, w
         if (step.uses !== ACTION) continue;
         callers.push(`${workflow}/${name}`);
         assert.match(step.with.name, /^playwright-report-/);
-        assert.match(step.with.path, /^playwright-report\/html\*?\/$/);
+        // `specs` keeps its functional repeats' report apart from its measured ones' (#3598).
+        assert.match(step.with.path, /^playwright-report\/html(\*|-functional)?\/$/);
         assert.deepEqual(Object.keys(step.with).sort(), ['name', 'path', 'retention-days']);
         assert.ok(['always()', 'failure()'].includes(step.if), `${workflow}/${name}: ${step.if}`);
         // The action is read from the checkout.
@@ -32,7 +33,7 @@ test('every Playwright HTML report a workflow uploads goes through the action, w
       }
     }
   }
-  assert.deepEqual(callers.sort(), ['ci/area-specs', 'ci/budgets', 'ci/chat-open', 'ci/flaky-repeat', 'ci/integration', 'ci/smoke', 'ci/specs', 'disorder/run']);
+  assert.deepEqual(callers.sort(), ['ci/area-specs', 'ci/budgets', 'ci/chat-open', 'ci/flaky-repeat', 'ci/integration', 'ci/smoke', 'ci/specs', 'ci/specs', 'disorder/run']);
 });
 
 test('the action deletes and replaces nothing, asks for no token, and only its last check can fail it', () => {

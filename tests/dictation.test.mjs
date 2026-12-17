@@ -94,3 +94,15 @@ test('the recording never reaches a log line',async()=>{
  const marker=Buffer.from('the recording').toString('base64');
  assert.deepEqual(written.filter(line=>line.includes(marker)||line.includes('the recording')).map(line=>line.slice(0,120)),[]);
 });
+
+// #3587: each dictation's POST writes one `dictation_done` timing line, the recording's size and type and its two times,
+// never its words, its audio or the person.
+test('the dictation_done line names the Company, the Agent, the recording\'s size and type, the state and the two times, and nothing else',async()=>{
+ const {dictationDoneLine}=await import('../lib/diagnostics.mjs');
+ const company='10000000-0000-0000-0000-000000000001'; const agent='20000000-0000-0000-0000-000000000002';
+ const line=JSON.parse(dictationDoneLine({company,agent,bytes:4810.4,mimeType:'audio/webm;codecs=opus',state:'transcribed',ms:{read:3.6,engine:1504.2}},{now:new Date('2026-12-16T15:47:00Z')}));
+ assert.deepEqual(line,{event:'dictation_done',at:'2026-12-16T15:47:00.000Z',company,agent,bytes:4810,mimeType:'audio/webm;codecs=opus',state:'transcribed',ms:{read:4,engine:1504}});
+ // Anything not of its shape is left out as null, and an unknown state is a failure.
+ const odd=JSON.parse(dictationDoneLine({company:'nope',agent:'omar@example.com',bytes:-1,mimeType:'text/html',state:'words',ms:{}}));
+ assert.deepEqual({company:odd.company,agent:odd.agent,bytes:odd.bytes,mimeType:odd.mimeType,state:odd.state,ms:odd.ms},{company:null,agent:null,bytes:null,mimeType:null,state:'failed',ms:{read:null,engine:null}});
+});

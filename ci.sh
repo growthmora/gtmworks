@@ -188,9 +188,11 @@ case "${1:-check}" in
   # repeats failed. Only the pull request's own spec files repeat, never the specs that import a changed helper (#2432):
   # that selection is often the whole suite, whose ten repeats cannot fit this job's hour, and the merge queue runs the
   # whole suite once. A helper-only change has nothing to repeat
-  # and skips the stage, and so does a change to more spec files than the budget below. `alone` and `measured` stay in: their projects run one worker, so a changed chat-steps,
-  # message-drawn, face-frames, settings-engine-fanout or navigation spec is repeated with the machine to itself, as `chat-open` and `budgets`
-  # give it.
+  # and skips the stage, and so does a change to more spec files than the budget below. A changed spec of the `alone` or
+  # `measured` project (chat-steps, message-drawn, face-frames, settings-engine-fanout, navigation) is repeated apart
+  # from the others, after them, with the machine to itself as `chat-open` and `budgets` give it (#3598): every lane but
+  # lane 0 is stopped first and the run has one lane. Run beside the other lanes' stacks, its first opens read 1.2 to 1.5
+  # seconds on a cold, shared machine against a one-second budget, where `chat-open` reads 0.4 on the same commit.
   shift
   base=${1:-}
   [[ $base =~ ^[a-f0-9]{40}$ ]] || { echo 'the specs stage takes the pull request base commit' >&2; exit 2; }
@@ -226,12 +228,45 @@ case "${1:-check}" in
   listed=$(npx playwright test "${filters[@]}" --list --reporter=json | node -e '
 let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);const f=new Set;const w=x=>{for(const y of x.suites||[]){for(const t of y.specs||[])f.add(t.file.replace(/^.*\//,""));w(y)}};w(r);console.log([...f].sort().join("\n"))})')
   [[ $listed == "$expected" ]] || { echo "the specs stage selected other files than the pull request's specs: $listed" >&2; exit 1; }
+  # The measured ones are the files Playwright lists for the `alone` and `measured` projects; the rest are functional.
+  measured_files=$(npx playwright test "${filters[@]}" --project=alone --project=measured --list --reporter=json --pass-with-no-tests | node -e '
+let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);const f=new Set;const w=x=>{for(const y of x.suites||[]){for(const t of y.specs||[])f.add(t.file.replace(/^.*\//,""));w(y)}};w(r);console.log([...f].sort().join("\n"))})')
+  functional=()
+  measured=()
+  for i in "${!changed[@]}"; do
+    if grep -qxF -- "${changed[i]##*/}" <<< "$measured_files"; then measured+=("${filters[i]}"); else functional+=("${filters[i]}"); fi
+  done
+  # Only the functional repeats need more than lane 0.
+  (( ${#functional[@]} > 0 )) || lanes=1
   load_images
   images_loaded
   start_lanes
   wait_lanes
   LANE=0 bash scripts/web.sh build
-  GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes npx playwright test "${filters[@]}" --repeat-each=10 --retries=0
+  status=0
+  if (( ${#functional[@]} > 0 )); then
+    GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes npx playwright test "${functional[@]}" --repeat-each=10 --retries=0 || status=$?
+  fi
+  if (( ${#measured[@]} > 0 )); then
+    # A lane that does not stop leaves its stack beside the measured repeats, so their times are no verdict: the stage
+    # fails, saying so (#3609's review).
+    for ((n = 1; n < lanes; n++)); do
+      if ! npx --no-install supabase stop --project-id "repo-lane-$n" > "playwright-report/lane-$n-stop.log" 2>&1; then
+        echo "::error::browser test lane $n did not stop, so the measured specs did not have the machine to themselves (playwright-report/lane-$n-stop.log)" >&2
+        status=1
+      fi
+    done
+    # The functional repeats' report and lane 0's server log stay where the job uploads them (playwright-report/
+    # html-functional, playwright-report/*.log): the measured repeats write a report and a server log of their own over
+    # the same paths.
+    if (( ${#functional[@]} > 0 )); then
+      rm -rf playwright-report/html-functional
+      [[ ! -d playwright-report/html ]] || mv playwright-report/html playwright-report/html-functional
+      [[ ! -f playwright-report/server.log ]] || mv playwright-report/server.log playwright-report/server-functional.log
+    fi
+    GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=1 npx playwright test "${measured[@]}" --project=alone --project=measured --no-deps --repeat-each=10 --retries=0 || status=$?
+  fi
+  exit "$status"
   ;;
  area-specs)
   # The browser specs of the app areas a pull request changes, each run once (#3536): the workflow's `changes` job lists

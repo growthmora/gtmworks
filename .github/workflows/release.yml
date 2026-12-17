@@ -38,8 +38,12 @@ concurrency:
   group: release-${{ github.event.workflow_run.path == '.github/workflows/ci.yml' && (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' && 'main' || format('ci-{0}-{1}-{2}', github.event.workflow_run.event, github.event.workflow_run.head_branch, github.event.workflow_run.head_sha)) || github.event.workflow_run.head_branch }}
   cancel-in-progress: false
 
+# The runner image signs its Docker client in to Docker Hub, and Docker Hub refused that sign-in on 2026-12-16 (#3573):
+# every job reads Docker Hub with no account instead, from a config folder of its own (#3598). docker/login-action
+# writes the release's own sign-ins to ghcr.io there, so the jobs that push keep them; none is Docker Hub's.
 env:
   IMAGE: ghcr.io/${{ github.repository }}
+  DOCKER_CONFIG: /tmp/gtmworks-docker-no-account
 
 jobs:
   provenance:

@@ -132,5 +132,9 @@ test('evidence formats are placed by the order they came, not by their ticket\'s
   assert.equal(current.older.verdict, 'pass', 'a format after #3532, though its number is lower');
   const before = judgeAgain({ format: 3532, observations: { case: refused, older: once } }, expected);
   assert.equal(before.case.verdict, 'inconclusive', 'evidence written before #3526 certifies none of its cases');
+  // #3561 landed between them: its evidence certifies #3532's observations and none of #3526's.
+  const between = judgeAgain({ format: 3561, observations: { case: refused, older: once } }, expected);
+  assert.equal(between.case.verdict, 'inconclusive');
+  assert.equal(between.older.verdict, 'pass');
   assert.equal(before.older.verdict, 'pass');
 });
