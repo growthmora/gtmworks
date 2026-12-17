@@ -154,10 +154,16 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await mine.getByRole('button',{name:t.boardMenu,exact:true}).click();
    await mine.getByRole('button',{name:t.archivedItems,exact:true}).click();
    await mine.getByRole('tab',{name:t.archivedLists}).click();
+   // Restored, it is back on the other's board from the list they saw archived, as quickly as any other change: their
+   // read of the whole board, which follows it, is held until it is shown (#3659).
+   let letRead=()=>{};
+   const readHeld=new Promise<void>(resolve=>{ letRead=resolve; });
+   await other.page.route(new RegExp(`/api/boards/${board}$`),async route=>{ if(route.request().method()==='GET') await readHeld; await route.continue(); });
    answer=saved(one.page,'PATCH','lists/');
    await mine.getByRole('button',{name:fill(t.restoreList,'Later')}).click();
    await answer;
    await expect.poll(()=>listNames(theirs),{timeout:second}).toEqual(['Ideas','In review','Done','Later']);
+   letRead();
    await mine.getByRole('button',{name:t.close,exact:true}).click();
    // And the other way: a Plan card the second person adds reaches the first.
    await listOf(theirs,'Done').getByRole('button',{name:`+ ${t.addCard}`}).click();
@@ -965,9 +971,19 @@ test('a page drawn by another Add-on reloads under an open card, waits for an Au
   // The card is open, its title drawn and not changed: nothing of the person's is on its way, and the page reloads once.
   await page.locator(`#canvas [data-card="${card}"]`).click();
   await expect(page.locator('#card-title')).toHaveValue('One');
+  // The reloaded page's read of its board held until its hello is heard, as a slow network can have it (#3659): the page
+  // says `kept` with its board not drawn yet, and the card it reopens from its address comes with that read, after.
+  let reloaded=false, letRead=()=>{};
+  const readHeld=new Promise<void>(resolve=>{ letRead=resolve; });
+  page.on('framenavigated',navigated=>{ if(navigated===page.mainFrame()&&loads.count>=1) reloaded=true; });
+  await page.route(new RegExp(`/api/boards/${board}$`),async route=>{ if(reloaded&&route.request().method()==='GET') await readHeld; await route.continue(); });
   await upgradeTo('0.0.0-upgraded');
   await expect.poll(()=>loads.count).toBe(2);
   await upgradedSays('kept');
+  await expect(page.locator('#card-title')).toHaveCount(0);
+  letRead();
+  // The reload reopened the card: it is there to be closed, and nothing of it covers the board after.
+  await expect(page.locator('#card-title')).toHaveValue('One');
 
   // A new rule open in the Automation editor, its choices kept on the page until Save or Cancel: a newer version waits.
   await page.keyboard.press('Escape');
