@@ -68,7 +68,10 @@ concurrency:
   # call to it reads that event; a superseded head stops using runners, and its `check` passes naming the newer run
   # (scripts/ci-verdict.mjs). Any other manual run (a `repeat`, Quarantine's check) is never cancelled: a newer one may ask
   # for other work (#3634's review). main's runs are never cancelled (decision 0175, ADR 0055): each ends with its verdict.
-  group: ci-${{ inputs.full && 'full-' || '' }}${{ github.ref }}${{ github.event_name == 'pull_request' && github.event.action == 'edited' && github.event.changes.base == null && '-edit' || '' }}
+  # Any other run by hand has a group of its own, its run's (#3637's review): GitHub replaces a group's waiting run with a
+  # newer one even when nothing in progress is cancelled, so a `repeat` or Quarantine's check waiting behind another would
+  # be lost to a third request that asks for other work.
+  group: ci-${{ inputs.full && 'full-' || '' }}${{ github.ref }}${{ github.event_name == 'pull_request' && github.event.action == 'edited' && github.event.changes.base == null && '-edit' || '' }}${{ github.event_name == 'workflow_dispatch' && !inputs.full && '-run-' || '' }}${{ github.event_name == 'workflow_dispatch' && !inputs.full && github.run_id || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && inputs.full == true) }}
 
 jobs:
