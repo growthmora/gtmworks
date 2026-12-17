@@ -161,10 +161,6 @@ if [ -n "\${UPDATE_SOURCE:-}" ]; then cp "$UPDATE_SOURCE" scripts/install.sh; fi
  }
 });
 
-// Compose does not recreate a container when only a file it mounts changed, so an updated gateway config (it writes
-// X-Real-IP, the auth rate limit's key, issue #41) would never load. The new config is checked before anything changes;
-// the gateway is recreated on it after migrations and before the app starts: the worker reaches the database through the
-// gateway, so no service restarts once the worker runs (tests/setup-code.test.mjs).
 // #3641: a cloud session's network re-signs every TLS connection, and the update's source download runs in an alpine
 // container that trusts alpine's roots alone, so `./ci.sh install agents` stopped at `certificate verify failed`. The
 // lane names its extra CA in GTMWORKS_EXTRA_CA; the download then trusts it beside alpine's roots. A real install names
@@ -223,6 +219,10 @@ test('the install lane names the host\'s extra CA to the install as GTMWORKS_EXT
  assert.ok(lane.indexOf(line)<lane.indexOf('bash scripts/ci-install-check.sh'),'before the proof runs');
 });
 
+// Compose does not recreate a container when only a file it mounts changed, so an updated gateway config (it writes
+// X-Real-IP, the auth rate limit's key, issue #41) would never load. The new config is checked before anything changes;
+// the gateway is recreated on it after migrations and before the app starts: the worker reaches the database through the
+// gateway, so no service restarts once the worker runs (tests/setup-code.test.mjs).
 test('update checks the new gateway config before migrating and recreates the gateway on it before the app', t => {
  const directory=mkdtempSync(join(tmpdir(),'gtmworks-update-gateway-'));
  t.after(()=>rmSync(directory,{recursive:true,force:true}));
