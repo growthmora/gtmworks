@@ -455,6 +455,8 @@ export function inFlight(requests) {
   // A write naming its build (`build`, the candidate) is answered by that build or by nobody: bytes sent anywhere else is
   // a write answered off its own build, a mixed pair (#3526).
   if(asked.build&&tried.some((to,index)=>to!==asked.build&&typeof bytes[index]==='number'&&bytes[index]>0)) { wrong.push({what:asked.what,why:`answered off its build ${asked.build}`,to:tried}); continue; }
+  // ... and a destination other than its build whose bytes are unknown may have been sent it: not observed whole.
+  if(asked.build&&tried.some((to,index)=>to!==asked.build&&typeof bytes[index]!=='number')) unread.push(asked.what);
   if(asked.reaches&&!(tried[0]===asked.reaches&&typeof bytes[0]==='number'&&bytes[0]>0)&&!unread.includes(asked.what)) unread.push(asked.what);
   const acknowledged=typeof asked.status==='number'&&asked.status>=200&&asked.status<300;
   if(typeof asked.stored==='number'&&asked.stored>1) { wrong.push({what:asked.what,why:`stored ${asked.stored} times`}); continue; }

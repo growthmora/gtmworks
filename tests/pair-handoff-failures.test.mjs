@@ -197,6 +197,8 @@ test('a B-era tab\'s write is answered by B or by nobody: bytes sent to A are a 
   assert.equal(inFlight([{ ...press, to: ['web'], sent: [700] }]).verdict, 'fail', 'answered by A');
   assert.equal(inFlight([{ ...press, to: ['candidate', 'web'], sent: [0, 700] }]).verdict, 'fail', 'never reached B, then answered by A');
   assert.equal(inFlight([{ ...press, status: 502, to: ['candidate'], sent: [700], stored: 0 }]).verdict, 'pass', 'refused where it was sent');
+  assert.equal(inFlight([{ ...press, status: 502, to: ['web'], sent: [null], stored: 0 }]).verdict, 'inconclusive', 'sent to A, its bytes unknown');
+  assert.equal(inFlight([{ ...press, status: 502, to: ['web'], sent: [0], stored: 0 }]).verdict, 'pass', 'tried on A, nothing sent');
 });
 
 test('every observation judged by a finished answer is defined by the format that records it, so older evidence certifies none of them', () => {
