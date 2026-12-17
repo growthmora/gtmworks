@@ -197,6 +197,10 @@ test('a newer manual run on a branch cancels the older one, and main\'s runs are
   const name = (event_name, inputs) => evaluate(ci['run-name'], { github: { event_name }, inputs, needs: {} });
   assert.equal(name('workflow_dispatch', { full: true }), WHOLE_SUITE_BY_HAND);
   assert.equal(name('workflow_dispatch', { full: false }), 'CI by hand');
+  // A repeat run is named so an edit's `check` never reads it as the head's code result (#3662).
+  const { REPEAT_BY_HAND } = await import('../scripts/pr-edit-code-result.mjs');
+  assert.equal(name('workflow_dispatch', { full: false, repeat: 'tests/a.spec.ts' }), REPEAT_BY_HAND);
+  assert.equal(name('workflow_dispatch', { full: false, repeat: '' }), 'CI by hand');
   for (const event of ['pull_request', 'push', 'merge_group']) assert.equal(name(event, {}), '', `${event} keeps GitHub's own name`);
 });
 

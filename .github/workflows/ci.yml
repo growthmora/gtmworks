@@ -12,9 +12,10 @@
 # A session that wants the whole suite's verdict before it queues dispatches this workflow on its branch with `full=true`.
 name: CI
 # A run by hand is named by whether it runs the whole suite (#3626), so a cancelled whole-suite run's `check` counts as
-# superseding it only a newer whole-suite run (scripts/ci-verdict.mjs). Every other run keeps GitHub's own name: an empty
-# name falls back.
-run-name: ${{ github.event_name == 'workflow_dispatch' && (inputs.full && 'CI, whole suite by hand' || 'CI by hand') || '' }}
+# superseding it only a newer whole-suite run (scripts/ci-verdict.mjs), and by whether it repeats chosen browser tests
+# (#3662), so an edit's `check` never reads that run as the head's code result (scripts/pr-edit-code-result.mjs). Every
+# other run keeps GitHub's own name: an empty name falls back.
+run-name: ${{ github.event_name == 'workflow_dispatch' && (inputs.full && 'CI, whole suite by hand' || inputs.repeat && 'CI, repeat by hand' || 'CI by hand') || '' }}
 
 on:
   pull_request:
