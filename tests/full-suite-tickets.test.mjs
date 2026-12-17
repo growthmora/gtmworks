@@ -698,14 +698,15 @@ test('a job new to the open incident is added to its checks and marked in the co
   const later = incidentOf([...runJobs.slice(0, 2), { name: 'suite / cloud-verify', conclusion: 'failure', html_url: 'https://x/job/500', step: 'walk' }], 'def456');
   const github = fakeGh({ open: [{ number: 50, title: INCIDENT_TITLE, body: first.body, labels: [{ name: 'ready-for-agent' }] }] });
   assert.equal(file(github, later).failed, false);
-  assert.deepEqual(github.written.map(item => [item.method ?? 'POST', item.path]), [['POST', 'repos/o/r/issues/50/comments'], ['PATCH', 'repos/o/r/issues/50'], ['POST', 'repos/o/r/issues/50/comments']]);
+  // Needs-info while its checks grow, ready again once their evidence is on it (#3640).
+  assert.deepEqual(github.written.map(item => [item.method ?? 'POST', item.path]), [['POST', 'repos/o/r/issues/50/comments'], ['PUT', 'repos/o/r/issues/50/labels'], ['PATCH', 'repos/o/r/issues/50'], ['POST', 'repos/o/r/issues/50/comments'], ['PUT', 'repos/o/r/issues/50/labels']]);
   assert.doesNotMatch(github.written[0].data.body, /cloud-verify/, 'the jobs it holds get their evidence first');
-  const body = github.written[1].data.body;
+  const body = github.written[2].data.body;
   assert.ok(body.startsWith(first.body.split('- [ ] Each fault is fixed')[0]), 'what the body held is kept');
   assert.match(body, /- \[ \] The job `cloud-verify` passes again on `main` \(failed at the step `walk`, \[job\]\(https:\/\/x\/job\/500\), at def456,[^\n]*\n- \[ \] Each fault is fixed/);
   assert.equal((body.match(/^- \[ \] The job /gm) ?? []).length, 3);
-  assert.match(github.written[2].data.body, /Added to this ticket's checks: `cloud-verify`\./);
-  assert.match(github.written[2].data.body, /\[cloud-verify\]\(https:\/\/x\/job\/500\): failed at the step `walk`, and named no failing test\. New to this incident\./);
+  assert.match(github.written[3].data.body, /Added to this ticket's checks: `cloud-verify`\./);
+  assert.match(github.written[3].data.body, /\[cloud-verify\]\(https:\/\/x\/job\/500\): failed at the step `walk`, and named no failing test\. New to this incident\./);
   // Being built: its body is never written, and the new job opens an incident of its own, which holds it.
   const building = fakeGh({ open: [{ number: 50, title: INCIDENT_TITLE, body: first.body, labels: [{ name: 'building' }] }] });
   assert.equal(file(building, later).failed, false);
@@ -806,4 +807,60 @@ test('an incident claimed between the list and the read again is named by the in
   file(github, later);
   const opened = github.written.find(item => item.path === 'repos/o/r/issues');
   assert.match(opened.data.body, /while #50, the incident before, was being built/);
+});
+
+// #3640, from #3638's review: an incident's readiness follows its evidence even when one GitHub write fails partway.
+const labelsOf = item => item.data.labels;
+test('jobs added to a ready incident make it needs-info before its checks are written, and ready again only once their evidence is on it (#3640)', () => {
+  const [first] = incidentOf(runJobs.slice(0, 2));
+  const later = incidentOf([...runJobs.slice(0, 2), { name: 'suite / cloud-verify', conclusion: 'failure', html_url: 'https://x/job/500', step: 'walk' }], 'def456');
+  const ready = { number: 50, title: INCIDENT_TITLE, body: first.body, labels: [{ name: 'bug' }, { name: 'priority:p0' }, { name: 'ready-for-agent' }, { name: 'area:ci' }] };
+  const github = fakeGh({ open: [ready] });
+  assert.equal(file(github, later).failed, false);
+  assert.deepEqual(github.written.map(item => [item.method ?? 'POST', item.path]), [
+    ['POST', 'repos/o/r/issues/50/comments'], ['PUT', 'repos/o/r/issues/50/labels'], ['PATCH', 'repos/o/r/issues/50'],
+    ['POST', 'repos/o/r/issues/50/comments'], ['PUT', 'repos/o/r/issues/50/labels'],
+  ]);
+  assert.deepEqual(labelsOf(github.written[1]), ['bug', 'priority:p0', 'needs-info', 'area:ci']);
+  assert.deepEqual(labelsOf(github.written[4]), ['bug', 'priority:p0', 'ready-for-agent', 'area:ci']);
+  // Its evidence comment fails after the body write: it is left needs-info, never ready with checks and no tests behind them.
+  let comments = 0;
+  const cut = fakeGh({ open: [ready] });
+  const gh = (args, input) => {
+    if (args.includes('repos/o/r/issues/50/comments') && ++comments === 2) throw Object.assign(new Error('failed'), { stderr: 'HTTP 502' });
+    return cut.gh(args, input);
+  };
+  assert.equal(file({ ...cut, gh }, later).failed, true);
+  const labelWrites = cut.written.filter(item => item.path === 'repos/o/r/issues/50/labels');
+  assert.deepEqual(labelWrites.map(labelsOf), [['bug', 'priority:p0', 'needs-info', 'area:ci']]);
+  // Its checks cannot be written: it is put back as it was, and the jobs open an incident of their own.
+  const refused = fakeGh({ open: [ready], refuse: /^repos\/o\/r\/issues\/50$/ });
+  file(refused, later);
+  assert.deepEqual(refused.written.filter(item => item.path === 'repos/o/r/issues/50/labels').map(labelsOf),
+    [['bug', 'priority:p0', 'needs-info', 'area:ci'], ['bug', 'priority:p0', 'ready-for-agent', 'area:ci']]);
+  assert.equal(refused.written.at(-1).path, 'repos/o/r/issues');
+  // Marking it needs-info fails: its body is not written, and the jobs open an incident of their own.
+  const unmarked = fakeGh({ open: [ready], refuse: /^repos\/o\/r\/issues\/50\/labels$/ });
+  file(unmarked, later);
+  assert.ok(!unmarked.written.some(item => item.method === 'PATCH'));
+  assert.equal(unmarked.written.at(-1).path, 'repos/o/r/issues');
+});
+
+test('a needs-info incident whose jobs a later run comments in full is marked ready-for-agent, and one being built is not (#3640)', () => {
+  const [first] = incidentOf(runJobs.slice(0, 2));
+  const waiting = { number: 50, title: INCIDENT_TITLE, body: first.body, labels: [{ name: 'bug' }, { name: 'priority:p0' }, { name: 'needs-info' }, { name: 'area:ci' }] };
+  const github = fakeGh({ open: [waiting] });
+  assert.equal(file(github, incidentOf(runJobs.slice(0, 2), 'def456')).failed, false);
+  assert.deepEqual(github.written.map(item => [item.method ?? 'POST', item.path]), [['POST', 'repos/o/r/issues/50/comments'], ['PUT', 'repos/o/r/issues/50/labels']]);
+  assert.deepEqual(labelsOf(github.written[1]), ['bug', 'priority:p0', 'ready-for-agent', 'area:ci']);
+  // Its comment fails: it stays needs-info.
+  const refused = fakeGh({ open: [waiting], refuse: /^repos\/o\/r\/issues\/50\/comments$/ });
+  assert.equal(file(refused, incidentOf(runJobs.slice(0, 2), 'def456')).failed, true);
+  assert.deepEqual(refused.written, []);
+  // A ready incident is left as it is, and so is one a session is building.
+  for (const labels of [[{ name: 'ready-for-agent' }], [{ name: 'needs-info' }, { name: 'building' }]]) {
+    const left = fakeGh({ open: [{ ...waiting, labels }] });
+    file(left, incidentOf(runJobs.slice(0, 2), 'def456'));
+    assert.deepEqual(left.written.map(item => item.path), ['repos/o/r/issues/50/comments']);
+  }
 });

@@ -1241,3 +1241,23 @@ test('a Guest, who has no Settings of gtmworks\'s, is led from every page that l
   assert.deepEqual([answer.status,answer.headers.get('location')],[303,'/c/rs-learning/plan'],page);
  }
 });
+
+test('a 201 names what it made in a header before its body, a copied board by its id and an import by its board, and no other answer does (#3618)',async()=>{
+ const source='70000000-0000-4000-8000-0000000000c1', copied='70000000-0000-4000-8000-0000000000c2', imported='70000000-0000-4000-8000-0000000000c3';
+ const making={...store,copyBoard:async()=>({id:copied,name:'Mine'}),importBoard:async()=>({board:imported,guests:[]}),calendarLink:async()=>({link:null})};
+ const server=planBoardServer({key,store:making});
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const at=`http://127.0.0.1:${server.address().port}/api`;
+ try {
+  const post=(path,body)=>fetch(`${at}/${path}`,{method:'POST',headers:gate({'x-gtmworks-role':'owner','content-type':'application/json'}),body:JSON.stringify(body)});
+  const copy=await post(`boards/${source}/copy`,{name:'Mine'});
+  assert.equal(copy.status,201);
+  assert.equal(copy.headers.get('x-plan-board-made'),copied,'the copy, by its id');
+  const importing=await post('imports',{exported:{},matches:{},name:'Plan'});
+  assert.equal(importing.status,201);
+  assert.equal(importing.headers.get('x-plan-board-made'),imported,'the import, by its board');
+  const reading=await fetch(`${at}/boards/${source}/calendar`,{headers:gate({'x-gtmworks-role':'owner'})});
+  assert.equal(reading.status,200);
+  assert.equal(reading.headers.get('x-plan-board-made'),null,'a read names nothing');
+ } finally { server.closeAllConnections(); server.close(); }
+});

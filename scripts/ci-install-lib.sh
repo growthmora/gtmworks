@@ -421,8 +421,10 @@ release_image() {
   mapfile -t args < <(release_build_args "$commit")
   [[ -n ${GTMWORKS_RELEASE_IMAGES:-} ]] && kept="$GTMWORKS_RELEASE_IMAGES/$commit.tar"
   # A kept archive that does not load (a cut-off save) is built again, as if none were kept.
+  # A fixed release's Dockerfile predates the build CA (#562), and a cloud session's direct route re-signs TLS with a CA
+  # it cannot trust, so its build reaches every host through the session's proxy, the hosts NO_PROXY lists too (#3640).
   if ! docker image inspect "gtmworks-release:$commit" > /dev/null 2>&1 && ! { [[ -n $kept && -f $kept ]] && docker load -q -i "$kept" > /dev/null; }; then
-    bash scripts/docker-build.sh -q ${args[@]+"${args[@]}"} -t "gtmworks-release:$commit" "$source" > /dev/null || return 1
+    NO_PROXY= no_proxy= bash scripts/docker-build.sh -q ${args[@]+"${args[@]}"} -t "gtmworks-release:$commit" "$source" > /dev/null || return 1
     if [[ -n $kept ]]; then mkdir -p "$GTMWORKS_RELEASE_IMAGES" && docker save -o "$kept" "gtmworks-release:$commit" || return 1; fi
   fi
   docker tag "gtmworks-release:$commit" "$tag"

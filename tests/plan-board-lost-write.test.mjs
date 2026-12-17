@@ -112,13 +112,20 @@ test('a write whose 201 the network cut after its headers counts as lost, and on
   assert.equal(page.open('GET', 'boards/b1').length, 0, 'nothing is read again');
 });
 
-test('a write made outside the board\'s queue whose body is cut keeps reading as nothing, as its caller has no read-back (#3613, CodeRabbit on #3616)', { timeout: 10000 }, async () => {
+test('a write made outside the board\'s queue whose body is cut is answered as saved and marked cut for its caller to read back (#3613, #3618)', { timeout: 10000 }, async () => {
   const visibility = shared.api('PATCH', 'boards/b1', { visibility: 'public' });
   await drawn();
   page.open('PATCH', 'boards/b1')[0].answerCut(200);
-  assert.deepEqual(await visibility, {}, 'the write is taken as answered, as before');
+  const answered = await visibility;
+  assert.deepEqual(Object.keys(answered), [], 'the write is taken as answered, with nothing in it to draw');
+  assert.equal(shared.cutShort(answered), true, 'and marked cut, so a caller that draws what it made reads it back');
   page.advance(0);
-  assert.equal(page.open('GET', 'boards/b1').length, 0, 'nothing is read again');
+  assert.equal(page.open('GET', 'boards/b1').length, 0, 'the board\'s queue reads nothing again for it');
+
+  const empty = shared.api('PATCH', 'boards/b1', { visibility: 'company' });
+  await drawn();
+  page.open('PATCH', 'boards/b1')[0].answerEmpty();
+  assert.equal(shared.cutShort(await empty), false, 'a body read whole and empty is no cut one');
 });
 
 test('a write whose answer its caller cannot use counts as lost before it is counted or drawn (#3613)', { timeout: 10000 }, async () => {
