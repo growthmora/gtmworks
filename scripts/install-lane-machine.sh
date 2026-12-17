@@ -91,7 +91,8 @@ case "${1:-}" in
   docker rm -fv "$name" > /dev/null 2>&1 || true
   for work in "$(dirname "$this")"/install-lane.*; do
     [[ -d $work && $work != "$this" ]] || continue
-    machine_gone && remove_files
+    # A leftover Docker will not remove yet stays for the next run: it stops nothing here.
+    if machine_gone; then remove_files; fi
   done
   ;;
  room)
