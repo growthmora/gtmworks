@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page, type Response } from './offline-browser';
 import { createServer, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { answersRead, completeFrom, watchAnswers } from '../scripts/pair-answer-whole.mjs';
@@ -35,7 +35,7 @@ test.afterAll(async () => { await new Promise(done => server.close(done)); });
 async function asked(page: Page, kind: string, read: 'read' | 'first') {
   await watchAnswers(page);
   const seen: { status: number, request: string | null, complete?: boolean }[] = [];
-  const listen = (response: import('@playwright/test').Response) => { if (response.request().headers()['next-action']) seen.push({ status: response.status(), request: response.headers()['x-pair-request'] ?? null }); };
+  const listen = (response: Response) => { if (response.request().headers()['next-action']) seen.push({ status: response.status(), request: response.headers()['x-pair-request'] ?? null }); };
   page.on('response', listen);
   await page.evaluate(async ({ kind, read }) => {
     try {
@@ -45,7 +45,8 @@ async function asked(page: Page, kind: string, read: 'read' | 'first') {
       else { await reader.read(); await reader.cancel(); }
     } catch { /* a cut-off answer fails the page's read: the page says nothing was saved */ }
   }, { kind, read });
-  await page.waitForTimeout(1000);
+  // Until Playwright saw the answer and the tab's read of every answer has ended, whole or cut.
+  await expect.poll(async () => seen.length === 1 && (await answersRead(page)).every(entry => entry.whole !== null)).toBe(true);
   page.off('response', listen);
   return completeFrom(seen, await answersRead(page));
 }
