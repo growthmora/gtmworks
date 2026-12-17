@@ -1199,6 +1199,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // Each profile whose config is read, in order, and what happens as a config is written (`configWriting`, given the
   // profile; a promise it returns holds the write).
   configReads:/** @type {string[]} */([]),configWriting:/** @type {((profile:string)=>unknown)|null} */(null),
+  // How long the Engine takes to answer a transcription (#3587), so a timing line can be read against a known wait.
+  transcriptionDelayMs:0,
   transcriptionStatus:200,transcriptionDetail:'No STT provider available. Configure stt.provider or install a local speech model.',
   // Sessions by id (#346): the profile each belongs to and its messages as the listener returns them
   // (hermes_cli/web_routers/sessions.py get_session_messages), oldest first: role, content, tool_calls, tool_call_id,
@@ -2651,6 +2653,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     const profile=url.searchParams.get('profile')||'default';
     const dataUrl=typeof body?.data_url==='string'?body.data_url:'';
     settings.transcriptions.push({profile,mimeType:body?.mime_type,bytes:Math.max(0,dataUrl.length-(dataUrl.indexOf(',')+1))});
+    if(settings.transcriptionDelayMs) await new Promise(resolve=>setTimeout(resolve,settings.transcriptionDelayMs));
     if(settings.transcriptionStatus!==200) return send(response,settings.transcriptionStatus,{detail:settings.transcriptionDetail});
     return send(response,200,{ok:true,transcript:settings.transcriptionTranscript,provider:'local'});
    }
@@ -2760,6 +2763,26 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    // whose own row says a sub-agent made it is never taken, marked or not. `settings.pluginReadStrays` has the plugin's read
    // walk as the Engine's does, for the guard behind it.
    const resumeTip=(/** @type {string} */ from,/** @type {{subagents?:boolean}} */ options={})=>walkTip(settings,from,options);
+   // gtmworks's plugin gives each sub-agent's row on the walk from a session that lost its _delegate_from mark its mark back
+   // (#3558, gtmworks-plugin/session_reads.py restore_marks), and answers where the Engine's resume now lands; each ask is
+   // kept (`sessionMarkAsks`). `pluginMarksGone`: a dashboard whose plugin serves no such route.
+   if(url.pathname==='/api/plugins/gtmworks/session-marks'&&request.method==='POST') {
+    const asked=typeof body?.session==='string'?body.session:''; const owner=typeof body?.profile==='string'?body.profile:'';
+    (settings.sessionMarkAsks??=[]).push(asked);
+    if(settings.pluginMarksGone) return send(response,404,{detail:'Not Found'});
+    const named=settings.sessions.get(asked);
+    if(!named||named.profile!==owner) return send(response,404,{detail:'Session not found'});
+    const walked=[asked]; let current=asked;
+    for(let depth=0;depth<32;depth++) {
+     const child=[...settings.sessions].filter(([,row])=>row.parent_session_id===current&&!row.branched_from&&!row.delegate_from&&row.source!=='tool'&&row.source!=='subagent')
+      .sort((a,b)=>(b[1].started_at??0)-(a[1].started_at??0))[0]?.[0];
+     if(!child||walked.includes(child)) break;
+     walked.push(child); current=child;
+    }
+    const marked=[];
+    for(const [id,row] of settings.sessions) if(row.source==='subagent'&&!row.delegate_from&&walked.includes(row.parent_session_id)) { row.delegate_from=row.parent_session_id; marked.push(id); }
+    return send(response,200,{ok:true,session_id:walkTip(settings,asked,{subagents:false}),marked});
+   }
    const sessionMessages=url.pathname.match(/^\/api\/sessions\/([^/]+)\/messages$/);
    const pluginMessages=url.pathname==='/api/plugins/gtmworks/session-messages';
    if((sessionMessages||pluginMessages)&&request.method==='GET') {

@@ -6,12 +6,15 @@ import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentFace } from '@/components/agent-face';
 import { faceStateWords, type AgentFaceState, type FailurePlace } from '@/lib/agent-face-states';
-import { onWatchedRunEnded, shownState, useChatKnows } from '@/lib/live-runs';
+import { endedAgents, forgetEnded, onWatchedRunEnded, shownState, useChatKnows } from '@/lib/live-runs';
 import type { FaceState } from '@/components/face-life';
 import { useShellPlace } from '@/app/shell-place';
 import type { SidebarChat } from '@/lib/sidebar-chats';
 
 const pollEvery=5000;
+// How soon a read is asked again when it still answers working for an Agent whose watched Run just ended (#3558).
+const againSoon=1000;
+const busyStates=new Set<string>(['working','thinking']);
 // How many answers of the same Agents pass before a draw that did not show them is asked for again: about a minute.
 const redrawEvery=12;
 // What the sidebar shows that changes while a page stays open: the state of each Agent the reader sees (#699), by Agent id;
@@ -75,7 +78,17 @@ export function SidebarLive({company,person,agents,states,children}:{company:str
   let stopped=false; let timer:ReturnType<typeof setTimeout>|undefined;
   // Only the newest poll's answer is drawn: one asked before a change the reader just made (a pin, a read mark) would
   // draw the list from before it, after the refresh the change asked for began.
-  let asked=0;
+  let asked=0; let soon=false;
+  // An Agent whose watched Run ended (lib/live-runs): a read that says it is no longer working lets the chat forget the
+  // end; one that still answers it working was read before the server heard of the end, and is asked again soon.
+  const settle=(answer:SidebarNow)=>{
+   let again=false;
+   for(const agent of endedAgents()) {
+    const state=answer.agents?.[agent];
+    if(state&&busyStates.has(state)) again=true; else forgetEnded(agent);
+   }
+   return again;
+  };
   const redraw=(answer:SidebarNow)=>{
    if(!answer.agents||typeof answer.agents!=='object') return;
    const listed=agentsKey(Object.keys(answer.agents));
@@ -92,10 +105,10 @@ export function SidebarLive({company,person,agents,states,children}:{company:str
     try {
      // The poll names the reader it draws for: after another tab signed in as someone else, the route answers nothing.
      const response=await fetch(`/api/sidebar?company=${company}&person=${person}`,{cache:'no-store'});
-     if(response.ok&&!stopped&&mine===asked) { const answer=await response.json() as SidebarNow; if(!stopped&&mine===asked) { setPolled(was=>kept(was,basis,answer)); redraw(answer); } }
+     if(response.ok&&!stopped&&mine===asked) { const answer=await response.json() as SidebarNow; if(!stopped&&mine===asked) { setPolled(was=>kept(was,basis,answer)); redraw(answer); soon=settle(answer); } }
     } catch {} finally { setAsking(count=>count-1); }
    }
-   if(!stopped) { clearTimeout(timer); timer=setTimeout(poll,pollEvery); }
+   if(!stopped) { clearTimeout(timer); timer=setTimeout(poll,soon?againSoon:pollEvery); soon=false; }
   };
   ask.current=()=>{ void poll(); };
   timer=setTimeout(poll,pollEvery);

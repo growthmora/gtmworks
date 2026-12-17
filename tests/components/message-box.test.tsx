@@ -1111,17 +1111,98 @@ for (const [owner, language, line, link] of [
  });
 }
 
-test('sending a message while recording ends the recording and sends the typed text', async () => {
+test('sending a message while recording ends the recording and sends the typed text with what was said', async () => {
  const send = vi.fn<Send>(async () => null);
  const screen = await voiced({ send });
  await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'Send this now');
- vi.useFakeTimers(); mic(); dictate();
+ vi.useFakeTimers(); mic(); const engine = dictate({ text: 'please' });
  await pointer(boxOf(screen), 'pointerdown'); await flush();
- await screen.getByRole('button', { name: 'Send' }).click(); await flush();
+ await screen.getByRole('button', { name: 'Stop and send' }).click(); await flush();
  await expect.poll(() => send.mock.calls.length).toBe(1);
- expect(send.mock.calls[0][0]).toBe('Send this now');
+ expect(engine.calls).toHaveLength(1);
+ expect(send.mock.calls[0][0]).toBe('Send this now please');
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('');
  await expect.element(screen.getByRole('button', { name: 'Voice dictation: hold and talk, or click once to start' })).toBeVisible();
+});
+
+// #3558: Send pressed while the words of a finished dictation are still being written waits for them, and the message goes
+// once, its files and its words together (a live Member's five images once went without the brief they had dictated).
+test('Send pressed while a dictation is being written waits for its words and sends them with the attached file', async () => {
+ const send = vi.fn<Send>(async () => null);
+ const screen = await voiced({ send });
+ await picked([image('trainer.png')]);
+ vi.useFakeTimers(); mic(); const engine = dictate({ deferred: true });
+ await hold(boxOf(screen));
+ await expect.poll(() => engine.calls.length).toBe(1);
+ await screen.getByRole('button', { name: 'Send' }).click(); await flush();
+ await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+ expect(send, 'nothing goes while the words are still on their way').not.toHaveBeenCalled();
+ await expect.element(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+ await expect.element(screen.getByRole('button', { name: 'Send' })).toHaveAttribute('aria-busy', 'true');
+ await act(async () => { engine.finish(Response.json({ text: 'X' })); });
+ await expect.poll(() => send.mock.calls.length).toBe(1);
+ expect(send.mock.calls[0][0]).toBe('X');
+ expect(send.mock.calls[0][2].map(file => file.name)).toEqual(['trainer.png']);
+ await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+ expect(send).toHaveBeenCalledTimes(1);
+});
+
+test('Send pressed while a dictation is being written sends nothing when the dictation fails, and the line says why', async () => {
+ const send = vi.fn<Send>(async () => null);
+ const screen = await voiced({ send });
+ await picked([image('trainer.png')]);
+ vi.useFakeTimers(); mic(); const engine = dictate({ deferred: true });
+ await hold(boxOf(screen));
+ await expect.poll(() => engine.calls.length).toBe(1);
+ await screen.getByRole('button', { name: 'Send' }).click(); await flush();
+ await act(async () => { engine.finish(Response.json({ state: 'failed' }, { status: 502 })); });
+ await expect.element(screen.getByRole('alert')).toBeVisible();
+ expect(send).not.toHaveBeenCalled();
+ await expect.element(screen.getByText('trainer.png')).toBeVisible();
+ await expect.element(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
+});
+
+// #3587: finishing a dictation can send it at once. Send (or Enter) while recording stops the recording, waits for the
+// words and sends them with the files in the box; the microphone's own stop keeps today's behaviour, the words into the box.
+test('Send while recording stops it, asks the Engine once, and sends the attached file with the words', async () => {
+ const send = vi.fn<Send>(async () => null);
+ const screen = await voiced({ send });
+ await picked([image('trainer.png')]);
+ vi.useFakeTimers(); mic(); const engine = dictate({ text: 'Make an ad around this photo' });
+ await pointer(boxOf(screen), 'pointerdown'); await flush(); await pointer(boxOf(screen), 'pointerup'); await flush();
+ expect(FakeRecorder.made[0].state).toBe('recording');
+ await expect.element(screen.getByRole('button', { name: 'Stop and send' })).toBeEnabled();
+ await screen.getByRole('button', { name: 'Stop and send' }).click(); await flush();
+ expect(FakeRecorder.made[0].state).toBe('inactive');
+ await expect.poll(() => send.mock.calls.length).toBe(1);
+ expect(engine.calls).toHaveLength(1);
+ expect(send.mock.calls[0][0]).toBe('Make an ad around this photo');
+ expect(send.mock.calls[0][2].map(file => file.name)).toEqual(['trainer.png']);
+});
+
+test('Enter while recording in the box finishes it and sends, even with nothing typed or attached', async () => {
+ const send = vi.fn<Send>(async () => null);
+ const screen = await voiced({ send });
+ vi.useFakeTimers(); mic(); const engine = dictate({ text: 'Draft the launch note' });
+ await pointer(boxOf(screen), 'pointerdown'); await flush(); await pointer(boxOf(screen), 'pointerup'); await flush();
+ boxOf(screen).focus();
+ await act(async () => { boxOf(screen).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); }); await flush();
+ await expect.poll(() => send.mock.calls.length).toBe(1);
+ expect(engine.calls).toHaveLength(1);
+ expect(send.mock.calls[0][0]).toBe('Draft the launch note');
+});
+
+test('the microphone\'s own stop with a file attached puts the words in the box and sends nothing', async () => {
+ const send = vi.fn<Send>(async () => null);
+ const screen = await voiced({ send });
+ await picked([image('trainer.png')]);
+ vi.useFakeTimers(); mic(); const engine = dictate({ text: 'Edit me first' });
+ await hold(boxOf(screen));
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Edit me first');
+ expect(engine.calls).toHaveLength(1);
+ await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+ expect(send).not.toHaveBeenCalled();
+ await expect.element(screen.getByText('trainer.png')).toBeVisible();
 });
 
 // #132 (design-reference: flySend, syncComposer's is-morph): on send a copy of the arrow leaves the button upward and is

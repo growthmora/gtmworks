@@ -1,8 +1,9 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import type { ComponentProps, ComponentType } from 'react';
+import { act, useState, type ComponentProps, type ComponentType } from 'react';
 import { render } from 'vitest-browser-react';
 import { SidebarLive, AgentTile } from '@/app/sidebar-live';
 import { LanguageProvider } from '@/lib/i18n-client';
+import { useReportRun, type WatchedRun } from '@/lib/live-runs';
 import '@/app/globals.css';
 import '@/app/tokens.css';
 import '@/app/shell.css';
@@ -188,4 +189,39 @@ test('a part streamed in late is put together with the state the server drew, th
   await expect.poll(() => container.querySelector('[data-testid=state]')?.textContent).toBe('idle');
   expect(refused).toEqual([]);
  } finally { act(() => root.unmount()); container.remove(); }
+});
+
+// #3558: the chat hears a watched Run end a moment before the server does, so the read the sidebar asks for as it ends can
+// still answer the Agent working. After the done moment the tile is idle, not working, and the sidebar asks again soon;
+// a Run started after it shows working again.
+test('a read that still holds a watched Run that ended draws the tile idle after the done moment, and a new Run working', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ let server = 'working';
+ const asked = vi.fn();
+ vi.stubGlobal('fetch', async () => { asked(); return answer({ reach: server }); });
+ let watch: (run: WatchedRun) => void = () => {};
+ function Chat() { const [run, setRun] = useState<WatchedRun>('working'); watch = next => setRun(next); useReportRun('reach', run); return null; }
+ const screen = await render(<LanguageProvider language="en">
+  <SidebarLive person="p-1" company="co-1" agents={['reach']} states={{ reach: 'working' }}>
+   <ul><li><AgentTile agent="reach" href="/c/rs/chat/reach" named={['Reach', 'Runs the ads.']} title="Reach"><bdi>Reach</bdi></AgentTile></li></ul>
+   <Chat/>
+  </SidebarLive>
+ </LanguageProvider>);
+ await expect.element(screen.getByRole('link', { name: 'Reach · Runs the ads. · Working' })).toBeVisible();
+ // The Run ends well; the read asked at once still answers it working, as the server has not heard yet.
+ await act(async () => { watch('well'); });
+ await expect.element(screen.getByRole('link', { name: 'Reach · Runs the ads. · Done' })).toBeVisible();
+ await expect.poll(() => asked.mock.calls.length).toBe(1);
+ // The done moment passes (1.6 s from its frame): the tile is idle, not working from the read that held the ended Run.
+ await act(async () => { await new Promise(resolve => requestAnimationFrame(resolve)); await vi.advanceTimersByTimeAsync(1700); });
+ await expect.element(screen.getByRole('link', { name: 'Reach · Runs the ads. · Idle' })).toBeVisible();
+ // It asked again soon, not at the next 5 s poll; the server now says idle.
+ expect(asked.mock.calls.length).toBeGreaterThanOrEqual(2);
+ server = 'idle';
+ await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+ await expect.element(screen.getByRole('link', { name: 'Reach · Runs the ads. · Idle' })).toBeVisible();
+ // A Run started after it is working again, from the server's read alone.
+ server = 'working';
+ await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+ await expect.element(screen.getByRole('link', { name: 'Reach · Runs the ads. · Working' })).toBeVisible();
 });

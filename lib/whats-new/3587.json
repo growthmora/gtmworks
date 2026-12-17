@@ -1,0 +1,6 @@
+{
+ "issue": 3587,
+ "date": "2026-12-17",
+ "en": { "title": "Send while you dictate sends what you said", "body": "Pressing Send while recording, or while your words are still being written, now waits for them and sends them with the files in the box, and an image you attach is a file your Agent's tools can open." },
+ "ar": { "title": "ابعت وانت بتسجّل يبعت كلامك", "body": "لو دوست ابعت وانت بتسجّل أو كلامك لسه بيتكتب، الرسالة بتستنى الكلام وتبعته مع الملفات اللي في الصندوق، والصورة اللي بتبعتها بقت ملف أدوات وكيلك تقدر تفتحه." }
+}

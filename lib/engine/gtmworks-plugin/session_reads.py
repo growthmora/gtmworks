@@ -16,9 +16,20 @@ step built from its own SQL helpers in the same order, its `get_messages` with t
 display projection, so a page reads as the Engine's route answers it for a session no sub-agent ran in. What it leans on
 is listed in docs/engine-probes/session-read.md, the check at each Engine pin bump.
 
-This module needs no web framework: `tip` and `page` are given the Engine's store and SQL, so they are tested alone."""
+The resume (#3558) walks the same way (`session.resume`'s `_resume_follow_tip` calls `resolve_resume_session_id`), so a
+Conversation whose sub-agent's row lost its mark could not take a new message: the resume landed in the sub-agent's
+session, and gtmworks refuses to open it (lib/engine/turns/open.mjs). `restore_marks` gives each such row back the mark the
+Engine writes on every sub-agent's row it makes (`gateway/session_worker_child.py`: `_delegate_from` naming its parent), as
+the Engine's own schema migration v16 restores it on rows that predate it (`hermes_state_schema.py`), through the Engine's
+own `patch_session_model_config`, on the store the Engine's registry shares with its gateway (`hermes_state_registry.acquire`,
+as stops.py writes): the dashboard's maintenance write is refused while the gateway runs. Only a child whose row says a sub-agent made it and that carries no `_delegate_from`, on
+the walk from the Conversation's session, is touched; the Engine's resume then lands where `tip` does.
+
+This module needs no web framework: `tip`, `page` and `unmarked` are given the Engine's store and SQL, so they are tested
+alone."""
 from __future__ import annotations
 
+import json
 import re
 
 # A stored session's id (lib/engine/sessions.mjs sessionIdLike), and a profile's name as the Engine's routes take it.
@@ -107,3 +118,95 @@ def page(db, session_id: str, *, offset: int, limit: int, include_compacted: boo
         landed = tip(conn, session_id, chain_step, child_step, chain_cap)
     return landed, db.get_messages(landed, limit=limit, offset=offset, latest=True,
                                    include_compacted=include_compacted, include_ancestors=True)
+
+
+# The sub-agent children of one session, with their model_config, read whole so the mark is looked for in Python: the
+# Engine's own JSON parse is tolerant, and a row whose config is not JSON is read as having none.
+SUBAGENT_CHILDREN = "SELECT id, model_config FROM sessions WHERE parent_session_id = ? AND COALESCE(source, '') = 'subagent'"
+
+
+def _marked(config) -> bool:
+    if not config:
+        return False
+    try:
+        parsed = json.loads(config)
+    except (TypeError, ValueError):
+        return False
+    return isinstance(parsed, dict) and parsed.get("_delegate_from") is not None
+
+
+def unmarked(conn, session_id: str, chain_step: str, child_step: str, chain_cap: int = CHAIN) -> list:
+    """The sub-agent children with no `_delegate_from`, each with its parent, under every session the walk from
+    `session_id` passes (the compression chain to its tip, then the newest children `tip` takes), in the walk's order."""
+    visited = [session_id]
+    seen = {session_id}
+    current = session_id
+    for _ in range(chain_cap):
+        found = _first(conn.execute(chain_step, (current,)).fetchone())
+        if not found or found in seen:
+            break
+        seen.add(found)
+        visited.append(found)
+        current = found
+    for _ in range(DEPTH):
+        found = _first(conn.execute(child_step, (current,)).fetchone())
+        if not found or found in seen:
+            break
+        seen.add(found)
+        visited.append(found)
+        current = found
+    lost = []
+    for parent in visited:
+        for row in conn.execute(SUBAGENT_CHILDREN, (parent,)).fetchall():
+            child, config = (row["id"], row["model_config"]) if hasattr(row, "keys") else (row[0], row[1])
+            if not _marked(config):
+                lost.append((child, parent))
+    return lost
+
+
+def restore_marks(db, session_id: str, *, sql=None):
+    """Each sub-agent child on the walk from `session_id` that lost its mark given it back (`_delegate_from`: its parent),
+    through the Engine's own `patch_session_model_config`. Answers the session the resume now lands on and the children
+    marked, or None when the store holds no session of exactly this id."""
+    if not isinstance(session_id, str) or not SESSION.match(session_id):
+        raise ValueError("a stored session is named")
+    if db.get_session(session_id) is None:
+        return None
+    chain_step, child_step, chain_cap = sql or engine_sql()
+    with db._read_ctx() as conn:
+        lost = unmarked(conn, session_id, chain_step, child_step, chain_cap)
+    for child, parent in lost:
+        db.patch_session_model_config(child, {"_delegate_from": parent})
+    with db._read_ctx() as conn:
+        landed = tip(conn, session_id, chain_step, child_step, chain_cap)
+    return landed, [child for child, _ in lost]
+
+
+def _engine():
+    import types
+    from hermes_cli import profiles
+    import hermes_state_registry
+    return types.SimpleNamespace(profiles=profiles.list_profiles, acquire=hermes_state_registry.acquire,
+                                 release=hermes_state_registry.release)
+
+
+def restore_profile_marks(profile: str, session_id: str, *, engine=None):
+    """`restore_marks` on the profile's own store, as the Engine's registry shares it with its gateway. None when the
+    profile or its store is not there, or the store holds no such session."""
+    if not isinstance(profile, str) or not PROFILE.match(profile):
+        raise ValueError("a profile is named")
+    if not isinstance(session_id, str) or not SESSION.match(session_id):
+        raise ValueError("a stored session is named")
+    engine = engine or _engine()
+    found = next((one for one in engine.profiles() if str(getattr(one, "name", "")) == profile), None)
+    if found is None:
+        return None
+    import pathlib
+    path = pathlib.Path(getattr(found, "path")) / "state.db"
+    if not path.is_file():
+        return None
+    db = engine.acquire(path)
+    try:
+        return restore_marks(db, session_id)
+    finally:
+        engine.release(db)
