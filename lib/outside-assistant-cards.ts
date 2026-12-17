@@ -281,12 +281,12 @@ export function registerCardTools(server: McpServer, { db, person, assistant }: 
  }, ({ company, card, board }) => onCard(company, card, board, run, 'continue a Task', 'continued', 'continued', (id, slug) => continueCard(db, { company: id, person, card, board: slug })));
 
  server.registerTool('pass_card', {
-  description: 'Pass a Task that waits on a review: it is done, with its Agent\'s summary and a line naming this person. For an Administrator or a Manager. A Task on another board is reached by naming that board.',
+  description: 'Pass a Task that waits on a review: it is done, with its Agent\'s summary and a line naming this person. For a Member who may write. A Task on another board is reached by naming that board.',
   inputSchema: { company: companySlug, card: taskId, board: boardId },
  }, ({ company, card, board }) => onCard(company, card, board, review, 'pass a Task in review', 'passed', 'passed', (id, slug) => passCard(db, { company: id, person, card, board: slug })));
 
  server.registerTool('send_back_card', {
-  description: 'Send a Task that waits on a review back to its Agent with the reason, which is a comment under this person\'s name the Agent reads at once. For an Administrator or a Manager.',
+  description: 'Send a Task that waits on a review back to its Agent with the reason, which is a comment under this person\'s name the Agent reads at once. For a Member who may write.',
   inputSchema: { company: companySlug, card: taskId, board: boardId, reason: z.string().min(1).describe('What should change.') },
  }, ({ company, card, board, reason }) => onCard(company, card, board, review, 'send a Task back from review', 'sent_back', 'sentBack', (id, slug) => sendBackCard(db, { company: id, person, card, reason, board: slug })));
 }

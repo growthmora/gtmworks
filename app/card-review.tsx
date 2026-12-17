@@ -13,8 +13,8 @@ import { boardChoice, boardQuery } from './board-read';
 import './card-review.css';
 
 // A review on a Card (spec #831, #839; design-reference-card: cwCalloutHTML's review, cwSendBack, verStHTML): the callout
-// at the top of a Card that waits on a review, with what its Agent handed in, and Pass and Send back for an Administrator
-// (the Owner Role) or a Manager; Send back opens the reason, which it needs. Each is one request to gtmworks
+// at the top of a Card that waits on a review, with what its Agent handed in, and Pass and Send back for any Member who
+// may write, an Administrator (the Owner Role), a Manager or a Contributor (ADR 0050 item 6, #3678); Send back opens the reason, which it needs. Each is one request to gtmworks
 // (app/api/board/card/review), which writes the person's name on the Engine; the window then reads the Card again and
 // the board takes the answer's read. A Card sent back says by whom and why until it waits on a review again, and a Card
 // passed says by whom under its summary: an Agent or a person, by name. ADR 0033: no Approval panel and no Version, so
@@ -30,7 +30,7 @@ const Face=({by}:{by:Review['by']})=>!by?null:'person' in by
 
 /** The callout of a Card that waits on a review, or the line saying who sent it back; null for any other Card. A kept
  * send-back reason opens its box by itself (#1746). */
-export function ReviewCallout({company,board=boardChoice(company),card,reviewer,person,ui,c,sym,label,onDone}:{company:string,board?:string,card:CompanyCard,reviewer:boolean,person:string,ui:'rtl'|'ltr',c:Say,
+export function ReviewCallout({company,board=boardChoice(company),card,writer,person,ui,c,sym,label,onDone}:{company:string,board?:string,card:CompanyCard,writer:boolean,person:string,ui:'rtl'|'ltr',c:Say,
  sym:(kind:'review'|'sentBack')=>ReactNode,label:string,onDone:(answer:BoardAnswer)=>void}) {
  const kept=useKeptText(person,`card:${card.id}:sendback`); const reason=kept.text;
  const [open,setOpen]=useState(kept.restored); const [empty,setEmpty]=useState(false);
@@ -65,7 +65,7 @@ export function ReviewCallout({company,board=boardChoice(company),card,reviewer,
  return <section className="cw-call cw-call--wait" aria-label={label}>
   <div className="cw-call__head">{sym('review')}{by&&<span className="cw-call__face" title={nameOf(by,c)}><Face by={by}/></span>}
    <div className="cw-call__body">{review?.state==='requested'&&review.text?<div className="cw-call__q" dir={ownDirection(review.text)}><CardDescription body={review.text} ui={ui} c={c}/></div>:<p className="cw-call__q" dir="auto">{c('runReview')}</p>}</div></div>
-  {reviewer&&(open?<>
+  {writer&&(open?<>
    <div className="cw-ans"><label className="sr-only" htmlFor="cw-reason">{c('cwReason')}</label>
     <textarea className="set-input set-textarea" id="cw-reason" rows={2} dir="auto" placeholder={c('cwReasonHint')} value={reason} disabled={busy} maxLength={commentLimit}
      aria-describedby="cw-reason-err" aria-invalid={empty||undefined} onChange={event=>{ kept.write(event.target.value); if(event.target.value.trim()) setEmpty(false); }}

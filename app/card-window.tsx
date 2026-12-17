@@ -227,7 +227,7 @@ function AssigneeMenu({company,board=boardChoice(company),card,agent,c,onAssigne
 // closes this window when the Task is gone. `board` is the board's Cards, which a Card may wait for (#837). `cardBoard`
 // is the board the Card lives on when the place that opened it reads every board (#3338): its reads and writes are that
 // board's, never the one this browser chose; on the board page it is left out and the choice stands.
-export function CardWindow({company,id,me,seen,writer,reviewer=false,board=[],lines=[],columns=[],manual={},cardBoard,cardHref,fileHref,showCard,onBoard,archive,restore,remove,removeLabel,onClose}:{company:string,id:string,me:string,seen:BoardCardSeen|null,writer:boolean,reviewer?:boolean,
+export function CardWindow({company,id,me,seen,writer,board=[],lines=[],columns=[],manual={},cardBoard,cardHref,fileHref,showCard,onBoard,archive,restore,remove,removeLabel,onClose}:{company:string,id:string,me:string,seen:BoardCardSeen|null,writer:boolean,
  board?:{id:string,title:string,column:string}[],lines?:BoardLine[],columns?:import('@/app/board-read').BoardColumn[],manual?:Record<string,string[]>,cardBoard?:string,cardHref:(id:string)=>string,fileHref:(card:string,file:string)=>string,showCard:(id:string)=>void,onBoard:(answer:BoardAnswer)=>void,
  archive?:(id:string,done:()=>void)=>void,restore?:(id:string)=>Promise<unknown>,remove?:(id:string,title:string)=>void,removeLabel?:string,onClose:()=>void}) {
  const {t,language,locale}=useI18n();
@@ -365,7 +365,7 @@ export function CardWindow({company,id,me,seen,writer,reviewer=false,board=[],li
      {card&&read.state==='failed'&&<p className="cw-said" role="status">{c('cwRefreshFailed')}</p>}
      {card?.archived&&<ArchivedCallout restore={restore&&(()=>void restore(card.id).then(read.reread))}/>}
      {card&&card.symbol&&<CardCallout key={card.id} company={company} board={cardOn} card={card} writer={writer} person={writer?me:''} ui={ui} c={c} sym={sym(card.symbol)} at={epoch=>at(epoch,{weekday:'short',hour:'numeric',minute:'2-digit'})} onDone={talked}/>}
-     {card&&<ReviewCallout key={`review-${card.id}`} company={company} board={cardOn} card={card} reviewer={reviewer} person={reviewer?me:''} ui={ui} c={c} sym={kind=>sym({kind})} label={t('symReview')} onDone={talked}/>}
+     {card&&<ReviewCallout key={`review-${card.id}`} company={company} board={cardOn} card={card} writer={writer} person={writer?me:''} ui={ui} c={c} sym={kind=>sym({kind})} label={t('symReview')} onDone={talked}/>}
      {editable&&card&&<StatusActions key={`actions:${card.id}`} company={company} board={cardOn} card={card} c={c} columnName={value=>columnText(workflow,value,t,language==='ar')} onDone={talked} onArchive={archive?()=>archive(card.id,read.reread):undefined}/>}
      {editable&&card&&<TaskWarnings key={`warnings:${card.id}`} company={company} board={cardOn} card={card} c={c} onDone={talked}/>}
      {editable&&card&&<TaskNotifications key={`notify:${card.id}`} company={company} board={cardOn} card={card.id} c={c}/>}

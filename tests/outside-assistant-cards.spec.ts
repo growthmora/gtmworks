@@ -1,17 +1,15 @@
-import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { test, expect, freshSeed } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync } from './fresh-seed';
 import { laneHermes } from './lane-hermes';
-import { dbContainerOf } from './lane.mjs';
 import { connectOutsideAssistant, outsideAssistantTokens } from './outside-assistant';
 
 // #2138 (ADR 0051, ADR 0050): the Card tools of an Outside assistant, end to end. A real MCP client from the SDK, with a
 // Member's own token, talks to the lane's real web server over the fake Engine's Kanban board. A Contributor reads the
 // board and a Card, makes a Card with its Agent, changes it, comments under their name, stops it and lets it go on, and
-// moves it; a Manager passes a Card in review and sends another back with their name on the review; a Contributor may not
-// review, a Viewer's every write is refused with a reason that names the Role, and an Agent not picked for the Member is
-// absent and refused. Each act is one Activity log row with the assistant's name in `via` and none of the Card's words.
+// moves it; any Member who may write decides a Review (ADR 0050 item 6, #3678): a Contributor passes a Card in review and
+// a Manager sends another back, each with their name on the review; a Viewer's every write is refused with a reason that
+// names the Role, and an Agent not picked for the Member is absent and refused. Each act is one Activity log row with the assistant's name in `via` and none of the Card's words.
 const company = '10000000-0000-0000-0000-000000000001';
 const contributor = '20000000-0000-0000-0000-000000000005';
 const manager = '20000000-0000-0000-0000-000000000002';
@@ -20,11 +18,10 @@ const nour = randomUUID();
 const hidden = randomUUID();
 const profileOf = (agent: string) => `ag-${agent.replaceAll('-', '')}`;
 const leadProfile = `co-${company.replaceAll('-', '')}`;
-const query = (sql: string) => execFileSync('docker', ['exec', '-i', dbContainerOf(), 'psql', '-U', 'supabase_admin', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-qc', sql], { encoding: 'utf8' });
-const read = (sql: string) => JSON.parse(execFileSync('docker', ['exec', '-i', dbContainerOf(), 'psql', '-U', 'supabase_admin', '-d', 'postgres', '-tA', '-qc',
- `select coalesce(json_agg(row_to_json(r)),'[]') from (${sql}) r`], { encoding: 'utf8' }));
-const rows = () => read(`select via,action,actor_id,actor_kind,agent_id,body,details from public.company_log where via is not null and action like 'kanban_card_%' order by id`) as Array<{ via: string; action: string; actor_id: string; actor_kind: string; agent_id: string | null; body: string | null; details: Record<string, unknown> }>;
-const nameOf = (person: string) => (read(`select name from public.people where id='${person}'`) as Array<{ name: string }>)[0].name;
+const query = laneRunAsync;
+const read = laneRowsAsync;
+const rows = async () => await read(`select via,action,actor_id,actor_kind,agent_id,body,details from public.company_log where via is not null and action like 'kanban_card_%' order by id`) as Array<{ via: string; action: string; actor_id: string; actor_kind: string; agent_id: string | null; body: string | null; details: Record<string, unknown> }>;
+const nameOf = async (person: string) => (await read(`select name from public.people where id='${person}'`) as Array<{ name: string }>)[0].name;
 
 let fake: Awaited<ReturnType<typeof laneHermes>>;
 let flows: Record<'contributor' | 'manager' | 'viewer', Awaited<ReturnType<typeof outsideAssistantTokens>>>;
@@ -33,7 +30,7 @@ test.beforeAll(async ({ browser }, testInfo) => {
  test.setTimeout(150000);
  freshSeed(testInfo);
  fake = await laneHermes();
- query(`insert into public.agent_profiles(agent_id,company_id) values ('${nour}','${company}'),('${hidden}','${company}');
+ await query(`insert into public.agent_profiles(agent_id,company_id) values ('${nour}','${company}'),('${hidden}','${company}');
   insert into public.hermes_agents(id,company_id,name,is_default,profile) values
    ('${nour}','${company}','Nour',false,'${profileOf(nour)}'),
    ('${hidden}','${company}','Hidden',false,'${profileOf(hidden)}');
@@ -95,7 +92,7 @@ test('a Contributor reads the board, makes a Card with its Agent, and reads it: 
   expect(taskOf(made)).toMatchObject({ title: 'Launch post for the diploma', body: 'Three headlines.', assignee: profileOf(nour) });
   // The Agent starts within seconds: the Engine's dispatcher was asked for a tick, as the browser's New task asks.
   expect(fake.settings.kanban.ticks).toBeGreaterThan(ticks);
-  expect(read(`select made_by from public.kanban_cards where company_id='${company}' and task_id='${made}'`)).toEqual([{ made_by: contributor }]);
+  expect(await read(`select made_by from public.kanban_cards where company_id='${company}' and task_id='${made}'`)).toEqual([{ made_by: contributor }]);
   const board = await call(client, 'read_board', { company: 'rs-learning' });
   expect(board.cards.find((card: { id: string }) => card.id === made)).toMatchObject({ title: 'Launch post for the diploma', agent: { id: nour, name: 'Nour' } });
   const card = await call(client, 'read_card', { company: 'rs-learning', card: made });
@@ -103,11 +100,11 @@ test('a Contributor reads the board, makes a Card with its Agent, and reads it: 
   expect(card.columns.length).toBe(8);
  });
  // The Task's own row (the browser's make writes it too) names the assistant: one row, not two.
- const [row, ...more] = rows();
+ const [row, ...more] = (await rows());
  expect(more).toEqual([]);
  expect(row).toMatchObject({ via: 'Claude', action: 'kanban_card_made', actor_id: contributor, actor_kind: 'person', agent_id: nour, body: null });
  expect(row.details).toMatchObject({ task_id: made });
- expect(read(`select count(*)::int as n from public.company_log where action='kanban_card_made' and details->>'task_id'='${made}'`)).toEqual([{ n: 1 }]);
+ expect(await read(`select count(*)::int as n from public.company_log where action='kanban_card_made' and details->>'task_id'='${made}'`)).toEqual([{ n: 1 }]);
 });
 
 test('a Card is changed, commented on under the Member\'s name, stopped, let go on and moved, each one a row', async () => {
@@ -116,7 +113,7 @@ test('a Card is changed, commented on under the Member\'s name, stopped, let go 
   expect(taskOf(made)).toMatchObject({ title: 'Launch post, shorter', body: 'Two headlines.' });
   expect(await refused(client, 'change_card', { company: 'rs-learning', card: made })).toContain('at least one');
   await call(client, 'comment_card', { company: 'rs-learning', card: made, comment: 'Use the diploma\'s real price.' });
-  expect(commentsOf(made).map(({ author, body }) => ({ author, body }))).toEqual([{ author: nameOf(contributor), body: 'Use the diploma\'s real price.' }]);
+  expect(commentsOf(made).map(({ author, body }) => ({ author, body }))).toEqual([{ author: await nameOf(contributor), body: 'Use the diploma\'s real price.' }]);
   // Its Agent is working it now: Stop ends the Run and holds the Card, Continue lets it go on and the Engine ticks again.
   expect(taskOf(made)?.status).toBe('running');
   await call(client, 'stop_card', { company: 'rs-learning', card: made });
@@ -135,44 +132,41 @@ test('a Card is changed, commented on under the Member\'s name, stopped, let go 
   expect(await call(client, 'move_card', { company: 'rs-learning', card: made, column: 'todo' })).toEqual({ card: made, column: 'todo' });
   expect(await call(client, 'change_card', { company: 'rs-learning', card: made, title: 'Launch post, shorter', description: 'Two headlines.' })).toEqual({ card: made, changed: ['title', 'description'] });
  });
- const acted = rows().slice(1);
+ const acted = (await rows()).slice(1);
  expect(acted.map(row => row.action)).toEqual(['kanban_card_changed', 'kanban_card_commented', 'kanban_card_stopped', 'kanban_card_continued', 'kanban_card_moved']);
  for (const row of acted) {
   expect(row).toMatchObject({ via: 'Claude', actor_id: contributor, actor_kind: 'person', agent_id: nour, body: null });
   expect(row.details).toEqual({ card: made, agent_name: 'Nour' });
  }
  // Never the Card's words, nor a comment's.
- expect(JSON.stringify(rows().slice(1))).not.toMatch(/Launch post|headlines|real price/);
+ expect(JSON.stringify((await rows()).slice(1))).not.toMatch(/Launch post|headlines|real price/);
 });
 
-test('a Manager passes a Card in review and sends another back, with their name on each, and a Contributor may not review', async () => {
+test('a Contributor passes a Card in review and a Manager sends another back, with their name on each', async () => {
  const passing = handedIn('Weekly report');
  const returning = handedIn('Meta campaign');
- const before = rows().length;
+ const before = (await rows()).length;
  await as('contributor', async client => {
-  expect(await refused(client, 'pass_card', { company: 'rs-learning', card: passing })).toContain('Contributor');
-  expect(await refused(client, 'send_back_card', { company: 'rs-learning', card: returning, reason: 'Change the price.' })).toContain('Contributor');
- });
- expect(taskOf(passing)?.status).toBe('review');
- expect(rows().length).toBe(before);
- await as('manager', async client => {
   await call(client, 'pass_card', { company: 'rs-learning', card: passing });
   expect(taskOf(passing)?.status).toBe('done');
-  expect(fake.settings.kanban.runs.some(run => run.task_id === passing && String(run.summary).includes(`Passed by ${nameOf(manager)}`))).toBe(true);
+  const passer = await nameOf(contributor);
+  expect(fake.settings.kanban.runs.some(run => run.task_id === passing && String(run.summary).includes(`Passed by ${passer}`))).toBe(true);
   expect(await refused(client, 'pass_card', { company: 'rs-learning', card: passing })).toContain('not waiting on a review');
+ });
+ await as('manager', async client => {
   expect(await refused(client, 'send_back_card', { company: 'rs-learning', card: returning, reason: '  ' })).toContain('not valid');
   await call(client, 'send_back_card', { company: 'rs-learning', card: returning, reason: 'Use the real price.' });
-  expect(commentsOf(returning).map(({ author, body }) => ({ author, body }))).toEqual([{ author: nameOf(manager), body: 'Use the real price.' }]);
+  expect(commentsOf(returning).map(({ author, body }) => ({ author, body }))).toEqual([{ author: await nameOf(manager), body: 'Use the real price.' }]);
   expect(taskOf(returning)?.status).not.toBe('review');
  });
- const reviews = rows().slice(before);
- expect(reviews.map(row => row.action)).toEqual(['kanban_card_passed', 'kanban_card_sent_back']);
- for (const row of reviews) expect(row).toMatchObject({ via: 'Claude', actor_id: manager, agent_id: nour, body: null });
+ const reviews = (await rows()).slice(before);
+ expect(reviews.map(row => [row.action, row.actor_id])).toEqual([['kanban_card_passed', contributor], ['kanban_card_sent_back', manager]]);
+ for (const row of reviews) expect(row).toMatchObject({ via: 'Claude', agent_id: nour, body: null });
 });
 
 test('a Viewer reads but every write is refused with its reason, and an Agent not picked for the Member is absent and refused', async () => {
  const hiddenCard = fake.settings.kanban.task({ title: 'Secret plan', status: 'ready', assignee: profileOf(hidden) }).id;
- const before = rows().length;
+ const before = (await rows()).length;
  const writes = fake.settings.managed.filter(request => request.method !== 'GET' && String(request.path).startsWith('/api/plugins/kanban')).length;
  await as('viewer', async client => {
   expect((await call(client, 'read_board', { company: 'rs-learning' })).cards.some((card: { id: string }) => card.id === made)).toBe(true);
@@ -199,7 +193,7 @@ test('a Viewer reads but every write is refused with its reason, and an Agent no
   expect(await refused(client, 'read_board', { company: 'rs-consultations' })).toContain('not a Member');
  });
  expect(commentsOf(hiddenCard)).toEqual([]);
- expect(rows().length).toBe(before);
+ expect((await rows()).length).toBe(before);
 });
 
 test('a make sent again with the same key is the same Card, not a second one', async () => {
@@ -215,7 +209,7 @@ test('a make sent again with the same key is the same Card, not a second one', a
 test('a move to Done the Engine made but whose answer was lost is one move and one row, and sent again is no second row', async () => {
  const kanban = fake.settings.kanban;
  const id = kanban.task({ title: 'Lost answer Card', status: 'ready', assignee: profileOf(nour) }).id;
- const before = rows().length;
+ const before = (await rows()).length;
  kanban.loseAnswer = (task: string, body: { status?: string }) => task === id && body.status === 'done';
  try {
   await as('contributor', async client => {
@@ -225,7 +219,7 @@ test('a move to Done the Engine made but whose answer was lost is one move and o
    expect(await call(client, 'move_card', { company: 'rs-learning', card: id, column: 'done' })).toEqual({ card: id, column: 'done' });
   });
  } finally { kanban.loseAnswer = null; }
- const added = rows().slice(before);
+ const added = (await rows()).slice(before);
  expect(added.map(row => row.action)).toEqual(['kanban_card_moved']);
  expect(added[0]).toMatchObject({ via: 'Claude', actor_id: contributor, agent_id: nour, details: { card: id, agent_name: 'Nour' } });
 });
@@ -246,7 +240,7 @@ test('the Card tools take a board: the boards a Member may see are listed, a nam
   madeThere = (await call(client, 'make_card', { company: 'rs-learning', board: 'launch', title: 'Poster for the launch', agent: nour })).card;
   expect(fake.settings.kanban.on('launch')!.tasks.find(found => found.id === madeThere)).toMatchObject({ title: 'Poster for the launch', assignee: profileOf(nour) });
   expect(taskOf(madeThere)).toBeUndefined();
-  expect(read(`select board from public.kanban_cards where company_id='${company}' and task_id='${madeThere}'`)).toEqual([{ board: 'launch' }]);
+  expect(await read(`select board from public.kanban_cards where company_id='${company}' and task_id='${madeThere}'`)).toEqual([{ board: 'launch' }]);
   // The other tools reach the Task on its own board.
   await call(client, 'comment_card', { company: 'rs-learning', card: there, board: 'launch', comment: 'Use the new logo.' });
   expect(fake.settings.kanban.on('launch')!.comments.filter(found => found.task_id === there).map(found => found.body)).toEqual(['Use the new logo.']);

@@ -133,7 +133,8 @@ select results_eq($$select actor_id,actor_kind,subject,agent_id,action,source,vi
  $$values ('20000000-0000-0000-0000-000000000003'::uuid,'person','company','a1384000-0000-4000-8000-000000000001'::uuid,'kanban_card_moved','outside_assistant','Claude',null::text,
   jsonb_build_object('card','t_card_1','agent_name','Lead'))$$,
  'the row names the person, the Card, its Agent and the assistant, and keeps no words');
-select throws_ok($$select public.log_outside_assistant_card('10000000-0000-0000-0000-000000000001','t_card_1','passed','a1384000-0000-4000-8000-000000000001')$$,'42501','cardNotAllowed','a Contributor may not pass a Card in review');
+-- #3678 (ADR 0050 item 6): any Member who may write decides a Review, so a Contributor's pass is recorded too.
+select lives_ok($$select public.log_outside_assistant_card('10000000-0000-0000-0000-000000000001','t_card_1','passed','a1384000-0000-4000-8000-000000000001')$$,'a Contributor passes a Card in review');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
 select set_config('request.jwt.claims','{"sub":"20000000-0000-0000-0000-000000000002","client_id":"c2135000-0000-4000-8000-000000000001"}',true);
 select lives_ok($$select public.log_outside_assistant_card('10000000-0000-0000-0000-000000000001','t_card_1','passed','a1384000-0000-4000-8000-000000000001')$$,'a Manager passes a Card in review');

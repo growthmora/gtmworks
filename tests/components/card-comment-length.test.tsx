@@ -67,7 +67,7 @@ test.each(['en', 'ar'] as const)('in the %s interface the Send back reason stops
  const posted: unknown[] = [];
  refused('/api/board/card/review', posted);
  const c = say(language);
- const screen = await drawn(language, <ReviewCallout company={company} reviewer person={person} ui={language === 'ar' ? 'rtl' : 'ltr'} c={c} sym={() => <span/>} label="Needs review"
+ const screen = await drawn(language, <ReviewCallout company={company} writer person={person} ui={language === 'ar' ? 'rtl' : 'ltr'} c={c} sym={() => <span/>} label="Needs review"
   card={cardOf({ column: 'waiting', symbol: { kind: 'review' }, review: { state: 'requested', by: { agent: { id: 'a1', name: 'Ads' } }, text: 'Done.', at: null } })} onDone={() => {}}/>);
  await screen.getByRole('button', { name: c('cwSendBack') }).click();
  await expect.poll(() => screen.container.querySelector('#cw-reason')).not.toBeNull();

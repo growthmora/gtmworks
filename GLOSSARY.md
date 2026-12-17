@@ -269,7 +269,7 @@ A file on a Task. A person's is a Kanban attachment on the company's Engine, whi
 _Avoid_: upload, evidence file
 
 **Review / مراجعة**:
-An Agent's work on a Task handed in for someone to check: the Task waits under Waiting on you with the review symbol. A reviewing Agent the Engine starts, or an Administrator or a Manager, passes it, which makes the Task done with its Agent's summary, or sends it back with a reason, written as a comment, and the Task's Agent goes on with its next Run. The Task names who passed it or sent it back: an Agent, or the person by name. It is the team's record, not a gate an Agent's tools wait on (ADR 0020).
+An Agent's work on a Task handed in for someone to check: the Task waits under Waiting on you with the review symbol. A reviewing Agent the Engine starts, or a Member who may write (an Administrator, a Manager or a Contributor; ADR 0050 item 6), passes it, which makes the Task done with its Agent's summary, or sends it back with a reason, written as a comment, and the Task's Agent goes on with its next Run. The Task names who passed it or sent it back: an Agent, or the person by name. It is the team's record, not a gate an Agent's tools wait on (ADR 0020).
 _Avoid_: approval, sign-off, version
 
 **Permission request / طلب موافقة**:
