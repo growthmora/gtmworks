@@ -39,8 +39,11 @@ test('a Plan board top-bar menu pressed as the board shows, before its menus\' m
   const made = await page.request.post(`${addon}/api/boards`, { data: { name: 'Pressed early', visibility: 'company' } });
   expect(made.ok(), await made.text()).toBe(true);
   const board = (await made.json()).id as string;
-  // page/menus.js wires the top bar's buttons, after the module that draws the board (addons/plan-board/pages.mjs).
-  const release = await hold(page, /\/page\/menus\.js(\?|$)/);
+  // page/menus.js wires the top bar's buttons. The page asks for no module by its own name since its modules were bundled
+  // (#3452): menus.js is written into the chunk built/common.js (addons/plan-board/assets.mjs), which the board's script
+  // imports, so holding that chunk holds the menus and every module after them. A hold on page/menus.js held nothing,
+  // and the check below passed only when it ran before the page's scripts had (#3673).
+  const release = await hold(page, /\/built\/common\.js(\?|$)/);
   await page.goto(`${frame}/b/${board}`, { waitUntil: 'commit' });
   const inner = page.frameLocator('iframe');
   await expect(inner.locator('#board-name')).toHaveText('Pressed early');
