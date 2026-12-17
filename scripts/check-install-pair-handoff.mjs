@@ -295,8 +295,9 @@ const servedConf=readFileSync(nginxConf,'utf8');
 // line and destination, never with a neighbour's by its time (#3532).
 const pairLogFile='/var/log/nginx/pair-proof.log';
 // The bytes sent to each destination nginx tried (`$upstream_bytes_sent`, in the order of `$upstream_addr`) tell a write
-// tried on a dead candidate it never reached from one sent to it and then sent again (#3526).
-const logFormat=`log_format pair_proof '$msec|$remote_addr|$request_method|$uri|$arg_pair|$upstream_addr|$status|$http_x_deployment_id|$arg_dpl|$http_next_action|$http_upgrade|$request_id|$upstream_bytes_sent';\n`;
+// tried on a dead candidate it never reached from one sent to it and then sent again (#3526). A line is written when its
+// request ends; `$request_time` (seconds, ms precision) gives when it began, so a request is placed by its start.
+const logFormat=`log_format pair_proof '$msec|$remote_addr|$request_method|$uri|$arg_pair|$upstream_addr|$status|$http_x_deployment_id|$arg_dpl|$http_next_action|$http_upgrade|$request_id|$upstream_bytes_sent|$request_time';\n`;
 // A request the run marks `slow-<bytes>-` is answered at that many bytes a second, so its reply is still arriving when the
 // routing changes (a delayed reply, #3525); every other request at the gateway's own pace. A page part so marked goes
 // through its own internal location that buffers it (routedConf), since a page's answer asks for none
@@ -412,8 +413,8 @@ try {
   const read=await inside(gateway,['cat',pairLogFile],{timeout:30000});
   assert.equal(read.code,0,`the gateway's log is read: ${read.out.slice(0,200)}`);
   // Each destination is named by its address, as it was when the run named it (`names`, kept up to date by `remember`).
-  return read.out.split('\n').map(line=>line.split('|')).filter(parts=>parts.length>=13).map(([msec,from,method,uri,pair,upstream,status,header,dpl,action,upgrade,request,sent])=>({
-   at:Math.round(Number(msec)*1000),from:names.get(from)??from,method,uri:uri.replace(/\/c\/[a-z0-9-]+\//,'/c/<slug>/'),pair,
+  return read.out.split('\n').map(line=>line.split('|')).filter(parts=>parts.length>=14).map(([msec,from,method,uri,pair,upstream,status,header,dpl,action,upgrade,request,sent,took])=>({
+   at:Math.round(Number(msec)*1000),start:Number.isFinite(Number(took))?Math.round((Number(msec)-Number(took))*1000):null,from:names.get(from)??from,method,uri:uri.replace(/\/c\/[a-z0-9-]+\//,'/c/<slug>/'),pair,
    to:upstream==='-'?null:upstream.split(/[ ,]+/).filter(token=>token&&token!==':').map(address=>names.get(address.split(':')[0])??address.split(':')[0]),status:Number(status),identity:header!=='-'&&header?header:dpl!=='-'?dpl:'',action:action!=='-'&&Boolean(action),upgrade:upgrade!=='-'&&Boolean(upgrade),request:request||null,
    sent:sent==='-'||!sent?null:sent.split(/[ ,]+/).filter(token=>token&&token!==':').map(bytes=>/^\d+$/.test(bytes)?Number(bytes):null)}));
  };
@@ -1661,9 +1662,9 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
    // The routing seen in use: requests the gateway sent to the candidate from the commit to the route back.
    candidateTried:record.commit?log.filter(line=>line.at>=record.commit.from+wallOffset&&line.at<=(record.recovery?.routed?.to??record.to)+wallOffset&&(line.to??[]).includes('candidate')).length:null,
    // The failover seen: requests logged after the fault whose own line tried the candidate and then A (`web`).
-   // A read logged after the fault, answered 200, whose own line tried the candidate and then A (`web`): a 502 that
-   // tried both is no failover.
-   kind:record.kind,fellBack:record.commit&&record.fault?log.filter(line=>line.at>=record.fault.at+wallOffset&&line.at<=record.to+wallOffset&&line.method==='GET'&&line.status===200&&(line.to??[]).indexOf('candidate')!==-1&&(line.to??[]).indexOf('web')>(line.to??[]).indexOf('candidate')).length:null};
+   // A read that began after the fault and before the route back's end, answered 200, whose own line tried the candidate
+   // and then A (`web`): a 502 that tried both is no failover, and one begun after the route back is not this case's.
+   kind:record.kind,fellBack:record.commit&&record.fault&&record.recovery?.routed?log.filter(line=>typeof line.start==='number'&&line.start>=record.fault.at+wallOffset&&line.start<=record.recovery.routed.to+wallOffset&&line.method==='GET'&&line.status===200&&(line.to??[]).indexOf('candidate')!==-1&&(line.to??[]).indexOf('web')>(line.to??[]).indexOf('candidate')).length:null};
   observe(`failure: ${label}: routing`,'failedCandidate',[routing]);
   // Its broken twin, the case's own record with the one thing the case proves taken away: routed back but never seen
   // serving A, or a request having reached a candidate that was never routed.
