@@ -127,9 +127,11 @@ function apply({ entry, spreadOut }) {
       // A list this page saw archived (list.archived above) holds the Plan cards it had then, and none of them could change
       // while it was archived: it is back at once, as quickly as any other change, not after a read of the whole board
       // (#3659). The read that follows brings what the page may miss (a label or a member of the board changed meanwhile);
-      // a list read archived, whose Plan cards the page never held, waits for that read.
+      // a list read archived, whose Plan cards the page never held, waits for that read. So does one holding a mirror or a
+      // link to a board: what it shows of another board is the person's to see only as a read says it is now.
       const list = held.board.archivedLists.find(one => one.id === entry.list);
       if (!list || !Array.isArray(list.cards)) return false;
+      if (list.cards.some(card => card.mirrorOf || roleOf(card.name, location.origin)?.role === 'board')) return false;
       held.board.archivedLists.splice(held.board.archivedLists.indexOf(list), 1);
       list.archivedAt = null;
       held.board.lists.push(list);
