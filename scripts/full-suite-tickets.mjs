@@ -402,7 +402,15 @@ export function fileTickets({ repository, sha, items, gh, log = console.log }) {
       return true;
     };
     const read = number => { try { return JSON.parse(gh(['api', `repos/${repository}/issues/${number}`])); } catch (error) { log(`::warning::could not read #${number} again: ${firstLineOf(error)}`); return undefined; } };
-    const building = issue => (issue.labels ?? []).some(label => (label.name ?? label) === 'building');
+    const labelsOf = issue => (issue.labels ?? []).map(label => label.name ?? label);
+    const building = issue => labelsOf(issue).includes('building');
+    // An incident's labels written whole, one label swapped for another: `ready-for-agent` only once its evidence is on it.
+    const swap = (labels, from, to) => labels.map(label => label === from ? to : label);
+    const relabel = (number, labels) => write(gh, 'PUT', `repos/${repository}/issues/${number}/labels`, { labels });
+    const markReady = (number, labels, why) => {
+      try { relabel(number, swap(labels, 'needs-info', 'ready-for-agent')); }
+      catch (error) { log(`::warning::could not mark #${number} ready once ${why}: ${firstLineOf(error)}`); failed = true; }
+    };
     let rest = [];
     for (const job of item.jobs) {
       const own = recordingIssue(job.title, open);
@@ -417,7 +425,9 @@ export function fileTickets({ repository, sha, items, gh, log = console.log }) {
     for (const incident of incidents) {
       const held = rest.filter(job => holdsJob(incident.body, job.name));
       if (held.length === 0) continue;
-      comment(incident.number, incidentComments({ jobs: held, sha: at, runUrl: url }));
+      // An incident left `needs-info` by a run whose evidence or label write failed is ready once this run's is on it (#3640).
+      if (comment(incident.number, incidentComments({ jobs: held, sha: at, runUrl: url })) && labelsOf(incident).includes('needs-info') && !building(incident))
+        markReady(incident.number, labelsOf(incident), 'its jobs\' evidence was on it again');
       rest = rest.filter(job => !held.includes(job));
     }
     if (rest.length === 0) return;
@@ -429,10 +439,32 @@ export function fileTickets({ repository, sha, items, gh, log = console.log }) {
       const now = read(target.number);
       if (now && now.state !== 'closed' && building(now)) seenBuilding = now.number;
       if (now && now.state !== 'closed' && !building(now)) {
+        // A ready incident waits as `needs-info` from before its new checks are written until their evidence is on it, so
+        // a comment that fails leaves no ready ticket with checks and no failing tests behind them (#3640).
+        const labels = labelsOf(now);
+        const ready = labels.includes('ready-for-agent');
+        const waiting = ready ? swap(labels, 'ready-for-agent', 'needs-info') : labels;
+        let marked = !ready;
         let written = false;
-        try { write(gh, 'PATCH', `repos/${repository}/issues/${target.number}`, { body: withChecks(now.body, rest, at, url) }); written = true; }
-        catch (error) { log(`::warning::could not add ${rest.length} jobs to the checks of #${target.number} (${firstLineOf(error)}); they open an incident of their own`); }
-        if (written) { comment(target.number, incidentComments({ jobs: rest, sha: at, runUrl: url, added: rest })); return; }
+        if (ready) {
+          try { relabel(target.number, waiting); marked = true; }
+          catch (error) { log(`::warning::could not mark #${target.number} needs-info before adding ${rest.length} jobs to its checks (${firstLineOf(error)}); they open an incident of their own`); }
+        }
+        if (marked) {
+          try { write(gh, 'PATCH', `repos/${repository}/issues/${target.number}`, { body: withChecks(now.body, rest, at, url) }); written = true; }
+          catch (error) {
+            log(`::warning::could not add ${rest.length} jobs to the checks of #${target.number} (${firstLineOf(error)}); they open an incident of their own`);
+            if (ready) {
+              try { relabel(target.number, labels); }
+              catch (again) { log(`::warning::could not mark #${target.number} ready again: ${firstLineOf(again)}`); failed = true; }
+            }
+          }
+        }
+        if (written) {
+          if (comment(target.number, incidentComments({ jobs: rest, sha: at, runUrl: url, added: rest })) && waiting.includes('needs-info'))
+            markReady(target.number, waiting, 'its new jobs\' evidence was on it');
+          return;
+        }
       }
     }
     const ticket = incidentTicket({ jobs: rest, sha: at, runUrl: url, after: seenBuilding });

@@ -48,6 +48,12 @@ printf %s "\${DOCKER_HOST:-}" > "$FAKE_DOCKER_STATE/proof-docker-host"; echo $$ 
 case $LANE_PROOF in pass) exit 0;; fail) exit 1;; wait) (trap '' TERM; echo $BASHPID > "$FAKE_DOCKER_STATE/area-pid"; : > "$FAKE_DOCKER_STATE/proving"; exec sleep 100000);; esac
 `;
 
+// The two helpers of scripts/ci-install-lib.sh the lane runs on this host (#3640), standing in as the proof does: the
+// clone holds none of the fixed release commits, so building one records the area and the Docker it was built by.
+const lib = `area_release_commit() { case $1 in update | previous-archive) printf a1;; sandbox-update | staged-update) printf b2;; esac; }
+keep_release_image() { printf '%s %s\\n' "$1" "\${DOCKER_HOST:-this host}" >> "$FAKE_DOCKER_STATE/release-images"; }
+`;
+
 let root, repo, bin;
 before(() => {
   // The folder's name holds characters a pattern reads as its own, as a repo path can (#416).
@@ -63,7 +69,8 @@ before(() => {
   const files = ['ci.sh', 'scripts/install-lane-machine.sh', 'scripts/ci-install-machine.sh'];
   for (const file of files) copyFileSync(resolve(file), join(repo, file));
   writeFileSync(join(repo, 'scripts/ci-install-check.sh'), proof);
-  git('add', ...files);
+  writeFileSync(join(repo, 'scripts/ci-install-lib.sh'), lib);
+  git('add', ...files, 'scripts/ci-install-lib.sh');
   git('-c', 'user.name=lane', '-c', 'user.email=lane@example.invalid', 'commit', '-q', '-am', 'lane test');
   // The lane fetches HEAD from origin first; here origin is the clone itself.
   git('remote', 'set-url', 'origin', repo);
@@ -153,6 +160,8 @@ test('after a pass the machine, the checkout and the work folder are gone, and o
   assert.equal(code, 0, stderr);
   cleanedUp(run.state);
   assert.equal(readFileSync(join(run.state, 'proof-docker-host'), 'utf8'), 'tcp://127.0.0.1:2375', 'the proof runs on the machine');
+  // One area of each fixed release commit, built by this host's Docker before the machine is asked for anything (#3640).
+  assert.equal(readFileSync(join(run.state, 'release-images'), 'utf8'), 'update this host\nsandbox-update this host\n');
 });
 
 test('a machine an earlier run left behind is removed before this run starts its own', async t => {

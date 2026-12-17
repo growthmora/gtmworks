@@ -112,7 +112,6 @@ test('the local install lane builds the app image on this host and hands it to t
  const addon=lane.indexOf('bash scripts/docker-build.sh -q -t "$addon_tag" "$work/src/addons/plan-board"');
  assert.ok(addon>0,'the Add-on image is built through the helper');
  assert.ok(addon<lane.indexOf('docker save $images'),'before the images are loaded into the machine');
- assert.match(lane,/case "\$\{1:-\}" in\n    '' \| backup \| proxy \| pair-handoff\)/,'only the areas that install the Add-on build it, the pair handoff proof among them (#3502)');
  assert.match(lane,/addon_tag=\$\(sed -n '\/\^  plan-board:\$\/,\/\^  \[a-z\]\/s\/\^    image: \/\/p' "\$work\/src\/docker-compose.install.yml"/);
  assert.match(lane,/images="\$images \$addon_tag"/);
  assert.match(lane,/export GTMWORKS_IMAGE_PREBUILT=true/);
@@ -127,6 +126,50 @@ test('CI builds the image as before: the workflows hand no secret to the image b
   assert.ok(builds.length>0,path);
   for(const step of builds) for(const key of ['secrets','secret-files','secret-envs']) assert.equal(step.with?.[key],undefined,`${path}: ${step.name} ${key}`);
  }
+});
+
+// #3640, from #3638's review: the lane's machine cannot reach a cloud session's proxy on the host's 127.0.0.1, so an image
+// a release area would build inside it (the Add-on publish_plan_board pushes, the fixed release release_image tags) is
+// built on this host through the helper and loaded in, for every area that uses it, read from the proof itself.
+test('the local install lane builds the Add-on and the area\'s fixed release image on this host, for every area that uses them',()=>{
+ const lane=read('ci.sh').split('\n install)')[1].split('\n  ;;')[0];
+ const check=read('scripts/ci-install-check.sh');
+ const bodies=new Map([...check.matchAll(/^(\w+)\(\) \{\n([\s\S]*?)\n\}$/gm)].map(([,name,body])=>[name,body]));
+ const areas=[...check.split('\ncase "${1:-all}" in\n')[1].matchAll(/^ ([a-z-]+)\) (\w+);;$/gm)].map(([,area,name])=>({area,name}));
+ // What an area runs, its helpers' too: a name where a command starts (`sh install.sh update` runs no function), and
+ // never another area, which only the dispatch enters (`on conflict do update` is SQL).
+ const called=name=>new RegExp(`(^\\s*|[;&|(!]\\s*|\\b(then|do|else)\\s+)${name}($|[\\s;)|&])`,'m');
+ const helpers=[...bodies.keys()].filter(name=>!areas.some(area=>area.name===name));
+ const uses=(name,word,seen=new Set())=>{
+  if(seen.has(name)) return false; seen.add(name);
+  const body=bodies.get(name)??'';
+  return called(word).test(body)||helpers.some(other=>other!==name&&called(other).test(body)&&uses(other,word,seen));
+ };
+ assert.ok(areas.length>=20,JSON.stringify(areas));
+ // The Add-on: built for the whole proof and each area that installs or publishes it, before the machine loads the images.
+ const addonCase=lane.match(/case "\$\{1:-\}" in\n    ([^)]+)\)\n      addon_tag=/);
+ assert.ok(addonCase,'the Add-on is built for a list of areas');
+ const listed=addonCase[1].split('|').map(area=>area.trim());
+ const publishing=areas.filter(({name})=>uses(name,'publish_releases')).map(({area})=>area);
+ assert.ok(publishing.includes('update')&&publishing.includes('one-line'),JSON.stringify(publishing));
+ for(const area of ["''",'backup','proxy','pair-handoff',...publishing]) assert.ok(listed.includes(area),`${area} takes the Add-on built on this host`);
+ // The fixed release image: built on this host by keep_release_image, as CI's step before the proof builds it, under
+ // gtmworks-release:<commit>, which release_image then finds on the machine.
+ const keep=lane.indexOf("keep_release_image \"$1\"' _ \"$area\"");
+ assert.ok(keep>0,'the fixed release image is built by keep_release_image');
+ assert.ok(keep<lane.indexOf('docker save $images')&&keep<lane.indexOf('bash "$lane" start'),'on this host, before the machine starts');
+ assert.match(lane,/images="\$images gtmworks-release:\$commit"/);
+ assert.match(read('scripts/ci-install-lib.sh'),/bash scripts\/docker-build\.sh -q \$\{args\[@\]\+"\$\{args\[@\]\}"\} -t "gtmworks-release:\$commit" "\$source"/);
+ // The area named, or for the whole proof one area of each fixed commit, so every commit is built.
+ const lib=read('scripts/ci-install-lib.sh');
+ const commitOf=area=>spawnSync('bash',['-c','. scripts/ci-install-lib.sh; area_release_commit "$1"','_',area],{encoding:'utf8'}).stdout;
+ const whole=lane.match(/release_areas=\$\{1:-([^}]+)\}/);
+ assert.ok(whole,'the areas whose fixed release is built');
+ const releaseAreas=areas.map(({area})=>area).filter(area=>commitOf(area)!=='');
+ assert.ok(releaseAreas.length>=6,JSON.stringify(releaseAreas));
+ assert.deepEqual(new Set(whole[1].split(' ').map(commitOf)),new Set(releaseAreas.map(commitOf)),'the whole proof builds every fixed commit');
+ for(const area of releaseAreas) assert.ok(uses(areas.find(item=>item.area===area).name,'release_image'),`${area} updates from its fixed release`);
+ assert.ok(lib.includes('keep_release_image()'));
 });
 
 test('the cloud session doc says how the image and integration jobs run in a cloud session',()=>{
