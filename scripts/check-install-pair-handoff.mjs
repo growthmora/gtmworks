@@ -1343,14 +1343,16 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  /** The route back (#3526): all to A, confirmed by three fresh visits A serves; the Plan board gate asked through the
   * owner and the denied board read again. The failed candidate is retired in the order scripts/pair-route-back.mjs
   * gives (#3651): a frozen one is killed first, since it finishes nothing, so what it holds fails at once and a read goes
-  * on to A; one still answering (a mismatched one, only displaced by name; an unready one draining) is stopped only once
-  * the install is routed to A, so it finishes the pages it was rendering, its own build's. Killing a candidate that still
-  * answered cut its pages half-way, for A to render again from the start: over a second for the visitor. */
+  * on to A; one still answering (a mismatched one, only displaced by name; an unready one draining) is told to stop
+  * first, so it takes nothing more (a write its own era's tab sends after the failure is refused) and finishes the pages
+  * it began, its own build's, while the install is routed to A. Killing a candidate that still answered cut its pages
+  * half-way, for A to render again from the start: over a second for the visitor. */
  const recover=async(/** @type {string} */ why)=>{
   const routing=await routeBack({
    state:async()=>(await inspect(candidate))?.State??null,
    route:()=>route(alone(),`back to verified A: the candidate ${why}`,['A']),
    kill:()=>docker('POST',`/containers/${candidate}/kill`).catch(async()=>{ await docker('POST',`/containers/${candidate}/unpause`).catch(()=>null); await docker('POST',`/containers/${candidate}/kill`).catch(()=>null); }),
+   drain:()=>docker('POST',`/containers/${candidate}/kill?signal=SIGTERM`).catch(()=>null),
    stop:()=>docker('POST',`/containers/${candidate}/stop?t=10`).catch(()=>null),
   });
   const gateNow=await call('GET',`${addonPath}/api/me`,member.cookie,undefined,{timeout:10000}).catch(()=>({status:'failed',body:null}));
