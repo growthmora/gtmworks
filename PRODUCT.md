@@ -34,7 +34,7 @@ Agents' work is on the Kanban board: Hermes's own Kanban board, drawn in gtmwork
 
 - The dashboard and its worker run no model and hold no model credentials. Hermes executes agent work; gtmworks starts Hermes runs and relays their events. The older agent API remains transitional (ADR 0006, 0007, 0008).
 - A Hermes profile key is a connection credential, not a model credential. gtmworks stores it encrypted and calls Hermes directly; the saved key is never shown again (ADR 0008).
-- Agents get Hermes's full power first, publishing and spending included when a Member asks; a limit is added only after a real problem (ADR 0020). A person passes a Task in Review or sends it back with a reason, and answers the Engine's own permission requests; an Agent decides neither (`GLOSSARY.md`, Review and Permission request). No answer is never yes.
+- Agents get Hermes's full power first, publishing and spending included when a Member asks; a limit is added only after a real problem (ADR 0020). A Task in Review is passed or sent back with a reason by an Administrator or a Manager, or by a reviewing Agent the Engine starts; the Engine's own permission requests are answered by the conversation's person, never by an Agent (`GLOSSARY.md`, Review and Permission request). No answer is never yes.
 - Terms follow `GLOSSARY.md`: Company, Person, Member, Agent, main Agent, Kanban board, Task and Review. The permission roles are Administrator, Manager, Contributor and Viewer.
 
 ### One owner for each kind of data
