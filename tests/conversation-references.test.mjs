@@ -112,17 +112,35 @@ test('a file and a folder are staged on the Engine and named by the reference it
 });
 
 // What a person attached in the box (#1494) is staged the same way: files and links head the words, the images go last.
+// #3612 (Omar, 2026-12-17: keep a sent image's copy, remove a refused send's new ones): the copies the staging wrote are
+// named in the answer, so a send that does not go takes them back, and an image the Engine refuses takes them back at once;
+// a copy found already there (an earlier message's) is never named.
+test('the copies a staging wrote are named, and an image the Engine refuses takes them back, never one found already there',async()=>{
+ const uncopied=[];
+ const engine={attach:async staged=>({state:'attached',ref:`/i/${staged.name}`}),detach:async()=>{},
+  copy:async files=>({state:'copied',paths:files.map(file=>`/work/ag-x/attachments/${file.name}`),made:['new.png']}),uncopy:async names=>{ uncopied.push(...names); }};
+ const body=new Uint8Array([1]);
+ const files=[{name:'new.png',type:'image/png',body},{name:'kept.png',type:'image/png',body}];
+ const ready=await prepareAttachments(engine,{text:'Two',files,links:[],refs:[]});
+ assert.equal(ready.state,'ready');
+ assert.deepEqual(ready.state==='ready'&&ready.copies,['new.png']);
+ assert.deepEqual(uncopied,[]);
+ const refusing={...engine,attach:async staged=>staged.name==='kept.png'?{state:'refused'}:engine.attach(staged)};
+ assert.deepEqual(await prepareAttachments(refusing,{text:'Two',files,links:[],refs:[]}),{state:'refused'});
+ assert.deepEqual(uncopied,['new.png']);
+});
+
 test('a message\'s attached files and links head its words as the Engine\'s references; its images are staged last, after the retry is let go',async()=>{
  const order=[]; const detached=[];
  const engine={attach:async staged=>{ order.push(`${staged.image?'image':'file'} ${staged.name}`); return staged.image?{state:'attached',ref:`/i/${staged.name}`}:{state:'attached',ref:`@file:/a/${staged.name}`}; },
   detach:async path=>{ detached.push(path); },hold:()=>{ order.push('hold'); }};
  const body=new Uint8Array([1]);
  const ready=await prepareAttachments(engine,{text:'What sold best?',files:[{name:'shot.png',type:'image/png',body},{name:'week1.csv',type:'text/csv',body}],links:['https://a.example/(x)'],refs:['@file:/a/kept.txt']});
- assert.deepEqual(ready,{state:'ready',text:'@file:/a/kept.txt\n@file:/a/week1.csv\n@url:`https://a.example/(x)`\n\nWhat sold best?',images:['/i/shot.png']});
+ assert.deepEqual(ready,{state:'ready',text:'@file:/a/kept.txt\n@file:/a/week1.csv\n@url:`https://a.example/(x)`\n\nWhat sold best?',images:['/i/shot.png'],copies:[]});
  assert.deepEqual(order,['file week1.csv','hold','image shot.png']);
  // Images alone go with the Engine's own words for them; nothing attached leaves the words as they are.
- assert.deepEqual(await prepareAttachments(engine,{text:'',files:[{name:'a.png',type:'image/png',body}],links:[],refs:[]}),{state:'ready',text:'What do you see in this image?',images:['/i/a.png']});
- assert.deepEqual(await prepareAttachments(engine,{text:'hello',files:[],links:[],refs:[]}),{state:'ready',text:'hello',images:[]});
+ assert.deepEqual(await prepareAttachments(engine,{text:'',files:[{name:'a.png',type:'image/png',body}],links:[],refs:[]}),{state:'ready',text:'What do you see in this image?',images:['/i/a.png'],copies:[]});
+ assert.deepEqual(await prepareAttachments(engine,{text:'hello',files:[],links:[],refs:[]}),{state:'ready',text:'hello',images:[],copies:[]});
  // A file the Engine refuses sends nothing, and the images already staged for the message are let go.
  const refusing={...engine,attach:async staged=>staged.name==='b.png'?{state:'refused'}:engine.attach(staged)};
  assert.deepEqual(await prepareAttachments(refusing,{text:'two',files:[{name:'a.png',type:'image/png',body},{name:'b.png',type:'image/png',body}],links:[],refs:[]}),{state:'refused'});

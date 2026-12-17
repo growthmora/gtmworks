@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { downloadAgentFile, listAgentFiles } from '../lib/engine/files.mjs';
 import { prepareReferences } from '../lib/conversation-references.mjs';
-import { attachReference, copyFilesToWork, detachImage, openTurn, openTurns, readToolsets, sendTurn, turnEvents, turnRows } from '../lib/engine/turns.mjs';
+import { attachReference, copyFilesToWork, detachImage, removeWorkCopies, openTurn, openTurns, readToolsets, sendTurn, turnEvents, turnRows } from '../lib/engine/turns.mjs';
 import { fake, connection, PROFILE, until, read, ended, liveOf, fileOf, pixel, sendWith, staging, userRows, filesOn, stagedAt, onTheFakeEngine } from './conversation-turns-helpers.mjs';
 import { sendStaged } from '../lib/conversation-start.mjs';
 
@@ -386,4 +386,31 @@ test('the copies block is never drawn, even when the message also carries an ima
  const parts=messageParts({role:'user',content},profile);
  assert.equal(parts.body,'Two pictures');
  assert.equal(parts.images.length,2);
+});
+
+// #3612 (Omar, 2026-12-17: keep the copy; remove a refused send's new copies): a send that goes keeps its image's copy in
+// the Agent's work folder; one that does not go takes back the copies it wrote, and never one an earlier sent message's
+// copy it found already there.
+test('a refused send takes back the copies it wrote, and keeps the copy an earlier sent message left',async()=>{
+ const AGENT='ag-3a000000000000000000000000003612';
+ fake.settings.profiles.set(AGENT,{...fake.settings.profiles.get(PROFILE)});
+ const work=`/opt/data/work/${AGENT}`;
+ fake.settings.files.set(work,[]);
+ const agentConnection={...connection,profile:AGENT};
+ const copyAt=name=>fake.settings.fileBytes.get(`${work}/attachments/${name}`)?.body;
+ const turns=(send)=>({...staging,turns:{...staging.turns,...(send?{send}:{}),copyToWork:files=>copyFilesToWork(agentConnection,files),uncopyFromWork:names=>removeWorkCopies(agentConnection,names)}});
+ const conversation=randomUUID();
+ await openTurns(agentConnection,{conversation,session:null});
+ // Sent: its copy stays.
+ const logo=fileOf('logo.png','image/png','\x89PNG\r\n\x1a\nlogo');
+ assert.equal((await sendStaged(/** @type {any} */(turns()),{conversation,message:'Our logo',files:[logo],links:[],refs:[]})).state,'started');
+ await ended(conversation);
+ assert.ok(copyAt('logo.png'),'a sent image keeps its copy');
+ // Refused (the Engine is busy): the new image's copy is taken back; the logo's, found already there, stays.
+ const busy=async()=>({state:'busy'});
+ const shot=fileOf('shot.png','image/png','\x89PNG\r\n\x1a\nshot');
+ const refused=await sendStaged(/** @type {any} */(turns(busy)),{conversation,message:'Both',files:[logo,shot],links:[],refs:[]});
+ assert.equal(refused.state,'refused');
+ assert.equal(copyAt('shot.png'),undefined,'the refused send\'s new copy is gone');
+ assert.ok(copyAt('logo.png'),'the copy an earlier sent message left stays');
 });
