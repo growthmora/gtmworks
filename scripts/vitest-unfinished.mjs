@@ -19,6 +19,7 @@ const names = test => {
 };
 
 export default class Unfinished {
+  // The ledger folder is $LEDGER, which scripts/ci-fast.mjs sets; a test names its own.
   constructor({ ledger = process.env.LEDGER } = {}) {
     this.file = ledger ? join(ledger, FILE) : undefined;
     // By file, in the order they started: the file, and the last of its tests reported started.
@@ -28,6 +29,8 @@ export default class Unfinished {
   // Written before any file runs, so a step stopped while Vitest starts leaves a list too (an empty one).
   onInit() { this.write(); }
 
+  // In browser mode a file is reported queued by the page that loads it (the tester's onCollectStart), so a file still
+  // waiting for a page is never listed: only one that started.
   onTestModuleQueued(module) { this.running.set(module.moduleId, { file: module.relativeModuleId }); this.write(); }
 
   onTestCaseReady(test) {

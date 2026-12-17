@@ -165,7 +165,7 @@ test('a components step stopped at its limit names each file still running, neve
     { file: 'tests/components/team-table-names.test.tsx', last: { names: ['the table', 'a table that fits draws no edge and does not scroll'], line: 140 } },
     { file: 'tests/components/member-note.test.tsx' },
   ];
-  const stopped = 'still running when the components step reached its time limit, and stopped (scripts/ci-fast.mjs)';
+  const stopped = 'never finished: still running when the components step was stopped (scripts/ci-fast.mjs stops it at its time limit)';
   assert.deepEqual(fastTests({ components: undefined, node: [], unfinished }), [
     { kind: 'component', step: 'components', name: 'tests/components/team-table-names.test.tsx', where: 'tests/components/team-table-names.test.tsx',
       failure: `${stopped}; the last of its tests reported started: the table › a table that fits draws no edge and does not scroll (line 140)` },
@@ -179,7 +179,7 @@ test('a components step stopped at its limit names each file still running, neve
   const out = tickets({ jobs, shards: [], fast: { components: undefined, node: [], unfinished: unfinished.slice(0, 1), steps }, sha, runUrl });
   assert.deepEqual(out.map(item => item.title), ['Full suite after merge fails: tests/components/team-table-names.test.tsx']);
   assert.match(out[0].body, /^The component test `tests\/components\/team-table-names\.test\.tsx` failed/);
-  assert.match(out[0].body, /still running when the components step reached its time limit/);
+  assert.match(out[0].body, /still running when the components step was stopped/);
   assert.doesNotMatch(out[0].body, /named no failing test/);
 });
 

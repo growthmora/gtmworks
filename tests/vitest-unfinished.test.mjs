@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Unfinished, { FILE } from '../scripts/vitest-unfinished.mjs';
@@ -40,9 +40,18 @@ test('the file lists the files started and not ended, each with the last of its 
   } finally { rmSync(ledger, { recursive: true, force: true }); }
 });
 
-test('with no ledger folder the reporter writes nothing, so a run by hand leaves no file behind', () => {
-  const reporter = new Unfinished({ ledger: undefined });
-  reporter.onInit();
-  reporter.onTestModuleQueued(testFile('tests/components/a.test.tsx'));
-  assert.equal(existsSync(FILE), false);
+test('with no $LEDGER the reporter writes nothing, so a run by hand leaves no file behind', () => {
+  const cwd = process.cwd(), saved = process.env.LEDGER, dir = mkdtempSync(join(tmpdir(), 'unfinished-none-'));
+  delete process.env.LEDGER;
+  try {
+    process.chdir(dir);
+    const reporter = new Unfinished();
+    reporter.onInit();
+    reporter.onTestModuleQueued(testFile('tests/components/a.test.tsx'));
+    assert.deepEqual(readdirSync(dir), []);
+  } finally {
+    process.chdir(cwd);
+    if (saved !== undefined) process.env.LEDGER = saved;
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

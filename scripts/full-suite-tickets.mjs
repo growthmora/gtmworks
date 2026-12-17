@@ -78,7 +78,7 @@ const shardJob = shard => (/^\d+$/.test(shard) ? `integration (${shard})` : unde
 const checkoutPath = path => String(path ?? '').replace(/^.*?\/(?=tests\/)/, '');
 
 /** What a component test still running when its step was stopped at its limit failed with (#3690). */
-const STOPPED = 'still running when the components step reached its time limit, and stopped (scripts/ci-fast.mjs)';
+const STOPPED = 'never finished: still running when the components step was stopped (scripts/ci-fast.mjs stops it at its time limit)';
 
 /** The fast job's failing tests (#3633): its component tests from Vitest's JSON report, and its node tests as
  * scripts/node-test-failures.mjs writes them, so a failing `fast` job names them as a browser shard does. Each names
