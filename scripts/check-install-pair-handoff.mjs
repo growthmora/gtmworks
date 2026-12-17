@@ -308,7 +308,7 @@ const logged=(/** @type {string} */ conf)=>`${logFormat}${slowReplies}${conf.rep
  * one naming a build no generation serves is refused, 421, never answered by another build.
  * A candidate that fails never leaves a page part unanswered (#3526): whenever page parts go to a candidate, they go to
  * it with A as the backup of one upstream, so a request the candidate cannot take is taken by A, request by request,
- * until the install is routed back. A connection is given 250 ms on the install's own bridge (a killed container's
+ * until the install is routed back. A connection is given 100 ms on the install's own bridge (a killed container's
  * address drops every packet), and a request goes on to A only when nginx may send it again: a read, or a write it never
  * sent (`proxy_next_upstream`'s default keeps a write it sent to the candidate there, so a write is never sent twice).
  * A request naming a build has no backup: no other build answers it. `page` is the address the gate validated, so a
@@ -325,7 +325,7 @@ function routedConf({page,builds={},failover=page!=='web',resend=false,byIdentit
  const maps=`map $http_x_deployment_id $pair_identity { "" $arg_dpl; default $http_x_deployment_id; }\n`
   +`map $pair_identity $pair_page {\n    "" ${current};\n${known}    default ${byIdentity&&failClosed?'refused':current};\n}\n`;
  let conf=`${failover?`upstream pair_page { server ${page}:3000 max_fails=1 fail_timeout=10s; server web:3000 backup; }\n`:''}${maps}${servedConf}`;
- const pageParts=`proxy_connect_timeout 250ms; proxy_next_upstream error timeout http_502 http_503 http_504${resend?' non_idempotent':''};`;
+ const pageParts=`proxy_connect_timeout 100ms; proxy_next_upstream error timeout http_502 http_503 http_504${resend?' non_idempotent':''};`;
  conf=conf.replace('location / { set $web web:3000; proxy_pass http://$web; }',
   `location /api/ { set $web ${apiTo??'web'}:3000; proxy_pass http://$web; }\n    location /mcp { set $web web:3000; proxy_pass http://$web; }\n    location ^~ /pair-slow/ { internal; ${pageParts} rewrite ^/pair-slow(.*)$ $1 break; proxy_ignore_headers X-Accel-Buffering; proxy_pass http://$pair_page; }\n    location / { ${pageParts} if ($pair_page = refused) { return 421; } if ($arg_pair ~ ^slow-) { rewrite ^(.*)$ /pair-slow$1 last; } proxy_pass http://$pair_page; }`);
  if(deadAddon) conf=conf.replace(/location ~ \^\/c\/\[a-z0-9-\]\+\/\(hermes\|plan\/addon\)\(\/\|\$\) \{\n        set \$web web:3000;/,
@@ -343,8 +343,9 @@ const routings=[];
  * every open connection on its old workers. Returns the routing's record when the reload is done, on the monotonic
  * clock: `from` the file's write, `reloaded` the reload's end (a commit's two ends, #3526), `to` once confirmed.
  * `during` runs inside the commit, once the file is written and accepted and before the reload (a fault during it);
- * `after` runs the moment the reload is done (a fault immediately after it, #3526). */
-async function route(conf,why,identities=null,{during=null,after=null}={}) {
+ * `after` runs the moment the reload is done (a fault immediately after it, #3526). `settle` false returns at once
+ * after it, for a caller that watches what is served itself (a failed candidate's case). */
+async function route(conf,why,identities=null,{during=null,after=null,settle=true}={}) {
  const from=now();
  writeFileSync(nginxConf,conf);
  const tested=await inside(gateway,['nginx','-t']);
@@ -357,7 +358,7 @@ async function route(conf,why,identities=null,{during=null,after=null}={}) {
  // A reload is asynchronous: the new workers take new connections once the old ones are told to stop. At least 300 ms,
  // and for a routing to one generation, until three fresh visits in a row are served by it (at most 10 s), so the
  // window in which either side may answer ends only once the gateway has switched.
- await sleep(300);
+ if(settle) await sleep(300);
  let confirmed=null;
  if(identities?.length===1) {
   confirmed=false;
@@ -1148,15 +1149,16 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
   if(kind==='mismatched') { await docker('POST',`/containers/${candidate}/rename?name=${displacedName}`); await docker('POST',`/containers/${mismatch}/rename?name=${candidateName}`); }
   return now();
  };
- /** The watcher after a commit: every 100 ms, the name still names the validated container, it runs, and its address
-  * answers a page naming B within 600 ms. The first failure and why, or null when none came within `ms`. */
+ /** The watcher after a commit: every 50 ms, the name still names the validated container, it runs, and its address
+  * answers a page naming B within 300 ms (a signed-out page, which it answers in tens of ms). The first failure and
+  * why, or null when none came within `ms`. */
  const watchCandidate=async(/** @type {{id:string|null,address:string|null}} */ expect,/** @type {number} */ ms)=>{
   for(const end=now()+ms;now()<end;) {
    const found=await inspect(candidateName);
    const why=found?.Id!==expect.id?'its name names another container':!found?.State?.Running?'stopped':null;
-   const answered=why??await fetch(`http://${expect.address}:3000/sign-in`,{signal:AbortSignal.timeout(600)}).then(async answer=>answer.status!==200?`answered ${answer.status}`:generationOf(await answer.text())!=='B'?'served another build':null,()=>'gave no answer within 600 ms');
+   const answered=why??await fetch(`http://${expect.address}:3000/sign-in`,{signal:AbortSignal.timeout(300)}).then(async answer=>answer.status!==200?`answered ${answer.status}`:generationOf(await answer.text())!=='B'?'served another build':null,()=>'gave no answer within 300 ms');
    if(answered) return {at:now(),why:answered};
-   await sleep(100);
+   await sleep(50);
   }
   return null;
  };
@@ -1253,7 +1255,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
    record.revalidated=await validate(expect);
    if(record.revalidated.passed) {
     const conf=routedConf({page:/** @type {string} */ (expect.address),builds:{[builds.A]:'web',[builds.B]:/** @type {string} */ (expect.address)}});
-    record.commit=await route(conf,`page parts to the candidate at its validated address (${label})`,null,boundary==='during commit'?{during:fault,after:afterFault}:boundary==='immediately after commit'?{after:faultNow}:{});
+    record.commit=await route(conf,`page parts to the candidate at its validated address (${label})`,null,{settle:false,...boundary==='during commit'?{during:fault,after:afterFault}:boundary==='immediately after commit'?{after:faultNow}:{}});
     if(boundary==='after an acknowledged write') {
      // Seen serving before anything is written through it, then a write it acknowledges, then the writes whose
      // answers are lost, then the failure; the candidate-era tab presses again just after it.
