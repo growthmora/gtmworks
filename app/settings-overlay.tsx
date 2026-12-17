@@ -7,6 +7,8 @@ import { getI18n } from '@/lib/i18n-server';
 import { supabase } from '@/lib/supabase';
 import { AgentFace } from '@/components/agent-face';
 import { agentFaceStates, faceStateWords, type AgentFaceState } from '@/lib/agent-face-states';
+import { renderOf } from '@/lib/open-turns-read.mjs';
+import { headers } from 'next/headers';
 import { pickSection, refusedSection, pageReadAt, overlayHref, agentsMainFirst, agentTab, agentTabFocus, agentToolsAnchor, type OverlaySection, type AgentTab } from '@/lib/settings-overlay.mjs';
 import { OverlayChrome } from './settings-overlay-chrome';
 import { Group, Head, Label, SubLabel, ReadOnlyNote } from './settings-overlay-parts';
@@ -117,7 +119,7 @@ export default async function SettingsOverlay({slug,company,userId,role,installO
   // The person's own note for the Agents in this Company (RLS: nobody else reads it).
   section==='account'?db.from('member_notes').select('note').eq('company_id',company.id).eq('person_id',userId).maybeSingle().then(({data})=>data?.note||''):'',
   // Each Agent's state for this reader, read in one call as the sidebar reads it (#699).
-  section==='agents'?agentFaceStates(db,company.id):null,
+  section==='agents'?headers().then(given=>agentFaceStates(db,company.id,undefined,renderOf(given))):null,
   // The People an Administrator may add from another Company they administer (#952), for the Team table's add section.
   section==='members'&&owner?addablePeople(db,company.id).catch(failed('people from other Companies',[])):[],
   // What the database holds of Learning (#28): its Agents, drawn before the Engine's learned Skills arrive (#898). A read that fails leaves the section's own unread lines.

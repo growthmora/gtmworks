@@ -14,6 +14,8 @@ import { changeAgentLook, resetAgentLook } from './agent-look-actions';
 import { readAgentSeers, setAgentVisible } from './agent-visibility-actions';
 import { AgentSeersProvider } from './agent-seers-client';
 import { agentFaceStates, type AgentFaceState } from '@/lib/agent-face-states';
+import { renderOf } from '@/lib/open-turns-read.mjs';
+import { headers } from 'next/headers';
 import { ShellIcon } from '@/components/shell-icon';
 import { CallableAgentsProvider, ComposerPlaceProvider } from '@/app/conversation-composer';
 import Switcher from '@/app/c/[slug]/[[...section]]/switcher';
@@ -51,8 +53,10 @@ const unknownView={known:false,view:null,revision:0};
 // beside the page's own reads (app/c/[slug]/layout.tsx), and Home finds its Agents here too.
 export const sidebarReads=cache(async(id:string|undefined)=>{
  const db=await supabase();
+ // The render's own id goes with its owner read (#3591, lib/open-turns-read.mjs).
+ const render=renderOf(await headers());
  return Promise.all([
-  id?Promise.all([companyAgents(db,id),agentFaceStates(db,id).then(({states})=>states)]):[[],{} as Record<string,AgentFaceState>] as const,
+  id?Promise.all([companyAgents(db,id),agentFaceStates(db,id,undefined,render).then(({states})=>states)]):[[],{} as Record<string,AgentFaceState>] as const,
   id?recentChats(db,id):[],
   id?db.from('companies').select('work_mode').eq('id',id).maybeSingle().then(({data})=>data?.work_mode as string|null|undefined):undefined,
   companyLooks(db,id),

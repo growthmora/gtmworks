@@ -27,6 +27,10 @@ if (standalone) {
   const id = builtIdentity(dir);
   if (id) process.env.NEXT_DEPLOYMENT_ID = id;
 }
+// A server-side read cut by a reload of the gateway is asked again once (lib/fetch-retry.mjs, #3591), before Next or any
+// database client takes the global fetch.
+const { installFetchRetry } = await import('../lib/fetch-retry.mjs');
+installFetchRetry();
 const port = Number.parseInt(process.env.PORT ?? '', 10) || 3000;
 const host = standalone ? process.env.HOSTNAME || '0.0.0.0' : undefined;
 // The browser suite's movable clock (#2753, lib/test-hooks.mjs), before anything reads the time; null on an install.

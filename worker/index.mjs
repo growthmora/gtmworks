@@ -1,3 +1,5 @@
+// A read cut by a reload of the gateway is asked again once (#3591), before any loop or client takes the global fetch.
+import { installFetchRetry } from '../lib/fetch-retry.mjs';
 import { checkSettings } from '../lib/settings.mjs';
 import { createClient } from '@supabase/supabase-js';
 import { wakeAgentReplies } from '../lib/agent-replies.mjs';
@@ -18,6 +20,7 @@ import { keepPlanBoardActs } from '../lib/plan-board-acts.mjs';
 import { startErrorReporting, reportWorkerError, clearWorkerError } from '../lib/error-reporting.mjs';
 import { workerPassLine } from '../lib/test-hooks.mjs';
 // Opt-in (ADR 0052): without SENTRY_DSN nothing of the reporter is imported or called.
+installFetchRetry();
 await startErrorReporting({ defaultEvent: 'worker_error' });
 checkSettings();
 // The worker's elevated database client; every loop uses it.

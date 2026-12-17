@@ -19,7 +19,8 @@ import { companyKnowledgeHref } from '@/lib/settings-overlay.mjs';
 import { AgentBoardTasks } from '@/app/agent-board-tasks';
 import { AgentActivity } from '@/app/agent-activity';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
-import { openTurnsRead } from '@/lib/open-turns-read.mjs';
+import { openTurnsRead, renderOf } from '@/lib/open-turns-read.mjs';
+import { headers } from 'next/headers';
 
 type Db=Awaited<ReturnType<typeof supabase>>;
 export type AgentDetailsView={status:AgentFaceState,tab:DetailsTab,tabs:Record<DetailsTab,ReactNode>};
@@ -29,12 +30,14 @@ const logShown=50;
 // The Agent's name and the reader's role may still be on their way: a page can start the details' reads beside its own
 // (the chat does) and they are awaited with the first of them.
 export async function agentDetails(db:Db,{company,companyName,agent,name:named,slug,me,role:roled,tab,conversation}:{company:string,companyName:string,agent:string,name:string|PromiseLike<string>,slug:string,me:string,role:string|PromiseLike<string>,tab?:string,conversation?:string}):Promise<AgentDetailsView> {
+ // Each owner read carries the id of the render it is made for (#3591, lib/open-turns-read.mjs).
+ const render=renderOf(await headers());
  // The Agent's state for the reader (#699), the sidebar's own read; the open Turn above says only what it is doing.
- const stateRead=agentFaceStates(db,company);
+ const stateRead=agentFaceStates(db,company,undefined,render);
  // The Turns the owner holds open for the Agent on the Engine's socket (#1473, #1511), in anyone's Conversation, read
  // from the owner wherever this render runs (#3532); the rows read with the reader's session name only theirs, so a
  // teammate's Turn says only that it is a teammate's.
- const {privateOpen,run:runOf}=agentTurns(await openTurnsRead(company),agent);
+ const {privateOpen,run:runOf}=agentTurns(await openTurnsRead(company,{render}),agent);
  const [{t,language},name,role,{data:logRows,count},{data:mine}]=await Promise.all([getI18n(),named,roled,
   db.from('company_log').select(logColumns,{count:'exact'}).eq('company_id',company).or(agentLogFilter(agent)).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(logShown),
   privateOpen.length?db.from('conversations').select('id').eq('company_id',company).in('id',privateOpen):Promise.resolve({data:[]}),
