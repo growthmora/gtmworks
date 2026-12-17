@@ -932,8 +932,10 @@ export function judgeAgain(evidence,expected=expectedObservations) {
  /** @type {Record<string,Judged>} */
  const verdicts={};
  const format=Number.isInteger(/** @type {any} */ (evidence).format)?/** @type {any} */ (evidence).format:0;
- for(const [name,{check,args,expect}] of Object.entries(evidence.observations??{})) {
+ for(const [name,{check,args:recorded,expect}] of Object.entries(evidence.observations??{})) {
   const judge=/** @type {Record<string,(...args:any[])=>Judged>} */ (checks)[check];
+  // A continuity window's samples named by their journey (`{journey}`, compacted) are that journey's samples as recorded.
+  const args=check==='continuity'&&recorded?.[0]&&typeof recorded[0]==='object'&&!Array.isArray(recorded[0])&&typeof recorded[0].journey==='string'?[/** @type {any} */ (evidence).journeys?.[recorded[0].journey]??[],...recorded.slice(1)]:recorded;
   if(!judge) { verdicts[name]=unknown(`no check named ${check}`); continue; }
   const rule=/** @type {any} */ (expected.find(found=>found.name===name)??{});
   // What a check is held to comes from here, never from the evidence (#3527): the owners each identifier must reach, the
@@ -963,6 +965,25 @@ export function missedFixtures(evidence) {
  const verdicts=judgeAgain(evidence);
  return Object.entries(evidence.observations??{}).filter(([name,{expect}])=>expect==='fail'&&verdicts[name].verdict!=='pass').map(([name])=>name);
 }
+/** The evidence with every continuity window's samples named by their journey instead of copied (#3527): the same file,
+ * judged the same, without each journey's samples repeated in every window. Only samples identical to a journey's own
+ * are named; any other stays as it was. @param {any} evidence */
+export function compacted(evidence) {
+ const journeysOf=evidence.journeys??{};
+ const same=(/** @type {unknown} */ samples)=>Object.keys(journeysOf).find(name=>JSON.stringify(journeysOf[name])===JSON.stringify(samples))??null;
+ const cache=new Map();
+ const observations=Object.fromEntries(Object.entries(evidence.observations??{}).map(([name,observed])=>{
+  const first=/** @type {any} */ (observed).args?.[0];
+  if(/** @type {any} */ (observed).check!=='continuity'||!Array.isArray(first)) return [name,observed];
+  if(!cache.has(first)) cache.set(first,same(first));
+  const journey=cache.get(first);
+  return [name,journey?{.../** @type {any} */ (observed),args:[{journey},.../** @type {any} */ (observed).args.slice(1)]}:observed];
+ }));
+ // The verdicts written beside the observations are left out: replay judges them again from the observations alone.
+ const rest=Object.fromEntries(Object.entries(evidence).filter(([key])=>key!=='verdicts'));
+ return {...rest,observations};
+}
+
 /** Whether a run's broken fixtures are all there and all caught (#3527): every fixture a complete run records, by its
  * name, its check and its kind, each judged caught. A fixture missing, recorded under another check or not as a fixture,
  * or not caught, keeps the area from passing; one recorded beyond those expected is listed, and missed if not caught.
@@ -990,6 +1011,12 @@ export const allowedFrom=steps=>(/** @type {number} */ at)=>[...steps].filter(st
 if(process.argv[1]&&import.meta.url===(await import('node:url')).pathToFileURL(process.argv[1]).href) {
  const { readFileSync }=await import('node:fs');
  const evidence=JSON.parse(readFileSync(process.argv[2],'utf8'));
+ // `--compact <out>` writes the evidence with each continuity window's samples named by their journey (`compacted`).
+ if(process.argv[3]==='--compact') {
+  const { writeFileSync }=await import('node:fs');
+  writeFileSync(process.argv[4],`${JSON.stringify(compacted(evidence))}\n`);
+  process.exit(0);
+ }
  if(process.argv[3]==='--fixtures') {
   const coverage=fixtureCoverage(evidence);
   if(!coverage.complete) {

@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { blindness, coherentPairs, continuity, evidenceFormat, expectedObservations, fixtureCoverage, heldConnection, identitiesRecorded, judgeAgain, liveEvents, oneOwner, overall,
+import { blindness, coherentPairs, compacted, continuity, evidenceFormat, expectedObservations, fixtureCoverage, heldConnection, identitiesRecorded, judgeAgain, liveEvents, oneOwner, overall,
   syntheticOwners } from '../scripts/pair-handoff-verdict.mjs';
 
 // #3527: the integrated replay of the isolated pair handoff. Each test is one of the false passes CAIO found by serializing
@@ -230,4 +230,20 @@ test('the composer in a real browser, its answer cut: one more send under its ke
 test('every new check of the replay has a broken fixture of its own in a run', () => {
   for (const check of ['composerUsable', 'competingWrites', 'retriedOnce', 'movesKept', 'servedBytes', 'delayedReplies', 'inFlightAtFault', 'exclusiveControl', 'oneOwner'])
     assert.ok(expectedObservations.some(found => found.check === check && found.fixture && found.defined === 3527), check);
+});
+
+test('a compacted evidence file names each window\'s samples by their journey and is judged exactly as the whole one', () => {
+  const samples = Array.from({ length: 30 }, (_, index) => ({ at: index * 100, end: index * 100 + 10, ok: index !== 12 }));
+  const evidence = { format: evidenceFormat, journeys: { health: samples }, verdicts: { stale: { verdict: 'pass' } }, observations: {
+    'continuity: health, warm-up to recovery': { check: 'continuity', args: [samples, { from: 0, to: 1500 }, { cadence: 100, blindLimit: 1000 }] },
+    'continuity: health, a later window': { check: 'continuity', args: [samples, { from: 1500, to: 2900 }, { cadence: 100, blindLimit: 1000 }] },
+    'continuity: other samples': { check: 'continuity', args: [samples.slice(3), { from: 0, to: 2900 }, { cadence: 100, blindLimit: 1000 }] } } };
+  const small = JSON.parse(JSON.stringify(compacted(evidence)));
+  assert.deepEqual(small.observations['continuity: health, warm-up to recovery'].args[0], { journey: 'health' });
+  assert.ok(Array.isArray(small.observations['continuity: other samples'].args[0]), 'samples not a journey\'s own stay as they were');
+  assert.equal(small.verdicts, undefined);
+  assert.deepEqual(judgeAgain(small, []), judgeAgain(evidence, []));
+  assert.equal(judgeAgain(small, [])['continuity: health, warm-up to recovery'].verdict, 'fail');
+  // A journey named that the file does not hold is no samples: inconclusive, never a pass.
+  assert.equal(judgeAgain({ ...small, journeys: {} }, [])['continuity: health, a later window'].verdict, 'inconclusive');
 });
