@@ -17,11 +17,12 @@ const connection = () => ({
   // Postgres's text for every value, never a JavaScript Date or number: psql printed the text, and the JSON reads are
   // parsed here as psql's output was.
   types: { getTypeParser: () => (/** @type {string} */ value) => value },
-  // A spec runs a few queries at once at most, a holder of a lock beside the query it blocks among them; more than ten
-  // wait for a free connection rather than fail.
+  // A spec runs a few queries at once at most, a holder of a lock beside the query it blocks among them; more than
+  // twenty wait for a free connection rather than fail.
   max: 20,
-  // psql had 30 s before its process was stopped; a query that long fails the same way.
+  // psql had 30 s before its process was stopped; a query that long fails the same way, and the server stops it too.
   query_timeout: 30_000,
+  statement_timeout: 30_000,
   // An idle pool never holds the worker open: Playwright ends it when its tests are done, with or without `closeLaneDb`.
   allowExitOnIdle: true,
 });
@@ -53,7 +54,9 @@ async function run(sql) {
     throw new Error(`psql on lane ${lane}: ERROR:  ${e.message}${e.detail ? `\nDETAIL:  ${e.detail}` : ''}${e.hint ? `\nHINT:  ${e.hint}` : ''}`, { cause: error });
   }
   // The session goes back as a new one; a call that left a transaction open cannot be reset, so its connection is closed.
-  try { await client.query('discard all'); client.release(); } catch { client.release(true); }
+  let reset = true;
+  try { await client.query('discard all'); } catch { reset = false; }
+  client.release(!reset);
   return /** @type {pg.QueryArrayResult[]} */ (Array.isArray(results) ? results : [results]);
 }
 
