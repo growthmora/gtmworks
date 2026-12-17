@@ -15,7 +15,10 @@ export const pairLogFile='/var/log/nginx/pair-proof.log';
 // The bytes sent to each destination nginx tried (`$upstream_bytes_sent`, in the order of `$upstream_addr`) tell a write
 // tried on a dead candidate it never reached from one sent to it and then sent again (#3526). A line is written when its
 // request ends; `$request_time` (seconds, ms precision) gives when it began, so a request is placed by its start.
-const logFormat=`log_format pair_proof '$msec|$remote_addr|$request_method|$uri|$arg_pair|$upstream_addr|$status|$http_x_deployment_id|$arg_dpl|$http_next_action|$http_upgrade|$request_id|$upstream_bytes_sent|$request_time|$http_x_gtmworks_render';\n`;
+// Each destination's own times (#3672), in the order of `$upstream_addr`: when its connection was made, when its answer's
+// head came and when its answer ended, from when nginx began trying it, so a page's wait is split into the time a failed
+// candidate held it and the time A then took to draw it.
+const logFormat=`log_format pair_proof '$msec|$remote_addr|$request_method|$uri|$arg_pair|$upstream_addr|$status|$http_x_deployment_id|$arg_dpl|$http_next_action|$http_upgrade|$request_id|$upstream_bytes_sent|$request_time|$http_x_gtmworks_render|$upstream_connect_time|$upstream_header_time|$upstream_response_time';\n`;
 // A request the run marks `slow-<bytes>-` is answered at that many bytes a second, so its reply is still arriving when the
 // routing changes (a delayed reply, #3525); every other request at the gateway's own pace. A page part so marked goes
 // through its own internal location that buffers it (routedConf), since a page's answer asks for none
