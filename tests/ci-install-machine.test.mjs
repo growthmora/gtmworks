@@ -304,4 +304,5 @@ test('fill fails, naming the image, when every try of its pull fails', () => {
   assert.notEqual(out.status, 0);
   assert.match(out.stderr, new RegExp(`install check failed: the machine could not pull ${nginx.replace(/[.]/g, '\\.')}`));
   assert.equal(calls.filter(line => line.endsWith(` pull -q ${nginx}`)).length, 3, 'one try and one more after each wait');
+  assert.ok(calls.some(line => line.endsWith(` pull -q ${postgres}`)), 'the other images are still pulled');
 });

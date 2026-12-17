@@ -96,11 +96,11 @@ pull() {
 # client's timeout is). On run 50019470326 the mirror's token request timed out after 15 s in the same second on two
 # machines, and `docker compose up` failed install-previous-archive and install-update on the gateway's nginx (#3654).
 # So the machine pulls each Docker Hub image of the list once it starts, all at once, each by the reference the install
-# names, so the proof then finds it there, and a pull that fails is tried again after each wait in INSTALL_PULL_WAITS
+# names, so the proof then finds it there (the daemon itself downloads at most three layers at once), and a pull that fails is tried again after each wait in INSTALL_PULL_WAITS
 # (seconds; a mirror that does not answer for a moment answers again). Another registry's image (the browser image only
 # the proxy area runs) is not the mirror's and is left to the check that runs it.
 fill() {
-  local image pids=() status=0
+  local image pid pids=() status=0
   for image in $(images); do
     mirror_ref "$image" > /dev/null || continue
     pull_retried "$image" & pids+=($!)
@@ -110,11 +110,11 @@ fill() {
 }
 
 pull_retried() {
-  local wait
-  for wait in ${INSTALL_PULL_WAITS-20 60}; do
+  local delay
+  for delay in ${INSTALL_PULL_WAITS-20 60}; do
     docker --host "$machine" pull -q "$1" > /dev/null && return 0
-    echo "the machine's pull of $1 failed: pulling it again in ${wait} s" >&2
-    sleep "$wait"
+    echo "the machine's pull of $1 failed: pulling it again in ${delay} s" >&2
+    sleep "$delay"
   done
   docker --host "$machine" pull -q "$1" > /dev/null || { echo "install check failed: the machine could not pull $1" >&2; return 1; }
 }
