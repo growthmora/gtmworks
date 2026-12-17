@@ -721,7 +721,7 @@ const supersededCommand = (runs, env) => {
   const dir = mkdtempSync(join(tmpdir(), 'ci-superseded-'));
   const output = join(dir, 'output');
   writeFileSync(join(dir, 'runs.jsonl'), runs.map(r => JSON.stringify(r)).join('\n'));
-  writeFileSync(join(dir, 'gh'), '#!/bin/sh\necho "$@" > "$GH_ARGS"\ncat "$RUNS"\n', { mode: 0o755 });
+  writeFileSync(join(dir, 'gh'), '#!/bin/sh\necho "$@" >> "$GH_ARGS"\ncat "$RUNS"\n', { mode: 0o755 });
   const result = spawnSync(process.execPath, [script, 'superseded'], {
     encoding: 'utf8',
     env: { PATH: `${dir}:${process.env.PATH}`, RUNS: join(dir, 'runs.jsonl'), GH_ARGS: join(dir, 'args'), GITHUB_OUTPUT: output, REPO: 'o/r', RUN_ID: '90', HEAD_SHA: 'bbbbbbb1', HEAD_REF: 'feature', ...env },
@@ -744,6 +744,42 @@ test('the superseded step reads the newer runs for the branch and writes its ans
   assert.match(another.output, /^by=$/m, 'another pull request\'s newer run on the branch');
   const ours = supersededCommand([{ id: 100, head_sha: 'aaaaaaa1', prs: [7] }, { id: 90, head_sha: 'bbbbbbb1', prs: [7] }], { PR_NUMBER: '7' });
   assert.match(ours.output, /^by=run 100 on head aaaaaaa/m);
+});
+
+// #3626: a newer manual run on a branch other than main cancels the older one in progress (ci.yml's and full-suite.yml's
+// concurrency), on any head. Its `check` still runs: the superseded one passes naming the newer manual run, so the pull
+// request's `check` on that head is not turned red by it. A manual run cancelled with no newer one stays red.
+test('a manual whole-suite run a newer manual run on the branch superseded does not fail check', async () => {
+  const { superseded } = await import('../scripts/ci-verdict.mjs');
+  // On a newer head, and on the same head: a manual run's group is its branch's.
+  assert.match(superseded({ runId: '90', headSha: 'bbbbbbb1', manual: true, runs: [{ id: 100, head_sha: 'aaaaaaa1' }] }), /run 100 on head aaaaaaa/);
+  assert.match(superseded({ runId: '90', headSha: 'aaaaaaa1', manual: true, runs: [{ id: 100, head_sha: 'aaaaaaa1', prs: [7] }] }), /run 100 on the same head/);
+  assert.equal(superseded({ runId: '100', headSha: 'aaaaaaa1', manual: true, runs: [{ id: 90, head_sha: 'bbbbbbb1' }] }), '', 'an older run supersedes nothing');
+  // The step reads CI's manual runs on the branch and, for a whole-suite run, `Full suite after merge`'s.
+  const full = supersededCommand([{ id: 100, head_sha: 'aaaaaaa1', display_title: 'CI, whole suite by hand' }], { MANUAL_RUN: 'true', MANUAL_FULL: 'true', HEAD_SHA: 'aaaaaaa1' });
+  assert.equal(full.status, 0, full.stderr);
+  assert.match(full.output, /^by=run 100 on the same head$/m);
+  assert.match(full.args, /actions\/workflows\/ci\.yml\/runs\?event=workflow_dispatch&branch=feature/);
+  assert.match(full.args, /actions\/workflows\/full-suite\.yml\/runs\?event=workflow_dispatch&branch=feature/);
+  assert.match(full.args, /display_title/, 'the runs are read with their names');
+  const light = supersededCommand([{ id: 100, head_sha: 'aaaaaaa1', display_title: 'CI by hand' }], { MANUAL_RUN: 'true', MANUAL_FULL: 'false' });
+  assert.doesNotMatch(light.args, /full-suite\.yml/, 'a manual run without `full` is in CI\'s group alone');
+  assert.match(light.output, /^by=run 100 on head aaaaaaa/m);
+  // The two groups never supersede each other: a newer run of the other group cancelled nothing here.
+  const wholeAfterLight = supersededCommand([{ id: 100, head_sha: 'aaaaaaa1', display_title: 'CI, whole suite by hand' }], { MANUAL_RUN: 'true', MANUAL_FULL: 'false' });
+  assert.match(wholeAfterLight.output, /^by=$/m, 'a newer whole-suite run does not supersede a manual run of another group');
+  const { wholeSuite } = await import('../scripts/ci-verdict.mjs');
+  assert.equal(wholeSuite('ci.yml', { display_title: 'CI by hand' }), false, 'a newer manual run without `full` does not supersede a whole-suite one');
+  assert.equal(wholeSuite('ci.yml', { display_title: 'CI, whole suite by hand' }), true);
+  assert.equal(wholeSuite('full-suite.yml', { display_title: 'Full suite after merge' }), true);
+  const alone = supersededCommand([{ id: 90, head_sha: 'bbbbbbb1' }], { MANUAL_RUN: 'true', MANUAL_FULL: 'true' });
+  assert.match(alone.output, /^by=$/m, 'a manual run cancelled with no newer one');
+  // The verdict: the superseded run's cancelled stages fail nothing, and a cancel with no newer run is still red.
+  const cancelled = { INTEGRATION_RESULT: 'cancelled', IMAGE_RESULT: 'cancelled', INSTALL_RESULT: 'cancelled' };
+  assert.equal(verdict({ ...cancelled, SUPERSEDED_BY: alone.output.match(/^by=(.*)$/m)[1] }), 1);
+  const passed = run({ ...cancelled, SUPERSEDED_BY: full.output.match(/^by=(.*)$/m)[1] });
+  assert.equal(passed.status, 0, passed.stderr);
+  assert.match(passed.stdout, /superseded by run 100 on the same head/);
 });
 
 // #3540: an edit on a commit the pull request moved past ends green in its edit-code-result job, naming the newer head;
@@ -769,12 +805,15 @@ test('check asks whether a newer run superseded it before any step can fail, and
   const first = check.steps[at];
   for (const step of check.steps.slice(0, at)) assert.ok(step.uses?.startsWith('actions/checkout@') || /^sleep /.test(step.run ?? ''), step.name ?? step.uses);
   // #3540: an edit whose commit the pull request moved past asks too, though nothing of its run was cancelled.
-  assert.equal(first.if, "${{ github.event_name == 'pull_request' && (contains(needs.*.result, 'cancelled') || needs.edit-code-result.outputs.superseded-by != '') }}");
+  // #3626: a manual run on a branch other than main asks too: a newer manual run on the branch cancels it.
+  assert.equal(first.if, "${{ (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main')) && (contains(needs.*.result, 'cancelled') || needs.edit-code-result.outputs.superseded-by != '') }}");
+  assert.equal(first.env.MANUAL_RUN, "${{ github.event_name == 'workflow_dispatch' }}");
+  assert.equal(first.env.MANUAL_FULL, '${{ inputs.full }}');
   assert.equal(first.env.EDIT_SUPERSEDED_BY, '${{ needs.edit-code-result.outputs.superseded-by }}');
   assert.equal(first.run, 'node scripts/ci-verdict.mjs superseded');
   assert.equal(first.env.RUN_ID, '${{ github.run_id }}');
-  assert.equal(first.env.HEAD_SHA, '${{ github.event.pull_request.head.sha }}');
-  assert.equal(first.env.HEAD_REF, '${{ github.head_ref }}');
+  assert.equal(first.env.HEAD_SHA, '${{ github.event.pull_request.head.sha || github.sha }}');
+  assert.equal(first.env.HEAD_REF, '${{ github.head_ref || github.ref_name }}');
   assert.equal(first.env.HEAD_REPO, '${{ github.event.pull_request.head.repo.full_name }}');
   assert.equal(first.env.PR_NUMBER, '${{ github.event.pull_request.number }}');
   // An edit's run is in a group of its own, as ci.yml's concurrency says.

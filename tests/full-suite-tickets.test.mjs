@@ -453,7 +453,8 @@ test('Full suite after merge runs the whole suite on a push to main, nightly and
   assert.match(workflow.on.schedule[0].cron, /^\d+ \d+ \* \* \*$/);
   assert.ok('workflow_dispatch' in workflow.on);
   assert.equal('pull_request' in workflow.on || 'merge_group' in workflow.on, false, 'it never runs for a pull request or the queue');
-  assert.equal(workflow.concurrency['cancel-in-progress'], false);
+  // main's runs are never cancelled; a newer run by hand on another branch cancels the older one (#3626, tests/ci-draft.test.mjs).
+  assert.equal(workflow.concurrency['cancel-in-progress'], "${{ github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' }}");
   assert.equal(workflow.jobs.suite.uses, './.github/workflows/ci.yml');
   assert.deepEqual(workflow.jobs.suite.with, { full: true });
   const tickets = workflow.jobs.tickets;
