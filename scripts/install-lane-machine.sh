@@ -2,8 +2,11 @@
 # The install lane's Docker machine (`./ci.sh install`, #388, #416): one `gtmworks-install-lane` container on this host's
 # Docker, with its throwaway checkout and work folder, and its removal however the run ends.
 #
+#   reclaim WORK          removes what an earlier run left behind: its machine, and every other work folder with its
+#                         checkout and labelled machine; it runs before room, so a leftover that fills the disk is not
+#                         what stops the run (#3636)
 #   room                  stops (exit 1) when the host's Docker has less free space than floor_gb, before a machine starts
-#   start WORK PORT       removes what an earlier run left behind, then starts this run's machine, labelled with WORK
+#   start WORK PORT       starts this run's machine, labelled with WORK
 #   remove WORK LANE_PID  the lane's EXIT trap: stops the lane's own commands, then removes this run's machine, its
 #                         checkout and WORK
 #   guard LANE_PID WORK   detaches from the lane and, once LANE_PID has ended, finishes what the trap could not: the
@@ -17,12 +20,14 @@
 set -uo pipefail
 name=gtmworks-install-lane
 here=$(cd "$(dirname "$0")/.." && pwd)
-# The free space the lane needs where the host's Docker keeps its data before its machine starts (#3624). The machine
-# takes a copy of every image the proof runs: loaded into a `docker:28.5.1-dind` on 2026-12-17, the pulled images and the
-# work sandbox took 12 GB, and the app and Add-on images add about 2 GB; the rest is room for the areas' own installs.
-# The check runs after the host's builds and pulls, so they are not counted here. A whole-proof run could not measure the
-# peak then (a cloud session's app build cannot reach Google Fonts): measure one where it can and set this from it.
-floor_gb=20
+# The free space the lane needs where the host's Docker keeps its data before its machine starts (#3624), measured on
+# a whole-proof run (#3631): on 2026-12-17 in a cloud session, sampling `df -Pk` of the data root every 5 s, the free
+# space fell from 26.2 GB when `room` ran to 9.3 GB at its lowest, a drop of 16.9 GB, reached during the first install
+# (the machine's copy of every image, then the install's own containers and volumes); the companies and agents areas
+# after it held about 12.9 GB free. The release areas build an older release's image in the machine, about 2 GB more,
+# and that run could not reach them (#3641), so the floor is the drop plus 5 GB. The check runs after the host's builds
+# and pulls, so they are not counted here.
+floor_gb=22
 label() { printf 'gtmworks.install-lane=%s' "$1"; }
 
 # Waits while a `docker run` is still starting this run's machine: up to $1 seconds, or as long as it takes with 0.
@@ -81,6 +86,17 @@ remove_files() {
 }
 
 case "${1:-}" in
+ reclaim)
+  # One install lane at a time on this machine: a machine an interrupted run left behind is removed, and so is every
+  # earlier run's work folder with its checkout and labelled machine, also one a guard gave up on.
+  this=$2
+  docker rm -fv "$name" > /dev/null 2>&1 || true
+  for work in "$(dirname "$this")"/install-lane.*; do
+    [[ -d $work && $work != "$this" ]] || continue
+    # A leftover Docker will not remove yet stays for the next run: it stops nothing here.
+    if machine_gone; then remove_files; fi
+  done
+  ;;
  room)
   # Read where the host's Docker keeps its data; a Docker whose data this machine cannot read (in a VM of its own, as
   # Docker Desktop's is) gets a note, not a stop, since its room is not known here.
@@ -101,15 +117,6 @@ case "${1:-}" in
   work=$2 port=$3
   # The cleanup finds a start still in progress and the lane's own commands with pgrep: without it no machine starts.
   command -v pgrep > /dev/null || { echo 'the install lane needs pgrep (procps) to remove its Docker machine: install it first' >&2; exit 1; }
-  # One install lane at a time on this machine: a machine an interrupted run left behind is removed first, and so is
-  # every earlier run's work folder with its checkout and labelled machine, also one a guard gave up on.
-  docker rm -fv "$name" > /dev/null 2>&1 || true
-  this=$work
-  for work in "$(dirname "$this")"/install-lane.*; do
-    [[ -d $work && $work != "$this" ]] || continue
-    machine_gone && remove_files
-  done
-  work=$this
   # The machine's Docker trusts this machine's extra CA too, beside its own roots, when NODE_EXTRA_CA_CERTS names one: a
   # cloud session's network re-signs every TLS connection, a pull of a pinned digest's among them (#562).
   ca=()
@@ -156,5 +163,5 @@ case "${1:-}" in
   else perl -MPOSIX -e 'fork and exit; POSIX::setsid() or die "setsid: $!"; exec @ARGV' bash -c "$watch" < /dev/null > /dev/null 2>&1
   fi
   ;;
- *) echo 'usage: scripts/install-lane-machine.sh room | start WORK PORT | remove WORK LANE_PID | sweep WORK [LANE_GROUP] | guard LANE_PID WORK' >&2; exit 2;;
+ *) echo 'usage: scripts/install-lane-machine.sh reclaim WORK | room | start WORK PORT | remove WORK LANE_PID | sweep WORK [LANE_GROUP] | guard LANE_PID WORK' >&2; exit 2;;
 esac
