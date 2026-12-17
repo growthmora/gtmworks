@@ -162,3 +162,72 @@ test('client gives the machine\'s Docker client a configuration with no account,
     rmSync(temp, { recursive: true, force: true });
   }
 });
+
+// `./ci.sh install` pulls on the host each image its machine lacks (#3624): a cloud session's anonymous pulls from
+// Docker Hub hit its rate limit, so a Docker Hub image is read through mirror.gcr.io by the same reference, then tagged
+// under the name the install runs it by; Docker Hub answers only what the mirror cannot serve. Another registry's image
+// never goes to the mirror, which mirrors Docker Hub alone.
+function pulls(images, { refuse = [], present = [], digestBlind = false } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'install-pull-'));
+  try {
+    writeFileSync(join(dir, 'docker'), `#!/bin/sh
+printf '%s\\n' "$*" >> "${dir}/calls"
+case "$*" in
+  'image inspect '*) case " ${present.join(' ')} " in *" $3 "*) exit 0;; esac
+    # A tag makes the image found by its digest too, as Docker's containerd image store does, unless digestBlind.
+    ${digestBlind ? '' : `grep -qxF -- "\${3%@*}" "${dir}/tagged" 2> /dev/null && exit 0`}
+    exit 1;;
+  'tag '*) echo "$3" >> "${dir}/tagged";;
+  ${refuse.map(image => `'pull -q ${image}'`).join('|') || "'never'"}) echo 'manifest unknown' >&2; exit 1;;
+esac
+`);
+    chmodSync(join(dir, 'docker'), 0o755);
+    const out = spawnSync('bash', ['scripts/ci-install-machine.sh', 'pull', ...images], {
+      encoding: 'utf8', env: { ...process.env, PATH: `${dir}:${process.env.PATH}` },
+    });
+    const calls = existsSync(join(dir, 'calls')) ? readFileSync(join(dir, 'calls'), 'utf8').trim().split('\n') : [];
+    return { out, calls: calls.filter(line => !line.startsWith('image inspect ')) };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const postgres = 'supabase/postgres:17.6.1.136@sha256:f371b5f3f2ac0a05703f33d6e6134515fb2498cab708fb948a0aeb7481467c00';
+const alpine = 'alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab';
+const playwright = 'mcr.microsoft.com/playwright:v1.64.1-noble';
+
+test('pull reads a missing Docker Hub image through mirror.gcr.io by the same reference and tags it back under the install\'s name', () => {
+  const { out, calls } = pulls([postgres, alpine]);
+  assert.equal(out.status, 0, out.stderr);
+  // A digest cannot be a tag's target: the tag is the reference without it, and Docker then finds the image by both.
+  assert.deepEqual(calls, [
+    `pull -q mirror.gcr.io/${postgres}`, `tag mirror.gcr.io/${postgres} supabase/postgres:17.6.1.136`,
+    `pull -q mirror.gcr.io/library/${alpine}`, `tag mirror.gcr.io/library/${alpine} alpine:3.21`,
+  ]);
+});
+
+test('pull falls back to Docker Hub by the same reference when the mirror refuses an image', () => {
+  const { out, calls } = pulls([postgres], { refuse: [`mirror.gcr.io/${postgres}`] });
+  assert.equal(out.status, 0, out.stderr);
+  assert.deepEqual(calls, [`pull -q mirror.gcr.io/${postgres}`, `pull -q ${postgres}`]);
+});
+
+test('pull fails when neither the mirror nor Docker Hub serves an image', () => {
+  const { out } = pulls([postgres], { refuse: [`mirror.gcr.io/${postgres}`, postgres] });
+  assert.notEqual(out.status, 0);
+});
+
+test('pull never sends another registry\'s image to the mirror, and pulls nothing the host already has', () => {
+  const { out, calls } = pulls([playwright, alpine, 'docker.io/library/nginx:1.28.0-alpine'], { present: [alpine] });
+  assert.equal(out.status, 0, out.stderr);
+  assert.deepEqual(calls, [
+    `pull -q ${playwright}`,
+    'pull -q mirror.gcr.io/library/nginx:1.28.0-alpine', 'tag mirror.gcr.io/library/nginx:1.28.0-alpine docker.io/library/nginx:1.28.0-alpine',
+  ]);
+});
+
+test('pull asks Docker Hub by the same reference when the tagged mirror image is still not found by its digest, as a classic image store may', () => {
+  const { out, calls } = pulls([alpine], { digestBlind: true });
+  assert.equal(out.status, 0, out.stderr);
+  assert.deepEqual(calls, [`pull -q mirror.gcr.io/library/${alpine}`, `tag mirror.gcr.io/library/${alpine} alpine:3.21`, `pull -q ${alpine}`]);
+});
