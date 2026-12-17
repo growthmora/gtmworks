@@ -8,8 +8,8 @@ import { firstLineOf, pages, post as write, realGh } from './gh-rest.mjs';
 // `Full suite after merge` (.github/workflows/full-suite.yml, #2800, decision 0175, ADR 0055) runs the whole suite after
 // the merge and blocks nothing, so each of its failures becomes a ticket by itself: one `priority:p0`, `ready-for-agent`
 // issue per failing test (a browser shard's, or the fast job's component or node test, #3633), and one per failing job
-// whose failure names no test (an install area, the cloud walk, a shard that never reached its tests). A test that failed and then passed on its retry is not here: flaky-record files
-// it in its `flaky` issue (#1220). A test or job whose ticket is still open gets a comment instead of a second ticket,
+// whose failure names no test (an install area, the cloud walk, a shard that never reached its tests). A test that
+// failed and then passed on its retry is not here: flaky-record files it in its `flaky` issue (#1220). A test or job whose ticket is still open gets a comment instead of a second ticket,
 // found by its title as flaky-record finds a flaky test's issue (`recordingIssue`, its "## Also records" list included).
 // A run on a commit older than the fix that closed a test's ticket failed for the fault already fixed (#3033: a run on
 // 4de5e86 ended after #3015 closed #3007 and opened #3033 for it), so it comments on that closed ticket and opens none.
@@ -27,9 +27,10 @@ import { firstLineOf, pages, post as write, realGh } from './gh-rest.mjs';
 // Only a test's ticket is held back so: a job's title names the job, not the fault, so a new fault of the same job is a
 // new ticket. The fix is the commit of the ticket's last close, a completed one, and only a fix `main` holds counts; a
 // comment there that fails opens the ticket after all, so the failure is never left unrecorded (#2927).
-// Usage: node scripts/full-suite-tickets.mjs <jobs jsonl> <folder of browser-times-<shard>/times.json and fast-tests/> <sha> <run url>
+// The reports folder holds each shard's browser-times-<shard>/times.json and the fast job's fast-tests/ (#3633).
+// Usage: node scripts/full-suite-tickets.mjs <jobs jsonl> <reports folder> <sha> <run url>
 //          prints one line of JSON per ticket: { title, body, comment, olderThanFix? }
-//        node scripts/full-suite-tickets.mjs file <jobs jsonl> <folder of browser-times-<shard>/times.json and fast-tests/> <sha> <run url>
+//        node scripts/full-suite-tickets.mjs file <jobs jsonl> <reports folder> <sha> <run url>
 //          (the `tickets` job) files each ticket: a comment on its open ticket, on the closed one whose fix the run lacks,
 //          or a new ticket; exits 1 when one could not be filed. Needs GH_TOKEN and GITHUB_REPOSITORY; calls `gh api` alone.
 
