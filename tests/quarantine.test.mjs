@@ -767,3 +767,29 @@ test('check-pr: a base branch that moved past the checkout is fetched and read, 
   const after = version();
   assert.equal(after.status, 0, after.stdout + after.stderr);
 });
+
+test('check-pr: a pull request\'s merge checkout, with its base moved on since, reads its first parent and leaves it for the version check (#3665)', t => {
+  const { seed, work, git, quarantine, version } = shallowMain(t, { contract: false });
+  // A pull request's merge commit: the base it was tested on, then its head, pushed as the ref CI checks out.
+  git(seed, 'switch', '-c', 'head');
+  writeFileSync(join(seed, 'feature.txt'), 'the pull request\'s change\n');
+  git(seed, 'add', '.');
+  git(seed, 'commit', '-m', 'the change');
+  git(seed, 'switch', 'main');
+  git(seed, 'switch', '-c', 'merge-ref');
+  git(seed, 'merge', '--no-ff', '-m', 'merge', 'head');
+  git(seed, 'push', 'origin', 'merge-ref');
+  // Main then quarantines another test, which the pull request's checkout does not hold.
+  git(seed, 'switch', 'main');
+  writeFileSync(join(seed, FILE), formatList([entry(1), entry(2)]));
+  git(seed, 'commit', '-am', 'three: main quarantines card 2');
+  git(seed, 'push', 'origin', 'main');
+  git(work, 'fetch', '--depth=2', 'origin', 'merge-ref');
+  git(work, 'checkout', '-q', '--detach', 'FETCH_HEAD');
+  assert.equal(git(work, 'rev-list', '--parents', '-n', '1', 'HEAD').trim().split(' ').length, 3, 'a merge checkout');
+  const checked = quarantine('Nothing closed');
+  assert.equal(checked.status, 0, checked.stdout + checked.stderr);
+  assert.equal(git(work, 'rev-list', '--parents', '-n', '1', 'HEAD').trim().split(' ').length, 3, 'HEAD keeps both parents');
+  const after = version();
+  assert.equal(after.status, 0, after.stdout + after.stderr);
+});
