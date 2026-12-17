@@ -36,15 +36,25 @@ test('the helper hands the CA the host trusts to the build as a secret, and only
   assert.deepEqual(build(env),['build','-q','-t','gtmworks:ci','.']);
 });
 
-// #3527: a cloud session reaches the outside through a proxy on its own loopback address, which a build's network cannot
-// reach (`next build` then fails to fetch its Google fonts): such a proxy is handed to the build on the host's network.
-test('the helper hands a loopback proxy to the build on the host\'s network, and only a loopback one',()=>{
- assert.deepEqual(build(()=>({HTTPS_PROXY:'http://127.0.0.1:39397',NO_PROXY:'localhost'})),
-  ['build','--network','host','--build-arg','HTTPS_PROXY=http://127.0.0.1:39397','--build-arg','NO_PROXY=localhost','-q','-t','gtmworks:ci','.']);
- assert.deepEqual(build(()=>({https_proxy:'http://localhost:3128/'})),['build','--network','host','--build-arg','HTTPS_PROXY=http://localhost:3128/','--build-arg','NO_PROXY=','-q','-t','gtmworks:ci','.']);
- // A proxy the build's own network can reach, or none: the build it always was.
- for(const env of [()=>({HTTPS_PROXY:'http://proxy.example.com:3128'}),()=>({HTTPS_PROXY:''}),()=>({HTTPS_PROXY:'http://127.0.0.1.example.com:80'})])
-  assert.deepEqual(build(env),['build','-q','-t','gtmworks:ci','.']);
+// #3629: a cloud session reaches HTTPS hosts only through its own proxy on the host's 127.0.0.1, which a build's own
+// network cannot reach, so the app image's fonts could not be fetched. Only the HTTPS proxy goes to the build: the
+// session's proxy answers plain HTTP with 405, which made apt in the sandbox image exit 100.
+test('the helper builds on the host network with the HTTPS proxy and no-proxy list only when a proxy is set, and never hands over an HTTP proxy',()=>{
+ const proxy='http://127.0.0.1:41131';
+ const noProxy='localhost,127.0.0.1,registry.npmjs.org';
+ const withProxy=['--network','host','--build-arg',`HTTPS_PROXY=${proxy}`,'--build-arg',`https_proxy=${proxy}`,'--build-arg',`NO_PROXY=${noProxy}`,'--build-arg',`no_proxy=${noProxy}`];
+ // Either spelling of the variables, and an HTTP proxy beside them that the build never gets.
+ for(const env of [{HTTPS_PROXY:proxy,NO_PROXY:noProxy},{https_proxy:proxy,no_proxy:noProxy},{HTTPS_PROXY:proxy,NO_PROXY:noProxy,HTTP_PROXY:proxy,http_proxy:proxy}])
+  assert.deepEqual(build(()=>env),['build',...withProxy,'-q','-t','gtmworks:ci','.']);
+ // With the CA too: the secret first, then the proxy.
+ assert.deepEqual(build(ca=>({NODE_EXTRA_CA_CERTS:ca,HTTPS_PROXY:proxy,NO_PROXY:noProxy})),['build','--secret','id=build-ca,src=<dir>/ca.crt',...withProxy,'-q','-t','gtmworks:ci','.']);
+ // This host's daemon named by its socket is this host's too.
+ assert.deepEqual(build(()=>({HTTPS_PROXY:proxy,NO_PROXY:noProxy,DOCKER_HOST:'unix:///var/run/docker.sock'})),['build',...withProxy,'-q','-t','gtmworks:ci','.']);
+ // No HTTPS proxy (CI, a release), an empty one, or an HTTP proxy alone: the plain build on the build's own network. So
+ // is a build by the install lane's machine (#3638's review): its host network is a container's, with no proxy on its
+ // 127.0.0.1, and its builds keep the network they had.
+ for(const env of [{},{HTTPS_PROXY:''},{HTTP_PROXY:proxy,http_proxy:proxy,NO_PROXY:noProxy},{HTTPS_PROXY:proxy,NO_PROXY:noProxy,DOCKER_HOST:'tcp://127.0.0.1:2375'}])
+  assert.deepEqual(build(()=>env),['build','-q','-t','gtmworks:ci','.']);
 });
 
 test('every npm step of the Dockerfile trusts the build CA only while it runs, and the image keeps nothing of it',()=>{
