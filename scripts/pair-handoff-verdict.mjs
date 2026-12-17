@@ -179,12 +179,13 @@ export function quietStartup(observed) {
  * run's own private checks (`windows`, 3 s of grace) is a read it asked for, a write among them failing the check, and so
  * is the container's own health check, which reads one Company id as the public key every few seconds (lib/health.mjs);
  * any other is a start-up effect. A database session is the audit's own effect whenever it happened (#3532). A connection
- * the candidate opened (`audit.connections`, each with when it was first and last seen, `from` and `to`, wall-clock) is a
- * call of one answer a private check's render made (lib/engine/transport.mjs, #3523) only when its whole life lies inside
- * one check's window: opened in it and gone within `connectionGraceMs` of its end, the time a client keeps an idle
- * connection of a finished call before closing it (#3591). One opened outside every check, or still there past that, is a
- * socket held and an effect. What the audit could not read, and whether it was seen ready, go on with it.
- * @param {{sampled:number,ready:number|null,unread:string[],effects:{at:number,kind:string,what:string}[],connections?:{at:number,kind:string,what:string,from:number,to:number}[],requests:{at:number,kind:string,what:string,method:string,stamp:number}[]}} audit
+ * the candidate opened (`audit.connections`, each with when it was first and last seen, `from` and `to`, and when a poll
+ * that succeeded first found it gone, `gone`, all wall-clock) is a call of one answer a private check's render made to the
+ * Engine (lib/engine/transport.mjs, #3523) only when its whole life lies inside one check's window: opened in it and seen
+ * gone within `connectionGraceMs` of its end, the time a client keeps an idle connection of a finished call before closing
+ * it (#3591). One to anything but an Engine, one opened outside every check, one still there past that, or one never seen
+ * gone (the polls after it failed) is a socket held, or not proved otherwise, and an effect. What the audit could not read, and whether it was seen ready, go on with it.
+ * @param {{sampled:number,ready:number|null,unread:string[],effects:{at:number,kind:string,what:string}[],connections?:{at:number,kind:string,what:string,from:number,to:number,gone?:number|null}[],requests:{at:number,kind:string,what:string,method:string,stamp:number}[]}} audit
  * @param {{wallFrom:number,wallTo:number}[]} windows @param {{from:number,to:number}} span */
 export function withRequests(audit,windows,{from,to}) {
  const inside=(/** @type {number} */ stamp)=>windows.some(window=>stamp>=window.wallFrom&&stamp<=window.wallTo+3000);
@@ -202,12 +203,13 @@ export function withRequests(audit,windows,{from,to}) {
 /** How long after a private check's end a connection of a call it made may still be seen (#3591): an idle connection a
  * finished call left in its client's pool is closed within 4 s (Node's fetch), and the audit samples every 250 ms. */
 export const connectionGraceMs=5000;
-/** A connection of one answer during a private check (#3591): outbound, first seen inside one check's window and last seen
- * within `connectionGraceMs` of that same window's end. An inbound connection, or one held past it, is no call's.
+/** A connection of one answer during a private check (#3591): outbound to an Engine (`out <…engine…>:<port>`), first seen
+ * inside one check's window and seen gone, by a poll that succeeded, within `connectionGraceMs` of that same window's
+ * end. An inbound connection, one to the database or the Add-on, one held past it or one never seen gone is no call's.
  * @param {{wallFrom:number,wallTo:number}[]} windows */
-const oneAnswer=windows=>(/** @type {{what:string,from:number,to:number}} */ found)=>found.what.startsWith('out ')
- &&Number.isFinite(found.from)&&Number.isFinite(found.to)
- &&windows.some(window=>found.from>=window.wallFrom&&found.from<=window.wallTo&&found.to<=window.wallTo+connectionGraceMs);
+const oneAnswer=windows=>(/** @type {{what:string,from:number,to:number,gone?:number|null}} */ found)=>/^out \S*engine\S*:\d+$/.test(found.what)
+ &&Number.isFinite(found.from)&&typeof found.gone==='number'&&Number.isFinite(found.gone)
+ &&windows.some(window=>found.from>=window.wallFrom&&found.from<=window.wallTo&&found.gone<=window.wallTo+connectionGraceMs);
 
 /** The signed-in pages the run's private checks must reach on the candidate (#3532), each by its own address. */
 export const privatePages=['home','account'];
@@ -545,8 +547,10 @@ const checks={continuity,coherentPairs,exactlyOnce,liveEvents,noForcedNavigation
  * failure it holds stays a failure. Evidence with no format, or one not listed, is older than them all. 3526 is #3526's
  * branch before it took in #3561 (its matrix as first recorded, without #3561's owner-read correlation); 3615 is that
  * branch with #3561 taken in, whose pull request (#3615) first records the matrix. 3591 matches the owner read by its
- * render's own id and keeps a private check's own one-answer connections apart from start-up effects. */
-export const evidenceFormats=[3532,3526,3561,3615,3591];
+ * render's own id and keeps a private check's own one-answer connections apart from start-up effects. 3623 takes a
+ * connection for one answer only when it is an Engine's and a poll that succeeded saw it gone, and keeps a failed poll as
+ * missing coverage: a start observed before it certifies none of the start-up observations. */
+export const evidenceFormats=[3532,3526,3561,3615,3591,3623];
 /** The format this run writes: the last one. */
 export const evidenceFormat=evidenceFormats.at(-1);
 /** A format's place in that order: -1 for none, or one not listed. @param {unknown} format */
@@ -562,9 +566,9 @@ const continuityWindows=['warm-up to recovery','an unready candidate and a broke
 export const expectedObservations=[
  ...journeys.flatMap(journey=>[...continuityWindows.map(window=>({name:`continuity: ${journey}, ${window}`,check:'continuity'})),{name:`broken fixture: service gap (${journey})`,check:'continuity',fixture:true}]),
  // The page candidate's start (#3523).
- {name:'candidate start-up: first start, before traffic and while warming',check:'quietStartup',defined:3532},
- {name:'candidate start-up: repeated starts',check:'quietStartup',defined:3532},
- {name:'candidate start-up: private signed-in checks',check:'privateStartup',defined:3591},
+ {name:'candidate start-up: first start, before traffic and while warming',check:'quietStartup',defined:3623},
+ {name:'candidate start-up: repeated starts',check:'quietStartup',defined:3623},
+ {name:'candidate start-up: private signed-in checks',check:'privateStartup',defined:3623},
  {name:'broken fixture: a candidate started as a second owner',check:'quietStartup',fixture:true},
  {name:'coherent pairs: probes, new tab and voluntary refresh',check:'coherentPairs'},
  {name:'broken fixture: mixed pair',check:'coherentPairs',fixture:true},
