@@ -348,6 +348,8 @@ export const failureKinds=['slow','unready','mismatched','dead'];
 export const failureBoundaries=['before routing','between validation and commit','during commit','immediately after commit','after an acknowledged write'];
 /** Every case of the matrix, by the name its observations carry: `<kind> candidate, <boundary>`. */
 export const failureCases=failureKinds.flatMap(kind=>failureBoundaries.map(boundary=>`${kind} candidate, ${boundary}`));
+/** The cases with a write in flight on the candidate at the fault: the slow candidate's past the commit's reload. */
+export const heldCases=['slow candidate, immediately after commit','slow candidate, after an acknowledged write'];
 /** The longest a failed candidate may serve before the install is routed back to verified A, confirmed: from the fault
  * to the route back's confirmation (ms). */
 export const recoveryLimit=5000;
@@ -440,10 +442,9 @@ export function failedCandidate(record) {
  * stored once it is an unknown state left whole, never resent. A request with no gateway line, or a write's effect not
  * read, is not observed. A write marked `reaches` (the candidate a held write must have been sent) proves nothing unless
  * its first attempt went there and carried bytes. A write marked `build` (the candidate a B-era tab's Server Action
- * names) fails when any other destination was sent its bytes. A write with `began` (in flight when the fault landed) is
- * not observed unless it began before the fault; one with `effect: 'none'` (a page posted to, which stores nothing) is
- * judged by where its bytes went alone.
- * @param {{what:string,method:string,status:number|string|null,to:(string|null)[]|null,sent?:(number|null)[]|null,stored?:number|null,reaches?:string,build?:string,began?:boolean|null,effect?:'none'}[]} requests */
+ * names) fails when any other destination was sent its bytes. One with `effect: 'none'` (a page posted to, which stores
+ * nothing) is judged by where its bytes went alone; whether it was in flight at the fault is inFlightAtFault's.
+ * @param {{what:string,method:string,status:number|string|null,to:(string|null)[]|null,sent?:(number|null)[]|null,stored?:number|null,reaches?:string,build?:string,effect?:'none'}[]} requests */
 export function inFlight(requests) {
  if(!requests.length) return unknown('no request was in flight');
  const wrong=[], unread=[];
@@ -462,8 +463,6 @@ export function inFlight(requests) {
   // ... and a destination other than its build whose bytes are unknown may have been sent it: not observed whole.
   if(asked.build&&tried.some((to,index)=>to!==asked.build&&typeof bytes[index]!=='number')) unread.push(asked.what);
   if(asked.reaches&&!(tried[0]===asked.reaches&&typeof bytes[0]==='number'&&bytes[0]>0)&&!unread.includes(asked.what)) unread.push(asked.what);
-  // A write in flight at the fault (`began` given) proves nothing unless it began before the fault.
-  if('began' in asked&&asked.began!==true&&!unread.includes(asked.what)) unread.push(asked.what);
   // A write with no durable effect (`effect: 'none'`, a page posted to) is judged by where its bytes went alone.
   if(asked.effect==='none') { if((!tried.length||tried.includes(null)||(asked.sent&&asked.sent.length!==tried.length))&&!unread.includes(asked.what)) unread.push(asked.what); continue; }
   const acknowledged=typeof asked.status==='number'&&asked.status>=200&&asked.status<300;
@@ -474,6 +473,18 @@ export function inFlight(requests) {
  if(wrong.length) return fail(`${wrong.length} of ${requests.length} requests in flight were interrupted, resent or lost`,{wrong});
  if(unread.length) return unknown(`${unread.length} requests in flight were not observed whole`,{unread});
  return pass(`${requests.length} requests in flight: every read answered, no write resent or lost`);
+}
+
+/** A write in flight on the candidate when it failed (#3526): passes only when its bytes are seen reaching the
+ * candidate before the fault (`sentBeforeFault` true). The gateway's log gives a request's start and its total bytes,
+ * not when they left, so that overlap is not observed here: inconclusive, never a pass, kept apart from whether the
+ * write was resent (inFlight). One whose bytes left after the fault was not in flight at it: inconclusive too.
+ * @param {{began?:boolean|null,sentBeforeFault?:boolean|null}|null} observed */
+export function inFlightAtFault(observed) {
+ if(!observed) return unknown('no write was in flight at the fault');
+ if(observed.sentBeforeFault===true) return pass('its bytes reached the candidate before the fault');
+ if(observed.sentBeforeFault===false) return unknown('its bytes left after the fault: it was not in flight at it');
+ return unknown('when its bytes reached the candidate is not observed: the gateway logs a request\'s start and total bytes, not when they left',{began:observed.began??null});
 }
 
 /** A deliberately broken fixture judged by an ordinary check: it passes when the check caught it (judged it fail) and
@@ -505,7 +516,7 @@ export function overall(verdicts) {
  return 'go';
 }
 
-const checks={continuity,coherentPairs,exactlyOnce,liveEvents,noForcedNavigation,sameOwners,noCandidateEffects,accessUnchanged,routingGate,ranToEnd,unexercised,quietStartup,privateStartup,oneOwner,exclusiveControl,distinctBuilds,noExposure,refusedRequests,failedCandidate,inFlight};
+const checks={continuity,coherentPairs,exactlyOnce,liveEvents,noForcedNavigation,sameOwners,noCandidateEffects,accessUnchanged,routingGate,ranToEnd,unexercised,quietStartup,privateStartup,oneOwner,exclusiveControl,distinctBuilds,noExposure,refusedRequests,failedCandidate,inFlight,inFlightAtFault};
 /** The formats of the evidence a run writes (`evidence.format`), in the order they came: each the ticket that changed how
  * an observation is recorded or scored. Tickets are not numbered in the order they land, so a
  * format is placed by its position here, never by its number. An observation `defined` by a later format than the
@@ -569,6 +580,7 @@ export const expectedObservations=[
   {name:`broken fixture: failure: ${label}: routing`,check:'failedCandidate',fixture:true,defined:3615},
   {name:`failure: ${label}: work in flight`,check:'inFlight',defined:3615},
   {name:`broken fixture: failure: ${label}: work in flight`,check:'inFlight',fixture:true,defined:3615},
+  ...(heldCases.includes(label)?[{name:`failure: ${label}: a write in flight on the candidate at the fault`,check:'inFlightAtFault',defined:3615}]:[]),
   ...(label.endsWith('after an acknowledged write')?[{name:`failure: ${label}: writes across the failure exactly once`,check:'exactlyOnce',defined:3615},
    {name:`broken fixture: failure: ${label}: writes across the failure exactly once`,check:'exactlyOnce',fixture:true,defined:3615}]:[])]),
  {name:'failures: the Turns, streams and a queued job in flight across every case, each with its one owner',check:'oneOwner',defined:3615},

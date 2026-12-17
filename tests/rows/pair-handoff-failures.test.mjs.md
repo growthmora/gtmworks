@@ -8,7 +8,7 @@ promise; a fault off its boundary, a case with no Turn, board stream or Conversa
 promise; a candidate that stops answering with no request seen tried on it and answered by A, an Add-on identity not observed, or a held write never seen reaching the candidate is inconclusive, while a mismatched candidate that keeps answering needs no failover (#3526).
 promise; an acknowledgement is a 200 the tab saw finish: a body cut off mid-answer acknowledges nothing, whatever was stored, and a known wrong route still fails first; every observation judged by such an answer is defined by the format that records it, so older evidence certifies none of them (#3526).
 promise; a B-era tab's write is answered by B or by nobody: bytes sent to A fail as a mixed pair, never count as a supersession (#3526).
-promise; a write in flight on the candidate at the fault counts only when it reached the candidate and began before the fault, and fails when it was sent again to A (#3526).
+promise; a write begun before the fault counts in the work in flight only when it reached the candidate and fails when it was sent again to A, while whether it was in flight on the candidate at the fault is judged apart and stays inconclusive unless its bytes are seen reaching the candidate before the fault (#3526).
 promise; evidence formats are placed by the order they came, not by their ticket's number: #3561's evidence certifies none of the matrix, and #3526's branch before it took in #3561 certifies neither #3561's owner-read correlation nor the matrix as judged now (#3526).
 runtime: 0.1 s
 also guarded by: —

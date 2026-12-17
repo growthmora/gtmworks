@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { accessUnchanged, blindness, caught, coherentPairs, continuity, exactlyOnce, judgeAgain, liveEvents, missedFixtures, noCandidateEffects, noForcedNavigation, overall, expectedObservations, journeys, routingGate, sameOwners, unexercised, evidenceFormat, failureCases } from '../scripts/pair-handoff-verdict.mjs';
+import { accessUnchanged, blindness, caught, coherentPairs, continuity, exactlyOnce, judgeAgain, liveEvents, missedFixtures, noCandidateEffects, noForcedNavigation, overall, expectedObservations, journeys, routingGate, sameOwners, unexercised, evidenceFormat, failureCases, heldCases } from '../scripts/pair-handoff-verdict.mjs';
 
 // #3502: every invariant of the isolated pair handoff proof has a passing control and a deliberately broken
 // counterexample its check catches, on bounded fixtures from one fixed seed, so the checks the live run judges by are
@@ -37,6 +37,7 @@ const passing = {
   refusedRequests: [[{ what: 'unknown identity', status: 421 }]],
   failedCandidate: [{ boundary: 'before routing', fault: { at: 5 }, validated: { at: 10, passed: false }, commit: null, candidateLines: 0, visits: [{ at: 1, identity: 'A' }], held: { turns: 1, boardStream: true, conversationStream: true }, addon: { running: 'sha256:a', pinned: 'sha256:a' } }],
   inFlight: [[{ what: 'a page', method: 'GET', status: 200, to: ['candidate', 'web'], sent: [600, 600] }]],
+  inFlightAtFault: [{ began: true, sentBeforeFault: true }],
 };
 const broken = {
   continuity: [[0, 100, 200].map(at => ({ at, end: at + 10, ok: false, status: 502 })), { from: 0, to: 200 }, { cadence: 100, blindLimit: 1000 }],
@@ -246,7 +247,7 @@ test('the expected observations are exactly the ones the run records', () => {
   // cases where the candidate acknowledged a write first (`${ackLabel}`).
   const over = (names, field, values) => names.flatMap(name => name.includes(field) ? values.map(value => name.replace(field, value)) : [name]);
   const perJourney = (call, prefix = '') => [...driver.matchAll(new RegExp(`\\b${call}\\(\`([^\`]*)\``, 'g'))].flatMap(([, name]) =>
-    over(over(over([name], '${name}', journeys), '${label}', failureCases), '${ackLabel}', failureCases.filter(label => label.endsWith('after an acknowledged write'))).map(one => prefix + one));
+    over(over(over(over([name], '${name}', journeys), '${label}', failureCases), '${ackLabel}', failureCases.filter(label => label.endsWith('after an acknowledged write'))), '${heldLabel}', heldCases).map(one => prefix + one));
   const recorded = new Set([...literal('observe'), ...perJourney('observe'), ...literal('brokenFixture', 'broken fixture: '), ...perJourney('brokenFixture', 'broken fixture: ')]);
   assert.deepEqual([...recorded].sort(), expectedObservations.map(({ name }) => name).sort());
 });

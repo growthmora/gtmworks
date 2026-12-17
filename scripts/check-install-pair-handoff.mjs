@@ -36,7 +36,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { chromium } from 'playwright';
 import { compareBuilds, identityFrom } from './pair-build-identity.mjs';
-import { acknowledgedWrite, destinationsOf, evidenceFormat, failureCases, faultBoundary, judgeAgain, liveReadCarried, overall, ownerReadDuring, routedTo, withRequests } from './pair-handoff-verdict.mjs';
+import { acknowledgedWrite, destinationsOf, evidenceFormat, failureCases, faultBoundary, heldCases, judgeAgain, liveReadCarried, overall, ownerReadDuring, routedTo, withRequests } from './pair-handoff-verdict.mjs';
 import { ownerKey, ownerKeyHeader, openTurnsPath } from '../lib/open-turns-read.mjs';
 
 const origin=process.env.APP_ORIGIN||'http://127.0.0.1:3000';
@@ -1694,11 +1694,10 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
    ...(before?[inFlightOf('a page asked just before the fault','GET',before.status,linesOfPair(before.pair))]:[]),
    ...(after?[inFlightOf('a page asked just after the fault','GET',after.status,linesOfPair(after.pair))]:[]),
    ...(comment?[inFlightOf('a comment sent through the Plan board gate just after the fault','POST',comment.status,linesOfPair(comment.pair),await commentsOf(comment.text))]:[]),
-   // The write in flight on the slow candidate at the fault (no build named, the normal page route): it must have
-   // reached the candidate, begun before the fault, and never been sent to A. A page posted to stores nothing.
-   ...(held?[(()=>{ const lines=linesOfPair(held.pair);
-     return {...inFlightOf('a write in flight on the candidate when it failed','POST',held.status,lines,null),effect:'none',reaches:'candidate',
-      began:lines.length===1&&typeof lines[0].start==='number'&&record.fault?lines[0].start<record.fault.at+wallOffset:null}; })()]:[]),
+   // The write begun before the fault on the slow candidate, its body streamed (no build named, the normal page route):
+   // it must have reached the candidate and never been sent to A. A page posted to stores nothing. Whether its bytes
+   // reached the candidate before the fault is a separate observation (below), not judged here.
+   ...(held?[{...inFlightOf('a write begun before the fault, its body streamed to the candidate','POST',held.status,linesOfPair(held.pair),null),effect:'none',reaches:'candidate'}]:[]),
    // The same write by the normal buffered route, sent to the paused candidate: held there, never sent to A.
    ...(buffered?[{...inFlightOf('a write the paused candidate held, by the normal buffered route','POST',buffered.status,linesOfPair(buffered.pair),null),effect:'none',reaches:'candidate'}]:[]),
    // The candidate-era tab's Server Action just after the failure: answered once by its own build, or refused and not
@@ -1708,6 +1707,11 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
      const status=answers.length===1?answers[0].complete===true?answers[0].status:`${answers[0].status}, its body ${answers[0].complete===false?'cut off':'not seen finish'}`:answers.length?`${answers.length} answers`:'no answer';
      return {...inFlightOf('the candidate-era tab\'s Server Action just after the fault','POST',status,lines,stray.storedNow===stray.aimed?1:0),build:'candidate',...(record.kind==='slow'?{reaches:'candidate'}:{})}; })()]:[])];
   observe(`failure: ${label}: work in flight`,'inFlight',[requests]);
+  // Whether that write was in flight on the candidate at the fault: its start is seen before the fault, but not when its
+  // bytes left, so the overlap is recorded as not observed (inFlightAtFault), apart from the resend check above.
+  const heldLabel=label;
+  if(heldCases.includes(heldLabel)) { const lines=held?linesOfPair(held.pair):[];
+   observe(`failure: ${heldLabel}: a write in flight on the candidate at the fault`,'inFlightAtFault',[held?{began:lines.length===1&&typeof lines[0].start==='number'&&record.fault?lines[0].start<record.fault.at+wallOffset:null,sentBeforeFault:null}:null]); }
   // Its broken twin: the comment sent just after the fault, sent once more to the owner after its first sending (a
   // blind resend).
   const resentComment=requests.find(asked=>asked.method==='POST')??{what:'a comment sent through the Plan board gate just after the fault',method:'POST',status:201,to:['web'],sent:[1],stored:1};

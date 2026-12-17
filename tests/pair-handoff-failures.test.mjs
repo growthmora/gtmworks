@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { acknowledgedWrite, caught, evidenceFormat, exactlyOnce, expectedObservations, failedCandidate, failureCases, faultBoundary, inFlight, judgeAgain } from '../scripts/pair-handoff-verdict.mjs';
+import { acknowledgedWrite, caught, evidenceFormat, exactlyOnce, expectedObservations, failedCandidate, failureCases, faultBoundary, heldCases, inFlight, inFlightAtFault, judgeAgain } from '../scripts/pair-handoff-verdict.mjs';
 
 // #3526: a candidate that fails at each boundary of a switch. The checks the pair handoff proof judges each case by,
 // each with a passing control, the broken counterexample it catches, and a missing observation it never reads as a pass.
@@ -211,12 +211,16 @@ test('every observation judged by a finished answer is defined by the format tha
   }
 });
 
-test('a write in flight on the candidate at the fault: reached it, began before the fault and never sent to A passes; otherwise it proves nothing or fails', () => {
-  const held = { what: 'a write in flight on the candidate when it failed', method: 'POST', status: 502, to: ['candidate'], sent: [4100], stored: null, effect: 'none', reaches: 'candidate', began: true };
+test('a write begun before the fault: reached the candidate and never sent to A passes inFlight; whether it was in flight at the fault is judged apart and not observed', () => {
+  const held = { what: 'a write begun before the fault, its body streamed to the candidate', method: 'POST', status: 502, to: ['candidate'], sent: [4100], stored: null, effect: 'none', reaches: 'candidate' };
   assert.equal(inFlight([held]).verdict, 'pass');
-  assert.equal(inFlight([{ ...held, began: false }]).verdict, 'inconclusive', 'it began after the fault');
-  assert.equal(inFlight([{ ...held, began: null }]).verdict, 'inconclusive', 'its start not read');
   assert.equal(inFlight([{ ...held, sent: [0] }]).verdict, 'inconclusive', 'it never reached the candidate');
   assert.equal(inFlight([{ ...held, to: ['candidate', 'web'], sent: [4100, 4100] }]).verdict, 'fail', 'sent again to A');
   assert.equal(inFlight([{ ...held, to: ['candidate', 'web'], sent: [4100, null] }]).verdict, 'inconclusive', 'A\'s bytes unknown');
+  // The overlap with the fault: begun before it is seen, its bytes leaving before it is not, so never a pass here.
+  assert.equal(inFlightAtFault({ began: true, sentBeforeFault: null }).verdict, 'inconclusive');
+  assert.equal(inFlightAtFault({ began: true, sentBeforeFault: false }).verdict, 'inconclusive', 'its bytes left after the fault');
+  assert.equal(inFlightAtFault(null).verdict, 'inconclusive', 'no such write');
+  assert.equal(inFlightAtFault({ began: true, sentBeforeFault: true }).verdict, 'pass', 'only a seen overlap passes');
+  assert.deepEqual(heldCases, ['slow candidate, immediately after commit', 'slow candidate, after an acknowledged write']);
 });
