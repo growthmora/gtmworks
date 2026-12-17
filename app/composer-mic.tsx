@@ -99,9 +99,10 @@ export function useComposerDictation({target,insert,field,holds,usable,onStart,s
  const insertNow=useRef(insert); insertNow.current=insert;
  // The box's send as it was last drawn, so the words go with what the box holds when they come.
  const sendNow=useRef(sendBox); sendNow.current=sendBox;
- const sendAfter=useRef(false);
+ // The recording a Send waits for, by its session number (0: none): another recording's words never take it (#3611 review).
+ const sendAfter=useRef(0);
  const [sending,setSending]=useState(false);
- const letSendGo=()=>{ sendAfter.current=false; if(mounted.current) setSending(false); };
+ const letSendGo=()=>{ sendAfter.current=0; if(mounted.current) setSending(false); };
  // The recording whose words are on their way: a superseded one that ends late lets go of nothing a newer one holds.
  const writingFor=useRef(0);
  const doneWriting=(id:number)=>{ if(writingFor.current!==id) return; letSendGo(); if(mounted.current) setWriting(false); };
@@ -233,7 +234,7 @@ export function useComposerDictation({target,insert,field,holds,usable,onStart,s
    if(!mounted.current||id!==sessionNo.current||place.key!==placeKeyNow.current) return;
    if(response.ok&&typeof body?.text==='string') {
     const words=body.text.trim();
-    if(sendAfter.current&&sendNow.current) { const go=sendNow.current; letSendGo(); go(words); return; }
+    if(sendAfter.current===id&&sendNow.current) { const go=sendNow.current; letSendGo(); go(words); return; }
     if(words) place.insert(words); return;
    }
    if(response.ok&&body?.state==='unavailable') { setUnavailable(true); setNoProvider({owner:body.owner===true,slug:typeof body.slug==='string'?body.slug:''}); setError('chatDictationUnavailable'); return; }
@@ -308,13 +309,13 @@ export function useComposerDictation({target,insert,field,holds,usable,onStart,s
  // Send pressed while recording: the recording finishes and its words go with the box once they come.
  function finishAndSend() {
   if(!live.current||finishing.current) return;
-  sendAfter.current=true; setSending(true);
+  sendAfter.current=sessionNo.current; setSending(true);
   finish(true);
  }
  // Send pressed while the words are being written: they go with the box once they come.
  function sendWhenWritten() {
   if(!writing) return;
-  sendAfter.current=true; setSending(true);
+  sendAfter.current=writingFor.current; setSending(true);
  }
 
  // Escape cancels a recording wherever the focus is, as the reference does, and a release outside the button still ends a
@@ -339,7 +340,8 @@ export function useComposerDictation({target,insert,field,holds,usable,onStart,s
   // Enter in this box, the focus on its microphone or its Send, finishes the recording and sends it with the box (#3587).
   const keys=(event:KeyboardEvent)=>{
    if(event.key==='Escape') { event.preventDefault(); finishNow.current(false); return; }
-   if(event.key==='Enter'&&!event.shiftKey&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.repeat&&!event.isComposing&&sendNow.current&&holdsNow.current?.(document.activeElement as Node|null)) { event.preventDefault(); finishAndSendNow.current(); }
+   // Enter on another button of the box (the cross that cancels) is that button's own press, never a send.
+   if(event.key==='Enter'&&!(document.activeElement instanceof HTMLButtonElement&&!document.activeElement.classList.contains('composer__mic')&&!document.activeElement.classList.contains('composer__send'))&&!event.shiftKey&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.repeat&&!event.isComposing&&sendNow.current&&holdsNow.current?.(document.activeElement as Node|null)) { event.preventDefault(); finishAndSendNow.current(); }
   };
   const up=()=>upNow.current();
   const cancelled=()=>cancelNow.current();

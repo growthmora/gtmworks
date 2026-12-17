@@ -872,7 +872,10 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  function sendWords(words:string) {
   const at=field.current?.selectionStart??text.length; const before=text.slice(0,at);
   const added=words?(before&&!/\s$/.test(before)?' ':'')+words:'';
-  void submit(text,files,'',links,before+added+text.slice(at));
+  // The words are in the box first, so a send refused before it goes (too long, a command with a file) keeps them.
+  const spoken=before+added+text.slice(at);
+  if(words) put(spoken,at+added.length);
+  void submit(text,files,'',links,spoken);
  }
  // `spoken`: the box's words with a dictation's put in (#3558, #3587), sent as the box.
  async function submit(said=text,carried=files,after='',linked=links,spoken?:string) {

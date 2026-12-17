@@ -1192,6 +1192,51 @@ test('Enter while recording in the box finishes it and sends, even with nothing 
  expect(send.mock.calls[0][0]).toBe('Draft the launch note');
 });
 
+// #3611's review: a Send waits for its own recording's words only, the words stay in the box when the message is then
+// too long to send, and Enter on the box's cross cancels and never sends.
+test('a Send pressed for one recording is never taken by a later recording stopped with the microphone', async () => {
+ const send = vi.fn<Send>(async () => null);
+ const screen = await voiced({ send });
+ vi.useFakeTimers(); mic(); const engine = dictate({ deferred: true });
+ await hold(boxOf(screen));
+ await expect.poll(() => engine.calls.length).toBe(1);
+ await screen.getByRole('button', { name: 'Send' }).click(); await flush();
+ // A second recording, stopped with the microphone: its words go in the box, and nothing is sent.
+ await hold(boxOf(screen));
+ await expect.poll(() => engine.calls.length).toBe(2);
+ await act(async () => { engine.finish(Response.json({ text: 'Second thoughts' })); });
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Second thoughts');
+ await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+ expect(send).not.toHaveBeenCalled();
+});
+
+test('words dictated with Send that make the message too long stay in the box, with the line that says so', async () => {
+ const send = vi.fn<Send>(async () => null);
+ const screen = await voiced({ send });
+ const message = screen.getByRole('textbox', { name: 'Message' });
+ await act(async () => { field(screen).focus(); });
+ await userEvent.fill(message, 'a'.repeat(19998));
+ vi.useFakeTimers(); mic(); dictate({ text: 'hello' });
+ await pointer(boxOf(screen), 'pointerdown'); await flush(); await pointer(boxOf(screen), 'pointerup'); await flush();
+ await screen.getByRole('button', { name: 'Stop and send' }).click(); await flush();
+ await expect.element(message).toHaveValue(`${'a'.repeat(19998)} hello`);
+ await expect.element(screen.getByText('A message can be up to 20,000 characters. Shorten it, or split it into more than one message.')).toBeVisible();
+ expect(send).not.toHaveBeenCalled();
+});
+
+test('Enter on the cross while recording cancels the recording and sends nothing', async () => {
+ const send = vi.fn<Send>(async () => null);
+ const screen = await voiced({ send });
+ vi.useFakeTimers(); mic(); const engine = dictate({ text: 'never sent' });
+ await pointer(boxOf(screen), 'pointerdown'); await flush(); await pointer(boxOf(screen), 'pointerup'); await flush();
+ const cross = screen.container.querySelector<HTMLButtonElement>('[aria-label="Cancel recording"]')!;
+ cross.focus();
+ await act(async () => { cross.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); }); await flush();
+ await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+ expect(send).not.toHaveBeenCalled();
+ expect(engine.calls).toHaveLength(0);
+});
+
 test('the microphone\'s own stop with a file attached puts the words in the box and sends nothing', async () => {
  const send = vi.fn<Send>(async () => null);
  const screen = await voiced({ send });

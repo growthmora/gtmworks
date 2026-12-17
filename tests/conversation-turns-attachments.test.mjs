@@ -377,3 +377,13 @@ test('an image whose copy cannot be made still goes for the model to see, with n
  await ended(conversation);
  assert.deepEqual(userRows(session).map(row=>row.replace(/upload_\w+/,'upload')),[`What do you see in this image?\n@image:/opt/data/profiles/${PROFILE}/images/upload.png`]);
 });
+
+// #3611's review: a message whose images include some staged with "@" (which have no copy) names fewer copies than it has
+// images; the thread still draws the person's words alone.
+test('the copies block is never drawn, even when the message also carries an image staged with "@"',async()=>{
+ const profile='ag-3a000000000000000000000000000358';
+ const content=`Two pictures\n\n--- Your copies of the attached files ---\nOpen each attached file at its path below, in your work folder. A path the attached context gives on the Engine's disk is not in your workspace.\n- /work/${profile}/attachments/one.png\n@image:/opt/data/profiles/${profile}/images/upload_a1.png\n@image:/opt/data/profiles/${profile}/images/upload_b2.png`;
+ const parts=messageParts({role:'user',content},profile);
+ assert.equal(parts.body,'Two pictures');
+ assert.equal(parts.images.length,2);
+});
