@@ -1513,6 +1513,10 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
   // candidate is paused, then the rest; it must end where it was sent, never sent to A.
   const faultNow=async()=>{
    if(kind==='slow'&&['immediately after commit','after an acknowledged write'].includes(boundary)) {
+    // Just after a commit's reload nginx's old workers may still take a new connection on the old routing (run 564d698:
+    // the held write went to A), so the write is begun only once a fresh request is seen served by B (#3527), at most
+    // two seconds; the fault still lands after the commit.
+    for(const end=now()+2000;now()<end;) { if(generationOf((await call('GET',`/sign-in?pair=${token('pair-routed')}`,'',undefined,{timeout:1000}).catch(()=>({text:''}))).text??'')==='B') break; await sleep(20); }
     const pair=token('stream-held');
     /** @type {()=>void} */ let faulted=()=>{};
     const faultDone=new Promise(resolve=>{ faulted=()=>resolve(undefined); });

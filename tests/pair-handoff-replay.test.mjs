@@ -186,6 +186,12 @@ test('continuity at a phase boundary: a probe in flight when the window opens is
   }
   assert.equal(blindness([{ at: 0, end: 88, ok: false, status: 503 }, ...steady], { from: 20.2, to: 2400 }).errors, 1);
   assert.equal(continuity([{ at: 0, end: 88, ok: true }, ...steady], { from: 20.2, to: 2400 }, limits).longestBlind <= 100, true, 'blind time bounded to the window');
+  // Run 564d698's service gap on slow journeys: every probe answered, one every ~350 ms, and none for 3.4 s while the
+  // gateway was paused. The gap is seen between answers that came: it fails, the slow cadence notwithstanding.
+  const slow = Array.from({ length: 12 }, (_, index) => ({ at: index * 350, end: index * 350 + 300, ok: true }));
+  const gap = [...slow.slice(0, 6), { at: 2100, end: 5500, ok: true }, ...slow.slice(6).map(sample => ({ at: sample.at + 3400, end: sample.end + 3400, ok: true }))];
+  assert.equal(continuity(slow, { from: 0, to: 4000 }, limits).verdict, 'inconclusive', 'slow, with no gap');
+  assert.equal(continuity(gap, { from: 0, to: 7500 }, limits).verdict, 'fail');
 });
 
 test('a write in flight at the fault: its first part received on the candidate before the fault and the rest after it; the delayed control fails', () => {

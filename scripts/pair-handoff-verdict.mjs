@@ -44,7 +44,9 @@ export function blindness(samples,window) {
  let longest=0, last=window.from;
  for(const at of answered) { longest=Math.max(longest,at-last); last=at; }
  longest=Math.max(longest,window.to-last);
- return {samples:inside.length,errors:inside.filter(sample=>!sample.ok).length,closed:inside.filter(sample=>sample.closed).length,cadence,longestBlind:Math.round(longest)};
+ // The longest any one request waited for its answer, within the window.
+ const longestWait=Math.round(Math.max(0,...inside.filter(sample=>typeof sample.end==='number').map(sample=>Math.min(window.to,/** @type {number} */ (sample.end))-Math.max(window.from,sample.at))));
+ return {samples:inside.length,errors:inside.filter(sample=>!sample.ok).length,closed:inside.filter(sample=>sample.closed).length,cadence,longestBlind:Math.round(longest),longestWait};
 }
 
 /** Continuity of one journey: samples at the expected cadence, none failed, no connection closed, and no blind interval
@@ -55,6 +57,9 @@ export function continuity(samples,window,limits) {
  if(seen.errors) return fail(`${seen.errors} probe answers failed`,seen);
  if(seen.closed) return fail(`${seen.closed} connections closed`,seen);
  if(seen.samples<3||seen.cadence===null) return unknown('too few samples to judge the window',seen);
+ // One request that itself waited longer than the limit is a gap the probe saw, whatever its cadence (#3527): a slow
+ // probe makes the window inconclusive only when no request of it waited that long.
+ if(seen.longestWait>limits.blindLimit) return fail(`a request waited ${seen.longestWait} ms for its answer, over ${limits.blindLimit} ms`,seen);
  if(seen.cadence>limits.cadence*3) return unknown(`the probe ran every ${seen.cadence} ms, not every ${limits.cadence} ms`,seen);
  if(seen.longestBlind>limits.blindLimit) return fail(`a blind interval of ${seen.longestBlind} ms, over ${limits.blindLimit} ms`,seen);
  return pass(`no error, no closed connection, longest blind interval ${seen.longestBlind} ms`,seen);
