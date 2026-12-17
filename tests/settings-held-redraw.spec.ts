@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { signIn } from './sign-in';
 import { pageRequests } from './page-quiet';
@@ -13,15 +12,14 @@ import { i18n } from '../lib/i18n.mjs';
 // server, as the sidebar does once the Agents a Member sees change (app/sidebar-live.tsx), brings the others. The kept
 // reads (app/settings-part-read.tsx `DrawnParts`) reach no part held today, so their hold is proved in
 // tests/components/settings-lazy.test.tsx. Settings → Models is one lazy unit with no boundary of its own (#2564).
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const made:string[]=[];
 
 test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{ freshSeed(testInfo); });
-test.afterEach(()=>{
- query(`do $$ begin update public.people set language='en' where id='${omar}'; delete from public.agent_looks where agent_id in (${made.map(id=>`'${id}'`).join(',')||'null'}); delete from public.hermes_agents where id in (${made.map(id=>`'${id}'`).join(',')||'null'}); end $$;`);
+test.afterEach(async()=>{
+ await laneRunAsync(`do $$ begin update public.people set language='en' where id='${omar}'; delete from public.agent_looks where agent_id in (${made.map(id=>`'${id}'`).join(',')||'null'}); delete from public.hermes_agents where id in (${made.map(id=>`'${id}'`).join(',')||'null'}); end $$;`);
  made.length=0;
 });
 
@@ -44,7 +42,7 @@ async function drawnAgain(page:Page) {
  const watch=(request:import('@playwright/test').Request)=>{ if(/[?&]_rsc=/.test(request.url())&&!request.headers()['next-router-prefetch']) redraws.push(request.response().then(answer=>answer?.finished())); };
  page.on('request',watch);
  const agent=randomUUID(); made.push(agent);
- query(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${agent}','${company}','${randomUUID()}','Redrawn ${agent.slice(0,4)}',false,'ag-${agent.replaceAll('-','')}')`);
+ await laneRunAsync(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${agent}','${company}','${randomUUID()}','Redrawn ${agent.slice(0,4)}',false,'ag-${agent.replaceAll('-','')}')`);
  try {
   await expect.poll(()=>redraws.length,{message:'the sidebar draws the page again',timeout:20000}).toBeGreaterThan(0);
   await Promise.all(redraws);
@@ -54,7 +52,9 @@ async function drawnAgain(page:Page) {
 async function opened(page:Page,section:string,marker:string) {
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  const code=await holdCode(page,marker);
- await page.goto(`/c/rs-learning/settings?section=${section}`);
+ // Not to the page's load: the held chunk can be fetched before load fires, so load waits for the chunk this test releases
+ // only after the goto, and the goto waited out the test (#3643). The chunk held back is the page this test waits for.
+ await page.goto(`/c/rs-learning/settings?section=${section}`,{waitUntil:'commit'});
  await expect.poll(()=>code.heldBack,{message:`the chunk holding ${marker} is held back`}).toBe(true);
  return code;
 }
@@ -66,7 +66,7 @@ test('Settings → Models hydrates in the language the server drew it in, though
  const heading=page.locator('#md-effort-head .panel-row__t');
  await expect(page.locator('html')).toHaveAttribute('lang','en');
  await expect(heading).toHaveText(i18n('en').t('settingsThinkingRow'));
- query(`update public.people set language='ar' where id='${omar}'`);
+ await laneRunAsync(`update public.people set language='ar' where id='${omar}'`);
  // With no boundary of its own the page waits for the part's code before any of it hydrates: past the sidebar's poll (every
  // 5 seconds), which would bring the new language, nothing has asked the server for the page or the sidebar, so nothing
  // reaches the part before its code does.
@@ -88,12 +88,12 @@ test('Settings → Models hydrates in the language the server drew it in, though
 
 test('a Settings part hydrates with the Agents\' looks it was drawn with when the page is drawn again with a changed look before its code arrives',async({page})=>{
  const lead=randomUUID(); made.push(lead);
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Looked',false,'ag-${lead.replaceAll('-','')}');
   insert into public.agent_looks(agent_id,company_id,auto_shape,auto_colour,auto_temperament) values ('${lead}','${company}','circle','indigo','calm') on conflict (agent_id) do nothing;
  end $$;`);
  const code=await opened(page,'tools','tk-unknown');
- query(`update public.agent_looks set picked_colour='rose' where agent_id='${lead}'`);
+ await laneRunAsync(`update public.agent_looks set picked_colour='rose' where agent_id='${lead}'`);
  await drawnAgain(page);
  code.release();
  await expect(page.locator('#tk-list, #tk-none, #tk-unread').first()).toBeVisible();

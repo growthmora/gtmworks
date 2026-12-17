@@ -108,7 +108,6 @@
  "tests/settings-apps.spec.ts",
  "tests/settings-engine-fanout.spec.ts",
  "tests/settings-engine-wait.spec.ts",
- "tests/settings-held-redraw.spec.ts",
  "tests/settings-help.spec.ts",
  "tests/settings-memory.spec.ts",
  "tests/settings-models-once.spec.ts",

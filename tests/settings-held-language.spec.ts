@@ -23,7 +23,7 @@ test('a language chosen before the member note has its code changes the page wit
   if(body.includes('memberNotePlaceholder')) { heldBack=true; await held; }
   await route.fulfill({response,body});
  });
- await page.goto('/c/rs-learning/settings?section=account');
+ await page.goto('/c/rs-learning/settings?section=account',{waitUntil:'commit'});
  const drawn=await page.locator('html').getAttribute('lang') as Language;
  const chosen:Language=drawn==='ar'?'en':'ar';
  const note=page.locator('#ac-note');
@@ -64,7 +64,7 @@ test('a language changed while the member note waits for its code, and brought b
    if(body.includes('memberNotePlaceholder')) { heldBack=true; await held; }
    await route.fulfill({response,body});
   });
-  await page.goto('/c/rs-learning/settings?section=account');
+  await page.goto('/c/rs-learning/settings?section=account',{waitUntil:'commit'});
   await expect(page.locator('html')).toHaveAttribute('lang','en');
   const note=page.locator('#ac-note');
   await expect(note).toHaveAttribute('readonly','');
