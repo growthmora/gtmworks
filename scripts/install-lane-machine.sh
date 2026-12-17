@@ -2,6 +2,7 @@
 # The install lane's Docker machine (`./ci.sh install`, #388, #416): one `gtmworks-install-lane` container on this host's
 # Docker, with its throwaway checkout and work folder, and its removal however the run ends.
 #
+#   room                  stops (exit 1) when the host's Docker has less free space than floor_gb, before a machine starts
 #   start WORK PORT       removes what an earlier run left behind, then starts this run's machine, labelled with WORK
 #   remove WORK LANE_PID  the lane's EXIT trap: stops the lane's own commands, then removes this run's machine, its
 #                         checkout and WORK
@@ -16,6 +17,9 @@
 set -uo pipefail
 name=gtmworks-install-lane
 here=$(cd "$(dirname "$0")/.." && pwd)
+# The free space the lane needs where the host's Docker keeps its data before its machine starts (#3624): the machine
+# takes a copy of every image the proof runs, about 20 GB, and the whole proof's installs, builds and archives grow in it.
+floor_gb=40
 label() { printf 'gtmworks.install-lane=%s' "$1"; }
 
 # Waits while a `docker run` is still starting this run's machine: up to $1 seconds, or as long as it takes with 0.
@@ -74,6 +78,22 @@ remove_files() {
 }
 
 case "${1:-}" in
+ room)
+  # Read where the host's Docker keeps its data; a Docker whose data this machine cannot read (in a VM of its own, as
+  # Docker Desktop's is) gets a note, not a stop, since its room is not known here.
+  root=$(docker info --format '{{.DockerRootDir}}' 2> /dev/null) || root=
+  free_kb=
+  [[ -z $root ]] || free_kb=$(df -Pk "$root" 2> /dev/null | awk 'NR == 2 {print $4}')
+  if [[ ! $free_kb =~ ^[0-9]+$ ]]; then
+    echo "the install lane cannot read the free space where this host's Docker keeps its data (${root:-unknown}): it needs ${floor_gb} GB there" >&2
+    exit 0
+  fi
+  free_gb=$((free_kb / 1024 / 1024))
+  if (( free_kb < floor_gb * 1024 * 1024 )); then
+    echo "the install lane needs ${floor_gb} GB free where this host's Docker keeps its data ($root), which has ${free_gb} GB: free some with \`docker builder prune -af\`, then run it again" >&2
+    exit 1
+  fi
+  ;;
  start)
   work=$2 port=$3
   # The cleanup finds a start still in progress and the lane's own commands with pgrep: without it no machine starts.
@@ -133,5 +153,5 @@ case "${1:-}" in
   else perl -MPOSIX -e 'fork and exit; POSIX::setsid() or die "setsid: $!"; exec @ARGV' bash -c "$watch" < /dev/null > /dev/null 2>&1
   fi
   ;;
- *) echo 'usage: scripts/install-lane-machine.sh start WORK PORT | remove WORK LANE_PID | sweep WORK [LANE_GROUP] | guard LANE_PID WORK' >&2; exit 2;;
+ *) echo 'usage: scripts/install-lane-machine.sh room | start WORK PORT | remove WORK LANE_PID | sweep WORK [LANE_GROUP] | guard LANE_PID WORK' >&2; exit 2;;
 esac

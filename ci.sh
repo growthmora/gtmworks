@@ -453,18 +453,12 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   trap 'bash "$lane" remove "$work" $$ || true' EXIT
   bash "$lane" guard $$ "$work"
   git worktree add -q --detach "$work/src" HEAD
-  bash "$lane" start "$work" "$port"
-  # This shell's Docker stays the host's, so the trap removes the machine there; only the commands meant for the machine
-  # are pointed at it (#416).
-  machine=tcp://127.0.0.1:$port
   export RUNNER_TEMP=$work/tmp INSTALL_REF
   INSTALL_REF=$(git rev-parse HEAD)
   mkdir -p "$RUNNER_TEMP"
-  for attempt in $(seq 1 60); do DOCKER_HOST=$machine docker info > /dev/null 2>&1 && break; sleep 1; done
-  DOCKER_HOST=$machine docker info > /dev/null
-  # Pulls inside this machine stall here (the nested network behind rootless Docker), so every image the job runs comes
-  # from this host's Docker: pulled here once when missing, then loaded in, by digest where the install pins one.
-  # The list is scripts/ci-install-machine.sh's, which also starts CI's machine (#608).
+  # Pulls inside the machine stall here (the nested network behind rootless Docker), so every image the job runs comes
+  # from this host's Docker: built or pulled here first, before the machine starts (#3624), then loaded in, by digest
+  # where the install pins one. The list is scripts/ci-install-machine.sh's, which also starts CI's machine (#608).
   images=$(bash scripts/ci-install-machine.sh images)
   # The work sandbox image every Company's sandbox runs (#392, #393): CI builds it in the run's image job and loads that
   # build; here it is built on this host from the committed checkout's sandbox/Dockerfile on every run (Docker reuses the
@@ -503,9 +497,20 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   export GTMWORKS_IMAGE_PREBUILT=true
   # Behind an HTTPS proxy (a cloud session) Node reaches GitHub through it, as curl and git do.
   [[ -z ${HTTPS_PROXY:-}${https_proxy:-} ]] || export NODE_USE_ENV_PROXY=1
+  # Docker Hub's images through mirror.gcr.io, as CI's machine reads them, because a cloud session's anonymous pulls hit
+  # Docker Hub's rate limit (#3624); Docker Hub answers what the mirror cannot serve.
+  bash scripts/ci-install-machine.sh pull $images
+  # The machine takes a copy of them all: on a host short of room the run stops here, saying how to free some, rather
+  # than half-way through the proof (#3624).
+  bash "$lane" room
   # The release-update area installs the latest published release with that release's own install.sh, which pulls the
   # images it pins itself (#483): this machine must reach their registries, as CI's does, or the area stops there.
-  for image in $images; do docker image inspect "$image" > /dev/null 2>&1 || docker pull -q "$image" > /dev/null; done
+  bash "$lane" start "$work" "$port"
+  # This shell's Docker stays the host's, so the trap removes the machine there; only the commands meant for the machine
+  # are pointed at it (#416).
+  machine=tcp://127.0.0.1:$port
+  for attempt in $(seq 1 60); do DOCKER_HOST=$machine docker info > /dev/null 2>&1 && break; sleep 1; done
+  DOCKER_HOST=$machine docker info > /dev/null
   docker save $images | DOCKER_HOST=$machine docker load > /dev/null
   # The job's containers see only the checkout, so the test packages are a hard-linked copy in it, not a link out of it
   # (CI installs them there with npm ci).
