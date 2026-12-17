@@ -290,7 +290,12 @@ test('fill pulls on the machine each Docker Hub image the proof pulls, by the re
   const { out, calls } = fills();
   assert.equal(out.status, 0, out.stderr);
   const dockerHub = run('images').stdout.trim().split('\n').filter(image => !image.startsWith('mcr.microsoft.com/'));
-  assert.deepEqual(calls.sort(), dockerHub.map(image => `--host tcp://127.0.0.1:2375 pull -q ${image}`).sort());
+  const pulls = calls.filter(line => line.includes(' pull -q '));
+  assert.deepEqual(pulls.sort(), dockerHub.map(image => `--host tcp://127.0.0.1:2375 pull -q ${image}`).sort());
+  // The fixed older releases' install.sh runs `alpine:3.21` and `node:22.14.0-alpine3.21` by tag alone: each pinned image
+  // is found by its tag too, so they pull nothing through the mirror either.
+  const tags = calls.filter(line => line.includes(' tag '));
+  assert.deepEqual(tags.sort(), dockerHub.map(image => `--host tcp://127.0.0.1:2375 tag ${image} ${image.split('@')[0]}`).sort());
 });
 
 test('fill pulls an image again after a pull the mirror left unanswered, and the machine is filled', () => {
@@ -304,5 +309,6 @@ test('fill fails, naming the image, when every try of its pull fails', () => {
   assert.notEqual(out.status, 0);
   assert.match(out.stderr, new RegExp(`install check failed: the machine could not pull ${nginx.replace(/[.]/g, '\\.')}`));
   assert.equal(calls.filter(line => line.endsWith(` pull -q ${nginx}`)).length, 3, 'one try and one more after each wait');
+  assert.ok(!calls.some(line => line.includes(` tag ${nginx} `)), 'an image never pulled is not tagged');
   assert.ok(calls.some(line => line.endsWith(` pull -q ${postgres}`)), 'the other images are still pulled');
 });

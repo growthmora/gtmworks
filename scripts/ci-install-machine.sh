@@ -111,13 +111,16 @@ fill() {
 }
 
 pull_retried() {
-  local delay
+  local delay pulled=false
   for delay in ${INSTALL_PULL_WAITS-20 60}; do
-    docker --host "$machine" pull -q "$1" > /dev/null && return 0
+    docker --host "$machine" pull -q "$1" > /dev/null && { pulled=true; break; }
     echo "the machine's pull of $1 failed: pulling it again in ${delay} s" >&2
     sleep "$delay"
   done
-  docker --host "$machine" pull -q "$1" > /dev/null || { echo "install check failed: the machine could not pull $1" >&2; return 1; }
+  $pulled || docker --host "$machine" pull -q "$1" > /dev/null || { echo "install check failed: the machine could not pull $1" >&2; return 1; }
+  # The fixed older releases run their helpers by tag alone (alpine:3.21, node:22.14.0-alpine3.21 in their install.sh),
+  # and an image pulled by its digest carries no tag: the tag is pointed at the pinned image too, as `pull` does.
+  [[ ${1%@*} == "$1" || ! ${1%@*} =~ :[^/]+$ ]] || docker --host "$machine" tag "$1" "${1%@*}"
 }
 
 # A removal of nothing is no failure.
