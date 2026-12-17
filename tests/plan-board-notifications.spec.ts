@@ -55,18 +55,19 @@ async function call(request:APIRequestContext,method:string,path:string,body?:un
 }
 function read(text:string) { try { return text?JSON.parse(text):null; } catch { return text; } }
 const inside=(page:Page)=>page.frameLocator('iframe');
-/** The highest notification id so far, to read what a step made. */
-const lastNote=async ()=>Number((await laneRowsAsync('select coalesce(max(id),0)::bigint as id from plan_board.notifications'))[0].id);
-/** Who each notification since `after` went to, and its kind, by the person's seed name, sorted. */
-const toldSince=async (after:number)=>(await laneRowsAsync(`select person_id,kind from plan_board.notifications where id>${after} order by id`))
- .map(row=>`${named[row.person_id as string]??row.person_id} ${row.kind}`).sort();
+/** The notifications since `after`, by id: each one's id, and who it went to, by the person's seed name, and its kind. */
+const notesSince=async (after:number)=>(await laneRowsAsync(`select id,person_id,kind from plan_board.notifications where id>${after} order by id`))
+ .map(row=>({id:Number(row.id),told:`${named[row.person_id as string]??row.person_id} ${row.kind}`}));
+const toldOf=(notes:{told:string}[])=>notes.map(one=>one.told).sort();
 
 test('through the gate, each notification reaches the people it is about and no one else, and each person reads and marks their own',async({browser})=>{
- const admin=await signedIn(browser,'reviewer@example.com',home);
- const member=await signedIn(browser,'manager@example.com',home);
- const observer=await signedIn(browser,'multi@example.com',home);
- const viewer=await signedIn(browser,'viewer@example.com',home);
- const owner=await signedIn(browser,'omar@example.com',home);
+ // The five sign in at once, each in their own browser: one after another they took a quarter of the test's time, and on a
+ // loaded shard the whole journey ran past its 60 s (#2114).
+ const [admin,member,observer,viewer,owner]=await Promise.all(['reviewer','manager','multi','viewer','omar'].map(name=>signedIn(browser,`${name}@example.com`,home)));
+ // Who each notification since the last read went to, and its kind, sorted; the next read starts after them. One read of
+ // the lane's database a step, each a `docker exec` (#2114): a second read for the highest id took the rest of the time.
+ let at=0;
+ const told=async ()=>{ const notes=await notesSince(at); at=notes.at(-1)?.id??at; return toldOf(notes); };
  try {
   // A board of the Company made by a Contributor, its Admin, with a Member and an Observer; the Company's Viewer and
   // Administrator read it, being Members of the Company.
@@ -80,14 +81,12 @@ test('through the gate, each notification reaches the people it is about and no 
   // its lists and a card, and watching, tells no one; the two put on the board are told of it.
   expect((await call(observer.request,'PUT',`cards/${card}/watch`,{watching:true})).status).toBe(200);
   expect((await call(viewer.request,'PUT',`boards/${board}/watch`,{watching:true})).status).toBe(200);
-  expect((await toldSince(0))).toEqual(['manager addedToBoard','multi addedToBoard']);
+  expect(await told()).toEqual(['manager addedToBoard','multi addedToBoard']);
 
-  let at=(await lastNote());
-  const step=async(done:Promise<{status:number,body:unknown}>,told:string[])=>{
+  const step=async(done:Promise<{status:number,body:unknown}>,toldNow:string[])=>{
    const answer=await done;
    expect(answer.status,JSON.stringify(answer.body)).toBeLessThan(300);
-   expect((await toldSince(at))).toEqual([...told].sort());
-   at=(await lastNote());
+   expect(await told()).toEqual([...toldNow].sort());
   };
   // Put on the card: the person put on it, and whoever follows it, of someone put on it.
   await step(call(admin.request,'POST',`cards/${card}/members`,{person:people.manager}),['manager addedToCard','multi memberAddedToCard','viewer memberAddedToCard']);
@@ -129,14 +128,12 @@ test('through the gate, each notification reaches the people it is about and no 
   await step(call(admin.request,'PATCH',`cards/${card}`,{dates:{start:null,due:null,repeat:null,reminder:null}}),followers.map(one=>`${one} dueRemoved`));
   // Copied with its members: they are put on the copy; whoever watches its list or the board, of a card added.
   expect((await call(admin.request,'POST',`cards/${card}/copy`,{name:'Brief again',keep:['members'],list:doing,position:65536})).status).toBe(201);
-  expect((await toldSince(at))).toEqual(['manager addedToCard','viewer cardAdded']);
-  at=(await lastNote());
+  expect(await told()).toEqual(['manager addedToCard','viewer cardAdded']);
   // Taken off the card: them, and whoever else follows it, of someone taken off (the Member still watches its list).
   await step(call(admin.request,'DELETE',`cards/${card}/members/${people.manager}`),['manager removedFromCard','multi memberRemovedFromCard','viewer memberRemovedFromCard']);
   // A list added, archived and restored: whoever watches the board (or the list).
   const later=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Later'})).body.id as string;
-  expect((await toldSince(at))).toEqual(['viewer listAdded']);
-  at=(await lastNote());
+  expect(await told()).toEqual(['viewer listAdded']);
   await step(call(admin.request,'PATCH',`lists/${later}`,{archived:true}),['viewer listArchived']);
   await step(call(admin.request,'PATCH',`lists/${later}`,{archived:false}),['viewer listRestored']);
   // The board closed and reopened: its members.
@@ -144,7 +141,7 @@ test('through the gate, each notification reaches the people it is about and no 
   await step(call(admin.request,'PATCH',`boards/${board}`,{closed:false}),['manager boardReopened','multi boardReopened']);
   // A Member of the Company joins it (its Company editing on): its Admins.
   expect((await call(admin.request,'PATCH',`boards/${board}`,{companyEditing:true})).status).toBe(200);
-  at=(await lastNote());
+  await told();
   await step(call(owner.request,'POST',`boards/${board}/join`),['reviewer memberJoined']);
   // Put on the board, given another role there and taken off it (still reading the Company's board): them alone.
   await step(call(admin.request,'POST',`boards/${board}/members`,{person:people.layla,role:'member'}),['layla addedToBoard']);
@@ -160,10 +157,10 @@ test('through the gate, each notification reaches the people it is about and no 
   const soon=(await call(admin.request,'POST',`lists/${ideas}/cards`,{name:'Launch'})).body.id as string;
   await call(admin.request,'POST',`cards/${soon}/members`,{person:people.manager});
   await call(observer.request,'PUT',`cards/${soon}/watch`,{watching:true});
-  at=(await lastNote());
+  await told();
   await call(admin.request,'PATCH',`cards/${soon}`,{dates:{start:null,due:new Date(Date.now()+60*60*1000).toISOString(),repeat:null,reminder:120}});
-  await expect.poll(async ()=>(await toldSince(at)).filter(one=>one.endsWith('dueSoon')),{timeout:15000}).toEqual(['manager dueSoon','multi dueSoon']);
-  at=(await lastNote());
+  await expect.poll(async ()=>toldOf(await notesSince(at)).filter(one=>one.endsWith('dueSoon')),{timeout:15000}).toEqual(['manager dueSoon','multi dueSoon']);
+  await told();
 
   // A board made private: a Member of the Company who is not on it no longer reads it, so is no longer told of it, and
   // no longer reads what they were told of it. The Member, taken off the card, still watches the list it is in.
