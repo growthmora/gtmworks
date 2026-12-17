@@ -36,6 +36,9 @@
 // request run, whether a newer run of this pull request superseded it (`superseded`); when one did, the steps that
 // judge are skipped and the verdict passes naming it, so a superseded run never reports a failure: the newer run judges
 // the pull request. A run cancelled with no newer run (a cancel by hand, a job past its ceiling) is still red.
+// A manual run on a branch other than main (#3626): a newer manual run on the same branch cancels it in progress (ci.yml's
+// and full-suite.yml's concurrency), on any head, and it is superseded the same way: by any newer manual run of its
+// group on the branch, read from CI's manual runs and, for a whole-suite run, from `Full suite after merge`'s too.
 import { appendFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
@@ -49,17 +52,19 @@ import { pathToFileURL } from 'node:url';
  * superseded: edits have a concurrency group of their own, so a newer edit never cancels a push run, and a push run
  * cancelled by hand or past its ceiling stays red after one.
  */
-export function superseded({ runId, headSha, headRepo, prNumber, edit = false, runs }) {
-  const ours = run => !prNumber || !run.prs?.length || run.prs.map(Number).includes(Number(prNumber));
+export function superseded({ runId, headSha, headRepo, prNumber, edit = false, manual = false, runs }) {
+  const ours = run => manual || !prNumber || !run.prs?.length || run.prs.map(Number).includes(Number(prNumber));
   const newer = runs.filter(run => Number(run.id) > Number(runId) && (!headRepo || !run.head_repo || run.head_repo === headRepo) && ours(run))
-    .filter(run => run.head_sha !== headSha || edit)
+    // A manual run (#3626) has a group per branch, not per head: any newer manual run of it cancelled this one.
+    .filter(run => run.head_sha !== headSha || edit || manual)
     .sort((a, b) => b.id - a.id)[0];
   if (!newer) return '';
   return `run ${newer.id} on ${newer.head_sha === headSha ? 'the same head' : `head ${String(newer.head_sha).slice(0, 7)}`}`;
 }
 
 function supersededStep() {
-  const { REPO, RUN_ID, HEAD_SHA, HEAD_REF, HEAD_REPO, PR_NUMBER, EDIT_RUN, EDIT_SUPERSEDED_BY, GITHUB_OUTPUT } = process.env;
+  const { REPO, RUN_ID, HEAD_SHA, HEAD_REF, HEAD_REPO, PR_NUMBER, EDIT_RUN, EDIT_SUPERSEDED_BY, MANUAL_RUN, MANUAL_FULL, GITHUB_OUTPUT } = process.env;
+  const manual = MANUAL_RUN === 'true';
   // An edit whose commit the pull request moved past (#3540): its edit-code-result job read the newer head and ended
   // green, so this run judges nothing; the newer head's run does.
   if (EDIT_SUPERSEDED_BY) {
@@ -68,12 +73,19 @@ function supersededStep() {
     if (GITHUB_OUTPUT) appendFileSync(GITHUB_OUTPUT, `by=${by}\n`);
     return;
   }
-  const read = spawnSync('gh', ['api', `repos/${REPO}/actions/workflows/ci.yml/runs?event=pull_request&branch=${encodeURIComponent(HEAD_REF ?? '')}&per_page=100`, '--jq', '.workflow_runs[] | {id, head_sha, head_repo: .head_repository.full_name, prs: [.pull_requests[]?.number]}'], { encoding: 'utf8', timeout: 120_000 });
-  // A read that fails proves no newer run, so the verdict stays as strict as before.
-  if (read.status !== 0) console.error(`Reading the branch's runs failed: ${(read.stderr || read.error?.message || '').trim()}`);
-  const runs = read.status === 0 ? read.stdout.split('\n').filter(Boolean).map(line => JSON.parse(line)) : [];
-  const by = superseded({ runId: RUN_ID, headSha: HEAD_SHA, headRepo: HEAD_REPO, prNumber: PR_NUMBER, edit: EDIT_RUN === 'true', runs });
-  console.log(by ? `This run was superseded by ${by}.` : 'No newer run for this pull request: the cancel is judged.');
+  // A pull request's run reads CI's pull request runs on its branch. A manual run (#3626) reads CI's manual runs, and a
+  // whole-suite one also `Full suite after merge`'s by hand, which share its group: each calls CI with `full`.
+  const workflows = !manual ? ['ci.yml'] : MANUAL_FULL === 'true' ? ['ci.yml', 'full-suite.yml'] : ['ci.yml'];
+  const event = manual ? 'workflow_dispatch' : 'pull_request';
+  const runs = new Map();
+  for (const workflow of workflows) {
+    const read = spawnSync('gh', ['api', `repos/${REPO}/actions/workflows/${workflow}/runs?event=${event}&branch=${encodeURIComponent(HEAD_REF ?? '')}&per_page=100`, '--jq', '.workflow_runs[] | {id, head_sha, head_repo: .head_repository.full_name, prs: [.pull_requests[]?.number]}'], { encoding: 'utf8', timeout: 120_000 });
+    // A read that fails proves no newer run, so the verdict stays as strict as before.
+    if (read.status !== 0) console.error(`Reading the branch's runs of ${workflow} failed: ${(read.stderr || read.error?.message || '').trim()}`);
+    else for (const line of read.stdout.split('\n').filter(Boolean)) { const run = JSON.parse(line); runs.set(String(run.id), run); }
+  }
+  const by = superseded({ runId: RUN_ID, headSha: HEAD_SHA, headRepo: HEAD_REPO, prNumber: PR_NUMBER, edit: EDIT_RUN === 'true', manual, runs: [...runs.values()] });
+  console.log(by ? `This run was superseded by ${by}.` : `No newer ${manual ? 'manual run on this branch' : 'run for this pull request'}: the cancel is judged.`);
   if (GITHUB_OUTPUT) appendFileSync(GITHUB_OUTPUT, `by=${by}\n`);
 }
 

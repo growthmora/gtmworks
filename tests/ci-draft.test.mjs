@@ -163,6 +163,22 @@ test('an edit alone runs in a concurrency group of its own, and a retarget keeps
   assert.equal(group('push'), 'ci-refs/pull/2411/head');
 });
 
+// #3626: a newer manual run on a branch other than main cancels the older one in progress, in CI (dispatched with `full`
+// or not) and in `Full suite after merge` dispatched by hand, whose call to CI reads that event. main's runs are never
+// cancelled (decision 0175, ADR 0055), and a pull request's newer run cancels its older one as before.
+test('a newer manual run on a branch cancels the older one, and main\'s runs are never cancelled', async () => {
+  const { load } = await import('js-yaml');
+  const full = load(readFileSync(resolve('.github/workflows/full-suite.yml'), 'utf8'));
+  const cancels = (workflow, event_name, ref) => evaluate(String(workflow.concurrency['cancel-in-progress']), { github: { event_name, ref, event: {} }, needs: {} });
+  for (const workflow of [ci, full]) {
+    assert.equal(cancels(workflow, 'workflow_dispatch', 'refs/heads/claude/a-ticket'), true, 'a manual run on a branch');
+    for (const event of ['push', 'schedule', 'workflow_dispatch']) assert.equal(cancels(workflow, event, 'refs/heads/main'), false, `main, ${event}`);
+  }
+  assert.equal(cancels(ci, 'pull_request', 'refs/pull/7/merge'), true, 'a pull request, unchanged');
+  assert.equal(cancels(ci, 'merge_group', 'refs/heads/gh-readonly-queue/main/pr-7-abc'), false, 'a group of the merge queue');
+  assert.equal(cancels(full, 'pull_request', 'refs/pull/7/merge'), false, 'full-suite.yml has no pull request run');
+});
+
 test('a draft and a ready pull request start the same jobs for the same files', () => {
   for (const files of [heavyFiles, screenFiles, documentFiles]) {
     assert.deepEqual(

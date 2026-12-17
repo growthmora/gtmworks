@@ -57,8 +57,12 @@ concurrency:
   # and a bot edits the body too (CodeRabbit writes its summary there). An edit that retargets the pull request moves
   # the diff and keeps the branch's group, as a push does. The whole suite (`full`, #2800) has a group of its own, so
   # `Full suite after merge` on main never holds CI's own push run, nor waits behind it.
+  # A newer run cancels the older one in progress on a pull request, and on a manual run on a branch other than main
+  # (#3626): this workflow dispatched by hand, or `Full suite after merge` dispatched by hand, whose call to it reads that
+  # event; a superseded head stops using runners, and its `check` passes naming the newer run (scripts/ci-verdict.mjs).
+  # main's runs are never cancelled (decision 0175, ADR 0055): each ends with its verdict.
   group: ci-${{ github.ref }}${{ inputs.full && '-full' || '' }}${{ github.event_name == 'pull_request' && github.event.action == 'edited' && github.event.changes.base == null && '-edit' || '' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main') }}
 
 jobs:
   changes:
@@ -1815,15 +1819,19 @@ jobs:
       # run, a newer edit. If one did, that run judges the pull request, every step that judges below is skipped and the
       # verdict passes naming it. Any other cancel (by hand, a job past its ceiling) stays red. An edit whose commit is no
       # longer the pull request's head (#3540) is superseded the same way, by the head its edit-code-result job read.
+      # A manual run on a branch other than main (#3626) asks the same: a newer manual run on the branch cancels it.
       - name: a run a newer one superseded
         id: superseded
-        if: ${{ github.event_name == 'pull_request' && (contains(needs.*.result, 'cancelled') || needs.edit-code-result.outputs.superseded-by != '') }}
+        if: ${{ (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main')) && (contains(needs.*.result, 'cancelled') || needs.edit-code-result.outputs.superseded-by != '') }}
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           RUN_ID: ${{ github.run_id }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          HEAD_REF: ${{ github.head_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          HEAD_REF: ${{ github.head_ref || github.ref_name }}
+          # #3626: a manual run's group is its branch's, and a whole-suite one shares it with `Full suite after merge`.
+          MANUAL_RUN: ${{ github.event_name == 'workflow_dispatch' }}
+          MANUAL_FULL: ${{ inputs.full }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           # Only this pull request's runs supersede it, not another's on the same branch (#2881).
           PR_NUMBER: ${{ github.event.pull_request.number }}
