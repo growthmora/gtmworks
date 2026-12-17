@@ -255,3 +255,37 @@ test('evidence recorded before an observation was defined as it is now certifies
   assert.equal(old['missing: candidate start-up: private signed-in checks'].verdict, 'inconclusive');
   assert.notEqual(overall(old), 'go');
 });
+
+test('a failed poll of the connections proves nothing: it is missing coverage, never a connection seen gone (#3591)', async () => {
+  const { connectionLives, tcpTable } = await import('../scripts/pair-handoff-connections.mjs');
+  const header = '  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode';
+  const engine = '   1: 0200A8C0:A1B2 0300A8C0:23A7 01 00000000:00000000 00:00000000 00000000  1000        0 1 1 0 20 4 30 10 -1';
+  assert.deepEqual(tcpTable({ code: 0, out: `${header}\n${engine}\n` }), [{ local: { ip: '192.168.0.2', port: 0xA1B2 }, remote: { ip: '192.168.0.3', port: 9127 }, state: 'established' }]);
+  assert.deepEqual(tcpTable({ code: 0, out: `${header}\n` }), [], 'a table with no connection: none');
+  assert.equal(tcpTable({ code: 1, out: '' }), null, 'the read failed');
+  assert.equal(tcpTable({ code: 0, out: '' }), null, 'nothing read, though the shell said it went well: not a container with no connections');
+  assert.equal(tcpTable({ code: 0, out: 'cat: /proc/net/tcp: No such file or directory\n' }), null, 'no table');
+
+  const one = [{ ends: '41394 192.168.0.3:9127', what: 'out gtmworks-engine-first:9127' }];
+  const lives = connectionLives();
+  lives.poll(one, 1200, 1);
+  lives.poll(null, 1450, 2);
+  lives.poll(null, 1700, 3);
+  assert.equal(lives.lives[0].gone, null, 'failed polls end no life');
+  assert.equal(lives.unread, true, 'and are missing coverage');
+  lives.poll([], 1950, 4);
+  assert.equal(lives.lives[0].gone, 1950, 'only a successful poll without it sees it gone');
+  lives.poll(one, 2200, 5);
+  assert.equal(lives.lives.length, 2, 'the same ends seen again later are another connection');
+
+  const clean = connectionLives();
+  clean.poll(one, 1200, 1); clean.poll([], 1450, 2);
+  assert.equal(clean.unread, false);
+  // As judged: a connection whose polls failed after it was seen is never a one-answer call, and the observation stays
+  // short of a pass for the missing coverage.
+  const pages = ['home', 'account'].map(page => ({ page, status: 200, location: null, build: 'B', signedIn: true, signInForm: false }));
+  const judged = (log, unread) => privateStartup({ ...withRequests({ sampled: 4, ready: 10, unread, effects: [], connections: log.lives, requests: [] }, [{ wallFrom: 1000, wallTo: 2000 }], { from: 0, to: 30000 }), pages }).verdict;
+  const hidden = connectionLives(); hidden.poll(one, 1200, 1); hidden.poll(null, 1450, 2);
+  assert.equal(judged(hidden, ['connections']), 'fail', 'never seen gone: an effect');
+  assert.equal(judged(clean, []), 'pass', 'seen gone inside the check: its call of one answer');
+});
