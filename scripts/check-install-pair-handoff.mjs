@@ -48,6 +48,7 @@ import { acknowledgedWrite, destinationsOf, evidenceFormat, failoverWitness, fai
 // builds, the pinned Add-on, the Engine, worker, gateway and database images.
 import { ownerKey, ownerKeyHeader, openTurnsPath } from '../lib/open-turns-read.mjs';
 import { gatewayDestinations, logged, pairLogFile, routedConf as pairRoutedConf, slowServed } from './pair-routing.mjs';
+import { routeBack } from './pair-route-back.mjs';
 
 const origin=process.env.APP_ORIGIN||'http://127.0.0.1:3000';
 const anon=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, service=process.env.SUPABASE_SERVICE_ROLE_KEY, engineKey=process.env.ENGINE_KEY;
@@ -1347,10 +1348,12 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
   * again from the start: over a second for the visitor. A read held by a frozen one goes on to A by itself once the
   * candidate's try ends (scripts/pair-routing.mjs candidateTryMs). */
  const recover=async(/** @type {string} */ why)=>{
-  const routing=await route(alone(),`back to verified A: the candidate ${why}`,['A']);
-  const state=(await inspect(candidate))?.State;
-  if(state?.Paused) await docker('POST',`/containers/${candidate}/kill`).catch(async()=>{ await docker('POST',`/containers/${candidate}/unpause`).catch(()=>null); await docker('POST',`/containers/${candidate}/kill`).catch(()=>null); });
-  else if(state?.Running) await docker('POST',`/containers/${candidate}/stop?t=10`).catch(()=>null);
+  const routing=await routeBack({
+   state:async()=>(await inspect(candidate))?.State??null,
+   route:()=>route(alone(),`back to verified A: the candidate ${why}`,['A']),
+   kill:()=>docker('POST',`/containers/${candidate}/kill`).catch(async()=>{ await docker('POST',`/containers/${candidate}/unpause`).catch(()=>null); await docker('POST',`/containers/${candidate}/kill`).catch(()=>null); }),
+   stop:()=>docker('POST',`/containers/${candidate}/stop?t=10`).catch(()=>null),
+  });
   const gateNow=await call('GET',`${addonPath}/api/me`,member.cookie,undefined,{timeout:10000}).catch(()=>({status:'failed',body:null}));
   const deniedNow=await deniedRead().catch(()=>'failed');
   return {routed:{from:routing.from,to:routing.to},confirmed:routing.confirmed,addon:{status:gateNow.status,role:gateNow.body?.role??null},denied:deniedNow};

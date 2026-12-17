@@ -23,28 +23,6 @@ const logFormat=`log_format pair_proof '$msec|$remote_addr|$request_method|$uri|
 // location for the run (slowServed).
 const slowReplies='map $arg_pair $pair_rate { ~^slow-(?<pair_slow>[0-9]+)- $pair_slow; default 0; }\n';
 export const logged=(/** @type {string} */ conf)=>`${logFormat}${slowReplies}${conf.replace('    listen 8080;\n',`    listen 8080;\n    access_log ${pairLogFile} pair_proof;\n    limit_rate $pair_rate;\n    add_header X-Pair-Request $request_id always;\n    proxy_set_header X-Pair-Request $request_id;\n`)}`;
-/** The gateway's file for a pair (#3523, #3525). The owner, A's web container, keeps every API route, stream and socket
- * (`/api/`, `/mcp`, the Screen's and boards' sockets, the Conversation's live read, the Hermes dashboard and the Plan
- * board Add-on's gate): a page process takes none. A page part (a document, its RSC reads and Server Actions, its files)
- * goes to the build its document names (`x-deployment-id`, or `?dpl=` on a file), a request naming none to `page`, and
- * one naming a build no generation serves is refused, 421, never answered by another build.
- * A candidate that fails never leaves a page part unanswered (#3526): whenever page parts go to a candidate, they go to
- * it with A as the backup of one upstream, so a request the candidate cannot take is taken by A, request by request,
- * until the install is routed back. A connection is given 100 ms on the install's own bridge (a killed container's
- * address drops every packet), and a request goes on to A only when nginx may send it again: a read, or a write it never
- * sent (`proxy_next_upstream`'s default keeps a write it sent to the candidate there, so a write is never sent twice).
- * A request naming a build has no backup: no other build answers it. `page` is the address the gate validated, so a
- * name another container takes later is never what serves.
- * A request the run marks `stream-` goes through a location that streams its body to the page process as it arrives
- * (`proxy_request_buffering off`), so a write can be in flight on the candidate when it fails (#3526); every other
- * request is read whole by the gateway first, as nginx does by default.
- * Options for the adverse cases and broken fixtures: `failover` false (no backup: a dead candidate's pages go
- * unanswered), `resend` (a write sent to the candidate sent again to A: a blind resend), `byIdentity` false (every page
- * part to `page`, whatever build drew it), `failClosed` false (an unknown identity to `page`), `apiTo` (the API to
- * another container), `staticTo` (every file to one container: a mixed pair) and `deadAddon` (the Add-on's gate routed
- * nowhere).
- * @param {string} servedConf the served routing, scripts/install-nginx.conf
- * @param {{page:string,builds?:Record<string,string>,failover?:boolean,resend?:boolean,byIdentity?:boolean,failClosed?:boolean,apiTo?:string|null,staticTo?:string|null,deadAddon?:boolean}} routing */
 /** How long the candidate has to start answering a read naming no build before its backup, A, is asked instead (#3651):
  * the blind limit (1000 ms) less the time A takes to answer the heaviest page under the failure matrix's load (its member
  * page, 345 ms at p90 in run 662c179) and the gateway's own margin. A frozen candidate (a paused one: its kernel takes
@@ -67,6 +45,28 @@ export function gatewayDestinations(uri,upstream,sent) {
  const kept=to?to.map((address,index)=>({address,bytes:bytes?.[index]??null})).filter(({address})=>address!==tryHandover):null;
  return {uri:uri.startsWith(`${tryPrefix}/`)?uri.slice(tryPrefix.length):uri,to:kept?.map(({address})=>address)??null,sent:bytes&&kept?kept.map(({bytes:count})=>count):null};
 }
+/** The gateway's file for a pair (#3523, #3525). The owner, A's web container, keeps every API route, stream and socket
+ * (`/api/`, `/mcp`, the Screen's and boards' sockets, the Conversation's live read, the Hermes dashboard and the Plan
+ * board Add-on's gate): a page process takes none. A page part (a document, its RSC reads and Server Actions, its files)
+ * goes to the build its document names (`x-deployment-id`, or `?dpl=` on a file), a request naming none to `page`, and
+ * one naming a build no generation serves is refused, 421, never answered by another build.
+ * A candidate that fails never leaves a page part unanswered (#3526): whenever page parts go to a candidate, they go to
+ * it with A as the backup of one upstream, so a request the candidate cannot take is taken by A, request by request,
+ * until the install is routed back. A connection is given 100 ms on the install's own bridge (a killed container's
+ * address drops every packet), and a request goes on to A only when nginx may send it again: a read, or a write it never
+ * sent (`proxy_next_upstream`'s default keeps a write it sent to the candidate there, so a write is never sent twice).
+ * A request naming a build has no backup: no other build answers it. `page` is the address the gate validated, so a
+ * name another container takes later is never what serves.
+ * A request the run marks `stream-` goes through a location that streams its body to the page process as it arrives
+ * (`proxy_request_buffering off`), so a write can be in flight on the candidate when it fails (#3526); every other
+ * request is read whole by the gateway first, as nginx does by default.
+ * Options for the adverse cases and broken fixtures: `failover` false (no backup: a dead candidate's pages go
+ * unanswered), `resend` (a write sent to the candidate sent again to A: a blind resend), `byIdentity` false (every page
+ * part to `page`, whatever build drew it), `failClosed` false (an unknown identity to `page`), `apiTo` (the API to
+ * another container), `staticTo` (every file to one container: a mixed pair) and `deadAddon` (the Add-on's gate routed
+ * nowhere).
+ * @param {string} servedConf the served routing, scripts/install-nginx.conf
+ * @param {{page:string,builds?:Record<string,string>,failover?:boolean,resend?:boolean,byIdentity?:boolean,failClosed?:boolean,apiTo?:string|null,staticTo?:string|null,deadAddon?:boolean}} routing */
 export function routedConf(/** @type {string} */ servedConf,{page,builds={},failover=page!=='web',resend=false,byIdentity=true,failClosed=true,apiTo=null,staticTo=null,deadAddon=false}) {
  const current=failover?'pair_page':`${page}:3000`;
  const known=byIdentity?Object.entries(builds).filter(([id])=>id).map(([id,host])=>`    "${id}" ${host}:3000;\n`).join(''):'';
