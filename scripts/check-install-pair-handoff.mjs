@@ -182,15 +182,18 @@ async function call(method,path,cookie,body,{timeout=20000}={}) {
 /** A request written by hand on its own connection through the gateway, for what fetch cannot do: its body sent in two
  * halves with `between` run in the gap (a late answer), or the connection dropped `dropAfter` ms after it was sent, its
  * answer never read (a lost acknowledgement). Resolves with the answer's status line, or `dropped`. */
-function handWritten(method,path,cookie,body,{between=null,dropAfter=null}={}) {
+function handWritten(method,path,cookie,body,{between=null,dropAfter=null,lose=false}={}) {
  const url=new URL(origin);
  const payload=Buffer.from(JSON.stringify(body));
  return new Promise((resolve,reject)=>{
   const socket=connect(Number(url.port||80),url.hostname==='localhost'?'127.0.0.1':url.hostname);
   let answer='';
-  socket.on('data',chunk=>{ answer+=chunk.toString('latin1'); });
-  socket.on('error',reject);
-  socket.on('close',()=>resolve(dropAfter!==null?'dropped':answer.split('\r\n')[0]));
+  // `lose` (#3526): the answer is never read, so the client never sees any of it, whole or in part; the connection is
+  // dropped `dropAfter` ms after the request went out, and what is resolved is how many bytes of it had reached the
+  // client's socket, unread (`answerBytesUnread`). The write's own effect is read back separately.
+  if(!lose) socket.on('data',chunk=>{ answer+=chunk.toString('latin1'); });
+  socket.on('error',error=>lose?resolve({lost:true,read:0,error:String(error.message).slice(0,60)}):reject(error));
+  socket.on('close',()=>resolve(lose?{lost:true,read:0,answerBytesUnread:socket.bytesRead}:dropAfter!==null?'dropped':answer.split('\r\n')[0]));
   socket.on('connect',async()=>{
    socket.write(`${method} ${path} HTTP/1.1\r\nHost: ${url.host}\r\nOrigin: ${origin}\r\nCookie: ${cookie}\r\nContent-Type: application/json\r\nContent-Length: ${payload.length}\r\nConnection: close\r\n\r\n`);
    const half=Math.floor(payload.length/2);
@@ -1203,15 +1206,18 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
   const turn={word:token('pair-event'),conversation:randomUUID(),sendKey:randomUUID(),at:now()};
   const turnBody={company,conversation:turn.conversation,sendKey:turn.sendKey,message:`Hold this Turn and answer with ${turn.word}.`,agent:profile.id};
   const lost=await Promise.all([
-   handWritten('POST',`${addonPath}/api/cards/${card}/comments`,member.cookie,{body:comment,request:keyFrom(comment)},{dropAfter:1500}),
-   handWritten('PATCH',`${addonPath}/api/cards/${card}`,member.cookie,{description,opened},{dropAfter:1500}),
-   handWritten('PATCH',`${addonPath}/api/cards/${card}`,member.cookie,{list:lists[list],position},{dropAfter:1500}),
-   handWritten('POST',`/api/conversations?pair=${token('pair-turn')}`,admin.cookie,turnBody,{dropAfter:3000})]).catch(error=>[String(error?.message).slice(0,80)]);
+   handWritten('POST',`${addonPath}/api/cards/${card}/comments`,member.cookie,{body:comment,request:keyFrom(comment)},{dropAfter:1500,lose:true}),
+   handWritten('PATCH',`${addonPath}/api/cards/${card}`,member.cookie,{description,opened},{dropAfter:1500,lose:true}),
+   handWritten('PATCH',`${addonPath}/api/cards/${card}`,member.cookie,{list:lists[list],position},{dropAfter:1500,lose:true}),
+   handWritten('POST',`/api/conversations?pair=${token('pair-turn')}`,admin.cookie,turnBody,{dropAfter:3000,lose:true})]).catch(error=>[String(error?.message).slice(0,80)]);
+  // A first attempt counts as one whose answer was lost only when the client read none of it (`read` 0).
+  const answerLost=(/** @type {number} */ index)=>Boolean(lost[index]&&typeof lost[index]==='object'&&lost[index].lost===true&&lost[index].read===0);
   // Each first attempt's own effect, read before the failure: a retry is credited as one after a lost answer only when
   // the first was seen stored (or its Turn seen open on the owner); otherwise it proves nothing of the kind.
   const descriptionsOf=()=>counted(`select count(*) from plan_board.activity where card_id='${card}' and kind='card.described' and after->>'description'='${description}'`);
   const movesOf=()=>counted(`select count(*) from plan_board.activity where card_id='${card}' and kind='card.moved' and after->>'list'='${lists[list]}' and (after->>'position')::numeric=${position}`);
-  const landed={comment:await commentsOf(comment),description:await descriptionsOf(),move:await movesOf(),turn:(await openNow())?.has(turn.conversation)??null};
+  // Seen stored (or open) only for a first attempt whose answer the client never read; otherwise not observed (null).
+  const landed={comment:answerLost(0)?await commentsOf(comment):null,description:answerLost(1)?await descriptionsOf():null,move:answerLost(2)?await movesOf():null,turn:answerLost(3)?(await openNow())?.has(turn.conversation)??null:null};
   const lateText=token('comment');
   const late=call('POST',`${addonPath}/api/cards/${card}/comments?pair=${token('slow-120')}`,member.cookie,{body:lateText,request:keyFrom(lateText)},{timeout:90000}).then(answer=>({status:answer.status,at:now()}),()=>({status:'failed',at:now()}));
   return {lost,landed,again:async()=>{
@@ -1240,10 +1246,11 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  const liveAbort=new AbortController();
  const holdTurn=async()=>{ const word=token('pair-event'), at=now(); const turn={...await conversationTurn(admin.cookie,word),word,at,livePair:token('pair-conversation-live')}; failureTurns.push({...turn,live:liveReadOf(turn)}); };
  const liveReadOf=(/** @type {{conversation:string,livePair:string}} */ turn)=>fetch(`${origin}/api/conversation-live?company=${company}&conversation=${turn.conversation}&pair=${turn.livePair}`,{headers:{cookie:admin.cookie,origin},signal:liveAbort.signal}).then(async answer=>{
+  const openedAt=now();
   let text='', error=null; try { for await (const chunk of answer.body) text+=Buffer.from(chunk).toString('utf8'); } catch(caughtError) { error=liveAbort.signal.aborted?null:String(caughtError?.message).slice(0,80); }
   const lines=text.split('\n').filter(Boolean).map(line=>{ try { const said=JSON.parse(line); return {kind:'beat' in said?'beat':'shelf' in said?'shelf':'end' in said?`end:${said.end}`:Object.keys(said)[0]??'empty',key:typeof said.key==='string'?said.key:null}; } catch { return {kind:'unreadable',key:null}; } });
-  return {status:answer.status,lines,error,endedAt:now(),cutByRun:liveAbort.signal.aborted};
- },()=>({status:'failed',lines:[],error:'failed',endedAt:now(),cutByRun:false}));
+  return {status:answer.status,lines,error,openedAt,endedAt:now(),cutByRun:liveAbort.signal.aborted};
+ },()=>({status:'failed',lines:[],error:'failed',openedAt:null,endedAt:now(),cutByRun:false}));
  await holdTurn();
  /** @type {{file:string,label:string}[]} */
  const jobFiles=[];
@@ -1639,17 +1646,24 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  // Every Turn the cases started has answered before its event is counted: the model holds each `holdSeconds`.
  const lastTurn=Math.max(...failureTurns.map(turn=>turn.at),...failureRecords.map(record=>record.writes?.turn?.at??0));
  await sleep(Math.max(0,lastTurn+holdSeconds*1000+15000-now()));
+ // Each held Turn's live read, with when it opened and ended: a case is credited with a Conversation stream only when one
+ // was open (answered 200, no error) from before its start to after its end (#3526).
+ liveAbort.abort();
+ const liveReadsByTurn=await Promise.all(failureTurns.map(turn=>turn.live));
+ const streamAcross=(/** @type {{from:number,to:number}} */ span)=>liveReadsByTurn.some(read=>read.status===200&&!read.error&&typeof read.openedAt==='number'&&read.openedAt<=span.from&&read.endedAt>=span.to);
  const failureSummaries=[];
  for(const record of failureRecords) {
   const {label}=record;
   const span={from:record.from,to:record.to};
   for(const [name,samples] of Object.entries(evidence.journeys)) observe(`continuity: ${name}, ${label}`,'continuity',[samples,span,{cadence,blindLimit}]);
   const routing={boundary:record.boundary,fault:record.fault,validated:record.validated&&{at:record.validated.at,passed:record.validated.passed},revalidated:record.revalidated&&{at:record.revalidated.at,passed:record.revalidated.passed},
-   commit:record.commit&&{from:record.commit.from,reloaded:record.commit.reloaded,to:record.commit.to},candidateLines:record.commit?null:candidateLinesIn(span),recovery:record.recovery,visits:visitsIn(span),addon:record.addon,held:record.held,
+   commit:record.commit&&{from:record.commit.from,reloaded:record.commit.reloaded,to:record.commit.to},candidateLines:record.commit?null:candidateLinesIn(span),recovery:record.recovery,visits:visitsIn(span),addon:record.addon,held:{...record.held,conversationStream:streamAcross({from:record.from,to:record.to})},
    // The routing seen in use: requests the gateway sent to the candidate from the commit to the route back.
    candidateTried:record.commit?log.filter(line=>line.at>=record.commit.from+wallOffset&&line.at<=(record.recovery?.routed?.to??record.to)+wallOffset&&(line.to??[]).includes('candidate')).length:null,
    // The failover seen: requests logged after the fault whose own line tried the candidate and then A (`web`).
-   kind:record.kind,fellBack:record.commit&&record.fault?log.filter(line=>line.at>=record.fault.at+wallOffset&&line.at<=record.to+wallOffset&&(line.to??[]).indexOf('candidate')!==-1&&(line.to??[]).indexOf('web')>(line.to??[]).indexOf('candidate')).length:null};
+   // A read logged after the fault, answered 200, whose own line tried the candidate and then A (`web`): a 502 that
+   // tried both is no failover.
+   kind:record.kind,fellBack:record.commit&&record.fault?log.filter(line=>line.at>=record.fault.at+wallOffset&&line.at<=record.to+wallOffset&&line.method==='GET'&&line.status===200&&(line.to??[]).indexOf('candidate')!==-1&&(line.to??[]).indexOf('web')>(line.to??[]).indexOf('candidate')).length:null};
   observe(`failure: ${label}: routing`,'failedCandidate',[routing]);
   // Its broken twin, the case's own record with the one thing the case proves taken away: routed back but never seen
   // serving A, or a request having reached a candidate that was never routed.
@@ -1676,7 +1690,14 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
    const writesOnce=[
     // Kept after the route back, never rewound; the tab's own press after the failure, when its build acknowledged it,
     // is the person's later write over it, not a loss.
-    {key:'a theme the candidate acknowledged before it failed, kept after the route back',count:record.ack?ackKept(record.ack,record.ack.themeAfter===record.ack.to||(record.flight.stray?.actions?.some(action=>action.status===200)&&record.ack.themeAfter===record.flight.stray.aimed)?record.ack.to:record.ack.themeAfter):null},
+    // The theme expected after the route back is the latest write acknowledged whole: the tab's press after the failure
+    // when its one answer was a 200 the tab saw finish, else the candidate's acknowledged one. Anything else read back is
+    // a rewind or a lost write; a later press's header alone supersedes nothing.
+    {key:'a theme the candidate acknowledged before it failed, kept after the route back',count:record.ack?(()=>{
+     const later=(record.flight.stray?.actions??[]).filter(action=>typeof action.status==='number');
+     const supersededBy=later.length===1&&later[0].status===200&&later[0].complete===true&&!later[0].notFound?record.flight.stray.aimed:null;
+     const expected=supersededBy??record.ack.to;
+     return ackKept(record.ack,record.ack.themeAfter===expected?record.ack.to:record.ack.themeAfter); })():null},
     ...record.writes.effects,
     {key:'an Agent\'s Turn whose answer was lost, sent again with its send key: its event',count:record.writes.landed?.turn===true?turnEvents:null}];
    observe(`failure: ${ackLabel}: writes across the failure exactly once`,'exactlyOnce',[writesOnce]);
@@ -1693,8 +1714,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  evidence.failures={from:failuresFrom,to:failuresTo,cases:failureSummaries};
  // The work every case had in flight: the held Turns and their events, the first one's live read (it ends with its
  // Turn, never before), and the queued job, each reaching its one owner once.
- liveAbort.abort();
- const liveReads=await Promise.all(failureTurns.map(turn=>turn.live));
+ const liveReads=liveReadsByTurn;
  const jobsDone=await Promise.all(jobFiles.map(async({file,label})=>({file,label,left:await counted(`select count(*) from public.plan_board_file_writes where file='${file}'`),stored:await counted(`select count(*) from storage.objects where bucket_id='plan-board' and name='${company}/${file}'`),callers:callersOf(log.filter(line=>line.uri.includes(file)&&line.method!=='GET'))})));
  observe('failures: the Turns, streams and a queued job in flight across every case, each with its one owner','oneOwner',[[
   ...await Promise.all(failureTurns.map(async(turn,index)=>({id:`a Turn held across the cases (${index+1})`,owner:'web',destinations:await destinationsOfPair(turn.pair),effects:await deliveredCount(turn.conversation,turn.word)}))),

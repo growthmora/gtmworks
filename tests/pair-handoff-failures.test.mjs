@@ -17,7 +17,7 @@ const fellBack = 2;
 const visits = [{ at: 50, identity: 'A' }, { at: 700, identity: 'B' }, { at: 1550, identity: 'A' }, { at: 2200, identity: 'A' }];
 const pinned = { running: 'sha256:2565f9787589', pinned: 'sha256:2565f9787589' };
 /** A Turn working through the whole case and the board stream open: the work in flight a case needs. */
-const held = { turns: 1, boardStream: true };
+const held = { turns: 1, boardStream: true, conversationStream: true };
 
 test('the matrix has twenty cases: four failures at five boundaries', () => {
   assert.equal(failureCases.length, 20);
@@ -62,10 +62,12 @@ test('from the commit: routed back to verified A passes; never routed back, not 
   assert.equal(failedCandidate({ ...after, recovery: { ...recovery, routed: { from: 5000, to: 6100 } } }).verdict, 'fail', 'a route back too late');
 });
 
-test('a case with no Turn, or no board stream, in flight through it is not exercised: inconclusive, while a failure stays one', () => {
+test('a case with no Turn, board stream or Conversation stream in flight through it is not exercised: inconclusive, while a failure stays one', () => {
   const after = { boundary: 'immediately after commit', fault: { at: 700 }, validated, commit, recovery, visits, addon: pinned, candidateTried };
   assert.equal(failedCandidate({ ...after, held: { turns: 0, boardStream: true } }).verdict, 'inconclusive', 'no Turn held through the case');
   assert.equal(failedCandidate({ ...after, held: { turns: 2, boardStream: false } }).verdict, 'inconclusive', 'the board stream closed');
+  assert.equal(failedCandidate({ ...after, held: { turns: 2, boardStream: true, conversationStream: false } }).verdict, 'inconclusive', 'no Conversation stream open across the case');
+  assert.equal(failedCandidate({ ...after, held: { turns: 2, boardStream: true } }).verdict, 'inconclusive', 'the Conversation stream not recorded');
   assert.equal(failedCandidate({ ...after, held: null }).verdict, 'inconclusive', 'not recorded');
   assert.equal(failedCandidate({ ...after, held: null, recovery: null }).verdict, 'fail', 'never routed back');
 });
@@ -125,7 +127,7 @@ test('work in flight: reads answered and writes once pass; an interrupted read, 
 });
 
 test('evidence formats are placed by the order they came, not by their ticket\'s number', () => {
-  const refused = { check: 'failedCandidate', args: [{ boundary: 'before routing', fault: { at: 50 }, validated: { at: 100, passed: false }, commit: null, candidateLines: 0, visits: [{ at: 1, identity: 'A' }], held: { turns: 1, boardStream: true }, addon: pinned }] };
+  const refused = { check: 'failedCandidate', args: [{ boundary: 'before routing', fault: { at: 50 }, validated: { at: 100, passed: false }, commit: null, candidateLines: 0, visits: [{ at: 1, identity: 'A' }], held: { turns: 1, boardStream: true, conversationStream: true }, addon: pinned }] };
   const expected = [{ name: 'case', check: 'failedCandidate', defined: 3615 }, { name: 'older', check: 'exactlyOnce', defined: 3532 }, { name: 'ownerRead', check: 'exactlyOnce', defined: 3561 }];
   const once = { check: 'exactlyOnce', args: [[{ key: 'saved', count: 1 }]] };
   // The order the formats came in: #3532, #3526's branch before it took in #3561, #3561, then #3615 (the branch with

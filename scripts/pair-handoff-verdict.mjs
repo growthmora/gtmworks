@@ -374,7 +374,8 @@ export function faultBoundary({fault,validated,commit}) {
  * every fresh visit is served a pair verified at its time (A always; B only between the commit and the route back) and
  * the Add-on is the pinned one. The route back is confirmed within `recoveryLimit` of the fault. A case is exercised
  * only with work in flight through it (`held`: at least one Turn working through the whole case and the board stream
- * open, each Turn read open from the owner at the case's start and end), with the routing to the candidate seen in use
+ * open, each Turn read open from the owner at the case's start and end, and a Conversation live read open from before
+ * the case's start to after its end), with the routing to the candidate seen in use
  * (`candidateTried`, requests the gateway sent it between the commit and the route back), a candidate that stops
  * answering seen failed over (`fellBack`, a request tried on it and answered by A), both Add-on identities observed,
  * and, after an acknowledged write, with the candidate seen serving visits before it failed. A recorded contradiction fails; a fault that did not land where its case puts it, or a part not observed, is
@@ -382,7 +383,7 @@ export function faultBoundary({fault,validated,commit}) {
  * @param {{boundary:string,fault?:{at:number|null}|null,validated?:{at:number,passed:boolean}|null,revalidated?:{at:number,passed:boolean}|null,
  *  commit?:{from:number,reloaded:number,to:number}|null,candidateLines?:number|null,
  *  recovery?:{detected:number|null,routed:{from:number,to:number}|null,confirmed:boolean|null,addon:{status:number|string,role?:string|null}|null,denied:number|string|null}|null,
- *  visits?:{at:number,identity:string|null}[],addon?:{running:string|null,pinned:string|null},held?:{turns:number,boardStream:boolean}|null,candidateTried?:number|null,
+ *  visits?:{at:number,identity:string|null}[],addon?:{running:string|null,pinned:string|null},held?:{turns:number,boardStream:boolean,conversationStream?:boolean}|null,candidateTried?:number|null,
  *  kind?:string,fellBack?:number|null}} record */
 export function failedCandidate(record) {
  const landed=faultBoundary(record);
@@ -408,7 +409,7 @@ export function failedCandidate(record) {
  if(!record.visits?.length) return unknown('no visit was observed in the case');
  // The pair is judged only from both Add-on identities observed: the one running and the pinned one (#3526).
  if(!record.addon?.running||!record.addon?.pinned) return unknown('the Add-on\'s running and pinned identities were not both observed',{addon:record.addon??null});
- if(!record.held||record.held.turns<1||!record.held.boardStream) return unknown('no Turn, or no board stream, was in flight through the whole case',{held:record.held??null});
+ if(!record.held||record.held.turns<1||!record.held.boardStream||record.held.conversationStream!==true) return unknown('no Turn, board stream or Conversation stream was in flight through the whole case',{held:record.held??null});
  // The routing to the candidate must be seen in use, not taken from the reload's exit (nginx switches its workers
  // after it): at least one request the gateway sent to the candidate between the commit and the route back.
  if(commit&&!(typeof record.candidateTried==='number'&&record.candidateTried>0)) return unknown('no request was seen sent to the candidate while it was routed',{candidateTried:record.candidateTried??null});
