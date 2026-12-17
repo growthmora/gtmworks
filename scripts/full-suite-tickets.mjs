@@ -77,10 +77,14 @@ const shardJob = shard => (/^\d+$/.test(shard) ? `integration (${shard})` : unde
 /** A path inside the checkout, from the runner's absolute one. */
 const checkoutPath = path => String(path ?? '').replace(/^.*?\/(?=tests\/)/, '');
 
+/** What a component test still running when its step was stopped at its limit failed with (#3690). */
+const STOPPED = 'still running when the components step reached its time limit, and stopped (scripts/ci-fast.mjs)';
+
 /** The fast job's failing tests (#3633): its component tests from Vitest's JSON report, and its node tests as
  * scripts/node-test-failures.mjs writes them, so a failing `fast` job names them as a browser shard does. Each names
- * the fast step it failed in. */
-export function fastTests({ components, node = [] } = {}) {
+ * the fast step it failed in. A `components` step stopped at its limit writes no JSON report; each file it still ran
+ * (scripts/vitest-unfinished.mjs) is a failing test then, with the last of its tests reported started (#3690). */
+export function fastTests({ components, node = [], unfinished = [] } = {}) {
   const tests = [];
   for (const file of components?.testResults ?? []) {
     const path = checkoutPath(file.name);
@@ -91,6 +95,11 @@ export function fastTests({ components, node = [] } = {}) {
     // A file's own error (it did not load, a hook threw, also after a test of it failed, #3638's review) is a failure of
     // its own, and so is a failed file that names no error and no failed test.
     if (file.message || (failed.length === 0 && file.status === 'failed')) tests.push({ kind: 'component', step: 'components', name: path, where: path, failure: firstLine(file.message) });
+  }
+  for (const { file, last } of unfinished) {
+    const path = checkoutPath(file);
+    const hint = last?.names?.length ? `the last of its tests reported started: ${last.names.join(' › ')}${last.line ? ` (line ${last.line})` : ''}` : 'none of its tests was reported started';
+    tests.push({ kind: 'component', step: 'components', name: path, where: path, failure: `${STOPPED}; ${hint}` });
   }
   for (const item of node) tests.push({ kind: 'node', step: 'node', name: `${item.file} › ${item.name}`, where: item.line ? `${item.file}:${item.line}` : item.file, failure: firstLine(item.failure) });
   return tests;
@@ -512,6 +521,8 @@ function readFast(folder) {
     // A line that does not read (one cut short) is left out, never the lines beside it.
     node: (read('node-failures.jsonl') ?? '').split('\n').filter(Boolean).map(parse).filter(Boolean),
     steps: parse(read('steps.json')),
+    // What the components step still ran when it was stopped at its limit (#3690); a list that does not read is none.
+    unfinished: [parse(read('components-unfinished.json'))].flat().filter(item => typeof item?.file === 'string'),
   };
 }
 
