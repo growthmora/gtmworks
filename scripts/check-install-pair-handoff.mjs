@@ -1284,6 +1284,9 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
     flight.held=handWritten('POST',`/sign-in?pair=${pair}`,'',{held:pair,pad:'x'.repeat(4000)},{between:async()=>{ await sleep(300); await fault(); faulted(); }})
      .then(line=>({pair,status:Number(String(line).split(' ')[1])||String(line).slice(0,40)}),()=>({pair,status:'failed'}));
     await faultDone;
+    // And the same kind of write by the normal buffered route, its body read whole by the gateway first, sent once the
+    // candidate is paused: the positive control of the live fixture that lets such a write go on to A.
+    flight.buffered=heldWrite();
    } else await fault();
    await afterFault();
   };
@@ -1686,7 +1689,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
   // Its broken twin, the case's own record with the one thing the case proves taken away: routed back but never seen
   // serving A, or a request having reached a candidate that was never routed.
   brokenFixture(`failure: ${label}: routing`,'failedCandidate',[routing.commit?{...routing,recovery:{...routing.recovery,confirmed:false}}:{...routing,candidateLines:(routing.candidateLines??0)+1}]);
-  const {before,after,comment,stray,held}=record.flight;
+  const {before,after,comment,stray,held,buffered}=record.flight;
   const requests=[
    ...(before?[inFlightOf('a page asked just before the fault','GET',before.status,linesOfPair(before.pair))]:[]),
    ...(after?[inFlightOf('a page asked just after the fault','GET',after.status,linesOfPair(after.pair))]:[]),
@@ -1696,6 +1699,8 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
    ...(held?[(()=>{ const lines=linesOfPair(held.pair);
      return {...inFlightOf('a write in flight on the candidate when it failed','POST',held.status,lines,null),effect:'none',reaches:'candidate',
       began:lines.length===1&&typeof lines[0].start==='number'&&record.fault?lines[0].start<record.fault.at+wallOffset:null}; })()]:[]),
+   // The same write by the normal buffered route, sent to the paused candidate: held there, never sent to A.
+   ...(buffered?[{...inFlightOf('a write the paused candidate held, by the normal buffered route','POST',buffered.status,linesOfPair(buffered.pair),null),effect:'none',reaches:'candidate'}]:[]),
    // The candidate-era tab's Server Action just after the failure: answered once by its own build, or refused and not
    // stored. Against a paused candidate it is the write the candidate holds: sent to it (its line's bytes), failed there
    // when it is retired, and never sent to A.
