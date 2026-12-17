@@ -23,11 +23,11 @@ import { appendFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 
-// The jobs `check` judges (scripts/ci-verdict.mjs), by their names in ci.yml: the integration matrix's legs and the
-// install proof's one job per area carry the matrix value. The jobs that only warm a cache or judge nothing are not here.
 // The name `ci.yml`'s `run-name` gives a manual run that repeats chosen browser tests (#3662).
 export const REPEAT_BY_HAND = 'CI, repeat by hand';
 
+// The jobs `check` judges (scripts/ci-verdict.mjs), by their names in ci.yml: the integration matrix's legs and the
+// install proof's one job per area carry the matrix value. The jobs that only warm a cache or judge nothing are not here.
 const judged = name => /^(changes|fast|database|smoke|boot|image|chat-open|cloud-verify|specs|area-specs|integration( \([^)]*\))?)$/.test(name)
   || (name.startsWith('install-') && name !== 'install-measure');
 
