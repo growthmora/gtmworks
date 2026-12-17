@@ -69,11 +69,12 @@ const routeTo=(/** @type {string} */ address)=>{
 };
 const reload=()=>docker('exec',`${run}-gateway`,'nginx','-s','reload');
 /** A page asked through the gateway as a browser asks it, on a fresh connection: its status, the build it names and how
- * long it waited, or the error that ended it. */
-async function page(/** @type {string} */ path,/** @type {RequestInit} */ init={}) {
+ * long it waited, or the error that ended it. `headed` runs once its head has arrived, before its body is read. */
+async function page(/** @type {string} */ path,/** @type {RequestInit} */ init={},/** @type {() => void} */ headed=()=>{}) {
  const at=performance.now();
  try {
   const answer=await fetch(`http://127.0.0.1:${port}${path}`,{signal:AbortSignal.timeout(20000),...init});
+  headed();
   const text=await answer.text();
   return {status:answer.status,build:/g[AB]/.exec(text)?.[0]??null,took:performance.now()-at};
  } catch(error) { return {error:String(/** @type {any} */ (error).cause?.code??/** @type {any} */ (error).message),took:performance.now()-at}; }
@@ -150,10 +151,12 @@ test('a reload of the gateway never cuts a request: no connection is kept open f
 
 test('a candidate killed half-way through a page: the cut page is never passed on as a whole one naming no build', { skip }, async () => {
  await freshCandidate();
- const asked=page('/sign-in?split=800');
- await sleep(300);
- docker('kill',`${run}-candidate`);
- const answer=await asked;
+ // Killed once the page's head and start have reached the browser, so it is surely half-way: the rest is held 10 s, far
+ // past any kill, so a slow runner can neither kill it before the request reaches it (A would answer it) nor after the
+ // page has ended (it would answer whole), as a kill at a fixed time could (#3683).
+ let killed=false;
+ const answer=await page('/sign-in?split=10000',{},()=>{ docker('kill',`${run}-candidate`); killed=true; });
+ assert.ok(killed,`the candidate was killed half-way: ${JSON.stringify(answer)}`);
  assert.ok(!('status' in answer&&answer.status===200&&answer.build===null),`a whole 200 naming no build: ${JSON.stringify(answer)}`);
  assert.ok('error' in answer,'the page the candidate was cut off in is a failed request, as it was');
 });
