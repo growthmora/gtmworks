@@ -39,6 +39,15 @@ in its body; the pass adds `#<pr>` to the line's brackets. A body with no `## Ro
 Hermes's docs-only pull request applies the blocks after the merge, several merged pull requests at once, in
 `ROADMAP.md` and the README's Roadmap list.
 
+## No CI run on the head
+
+GitHub creates no `pull_request` run while a pull request conflicts with its base, so a missing run is read as a
+conflict first, the same conflict the merge queue table below starts with (#3625).
+
+| Case | How it reads | What the session does |
+| --- | --- | --- |
+| No CI run on the head | `gh api repos/growthmora/gtmworks/pulls/<n> --jq .mergeable_state` prints `dirty` | merge `main` into the branch, resolve the conflict, run the checks and push; the run starts on that push. A manual dispatch (`gh workflow run ci.yml --ref <branch>`) is the fallback only when the state is `clean`. Done when the head shows a `pull_request` CI run (`gh api "repos/growthmora/gtmworks/actions/runs?event=pull_request&head_sha=<sha>"`) |
+
 ## GitHub refuses to arm auto-merge
 
 GitHub refuses when the pull request is already in clean status (every requirement met). Read `mergeStateStatus`
