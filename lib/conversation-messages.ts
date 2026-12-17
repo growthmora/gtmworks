@@ -105,7 +105,7 @@ function socketParts(text:string,images?:ReadonlySet<string>):{body:string,image
  if(!shown.length&&!refs.length) return marked?{body:text,images:[],refs:[],via:marked.assistant}:null;
  // The block naming where the Agent's tools open the images' copies (#3558, lib/conversation-references.mjs) is the
  // Agent's to read, never the person's words: cut in its exact shape, one path line for each image.
- const body=withoutWorkCopies(lines.slice(head?head+1:0).join('\n'),shown.length);
+ const body=withoutWorkCopies(lines.slice(head?head+1:0).join('\n'),shown.length,{upTo:true});
  return {body:body===engineQuestion&&shown.length?'':body,images:shown,refs,...(marked?{via:marked.assistant}:{})};
 }
 /** @param {SessionMessage} [message] */
