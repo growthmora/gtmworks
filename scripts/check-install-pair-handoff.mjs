@@ -1678,9 +1678,10 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
    // The routing seen in use: requests the gateway sent to the candidate from the commit to the route back.
    candidateTried:record.commit?log.filter(line=>line.at>=record.commit.from+wallOffset&&line.at<=(record.recovery?.routed?.to??record.to)+wallOffset&&(line.to??[]).includes('candidate')).length:null,
    // The failover seen: requests logged after the fault whose own line tried the candidate and then A (`web`).
-   // A read that began after the fault and before the route back's end, answered 200, whose own line tried the candidate
-   // and then A (`web`): a 502 that tried both is no failover, and one begun after the route back is not this case's.
-   kind:record.kind,fellBack:record.commit&&record.fault&&record.recovery?.routed?log.filter(line=>typeof line.start==='number'&&line.start>=record.fault.at+wallOffset&&line.start<=record.recovery.routed.to+wallOffset&&line.method==='GET'&&line.status===200&&(line.to??[]).indexOf('candidate')!==-1&&(line.to??[]).indexOf('web')>(line.to??[]).indexOf('candidate')).length:null};
+   // A read that began after the fault and was answered before the route back's end (200), whose own line tried the
+   // candidate and then A (`web`): a 502 that tried both is no failover, and one begun or answered after the route back
+   // is not this case's. The failed candidate is retired before the route back, so a failover ends inside that window.
+   kind:record.kind,fellBack:record.commit&&record.fault&&record.recovery?.routed?log.filter(line=>typeof line.start==='number'&&line.start>=record.fault.at+wallOffset&&line.at<=record.recovery.routed.to+wallOffset&&line.method==='GET'&&line.status===200&&(line.to??[]).indexOf('candidate')!==-1&&(line.to??[]).indexOf('web')>(line.to??[]).indexOf('candidate')).length:null};
   observe(`failure: ${label}: routing`,'failedCandidate',[routing]);
   // Its broken twin, the case's own record with the one thing the case proves taken away: routed back but never seen
   // serving A, or a request having reached a candidate that was never routed.
