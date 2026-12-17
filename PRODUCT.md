@@ -8,13 +8,13 @@ web
 
 ## Users
 
-Company members (Administrator, Manager, Contributor, Viewer) direct, approve and read the numbers for their own Company. One person may be a member of several companies and run the marketing of each. They talk to agents, starting with the Company's main Agent, follow the agents' work and approve it. They work mostly on desktop and on mobile for quick approvals.
+Company members (Administrator, Manager, Contributor, Viewer) direct, review and read the numbers for their own Company. One person may be a member of several companies and run the marketing of each. They talk to agents, starting with the Company's main Agent, follow the agents' work and review it. They work mostly on desktop and on mobile for quick answers.
 
 Each person installs gtmworks, and Hermes comes inside it (ADR 0010). The first person to set it up is the Administrator of its first Company. Members use that installation according to their role in each Company; nobody outside a Company's members enters it (ADR 0012).
 
 ## Product Purpose
 
-A Company uses its Hermes agents for marketing, sales analysis and strategy. gtmworks shows the marketing work, conversations, approvals and results. People direct the work, approve exact versions and read results.
+A Company uses its Hermes agents for marketing, sales analysis and strategy. gtmworks shows the marketing work, conversations, Reviews and results. People direct the work, review it and read results.
 
 ## Positioning
 
@@ -34,15 +34,15 @@ Agents' work is on the Kanban board: Hermes's own Kanban board, drawn in gtmwork
 
 - The dashboard and its worker run no model and hold no model credentials. Hermes executes agent work; gtmworks starts Hermes runs and relays their events. The older agent API remains transitional (ADR 0006, 0007, 0008).
 - A Hermes profile key is a connection credential, not a model credential. gtmworks stores it encrypted and calls Hermes directly; the saved key is never shown again (ADR 0008).
-- Agents get Hermes's full power first, publishing and spending included when a Member asks; a limit is added only after a real problem (ADR 0020). Agents never approve or reject. Approval belongs to an authorized person and applies to one exact Version. A changed Version needs a new Approval. No answer is never yes.
-- Terms follow `GLOSSARY.md`: Company, Person, Member, Agent, main Agent, Kanban board, Task, Version and Approval. The permission roles are Administrator, Manager, Contributor and Viewer.
+- Agents get Hermes's full power first, publishing and spending included when a Member asks; a limit is added only after a real problem (ADR 0020). A Task in Review is passed or sent back with a reason by an Administrator or a Manager, or by a reviewing Agent the Engine starts; the Engine's own permission requests are answered by the conversation's person, never by an Agent (`GLOSSARY.md`, Review and Permission request). No answer is never yes.
+- Terms follow `GLOSSARY.md`: Company, Person, Member, Agent, main Agent, Kanban board, Task and Review. The permission roles are Administrator, Manager, Contributor and Viewer.
 
 ### One owner for each kind of data
 
 | Owner | Data it owns |
 | --- | --- |
 | Hermes | Agents, their settings, skills, scheduled work, connections and memory. Its Kanban board owns agent work: every Task, its comments, files and Runs. |
-| gtmworks | Companies, members, who made each Task, versions, approvals, the library, results and its own append-only record of each conversation as people saw it. |
+| gtmworks | Companies, members, who made each Task, the Activity log (which records who decided each Review), the library, results and its own append-only record of each conversation as people saw it. |
 
 Showing Hermes data in gtmworks does not make gtmworks a second owner. Agent work is read from Hermes; gtmworks keeps the marketing record and the conversation people actually saw. These boundaries follow the direction change on #184 and ADR 0008.
 
