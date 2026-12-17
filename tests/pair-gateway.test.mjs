@@ -69,12 +69,12 @@ const routeTo=(/** @type {string} */ address)=>{
 };
 const reload=()=>docker('exec',`${run}-gateway`,'nginx','-s','reload');
 /** A page asked through the gateway as a browser asks it, on a fresh connection: its status, the build it names and how
- * long it waited, or the error that ended it. `headed` runs once its head has arrived, before its body is read. */
-async function page(/** @type {string} */ path,/** @type {RequestInit} */ init={},/** @type {() => void} */ headed=()=>{}) {
+ * long it waited, or the error that ended it. `afterHead` runs once its head has arrived, before its body is read. */
+async function page(/** @type {string} */ path,/** @type {RequestInit} */ init={},/** @type {() => void} */ afterHead=()=>{}) {
  const at=performance.now();
  try {
   const answer=await fetch(`http://127.0.0.1:${port}${path}`,{signal:AbortSignal.timeout(20000),...init});
-  headed();
+  afterHead();
   const text=await answer.text();
   return {status:answer.status,build:/g[AB]/.exec(text)?.[0]??null,took:performance.now()-at};
  } catch(error) { return {error:String(/** @type {any} */ (error).cause?.code??/** @type {any} */ (error).message),took:performance.now()-at}; }
