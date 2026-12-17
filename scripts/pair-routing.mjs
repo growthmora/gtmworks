@@ -29,10 +29,12 @@ export const pairField=(/** @type {string} */ id)=>`|${id}|`;
  * @param {string} text @param {Map<string,string>} [names] */
 export function parseGatewayLog(text,names=new Map()) {
  const named=(/** @type {string} */ address)=>names.get(address)??address;
+ /** A field nginx writes once per destination tried, apart by commas or ` : `. */
+ const each=(/** @type {string} */ field)=>field.split(/[ ,]+/).filter(token=>token&&token!==':');
  return text.split('\n').map(line=>line.split('|')).filter(parts=>parts.length>=14).map(([msec,from,method,uri,pair,upstream,status,header,dpl,action,upgrade,request,sent,took,render])=>({
   at:Math.round(Number(msec)*1000),start:Number.isFinite(Number(took))?Math.round((Number(msec)-Number(took))*1000):null,from:named(from),method,uri:uri.replace(/\/c\/[a-z0-9-]+\//,'/c/<slug>/'),pair,
-  to:upstream==='-'?null:upstream.split(/[ ,]+/).filter(token=>token&&token!==':').map(address=>named(address.split(':')[0])),status:Number(status),identity:header!=='-'&&header?header:dpl!=='-'?dpl:'',action:action!=='-'&&Boolean(action),upgrade:upgrade!=='-'&&Boolean(upgrade),request:request||null,render:render&&render!=='-'?render:null,
-  sent:sent==='-'||!sent?null:sent.split(/[ ,]+/).filter(token=>token&&token!==':').map(bytes=>/^\d+$/.test(bytes)?Number(bytes):null)}));
+  to:upstream==='-'?null:each(upstream).map(address=>named(address.split(':')[0])),status:Number(status),identity:header!=='-'&&header?header:dpl!=='-'?dpl:'',action:action!=='-'&&Boolean(action),upgrade:upgrade!=='-'&&Boolean(upgrade),request:request||null,render:render&&render!=='-'?render:null,
+  sent:sent==='-'||!sent?null:each(sent).map(bytes=>/^\d+$/.test(bytes)?Number(bytes):null)}));
 }
 /** Reads and parses the gateway's log through `exec` (a command in the gateway's container: its exit code and output).
  * A log that cannot be read throws: it is never read as one with no requests in it. A filtered read that matched no line

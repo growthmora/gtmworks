@@ -559,7 +559,10 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   if [[ -n ${NODE_EXTRA_CA_CERTS:-} && -f $NODE_EXTRA_CA_CERTS ]]; then export GTMWORKS_EXTRA_CA; GTMWORKS_EXTRA_CA=$(realpath "$NODE_EXTRA_CA_CERTS"); fi
   DOCKER_HOST=$machine bash scripts/ci-install-check.sh "$@"
   # The proof passed: its end is marked with one last reading, before the trap removes the machine.
-  if [[ -n $sampler ]]; then kill "$sampler"; wait "$sampler" 2> /dev/null || true; bash "$lane" note "$INSTALL_ROOM_SAMPLES" end; fi
+  if [[ -n $sampler ]]; then
+    kill "$sampler"; wait "$sampler" 2> /dev/null || true
+    bash "$lane" sample "$INSTALL_ROOM_SAMPLES" once; bash "$lane" note "$INSTALL_ROOM_SAMPLES" end
+  fi
   ;;
   *) echo 'usage: ./ci.sh check | fast | static | components | database | images | integration | smoke | boot | specs | area-specs | flaky-repeat | disorder <seed> | chat-open | cloud-verify | budgets | install [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | measure | pair-handoff]' >&2; exit 2;;
 esac

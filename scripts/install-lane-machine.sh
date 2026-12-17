@@ -7,7 +7,8 @@
 #                         what stops the run (#3636)
 #   room                  stops (exit 1) when the host's Docker has less free space than floor_gb, before a machine starts;
 #                         with INSTALL_ROOM_SAMPLES it writes its reading there first
-#   sample FILE           appends the free space where the host's Docker keeps its data to FILE every 5 s, until stopped
+#   sample FILE [once]    appends the free space where the host's Docker keeps its data to FILE every 5 s, until stopped;
+#                         with once, one reading
 #   note FILE WORDS...    appends one marked line to FILE: what the run is, a release it built, the machine's store, its end
 #   start WORK PORT       starts this run's machine, labelled with WORK
 #   remove WORK LANE_PID  the lane's EXIT trap: stops the lane's own commands, then removes this run's machine, its
@@ -126,6 +127,7 @@ case "${1:-}" in
     free_kb=
     [[ -z $root ]] || free_kb=$(df -Pk "$root" 2> /dev/null | awk 'NR == 2 {print $4}')
     printf '%s free %s\n' "$(date +%s)" "${free_kb:-unread}" >> "$file"
+    [[ ${3:-} != once ]] || break
     sleep 5
   done
   ;;
@@ -186,5 +188,5 @@ case "${1:-}" in
   else perl -MPOSIX -e 'fork and exit; POSIX::setsid() or die "setsid: $!"; exec @ARGV' bash -c "$watch" < /dev/null > /dev/null 2>&1
   fi
   ;;
- *) echo 'usage: scripts/install-lane-machine.sh reclaim WORK | room | sample FILE | note FILE WORDS... | start WORK PORT | remove WORK LANE_PID | sweep WORK [LANE_GROUP] | guard LANE_PID WORK' >&2; exit 2;;
+ *) echo 'usage: scripts/install-lane-machine.sh reclaim WORK | room | sample FILE [once] | note FILE WORDS... | start WORK PORT | remove WORK LANE_PID | sweep WORK [LANE_GROUP] | guard LANE_PID WORK' >&2; exit 2;;
 esac

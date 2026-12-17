@@ -50,6 +50,9 @@ export function parseSamples(text) {
 export function judge(events,{areas=wholeRunAreas(),releases=wholeRunReleases(),margin=marginGb}={}) {
  /** @type {string[]} */
  const refused=[];
+ // The lists are read from the scripts: one that reads as empty (the dispatch rewritten) certifies nothing.
+ if(!areas.length) refused.push('the proof\'s dispatch names no area for a whole run');
+ if(!releases.length) refused.push('the lane names no fixed release a whole run builds');
  const run=events.find(event=>event.kind==='run');
  if(!run) refused.push('it names no run');
  else if(run.words[1]!=='all') refused.push(`it is a run of one area (${run.words[1]}), not the whole proof`);

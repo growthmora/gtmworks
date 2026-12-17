@@ -85,6 +85,17 @@ test('a head written by hand keeps its status and headers, and every form of wri
  assert.ok(text.endsWith('\r\n\r\none,two,three,four,five'));
 });
 
+test('a head that brings its own headers, as an object or a list, is sent as it was asked with one length', async () => {
+ for(const headers of [{'content-length':'5','x-own':'1'},['Content-Length','5','x-own','1']]) {
+  const {server,port}=await serving(response=>{ response.writeHead(200,/** @type {any} */ (headers)); response.write('he'); response.end('llo'); });
+  const text=(await raw(port)).map(part=>part.text).join('');
+  server.close();
+  assert.equal(text.match(/content-length/gi)?.length,1,text);
+  assert.match(text,/\r\nx-own: 1\r\n/i);
+  assert.ok(text.endsWith('\r\n\r\nhello'));
+ }
+});
+
 test('an answer with no body carries no length of one', async () => {
  const {server,port}=await serving(response=>{ response.writeHead(304,{etag:'"a"'}); response.end(); });
  const text=(await raw(port)).map(part=>part.text).join('');
