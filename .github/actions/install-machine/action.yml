@@ -23,6 +23,12 @@ runs:
     - name: start the isolated Docker machine
       shell: bash
       run: bash scripts/ci-install-machine.sh start
+    # Every Docker Hub image the proof pulls, pulled on the machine before the proof, each tried again after a wait: the
+    # daemon does not fall back from its mirror to Docker Hub on a timeout, and one 15 s timeout of mirror.gcr.io failed
+    # two install areas on run 50019470326 (#3654). scripts/ci-install-machine.sh fill says how.
+    - name: pull the proof's images onto the machine
+      shell: bash
+      run: bash scripts/ci-install-machine.sh fill
     # The image the run built once (#403), loaded under the tag the source install's compose file names. Each archive is
     # checked against the digest the image job wrote, and downloaded again when it was cut short (#3305).
     - name: download the image

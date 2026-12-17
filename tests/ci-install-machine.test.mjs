@@ -85,7 +85,7 @@ const machineRun = image => new RegExp(`^run -d --privileged --name install-dock
 
 // The machine reads Docker Hub through Google's mirror of it, as CI's builders do (#2817): on run 49057692723 Docker
 // Hub answered 502 to the machine's pull of the pinned proxy image and `install-sandbox-rollback` failed on it (#3159).
-// The daemon falls back to Docker Hub when the mirror cannot serve an image.
+// The daemon falls back to Docker Hub when the mirror answers that it cannot serve an image, not after a timeout (`fill`, #3654).
 test('start removes what a reused runner kept, starts the machine from the mirror, pinned by digest, on 127.0.0.1:2375 reading Docker Hub through the mirror, and waits for it', () => withDocker(({ call, calls }) => {
   const out = call('start');
   assert.equal(out.status, 0, out.stderr);
@@ -252,4 +252,63 @@ test('pull prints, in order, the reference to save for each image: a pinned one 
   const untagged = pulls([bare], { present: [bare] });
   assert.equal(untagged.out.stdout, `${bare}\n`);
   assert.deepEqual(untagged.calls, []);
+});
+
+// #3654: on run 50019470326 the install-previous-archive and install-update areas failed in the same second, each
+// machine's `docker compose up` asking mirror.gcr.io for the gateway's nginx and its token request timing out after
+// 15 s. Docker 28 falls back from a mirror to Docker Hub only on an answer, never on a timeout (moby
+// distribution/errors.go, continueOnError), so the pull failed the area. `fill` pulls each Docker Hub image the proof
+// pulls on the machine once it starts, each tried again after a wait when a pull fails, so a mirror that does not answer
+// for a moment fails no area; the proof then finds each image already there.
+function fills({ failures = {}, waits = '0' } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'install-fill-'));
+  try {
+    // Each image named in `failures` fails that many pulls, then is served.
+    writeFileSync(join(dir, 'docker'), `#!/bin/sh
+printf '%s\\n' "$*" >> "${dir}/calls"
+case "$*" in
+${Object.entries(failures).map(([image, n]) => `  *' pull -q ${image}')
+    echo x >> "${dir}/tries-${n}-$(printf '%s' '${image}' | cksum | cut -d' ' -f1)"
+    [ "$(wc -l < "${dir}/tries-${n}-$(printf '%s' '${image}' | cksum | cut -d' ' -f1)")" -gt ${n} ] && exit 0
+    echo 'context deadline exceeded' >&2; exit 1;;`).join('\n')}
+esac
+`);
+    chmodSync(join(dir, 'docker'), 0o755);
+    const out = spawnSync('bash', ['scripts/ci-install-machine.sh', 'fill'], {
+      encoding: 'utf8', env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, INSTALL_PULL_WAITS: waits },
+    });
+    const calls = existsSync(join(dir, 'calls')) ? readFileSync(join(dir, 'calls'), 'utf8').trim().split('\n') : [];
+    return { out, calls };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const nginx = 'nginx:1.28.0-alpine@sha256:30f1c0d78e0ad60901648be663a710bdadf19e4c10ac6782c235200619158284';
+
+test('fill pulls on the machine each Docker Hub image the proof pulls, by the reference the install names, and no other registry\'s', () => {
+  const { out, calls } = fills();
+  assert.equal(out.status, 0, out.stderr);
+  const dockerHub = run('images').stdout.trim().split('\n').filter(image => !image.startsWith('mcr.microsoft.com/'));
+  const pulls = calls.filter(line => line.includes(' pull -q '));
+  assert.deepEqual(pulls.sort(), dockerHub.map(image => `--host tcp://127.0.0.1:2375 pull -q ${image}`).sort());
+  // The fixed older releases' install.sh runs `alpine:3.21` and `node:22.14.0-alpine3.21` by tag alone: each pinned image
+  // is found by its tag too, so they pull nothing through the mirror either.
+  const tags = calls.filter(line => line.includes(' tag '));
+  assert.deepEqual(tags.sort(), dockerHub.map(image => `--host tcp://127.0.0.1:2375 tag ${image} ${image.split('@')[0]}`).sort());
+});
+
+test('fill pulls an image again after a pull the mirror left unanswered, and the machine is filled', () => {
+  const { out, calls } = fills({ failures: { [nginx]: 2 }, waits: '0 0' });
+  assert.equal(out.status, 0, out.stderr);
+  assert.equal(calls.filter(line => line.endsWith(` pull -q ${nginx}`)).length, 3, 'two failed pulls, then the one served');
+});
+
+test('fill fails, naming the image, when every try of its pull fails', () => {
+  const { out, calls } = fills({ failures: { [nginx]: 9 }, waits: '0 0' });
+  assert.notEqual(out.status, 0);
+  assert.match(out.stderr, new RegExp(`install check failed: the machine could not pull ${nginx.replace(/[.]/g, '\\.')}`));
+  assert.equal(calls.filter(line => line.endsWith(` pull -q ${nginx}`)).length, 3, 'one try and one more after each wait');
+  assert.ok(!calls.some(line => line.includes(` tag ${nginx} `)), 'an image never pulled is not tagged');
+  assert.ok(calls.some(line => line.endsWith(` pull -q ${postgres}`)), 'the other images are still pulled');
 });
