@@ -1,0 +1,6 @@
+{
+ "issue": 3618,
+ "date": "2026-12-17",
+ "en": { "title": "Board changes cut short by the network show what was saved", "body": "On the Plan board, when the network cuts an answer short after a change was saved, the page now reads it back: a copied, created or imported board opens, and a calendar link, a board's email address or a sticker shows as saved. A Guest's invitation whose link was lost says so, so you can invite them again." },
+ "ar": { "title": "تغييرات البورد اللي الشبكة قطعت ردها بتوريك اللي اتحفظ", "body": "في بورد الخطة، لما الشبكة تقطع الرد بعد ما التغيير يتحفظ، الصفحة بقت بتقرا اللي اتحفظ تاني: البورد اللي اتنسخ أو اتعمل أو اتستورد بيفتح، ولينك الكالندر وإيميل البورد والاستيكر بيظهروا زي ما اتحفظوا. ولو لينك عزومة ضيف ضاع، الصفحة بتقول كده عشان تعزمه تاني." }
+}

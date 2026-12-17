@@ -1,4 +1,4 @@
-import { api, el, say, t } from './shared.js';
+import { api, cutShort, el, say, t } from './shared.js';
 import { mostSavedSearches, savedSearchOf } from '../saved-searches.mjs';
 
 // Saved searches on the search page (#1865): the person saves the search the page is on, its words and the page's
@@ -48,6 +48,11 @@ if (save && section) {
     let answer;
     try { answer = await api('POST', 'saved-searches', { query: current.query }); }
     catch (error) { say(t(error?.reason === 'tooManySavedSearches' ? 'savedSearchTooMany' : 'savedSearchSaveFailed', String(mostSavedSearches))); return; }
+    // Saved with its answer cut (#3618): the person's saved searches are read back, this one among them.
+    if (cutShort(answer)) {
+      try { saved = await api('GET', 'saved-searches'); } catch { say(t('changeCutShort')); return; }
+      drawList(); say(t('savedSearchSaved')); isSaved.focus(); return;
+    }
     const { already, ...one } = answer;
     if (!saved.some(other => other.id === one.id)) saved = [...saved, one];
     drawList();

@@ -1,4 +1,4 @@
-import { api, el, failedWith, t } from './shared.js';
+import { api, cutShort, el, failedWith, t } from './shared.js';
 import { boardId } from './board.js';
 import { drawBoardMenu, morePanels, showPanel } from './board-menu.js';
 import { visiting } from './who.js';
@@ -28,8 +28,13 @@ async function change(method, said) {
   changing = true;
   held.menuSaid = '';
   drawBoardMenu();
-  try { link = (await api(method, `boards/${boardId}/calendar`)).link; held.menuSaid = said; }
-  catch (error) { held.menuSaid = failedWith(error); }
+  try {
+    const made = await api(method, `boards/${boardId}/calendar`);
+    held.menuSaid = said;
+    // Saved with its answer cut (#3618): the link is read back as the store holds it; unread, it is said saved.
+    if (!cutShort(made)) link = made.link;
+    else link = await api('GET', `boards/${boardId}/calendar`).then(read => read.link, () => { held.menuSaid = t('changeCutShort'); return undefined; });
+  } catch (error) { held.menuSaid = failedWith(error); }
   changing = false;
   drawBoardMenu();
   document.getElementById(link ? 'calendar-url' : 'make-calendar-link')?.focus();

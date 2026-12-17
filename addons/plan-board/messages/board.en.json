@@ -191,5 +191,7 @@
   "boardVisibilityNeeded": "Choose who sees the board: private, the Company or public.",
   "agentNotAdmin": "An Agent can be a Member or an Observer, not an Admin.",
   "noSuchAgent": "That Agent isn't one you can add.",
-  "memberAgent": "Agent"
+  "memberAgent": "Agent",
+  "boardMadeUnseen": "The board was made, but its answer was lost on the way. Look for “{0}” in your boards.",
+  "changeCutShort": "That change was saved, but its answer was lost on the way. Reload the page to see it."
 }
