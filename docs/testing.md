@@ -473,8 +473,8 @@ whole browser suite for about 25 minutes, and a flake anywhere in it ejected goo
   `browser-times-smoke`, which `flaky-record` and the quarantine watch read as they read a shard's.
 - **`Full suite after merge`** (`.github/workflows/full-suite.yml`, the name exact: Hermes's dispatcher leaves it out of
   `main_reds()` by it) runs on each push to `main`, nightly at 01:17 UTC and by hand. It calls CI with `full`, so each job
-  is defined once in `ci.yml`. It is never cancelled mid-run: a push that lands meanwhile waits, and a newer one takes its
-  place. Nothing requires it.
+  is defined once in `ci.yml`. On `main` it is never cancelled mid-run: a push that lands meanwhile waits, and a newer one
+  takes its place. A run by hand on another branch is cancelled by a newer one there (#3626). Nothing requires it.
 - **Each of its failures is a ticket by itself** (`scripts/full-suite-tickets.mjs`): one `bug`, `priority:p0`,
   `ready-for-agent` issue per browser test that failed every attempt, and one CI incident, also `area:ci`, for every
   failing job whose failure names no test (an install area, the cloud walk, a shard that never reached its tests): the

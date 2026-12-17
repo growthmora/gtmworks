@@ -11,6 +11,7 @@ cd "$(dirname "$0")/.."
 #            mailbox, the app's build bases and the checks' helper images
 #   start    start the machine on 127.0.0.1:2375, removing what an earlier run on a reused runner left first; it reads
 #            Docker Hub through Google's mirror for availability, not speed (#3159), unlike the cache rejected above
+#   pull     pull on this host each image given that it lacks, Docker Hub's through mirror.gcr.io (`./ci.sh install`, #3624)
 #   load     load the run's app and work sandbox images, which the job downloaded into RUNNER_TEMP, into the machine
 #   stop     remove the machine, whatever of it is there
 machine=tcp://127.0.0.1:2375
@@ -47,6 +48,39 @@ client() {
   printf 'DOCKER_CONFIG=%s\n' "$dir"
 }
 
+# Which images go through the mirror, written once (#3624): mirror.gcr.io mirrors Docker Hub alone, so it prints the
+# mirror's reference for a Docker Hub image (no registry host before its first slash, `docker.io/` or none) and fails for
+# any other registry's, such as mcr.microsoft.com. An official image sits under `library/` there, as on Docker Hub.
+mirror_ref() {
+  local ref=${1#docker.io/} first=${1%%/*}
+  [[ $1 == */* && ( $first == *.* || $first == *:* || $first == localhost ) && $first != docker.io ]] && return 1
+  [[ $ref == */* ]] || ref=library/$ref
+  printf 'mirror.gcr.io/%s\n' "$ref"
+}
+
+# `./ci.sh install` pulls on this host each image its machine lacks (#3624): Docker Hub's through the mirror by the same
+# reference, so the same bytes, as CI's machine reads them, because a cloud session's anonymous pulls from Docker Hub
+# hit its rate limit; then tagged under the install's name without its digest (a digest is no tag's target). Docker Hub
+# answers only what the mirror cannot serve. Every Docker Hub image the list holds names a tag
+# (tests/ci-install-machine.test.mjs holds them to name:tag@digest).
+pull() {
+  local image mirror
+  for image; do
+    docker image inspect "$image" > /dev/null 2>&1 && continue
+    if mirror=$(mirror_ref "$image"); then
+      if docker pull -q "$mirror" > /dev/null 2>&1; then
+        docker tag "$mirror" "${image%@*}"
+        # Docker's containerd image store then finds it by its digest too; the classic store may not, and Docker Hub's
+        # answer by that digest is then only its manifest, the layers being these.
+        docker image inspect "$image" > /dev/null 2>&1 && continue
+      else
+        echo "mirror.gcr.io cannot serve $image: pulling it from Docker Hub" >&2
+      fi
+    fi
+    docker pull -q "$image" > /dev/null
+  done
+}
+
 # A removal of nothing is no failure.
 stop() { docker rm -fv install-docker > /dev/null 2>&1 || true; }
 
@@ -60,7 +94,8 @@ machine_image='docker:28.5.1-dind@sha256:ea9d20492ca1caaaba78e68453433895d256173
 # daemon falls back to Docker Hub for an image the mirror cannot serve.
 start() {
   stop
-  local image="mirror.gcr.io/library/$machine_image"
+  local image
+  image=$(mirror_ref "$machine_image")
   docker pull -q "$image" > /dev/null || image=$machine_image
   docker run -d --privileged --name install-docker \
     -e DOCKER_TLS_CERTDIR= -p 127.0.0.1:2375:2375 \
@@ -90,7 +125,8 @@ case ${1:-} in
  client) client ;;
  images) images ;;
  start) start ;;
+ pull) shift; pull "$@" ;;
  load) load ;;
  stop) stop ;;
- *) echo 'usage: scripts/ci-install-machine.sh client | images | start | load | stop' >&2; exit 2;;
+ *) echo 'usage: scripts/ci-install-machine.sh client | images | start | pull IMAGE... | load | stop' >&2; exit 2;;
 esac

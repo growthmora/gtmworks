@@ -39,6 +39,15 @@ in its body; the pass adds `#<pr>` to the line's brackets. A body with no `## Ro
 Hermes's docs-only pull request applies the blocks after the merge, several merged pull requests at once, in
 `ROADMAP.md` and the README's Roadmap list.
 
+## No CI run on the head
+
+GitHub creates no `pull_request` run while a pull request conflicts with its base, so a missing run is read as a
+conflict first, the same conflict the merge queue table below starts with (#3625).
+
+| Case | How it reads | What the session does |
+| --- | --- | --- |
+| No CI run on the head | `gh api repos/growthmora/gtmworks/pulls/<n> --jq .mergeable_state` prints `dirty` | merge `main` into the branch, resolve the conflict, run the checks and push; the run starts on that push. When the state is anything but `dirty` (`blocked` is what a missing required `check` reads), it is no conflict: a manual dispatch (`gh workflow run ci.yml --ref <branch>`) is then the fallback only to see why the workflow does not start, as a `workflow_dispatch` run does not count for the required `check`, and the `pull_request` run comes from the branch's next push (merging `main` into it). When that merge says `Already up to date`, there is nothing to push (never an empty commit, and a title or body edit runs `check` alone, no suite): write it as an `ASK-HERMES:` comment on the issue with the pull request's number and head SHA. Done when the head shows a `pull_request` run of CI (`gh api "repos/growthmora/gtmworks/actions/workflows/ci.yml/runs?event=pull_request&head_sha=<sha>" --jq '.workflow_runs[].pull_requests[].number'` prints the pull request's number) |
+
 ## GitHub refuses to arm auto-merge
 
 GitHub refuses when the pull request is already in clean status (every requirement met). Read `mergeStateStatus`

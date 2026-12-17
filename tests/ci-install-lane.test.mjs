@@ -30,6 +30,7 @@ case $1 in
  ps) [ ! -e "$state/refused" ] || { echo 'Cannot connect to the Docker daemon' >&2; exit 1; }
   label=; while (($#)); do [ "$1" != --filter ] || label=${'${2#label=}'}; shift; done
   for f in "$host"/*; do [ -e "$f" ] || continue; read -r _ l < "$f"; [ -z "$label" ] || [ "$l" = "$label" ] && basename "$f"; done;;
+ info) [ -z "${'${FAKE_DOCKER_ROOT:-}'}" ] || echo "$FAKE_DOCKER_ROOT";;
  load) cat > /dev/null; if [ -n "${'${FAKE_DOCKER_LOAD_WAIT:-}'}" ]; then touch "$state/loading"; sleep "$FAKE_DOCKER_LOAD_WAIT"; fi;;
 esac
 exit 0
@@ -303,5 +304,38 @@ test('SIGKILL of the whole run, which runs no trap, still removes everything wit
   process.kill(-run.child.pid, 'SIGKILL');
   assert.equal((await run.ended).signal, 'SIGKILL');
   await settled(run.state);
+  cleanedUp(run.state);
+});
+
+// The machine takes a copy of every image the proof runs (#3624): on a host whose Docker is short of room the run died
+// half-way, after the machine had started. The lane reads the free space where the host's Docker keeps its data, through
+// a stand-in `df` here, and stops before any machine starts when it is under the floor, naming the free space, the floor
+// and the command that frees some.
+const floor = Number(readFileSync('scripts/install-lane-machine.sh', 'utf8').match(/^floor_gb=(\d+)$/m)[1]);
+function withFree(gb) {
+  const dir = mkdtempSync(join(root, 'df-'));
+  writeFileSync(join(dir, 'df'), `#!/bin/sh
+[ "$*" = "-Pk /var/lib/docker" ] || exec /bin/df "$@"
+echo 'Filesystem 1024-blocks Used Available Capacity Mounted on'
+echo "/dev/vda 264000000 1000 ${gb * 1024 * 1024} 1% /var/lib/docker"
+`);
+  chmodSync(join(dir, 'df'), 0o755);
+  return { PATH: `${bin}:${dir}:${process.env.PATH}`, FAKE_DOCKER_ROOT: '/var/lib/docker' };
+}
+
+test('a host Docker with less free space than the floor stops the lane before its machine starts, saying how to free some', async t => {
+  const run = lane(t, { env: withFree(3) });
+  const [{ code }, stderr] = await Promise.all([run.ended, run.written]);
+  assert.equal(code, 1);
+  assert.equal(existsSync(join(run.state, 'started')), false, 'no machine was started');
+  assert.match(stderr, new RegExp(`^the install lane needs ${floor} GB free where this host's Docker keeps its data \\(/var/lib/docker\\), which has 3 GB: free some with \`docker builder prune -af\`, then run it again$`, 'm'));
+  cleanedUp(run.state);
+});
+
+test('a host Docker with room above the floor runs the lane', async t => {
+  const run = lane(t, { env: withFree(floor + 1) });
+  const [{ code }, stderr] = await Promise.all([run.ended, run.written]);
+  assert.equal(code, 0, stderr);
+  assert.doesNotMatch(stderr, /GB free/);
   cleanedUp(run.state);
 });

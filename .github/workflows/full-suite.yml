@@ -18,11 +18,13 @@ on:
     - cron: '17 1 * * *'
   workflow_dispatch:
 
-# One run at a time per branch, and a running one is never cancelled, so each run ends with its verdict; a push that lands
-# meanwhile waits, and a newer one takes its place in the wait.
+# One run at a time per branch. On main a running one is never cancelled, so each run ends with its verdict; a push that
+# lands meanwhile waits, and a newer one takes its place in the wait. A run by hand on another branch is that branch's own
+# diagnosis: a newer one cancels it in progress (#3626), so a superseded head stops using runners, and its call to CI
+# passes `check` naming the newer run.
 concurrency:
   group: full-suite-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' }}
 
 jobs:
   suite:
