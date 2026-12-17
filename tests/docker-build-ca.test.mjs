@@ -36,6 +36,17 @@ test('the helper hands the CA the host trusts to the build as a secret, and only
   assert.deepEqual(build(env),['build','-q','-t','gtmworks:ci','.']);
 });
 
+// #3527: a cloud session reaches the outside through a proxy on its own loopback address, which a build's network cannot
+// reach (`next build` then fails to fetch its Google fonts): such a proxy is handed to the build on the host's network.
+test('the helper hands a loopback proxy to the build on the host\'s network, and only a loopback one',()=>{
+ assert.deepEqual(build(()=>({HTTPS_PROXY:'http://127.0.0.1:39397',NO_PROXY:'localhost'})),
+  ['build','--network','host','--build-arg','HTTPS_PROXY=http://127.0.0.1:39397','--build-arg','NO_PROXY=localhost','-q','-t','gtmworks:ci','.']);
+ assert.deepEqual(build(()=>({https_proxy:'http://localhost:3128/'})),['build','--network','host','--build-arg','HTTPS_PROXY=http://localhost:3128/','--build-arg','NO_PROXY=','-q','-t','gtmworks:ci','.']);
+ // A proxy the build's own network can reach, or none: the build it always was.
+ for(const env of [()=>({HTTPS_PROXY:'http://proxy.example.com:3128'}),()=>({HTTPS_PROXY:''}),()=>({HTTPS_PROXY:'http://127.0.0.1.example.com:80'})])
+  assert.deepEqual(build(env),['build','-q','-t','gtmworks:ci','.']);
+});
+
 test('every npm step of the Dockerfile trusts the build CA only while it runs, and the image keeps nothing of it',()=>{
  const dockerfile=read('Dockerfile');
  const runs=dockerfile.replace(/\\\n/g,' ').split('\n').filter(line=>/^RUN\b/.test(line));
