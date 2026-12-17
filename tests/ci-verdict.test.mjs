@@ -756,13 +756,22 @@ test('a manual whole-suite run a newer manual run on the branch superseded does 
   assert.match(superseded({ runId: '90', headSha: 'aaaaaaa1', manual: true, runs: [{ id: 100, head_sha: 'aaaaaaa1', prs: [7] }] }), /run 100 on the same head/);
   assert.equal(superseded({ runId: '100', headSha: 'aaaaaaa1', manual: true, runs: [{ id: 90, head_sha: 'bbbbbbb1' }] }), '', 'an older run supersedes nothing');
   // The step reads CI's manual runs on the branch and, for a whole-suite run, `Full suite after merge`'s.
-  const full = supersededCommand([{ id: 100, head_sha: 'aaaaaaa1' }], { MANUAL_RUN: 'true', MANUAL_FULL: 'true', HEAD_SHA: 'aaaaaaa1' });
+  const full = supersededCommand([{ id: 100, head_sha: 'aaaaaaa1', display_title: 'CI, whole suite by hand' }], { MANUAL_RUN: 'true', MANUAL_FULL: 'true', HEAD_SHA: 'aaaaaaa1' });
   assert.equal(full.status, 0, full.stderr);
   assert.match(full.output, /^by=run 100 on the same head$/m);
   assert.match(full.args, /actions\/workflows\/ci\.yml\/runs\?event=workflow_dispatch&branch=feature/);
   assert.match(full.args, /actions\/workflows\/full-suite\.yml\/runs\?event=workflow_dispatch&branch=feature/);
-  const light = supersededCommand([{ id: 100, head_sha: 'aaaaaaa1' }], { MANUAL_RUN: 'true', MANUAL_FULL: 'false' });
+  assert.match(full.args, /display_title/, 'the runs are read with their names');
+  const light = supersededCommand([{ id: 100, head_sha: 'aaaaaaa1', display_title: 'CI by hand' }], { MANUAL_RUN: 'true', MANUAL_FULL: 'false' });
   assert.doesNotMatch(light.args, /full-suite\.yml/, 'a manual run without `full` is in CI\'s group alone');
+  assert.match(light.output, /^by=run 100 on head aaaaaaa/m);
+  // The two groups never supersede each other: a newer run of the other group cancelled nothing here.
+  const wholeAfterLight = supersededCommand([{ id: 100, head_sha: 'aaaaaaa1', display_title: 'CI, whole suite by hand' }], { MANUAL_RUN: 'true', MANUAL_FULL: 'false' });
+  assert.match(wholeAfterLight.output, /^by=$/m, 'a newer whole-suite run does not supersede a manual run of another group');
+  const { wholeSuite } = await import('../scripts/ci-verdict.mjs');
+  assert.equal(wholeSuite('ci.yml', { display_title: 'CI by hand' }), false, 'a newer manual run without `full` does not supersede a whole-suite one');
+  assert.equal(wholeSuite('ci.yml', { display_title: 'CI, whole suite by hand' }), true);
+  assert.equal(wholeSuite('full-suite.yml', { display_title: 'Full suite after merge' }), true);
   const alone = supersededCommand([{ id: 90, head_sha: 'bbbbbbb1' }], { MANUAL_RUN: 'true', MANUAL_FULL: 'true' });
   assert.match(alone.output, /^by=$/m, 'a manual run cancelled with no newer one');
   // The verdict: the superseded run's cancelled stages fail nothing, and a cancel with no newer run is still red.

@@ -11,6 +11,9 @@
 # after the merge, in `Full suite after merge` (full-suite.yml), which calls this workflow with `full` and blocks nothing.
 # A session that wants the whole suite's verdict before it queues dispatches this workflow on its branch with `full=true`.
 name: CI
+# A run by hand is named by its concurrency group (#3626), so a cancelled one's `check` counts as superseding it only a newer
+# manual run of its own group (scripts/ci-verdict.mjs). Every other run keeps GitHub's own name: an empty name falls back.
+run-name: ${{ github.event_name == 'workflow_dispatch' && (inputs.full && 'CI, whole suite by hand' || 'CI by hand') || '' }}
 
 on:
   pull_request:
