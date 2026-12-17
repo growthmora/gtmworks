@@ -157,7 +157,7 @@ test('new tab and voluntary refresh: the document\'s status, each file\'s build 
 });
 
 test('a delayed RSC reply and file: begun before the commit, finished after it, sent to A and whole', () => {
-  const good = { commit: 100, file: { start: 10, end: 300, status: 200, digest: 'fa', expected: 'fa', routed: 1 }, rsc: { start: 12, end: 280, status: 200, type: 'text/x-component', digest: 'ra', reference: ['ra', 'ra'], routed: 1 } };
+  const good = { commit: 100, file: { start: 10, end: 300, status: 200, digest: 'fa', expected: 'fa', routed: 1 }, rsc: { start: 12, end: 280, status: 200, type: 'text/x-component', digest: 'ra', names: 'A', reference: ['ra', 'ra'], routed: 1 } };
   assert.equal(again('delayedReplies', [good]), 'pass');
   for (const digest of ['rb', 'ra-first-five', 'empty']) assert.equal(again('delayedReplies', [{ ...good, rsc: { ...good.rsc, digest } }]), 'fail', `RSC ${digest}`);
   assert.equal(again('delayedReplies', [{ ...good, rsc: { ...good.rsc, type: 'text/html' } }]), 'fail');
@@ -167,6 +167,13 @@ test('a delayed RSC reply and file: begun before the commit, finished after it, 
   assert.equal(again('delayedReplies', [{ ...good, commit: 0 }]), 'inconclusive', 'no switch marker');
   assert.equal(again('delayedReplies', [{ ...good, rsc: { ...good.rsc, end: 90 } }]), 'inconclusive', 'finished before the commit');
   assert.equal(again('delayedReplies', [{ ...good, rsc: { ...good.rsc, reference: ['ra', 'rx'] } }]), 'inconclusive', 'the page is no fixed answer');
+  // Per-request values of a fixed length (run 9835fe6: 42825 bytes each, different digests): judged by length.
+  const sized = { ...good, rsc: { ...good.rsc, digest: 'r3', reference: ['r1', 'r2'], referenceSizes: [42825, 42825], size: 42825 } };
+  assert.equal(again('delayedReplies', [sized]), 'pass');
+  assert.equal(again('delayedReplies', [{ ...sized, rsc: { ...sized.rsc, size: 5 } }]), 'fail', 'cut short');
+  assert.equal(again('delayedReplies', [{ ...sized, rsc: { ...sized.rsc, names: 'B' } }]), 'fail', 'B\'s answer of the same length');
+  assert.equal(again('delayedReplies', [{ ...sized, rsc: { ...sized.rsc, names: null } }]), 'inconclusive', 'no build named');
+  assert.equal(again('delayedReplies', [{ ...sized, rsc: { ...sized.rsc, referenceSizes: [42825, 42830] } }]), 'inconclusive');
 });
 
 test('continuity at a phase boundary: a probe in flight when the window opens is that window\'s', () => {
@@ -181,21 +188,22 @@ test('continuity at a phase boundary: a probe in flight when the window opens is
   assert.equal(continuity([{ at: 0, end: 88, ok: true }, ...steady], { from: 20.2, to: 2400 }, limits).longestBlind <= 100, true, 'blind time bounded to the window');
 });
 
-test('a write in flight at the fault: its connection open on the candidate before the fault, its body still queued after; the delayed control fails', () => {
-  const connection = (peer, rx) => ({ peer, rx });
-  const sockets = { faultAt: 1000, queuedAfter: 2000, gateway: ['gw'], samples: [{ at: 900, connections: [connection('gw:41000', 0), connection('gw:41002', 0)] }, { at: 1100, connections: [connection('gw:41000', 2100), connection('gw:41002', 0)] }] };
-  assert.equal(heldConnection(sockets).sentBeforeFault, true);
-  assert.equal(again('inFlightAtFault', [{ began: true, sockets }]), 'pass');
-  // Delayed until after the fault: the connection first appears after it.
-  const delayed = { ...sockets, samples: [{ at: 900, connections: [connection('gw:41002', 0)] }, { at: 1100, connections: [connection('gw:41004', 9100)] }] };
-  assert.equal(again('inFlightAtFault', [{ began: false, sockets: delayed }]), 'fail');
-  assert.equal(again('inFlightAtFault', [{ began: true, sockets: { ...sockets, samples: sockets.samples.slice(1) } }]), 'inconclusive', 'no sample before the fault');
-  assert.equal(again('inFlightAtFault', [{ began: true, sockets: { ...sockets, queuedAfter: 5000 } }]), 'inconclusive', 'no connection holding its body');
+test('a write in flight at the fault: its first part received on the candidate before the fault and the rest after it; the delayed control fails', () => {
+  // Run 9835fe6's samples, by the bytes TCP received on each of the gateway's connections: 50890 is the held write.
+  const connection = (peer, received) => ({ peer, rx: 0, received });
+  const samples = [{ at: 900, connections: [connection('gw:50890', 2841), connection('gw:50898', 410)] },
+    { at: 1050, connections: [connection('gw:50890', 4863), connection('gw:50898', 410), connection('gw:50918', 2870), connection('gw:50916', 9367)] }];
+  const held = { faultAt: 1000, firstPart: 2022, secondPart: 2022, growthAtMost: 8140, gateway: ['gw'], samples };
+  assert.equal(heldConnection(held).peer, 'gw:50890');
+  assert.equal(again('inFlightAtFault', [{ began: true, sockets: held }]), 'pass');
+  // The control, sent whole after the fault: its connection received everything after it.
+  assert.equal(again('inFlightAtFault', [{ began: false, sockets: { ...held, firstPart: 0, secondPart: 9046, growthAtMost: null } }]), 'fail');
+  // A large-cookie GET first seen after the fault (2870 bytes) is never taken for the held write.
+  assert.equal(again('inFlightAtFault', [{ began: true, sockets: { ...held, samples: [samples[0], { at: 1050, connections: [connection('gw:50890', 2841), connection('gw:50918', 2870)] }] } }]), 'fail', 'its rest never arrived; only a stranger grew');
+  assert.equal(again('inFlightAtFault', [{ began: true, sockets: { ...held, samples: samples.slice(1) } }]), 'fail', 'nothing seen before the fault: its bytes all came after it');
+  assert.equal(again('inFlightAtFault', [{ began: true, sockets: { ...held, samples: samples.map(sample => ({ ...sample, connections: sample.connections.map(({ peer, rx }) => ({ peer, rx })) })) } }]), 'inconclusive', 'no byte counts');
+  assert.equal(again('inFlightAtFault', [{ began: true, sockets: { ...held, gateway: ['other'] } }]), 'inconclusive', 'not the gateway\'s connections');
   assert.equal(again('inFlightAtFault', [{ began: true, sentBeforeFault: null }]), 'inconclusive', 'the older format\'s log alone');
-  // Only the gateway's own connections: another peer's (a probe straight to the candidate) is never taken for the write.
-  assert.equal(again('inFlightAtFault', [{ began: true, sockets: { ...sockets, gateway: ['other'] } }]), 'inconclusive');
-  assert.equal(again('inFlightAtFault', [{ began: true, sockets: { ...sockets, gateway: null } }]), 'inconclusive', 'no gateway named');
-  assert.equal(again('inFlightAtFault', [{ began: true, sockets: { ...sockets, queuedAfter: 0 } }]), 'inconclusive', 'nothing expected after the fault');
 });
 
 test('identities: every revision, image, build and owner identity recorded, or the run is unidentified', () => {

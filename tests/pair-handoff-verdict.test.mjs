@@ -44,7 +44,7 @@ const passing = {
     { label: 'a move to Done during the overlap', actor: 'p', card: 'k', list: 'Done', position: 2000, status: 200, recorded: [{ id: '7', actor: 'p', card: 'k', list: 'Done', position: 2000 }] }],
   persisted: [{ id: '6', actor: 'p', card: 'k', list: 'Doing', position: 1000 }, { id: '7', actor: 'p', card: 'k', list: 'Done', position: 2000 }] }],
   servedBytes: [[{ file: '/_next/static/a.js', status: 200, digest: 'da', expected: 'da' }], { executed: true }],
-  delayedReplies: [{ commit: 50, file: { start: 10, end: 90, status: 200, digest: 'f', expected: 'f', routed: 1 }, rsc: { start: 12, end: 95, status: 200, type: 'text/x-component', digest: 'r', reference: ['r', 'r'], routed: 1 } }],
+  delayedReplies: [{ commit: 50, file: { start: 10, end: 90, status: 200, digest: 'f', expected: 'f', routed: 1 }, rsc: { start: 12, end: 95, status: 200, type: 'text/x-component', digest: 'r', names: 'A', reference: ['r', 'r'], routed: 1 } }],
   composerUsable: [{ attempts: [{ request: 'k1', body: 'w1', cut: true }, { request: 'k1', body: 'w1', cut: false }, { request: 'k2', body: 'w2', cut: false }], errors: [], drawnBy: 'B',
     first: { words: 'w1', cleared: true, drawn: 1, drawnId: 'c1', persisted: [{ id: 'c1', card: 'k', author: 'p', key: 'k1' }], saveFailed: 0 },
     second: { words: 'w2', cleared: true, drawn: 1, drawnId: 'c2', persisted: [{ id: 'c2', card: 'k', author: 'p', key: 'k2' }] }, expected: { card: 'k', author: 'p' } }],

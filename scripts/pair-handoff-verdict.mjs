@@ -545,38 +545,43 @@ export function inFlight(requests) {
  * not when they left, so that overlap is not observed here: inconclusive, never a pass, kept apart from whether the
  * write was resent (inFlight). One whose bytes left after the fault was not in flight at it: inconclusive too.
  * From #3527 the candidate's own sockets are sampled (`sockets`), from a watcher in its network namespace that keeps
- * running while it is paused: the write's connection is the one from the gateway whose unread bytes, after the fault,
- * reach the part of its body sent after the fault (`queuedAfter`), and it was in flight at the fault when that same
- * connection was already open to the candidate in a sample taken before the fault and still open after it
- * (`heldConnection`). A connection first seen after the fault left after it: not in flight at the fault, which fails,
- * since the case did not exercise a write in flight. No such connection, or no sample before the fault, is not observed.
- * @param {{began?:boolean|null,sentBeforeFault?:boolean|null,sockets?:{faultAt:number,queuedAfter:number,queuedAtMost?:number|null,samples:{at:number,connections:{peer:string,rx:number}[]}[]}|null}|null} observed */
+ * running while it is paused, with the bytes TCP received on each (`heldConnection`): the write was in flight at the
+ * fault when one of the gateway's connections had received its first part before the fault and received the rest after
+ * it, while open. One whose bytes all arrived after the fault was not in flight at it, which fails, since the case did
+ * not exercise a write in flight. No such connection, or no byte counts, is not observed.
+ * @param {{began?:boolean|null,sentBeforeFault?:boolean|null,sockets?:{faultAt:number,firstPart:number,secondPart:number,growthAtMost?:number|null,gateway?:string|string[]|null,samples:{at:number,connections:{peer:string,rx?:number,received?:number|null}[]}[]}|null}|null} observed */
 export function inFlightAtFault(observed) {
  if(!observed) return unknown('no write was in flight at the fault');
  const seen=observed.sockets?heldConnection(observed.sockets):null;
  const sent=observed.sockets?seen?.sentBeforeFault??null:observed.sentBeforeFault;
- if(sent===true) return pass('its connection was open on the candidate before the fault and its body still arriving after it',{connection:seen});
+ if(sent===true) return pass('its connection had received the first part of it before the fault and the rest after it',{connection:seen});
  if(sent===false) return fail('its bytes left after the fault: no write was in flight on the candidate at it',{connection:seen});
  return unknown('when its bytes reached the candidate is not observed',{began:observed.began??null,connection:seen});
 }
 
-/** The write's own connection among the candidate's sampled sockets (#3527): the gateway's connection whose unread bytes
- * after the fault reach `queuedAfter`; whether it was open before the fault (`sentBeforeFault`), or null when no such
- * connection, or no sample before the fault, was seen. `queuedAtMost`, when given, bounds what the write's own connection
- * can hold (its whole request), so another write's larger body is never taken for it.
- * Only the gateway's connections count (`gateway`, its addresses): with none named, nothing is observed.
- * @param {{faultAt:number,queuedAfter:number,queuedAtMost?:number|null,gateway?:string|string[]|null,samples:{at:number,connections:{peer:string,rx:number}[]}[]}} sockets */
-export function heldConnection({faultAt,queuedAfter,queuedAtMost=null,gateway=null,samples}) {
+/** The write's own connection among the candidate's sampled sockets (#3527), by the bytes TCP received on each
+ * (`received`): one of the gateway's connections (`gateway`, its addresses) that received at least `secondPart` more
+ * bytes after the fault than before it (at most `growthAtMost`, so another write's larger body is never taken for it).
+ * It was sent before the fault (`sentBeforeFault` true) when that connection had already received at least `firstPart`
+ * bytes in a sample before the fault; false when every such connection received its bytes only after the fault (a
+ * `firstPart` of 0 asks only that); null when none is seen, or the samples hold no byte counts.
+ * @param {{faultAt:number,firstPart:number,secondPart:number,growthAtMost?:number|null,gateway?:string|string[]|null,samples:{at:number,connections:{peer:string,rx?:number,received?:number|null}[]}[]}} sockets */
+export function heldConnection({faultAt,firstPart,secondPart,growthAtMost=null,gateway=null,samples}) {
  const gateways=[gateway??[]].flat().filter(Boolean);
- if(!gateways.length||!(queuedAfter>0)) return {peer:null,sentBeforeFault:null,why:'no gateway address or no bytes expected after the fault'};
- const ordered=[...(samples??[])].map(sample=>({...sample,connections:(sample.connections??[]).filter(found=>gateways.some(address=>String(found.peer).startsWith(`${address}:`)))})).sort((a,b)=>a.at-b.at);
- const after=ordered.filter(sample=>sample.at>faultAt);
- const before=ordered.filter(sample=>sample.at<faultAt);
- const peer=after.flatMap(sample=>sample.connections).find(found=>typeof found.rx==='number'&&found.rx>=queuedAfter&&(typeof queuedAtMost!=='number'||found.rx<=queuedAtMost))?.peer??null;
- if(!peer) return {peer:null,sentBeforeFault:null,samplesBefore:before.length,samplesAfter:after.length};
- const firstSeen=ordered.find(sample=>sample.connections.some(found=>found.peer===peer))?.at??null;
- if(!before.length) return {peer,firstSeen,sentBeforeFault:null,samplesBefore:0,samplesAfter:after.length};
- return {peer,firstSeen,sentBeforeFault:before.some(sample=>sample.connections.some(found=>found.peer===peer)),samplesBefore:before.length,samplesAfter:after.length};
+ if(!gateways.length||!(secondPart>0)||typeof firstPart!=='number') return {peer:null,sentBeforeFault:null,why:'no gateway address or no bytes expected'};
+ /** @type {Map<string,{before:number|null,after:number|null}>} */
+ const peers=new Map();
+ for(const sample of samples??[]) for(const found of sample.connections??[]) {
+  if(!gateways.some(address=>String(found.peer).startsWith(`${address}:`))||typeof found.received!=='number') continue;
+  const seen=peers.get(found.peer)??{before:null,after:null};
+  if(sample.at<faultAt) seen.before=Math.max(seen.before??0,found.received); else seen.after=Math.max(seen.after??0,found.received);
+  peers.set(found.peer,seen);
+ }
+ const grew=[...peers].filter(([,seen])=>seen.after!==null&&seen.after-(seen.before??0)>=secondPart&&(typeof growthAtMost!=='number'||seen.after-(seen.before??0)<=growthAtMost));
+ const before=grew.find(([,seen])=>firstPart>0&&seen.before!==null&&seen.before>=firstPart);
+ if(before) return {peer:before[0],...before[1],sentBeforeFault:true};
+ if(grew.length) return {peer:grew[0][0],...grew[0][1],sentBeforeFault:false};
+ return {peer:null,sentBeforeFault:null,peers:peers.size};
 }
 
 // ---- The integrated replay's stricter checks (#3527) ------------------------------------------------------------------
@@ -705,8 +710,9 @@ export function servedBytes(files,module=null) {
 
 /** Replies to an old tab held across a switch (#3525, #3527): each begun before the commit and finished after it, sent by
  * the gateway to A (`routed`, from its own line), answered 200 and whole: the file with A's own bytes, the RSC read a
- * component answer with the bytes of the same read made on A just before and after (`reference`; when those two differ
- * the page is not one fixed answer, and whether it came whole is not observed).
+ * component answer naming A's build and no other (`names`), whole: the bytes of the same read made on A just before and
+ * after (`reference`) when those two are one fixed answer, else their one length (`referenceSizes`: a page whose answer
+ * carries per-request values of a fixed length); references that differ in length too leave it not observed.
  * @param {{commit:number|null,file:{start:number,end:number,status:number|string,digest:string|null,expected:string|null,routed:0|1|null}|null,rsc:{start:number,end:number,status:number|string,type:string|null,digest:string|null,reference:(string|null)[],routed:0|1|null}|null}} observed */
 export function delayedReplies({commit,file,rsc}) {
  if(!commit) return unknown('the switch was never confirmed: nothing crossed it');
@@ -719,10 +725,15 @@ export function delayedReplies({commit,file,rsc}) {
   if(what==='RSC read'&&reply.type!==null&&reply.type!==undefined&&!/text\/x-component/.test(reply.type)) { wrong.push(`the RSC read answered ${reply.type}`); continue; }
   const [first,second]=reply.reference??[];
   if(what==='RSC read'&&typeof first==='string'&&first===second&&typeof reply.digest==='string'&&reply.digest!==first) { wrong.push('the RSC read is not A\'s whole answer'); continue; }
+  const [firstSize,secondSize]=reply.referenceSizes??[];
+  const fixedSize=typeof firstSize==='number'&&firstSize===secondSize?firstSize:null;
+  if(what==='RSC read'&&fixedSize!==null&&typeof reply.size==='number'&&reply.size!==fixedSize) { wrong.push(`the RSC read is ${reply.size} bytes, not A's whole ${fixedSize}`); continue; }
+  if(what==='RSC read'&&(reply.names==='B'||reply.names==='mixed')) { wrong.push(`the RSC read names ${reply.names}`); continue; }
   if(!(reply.start<commit&&reply.end>commit)) { unread.push(`${what} did not cross the commit`); continue; }
   if(reply.status!==200||reply.routed!==1||typeof reply.digest!=='string'||(what==='RSC read'&&!reply.type)) { unread.push(what); continue; }
   if(what==='file'&&typeof reply.expected!=='string') unread.push('A\'s bytes of the file');
-  if(what==='RSC read'&&!(typeof first==='string'&&first===second)) unread.push('a fixed reference of the RSC read');
+  if(what==='RSC read'&&!(typeof first==='string'&&first===second)&&fixedSize===null) unread.push('a fixed reference of the RSC read');
+  if(what==='RSC read'&&reply.names!=='A') unread.push('the build the RSC read names');
  }
  if(wrong.length) return fail(wrong.join('; '),{file,rsc});
  if(unread.length) return unknown(`not observed: ${unread.join(', ')}`,{file,rsc});

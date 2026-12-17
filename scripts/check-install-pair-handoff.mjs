@@ -245,9 +245,9 @@ async function buildOf(container) {
  const files=(await read(['find','/app/.next/static','-type','f'])).split(/\r?\n/).map(line=>line.trim()).filter(Boolean).map(line=>line.replace('/app/.next/static/',''));
  return identityFrom(await read(['cat','/app/.next/BUILD_ID']),await read(['cat','/app/.next/server/server-reference-manifest.json']),files,await read(['cat','/app/.next/required-server-files.json']));
 }
-/** The bytes of each script and stylesheet a running build serves (#3527), from its own `.next/static`: path to digest. */
+/** The bytes of each file a running build serves under `/_next/static` (#3527: scripts, stylesheets, fonts and media), from its own `.next/static`: path to digest. */
 async function digestsOf(container) {
- const read=await inside(container,['sh','-c',"cd /app/.next/static && find . -type f \\( -name '*.js' -o -name '*.css' \\) -exec sha256sum {} +"],{timeout:60000});
+ const read=await inside(container,['sh','-c',"cd /app/.next/static && find . -type f -exec sha256sum {} +"],{timeout:60000});
  return new Map(read.out.split('\n').map(line=>line.trim().split(/\s+/)).filter(parts=>parts.length===2&&/^[0-9a-f]{64}$/.test(parts[0])).map(([digest,file])=>[`/_next/static/${file.replace(/^\.\//,'')}`,digest]));
 }
 /** The Server Actions' encryption key of a running build, held in memory only to look for it where it must never be
@@ -311,19 +311,41 @@ import { smtpCatcher } from '/sink/smtp-catcher.mjs';
 const sink=await smtpCatcher({host:'127.0.0.1',port:2525});
 createServer((_request,response)=>{ response.setHeader('content-type','application/json'); response.end(JSON.stringify(sink.mails.map(({from,to,message})=>({from,to,subject:(message.match(/^Subject: (.*)$/m)||[])[1]||''})))); }).listen(2526,'127.0.0.1');`;
 
-// A watcher of the candidate's own sockets (#3527), started in its network namespace, which keeps sampling while the
-// candidate is paused: every 25 ms, each established connection on its port 3000, by the other end's address and port,
-// with the bytes it holds unread (`rx_queue`), one JSON line each, on the wall clock.
-const socketWatcher=`
-const fs=require('node:fs');
-const ipv4=hex=>hex.match(/../g).reverse().map(part=>parseInt(part,16)).join('.');
-setInterval(()=>{ const connections=[];
- for(const file of ['/proc/net/tcp','/proc/net/tcp6']) { let text=''; try { text=fs.readFileSync(file,'utf8'); } catch { continue; }
-  for(const line of text.split('\\n').slice(1)) { const parts=line.trim().split(/\\s+/); if(parts.length<5||parts[3]!=='01') continue;
-   if(parseInt(parts[1].split(':')[1],16)!==3000) continue;
-   const [ip,port]=parts[2].split(':'); const plain=ip.length===8?ipv4(ip):ip.startsWith('0000000000000000FFFF0000')?ipv4(ip.slice(24)):ip;
-   connections.push({peer:plain+':'+parseInt(port,16),rx:parseInt(parts[4].split(':')[1],16)}); } }
- console.log(JSON.stringify({at:Date.now(),connections})); },25);`;
+// A watcher of the candidate's own sockets (#3527), started in its network namespace from the Engine's image (whose Python
+// asks the kernel's sock_diag), which keeps sampling while the candidate is paused: every 20 ms, each established
+// connection on its port 3000, by the other end's address and port, with the bytes TCP received on it (`received`,
+// tcp_info's bytes_received, counted when they arrive whether or not the paused app reads them) and those it holds
+// unread (`rx`), one JSON line each, on the wall clock.
+const socketWatcher=`import socket,struct,time,json,sys
+def dump(family):
+    s=socket.socket(socket.AF_NETLINK,socket.SOCK_RAW,4)
+    req=struct.pack('=BBBBI',family,socket.IPPROTO_TCP,1<<1,0,1<<1)+b'\\0'*48
+    s.sendto(struct.pack('=IHHII',16+len(req),20,0x301,1,0)+req,(0,0))
+    out=[];done=False
+    while not done:
+        data=s.recv(65536);at=0
+        while at+16<=len(data):
+            length,kind=struct.unpack_from('=IH',data,at)
+            if kind in (2,3) or length<16: done=True;break
+            msg=at+16
+            sport,dport=struct.unpack_from('>HH',data,msg+4)
+            dst=data[msg+24:msg+40]
+            peer=socket.inet_ntop(socket.AF_INET,dst[:4]) if family==socket.AF_INET else socket.inet_ntop(socket.AF_INET6,dst)
+            if peer.startswith('::ffff:'): peer=peer[7:]
+            rq=struct.unpack_from('=I',data,msg+56)[0]
+            received=None;attr=msg+72
+            while attr+4<=at+length:
+                alen,atype=struct.unpack_from('=HH',data,attr)
+                if alen<4: break
+                if atype==2 and alen>=4+136: received=struct.unpack_from('=Q',data,attr+4+128)[0]
+                attr+=(alen+3)&~3
+            if sport==3000: out.append({'peer':'%s:%d'%(peer,dport),'rx':rq,'received':received})
+            at+=(length+3)&~3
+    s.close();return out
+while True:
+    print(json.dumps({'at':int(time.time()*1000),'connections':dump(socket.AF_INET)+dump(socket.AF_INET6)}),flush=True)
+    time.sleep(0.02)
+`;
 
 // ---- The gateway's routing ------------------------------------------------------------------------------------------
 const servedConf=readFileSync(nginxConf,'utf8');
@@ -583,7 +605,7 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
   const url=new URL(path,origin);
   const asked=httpRequest(url,{headers:{Connection:'Upgrade',Upgrade:'websocket','Sec-WebSocket-Version':'13','Sec-WebSocket-Key':randomBytes(16).toString('base64'),origin:url.origin,cookie}});
   asked.setTimeout(15000,()=>{ asked.destroy(); resolve({status:'timed out'}); });
-  asked.on('upgrade',(_answer,socket,early)=>{ asked.setTimeout(0); const live={status:101,socket,text:early.toString('latin1'),closedAt:null}; socket.on('data',data=>{ live.text+=data.toString('latin1'); }); socket.on('close',()=>{ live.closedAt=now(); }); socket.on('error',()=>{}); resolve(live); });
+  asked.on('upgrade',(_answer,socket,early)=>{ asked.setTimeout(0); const live={status:101,socket,text:early.toString('latin1'),closedAt:null,closeFrame:null,lastData:null}; socket.on('data',data=>{ live.text+=data.toString('latin1'); live.lastData=now(); const at=data.indexOf(0x88); if(at!==-1&&live.closeFrame===null) live.closeFrame={at:now(),code:data.length>=at+4?data.readUInt16BE(at+2):null}; }); socket.on('close',hadError=>{ live.closedAt=now(); live.closedWithError=hadError; }); socket.on('error',()=>{}); resolve(live); });
   asked.on('response',answer=>{ answer.resume(); resolve({status:answer.statusCode}); });
   asked.on('error',error=>resolve({status:error.message}));
   asked.end();
@@ -665,11 +687,13 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
   const actions=[];
   // Each answer's own body is waited for (#3526): `complete` is true only once the tab received all of it, false when
   // the connection was cut mid-answer, and absent while it is still arriving, so a cut-off 200 acknowledges nothing.
-  const listen=response=>{ if(response.request().method()==='POST'&&response.request().headers()['next-action']) { const answer={status:response.status(),action:response.request().headers()['next-action'].slice(0,8),identity:response.request().headers()['x-deployment-id']===builds.A?'A':response.request().headers()['x-deployment-id']===builds.B?'B':null,notFound:response.headers()['x-nextjs-action-not-found']??null,request:response.headers()['x-pair-request']??null}; actions.push(answer); response.finished().then(error=>{ answer.complete=error===null; },()=>{ answer.complete=false; }); } };
+  const listen=response=>{ if(response.request().method()==='POST'&&response.request().headers()['next-action']) { const answer={status:response.status(),action:response.request().headers()['next-action'].slice(0,8),identity:response.request().headers()['x-deployment-id']===builds.A?'A':response.request().headers()['x-deployment-id']===builds.B?'B':null,notFound:response.headers()['x-nextjs-action-not-found']??null,request:response.headers()['x-pair-request']??null}; actions.push(answer); response.finished().then(error=>{ answer.complete=error===null; if(error) answer.failure=String(response.request().failure()?.errorText??error.message??error).slice(0,120); },()=>{ answer.complete=false; }); } };
   page.on('response',listen);
   const from=Date.now();
   await page.locator(`#ac-th-${theme}`).click({timeout:10000}).catch(error=>actions.push({error:String(error.message).slice(0,120)}));
   await sleep(wait);
+  // An answer still arriving is given up to five seconds more to finish before it is read as not seen whole.
+  for(const end=now()+5000;now()<end&&actions.some(action=>typeof action.status==='number'&&action.complete===undefined);) await sleep(100);
   page.off('response',listen);
   return {actions,saved:await themeOf(person),from,to:Date.now()};
  };
@@ -942,11 +966,12 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
   const digest=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(byte=>byte.toString(16).padStart(2,'0')).join('');
   return {file:{status:fileAnswer.status,size:bytes.length,digest}};
  },{file:slowFile,identity:builds.A,pairs:{file:delayedPairs.file}}).then(found=>({...found,at:now()}),error=>({error:String(error?.message).slice(0,120),at:now()}));
- const delayedRead=oldTab.evaluate(async({path,identity,pair})=>{
+ const delayedRead=oldTab.evaluate(async({path,identity,pair,builds})=>{
   const answer=await fetch(`${path}?pair=${pair}`,{headers:{RSC:'1','x-deployment-id':identity},cache:'no-store'});
   const text=(await answer.text()).split(pair).join('<pair>');
-  return {status:answer.status,type:answer.headers.get('content-type'),size:text.length,digest:[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text)))].map(byte=>byte.toString(16).padStart(2,'0')).join('')};
- },{path:oldPage,identity:builds.A,pair:delayedPairs.read}).then(found=>({...found,at:now()}),error=>({error:String(error?.message).slice(0,120),at:now()}));
+  const names=text.includes(builds.A)&&text.includes(builds.B)?'mixed':text.includes(builds.A)?'A':text.includes(builds.B)?'B':null;
+  return {status:answer.status,type:answer.headers.get('content-type'),size:text.length,names,digest:[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text)))].map(byte=>byte.toString(16).padStart(2,'0')).join('')};
+ },{path:oldPage,identity:builds.A,pair:delayedPairs.read,builds}).then(found=>({...found,at:now()}),error=>({error:String(error?.message).slice(0,120),at:now()}));
  await sleep(1000);
  // A late answer: a comment whose request is half sent on A's routing and finished after the switch's commit.
  const lateComment=token('comment');
@@ -1433,9 +1458,10 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  /** The candidate's sockets watched from its own network namespace (#3527, `socketWatcher`), from before a commit to after
   * the case: its samples read from its log once the case is over, and the watcher removed. */
  const watcherName=`${candidateName}-sockets`; made.add(watcherName);
+ const engineImage=(await inspect(engine))?.Config?.Image;
  const socketWatch=async()=>{
   await docker('DELETE',`/containers/${watcherName}?force=true`).catch(()=>null);
-  const id=(await docker('POST',`/containers/create?name=${watcherName}`,{Image:nodeImage,User:'node',Tty:true,Entrypoint:['node','-e',socketWatcher],Cmd:[],Labels:{'gtmworks.pair-proof':'socket watcher'},HostConfig:{NetworkMode:`container:${candidate}`}})).Id;
+  const id=(await docker('POST',`/containers/create?name=${watcherName}`,{Image:engineImage,Tty:true,Entrypoint:['/opt/hermes/.venv/bin/python','-c',socketWatcher],Cmd:[],Labels:{'gtmworks.pair-proof':'socket watcher'},HostConfig:{NetworkMode:`container:${candidate}`}})).Id;
   await docker('POST',`/containers/${id}/start`);
   await sleep(500);
   return {read:async()=>String(await docker('GET',`/containers/${id}/logs?stdout=true&stderr=true`,undefined,{raw:true}).catch(()=>'')).split(/\r?\n/).map(line=>{ try { return JSON.parse(line); } catch { return null; } }).filter(found=>found&&typeof found.at==='number'),
@@ -1752,7 +1778,10 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  const deniedAfter=await deniedRead();
  const log=await gatewayLog();
  evidence.routings=routings;
- evidence.boardStream={openedAt:'before warm-up',closedAt:boardLive.closedAt,during:memberSocketDuring};
+ // How the board stream ended (#3527): its close, whether a close frame came (and its code), its last data, and the
+ // gateway's own line of it (written when it closed: its status, when it began and what it was routed to).
+ evidence.boardStream={openedAt:'before warm-up',closedAt:boardLive.closedAt,closedWithError:boardLive.closedWithError??null,closeFrame:boardLive.closeFrame,lastData:boardLive.lastData,during:memberSocketDuring,
+  lines:log.filter(line=>line.pair===boardPair).map(({at,start,status,to,sent})=>({at,start,status,to,sent}))};
 
  // ---- The observations each invariant is judged on ----
  const window={from:evidence.phases.find(found=>found.name.startsWith('warm-up')).at,to:end};
@@ -1781,9 +1810,9 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  // and after.
  const delayedObserved={commit:committed||null,
   file:{start:delayedFrom,end:delayedFile.at,status:delayedFile.file?.status??delayedFile.error??null,size:delayedFile.file?.size??null,expectedSize:Number(slowSize)||null,digest:delayedFile.file?.digest??null,expected:slowDigest||null,routed:routedTo(log.filter(line=>line.pair===delayedPairs.file),'web')},
-  rsc:{start:delayedFrom,end:delayedRsc.at,status:delayedRsc.status??delayedRsc.error??null,type:delayedRsc.type??null,size:delayedRsc.size??null,digest:delayedRsc.digest??null,reference:[rscBefore.digest,rscAfter.digest],referenceSizes:[rscBefore.size,rscAfter.size],routed:routedTo(log.filter(line=>line.pair===delayedPairs.read),'web')}};
+  rsc:{start:delayedFrom,end:delayedRsc.at,status:delayedRsc.status??delayedRsc.error??null,type:delayedRsc.type??null,size:delayedRsc.size??null,names:delayedRsc.names??null,digest:delayedRsc.digest??null,reference:[rscBefore.digest,rscAfter.digest],referenceSizes:[rscBefore.size,rscAfter.size],routed:routedTo(log.filter(line=>line.pair===delayedPairs.read),'web')}};
  observe('old tab: delayed replies across the switch, of its own build','delayedReplies',[delayedObserved]);
- brokenFixture('a delayed reply cut short','delayedReplies',[{...delayedObserved,rsc:{...delayedObserved.rsc,digest:`${delayedObserved.rsc.digest??''}-cut`}}]);
+ brokenFixture('a delayed reply cut short','delayedReplies',[{...delayedObserved,rsc:{...delayedObserved.rsc,digest:`${delayedObserved.rsc.digest??''}-cut`,size:typeof delayedObserved.rsc.size==='number'?Math.floor(delayedObserved.rsc.size/2):null}}]);
  observe('old tab: lazily loaded files of its own build','servedBytes',[bytesOf(oldLazy,digests.A),oldModule]);
  observe('old tab: API after the switch','exactlyOnce',[oldApi.map(found=>({key:found.path,count:found.status===200?1:0}))]);
  observe('old tab: Server Action saved exactly once after the switch','exactlyOnce',[[{key:`baseline theme ${firstTheme}`,count:savedOnce(baselineTheme,firstTheme)},{key:`theme ${secondTheme} pressed after the switch`,count:savedOnce(switchedTheme,secondTheme)}]]);
@@ -1964,8 +1993,8 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
    const sockets=record.socketSamples&&typeof record.faultWall==='number'?{faultAt:record.faultWall,gateway:gatewayAddress,samples:record.socketSamples}:null;
    const {heldBytes,controlBytes,control}=record.flight;
    observe(`failure: ${heldLabel}: a write in flight on the candidate at the fault`,'inFlightAtFault',[held?{began:lines.length===1&&typeof lines[0].start==='number'&&record.fault?lines[0].start<record.fault.at+wallOffset:null,
-    sockets:sockets&&heldBytes?{...sockets,queuedAfter:heldBytes.after,queuedAtMost:heldBytes.total+2048}:null}:null]);
-   brokenFixture(`failure: ${heldLabel}: a write sent only after the fault`,'inFlightAtFault',[control?{began:false,status:control.status,sockets:sockets&&controlBytes?{...sockets,queuedAfter:controlBytes,queuedAtMost:controlBytes+2048}:null}:null]); }
+    sockets:sockets&&heldBytes?{...sockets,firstPart:heldBytes.total-heldBytes.after,secondPart:heldBytes.after,growthAtMost:heldBytes.total+4096}:null}:null]);
+   brokenFixture(`failure: ${heldLabel}: a write sent only after the fault`,'inFlightAtFault',[control?{began:false,status:control.status,sockets:sockets&&controlBytes?{...sockets,firstPart:0,secondPart:controlBytes}:null}:null]); }
   // Its broken twin: the comment sent just after the fault, sent once more to the owner after its first sending (a
   // blind resend).
   const resentComment=requests.find(asked=>asked.method==='POST')??{what:'a comment sent through the Plan board gate just after the fault',method:'POST',status:201,to:['web'],sent:[1],stored:1};
