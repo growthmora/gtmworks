@@ -55,6 +55,13 @@ const stateLines=logged=>logged.mock.calls.map(call=>JSON.parse(String(call.argu
 test('a listener that timed out is asked less often by every caller until it answers, and one answer restores it', async()=>{
  const engine=await slowListener();
  const logged=mock.method(console,'log',()=>{});
+ // Each wait is measured from the moment its call's deadline ended, noted by the first listener on that deadline, which
+ // runs before the transport's own: the transport begins the wait after that, in the same turn. A time read once the
+ // test's await resumed is late by however long a busy runner took, and one read before the call is early by however
+ // late its deadline fired: either let a wrong wait pass or a right one fail (#3642).
+ const timeout=AbortSignal.timeout;
+ const deadlineEnded=/** @type {Record<number,number>} */({});
+ const deadlines=mock.method(AbortSignal,'timeout',ms=>{ const signal=timeout.call(AbortSignal,ms); signal.addEventListener('abort',()=>{ deadlineEnded[ms]??=Date.now(); }); return signal; });
  try {
   const at={address:engine.address,key:'k'}; const other={address:engine.address,key:'another caller'};
   const late=await timeOutOnce(engine,at);
@@ -70,22 +77,23 @@ test('a listener that timed out is asked less often by every caller until it ans
   assert.equal(engine.state.arrivals.length,1);
   // One whose deadline is longer is sent once the wait is over; it times out too, so the wait after it is longer.
   await failureOf(engineRequest(other,{path:'/health',deadline:700}));
-  const secondFailed=Date.now();
   assert.equal(engine.state.arrivals.length,2);
-  assert.ok(engine.state.arrivals[1]-firstFailed>=240,`asked again after a wait, not at once (${engine.state.arrivals[1]-firstFailed} ms)`);
+  const firstWait=engine.state.arrivals[1]-deadlineEnded[reachesListener];
+  assert.ok(firstWait>=250,`asked again after a wait, not at once (${firstWait} ms)`);
   // While slow, every caller's calls go one at a time, after the longer wait.
   engine.state.delay=40;
   const calls=Array.from({length:4},(_,n)=>engineRequest(n%2?at:other,{path:'/health',deadline:3000}));
   const answers=await Promise.all(calls);
   assert.ok(answers.every(answer=>answer.ok));
-  assert.ok(engine.state.arrivals[2]-secondFailed>=490,`the wait doubled (${engine.state.arrivals[2]-secondFailed} ms)`);
+  const secondWait=engine.state.arrivals[2]-deadlineEnded[700];
+  assert.ok(secondWait>=500,`the wait doubled (${secondWait} ms)`);
   // One answer restored it: the calls after the first went side by side, and the next call has no wait.
   assert.deepEqual(listenerHealth(at,'api'),{state:'answering',cause:null});
   assert.ok(engine.state.arrivals[5]-engine.state.arrivals[3]<40,'side by side once it answered');
   const before=Date.now(); await engineRequest(at,{path:'/health',deadline:100});
   assert.ok(Date.now()-before<90,'no wait is held over once it answers');
   assert.deepEqual(stateLines(logged),[['slow','timedOut','api'],['up',null,'api']],'one line for each change of state, from the transport alone');
- } finally { logged.mock.restore(); await engine.close(); }
+ } finally { deadlines.mock.restore(); logged.mock.restore(); await engine.close(); }
 });
 
 test('a call that cannot wait out a slow listener fails at once, even behind a call that waits, and none is sent to time out', async()=>{
