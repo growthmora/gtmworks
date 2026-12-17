@@ -1,6 +1,7 @@
 import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { spawn } from 'node:child_process';
+import zlib from 'node:zlib';
 import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
@@ -493,7 +494,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(open.getByRole('link',{name:fill(t.downloadAttachment,'Launch notes.txt')}).first()).toBeVisible();
 
    // The image and the PDF open in the viewer, one after the other.
-   await open.getByRole('button',{name:fill(t.openAttachment,'photo.png')}).click();
+   // Its name opens it (its thumbnail too, #3613: the Viewer's test and the tall image's below).
+   await open.getByRole('button',{name:fill(t.openAttachment,'photo.png')}).and(open.locator('.attachment-name')).click();
    const viewer=inner.getByRole('dialog',{name:'photo.png'});
    await expect(viewer.locator('img')).toBeVisible();
    await expect.poll(()=>viewer.locator('img').evaluate((image:HTMLImageElement)=>image.naturalWidth)).toBe(1);
@@ -608,7 +610,9 @@ test('a Viewer sees a card\'s attachments, cover and stickers, opens the viewer,
    await expect(open.locator('.attachments .attachment')).toHaveCount(1);
    for(const name of [en.attachmentAction,en.stickers,en.makeCover,en.removeCover]) await expect(open.getByRole('button',{name,exact:true})).toHaveCount(0);
    await expect(open.getByRole('button',{name:fill(en.deleteAttachment,'photo.png')})).toHaveCount(0);
-   await open.getByRole('button',{name:fill(en.openAttachment,'photo.png')}).click();
+   // The picture opens the viewer as its name does (#3613): both are buttons named the same.
+   await expect(open.getByRole('button',{name:fill(en.openAttachment,'photo.png')})).toHaveCount(2);
+   await open.locator('.attachment .thumb').click();
    await expect(inner.getByRole('dialog',{name:'photo.png'}).locator('img')).toBeVisible();
    await viewer.page.keyboard.press('Escape');
    await viewer.page.keyboard.press('Escape');
@@ -617,6 +621,57 @@ test('a Viewer sees a card\'s attachments, cover and stickers, opens the viewer,
    await expect(front.locator('img.sticker')).toHaveCount(1);
    expect(photo.cover.attachment).toBe(photo.attachment);
   } finally { await viewer.context.close(); }
+ } finally { await context.close(); }
+});
+
+/** A PNG of one colour, `width` by `height`, made here (#3613): a portrait design as Omar's launch cards are. */
+function plainPng(width:number,height:number) {
+ const crcTable=Array.from({length:256},(_,n)=>{ let c=n; for(let k=0;k<8;k++) c=c&1?0xedb88320^(c>>>1):c>>>1; return c>>>0; });
+ const crc=(bytes:Buffer)=>{ let c=0xffffffff; for(const byte of bytes) c=crcTable[(c^byte)&0xff]^(c>>>8); return (c^0xffffffff)>>>0; };
+ const chunk=(type:string,data:Buffer)=>{ const head=Buffer.alloc(4); head.writeUInt32BE(data.length); const typed=Buffer.concat([Buffer.from(type,'ascii'),data]);
+  const tail=Buffer.alloc(4); tail.writeUInt32BE(crc(typed)); return Buffer.concat([head,typed,tail]); };
+ const header=Buffer.alloc(13); header.writeUInt32BE(width,0); header.writeUInt32BE(height,4); header[8]=8; header[9]=2;
+ const row=Buffer.concat([Buffer.from([0]),Buffer.alloc(width*3,0x5a)]);
+ const pixels=zlib.deflateSync(Buffer.concat(Array(height).fill(row)));
+ return Buffer.concat([Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]),chunk('IHDR',header),chunk('IDAT',pixels),chunk('IEND',Buffer.alloc(0))]);
+}
+
+// #3613 (Omar reviewing RS Learning's launch cards): a portrait image's thumbnail opens the viewer, and the viewer shows it
+// whole, inside the screen and above Previous and Next.
+test('a tall image\'s thumbnail opens the viewer, which shows it whole above its steps',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ try {
+  const board=(await call(page.request,'POST','boards',{name:'Portrait'})).body.id as string;
+  const list=(await call(page.request,'POST',`boards/${board}/lists`,{name:'Launch'})).body.id as string;
+  const card=(await call(page.request,'POST',`lists/${list}/cards`,{name:'Story design'})).body.id as string;
+  expect((await send(page.request,`cards/${card}/attachments`,'story.png','image/png',plainPng(1080,1920))).status).toBe(201);
+  // A second file, so the viewer has its steps.
+  expect((await send(page.request,`cards/${card}/attachments`,'square.png','image/png',png)).status).toBe(201);
+  await page.goto(`${frame}/c/${card}`);
+  const inner=inside(page);
+  const open=inner.getByRole('dialog',{name:'Story design'});
+  const row=open.locator('.attachments .attachment').filter({hasText:'story.png'});
+  const thumb=row.locator('.thumb');
+  await expect(thumb).toHaveRole('button');
+  await expect(thumb).toHaveAccessibleName(fill(en.openAttachment,'story.png'));
+  await thumb.click();
+  const viewer=inner.getByRole('dialog',{name:'story.png'});
+  const image=viewer.locator('.viewer-body img');
+  await expect.poll(()=>image.evaluate((one:HTMLImageElement)=>one.complete&&one.naturalHeight)).toBe(1920);
+  const shown=await image.boundingBox(), previous=await viewer.getByRole('button',{name:en.previous}).boundingBox();
+  const frameBox=await page.locator('iframe').boundingBox();
+  if(!shown||!previous||!frameBox) throw new Error('the viewer is not drawn');
+  expect(shown.y).toBeGreaterThanOrEqual(frameBox.y);
+  expect(shown.y+shown.height).toBeLessThanOrEqual(previous.y);
+  expect(shown.y+shown.height).toBeLessThanOrEqual(frameBox.y+frameBox.height);
+  // Whole: drawn at its own shape, 9 by 16, not cut.
+  expect(Math.abs(shown.width/shown.height-1080/1920)).toBeLessThan(0.02);
+  // And by keyboard: the thumbnail is a stop of its own that opens it.
+  await page.keyboard.press('Escape');
+  await expect(viewer).toHaveCount(0);
+  await thumb.focus();
+  await page.keyboard.press('Enter');
+  await expect(viewer).toBeVisible();
  } finally { await context.close(); }
 });
 
