@@ -97,7 +97,7 @@ test('a tab\'s request is credited only by its own gateway line: a neighbour\'s 
 
 test('a write counts as acknowledged only from its one successful answer, routed to its owner, with the effect stored (#3532)', () => {
   const lines = [{ request: 'r1', to: ['candidate'] }];
-  const press = over => acknowledgedWrite({ answers: [{ status: 200, request: 'r1' }], stored: true, lines, owner: 'candidate', ...over });
+  const press = over => acknowledgedWrite({ answers: [{ status: 200, request: 'r1', complete: true }], stored: true, lines, owner: 'candidate', ...over });
   assert.equal(press({}), 1, 'a 200 and the stored change');
   assert.equal(press({ kept: true }), 1, 'and still there after rollback');
   assert.equal(press({ kept: false }), 0, 'lost after rollback');
@@ -106,13 +106,13 @@ test('a write counts as acknowledged only from its one successful answer, routed
   assert.equal(press({ answers: [{ status: 500, request: 'r1' }], stored: false }), null, 'refused and not stored: nothing was acknowledged');
   assert.equal(press({ answers: [] }), null, 'the connection dropped after storage, no answer at all: a lost acknowledgement, not one');
   assert.equal(press({ answers: [{ error: 'Timeout' }] }), null, 'a press that never got an answer');
-  assert.equal(press({ answers: [{ status: 200, request: 'r1', notFound: '1' }] }), 0, 'an action the build did not know, yet stored');
-  assert.equal(press({ answers: [{ status: 200, request: 'r1' }, { status: 200, request: 'r2' }] }), 2, 'two writes for one press');
+  assert.equal(press({ answers: [{ status: 200, request: 'r1', notFound: '1', complete: true }] }), 0, 'an action the build did not know, yet stored');
+  assert.equal(press({ answers: [{ status: 200, request: 'r1', complete: true }, { status: 200, request: 'r2', complete: true }] }), 2, 'two writes for one press');
   assert.equal(press({ lines: [{ request: 'r1', to: ['web'] }] }), 0, 'answered by A, not B');
   assert.equal(press({ lines: [{ request: 'r1', to: null }] }), null, 'the gateway named no destination');
   assert.equal(press({ lines: [{ request: 'other', to: ['candidate'] }] }), null, 'another request\'s line on B proves nothing of this one');
-  assert.equal(press({ answers: [{ status: 200, request: null }] }), null, 'an answer with no id of its request');
-  assert.equal(acknowledgedWrite({ answers: [{ status: 200, request: 'r1' }], stored: true, lines: [] }), 1, 'with no owner given the route is not judged');
+  assert.equal(press({ answers: [{ status: 200, request: null, complete: true }] }), null, 'an answer with no id of its request');
+  assert.equal(acknowledgedWrite({ answers: [{ status: 200, request: 'r1', complete: true }], stored: true, lines: [] }), 1, 'with no owner given the route is not judged');
   // As the observation judges them: a refusal with storage fails, a lost acknowledgement stays inconclusive.
   assert.equal(once([{ key: 'ack', count: press({}) }]).verdict, 'pass');
   assert.equal(once([{ key: 'ack', count: press({ answers: [{ status: 500, request: 'r1' }] }) }]).verdict, 'fail');
@@ -121,7 +121,7 @@ test('a write counts as acknowledged only from its one successful answer, routed
 });
 
 test('a write answered by the wrong process fails even when nothing was read back stored (#3561)', () => {
-  const press = (to, stored) => acknowledgedWrite({ answers: [{ status: 200, request: 'r1' }], stored, lines: [{ request: 'r1', to }], owner: 'candidate' });
+  const press = (to, stored) => acknowledgedWrite({ answers: [{ status: 200, request: 'r1', complete: true }], stored, lines: [{ request: 'r1', to }], owner: 'candidate' });
   assert.equal(press(['web'], false), 0, 'a known wrong route is judged before the stored check');
   assert.equal(press(['candidate', 'web'], false), 0, 'tried B, then answered by A, nothing stored');
   assert.equal(press(['candidate'], false), null, 'its own route, nothing stored: not proved either way');
