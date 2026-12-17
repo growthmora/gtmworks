@@ -377,14 +377,24 @@ function expire(env) {
   process.exitCode = 1;
 }
 
+/** The commit at the tip of the base branch on origin, fetched only when the checkout lacks it. A depth-1 fetch of a commit
+ * the checkout already holds (an edit's run after the merge, whose HEAD is that tip) makes it a shallow boundary, and the
+ * next step of `check` then cannot read HEAD^1 (#3665). */
+function baseTip(ref) {
+  const line = git('ls-remote', 'origin', `refs/heads/${ref}`).trim();
+  const sha = line.split('\t')[0];
+  if (!/^[0-9a-f]{40,64}$/.test(sha)) throw new Error(`origin has no branch ${ref}`);
+  if (spawnSync('git', ['cat-file', '-e', `${sha}^{commit}`]).status !== 0) git('fetch', '--no-tags', '--depth=1', 'origin', sha);
+  return sha;
+}
+
 function checkPullRequest(env) {
   const after = readList();
   // The base the checkout was tested on: a pull request's checkout is a merge commit whose first parent is that base, so a
   // main that gained an entry since is not read as one this pull request removed. Without such a parent, the base branch's tip.
   const parents = spawnSync('git', ['rev-list', '--parents', '-n', '1', 'HEAD'], { encoding: 'utf8' }).stdout.trim().split(' ');
-  let base = 'FETCH_HEAD';
-  if (parents.length === 3) base = parents[1];
-  else git('fetch', '--no-tags', '--depth=1', 'origin', env.BASE_REF);
+  let base = parents[1];
+  if (parents.length !== 3) base = baseTip(env.BASE_REF);
   const show = spawnSync('git', ['show', `${base}:${FILE}`], { encoding: 'utf8' });
   // A base with no list yet (the pull request that adds it) has none to keep.
   const before = show.status === 0 ? parseList(show.stdout) : [];

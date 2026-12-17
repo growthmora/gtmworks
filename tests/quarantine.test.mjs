@@ -702,3 +702,94 @@ test('the workflows: the queue\'s run skips the list, `check` holds the rule and
   assert.deepEqual(daily.jobs.expire.permissions, { contents: 'read', issues: 'write' });
   assert.equal(daily.jobs.expire.steps.at(-1).run, 'node scripts/quarantine.mjs expire');
 });
+
+// #3665: an edit after the merge runs `check` on a depth-2 checkout whose HEAD is the base branch's tip itself, with one
+// parent. The quarantine's base lookup then fetched that very commit at depth 1, which made HEAD a shallow boundary, and
+// the next step, the Plan board version check, could not read HEAD^1. Both real commands run here in CI's order.
+function shallowMain(t, { contract }) {
+  const folder = mkdtempSync(join(tmpdir(), 'gtmworks-quarantine-shallow-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } });
+  git(folder, 'init', '--bare', '-b', 'main', 'origin.git');
+  const seed = join(folder, 'seed');
+  execFileSync('git', ['clone', join(folder, 'origin.git'), seed], { stdio: 'ignore' });
+  git(seed, 'switch', '-c', 'main');
+  mkdirSync(join(seed, 'addons', 'plan-board'), { recursive: true });
+  mkdirSync(join(seed, 'tests'));
+  writeFileSync(join(seed, 'addons', 'plan-board', 'contract.mjs'), 'export const contract = 1;\n');
+  writeFileSync(join(seed, 'addons', 'plan-board', 'package.json'), '{ "version": "1.0.0" }\n');
+  writeFileSync(join(seed, FILE), formatList([entry(1)]));
+  git(seed, 'add', '.');
+  git(seed, 'commit', '-m', 'one');
+  git(seed, 'tag', 'plan-board-v1.0.0');
+  if (contract) writeFileSync(join(seed, 'addons', 'plan-board', 'contract.mjs'), 'export const contract = 2;\n');
+  else writeFileSync(join(seed, 'other.txt'), 'a squash that leaves the contract alone\n');
+  git(seed, 'add', '.');
+  git(seed, 'commit', '-m', 'two');
+  git(seed, 'push', '--tags', 'origin', 'main');
+  // CI's checkout: two commits of main, its tip checked out.
+  const work = join(folder, 'work');
+  execFileSync('git', ['clone', '--depth=2', `file://${join(folder, 'origin.git')}`, work], { stdio: 'ignore' });
+  const run = (args, env = {}) => spawnSync(process.execPath, args, { cwd: work, encoding: 'utf8', env: { ...process.env, REPO: 'o/r', BASE_REF: 'main', ...env } });
+  return { seed, work, git, quarantine: body => run([script, 'check-pr'], { PR_BODY: body }), version: () => run([resolve('scripts/check-plan-board-version.mjs')]) };
+}
+
+test('check-pr: on a checkout that is the base branch\'s tip, it leaves HEAD\'s first parent for the version check that follows (#3665)', t => {
+  const { work, git, quarantine, version } = shallowMain(t, { contract: false });
+  const before = version();
+  assert.equal(before.status, 0, before.stdout + before.stderr);
+  const checked = quarantine('Closes #3526');
+  assert.equal(checked.status, 0, checked.stdout + checked.stderr);
+  assert.equal(git(work, 'rev-list', '--parents', '-n', '1', 'HEAD').trim().split(' ').length, 2, 'HEAD keeps its parent');
+  const after = version();
+  assert.equal(after.status, 0, after.stdout + after.stderr);
+});
+
+test('check-pr: on that same checkout each guard still refuses its own violation (#3665)', t => {
+  const { quarantine, version } = shallowMain(t, { contract: true });
+  const kept = quarantine('Closes #101');
+  assert.equal(kept.status, 1, 'closes a quarantined test\'s issue and keeps its entry');
+  assert.match(kept.stdout, /::error::board\.spec\.ts › card 1/);
+  const refused = version();
+  assert.equal(refused.status, 1, refused.stdout + refused.stderr);
+  assert.match(refused.stderr, /still 1\.0\.0/, 'refused for the contract, not for an unreadable HEAD^1');
+});
+
+test('check-pr: a base branch that moved past the checkout is fetched and read, and HEAD keeps its parent (#3665)', t => {
+  const { seed, work, git, quarantine, version } = shallowMain(t, { contract: false });
+  writeFileSync(join(seed, FILE), formatList([entry(1), entry(2)]));
+  git(seed, 'commit', '-am', 'three: main quarantines card 2');
+  git(seed, 'push', 'origin', 'main');
+  const checked = quarantine('Nothing closed');
+  assert.equal(checked.status, 1, 'the checkout lacks the entry the base tip holds');
+  assert.match(checked.stdout, /::error::board\.spec\.ts › card 2/);
+  assert.equal(git(work, 'rev-list', '--parents', '-n', '1', 'HEAD').trim().split(' ').length, 2, 'HEAD keeps its parent');
+  const after = version();
+  assert.equal(after.status, 0, after.stdout + after.stderr);
+});
+
+test('check-pr: a pull request\'s merge checkout, with its base moved on since, reads its first parent and leaves it for the version check (#3665)', t => {
+  const { seed, work, git, quarantine, version } = shallowMain(t, { contract: false });
+  // A pull request's merge commit: the base it was tested on, then its head, pushed as the ref CI checks out.
+  git(seed, 'switch', '-c', 'head');
+  writeFileSync(join(seed, 'feature.txt'), 'the pull request\'s change\n');
+  git(seed, 'add', '.');
+  git(seed, 'commit', '-m', 'the change');
+  git(seed, 'switch', 'main');
+  git(seed, 'switch', '-c', 'merge-ref');
+  git(seed, 'merge', '--no-ff', '-m', 'merge', 'head');
+  git(seed, 'push', 'origin', 'merge-ref');
+  // Main then quarantines another test, which the pull request's checkout does not hold.
+  git(seed, 'switch', 'main');
+  writeFileSync(join(seed, FILE), formatList([entry(1), entry(2)]));
+  git(seed, 'commit', '-am', 'three: main quarantines card 2');
+  git(seed, 'push', 'origin', 'main');
+  git(work, 'fetch', '--depth=2', 'origin', 'merge-ref');
+  git(work, 'checkout', '-q', '--detach', 'FETCH_HEAD');
+  assert.equal(git(work, 'rev-list', '--parents', '-n', '1', 'HEAD').trim().split(' ').length, 3, 'a merge checkout');
+  const checked = quarantine('Nothing closed');
+  assert.equal(checked.status, 0, checked.stdout + checked.stderr);
+  assert.equal(git(work, 'rev-list', '--parents', '-n', '1', 'HEAD').trim().split(' ').length, 3, 'HEAD keeps both parents');
+  const after = version();
+  assert.equal(after.status, 0, after.stdout + after.stderr);
+});
