@@ -29,7 +29,8 @@ export const received = message => {
 };
 export function drain() {
   if (!held.board || held.loading || behind || busy()) return;
-  let changed = false, ownChanged = false;
+  // A change put on the page from what it held, whose board is read again once it is drawn (apply's 'read').
+  let changed = false, ownChanged = false, readAfter = false;
   // A change of the open card, anyone's, is in its history: read again once the changes waiting are taken (#1376).
   if (held.opened && !held.cell && inbox.some(message => message.entry?.card === held.opened)) queueMicrotask(readHistory);
   while (inbox.length) {
@@ -51,7 +52,9 @@ export function drain() {
     }
     if (held.waiting > 0) { held.stale = true; continue; }
     if (held.ownOnItsWay > 0) { inbox.length = 0; refresh(); return; }
-    if (!apply(message)) { inbox.length = 0; refresh(); return; }
+    const applied = apply(message);
+    if (!applied) { inbox.length = 0; refresh(); return; }
+    if (applied === 'read') readAfter = true;
     // The board was deleted: nothing more is put on it.
     if (!held.board) { inbox.length = 0; return; }
     changed = true;
@@ -63,6 +66,7 @@ export function drain() {
     // The open card's list went to another board.
     if (held.opened && !foundOf(held.opened)) closeCard(false);
   }
+  if (readAfter) refresh();
 }
 /** When a Plan card the page holds was last changed; true when that changes how old its front looks. */
 const touch = (id, at) => {
@@ -76,10 +80,12 @@ const touch = (id, at) => {
 const byPosition = (one, other) => one.position - other.position;
 /**
  * One change of someone else's put on the board, as the store made it; false when the page cannot (a list restored
- * comes back with Plan cards the page does not hold, or a change it does not know), and the board is read again.
+ * comes back with Plan cards the page does not hold, or a change it does not know), and the board is read again; 'read'
+ * when it was put on from what the page holds, which may miss something, and the board is read again once it is drawn.
  */
 function apply({ entry, spreadOut }) {
   const after = entry.after ?? {};
+  let restoredFromHeld = false;
   const anyList = id => listOf(id) ?? held.board.archivedLists.find(list => list.id === id);
   const cardOf = id => {
     for (const list of held.board.lists) { const card = list.cards.find(one => one.id === id); if (card) return { list, card }; }
@@ -115,6 +121,19 @@ function apply({ entry, spreadOut }) {
       held.board.archivedLists.push(list);
       if (held.composer?.list === list.id) held.composer = null;
       if (held.menu === list.id) held.menu = null;
+      break;
+    }
+    case 'list.restored': {
+      // A list this page saw archived (list.archived above) holds the Plan cards it had then, and none of them could change
+      // while it was archived: it is back at once, as quickly as any other change, not after a read of the whole board
+      // (#3659). The read that follows brings what the page may miss (a label or a member of the board changed meanwhile);
+      // a list read archived, whose Plan cards the page never held, waits for that read.
+      const list = held.board.archivedLists.find(one => one.id === entry.list);
+      if (!list || !Array.isArray(list.cards)) return false;
+      held.board.archivedLists.splice(held.board.archivedLists.indexOf(list), 1);
+      list.archivedAt = null;
+      held.board.lists.push(list);
+      restoredFromHeld = true;
       break;
     }
     case 'card.created': {
@@ -359,7 +378,7 @@ function apply({ entry, spreadOut }) {
   if (held.menuPanel === 'archived') readArchived();
   // A composer below a Plan card that went to another list stays open at the end of its own.
   if (held.composer && held.composer.after !== 'end' && held.composer.after !== null && !listOf(held.composer.list)?.cards.some(card => card.id === held.composer.after)) held.composer.after = 'end';
-  return true;
+  return restoredFromHeld ? 'read' : true;
 }
 
 /** One change of a card's checklists (#1374) put on the board as the store made it; false when the page cannot. */
