@@ -256,6 +256,20 @@ test('evidence recorded before an observation was defined as it is now certifies
   assert.notEqual(overall(old), 'go');
 });
 
+test('a start observed before #3623 certifies none of the start-up observations, yet its failures stand (#3623)', () => {
+  const pages = ['home', 'account'].map(page => ({ page, status: 200, location: null, build: 'B', signedIn: true, signInForm: false }));
+  const healthy = { sampled: 4, ready: 10, unread: [], effects: [], privateReads: [{ at: 1, what: 'out rest:3000', method: 'CALL' }], pages };
+  for (const name of ['candidate start-up: first start, before traffic and while warming', 'candidate start-up: repeated starts', 'candidate start-up: private signed-in checks']) {
+    const expected = expectedObservations.filter(found => found.name === name);
+    assert.equal(expected[0].defined, 3623, name);
+    const observation = { check: expected[0].check, args: [healthy] };
+    assert.equal(judgeAgain({ format: 3591, observations: { [name]: observation } }, expected)[name].verdict, 'inconclusive', `${name}: a 3591 run's pass, which may have counted a brief non-Engine connection as a read`);
+    assert.equal(judgeAgain({ format: evidenceFormat, observations: { [name]: observation } }, expected)[name].verdict, 'pass', name);
+    const broken = { check: expected[0].check, args: [{ ...healthy, effects: [{ at: 1, what: 'out gtmworks-engine-first:9119', kind: 'connection' }] }] };
+    assert.equal(judgeAgain({ format: 3591, observations: { [name]: broken } }, expected)[name].verdict, 'fail', `${name}: an older failure stays one`);
+  }
+});
+
 test('a failed poll of the connections proves nothing: it is missing coverage, never a connection seen gone (#3591)', async () => {
   const { connectionLives, tcpTable } = await import('../scripts/pair-handoff-connections.mjs');
   const header = '  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode';

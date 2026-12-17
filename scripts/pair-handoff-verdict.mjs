@@ -547,8 +547,10 @@ const checks={continuity,coherentPairs,exactlyOnce,liveEvents,noForcedNavigation
  * failure it holds stays a failure. Evidence with no format, or one not listed, is older than them all. 3526 is #3526's
  * branch before it took in #3561 (its matrix as first recorded, without #3561's owner-read correlation); 3615 is that
  * branch with #3561 taken in, whose pull request (#3615) first records the matrix. 3591 matches the owner read by its
- * render's own id and keeps a private check's own one-answer connections apart from start-up effects. */
-export const evidenceFormats=[3532,3526,3561,3615,3591];
+ * render's own id and keeps a private check's own one-answer connections apart from start-up effects. 3623 takes a
+ * connection for one answer only when it is an Engine's and a poll that succeeded saw it gone, and keeps a failed poll as
+ * missing coverage: a start observed before it certifies none of the start-up observations. */
+export const evidenceFormats=[3532,3526,3561,3615,3591,3623];
 /** The format this run writes: the last one. */
 export const evidenceFormat=evidenceFormats.at(-1);
 /** A format's place in that order: -1 for none, or one not listed. @param {unknown} format */
@@ -564,9 +566,9 @@ const continuityWindows=['warm-up to recovery','an unready candidate and a broke
 export const expectedObservations=[
  ...journeys.flatMap(journey=>[...continuityWindows.map(window=>({name:`continuity: ${journey}, ${window}`,check:'continuity'})),{name:`broken fixture: service gap (${journey})`,check:'continuity',fixture:true}]),
  // The page candidate's start (#3523).
- {name:'candidate start-up: first start, before traffic and while warming',check:'quietStartup',defined:3532},
- {name:'candidate start-up: repeated starts',check:'quietStartup',defined:3532},
- {name:'candidate start-up: private signed-in checks',check:'privateStartup',defined:3591},
+ {name:'candidate start-up: first start, before traffic and while warming',check:'quietStartup',defined:3623},
+ {name:'candidate start-up: repeated starts',check:'quietStartup',defined:3623},
+ {name:'candidate start-up: private signed-in checks',check:'privateStartup',defined:3623},
  {name:'broken fixture: a candidate started as a second owner',check:'quietStartup',fixture:true},
  {name:'coherent pairs: probes, new tab and voluntary refresh',check:'coherentPairs'},
  {name:'broken fixture: mixed pair',check:'coherentPairs',fixture:true},

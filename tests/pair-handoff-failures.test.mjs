@@ -132,8 +132,8 @@ test('evidence formats are placed by the order they came, not by their ticket\'s
   const once = { check: 'exactlyOnce', args: [[{ key: 'saved', count: 1 }]] };
   // The order the formats came in: #3532, #3526's branch before it took in #3561, #3561, then #3615 (the branch with
   // #3561 in it, which records the matrix), then #3591 (the owner read matched by its render's own id). Their numbers are
-  // not that order: #3591 comes after #3615.
-  assert.equal(evidenceFormat, 3591);
+  // not that order: #3591 comes after #3615, then #3623 (a start's connections judged by their observed end).
+  assert.equal(evidenceFormat, 3623);
   const judged = format => judgeAgain({ format, observations: { case: refused, older: once, ownerRead: once } }, expected);
   const current = judged(3615);
   assert.equal(current.case.verdict, 'pass');
