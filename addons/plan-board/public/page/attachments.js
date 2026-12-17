@@ -53,15 +53,21 @@ export function drawAttachments(card) {
   const sending = attaching.get(card.id) ?? [];
   if (!card.attachments.length && !sending.length) return null;
   const rowOf = attachment => {
+    // An image's or a PDF's thumbnail is one more door to the viewer its name opens (#3613): the picture is what is clicked.
+    const open = () => { held.viewing = { attachment: attachment.id }; held.popover = null; drawCard(); cardWindow.querySelector('.viewer')?.focus(); };
+    const opens = !attachment.url && inViewer(attachment);
+    // A thumbnail that opens is a button named as its name is; any other is a picture the name beside it says.
+    const thumbOf = (attributes, ...inside) => opens
+      ? el('button', { type: 'button', ...attributes, 'data-focus': `thumb-${attachment.id}`, 'aria-label': t('openAttachment', attachment.name), onclick: open }, ...inside)
+      : el('span', { ...attributes, 'aria-hidden': 'true' }, ...inside);
     const thumb = attachment.url
       ? el('span', { class: 'thumb link', 'aria-hidden': 'true', text: hostOf(attachment.url).slice(0, 1).toUpperCase() })
-      : isImage(attachment) ? el('span', { class: 'thumb' }, el('img', { src: fileAddress(attachment.file), alt: '', loading: 'lazy' }))
-        : el('span', { class: 'thumb file', 'aria-hidden': 'true', text: (attachment.name.split('.').pop() ?? '').slice(0, 4).toUpperCase() || 'FILE' });
+      : isImage(attachment) ? thumbOf({ class: 'thumb' }, el('img', { src: fileAddress(attachment.file), alt: '', loading: 'lazy' }))
+        : thumbOf({ class: 'thumb file', text: (attachment.name.split('.').pop() ?? '').slice(0, 4).toUpperCase() || 'FILE' });
     const name = attachment.url
       ? el('a', { href: attachment.url, target: '_blank', rel: 'noopener noreferrer', dir: 'auto', class: 'attachment-name', 'aria-label': t('visitLink', attachment.name), text: attachment.name })
-      : inViewer(attachment)
-        ? el('button', { type: 'button', class: 'attachment-name', dir: 'auto', 'data-focus': `open-${attachment.id}`, 'aria-label': t('openAttachment', attachment.name), text: attachment.name,
-          onclick: () => { held.viewing = { attachment: attachment.id }; held.popover = null; drawCard(); cardWindow.querySelector('.viewer')?.focus(); } })
+      : opens
+        ? el('button', { type: 'button', class: 'attachment-name', dir: 'auto', 'data-focus': `open-${attachment.id}`, 'aria-label': t('openAttachment', attachment.name), text: attachment.name, onclick: open })
         : el('a', { href: fileAddress(attachment.file, true), download: attachment.name, dir: 'auto', class: 'attachment-name', 'aria-label': t('downloadAttachment', attachment.name), text: attachment.name });
     const isCover = card.cover?.attachment === attachment.id;
     const meta = [attachment.url ? hostOf(attachment.url) : sizeWords(attachment.size), t('attachedOn', when(attachment.at))].join(' · ');

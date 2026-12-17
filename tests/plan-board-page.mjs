@@ -207,6 +207,10 @@ export async function pageInNode(html, { address = '', clock = false } = {}) {
           if (init.signal?.aborted) cut(); else init.signal?.addEventListener('abort', cut, { once: true });
         }) });
       },
+      /** An answer whose headers came and whose body the network cut short (#3613): reading it fails, as fetch's does. */
+      answerCut(status = 201) { this.answered = true; resolve({ ok: status < 400, status, json: async () => { throw new TypeError('network error'); } }); },
+      /** An answer whose body came whole and is empty, or no JSON: reading it fails as JSON.parse does. */
+      answerEmpty(status = 200) { this.answered = true; resolve({ ok: status < 400, status, json: async () => { throw new SyntaxError('Unexpected end of JSON input'); } }); },
       drop() { this.answered = true; reject(new TypeError('Failed to fetch')); } };
     // The page let the request go at a time limit (`api`): the browser's fetch rejects, and its request is no longer open.
     init.signal?.addEventListener('abort', () => request.drop());

@@ -1,5 +1,6 @@
 import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
 import { spawn } from 'node:child_process';
+import http from 'node:http';
 import type { APIRequestContext, Browser, Route } from '@playwright/test';
 import { signIn } from './sign-in';
 import { portOf } from './lane.mjs';
@@ -21,6 +22,7 @@ const people={
 const aleem='10000000-0000-0000-0000-000000000003';
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const en=cataloguesOf('addons/plan-board/messages').en;
+const fillIn=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 
 test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{ freshSeed(testInfo); });
@@ -390,6 +392,168 @@ test('in the browser, a comment whose answer is lost after it was saved is sent 
   log.note('after a fresh read of both pages: the first words twice (meant twice), the others once each; comment.added frames on the other page\'s socket: 4');
  } finally {
   await testInfo.attach('attempts-and-effects.txt',{body:log.lines.join('\n'),contentType:'text/plain'});
+  for(const one of [author,reader]) await one.context.close().catch(()=>{});
+ }
+});
+
+/**
+ * A loopback server that answers each request with what it is handed (#3613): the status and headers of the Add-on's own
+ * answer, its Content-Length the whole JSON's, then only the start of the JSON, and the connection closed before the rest,
+ * as a network that cuts a 201 short after its headers. The browser reads the body and fails (ERR_CONTENT_LENGTH_MISMATCH).
+ */
+async function cutter() {
+ const handed:Array<{status:number,json:string}>=[];
+ const server=http.createServer((request,response)=>{
+  request.resume();
+  const {status,json}=handed.shift() as {status:number,json:string};
+  response.writeHead(status,{'content-type':'application/json','content-length':String(Buffer.byteLength(json))});
+  response.write(json.slice(0,Math.floor(json.length/2)));
+  setTimeout(()=>response.socket?.destroy(),50);
+ });
+ await new Promise<void>(done=>server.listen(0,'127.0.0.1',done));
+ const {port}=server.address() as import('node:net').AddressInfo;
+ return {
+  /** The request let through to the Add-on (where it is saved), and its answer then cut short on its way back. */
+  async cut(route:Route) {
+   const answer=await route.fetch();
+   handed.push({status:answer.status(),json:await answer.text()});
+   return route.continue({url:`http://127.0.0.1:${port}/cut`});
+  },
+  close:()=>new Promise<void>(done=>server.close(()=>done())),
+ };
+}
+
+test('in the browser, a comment whose 201 is cut after its headers is sent again once and shown once, with or without earlier comments, and the box stays usable; one cut twice is said maybe saved, words changed while it saves are kept, and an intact answer is drawn as it is (#3613)',async({browser},testInfo)=>{
+ const author=await signedIn(browser,'manager@example.com');
+ const reader=await signedIn(browser,'reviewer@example.com');
+ const log=attemptsLog();
+ const loopback=await cutter();
+ const faults:string[]=[];
+ author.page.on('pageerror',error=>faults.push(error.message));
+ try {
+  const board=(await call(reader.request,'POST','boards',{name:'Cut answers'})).body.id as string;
+  expect((await call(reader.request,'POST',`boards/${board}/members`,{person:people.manager,role:'member'})).status).toBe(201);
+  const list=(await call(reader.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(reader.request,'POST',`lists/${list}/cards`,{name:'Launch reel'})).body.id as string;
+
+  for(const one of [author,reader]) await one.page.goto(`${frame}/c/${card}`);
+  const mine=author.page.frameLocator('iframe'), theirs=reader.page.frameLocator('iframe');
+  const open=mine.getByRole('dialog',{name:'Launch reel'}), seen=theirs.getByRole('dialog',{name:'Launch reel'});
+  await expect(open.getByText(en.noComments)).toBeVisible();
+
+  const attempts:Array<{request:string,body:string}>=[];
+  // How many of the next attempts are cut after their headers, and a promise an attempt waits on before it is let through.
+  let cuts=0, holding:Promise<void>|null=null;
+  const answerOf=async(route:Route)=>{
+   if(route.request().method()!=='POST') return route.continue();
+   const sent=route.request().postDataJSON() as {request:string,body:string};
+   attempts.push(sent);
+   if(holding) await holding;
+   if(cuts>0) { cuts--; log.note(`${log.keyOf(sent.request)}: saved, its 201 cut after the headers`); return loopback.cut(route); }
+   log.note(`${log.keyOf(sent.request)}: delivered whole`);
+   return route.continue();
+  };
+  await author.page.route('**/plan/addon/api/cards/*/comments',answerOf);
+  const box=open.getByRole('textbox',{name:en.writeComment});
+  const write=async(text:string)=>{
+   if(!await box.isVisible()) await open.getByRole('button',{name:en.writeComment}).click();
+   await box.fill(text);
+   await box.press('Control+Enter');
+  };
+  const comments=open.locator('.history-item.comment');
+
+  // No earlier comment on the card: the first 201 cut, the page sends the same key again a second later, and draws the
+  // comment the store answers it with, once.
+  const first='Reel cut is approved';
+  cuts=1;
+  await write(first);
+  await expect(box).toHaveValue('');
+  await expect(comments).toHaveCount(1);
+  await expect(comments.first()).toContainText(first);
+  expect(attempts).toHaveLength(2);
+  expect(attempts[1]).toEqual(attempts[0]);
+  const [saved]=await laneRowsAsync<{id:string}>(`select id from plan_board.comments where card_id='${card}' and body=${literal(first)}`);
+  await expect(comments.first()).toHaveAttribute('data-comment',saved.id);
+  expect(await effects(card,first)).toEqual({comments:1,history:1,told:0});
+  await expect(seen.locator('.history-item.comment')).toHaveCount(1);
+  await expect(mine.getByText(en.saveFailed)).toHaveCount(0);
+
+  // With an earlier comment: the same, and the new one drawn first, above it.
+  const second='Captions go in on Tuesday';
+  cuts=1;
+  await write(second);
+  await expect(box).toHaveValue('');
+  await expect(comments).toHaveCount(2);
+  await expect(comments.nth(0)).toContainText(second);
+  await expect(comments.nth(1)).toContainText(first);
+  expect(attempts.slice(2).map(one=>one.request)).toEqual(Array(2).fill(attempts[2].request));
+  expect(attempts[2].request).not.toBe(attempts[0].request);
+  const [savedSecond]=await laneRowsAsync<{id:string}>(`select id from plan_board.comments where card_id='${card}' and body=${literal(second)}`);
+  await expect(comments.nth(0)).toHaveAttribute('data-comment',savedSecond.id);
+  await expect(seen.locator('.history-item.comment')).toHaveCount(2);
+  expect(await effects(card,second)).toEqual({comments:1,history:1,told:0});
+
+  // Cut twice, the retry too: said maybe saved, the words kept with their key, the history read again shows it once, and
+  // Comment again is answered with it.
+  const third='Music is licensed';
+  cuts=2;
+  await write(third);
+  await expect(mine.getByText(en.commentUnconfirmed)).toBeVisible();
+  await expect(box).toHaveValue(third);
+  await expect(comments.filter({hasText:third})).toHaveCount(1);
+  await expect(box).toBeEditable();
+  await open.getByRole('button',{name:en.postComment,exact:true}).click();
+  await expect(box).toHaveValue('');
+  await expect(comments.filter({hasText:third})).toHaveCount(1);
+  expect(attempts.slice(4).map(one=>one.request)).toEqual(Array(3).fill(attempts[4].request));
+  expect(await effects(card,third)).toEqual({comments:1,history:1,told:0});
+
+  // Words changed while a cut comment is saved: the comment sent is saved once, and the new words stay in the box, to be
+  // sent as another comment with a key of their own.
+  const fourth='Thumbnail is ready', changed='Thumbnail is ready, and the title card';
+  let letGo=()=>{};
+  holding=new Promise<void>(done=>{ letGo=done; });
+  cuts=1;
+  await write(fourth);
+  await expect.poll(()=>attempts.length).toBe(8);
+  await box.fill(changed);
+  holding=null; letGo();
+  // Sent again with its key, a second later, and drawn as saved.
+  await expect.poll(()=>attempts.length).toBe(9);
+  expect(attempts[8].request).toBe(attempts[7].request);
+  await expect(comments.filter({hasText:fourth}).and(open.locator('[aria-busy="true"]'))).toHaveCount(0);
+  await expect(comments.filter({hasText:fourth})).toHaveCount(1);
+  await expect(box).toHaveValue(changed);
+  await box.press('Control+Enter');
+  await expect(box).toHaveValue('');
+  await expect(comments.filter({hasText:changed})).toHaveCount(1);
+  expect(attempts.at(-1)?.request).not.toBe(attempts[7].request);
+  expect(await effects(card,fourth)).toEqual({comments:1,history:1,told:0});
+
+  // An intact 201: one attempt, drawn as it came.
+  const before=attempts.length;
+  await write(first);
+  await expect(box).toHaveValue('');
+  await expect(comments.filter({hasText:first})).toHaveCount(2);
+  expect(attempts).toHaveLength(before+1);
+  expect(attempts.at(-1)?.request).not.toBe(attempts[0].request);
+  expect(await effects(card,first)).toEqual({comments:2,history:2,told:0});
+
+  // Nothing thrown on the page, and read again from the start: each comment as many times as it was meant, and the card's
+  // count of comments the store's.
+  expect(faults).toEqual([]);
+  await author.page.unroute('**/plan/addon/api/cards/*/comments',answerOf);
+  for(const one of [author,reader]) await one.page.reload();
+  for(const view of [open,seen]) {
+   await expect(view.locator('.history-item.comment')).toHaveCount(6);
+   await expect(view.locator('.history-item.comment').filter({hasText:first})).toHaveCount(2);
+  }
+  await author.page.keyboard.press('Escape');
+  await expect(mine.locator(`#canvas [data-card="${card}"]`).getByRole('img',{name:fillIn(en.commentsBadge,'6')})).toBeVisible();
+  expect(faults).toEqual([]);
+ } finally {
+  await testInfo.attach('attempts-and-effects.txt',{body:log.lines.join('\n'),contentType:'text/plain'});
+  await loopback.close();
   for(const one of [author,reader]) await one.context.close().catch(()=>{});
  }
 });

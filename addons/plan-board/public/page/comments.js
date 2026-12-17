@@ -395,8 +395,9 @@ function commentEditor({ body = '', label, save, saved, cancel }) {
     if (draft?.words !== sentBody) draft = { words: sentBody, key: crypto.randomUUID(), unsure: false };
     const sending = draft;
     saving = true; offerSave();
-    const done = await save(sentBody, sending);
-    saving = false;
+    // The box is let go whatever the save does (#3613): a fault drawing its answer never leaves it saving for ever.
+    let done = false;
+    try { done = await save(sentBody, sending); } finally { saving = false; offerSave(); }
     if (draft === sending && !sending.unsure) draft = null;
     if (done && area.value === sent && stored() === sentBody) {
       if (saved) saved();
@@ -442,6 +443,9 @@ function countComments(id, by) {
   redrawFront(found.card);
 }
 let pendingComments = 0;
+/** A comment as the store answers it, one the history can draw (#3613): an answer cut short holds less, and is not one. */
+const drawable = made => typeof made?.id === 'string' && typeof made.madeAt === 'string' && typeof made.body === 'string'
+  && Boolean(made.person || made.agent) && Array.isArray(made.reactions);
 /** A write whose answer never came, or that the way to the Add-on refused while it was away: it may have been saved. */
 const mayHaveSaved = error => Boolean(error?.lost) || error?.status === undefined || [502, 503, 504].includes(error.status);
 /**
@@ -465,7 +469,7 @@ async function postComment(id, text, draft) {
   const request = draft.key;
   let failed = null, unsure = false;
   // A refusal is said as any write's is; an attempt that may have been saved is said below, once no retry is left.
-  const send = () => write('POST', `cards/${id}/comments`, { body: text, request }, { answered: error => { failed = error; return mayHaveSaved(error); } });
+  const send = () => write('POST', `cards/${id}/comments`, { body: text, request }, { answered: error => { failed = error; return mayHaveSaved(error); }, usable: drawable });
   let answer = await send();
   const retried = !answer && mayHaveSaved(failed);
   if (retried) {

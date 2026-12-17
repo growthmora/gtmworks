@@ -1,0 +1,6 @@
+{
+ "issue": 3613,
+ "date": "2026-12-17",
+ "en": { "title": "Tall images open whole, and a comment box keeps working", "body": "On a Plan card, clicking an image's thumbnail now opens it in the viewer, and the viewer shows a tall image, like a 9:16 story design, whole above Previous and Next. A comment saved while the network cuts its answer short is shown once, and the comment box stays ready for the next one." },
+ "ar": { "title": "الصور الطويلة بتفتح كاملة، وخانة التعليق بتفضل شغالة", "body": "في كارت الخطة، الضغط على الصورة المصغّرة بقى بيفتحها في العارض، والعارض بيعرض الصورة الطويلة، زي تصميم ستوري 9:16، كاملة فوق السابق والتالي. والتعليق اللي اتحفظ والشبكة قطعت رده في النص بيظهر مرة واحدة، وخانة التعليق بتفضل جاهزة للتعليق اللي بعده." }
+}

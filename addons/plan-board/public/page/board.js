@@ -228,14 +228,17 @@ export const moving = new Map();
  * @param headers go with a file sent as it is (#1375)
  * @param changes how many changes of the board it makes, each coming back on the socket as the page's own: one unless the
  * answer says how many (`entries`); 0 for a write that changes none, such as the Dashboard's tiles
+ * @param usable whether a success's answer holds what its caller draws (#3613): one that does not was cut on its way, so
+ * it counts as lost, as one never answered does, before it is counted or drawn
  */
-export const write = (method, path, body, { gone, headers, changes, answered } = {}) => {
+export const write = (method, path, body, { gone, headers, changes, answered, usable } = {}) => {
   held.waiting++;
   held.writesMade++;
   const drawnAll = holdRedrawn();
   const run = held.writes.then(async () => {
     try {
       const made = await api(method, typeof path === 'function' ? path() : path, typeof body === 'function' ? body() : body, true, headers);
+      if (usable && !usable(made)) throw Object.assign(new Error('unusable answer'), { lost: true });
       // A write that changed many cards at once (#1378) says how many changes it sent; any other sent one.
       held.ownOnItsWay += changes ?? (Number.isInteger(made?.entries) ? made.entries : 1);
       if (made?.spreadOut) placed(made.spreadOut);

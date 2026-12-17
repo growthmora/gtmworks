@@ -93,6 +93,37 @@ test('a write whose headers came and whose body the limit cut counts as lost, no
   assert.equal(canvas.getAttribute('aria-busy'), 'false');
 });
 
+test('a write whose 201 the network cut after its headers counts as lost, and one answered whole with an empty body is saved as before (#3613)', { timeout: 10000 }, async () => {
+  const cut = board.write('PATCH', 'cards/c2', { name: 'Edit the second cut' });
+  await drawn();
+  page.open('PATCH', 'cards/c2')[0].answerCut();
+  assert.equal(await cut, null, 'a body cut short is a lost write, never a success with nothing in it');
+  const again = page.open('GET', 'boards/b1');
+  assert.equal(again.length, 1, 'the board is read again, as after a lost write');
+  again[0].answer(boardRead('Shoot the launch', 4));
+  await drawn();
+  page.advance(0);
+
+  const empty = board.write('PATCH', 'cards/c2', { name: 'Edit the second cut' });
+  await drawn();
+  page.open('PATCH', 'cards/c2')[0].answerEmpty();
+  assert.deepEqual(await empty, {}, 'a write answered with no words of its own is saved');
+  page.advance(0);
+  assert.equal(page.open('GET', 'boards/b1').length, 0, 'nothing is read again');
+});
+
+test('a write whose answer its caller cannot use counts as lost before it is counted or drawn (#3613)', { timeout: 10000 }, async () => {
+  const half = board.write('POST', 'cards/c1/comments', { body: 'Ready', request: 'k' }, { usable: made => typeof made?.id === 'string' });
+  await drawn();
+  page.open('POST', 'cards/c1/comments')[0].answer({ card: 'c1' }, 201);
+  assert.equal(await half, null, 'an answer without what its caller draws is its caller\'s null');
+  const again = page.open('GET', 'boards/b1');
+  assert.equal(again.length, 1, 'the board is read again, as after a lost write');
+  again[0].answer(boardRead('Shoot the launch', 5));
+  await drawn();
+  page.advance(0);
+});
+
 test('a write made for the person alone, an import, is not cut at the queue\'s limit (#3166)', { timeout: 10000 }, async () => {
   const imported = shared.api('POST', 'imports/preview', { exported: {} });
   await drawn();

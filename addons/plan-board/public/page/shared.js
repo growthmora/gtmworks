@@ -93,15 +93,17 @@ export async function api(method, path, body, own = false, headers = {}) {
       body: file ? body : body ? JSON.stringify(body) : undefined, credentials: 'same-origin', signal: stop?.signal,
     });
     const read = await answer.json().catch(error => {
-      // Headers answered and the body cut by the limit: the write is lost all the same, not a success with nothing in it.
-      if (stop?.signal.aborted) throw error;
+      // Headers answered and the body cut short, by the limit or by the network (#3613, a 201 whose JSON never ended): a
+      // write so answered is lost all the same, as it may have been saved, never a success with nothing in it. A body read
+      // whole that is empty or no JSON is read as nothing, as before: a write answered with no words of its own.
+      if (stop?.signal.aborted || (writes && !(error instanceof SyntaxError))) throw lost(error);
       return {};
     });
     if (!answer.ok) throw Object.assign(new Error(read.error || String(answer.status)), { status: answer.status, reason: read.error, answered: read });
     return read;
   } catch (error) {
     // A write the limit let go may still have been saved, so its caller reads the board again, as after a refusal.
-    if (stop?.signal.aborted) throw lost(error);
+    if (stop?.signal.aborted && !error?.lost) throw lost(error);
     throw error;
   } finally { clearTimeout(timer); if (writes) writesOut--; }
 }
