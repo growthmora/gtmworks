@@ -77,17 +77,22 @@ export function judge(events,{areas=wholeRunAreas(),releases=wholeRunReleases(),
  for(const area of ran) if(!inRun.some(event=>event.at>=area.at)) refused.push(`no reading after ${area.words[0]} began`);
  if(refused.length) return {certified:false,refused};
  const roomKb=Number(/** @type {Event} */ (room).words[0]);
- /** The area running at time `at`: the last one begun by then, or the start before the first. */
- const areaAt=(/** @type {number} */ at)=>ran.filter(event=>event.at<=at).at(-1)?.words[0]??'start';
- const lowest=inRun.reduce((low,event)=>Number(event.words[0])<Number(low.words[0])?event:low,{at:from,kind:'free',words:[String(roomKb)]});
- const lowestKb=Number(lowest.words[0]);
- const dropKb=Math.max(0,roomKb-lowestKb);
+ // Each reading belongs to the area begun last before it was written (the file's order, not its time: a reading and an
+ // area's start can share a second).
+ let current='start', lowestKb=roomKb, lowestIn='start';
  /** @type {Record<string,number>} */
  const lowestByArea={};
- for(const event of inRun) { const area=areaAt(event.at); lowestByArea[area]=Math.min(lowestByArea[area]??Infinity,Number(event.words[0])); }
+ for(const event of events) {
+  if(event.kind==='area') current=event.words[0];
+  if(event.kind!=='free'||!inRun.includes(event)) continue;
+  const kb=Number(event.words[0]);
+  lowestByArea[current]=Math.min(lowestByArea[current]??Infinity,kb);
+  if(kb<lowestKb) { lowestKb=kb; lowestIn=current; }
+ }
+ const dropKb=Math.max(0,roomKb-lowestKb);
  const gb=(/** @type {number} */ kb)=>Math.round(kb/gib*10)/10;
  return {certified:true,revision:/** @type {Event} */ (run).words[0],store:'containerd',releases:[...built],areas:names,minutes:Math.round(((/** @type {Event} */ (end).at)-from)/60),readings:inRun.length,
-  roomGb:gb(roomKb),lowestGb:gb(lowestKb),lowestIn:areaAt(lowest.at),dropGb:gb(dropKb),marginGb:margin,floorGb:Math.ceil(dropKb/gib+margin),
+  roomGb:gb(roomKb),lowestGb:gb(lowestKb),lowestIn,dropGb:gb(dropKb),marginGb:margin,floorGb:Math.ceil(dropKb/gib+margin),
   lowestByArea:Object.fromEntries(Object.entries(lowestByArea).map(([area,kb])=>[area,gb(kb)]))};
 }
 

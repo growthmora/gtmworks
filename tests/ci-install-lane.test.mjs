@@ -349,6 +349,40 @@ test('a host Docker with room above the floor runs the lane', async t => {
   cleanedUp(run.state);
 });
 
+// The floor is measured (#3681, scripts/install-lane-room.mjs): one GB under it stops the lane, and exactly it runs.
+test('a host Docker one GB under the floor stops the lane, and one with exactly the floor runs it', async t => {
+  const under = lane(t, { env: withFree(floor - 1) });
+  const [{ code: stopped }, refused] = await Promise.all([under.ended, under.written]);
+  assert.equal(stopped, 1);
+  assert.match(refused, new RegExp(`needs ${floor} GB free .* which has ${floor - 1} GB`));
+  assert.equal(existsSync(join(under.state, 'started')), false, 'no machine was started');
+  cleanedUp(under.state);
+  const at = lane(t, { env: withFree(floor) });
+  const [{ code }, stderr] = await Promise.all([at.ended, at.written]);
+  assert.equal(code, 0, stderr);
+  assert.doesNotMatch(stderr, /GB free/);
+  cleanedUp(at.state);
+});
+
+// #3681: a run sampled for the floor writes what ran, each fixed release it built, the room check's reading, the
+// machine's store, the free space while it runs and, only when the proof passed, its end; its sampler goes with it.
+test('a sampled run writes what ran, its releases, the room reading, the machine\'s store, its readings and its end; a failed one no end', async t => {
+  for (const mode of ['pass', 'fail']) {
+    const samples = join(mkdtempSync(join(root, 'samples-')), 'room.samples');
+    const run = lane(t, { proof: mode, env: { ...withFree(floor + 1), INSTALL_ROOM_SAMPLES: samples } });
+    const [{ code }, stderr] = await Promise.all([run.ended, run.written]);
+    assert.equal(code, mode === 'pass' ? 0 : 1, stderr);
+    const kinds = readFileSync(samples, 'utf8').trim().split('\n').map(line => line.split(' ').slice(1).join(' '));
+    const head = execFileSync('git', ['-C', repo, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+    assert.deepEqual(kinds.slice(0, 4), [`run ${head} all`, 'release update a1', 'release sandbox-update b2', `room ${(floor + 1) * 1024 * 1024}`]);
+    assert.ok(kinds.includes('store /var/lib/docker'), kinds.join('\n'));
+    assert.ok(kinds.includes(`free ${(floor + 1) * 1024 * 1024}`), kinds.join('\n'));
+    assert.equal(kinds.at(-1) === 'end', mode === 'pass', kinds.join('\n'));
+    assert.equal(execFileSync('bash', ['-c', `pgrep -f -- ${JSON.stringify(`sample ${samples}`)} || true`], { encoding: 'utf8' }), '', 'no sampler is left running');
+    cleanedUp(run.state);
+  }
+});
+
 // A machine an interrupted run left behind can be what puts the host's Docker under the floor (#3636): the lane removes
 // it before it reads the free space, so that leftover no longer stops every run at the check. Here the stand-in `df`
 // reports 3 GB while that machine is on this host and the floor and more once it is gone.
