@@ -738,6 +738,8 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  const [shapeShown,setShapeShown]=useState(shape); const [morphed,setMorphed]=useState(false);
  if(shape!==shapeShown) { setShapeShown(shape); setMorphed(true); }
  const morph=morphed?'is-morph':'';
+ // While it records, Send finishes the recording and sends it (#3587), and says so.
+ const sendName=voice&&dictation.recording&&!editing?t('chatDictationSend'):editing?.save??sendLabel;
  // Nor is a new reply read aloud while the microphone records.
  const finishDictation=useRef(dictation.finish); finishDictation.current=dictation.finish;
  useEffect(()=>{ if(!dictation.recording) return; dictating(()=>finishDictation.current(true)); return ()=>dictating(null); },[dictation.recording]);
@@ -1025,7 +1027,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
    {steerable&&stop&&<button type="button" className="composer__btn" aria-label={stop.label} title={stop.label} disabled={busy} onClick={()=>void halt(stop)}><ShellIcon name="stop"/></button>}
    {steerable&&steer&&<button type="button" className="composer__steer" aria-label={steer.label} title={steer.label} disabled={busy} onClick={()=>void steerWords()}><ShellIcon name="steer"/><span>{steer.name}</span></button>}
    {stop&&shape==='stop'?<button ref={sendButton} type="button" className="composer__send is-stop" aria-label={stop.label} title={stop.label} disabled={busy} onClick={()=>void halt(stop)} onAnimationEnd={()=>setMorphed(false)}><svg key="stop" className={`gw-icon ${morph}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></svg></button>
-   :<button ref={sendButton} type="button" className="composer__send" aria-label={voice&&dictation.recording&&!editing?t('chatDictationSend'):editing?.save??sendLabel??t('conversationSend')} title={voice&&dictation.recording&&!editing?t('chatDictationSend'):editing?.save??sendLabel} aria-busy={dictation.sending||undefined} disabled={!sendable||busy||readingFiles||dictation.sending} onClick={sendPressed} onAnimationEnd={()=>setMorphed(false)}>{editing?<ShellIcon key="save" name="check"/>:<ShellIcon key="send" name="send" className={morph}/>}</button>}
+   :<button ref={sendButton} type="button" className="composer__send" aria-label={sendName??t('conversationSend')} title={sendName} aria-busy={dictation.sending||undefined} disabled={!sendable||busy||readingFiles||dictation.sending} onClick={sendPressed} onAnimationEnd={()=>setMorphed(false)}>{editing?<ShellIcon key="save" name="check"/>:<ShellIcon key="send" name="send" className={morph}/>}</button>}
   </div>
   {/* A message the Engine could not take stays in the box (#877): the line says why it was not sent, and Try again
      sends it again with the same key, so a Run the Engine did start is the one it replays. */}

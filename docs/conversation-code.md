@@ -10,7 +10,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 |---|---|
 | The socket every concern shares: one socket per Engine, a call and its answer, the frames taken, opened again after a drop | `socket.mjs` |
 | The Conversations held in memory, found by gtmworks's own id, and the order sends and stops are written in | `chats.mjs` |
-| Opening a Conversation's session for a Turn (resumed, or made) | `open.mjs` |
+| Opening a Conversation's session for a Turn (resumed, or made); before a resume, gtmworks's plugin gives each sub-agent's row on its walk that lost the Engine's `_delegate_from` mark its mark back, so the resume lands on the Conversation's own session (`restoreSessionMarks`, `lib/engine/gtmworks-plugin/session_reads.py` `restore_marks`, #3558) | `open.mjs` |
 | The session's model when a provider stops serving it: moved to the Agent's current model before a Turn, or the send refused (#2103) | `turns/model.mjs` |
 | Sending and queueing a message, the Engine's row of it, a send whose answer was lost | `send.mjs` |
 | The live steps: the Engine's events read into gtmworks's (a Turn began, its thinking, the Engine's wait line (#2520), Steps, words, its end), kept for readers | `events.mjs` |
@@ -40,6 +40,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | A Team chat's question and Permission request: the prompt the watch reads from the stream or the attach, drawn as the Conversation's card, and answered with the watch's `clarify` or `approve` call on the plugin's route (`answerTeamChatPrompt`), the first answer counting; the route that checks the Member and keeps who answered (`app/api/team-chat-answer/route.ts`, `lib/team-chat.ts`) (#2083) | `turns/watch.mjs` |
 | A Team chat's past question and Permission request: drawn from the Bot Chat's session as settled cards once the Turn moved on (`lib/team-chat-cards.ts`), each named for who answered it, joined by the moment to the rows kept (`lib/team-chat-answers.mjs`, the join a stop's name shares in `lib/team-chat-moments.mjs`) (#2834) | `lib/team-chat-cards.ts` |
 | A Team chat's watch where the Agent is now: one held on a profile or Engine the Agent left opened again there, its readers with it (#2844), and a call made while the watch attaches waiting for its attach (#2838); a move hands the old chat's readers to the new one from where they were, a place read before the watch's own never moves it back, a call on its way keeps the old connection until answered (#2957), and a Stop or an answer whose place read overlaps the watch's own latest read is declined (#3156) | `turns/watch.mjs` |
+| A private Conversation's attached images also copied into the Agent's own `attachments/` folder of the work folder (`copyFilesToWork`, the Team chat's guarded copy), the words ending with where its tools open each (`prepareAttachments` in `lib/conversation-references.mjs`) and the block never drawn (`lib/conversation-messages.ts`) (#3558) | `turns/team-files.mjs` |
 | A Team chat message's files: written with the Engine's `file.attach` on a socket session that resumed the Bot Chat, their `@file:` lines opening the Run's words (`attachTeamChatFiles`), each copied into the Agent's own `attachments/` folder of the work folder through the plugin's Library upload, the Run's words ending with where its tools open each copy (`withWorkCopies`, #3255), sent from the page as a form (`app/api/team-chat/route.ts`), a send tried again staging them once (`lib/team-chat-sends.mjs`), and the Engine's blocks and gtmworks's block of copies taken off the words drawn (`lib/team-chat-words.mjs`) (#2084) | `turns/team-files.mjs` |
 | The Conversation's capabilities on a profile's Engine handle (`turns`, `projects`), spread into `lib/engine/handle.mjs` | `turns/handle.mjs` |
 
@@ -140,7 +141,7 @@ The Turns' tests run the socket holder on the Hermes wire fake, a file per conce
 | Reactions, branch and import | `conversation-turns-react-branch-import.test.mjs` |
 | Regenerate and edit | `conversation-turns-rerun.test.mjs` |
 | The shelf: background processes, the goal, the to-do list | `conversation-turns-shelf.test.mjs` |
-| Staged images and "@" references | `conversation-turns-attachments.test.mjs` |
+| Staged images and "@" references, and an image's copy in the work folder (#3558) | `conversation-turns-attachments.test.mjs` |
 
 The fake Engine's chat socket: `tests/fake-hermes-socket.mjs` builds it from a module per family of methods under `tests/fake-hermes-socket/`, each answering its own methods (two that claim one method fail at once):
 

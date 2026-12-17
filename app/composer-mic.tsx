@@ -102,6 +102,9 @@ export function useComposerDictation({target,insert,field,holds,usable,onStart,s
  const sendAfter=useRef(false);
  const [sending,setSending]=useState(false);
  const letSendGo=()=>{ sendAfter.current=false; if(mounted.current) setSending(false); };
+ // The recording whose words are on their way: a superseded one that ends late lets go of nothing a newer one holds.
+ const writingFor=useRef(0);
+ const doneWriting=(id:number)=>{ if(writingFor.current!==id) return; letSendGo(); if(mounted.current) setWriting(false); };
  const focusField=useRef(field); focusField.current=field;
  // The field was hidden while it recorded: the focus goes back once React has drawn it again.
  const focusAfterDraw=()=>setTimeout(()=>focusField.current(),0);
@@ -217,10 +220,9 @@ export function useComposerDictation({target,insert,field,holds,usable,onStart,s
   if(modeTimer.current) { clearTimeout(modeTimer.current); modeTimer.current=null; }
   if(skipTimer.current) { clearTimeout(skipTimer.current); skipTimer.current=null; }
  }
- async function send(blob:Blob) {
+ async function transcribe(blob:Blob,id:number) {
   const place=recordingFor.current;
-  if(!place||!mounted.current) { letSendGo(); if(mounted.current) setWriting(false); return; }
-  const id=sessionNo.current;
+  if(!place||!mounted.current) { doneWriting(id); return; }
   setWriting(true);
   try {
    const dataUrl=await audioUrl(blob);
@@ -237,7 +239,7 @@ export function useComposerDictation({target,insert,field,holds,usable,onStart,s
    if(response.ok&&body?.state==='unavailable') { setUnavailable(true); setNoProvider({owner:body.owner===true,slug:typeof body.slug==='string'?body.slug:''}); setError('chatDictationUnavailable'); return; }
    setError('chatDictationFailed');
   } catch { if(mounted.current&&id===sessionNo.current&&place.key===placeKeyNow.current) setError('chatDictationFailed'); }
-  finally { letSendGo(); if(mounted.current) setWriting(false); focusField.current(); }
+  finally { doneWriting(id); focusField.current(); }
  }
  function finish(keep:boolean) {
   if(!live.current||finishing.current) return;
@@ -247,22 +249,22 @@ export function useComposerDictation({target,insert,field,holds,usable,onStart,s
   put(null); clearTimers(); stopWave(); setSeconds(0); setOpening(false);
   const made=assets?.recorder??null; if(assets) assets.recorder=null;
   if(!keep) {
-   letSendGo();
+   if(writingFor.current===id) letSendGo();
    try { made?.stop(); } catch {}
    stopAudio(assets); owned.current.delete(id); setBars(baseBars()); focusAfterDraw(); finishing.current=false; return;
   }
   // The words are on their way from the moment the recording is kept, through the recorder's own stop, until the Engine's
   // answer is in the box (#3558): a Send pressed meanwhile waits for them, never going without them.
-  setWriting(true);
+  writingFor.current=id; setWriting(true);
   const done=()=>{
    // This recording's own microphone goes whatever happened since: a later session's stream is not this one's to stop.
    stopAudio(assets); owned.current.delete(id);
-   if(id!==sessionNo.current) { letSendGo(); if(mounted.current) setWriting(false); finishing.current=false; return; }
+   if(id!==sessionNo.current) { doneWriting(id); finishing.current=false; return; }
    const chunks=assets?.chunks??[];
    // Stopped before anything was recorded (the microphone was still opening): the person is told, not left with an
    // empty box (#3194).
-   if(!chunks.length) { letSendGo(); if(mounted.current) { setError('chatDictationNothingHeard'); setWriting(false); } focusAfterDraw(); finishing.current=false; return; }
-   void send(chunks[0]); finishing.current=false;
+   if(!chunks.length) { doneWriting(id); if(mounted.current) setError('chatDictationNothingHeard'); focusAfterDraw(); finishing.current=false; return; }
+   void transcribe(chunks[0],id); finishing.current=false;
   };
   if(made&&made.state!=='inactive') { made.onstop=done; try { made.stop(); } catch { done(); } }
   else done();
