@@ -40,7 +40,9 @@ const passing = {
   inFlightAtFault: [{ began: true, sentBeforeFault: true }],
   competingWrites: [{ sides: [{ side: 'A', status: 200, text: 'a' }, { side: 'B', status: 409, text: 'b' }], reads: ['a', 'a'] }],
   retriedOnce: [{ retry: { status: 201, id: 'c1', complete: true }, persisted: [{ id: 'c1', card: 'k', author: 'p', key: 'r' }], added: 1, frames: 1, expected: { card: 'k', author: 'p', key: 'r' } }],
-  movesKept: [{ intended: [{ label: 'overlap', actor: 'p', card: 'k', list: 'Done', position: 2000, status: 200, recorded: [{ id: '7', actor: 'p', card: 'k', list: 'Done', position: 2000 }] }], persisted: [{ id: '7', actor: 'p', card: 'k', list: 'Done', position: 2000 }] }],
+  movesKept: [{ intended: [{ label: 'baseline move to Doing', actor: 'p', card: 'k', list: 'Doing', position: 1000, status: 200, recorded: [{ id: '6', actor: 'p', card: 'k', list: 'Doing', position: 1000 }] },
+    { label: 'a move to Done during the overlap', actor: 'p', card: 'k', list: 'Done', position: 2000, status: 200, recorded: [{ id: '7', actor: 'p', card: 'k', list: 'Done', position: 2000 }] }],
+  persisted: [{ id: '6', actor: 'p', card: 'k', list: 'Doing', position: 1000 }, { id: '7', actor: 'p', card: 'k', list: 'Done', position: 2000 }] }],
   servedBytes: [[{ file: '/_next/static/a.js', status: 200, digest: 'da', expected: 'da' }], { executed: true }],
   delayedReplies: [{ commit: 50, file: { start: 10, end: 90, status: 200, digest: 'f', expected: 'f', routed: 1 }, rsc: { start: 12, end: 95, status: 200, type: 'text/x-component', digest: 'r', reference: ['r', 'r'], routed: 1 } }],
   composerUsable: [{ attempts: [{ request: 'k1', body: 'w1', cut: true }, { request: 'k1', body: 'w1', cut: false }, { request: 'k2', body: 'w2', cut: false }], errors: [], drawnBy: 'B',
@@ -72,7 +74,7 @@ const broken = {
   delayedReplies: [{ commit: 50, file: { start: 10, end: 90, status: 200, digest: 'f', expected: 'f', routed: 1 }, rsc: { start: 12, end: 95, status: 200, type: 'text/x-component', digest: 'cut', reference: ['r', 'r'], routed: 1 } }],
 };
 // The owners a oneOwner observation is held to (scripts/pair-handoff-verdict.mjs), each delivered once to its owner.
-const ownedBy = owners => [owners.map(({ id, owner, prefix }) => ({ id: prefix ? `${id}1)` : id, owner, destinations: [owner], effects: 1 }))];
+const ownedBy = owners => [owners.flatMap(({ id, owner, prefix, min = 1 }) => (prefix ? Array.from({ length: min }, (_, n) => `${id}${n + 1})`) : [id]).map(one => ({ id: one, owner, destinations: [owner], effects: 1 })))];
 // The Owner's socket closed mid-hold (#3527), judged whole: its own broken fixture, apart from the dual claim.
 const ownerClosed = [{ ...passing.exclusiveControl[0], ownerClosed: 1006 }];
 const argsOf = ({ name, check, owners }, given) => check === 'oneOwner' && owners && given === passing ? ownedBy(owners)

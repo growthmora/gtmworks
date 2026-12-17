@@ -1297,6 +1297,8 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  // The gateway's own networks: a candidate is routed at its address on one of them, the one the gateway reaches it by.
  // Its address on another network (the Engine's, which the gateway is not on) is no way in from the gateway.
  const gatewayNetworks=Object.keys((await inspect(gateway))?.NetworkSettings?.Networks??{});
+ /** The gateway's own addresses, from one of which a held write's connection to the candidate comes (#3527). */
+ const gatewayAddress=await ipsOf(gateway);
  const addressOf=(/** @type {any} */ found)=>Object.entries(found?.NetworkSettings?.Networks??{}).filter(([network])=>gatewayNetworks.includes(network)).map(([,network])=>/** @type {any} */ (network).IPAddress).find(Boolean)??null;
  /** The candidate back as each case starts: its own name, unpaused, running and healthy, its address named. */
  const restore=async()=>{
@@ -1952,7 +1954,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
   if(heldCases.includes(heldLabel)) { const lines=held?linesOfPair(held.pair):[];
    // From the candidate's own sockets (#3527): the held write's connection open on it before the fault, its second half
    // queued unread after it; the control's first seen only after the fault.
-   const sockets=record.socketSamples&&typeof record.faultWall==='number'?{faultAt:record.faultWall,samples:record.socketSamples}:null;
+   const sockets=record.socketSamples&&typeof record.faultWall==='number'?{faultAt:record.faultWall,gateway:gatewayAddress,samples:record.socketSamples}:null;
    const {heldBytes,controlBytes,control}=record.flight;
    observe(`failure: ${heldLabel}: a write in flight on the candidate at the fault`,'inFlightAtFault',[held?{began:lines.length===1&&typeof lines[0].start==='number'&&record.fault?lines[0].start<record.fault.at+wallOffset:null,
     sockets:sockets&&heldBytes?{...sockets,queuedAfter:heldBytes.after,queuedAtMost:heldBytes.total+2048}:null}:null]);

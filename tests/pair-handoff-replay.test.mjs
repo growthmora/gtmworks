@@ -49,6 +49,10 @@ test('one owner: exactly one effect per identifier; a negative delta, a split ro
   const timer = rows.findIndex(row => row.id === 'a due timer (a held Agent change)');
   assert.equal(oneOwner(rows.map((row, index) => index === timer ? { ...row, owner: 'web', destinations: ['web'] } : row), syntheticOwners).verdict, 'fail', 'the timer credited to web');
   assert.equal(oneOwner(rows.slice(1), syntheticOwners).verdict, 'inconclusive', 'an expected identifier left out');
+  // Numbered identifiers are required too: fewer than a run makes is not observed.
+  const numbered = [{ id: 'a job queued (', owner: 'worker', prefix: true, min: 2 }];
+  assert.equal(oneOwner([{ id: 'a job queued (1)', owner: 'worker', destinations: ['worker'], effects: 1 }], numbered).verdict, 'inconclusive');
+  assert.equal(oneOwner([1, 2].map(n => ({ id: `a job queued (${n})`, owner: 'worker', destinations: ['worker'], effects: 1 })), numbered).verdict, 'pass');
   const judged = judgeAgain({ format: evidenceFormat, observations: { 'one owner and one effect per synthetic identifier': { check: 'oneOwner', args: [rows.map((row, index) => index === timer ? { ...row, owner: 'web', destinations: ['web'] } : row)] } } });
   assert.equal(judged['one owner and one effect per synthetic identifier'].verdict, 'fail', 'replay supplies the owners itself');
 });
@@ -76,6 +80,15 @@ test('moves: anchored to the intended person, card, list and row; a substitute, 
   assert.equal(again('movesKept', [{ intended: [move], persisted: [...kept, { id: '12', actor: 'member', card: 'card-1', list: 'Done', position: 2000 }] }]), 'fail', 'a second Done row');
   assert.equal(again('movesKept', [{ intended: [move], persisted: kept.slice(0, 1) }]), 'fail', 'dropped from history');
   assert.equal(again('movesKept', [{ intended: [move], persisted: null }]), 'inconclusive');
+  // Replay holds a run to the moves it must make, fixed in the grader: one left out is not observed, one elsewhere fails.
+  const name = 'moves: each intended move kept once, on its card, list and position, after the rollback';
+  const replay = args => judgeAgain({ format: evidenceFormat, observations: { [name]: { check: 'movesKept', args } } })[name].verdict;
+  const baseline = { ...move, label: 'baseline move to Doing', list: 'Doing', position: 1000, recorded: [{ id: '10', actor: 'member', card: 'card-1', list: 'Doing', position: 1000 }] };
+  const overlap = { ...move, label: 'a move to Done during the overlap' };
+  assert.equal(replay([{ intended: [baseline, overlap], persisted: kept }]), 'pass');
+  assert.equal(replay([{ intended: [overlap], persisted: kept }]), 'inconclusive', 'the baseline move left out');
+  assert.equal(replay([{ intended: [baseline, { ...overlap, position: 9 }], persisted: kept }]), 'fail');
+  assert.equal(replay([{ intended: [overlap, baseline], persisted: kept }]), 'fail', 'rows out of the order the moves were made');
   // The stream keeps every frame it got: one the run never caused fails, a dropped or doubled one fails.
   assert.equal(liveEvents(['10', '11'], ['10', '11']).verdict, 'pass');
   assert.equal(liveEvents(['10', '11'], ['10', '11', '12']).verdict, 'fail', 'a contrary frame kept');
@@ -138,6 +151,8 @@ test('new tab and voluntary refresh: the document\'s status, each file\'s build 
   for (const status of [404, 503]) assert.equal(judge([{ ...visit, status }]), 'fail', `document ${status}`);
   assert.equal(judge([{ ...visit, assets: [{ ...asset, dplIdentity: null }] }]), 'fail', 'a file naming no build');
   assert.equal(judge([{ ...visit, assets: [] }]), 'inconclusive', 'no file seen');
+  const undeclared = Object.fromEntries(Object.entries(asset).filter(([key]) => key !== 'dplIdentity'));
+  assert.equal(judge([{ ...visit, assets: [{ ...undeclared, dpl: null }] }]), 'inconclusive', 'a file naming no build at all');
   assert.equal(coherentPairs([visit], () => ['B'], { browserVisits: 2 }).verdict, 'inconclusive', 'the refresh not recorded');
 });
 
@@ -168,7 +183,7 @@ test('continuity at a phase boundary: a probe in flight when the window opens is
 
 test('a write in flight at the fault: its connection open on the candidate before the fault, its body still queued after; the delayed control fails', () => {
   const connection = (peer, rx) => ({ peer, rx });
-  const sockets = { faultAt: 1000, queuedAfter: 2000, samples: [{ at: 900, connections: [connection('gw:41000', 0), connection('gw:41002', 0)] }, { at: 1100, connections: [connection('gw:41000', 2100), connection('gw:41002', 0)] }] };
+  const sockets = { faultAt: 1000, queuedAfter: 2000, gateway: ['gw'], samples: [{ at: 900, connections: [connection('gw:41000', 0), connection('gw:41002', 0)] }, { at: 1100, connections: [connection('gw:41000', 2100), connection('gw:41002', 0)] }] };
   assert.equal(heldConnection(sockets).sentBeforeFault, true);
   assert.equal(again('inFlightAtFault', [{ began: true, sockets }]), 'pass');
   // Delayed until after the fault: the connection first appears after it.
@@ -177,6 +192,10 @@ test('a write in flight at the fault: its connection open on the candidate befor
   assert.equal(again('inFlightAtFault', [{ began: true, sockets: { ...sockets, samples: sockets.samples.slice(1) } }]), 'inconclusive', 'no sample before the fault');
   assert.equal(again('inFlightAtFault', [{ began: true, sockets: { ...sockets, queuedAfter: 5000 } }]), 'inconclusive', 'no connection holding its body');
   assert.equal(again('inFlightAtFault', [{ began: true, sentBeforeFault: null }]), 'inconclusive', 'the older format\'s log alone');
+  // Only the gateway's own connections: another peer's (a probe straight to the candidate) is never taken for the write.
+  assert.equal(again('inFlightAtFault', [{ began: true, sockets: { ...sockets, gateway: ['other'] } }]), 'inconclusive');
+  assert.equal(again('inFlightAtFault', [{ began: true, sockets: { ...sockets, gateway: null } }]), 'inconclusive', 'no gateway named');
+  assert.equal(again('inFlightAtFault', [{ began: true, sockets: { ...sockets, queuedAfter: 0 } }]), 'inconclusive', 'nothing expected after the fault');
 });
 
 test('identities: every revision, image, build and owner identity recorded, or the run is unidentified', () => {

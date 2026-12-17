@@ -77,7 +77,7 @@ export function coherentPairs(visits,allowed,{browserVisits=0}={}) {
   if(bad.length) { wrong.push({at:visit.at,identity:visit.identity,why:'assets',assets:bad.slice(0,5)}); continue; }
   if(visit.failed?.length) { wrong.push({at:visit.at,identity:visit.identity,why:'requests failed before an answer',failed:visit.failed.slice(0,5)}); continue; }
   if(visit.executed===false) { wrong.push({at:visit.at,identity:visit.identity,why:'its code never ran'}); continue; }
-  if(visit.browser&&(!visit.assets?.length||visit.assets.some(asset=>typeof asset.expected!=='string')||typeof visit.status!=='number'||typeof visit.executed!=='boolean'||!Array.isArray(visit.failed))) unread.push({at:visit.at,route:visit.route??null});
+  if(visit.browser&&(!visit.assets?.length||visit.assets.some(asset=>typeof asset.expected!=='string'||asset.dplIdentity===undefined)||typeof visit.status!=='number'||typeof visit.executed!=='boolean'||!Array.isArray(visit.failed))) unread.push({at:visit.at,route:visit.route??null});
  }
  if(wrong.length) return fail(`${wrong.length} of ${visits.length} visits were not one coherent pair`,{wrong:wrong.slice(0,10)});
  if(unread.length) return unknown(`${unread.length} browser visits were not observed whole (document status, files and their bytes, failures, execution)`,{unread});
@@ -304,7 +304,7 @@ export function liveReadCarried(read,key) {
  * evidence: an exact `id`, or a `prefix` for numbered ones), a row naming another owner, or an identifier with no
  * expected owner, fails, and an exact identifier left out is not observed.
  * @param {{id:string,owner:string,destinations:(string|null)[],effects:number|null}[]} deliveries
- * @param {{id:string,owner:string,prefix?:boolean}[]|null} [expected] */
+ * @param {{id:string,owner:string,prefix?:boolean,min?:number}[]|null} [expected] */
 export function oneOwner(deliveries,expected=null) {
  if(!deliveries.length) return unknown('no delivery recorded');
  // An effect is counted only from a whole number read back: a failed read (null, NaN) is not a count.
@@ -318,7 +318,8 @@ export function oneOwner(deliveries,expected=null) {
  const misowned=expected?deliveries.filter(found=>named(found.id)&&ruleOf(found.id)?.owner!==found.owner).map(found=>({id:found.id,owner:found.owner,expected:ruleOf(found.id)?.owner??null})):[];
  const wrong=deliveries.filter(found=>known(found.destinations).some(to=>to!==found.owner)||new Set(known(found.destinations)).size>1||(counted(found.effects)&&found.effects!==1));
  if(wrong.length||split.length||misowned.length) return fail(`${wrong.length+split.length+misowned.length} of ${deliveries.length} deliveries did not reach one owner once`,{wrong:wrong.slice(0,10),split,misowned});
- const absent=(expected??[]).filter(rule=>!rule.prefix&&!ids.includes(rule.id)).map(rule=>rule.id);
+ // An exact identifier must be there; numbered ones (a prefix) at least `min` times, so leaving some out is not observed.
+ const absent=(expected??[]).filter(rule=>rule.prefix?ids.filter(id=>id.startsWith(rule.id)).length<(rule.min??1):!ids.includes(rule.id)).map(rule=>rule.id);
  const unread=deliveries.filter(found=>!named(found.id)||!found.destinations?.length||found.destinations.includes(null)||!counted(found.effects));
  if(unread.length||absent.length) return unknown(`${unread.length+absent.length} deliveries were not observed`,{unread:unread.map(found=>found.id??null),absent});
  return pass(`${deliveries.length} deliveries each reached their one owner, once`);
@@ -540,9 +541,12 @@ export function inFlightAtFault(observed) {
  * after the fault reach `queuedAfter`; whether it was open before the fault (`sentBeforeFault`), or null when no such
  * connection, or no sample before the fault, was seen. `queuedAtMost`, when given, bounds what the write's own connection
  * can hold (its whole request), so another write's larger body is never taken for it.
- * @param {{faultAt:number,queuedAfter:number,queuedAtMost?:number|null,samples:{at:number,connections:{peer:string,rx:number}[]}[]}} sockets */
-export function heldConnection({faultAt,queuedAfter,queuedAtMost=null,samples}) {
- const ordered=[...(samples??[])].sort((a,b)=>a.at-b.at);
+ * Only the gateway's connections count (`gateway`, its addresses): with none named, nothing is observed.
+ * @param {{faultAt:number,queuedAfter:number,queuedAtMost?:number|null,gateway?:string|string[]|null,samples:{at:number,connections:{peer:string,rx:number}[]}[]}} sockets */
+export function heldConnection({faultAt,queuedAfter,queuedAtMost=null,gateway=null,samples}) {
+ const gateways=[gateway??[]].flat().filter(Boolean);
+ if(!gateways.length||!(queuedAfter>0)) return {peer:null,sentBeforeFault:null,why:'no gateway address or no bytes expected after the fault'};
+ const ordered=[...(samples??[])].map(sample=>({...sample,connections:(sample.connections??[]).filter(found=>gateways.some(address=>String(found.peer).startsWith(`${address}:`)))})).sort((a,b)=>a.at-b.at);
  const after=ordered.filter(sample=>sample.at>faultAt);
  const before=ordered.filter(sample=>sample.at<faultAt);
  const peer=after.flatMap(sample=>sample.connections).find(found=>typeof found.rx==='number'&&found.rx>=queuedAfter&&(typeof queuedAtMost!=='number'||found.rx<=queuedAtMost))?.peer??null;
@@ -629,9 +633,19 @@ export function retriedOnce({retry,persisted,added,frames=null,expected}) {
  * position, and the history rows that appeared for that card while it was made (`recorded`). Exactly one such row, with
  * those values, and that same row read back after the rollback (`persisted`, the card's moves then) with no second row of
  * the same move. A move not acknowledged (no 200) decides nothing.
- * @param {{intended:{label:string,actor:string,card:string,list:string,position:number,status:number|string|null,recorded:{id:string,actor:string,card:string,list:string,position:number}[]|null}[],persisted:{id:string,actor:string,card:string,list:string,position:number}[]|null}} observed */
-export function movesKept({intended,persisted}) {
+ * With `required` (the moves a run must make, by label and position, fixed in this file), a move left out, or made to
+ * another position, is not the run's move: left out is not observed, moved elsewhere fails.
+ * @param {{intended:{label:string,actor:string,card:string,list:string,position:number,status:number|string|null,recorded:{id:string,actor:string,card:string,list:string,position:number}[]|null}[],persisted:{id:string,actor:string,card:string,list:string,position:number}[]|null}} observed
+ * @param {{label:string,position:number}[]|null} [required] */
+export function movesKept({intended,persisted},required=null) {
  if(!intended?.length) return unknown('no move recorded');
+ const misplaced=(required??[]).filter(rule=>intended.some(move=>move.label===rule.label&&Number(move.position)!==rule.position)).map(rule=>rule.label);
+ if(misplaced.length) return fail(`${misplaced.join(', ')} not made where the run makes it`);
+ const left=(required??[]).filter(rule=>intended.filter(move=>move.label===rule.label).length!==1).map(rule=>rule.label);
+ if(left.length) return unknown(`${left.join(', ')} not recorded once`,{left});
+ // Rows recorded for one move are never another's: the ids, in the order the moves were made, rise.
+ const ids=intended.flatMap(move=>(move.recorded??[]).map(row=>Number(row.id)));
+ if(ids.some((id,index)=>index>0&&id<=ids[index-1])) return fail('the moves\' rows are not in the order they were made');
  const same=(/** @type {any} */ row,/** @type {any} */ move)=>row.actor===move.actor&&row.card===move.card&&row.list===move.list&&Number(row.position)===Number(move.position);
  const wrong=[], unread=[];
  for(const move of intended) {
@@ -745,9 +759,9 @@ export const syntheticOwners=[['a Turn sent before the switch','web'],['a Turn h
  ['the Screen, held by the Owner','web'],['the Screen, a second claim','web'],['a queued job (a Plan board file)','worker'],['a due timer (a held Agent change)','worker'],
  ['mail to the local sink','web'],['a callback (mail handed over)','web']].map(([id,owner])=>({id,owner}));
 /** The owners of the work held through the failures: numbered identifiers, by their prefix. */
-export const failureOwners=[{id:'a Turn held across the cases (',owner:'web',prefix:true},{id:'the live read of the Turn held across the cases (',owner:'web',prefix:true},{id:'a job queued as the candidate failed (',owner:'worker',prefix:true}];
+export const failureOwners=[{id:'a Turn held across the cases (',owner:'web',prefix:true,min:4},{id:'the live read of the Turn held across the cases (',owner:'web',prefix:true,min:4},{id:'a job queued as the candidate failed (',owner:'worker',prefix:true,min:12}];
 /** An old tab's requests after the switch: every one A's, its build's and the owner's. */
-export const oldTabOwners=[{id:'old tab: its own build\'s files',owner:'web'},{id:'old tab: its RSC reads',owner:'web'},{id:'old tab: its Server Action',owner:'web'},{id:'old tab: API ',owner:'web',prefix:true}];
+export const oldTabOwners=[{id:'old tab: its own build\'s files',owner:'web'},{id:'old tab: its RSC reads',owner:'web'},{id:'old tab: its Server Action',owner:'web'},{id:'old tab: API ',owner:'web',prefix:true,min:2}];
 /** The identities a run must record (#3527), each read from what ran, never from what was meant. */
 export const identityFields=['revision','A.image','A.identity','A.build','B.image','B.identity','B.build','repeat.identity','addon.image','addon.version','engine.image','worker.image','gateway.image','db.image'];
 /** Every identity the run must record is there (#3527): a missing one leaves the run unidentified, never a pass.
@@ -796,7 +810,7 @@ export const expectedObservations=[
  {name:'broken fixture: unknown identity served by the current build',check:'refusedRequests',fixture:true},
  {name:'broken fixture: the key in the server manifest that holds it',check:'noExposure',fixture:true},
  {name:'writes during the overlap, read back after rollback',check:'exactlyOnce',defined:3527},
- {name:'moves: each intended move kept once, on its card, list and position, after the rollback',check:'movesKept',defined:3527},
+ {name:'moves: each intended move kept once, on its card, list and position, after the rollback',check:'movesKept',defined:3527,moves:[{label:'baseline move to Doing',position:1000},{label:'a move to Done during the overlap',position:2000}]},
  {name:'broken fixture: a move read back on another list',check:'movesKept',fixture:true,defined:3527},
  {name:'lost acknowledgement and retry: comment exactly once',check:'retriedOnce',defined:3527},
  {name:'broken fixture: a retry refused while its comment was stored',check:'retriedOnce',fixture:true,defined:3527},
@@ -862,7 +876,8 @@ export function judgeAgain(evidence,expected=expectedObservations) {
   // Screen judged whole, the browser visits a run makes.
   const given=check==='coherentPairs'?[args[0],allowedFrom(args[1]),{browserVisits:rule.browserVisits??0}]
    :check==='oneOwner'&&rule.owners?[args[0],rule.owners]
-   :check==='exclusiveControl'&&rule.whole?[{...args[0],whole:true}]:args;
+   :check==='exclusiveControl'&&rule.whole?[{...args[0],whole:true}]
+   :check==='movesKept'&&rule.moves?[args[0],rule.moves]:args;
   let judged;
   try { judged=judge(...given); } catch(error) { judged=unknown(`the observation could not be read: ${String(/** @type {Error} */ (error)?.message).slice(0,80)}`); }
   judged=expect==='fail'?caught(judged):judged;
