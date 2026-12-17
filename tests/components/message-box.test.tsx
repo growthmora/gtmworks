@@ -1230,9 +1230,13 @@ test('Enter on the cross while recording cancels the recording and sends nothing
  vi.useFakeTimers(); mic(); const engine = dictate({ text: 'never sent' });
  await pointer(boxOf(screen), 'pointerdown'); await flush(); await pointer(boxOf(screen), 'pointerup'); await flush();
  const cross = screen.container.querySelector<HTMLButtonElement>('[aria-label="Cancel recording"]')!;
- cross.focus();
- await act(async () => { cross.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); }); await flush();
- await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+ await act(async () => { cross.focus(); });
+ // A real key press, so the browser's own activation of the focused button runs.
+ vi.useRealTimers();
+ await userEvent.keyboard('{Enter}');
+ await expect.poll(() => screen.container.querySelector('.composer.is-rec')).toBeNull();
+ expect(FakeRecorder.made[0].state).toBe('inactive');
+ await new Promise(resolve => setTimeout(resolve, 300));
  expect(send).not.toHaveBeenCalled();
  expect(engine.calls).toHaveLength(0);
 });
