@@ -500,6 +500,10 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   export GTMWORKS_IMAGE_PREBUILT=true
   # Behind an HTTPS proxy (a cloud session) Node reaches GitHub through it, as curl and git do.
   [[ -z ${HTTPS_PROXY:-}${https_proxy:-} ]] || export NODE_USE_ENV_PROXY=1
+  # A cloud session's GH_TOKEN is good only through that proxy, which the install's containers do not use: the update's
+  # source download sent it to GitHub and got 401 (#3641). Behind an HTTPS proxy the proof runs without it, so that
+  # download is the anonymous one a public repository serves, and the releases list is read anonymously too.
+  [[ -z ${HTTPS_PROXY:-}${https_proxy:-} ]] || unset GH_TOKEN
   # Docker Hub's images through mirror.gcr.io, as CI's machine reads them, because a cloud session's anonymous pulls hit
   # Docker Hub's rate limit (#3624); Docker Hub answers what the mirror cannot serve. It prints the reference each image
   # is saved by: a pinned image's tag, which the machine's containerd store then finds by the digest too, never a Docker

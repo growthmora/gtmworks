@@ -217,6 +217,11 @@ test('the install lane names the host\'s extra CA to the install as GTMWORKS_EXT
  const line='  if [[ -n ${NODE_EXTRA_CA_CERTS:-} && -f $NODE_EXTRA_CA_CERTS ]]; then export GTMWORKS_EXTRA_CA; GTMWORKS_EXTRA_CA=$(realpath "$NODE_EXTRA_CA_CERTS"); fi';
  assert.ok(lane.includes(line),'the lane exports it under that condition');
  assert.ok(lane.indexOf(line)<lane.indexOf('bash scripts/ci-install-check.sh'),'before the proof runs');
+ // The session's GH_TOKEN is good only through its proxy, which the download's container does not use (a 401 on the
+ // first cloud run of the agents area): behind an HTTPS proxy the proof runs without it.
+ const drop='  [[ -z ${HTTPS_PROXY:-}${https_proxy:-} ]] || unset GH_TOKEN';
+ assert.ok(lane.includes(drop),'the lane drops the session token behind an HTTPS proxy');
+ assert.ok(lane.indexOf(drop)<lane.indexOf('bash scripts/ci-install-check.sh'),'before the proof runs');
 });
 
 // Compose does not recreate a container when only a file it mounts changed, so an updated gateway config (it writes
