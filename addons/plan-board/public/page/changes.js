@@ -20,6 +20,7 @@ export const received = message => {
   // Too many waiting (behind a slow read, a drag, a rename or this page's own writes): they are let go, and the
   // board read again once nothing holds it, a read that holds them all.
   if (inbox.length >= largestInbox) {
+    inbox.push(message);
     letGo();
     if (held.loading) held.loadAgain = true; else if (busy() || held.waiting > 0) held.stale = true; else load();
     return;
