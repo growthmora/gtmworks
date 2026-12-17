@@ -50,9 +50,10 @@ afterEach(() => { listedHere.clear(); });
 function stubApps(answer: (url: string, init?: RequestInit) => Promise<Response> | Response) {
  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
   const person = signedIn;
+  const read = !init?.body && String(url).startsWith('/api/company-apps');
   const query = new URL(String(url), 'http://gtm.test').searchParams, company = query.get('company') ?? '', app = query.get('test');
-  if (!init?.body && String(url).startsWith('/api/company-apps') && !app) listedHere.add(company);
-  const stray = !init?.body && app !== null && !listedHere.has(company);
+  if (read && !app) listedHere.add(company);
+  const stray = read && app !== null && !listedHere.has(company);
   const answered = stray ? Response.json(tested(states[app] ?? 'off')) : answer(url, init);
   if (init?.body || !String(url).startsWith('/api/company-apps')) return answered;
   return Promise.resolve(answered).then(async response => {
@@ -583,11 +584,15 @@ test('a list the web process kept is shown at once while the Engine\'s read is h
  seen.read = read;
  await appsChanged({ company: 'c-kept-web', person: 'p-owner', language: 'en' });
  await expect.element(appsButton()).toHaveTextContent('Connect apps2 connected · 1 to reconnect');
- // An earlier test's retry lands while this Engine never answers (#3628): it is answered at once, never held, so it
- // leaves Settings' queue free for the reads behind it in the tests after this one.
- seen.read = 'hang';
+});
+
+// An earlier test's page asks an app's test again on the real clock, in Settings' queue, and it can land while this test's
+// Engine never answers (#3628): it is answered at once, so it leaves the queue free for the reads behind it in later tests.
+test('an earlier page\'s retried app test, landing on an Engine that never answers, holds no place in Settings\' queue', async () => {
+ engine('hang');
+ await render(shell(true, 'c-stray'));
  void settingsReads(() => fetch('/api/company-apps?company=c-earlier&test=klaviyo'));
- await expect.poll(() => settingsReads.idle(), { message: 'a stray test holds no place in Settings\' queue' }).toBe(true);
+ await expect.poll(() => settingsReads.idle()).toBe(true);
 });
 
 test('a list the web process kept, with the read behind it failing, is tested as if it were the read', async () => {
