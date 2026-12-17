@@ -106,8 +106,9 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   is no code result while another run tested the head, and an edit's run never is, finished or cancelled (#2866): it is told
   by its `fast` skipping, so an edit run a later edit cancelled before its own job started is none either (#2881); a head whose
   only runs were cancelled is waited for the same way and fails at the bound with "cancelled, rerun the code". A manual
-  `repeat` run is never the code result either, however it ended (#3662): it tested chosen specs, and is told by its name
-  (`CI, repeat by hand`) or its `repeat (n)` legs. A code run
+  `repeat` run is never the code result either, however it ended (#3662): it tested chosen specs, and is told by the name
+  a run by hand gets (`CI, repeat by hand`); a `repeat` of only spaces fails its planner rather than run the ordinary suites
+  under that name, and a run with `full` keeps the whole suite's name and is judged by its ordinary jobs. A code run
   counts only once it has finished (#2648): the jobs it has registered so far can all be green while one that needs `changes`
   or the image is still to come, so the edit waits until that run's own `check`, which needs every judged job, has registered
   after them, and fails at the bound naming the run; a run cancelled between two jobs, whose registered jobs are all green,

@@ -17,7 +17,8 @@
 // of the checks and again on each poll, and an edit whose commit is no longer the head ends at once, green, naming the
 // newer head; it never waits on, nor fails over, the code run that push cancelled. On the current head nothing changes.
 // A manual `repeat` run (#2566) tested chosen specs, not the head's code, so it is no code result either, however it
-// ended (#3662): it is known by its name, REPEAT_BY_HAND, or by its `repeat (n)` legs.
+// ended (#3662): it is known by its name, REPEAT_BY_HAND, on a run by hand. A run that also ran the whole suite keeps
+// the whole suite's name, and is judged by its ordinary jobs; its `repeat (n)` legs are no judged job.
 import { spawnSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -47,8 +48,9 @@ const newest = checks => {
  * skipped one left out. `green` when each is completed and successful, `red` when one ended any other way, and `open`
  * while one is still queued or running, so the code run has not decided yet. A snapshot with no judged result is `none`:
  * the code run may not have registered a job yet (`waitFor` waits on it).
- * `workflowRuns` are the head's workflow runs (`{ id, conclusion, display_title }`): one that ended cancelled is cancelled
- * whatever its jobs show, and one named REPEAT_BY_HAND tested chosen specs and no code (#3662).
+ * `workflowRuns` are the head's workflow runs (`{ id, conclusion, display_title, event }`): one that ended cancelled is
+ * cancelled whatever its jobs show, and a run by hand named REPEAT_BY_HAND tested chosen specs and no code (#3662); any
+ * other event's run is named by GitHub after the pull request's title, which proves nothing.
  * The result is chosen from the runs that tested the code on that head (#2866). An edit run tested none — it runs
  * `edit-code-result` and its `fast` skips — so it is never read, finished or cancelled (#2881), and neither is a manual
  * repeat run, which tested chosen specs (#3662). A code run whose `check`
@@ -67,8 +69,9 @@ export function judge(checks, runId, workflowRuns = []) {
   // `edit-code-result` skipped or unregistered, so `fast` tells it apart, whatever that job's state.
   // A manual repeat run tested the specs it was given (#3662): its verdict is theirs, not the head's code's, whether its
   // planner refused the list (`changes` failed), its legs (`repeat (n)`) failed, or it was cancelled.
-  const repeatRun = new Set(workflowRuns.filter(run => run.display_title === REPEAT_BY_HAND).map(run => String(run.id)));
-  const testedNoCode = (run, id) => repeatRun.has(id) || run.some(check => /^repeat \(/.test(check.name))
+  const repeatRun = new Set(workflowRuns.filter(run => run.event === 'workflow_dispatch' && run.display_title === REPEAT_BY_HAND)
+    .map(run => String(run.id)));
+  const testedNoCode = (run, id) => repeatRun.has(id)
     || run.some(check => check.name === 'edit-code-result' && check.conclusion !== 'skipped')
     || (newest(run).get('changes')?.conclusion === 'success'
       && run.some(check => check.name === 'fast') && run.every(check => check.name !== 'fast' || check.conclusion === 'skipped')
@@ -180,7 +183,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     return run.stdout.split('\n').filter(Boolean).map(line => JSON.parse(line));
   };
   const readChecks = () => read(`repos/${process.env.REPO}/commits/${process.env.HEAD_SHA}/check-runs?per_page=100&filter=all`, '.check_runs[] | {id, name, status, conclusion, details_url}', 'check runs');
-  const readRuns = () => read(`repos/${process.env.REPO}/actions/runs?head_sha=${process.env.HEAD_SHA}&per_page=100`, '.workflow_runs[] | {id, conclusion, display_title}', 'workflow runs');
+  const readRuns = () => read(`repos/${process.env.REPO}/actions/runs?head_sha=${process.env.HEAD_SHA}&per_page=100`, '.workflow_runs[] | {id, conclusion, display_title, event}', 'workflow runs');
   // The pull request's head (#3540). A read that fails proves no newer head, so it is named and the wait goes on as before.
   const readHead = () => {
     if (!process.env.PR_NUMBER) return '';

@@ -101,6 +101,9 @@ export function playwrightArgs({ file, grep }, each) {
 function main([command, ...rest], env = process.env) {
   if (command === 'plan') {
     const entries = parseRepeat(env.REPEAT);
+    // A blank list is not an empty one (#3662's review): GitHub names a run whose `repeat` is not empty as a repeat run
+    // (ci.yml's `run-name`), and an edit's `check` reads no repeat run as code, so it must not run the ordinary suites.
+    if (String(env.REPEAT ?? '') !== '' && entries.length === 0) throw new Error('repeat: the list holds only spaces; leave it empty to run the ordinary suites, or name a spec file');
     const each = parseEach(env.REPEAT_EACH);
     const missing = entries.filter(({ file }) => !existsSync(file));
     if (missing.length) throw new Error(`repeat: no such spec file: ${missing.map(({ file }) => file).join(', ')}`);

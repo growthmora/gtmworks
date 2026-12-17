@@ -106,6 +106,10 @@ test('plan answers the shards the run needs, and every shard when nothing is rep
   // activity-log is measured (43 s a pass) and fits 50 on a shard; addons is not, and its 50 take seven.
   assert.equal(plan({ REPEAT: 'tests/addons.spec.ts:a tests/activity-log.spec.ts', REPEAT_EACH: '50' }).stdout, 'repeat=true\nrepeat-shards=[1,2,3,4,5,6,7,8]\n');
   assert.equal(plan({ REPEAT: '', REPEAT_EACH: '' }).stdout, 'repeat=false\nrepeat-shards=[1,2,3,4,5,6,7,8,9,10]\n');
+  // A list of only spaces is named a repeat run (ci.yml's `run-name`), so it fails rather than run the ordinary suites (#3662).
+  const blank = plan({ REPEAT: '   ', REPEAT_EACH: '' });
+  assert.equal(blank.status, 1);
+  assert.match(blank.stderr, /only spaces; leave it empty/);
   const missing = plan({ REPEAT: 'tests/no-such-file.spec.ts' });
   assert.equal(missing.status, 1);
   assert.match(missing.stderr, /no such spec file: tests\/no-such-file\.spec\.ts/);
