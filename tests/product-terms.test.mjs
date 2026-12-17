@@ -7,11 +7,11 @@ import { readFileSync } from 'node:fs';
 // Approval left with the old board, #846) cannot stay in it (#3677).
 
 /** The English name of each GLOSSARY.md entry, lower-cased: the part of its bold heading before " / ". @param {string} glossary */
-export const glossaryTerms = glossary =>
+const glossaryTerms = glossary =>
   new Set([...glossary.matchAll(/^\*\*([^*]+?)\*\*/gm)].map(([, heading]) => heading.split(' / ')[0].trim().toLowerCase()));
 
 /** The terms PRODUCT.md's "Terms follow `GLOSSARY.md`" line names. @param {string} product */
-export const productTerms = product => {
+const productTerms = product => {
   const line = product.match(/^- Terms follow `GLOSSARY\.md`: ([^.]+)\./m);
   if (!line) throw new Error('PRODUCT.md has no "Terms follow `GLOSSARY.md`" line');
   return line[1].split(/,\s*|\s+and\s+/).map(term => term.trim()).filter(Boolean);

@@ -8,13 +8,13 @@ web
 
 ## Users
 
-Company members (Administrator, Manager, Contributor, Viewer) direct, approve and read the numbers for their own Company. One person may be a member of several companies and run the marketing of each. They talk to agents, starting with the Company's main Agent, follow the agents' work and approve it. They work mostly on desktop and on mobile for quick approvals.
+Company members (Administrator, Manager, Contributor, Viewer) direct, review and read the numbers for their own Company. One person may be a member of several companies and run the marketing of each. They talk to agents, starting with the Company's main Agent, follow the agents' work and review it. They work mostly on desktop and on mobile for quick answers.
 
 Each person installs gtmworks, and Hermes comes inside it (ADR 0010). The first person to set it up is the Administrator of its first Company. Members use that installation according to their role in each Company; nobody outside a Company's members enters it (ADR 0012).
 
 ## Product Purpose
 
-A Company uses its Hermes agents for marketing, sales analysis and strategy. gtmworks shows the marketing work, conversations, approvals and results. People direct the work, review it and read results.
+A Company uses its Hermes agents for marketing, sales analysis and strategy. gtmworks shows the marketing work, conversations, Reviews and results. People direct the work, review it and read results.
 
 ## Positioning
 
