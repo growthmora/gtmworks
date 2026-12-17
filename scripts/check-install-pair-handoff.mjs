@@ -1699,7 +1699,11 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
      const answeredByB=later.length===1&&later[0].request?routedTo(log.filter(line=>line.request===later[0].request),'candidate')===1:false;
      const supersededBy=later.length===1&&later[0].status===200&&later[0].complete===true&&!later[0].notFound&&answeredByB?record.flight.stray.aimed:null;
      const expected=supersededBy??record.ack.to;
-     return ackKept(record.ack,record.ack.themeAfter===expected?record.ack.to:record.ack.themeAfter); })():null},
+     // Kept only when the theme read back is the one expected; a theme not read is not observed. ackKept is handed the
+     // acknowledged theme when it was kept and a value no theme has when it was not, so a rewind to the earlier
+     // acknowledged value, under a later acknowledged write, counts as lost.
+     if(record.ack.themeAfter===null||record.ack.themeAfter===undefined) return null;
+     return ackKept(record.ack,record.ack.themeAfter===expected?record.ack.to:'not the theme expected'); })():null},
     ...record.writes.effects,
     {key:'an Agent\'s Turn whose answer was lost, sent again with its send key: its event',count:record.writes.landed?.turn===true?turnEvents:null}];
    observe(`failure: ${ackLabel}: writes across the failure exactly once`,'exactlyOnce',[writesOnce]);
