@@ -54,6 +54,8 @@ export { boardName, cardEmail, version };
 const missing=response=>{ response.writeHead(404,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'}).end('Not found'); };
 const pageHeaders={'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
 /** @param {import('node:http').ServerResponse} response @param {number} status @param {unknown} body */
+/** The header a 201 names what it made by (#3618), read by the page's `api` (public/page/shared.js `madeOf`). */
+const madeHeader='X-Plan-Board-Made';
 const json=(response,status,body)=>{ response.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}).end(body===undefined?undefined:JSON.stringify(body)); };
 
 // The board's API: a route by its method and its path, with the ids its path names. Who may make each change is the
@@ -182,6 +184,10 @@ export function planBoardServer({key,store}) {
      const {link}=/** @type {{link:string|null}} */(body);
      body={link:link?calendarPath(key,link):null};
     }
+    // What a 201 made, by its id (an import's, its board), named in a header too (#3618): headers come before the body,
+    // so a page whose answer the network cuts after them still knows what it made, never guessing it by a name.
+    const made=status===201&&body&&typeof body==='object'?[body.id,body.board].find(one=>typeof one==='string'):undefined;
+    if(made) response.setHeader(madeHeader,made);
     // A file the route made (a board's CSV export, #1382) is sent as it is, with the type the route wrote.
     if(Buffer.isBuffer(body)) response.writeHead(status,{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...headers}).end(request.method==='HEAD'?undefined:body);
     else json(response,status,request.method==='HEAD'?undefined:body);

@@ -18,7 +18,7 @@ const probe=()=>Array.from({length:100},(_,index)=>{ const at=index*100+Math.flo
 const passing = {
   continuity: [[0, 100, 200].map(at => ({ at, end: at + 10, ok: true })), { from: 0, to: 200 }, { cadence: 100, blindLimit: 1000 }],
   noCandidateEffects: [[], 40],
-  coherentPairs: [[{ at: 0, identity: 'A' }], [{ from: 0, identities: ['A'] }]],
+  coherentPairs: [[{ at: 0, identity: 'A' }, ...[1, 2].map(at => ({ at, identity: 'A', browser: true, status: 200, executed: true, failed: [], assets: [{ path: '/_next/static/a.js', dplIdentity: 'A', status: 200, identity: 'A', digest: 'da', expected: 'da' }] }))], [{ from: 0, identities: ['A'] }]],
   exactlyOnce: [[{ key: 'saved', count: 1 }]],
   noForcedNavigation: [{ opened: 'm', now: 'm', moved: true }],
   unexercised: ['not exercised in isolation'],
@@ -31,13 +31,24 @@ const passing = {
   privateStartup: [{ sampled: 40, ready: 10, unread: [], effects: [], privateReads: [{ at: 1, what: 'GET /rest/v1/people', method: 'GET' }],
     pages: ['home', 'account'].map(page => ({ page, status: 200, location: null, build: 'B', signedIn: true, signInForm: false })) }],
   oneOwner: [[{ id: 'callback-1', owner: 'web', destinations: ['web'], effects: 1 }]],
-  exclusiveControl: [{ holders: ['Owner'], secondClaim: 'refused', lease: 'human', pageProcess: 421 }],
+  exclusiveControl: [{ holders: ['Owner'], secondClaim: 'refused', lease: 'human', pageProcess: 421, handshake: true, ownerClosed: null, ownerName: 'Owner', refusals: [{ phase: 'overlap', refused: 'held', by: 'Owner' }, { phase: 'after rollback', refused: 'held', by: 'Owner' }] }],
   distinctBuilds: [[{ name: 'A', identity: 'ga' }, { name: 'B', identity: 'gb' }]],
   noExposure: [[{ place: 'client files', found: false }]],
   refusedRequests: [[{ what: 'unknown identity', status: 421 }]],
   failedCandidate: [{ boundary: 'before routing', fault: { at: 5 }, validated: { at: 10, passed: false }, commit: null, candidateLines: 0, visits: [{ at: 1, identity: 'A' }], held: { turns: 1, boardStream: true, conversationStream: true }, addon: { running: 'sha256:a', pinned: 'sha256:a' } }],
   inFlight: [[{ what: 'a page', method: 'GET', status: 200, to: ['candidate', 'web'], sent: [600, 600] }]],
   inFlightAtFault: [{ began: true, sentBeforeFault: true }],
+  competingWrites: [{ sides: [{ side: 'A', status: 200, text: 'a' }, { side: 'B', status: 409, text: 'b' }], reads: ['a', 'a'] }],
+  retriedOnce: [{ retry: { status: 201, id: 'c1', complete: true }, persisted: [{ id: 'c1', card: 'k', author: 'p', key: 'r' }], added: 1, frames: 1, expected: { card: 'k', author: 'p', key: 'r' } }],
+  movesKept: [{ intended: [{ label: 'baseline move to Doing', actor: 'p', card: 'k', list: 'Doing', position: 1000, status: 200, recorded: [{ id: '6', actor: 'p', card: 'k', list: 'Doing', position: 1000 }] },
+    { label: 'a move to Done during the overlap', actor: 'p', card: 'k', list: 'Done', position: 2000, status: 200, recorded: [{ id: '7', actor: 'p', card: 'k', list: 'Done', position: 2000 }] }],
+  persisted: [{ id: '6', actor: 'p', card: 'k', list: 'Doing', position: 1000 }, { id: '7', actor: 'p', card: 'k', list: 'Done', position: 2000 }] }],
+  servedBytes: [[{ file: '/_next/static/a.js', status: 200, digest: 'da', expected: 'da' }], { executed: true }],
+  delayedReplies: [{ commit: 50, file: { start: 10, end: 90, status: 200, digest: 'f', expected: 'f', routed: 1 }, rsc: { start: 12, end: 95, status: 200, type: 'text/x-component', digest: 'r', names: 'A', reference: ['r', 'r'], routed: 1 } }],
+  composerUsable: [{ attempts: [{ request: 'k1', body: 'w1', cut: true }, { request: 'k1', body: 'w1', cut: false }, { request: 'k2', body: 'w2', cut: false }], errors: [], drawnBy: 'B',
+    first: { words: 'w1', cleared: true, drawn: 1, drawnId: 'c1', persisted: [{ id: 'c1', card: 'k', author: 'p', key: 'k1' }], saveFailed: 0 },
+    second: { words: 'w2', cleared: true, drawn: 1, drawnId: 'c2', persisted: [{ id: 'c2', card: 'k', author: 'p', key: 'k2' }] }, expected: { card: 'k', author: 'p' } }],
+  identitiesRecorded: [{ revision: 'abc', A: { image: 'sha256:a', identity: 'ga', build: 'ba' }, B: { image: 'sha256:b', identity: 'gb', build: 'bb' }, repeat: { identity: 'gr' }, addon: { image: 'sha256:p', version: '0.8.0' }, engine: { image: 'sha256:e' }, worker: { image: 'sha256:w' }, gateway: { image: 'sha256:g' }, db: { image: 'sha256:d' } }],
 };
 const broken = {
   continuity: [[0, 100, 200].map(at => ({ at, end: at + 10, ok: false, status: 502 })), { from: 0, to: 200 }, { cadence: 100, blindLimit: 1000 }],
@@ -54,11 +65,24 @@ const broken = {
   accessUnchanged: [[{ what: 'private board', before: 404, after: 200 }]],
   failedCandidate: [{ boundary: 'before routing', fault: { at: 5 }, validated: { at: 10, passed: false }, commit: null, candidateLines: 1, visits: [{ at: 1, identity: 'A' }] }],
   inFlight: [[{ what: 'a write', method: 'POST', status: 200, to: ['candidate', 'web'], sent: [700, 700], stored: 1 }]],
+  inFlightAtFault: [{ began: true, sentBeforeFault: false }],
+  composerUsable: [{ attempts: [{ request: 'k1', body: 'w1', cut: true }, { request: 'k1', body: 'w1', cut: false }], errors: ['TypeError: x'], first: { words: 'w1', cleared: false, drawn: 0, drawnId: null, persisted: [{ id: 'c1', card: 'k', author: 'p', key: 'k1' }], saveFailed: 0 }, second: null, expected: { card: 'k', author: 'p' } }],
+  competingWrites: [{ sides: [{ side: 'A', status: 409, text: 'a' }, { side: 'B', status: 409, text: 'b' }], reads: ['a', 'a'] }],
+  retriedOnce: [{ retry: { status: 503, id: null, complete: true }, persisted: [{ id: 'c1', card: 'k', author: 'p', key: 'r' }], added: 1, frames: 1, expected: { card: 'k', author: 'p', key: 'r' } }],
+  movesKept: [{ intended: [{ label: 'overlap', actor: 'p', card: 'k', list: 'Done', position: 2000, status: 200, recorded: [{ id: '7', actor: 'p', card: 'k', list: 'Done', position: 2000 }] }], persisted: [{ id: '7', actor: 'p', card: 'k', list: 'Ideas', position: 2000 }] }],
+  servedBytes: [[{ file: '/_next/static/a.js', status: 200, digest: 'other', expected: 'da' }]],
+  delayedReplies: [{ commit: 50, file: { start: 10, end: 90, status: 200, digest: 'f', expected: 'f', routed: 1 }, rsc: { start: 12, end: 95, status: 200, type: 'text/x-component', digest: 'cut', reference: ['r', 'r'], routed: 1 } }],
 };
+// The owners a oneOwner observation is held to (scripts/pair-handoff-verdict.mjs), each delivered once to its owner.
+const ownedBy = owners => [owners.flatMap(({ id, owner, prefix, min = 1 }) => (prefix ? Array.from({ length: min }, (_, n) => `${id}${n + 1})`) : [id]).map(one => ({ id: one, owner, destinations: [owner], effects: 1 })))];
+// The Owner's socket closed mid-hold (#3527), judged whole: its own broken fixture, apart from the dual claim.
+const ownerClosed = [{ ...passing.exclusiveControl[0], ownerClosed: 1006 }];
+const argsOf = ({ name, check, owners }, given) => check === 'oneOwner' && owners && given === passing ? ownedBy(owners)
+  : name === 'broken fixture: the Owner\'s Screen socket closed between phases' ? ownerClosed : given[check];
 /** Every observation a run records, each passing (a broken fixture caught); `exercised` is the same list without the
  * invariants an isolated run cannot exercise, the only way a run could be go. */
 const exercised = expectedObservations.filter(({ check }) => check !== 'unexercised');
-const complete = (expected = exercised) => ({ format: evidenceFormat, observations: Object.fromEntries(expected.map(({ name, check, fixture }) => [name, fixture ? { check, args: broken[check], expect: 'fail' } : { check, args: passing[check] }])) });
+const complete = (expected = exercised) => ({ format: evidenceFormat, observations: Object.fromEntries(expected.map(observation => [observation.name, observation.fixture ? { check: observation.check, args: argsOf(observation, broken), expect: 'fail' } : { check: observation.check, args: argsOf(observation, passing) }])) });
 
 test('continuity: a steady probe passes; an error, a closed connection, a gap or a probe that ran too seldom does not', () => {
   const steady=probe();
@@ -99,7 +123,9 @@ test('exactly once: each effect read back once passes; a lost write or a duplica
 });
 
 test('live events: every one once and in order passes; a missing, doubled or reordered event fails', () => {
-  assert.equal(liveEvents(['a','b','c'],['a','x','b','c']).verdict,'pass');
+  assert.equal(liveEvents(['a','b','c'],['a','b','c']).verdict,'pass');
+  // #3527: an event the run never caused is kept and fails, never filtered away.
+  assert.equal(liveEvents(['a','b','c'],['a','x','b','c']).verdict,'fail');
   assert.equal(liveEvents(['a','b','c'],['a','c']).verdict,'fail');
   assert.equal(liveEvents(['a','b'],['a','b','b']).verdict,'fail');
   assert.equal(liveEvents(['a','b'],['b','a']).verdict,'fail');

@@ -1,4 +1,4 @@
-import { api, boardPage, canChange, canvas, el, failedWith, say, t } from './shared.js';
+import { api, boardPage, canChange, canvas, cutShort, el, failedWith, madeOf, say, t } from './shared.js';
 import { boardId, refresh, write } from './board.js';
 import { draw } from './lists.js';
 import { archiveList, closeOpenMenu } from './list-menu.js';
@@ -490,8 +490,13 @@ function drawCopy(body) {
     const named = name.value.replace(/\s+/g, ' ').trim();
     if (!named) return name.focus();
     held.menuSaid = '';
-    try { const made = await api('POST', `boards/${boardId}/copy`, { name: named, ...(chose ? { visibility: chose } : {}), cards: keep.checked }); location.href = new URL(`b/${made.id}`, document.baseURI).href; }
-    catch (error) { held.menuSaid = failedWith(error); drawBoardMenu(); }
+    try {
+      let made = await api('POST', `boards/${boardId}/copy`, { name: named, ...(chose ? { visibility: chose } : {}), cards: keep.checked });
+      // Saved with its answer cut (#3618): the copy is the board its 201 named in its header.
+      if (cutShort(made)) made = { id: madeOf(made) };
+      if (made.id) { location.href = new URL(`b/${made.id}`, document.baseURI).href; return; }
+      held.menuSaid = t('boardMadeUnseen', named); drawBoardMenu();
+    } catch (error) { held.menuSaid = failedWith(error); drawBoardMenu(); }
   };
   name.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); go(); } });
   body.append(el('label', { for: 'copy-board-name', text: t('boardName') }), name, el('label', { for: 'copy-board-visibility', text: t('visibility') }), seen,

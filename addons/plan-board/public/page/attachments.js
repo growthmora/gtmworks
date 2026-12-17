@@ -1,5 +1,5 @@
 import { drawPopoverAct } from './acts.js';
-import { api, boardPage, canChange, el, failedWith, say, t } from './shared.js';
+import { api, boardPage, canChange, cutShort, el, failedWith, say, t } from './shared.js';
 import { current, write } from './board.js';
 import { fileAddress, stickerImage } from './lists.js';
 import { cardWindow, drawCard, openPopover, redrawFront, saveCard, when } from './card.js';
@@ -344,8 +344,24 @@ export function drawStickersPopover(card, shell) {
       if (!file) return;
       if (!imageTypes.includes(file.type)) { say(t('notImage')); return; }
       if (file.size > largestFile) { say(t('fileTooLarge', file.name)); return; }
-      api('POST', 'me/stickers', file, false, { 'Content-Type': file.type, 'X-Plan-Board-Upload': encodeURIComponent(file.name) })
-        .then(made => { held.myStickers = [made, ...(held.myStickers ?? [])]; if (held.popover === 'stickers') drawCard(); }, error => say(failedWith(error)));
+      (async () => {
+        let made;
+        try { made = await api('POST', 'me/stickers', file, false, { 'Content-Type': file.type, 'X-Plan-Board-Upload': encodeURIComponent(file.name) }); }
+        catch (error) { say(failedWith(error)); return; }
+        // Saved with its answer cut (#3618): the person's stickers are read back, the new one among them, rather than one
+        // with no file put in the shared list.
+        if (!cutShort(made)) held.myStickers = [made, ...(held.myStickers ?? [])];
+        else {
+          try {
+            // An upload that finished while this read was on its way is kept, as the first read keeps one (readMyStickers).
+            const read = await api('GET', 'me/stickers');
+            held.myStickers = [...(held.myStickers ?? []).filter(one => !read.some(known => known.id === one.id)), ...read];
+            held.myStickersRead = true;
+          }
+          catch { say(t('changeCutShort')); return; }
+        }
+        if (held.popover === 'stickers') drawCard();
+      })();
     }, imageTypes.join(',')));
 }
 

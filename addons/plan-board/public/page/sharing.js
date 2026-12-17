@@ -1,4 +1,4 @@
-import { api, boardPage, el, say, t } from './shared.js';
+import { api, boardPage, cutShort, el, say, t } from './shared.js';
 import { afterBoardRead, boardId, refresh } from './board.js';
 import { agentFace, initials, withPhoto } from './faces.js';
 import { isAdmin, me, visiting } from './who.js';
@@ -197,6 +197,9 @@ function drawShare() {
           shareSaid = '';
           try {
             const made = await api('POST', `boards/${boardId}/guests`, { email: guestOffer.email, role: guestRole.value });
+            // Saved with its answer cut (#3618): the Guest is invited, and their link, answered once and kept nowhere, is
+            // lost. The dialog says so, keeps the offer to invite them again for a new one, and reads the board's people.
+            if (cutShort(made)) { shareSaid = t('guestLinkLost', isolated(guestOffer.email)); await readPeople(); drawShare(); return; }
             guestLink = { email: made.email, address: new URL(made.link, location.origin).href };
             guestOffer = null; typed = ''; found = []; inviteRole = 'member';
             drawShare(); document.getElementById('guest-link-address')?.select();

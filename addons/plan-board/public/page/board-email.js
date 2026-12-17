@@ -1,4 +1,4 @@
-import { api, boardPage, el, failedWith, t } from './shared.js';
+import { api, boardPage, cutShort, el, failedWith, t } from './shared.js';
 import { boardId } from './board.js';
 import { drawBoardMenu, morePanels, showPanel } from './board-menu.js';
 import { visiting } from './who.js';
@@ -32,7 +32,14 @@ async function change(method, path, body, said) {
   changing = true;
   held.menuSaid = '';
   drawBoardMenu();
-  try { const answer = await api(method, path, body); if (answer.address) address = answer; held.menuSaid = said; }
+  try {
+    let answer = await api(method, path, body);
+    held.menuSaid = said;
+    // Saved with its answer cut (#3618): the address is read back as the store holds it, the renewed one too; unread,
+    // it is said saved.
+    if (cutShort(answer)) answer = await api('GET', `boards/${boardId}/email`).catch(() => { held.menuSaid = t('changeCutShort'); return {}; });
+    if (answer.address) address = answer;
+  }
   catch (error) { held.menuSaid = error?.status >= 500 || !error?.status ? t('boardEmailFailed') : failedWith(error); }
   changing = false;
   drawBoardMenu();

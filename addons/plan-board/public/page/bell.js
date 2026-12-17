@@ -1,4 +1,4 @@
-import { api, el, later, say, t } from './shared.js';
+import { api, cutShort, el, later, say, t } from './shared.js';
 import { noteQuote, noteSaid } from './note-words.js';
 import { emailPanel } from './email-notifications.js';
 import { hold, reading, region } from './settled.js';
@@ -70,18 +70,23 @@ async function read(more = false, again = 2, mine = noteReads.next()) {
 }
 
 /** One notification's mark: read, or unread again. */
-async function mark(note, read) {
+async function mark(note, marked) {
   const was = note.read;
-  note.read = read;
+  note.read = marked;
   draw();
-  try { held.unread = (await api('PUT', `notifications/${note.id}`, { read })).unread; showCount(); if (onlyUnread.checked && read) draw(); }
-  catch { note.read = was; draw(); say(t('saveFailed')); }
+  try {
+    const answer = await api('PUT', `notifications/${note.id}`, { read: marked });
+    // Saved with its answer cut (#3618): the count is not known, so the notifications are read again as they are now.
+    if (cutShort(answer)) { await read(); return; }
+    held.unread = answer.unread; showCount(); if (onlyUnread.checked && marked) draw();
+  } catch { note.read = was; draw(); say(t('saveFailed')); }
 }
 /** Every notification marked read, or a card's alone. */
 async function markAll(card = null) {
   try {
-    held.unread = (await api('POST', 'notifications/read', card ? { card } : {})).unread;
-    showCount();
+    const answer = await api('POST', 'notifications/read', card ? { card } : {});
+    // Saved with its answer cut (#3618): the count comes with the read below instead.
+    if (!cutShort(answer)) { held.unread = answer.unread; showCount(); }
   } catch { say(t('saveFailed')); return; }
   // Read again as they are now: one that came while they were marked may be unread still.
   await read();

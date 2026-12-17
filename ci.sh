@@ -476,17 +476,28 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   web_tag=$(sed -n '/^  web:$/,/^  [a-z]/s/^    image: //p' "$work/src/docker-compose.install.yml" | head -n 1)
   bash scripts/docker-build.sh -q -t "$web_tag" "$work/src" > /dev/null
   # The Plan board Add-on's image (#1817), for the areas that install it on a source install, `backup` and `proxy` (the
-  # whole proof, without an area): a cloud session's CA cannot reach a `compose build` inside the machine, so it is
-  # built here through scripts/docker-build.sh and loaded under the compose file's tag, and install.sh uses it instead
-  # of that build. The release areas publish the Add-on in the machine through the same helper, which hands it the CA
-  # itself, so a build failure stays in the area that needs the image.
+  # whole proof, without an area), and for every area whose publish_releases pushes it (#3640): a cloud session's CA
+  # and its HTTPS proxy, on this host's 127.0.0.1, cannot reach a build inside the machine, so it is built here through
+  # scripts/docker-build.sh and loaded under the compose file's tag, and install.sh and publish_plan_board use it
+  # instead of building it. An area that uses no Add-on is not blocked by its build.
   images="$images $sandbox_tag $web_tag"
   case "${1:-}" in
-    '' | backup | proxy | pair-handoff)
+    '' | backup | proxy | pair-handoff | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | engines-update | one-line | updater)
       addon_tag=$(sed -n '/^  plan-board:$/,/^  [a-z]/s/^    image: //p' "$work/src/docker-compose.install.yml" | head -n 1)
       bash scripts/docker-build.sh -q -t "$addon_tag" "$work/src/addons/plan-board" > /dev/null
       images="$images $addon_tag" ;;
   esac
+  # The fixed release an area updates from (#3640), built here as CI's step before the proof builds it
+  # (keep_release_image, through scripts/docker-build.sh) and loaded under gtmworks-release:<commit>, which the area's
+  # release_image then finds on the machine instead of building it there, out of reach of the session's proxy. The
+  # whole proof builds one area of each fixed commit; an area with no fixed release builds nothing.
+  release_areas=${1:-update sandbox-update}
+  for area in $release_areas; do
+    commit=$(cd "$work/src" && bash -c '. scripts/ci-install-lib.sh; area_release_commit "$1"' _ "$area")
+    [[ -n $commit ]] || continue
+    (cd "$work/src" && bash -c '. scripts/ci-install-lib.sh; keep_release_image "$1"' _ "$area")
+    images="$images gtmworks-release:$commit"
+  done
   # The isolated pair handoff proof's candidate B (#3502): the same commit with one presentation-only change, built here
   # as the app image is, and loaded under its own tag; nothing publishes it.
   if [[ ${1:-} == pair-handoff ]]; then
@@ -494,8 +505,9 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
     # And A's own source built once more, unchanged (#3525): a repeat build, whose identity must be its own.
     PAIR_CANDIDATE_KIND=repeat bash scripts/pair-handoff-candidate.sh "$work/src" gtmworks-pair-candidate:repeat "$work"
     images="$images gtmworks-pair-candidate:b gtmworks-pair-candidate:repeat"
-    # Its evidence file outlives the work folder: copied into the checkout this was run from.
-    export PAIR_EVIDENCE_OUT=$here
+    # Its evidence file outlives the work folder: copied into the checkout this was run from. The commit it runs, the one
+    # its worktree was made at, is recorded in it (#3527), never the checkout's HEAD later.
+    export PAIR_EVIDENCE_OUT=$here PAIR_REVISION=$(git -C "$work/src" rev-parse HEAD)
   fi
   export GTMWORKS_IMAGE_PREBUILT=true
   # Behind an HTTPS proxy (a cloud session) Node reaches GitHub through it, as curl and git do.
