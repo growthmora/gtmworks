@@ -163,20 +163,31 @@ test('an edit alone runs in a concurrency group of its own, and a retarget keeps
   assert.equal(group('push'), 'ci-refs/pull/2411/head');
 });
 
-// #3626: a newer manual run on a branch other than main cancels the older one in progress, in CI (dispatched with `full`
-// or not) and in `Full suite after merge` dispatched by hand, whose call to CI reads that event. main's runs are never
-// cancelled (decision 0175, ADR 0055), and a pull request's newer run cancels its older one as before.
+// #3626: a newer manual whole-suite run on a branch other than main cancels the older one in progress, in CI dispatched
+// with `full` and in `Full suite after merge` dispatched by hand, whose call to CI reads that event and passes `full`.
+// main's runs are never cancelled (decision 0175, ADR 0055), any other manual run (a `repeat`, Quarantine's check) is
+// never cancelled, as a newer one may ask for other work (#3634's review), and a pull request's newer run cancels its
+// older one as before.
 test('a newer manual run on a branch cancels the older one, and main\'s runs are never cancelled', async () => {
   const { load } = await import('js-yaml');
   const full = load(readFileSync(resolve('.github/workflows/full-suite.yml'), 'utf8'));
-  const cancels = (workflow, event_name, ref) => evaluate(String(workflow.concurrency['cancel-in-progress']), { github: { event_name, ref, event: {} }, needs: {} });
+  const cancels = (workflow, event_name, ref, inputs = { full: true }) => evaluate(String(workflow.concurrency['cancel-in-progress']), { github: { event_name, ref, event: {} }, inputs, needs: {} });
   for (const workflow of [ci, full]) {
-    assert.equal(cancels(workflow, 'workflow_dispatch', 'refs/heads/claude/a-ticket'), true, 'a manual run on a branch');
+    assert.equal(cancels(workflow, 'workflow_dispatch', 'refs/heads/claude/a-ticket'), true, 'a manual whole-suite run on a branch');
     for (const event of ['push', 'schedule', 'workflow_dispatch']) assert.equal(cancels(workflow, event, 'refs/heads/main'), false, `main, ${event}`);
+  }
+  for (const inputs of [{ full: false }, { full: false, repeat: 'tests/a.spec.ts' }, {}]) {
+    assert.equal(cancels(ci, 'workflow_dispatch', 'refs/heads/claude/a-ticket', inputs), false, `a manual run without \`full\`: ${JSON.stringify(inputs)}`);
   }
   assert.equal(cancels(ci, 'pull_request', 'refs/pull/7/merge'), true, 'a pull request, unchanged');
   assert.equal(cancels(ci, 'merge_group', 'refs/heads/gh-readonly-queue/main/pr-7-abc'), false, 'a group of the merge queue');
   assert.equal(cancels(full, 'pull_request', 'refs/pull/7/merge'), false, 'full-suite.yml has no pull request run');
+  // The whole suite's mark comes before the ref (#3634's review): no branch's name makes its group another's.
+  const group = (event_name, ref, inputs) => ci.concurrency.group.replace(/\$\{\{([\s\S]+?)\}\}/g,
+    (_, expression) => String(evaluate(`\${{${expression}}}`, { github: { ref, event_name, event: {} }, inputs, needs: {} })));
+  assert.equal(group('workflow_dispatch', 'refs/heads/claude/a-ticket', { full: true }), 'ci-full-refs/heads/claude/a-ticket');
+  assert.equal(group('workflow_dispatch', 'refs/heads/claude/a-ticket', { full: false }), 'ci-refs/heads/claude/a-ticket');
+  assert.notEqual(group('workflow_dispatch', 'refs/heads/main-full', { full: false }), group('push', 'refs/heads/main', { full: true }), 'a branch named main-full');
   // A manual run is named by its group, which `check` reads to know which newer run superseded it (scripts/ci-verdict.mjs).
   const { WHOLE_SUITE_BY_HAND } = await import('../scripts/ci-verdict.mjs');
   const name = (event_name, inputs) => evaluate(ci['run-name'], { github: { event_name }, inputs, needs: {} });

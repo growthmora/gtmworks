@@ -4,7 +4,7 @@
 
 Which check proves what, and when CI runs it (on a pull request, in the merge queue, on a push to `main`, nightly, at a release), is said in one place: `docs/testing.md`, "What runs when". A number the workflow sets (a job's time limit, the shard count) is read in `.github/workflows/ci.yml`, beside the run it was measured on.
 
-The whole suite by hand (`gh workflow run ci.yml --ref <branch> -f full=true`, or `Full suite after merge` dispatched on a branch): a newer manual run on the same branch other than `main` cancels the older one in progress, and the cancelled run's `check` passes naming the newer run, so a superseded head neither holds runners nor turns the pull request's `check` red; `main`'s runs are never cancelled (#3626).
+The whole suite by hand (`gh workflow run ci.yml --ref <branch> -f full=true`, or `Full suite after merge` dispatched on a branch): a newer whole-suite run by hand on the same branch other than `main` cancels the older one in progress, and the cancelled run's `check` passes naming the newer run, so a superseded head neither holds runners nor turns the pull request's `check` red; `main`'s runs and any other run by hand (a `repeat`, Quarantine's check) are never cancelled (#3626).
 
 ## React's rules and the React Compiler
 
