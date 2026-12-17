@@ -20,7 +20,7 @@ import type { AddressInfo } from 'node:net';
 // later. The Company, the reader and their Role are the stand-in's; nothing is read from the lane.
 const hold = 400;
 const company = '10000000-0000-0000-0000-0000000000aa', person = '20000000-0000-0000-0000-0000000000bb', sessionId = '30000000-0000-0000-0000-0000000000cc';
-type Read = { at: number, method: string, path: string, query: string, body: string };
+type Read = { at: number, method: string, path: string, query: string, body: string, member: boolean };
 
 const table: Record<string, unknown> = {
  companies: [{ id: company, slug: 'pair-reads', name: 'Pair reads', work_mode: 'team' }],
@@ -28,6 +28,10 @@ const table: Record<string, unknown> = {
  members: [{ person_id: person, role: 'contributor', people: { id: person, name: 'Mona', photo: null } }],
 };
 const functions: Record<string, unknown> = { can_manage_company: false, conversation_can_write: true, is_install_owner: false, sidebar_view_kept: null };
+// The Company's page reads (public.company_page_reads), as the database answers them for the Member: the same rows the
+// reads they fold would give. `pageReads` false answers them as failed, so each part is read on its own.
+let pageReads = true;
+const pageReadsAnswer = () => ({ company, person, members: table.members, install_owner: false, agents: [], looks: [], faces: [], conversations: [], seen: [], team_opened: [], addons_on: [], sidebar_view: null, waiting: [] });
 // The stand-in's own address, which the app takes as the public one, names the issuer of its tokens.
 let issuer = '';
 
@@ -50,7 +54,9 @@ test.beforeAll(async () => {
   request.on('data', chunk => { body += chunk; });
   request.on('end', () => {
    const url = new URL(request.url ?? '/', 'http://stand-in');
-   asked.push({ at: performance.now() - from, method: request.method ?? '', path: url.pathname, query: url.search, body });
+   // A read with the Member's own token, not the server's key.
+   const member = /^Bearer ey/.test(request.headers.authorization ?? '');
+   asked.push({ at: performance.now() - from, method: request.method ?? '', path: url.pathname, query: url.search, body, member });
    setTimeout(() => {
     answer.setHeader('content-type', 'application/json');
     const user = { id: person, aud: 'authenticated', role: 'authenticated', email: 'mona@example.com', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' };
@@ -59,6 +65,10 @@ test.beforeAll(async () => {
     // The database's answer whose live session the token names: no one for a session ended elsewhere, and whoever the
     // stand-in is told to name when the token it was sent was another's.
     if (name === 'rpc/session_person') return answer.end(JSON.stringify(ended ? null : { id: answeredFor, email: 'mona@example.com' }));
+    if (name === 'rpc/company_page_reads') {
+     if (!pageReads) { answer.statusCode = 500; return answer.end(JSON.stringify({ message: 'stand-in failure' })); }
+     return answer.end(JSON.stringify(pageReadsAnswer()));
+    }
     if (name.startsWith('rpc/')) return answer.end(JSON.stringify(Object.hasOwn(functions, name.slice(4)) ? functions[name.slice(4)] : []));
     const rows = table[name] ?? [];
     const one = /vnd\.pgrst\.object/.test(request.headers.accept ?? '');
@@ -100,7 +110,12 @@ async function home(sent = cookie()) {
  return { status: answer.status, location: answer.headers.get('location'), cookies: answer.headers.getSetCookie(), text: await answer.text(), reads: [...asked].sort((a, b) => a.at - b.at) };
 }
 
-test('a Member\'s Company home checks the sign-in once and asks its reads in two rounds, none of them twice (#3672)', async () => {
+/** When each read arrived and the list of them, for an assertion's message. */
+const listOf = (reads: Read[]) => reads.map(read => `${Math.round(read.at)} ${read.member ? 'member' : 'server'} ${read.method} ${read.path}${read.query} ${read.body}`).join('\n');
+// The reads the Company's page reads fold (public.company_page_reads): none is asked on its own while that answers.
+const folded = /^\/rest\/v1\/(members|hermes_agents|agent_looks|conversations|rpc\/(is_install_owner|agent_face_states|company_app_agents|team_chat_opened|addons_on|sidebar_view_kept|waiting_list))$/;
+
+test('a Member\'s Company home asks every read of theirs in one round, beside its one sign-in check, none of them twice (#3672)', async () => {
  test.setTimeout(60000);
  // The first ask loads the page's code; the second is the one read.
  await home();
@@ -108,28 +123,47 @@ test('a Member\'s Company home checks the sign-in once and asks its reads in two
  expect(status).toBe(200);
  expect(text, 'the Shell and Home are drawn').toContain('home-dashboard');
  expect(text).toContain('sb-nav');
- // Rounds: a read that arrives more than half a hold after the one before it waited for an earlier round.
- const rounds = reads.reduce((count, read, index) => index && read.at - reads[index - 1].at <= hold / 2 ? count : count + 1, 0);
- const list = reads.map(read => `${Math.round(read.at)} ${read.method} ${read.path}${read.query} ${read.body}`).join('\n');
- // The sign-in check beside the reader's Companies, then everything else at once: the sidebar's and the page's reads
- // start once the Company is found, beside the reads of the reader's Role.
- expect(rounds, `the reads arrived in ${rounds} rounds:\n${list}`).toBeLessThanOrEqual(2);
- const first = reads.filter(read => read.at - reads[0].at <= hold / 2).map(read => read.path);
- expect(first, list).toEqual(expect.arrayContaining(['/rest/v1/rpc/session_person', '/rest/v1/companies']));
- // Each read once: the person's row gives the page's language and the sidebar's name and photo, the Members read gives
- // the reader's Role and every face, the Company's first-run answer comes with the Company, and the Agents the reader
- // sees are read once for the recent chats and the Team chat marks. The sign-in is checked once, by the page, with the
- // database: the proxy only reads the session from its cookie, to refresh it when it has run out, and the auth server
- // is not asked at all.
+ const list = listOf(reads);
+ // The sign-in check, the reader's Companies and their own row, and the Company's page reads, named by its address:
+ // everything a Member's page reads as them goes out at once, before any of it answers. Only the server's own read of
+ // the Company's Engine record (kept by the server once read) may follow.
+ const mine = reads.filter(read => read.member);
+ const first = mine.filter(read => read.at - mine[0].at <= hold / 2);
+ expect(first.map(read => read.path), list).toEqual(expect.arrayContaining(['/rest/v1/rpc/session_person', '/rest/v1/companies', '/rest/v1/people', '/rest/v1/rpc/company_page_reads']));
+ expect(reads.filter(read => read.member && !first.includes(read)), `a Member's read waited for another:\n${list}`).toEqual([]);
+ expect(reads.filter(read => read.path === '/rest/v1/rpc/company_page_reads'), list).toHaveLength(1);
+ expect(reads.filter(read => folded.test(read.path)), list).toEqual([]);
+ // Each read once. The sign-in is checked once, by the page, with the database: the proxy only reads the session from
+ // its cookie, to refresh it when it has run out, and the auth server is not asked at all.
  const keys = reads.map(read => `${read.method} ${read.path}${read.query} ${read.body}`);
  expect(keys.filter((key, index) => keys.indexOf(key) !== index), `reads asked twice:\n${list}`).toEqual([]);
  expect(reads.filter(read => read.path === '/rest/v1/people'), list).toHaveLength(1);
- expect(reads.filter(read => read.path === '/rest/v1/members'), list).toHaveLength(1);
  expect(reads.filter(read => read.path === '/rest/v1/companies' && /select=work_mode(&|$)/.test(read.query)), list).toEqual([]);
  expect(reads.filter(read => read.path === '/rest/v1/rpc/session_person'), list).toHaveLength(1);
  expect(reads.filter(read => read.path.startsWith('/auth/v1/')), list).toEqual([]);
  // Whether the reader manages the Company and writes in its chats is their Role's, read with it, never asked again.
  expect(reads.filter(read => /^\/rest\/v1\/rpc\/(can_manage_company|conversation_can_write)$/.test(read.path)), list).toEqual([]);
+});
+
+test('when the Company\'s page reads fail, the page still draws, each part read on its own once, in two rounds (#3672)', async () => {
+ test.setTimeout(60000);
+ pageReads = false;
+ try {
+  const { status, text, reads } = await home();
+  const list = listOf(reads);
+  expect(status, list).toBe(200);
+  expect(text).toContain('home-dashboard');
+  expect(text).toContain('sb-nav');
+  // Rounds of the Member's own reads: one that arrives more than half a hold after the one before it waited for an
+  // earlier round. The server's own reads (its Engine record, its background loops) are not the page's.
+  const mine = reads.filter(read => read.member);
+  const rounds = mine.reduce((count, read, index) => index && read.at - mine[index - 1].at <= hold / 2 ? count : count + 1, 0);
+  expect(rounds, `the reads arrived in ${rounds} rounds:\n${list}`).toBeLessThanOrEqual(2);
+  expect(reads.filter(read => read.path === '/rest/v1/members'), list).toHaveLength(1);
+  expect(reads.filter(read => read.path === '/rest/v1/rpc/waiting_list'), list).toHaveLength(1);
+  const keys = reads.map(read => `${read.method} ${read.path}${read.query} ${read.body}`);
+  expect(keys.filter((key, index) => keys.indexOf(key) !== index), `reads asked twice:\n${list}`).toEqual([]);
+ } finally { pageReads = true; }
 });
 
 test('a session whose access has run out is still refreshed before the page, and its new tokens are kept (#3672)', async () => {

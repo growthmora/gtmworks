@@ -3,13 +3,16 @@ import { personRow, signedInUser, supabase } from './supabase';
 import { mustRead } from './read-failed';
 import { photoHref } from './person-profile.mjs';
 import { roleAtLeast } from './member-roles.mjs';
+import { companyPageReads, startCompanyPageReads } from './company-page-reads';
 
 type ReaderCompany={id:string,slug:string,name:string,work_mode:string|null};
 
 // The signed-in person, the Companies they belong to and the one the address names, read together once per request;
-// signed out it is null, and a Company they do not belong to has no `company`.
+// signed out it is null, and a Company they do not belong to has no `company`. The Company's page reads go out with
+// them (lib/company-page-reads, #3672): the Shell and the page take theirs from it once the sign-in check names the person.
 export const companyOf=cache(async(slug:string)=>{
  const db=await supabase();
+ startCompanyPageReads(db,slug);
  const [{data:{user}},companiesRead]=await Promise.all([signedInUser(),db.from('companies').select('id,slug,name,work_mode').order('name')]);
  if(!user) return null;
  const companies=(mustRead(companiesRead,'companies')||[]) as ReaderCompany[];
@@ -29,6 +32,9 @@ export const companyReader=cache(async(slug:string)=>{
  const {user,company}=of;
  if(!company) return {...of,person:null,role:'',manage:false,canWrite:false,installOwner:false,faces:[]};
  const db=await supabase();
+ // The Members and whether the reader made the install come with the Company's page reads (#3672); each is read on its
+ // own only when those failed.
+ const reads=await companyPageReads(db,company.id);
  const [{data:person},membersRead,installOwnerRead]=await Promise.all([
   // The person's own row, which the page's language read shares (lib/supabase personRow).
   personRow(user.id),
@@ -37,8 +43,8 @@ export const companyReader=cache(async(slug:string)=>{
   // not, so a face found by a name alone is found only when no other Member of this Company has it. One read for both:
   // a Member may read every Member of their Company (public.members' member_read), and a read that fails is the
   // reader's membership not read, which the page cannot be drawn without.
-  db.from('members').select('person_id,role,people(id,name,photo)').eq('company_id',company.id).is('removed_at',null),
-  db.rpc('is_install_owner').then(({data,error})=>!error&&data===true),
+  reads?{data:reads.members as unknown[],error:null}:db.from('members').select('person_id,role,people(id,name,photo)').eq('company_id',company.id).is('removed_at',null),
+  reads?reads.install_owner===true:db.rpc('is_install_owner').then(({data,error})=>!error&&data===true),
  ]);
  const members=(mustRead(membersRead,'membership')||[]) as unknown as {person_id:string,role:string,people:{id:string,name:string,photo:string|null}|null}[];
  const role=String(members.find(member=>member.person_id===user.id)?.role||'');

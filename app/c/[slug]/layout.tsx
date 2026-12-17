@@ -17,8 +17,9 @@ import { PeopleFacesProvider } from '@/app/person-face';
 // sign in, or answers "not found".
 export default async function CompanyLayout({children,settings,params}:{children:ReactNode,settings:ReactNode,params:Promise<{slug:string}>}) {
  const {slug}=await params;
- // The Shell's reads start once the Company is found among the reader's own (#3672), beside the reads of their Role, so a
- // page waits for one round of reads after the Company's, not two.
+ // Every read of the reader's goes out with the sign-in check (#3672): companyOf starts the Company's page reads, named by
+ // its address (lib/company-page-reads), and the Shell's and the reader's Role take their parts from them once the check
+ // names the person. The Shell's reads start as soon as the Company is found among the reader's own.
  const of=await companyOf(slug);
  if(of?.company) preloadShell(of.company.id,of.user.id);
  const reader=await companyReader(slug);

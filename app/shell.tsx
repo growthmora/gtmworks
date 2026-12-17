@@ -6,7 +6,8 @@ import { SidebarPerson, SettingsGear, SidebarMore } from './sidebar-foot';
 import Link from '@/lib/link';
 import { shellNav } from '@/lib/navigation';
 import { recentChats } from '@/lib/sidebar-chats';
-import { companyAgents, isNewFor, sidebarSections } from '@/lib/sidebar.mjs';
+import { companyAgents, isNewFor, orderAgents, sidebarSections } from '@/lib/sidebar.mjs';
+import { companyPageReads } from '@/lib/company-page-reads';
 import ApprovalsCount from './approvals-count';
 import { companyLooks } from '@/lib/agent-looks';
 import { LooksProvider } from '@/lib/agent-looks-client';
@@ -50,25 +51,29 @@ const unknownView={known:false,view:null,revision:0};
 // The sidebar's reads, once per request: they go out together, as a page's own do, each one round trip (decision 0042).
 // Every Agent's state for this reader (#699) is read in one call beside the Agents themselves; a failed read leaves them
 // idle, and the sidebar's poll (app/sidebar-live) follows it from there. The Company's looks are read here once for every face under the Shell (#697). The Company's layout starts them
-// beside the page's own reads (app/c/[slug]/layout.tsx), and Home finds its Agents here too.
+// beside the page's own reads (app/c/[slug]/layout.tsx), and Home finds its Agents here too. Each comes with the
+// Company's page reads, asked with the sign-in check (lib/company-page-reads, #3672), and is read on its own only when
+// those failed: the Conversations and the Agents the reader is shown (lib/conversation-list), the team chats they opened
+// (lib/team-chat) and what waits on them (lib/approval-queue) find it there too.
 export const sidebarReads=cache(async(id:string|undefined)=>{
  const db=await supabase();
  // The render's own id goes with its owner read (#3591, lib/open-turns-read.mjs).
  const render=renderOf(await headers());
+ const reads=await companyPageReads(db,id);
  return Promise.all([
-  id?Promise.all([companyAgents(db,id),agentFaceStates(db,id,undefined,render).then(({states})=>states)]):[[],{} as Record<string,AgentFaceState>] as const,
+  id?Promise.all([reads?orderAgents(reads.agents):companyAgents(db,id),agentFaceStates(db,id,undefined,render,reads?.faces).then(({states})=>states)]):[[],{} as Record<string,AgentFaceState>] as const,
   id?recentChats(db,id):[],
-  companyLooks(db,id),
+  companyLooks(db,id,reads?.looks),
   // The Team chats with something new for this reader (#1028), marked on their Agents' faces, from the same session-list reads as the recent chats.
   id?teamChatMarks(db,id).catch(()=>null):null,
   // The Add-ons on for this Company (#1367): each has its navigation entry while it is on, and none otherwise. `at` is when
   // they were read, null when the read failed: what the Add-ons page told the sidebar gives way only to a read (app/sidebar-addons, #3141).
-  id?db.rpc('addons_on',{c:id}).then(({data,error})=>!error&&Array.isArray(data)?{on:data as string[],at:Date.now() as number|null}:{on:[] as string[],at:null}):{on:[] as string[],at:null},
+  id?(reads?Promise.resolve({data:reads.addons_on,error:null}):db.rpc('addons_on',{c:id})).then(({data,error})=>!error&&Array.isArray(data)?{on:data as string[],at:Date.now() as number|null}:{on:[] as string[],at:null}):{on:[] as string[],at:null},
   // The reader's own view of the sidebar (#3426): how they sort, group and filter it and which sections show, with its
   // revision (#3489), which each save names. A read that failed draws the default but is not known: before their first
   // change is kept, the view kept for them is read again, so a default drawn for a failed read never replaces the
   // choices they keep (app/sidebar-view).
-  id?Promise.resolve(db.rpc('sidebar_view_kept',{c:id})).then(({data,error})=>{ const kept=data as {view:unknown,revision:number}|null; return error||!kept?unknownView:{known:true,view:kept.view,revision:kept.revision}; },()=>unknownView):unknownView,
+  id?Promise.resolve(reads?{data:reads.sidebar_view,error:null}:db.rpc('sidebar_view_kept',{c:id})).then(({data,error})=>{ const kept=data as {view:unknown,revision:number}|null; return error||!kept?unknownView:{known:true,view:kept.view,revision:kept.revision}; },()=>unknownView):unknownView,
  ]);
 });
 // The count of what waits on the reader (#841), read beside the sidebar's reads so it never holds the frame, and kept as

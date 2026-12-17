@@ -3877,6 +3877,42 @@ end $$;
 ALTER FUNCTION public.company_outside_assistants(c uuid) OWNER TO postgres;
 
 --
+-- Name: company_page_reads(text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.company_page_reads(s text) RETURNS jsonb
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$
+ select jsonb_build_object(
+  'company',c.id,
+  'person',auth.uid(),
+  'members',(select coalesce(jsonb_agg(jsonb_build_object('person_id',m.person_id,'role',m.role,
+    'people',(select jsonb_build_object('id',p.id,'name',p.name,'photo',p.photo) from public.people p where p.id=m.person_id))),'[]'::jsonb)
+   from public.members m where m.company_id=c.id and m.removed_at is null),
+  'install_owner',public.is_install_owner(),
+  'agents',(select coalesce(jsonb_agg(jsonb_build_object('id',a.id,'connection_id',a.connection_id,'name',a.name,'is_default',a.is_default,
+    'requested_by',a.requested_by,'requester_opened_at',a.requester_opened_at) order by a.name),'[]'::jsonb)
+   from public.hermes_agents a where a.company_id=c.id),
+  'looks',(select coalesce(jsonb_agg(jsonb_build_object('agent_id',l.agent_id,'shape',l.shape,'colour',l.colour,'temperament',l.temperament,
+    'kept_name',l.kept_name,'auto_shape',l.auto_shape,'auto_colour',l.auto_colour,'auto_temperament',l.auto_temperament,
+    'picked_shape',l.picked_shape,'picked_colour',l.picked_colour,'picked_temperament',l.picked_temperament,'changed_at',l.changed_at)),'[]'::jsonb)
+   from public.agent_looks l where l.company_id=c.id),
+  'faces',(select coalesce(jsonb_agg(to_jsonb(f)-'n' order by n),'[]'::jsonb) from public.agent_face_states(c.id) with ordinality f(agent,state,working,waiting,failed_at,failed_conversation,failed_channel,failed_card,last_work_at,created_at,woken_at,n)),
+  'conversations',(select coalesce(jsonb_agg(jsonb_build_object('id',v.id,'agent_id',v.agent_id,'agent_name',v.agent_name,'hermes_session_id',v.hermes_session_id,
+    'created_at',v.created_at,'last_message_at',v.last_message_at,'pinned_at',v.pinned_at,'read_at',v.read_at) order by v.created_at desc,v.id desc),'[]'::jsonb)
+   from public.conversations v where v.company_id=c.id and v.agent_id is not null),
+  'seen',(select coalesce(jsonb_agg(to_jsonb(g)-'n' order by n),'[]'::jsonb) from public.company_app_agents(c.id) with ordinality g(agent,name,connection,profile,main,own,n)),
+  'team_opened',(select coalesce(jsonb_agg(to_jsonb(t)-'n' order by n),'[]'::jsonb) from public.team_chat_opened(c.id) with ordinality t(agent,opened_at,n)),
+  'addons_on',to_jsonb(public.addons_on(c.id)),
+  'sidebar_view',public.sidebar_view_kept(c.id),
+  'waiting',(select coalesce(jsonb_agg(to_jsonb(w)-'n' order by n),'[]'::jsonb) from public.waiting_list(c.id) with ordinality w(kind,id,title,body,asked_by,card_id,conversation_id,created_at,n)))
+ from public.companies c where c.slug=s;
+$$;
+
+ALTER FUNCTION public.company_page_reads(s text) OWNER TO postgres;
+
+--
 -- Name: company_profile_agent(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -21217,6 +21253,13 @@ REVOKE ALL ON FUNCTION public.company_needs_engine() FROM PUBLIC;
 
 REVOKE ALL ON FUNCTION public.company_outside_assistants(c uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.company_outside_assistants(c uuid) TO authenticated;
+
+--
+-- Name: FUNCTION company_page_reads(s text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.company_page_reads(s text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.company_page_reads(s text) TO authenticated;
 
 --
 -- Name: FUNCTION company_profile_agent(c uuid); Type: ACL; Schema: public; Owner: postgres
