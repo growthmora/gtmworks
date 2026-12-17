@@ -23,6 +23,7 @@ test('a language chosen before the member note has its code changes the page wit
   if(body.includes('memberNotePlaceholder')) { heldBack=true; await held; }
   await route.fulfill({response,body});
  });
+ // To the commit, not the load, which can wait on the held chunk (tests/settings-held-redraw.spec.ts `opened`, #3643).
  await page.goto('/c/rs-learning/settings?section=account',{waitUntil:'commit'});
  const drawn=await page.locator('html').getAttribute('lang') as Language;
  const chosen:Language=drawn==='ar'?'en':'ar';
