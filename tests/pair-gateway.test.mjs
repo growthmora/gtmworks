@@ -192,3 +192,25 @@ test('a stopping candidate finishes the page it was rendering, and its next visi
  assert.deepEqual([answer.status,answer.build],[200,'gB'],'the page it was rendering reaches its visitor from the build that drew it');
  assert.ok(answer.took<600,`in ${Math.round(answer.took)} ms, not rendered again by A`);
 });
+
+test('the gateway\'s line of a page a frozen candidate held names each destination with its own times: how long the candidate held it, then A (#3672)', { skip }, async () => {
+ await freshCandidate();
+ const mark=`stages-${process.pid}`;
+ const held=page(`/sign-in?ms=300&on=gB&pair=${mark}`);
+ await sleep(100);
+ docker('pause',`${run}-candidate`);
+ await sleep(500);
+ docker('kill',`${run}-candidate`);
+ const answer=await held;
+ assert.deepEqual([answer.status,answer.build],[200,'gA'],'A answers the page the candidate held');
+ const line=docker('exec',`${run}-gateway`,'cat','/var/log/nginx/pair-proof.log').split('\n').map(text=>text.split('|')).find(fields=>fields[4]===mark);
+ assert.ok(line,'the gateway logged the page');
+ // $upstream_addr, then the three times of each destination, in its order (scripts/pair-routing.mjs logFormat).
+ const addresses=line[5];
+ const [connect,head,answered]=line.slice(15,18).map(field=>field.split(/[ ,]+/).filter(Boolean).map(Number));
+ assert.equal(addresses.split(/[ ,]+/).filter(Boolean).length,2,`tried the candidate, then A: ${addresses}`);
+ assert.equal(connect.length,2); assert.equal(head.length,2);
+ assert.ok(answered[0]>=0.5,`the candidate held it ${answered[0]} s, from before the freeze to the kill`);
+ assert.ok(answered[1]<0.3,`A drew it in ${answered[1]} s`);
+ assert.ok(Math.abs(answered[0]+answered[1]-Number(line[13]))<0.15,`the two add up to the page's wait: ${answered.join('+')} against ${line[13]}`);
+});

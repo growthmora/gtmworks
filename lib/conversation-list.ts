@@ -1,7 +1,8 @@
 import 'server-only';
+import { cache } from 'react';
 import type { supabase } from './supabase';
 import type { SessionListed } from './engine.mjs';
-import { companyEngine, listedBotChat, openTurn, seenAgents, turnActivity, turnWaits } from './engine/handle.mjs';
+import { companyEngine, listedBotChat, openTurn, seenAgents as seenAgentsRead, turnActivity, turnWaits } from './engine/handle.mjs';
 import { conversationTitle } from './conversation-title.mjs';
 import { conversationAt, conversationUnread } from './sidebar.mjs';
 import { referenceWords } from './reference-text.mjs';
@@ -9,6 +10,9 @@ import { askList, youngFor } from './session-list-reads';
 import type { ConversationStatus } from './conversation-filter.mjs';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
+// The Agents the reader sees, with their profiles, read once per server render (#3672): the sidebar's recent chats and its
+// Team chat marks both ask it (personConversations, teamChatTimes), and they shared nothing before. A route handler reads it each call.
+const seenAgents=cache((db:Database,company:string)=>seenAgentsRead(db,company));
 type Translate=(key:string,...values:unknown[])=>string;
 type Row={id:string,agent_id:string|null,agent_name:string,hermes_session_id:string|null,created_at:string,last_message_at:string|null,pinned_at:string|null,read_at:string|null};
 

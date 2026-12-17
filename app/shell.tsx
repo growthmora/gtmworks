@@ -58,7 +58,6 @@ export const sidebarReads=cache(async(id:string|undefined)=>{
  return Promise.all([
   id?Promise.all([companyAgents(db,id),agentFaceStates(db,id,undefined,render).then(({states})=>states)]):[[],{} as Record<string,AgentFaceState>] as const,
   id?recentChats(db,id):[],
-  id?db.from('companies').select('work_mode').eq('id',id).maybeSingle().then(({data})=>data?.work_mode as string|null|undefined):undefined,
   companyLooks(db,id),
   // The Team chats with something new for this reader (#1028), marked on their Agents' faces, from the same session-list reads as the recent chats.
   id?teamChatMarks(db,id).catch(()=>null):null,
@@ -77,7 +76,17 @@ export const sidebarReads=cache(async(id:string|undefined)=>{
 // pill already holds the count (#2392).
 const waitingCount=cache(async(id:string|undefined,person:string)=>
  id?approvalQueue(await supabase(),id,person).then(({waiting})=>waiting,()=>undefined):0);
-type Company = {id:string,slug:string,name:string};
+/** Starts the Shell's reads for the reader's Company as soon as it is known (#3672): the Company's layout calls it once
+ * the Company is found among the reader's own (lib/company-reader companyOf), so they go out beside the reads of the
+ * reader's Role rather than after them. Each read is the reader's own, which the database checks as before; the Shell and
+ * the page under it then find them under React's cache. */
+export function preloadShell(id:string,person:string) {
+ sidebarReads(id).catch(()=>undefined);
+ void waitingCount(id,person);
+}
+// `work_mode` is the Company's first-run answer, read with the Company itself (lib/company-reader companyOf): null while
+// its Owner has not answered.
+type Company = {id:string,slug:string,name:string,work_mode?:string|null};
 
 // The frame every screen sits in (design-reference: #sidebar), drawn once by the Company's layout (#789): moving between
 // its pages draws only the page, and the sidebar stays as it is, read once; its poll (app/sidebar-live) keeps the counts,
@@ -95,7 +104,8 @@ type Company = {id:string,slug:string,name:string};
 export default async function Shell({company,companies,personId,personName,role,memberRole='',owner=false,installOwner=false,canWrite=false,children}:{company?:Company,companies:Company[],personId:string,personName:string,role:string,owner?:boolean,installOwner?:boolean,canWrite?:boolean,children:ReactNode,memberRole?:string}) { const {t,language}=await getI18n();
  const slug=company?.slug;
  const id=company?.id;
- const [[[agents,states],chats,workMode,looks,team,{on:addonsOn,at:addonsReadAt},sidebarViewRead],approvalCount]=await Promise.all([sidebarReads(id),waitingCount(id,personId)]);
+ const [[[agents,states],chats,looks,team,{on:addonsOn,at:addonsReadAt},sidebarViewRead],approvalCount]=await Promise.all([sidebarReads(id),waitingCount(id,personId)]);
+ const workMode=company?.work_mode;
  const writer=!!id&&(owner||canWrite);
  markOpen('sidebar');
  // What the sidebar already knows of the open page's Agent (app/shell-place): Lead's chat at /chat, and the Agent of each
