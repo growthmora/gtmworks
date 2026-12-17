@@ -447,35 +447,21 @@ backup_number() {
     *) printf '%s\n' "$value";;
   esac
 }
-# The newest $GTMWORKS_BACKUP_KEEP archives, plus the newest archive of each of the last $GTMWORKS_BACKUP_KEEP_DAYS days
-# (#1115), are kept in the install's backups folder; the rest go. $2 names an archive that is never removed.
+# The newest $GTMWORKS_BACKUP_KEEP archives gtmworks named (default 3) are kept in the install's backups folder, and the
+# rest go, whatever the free space (#1115, #3676): on a disk other services share, archives kept until the disk is short
+# fill it for all of them. Each name after the folder is an archive that is never removed (the one a restore names, the
+# one just made). The count is at least 1, so the newest archive always stays.
 prune_backups() {
-  backups=$1 protected=${2:-}
+  backups=$1; shift
   archives=$(backup_archives "$backups")
   [ -n "$archives" ] || return 0
-  count=$(backup_number GTMWORKS_BACKUP_KEEP 10)
-  days=$(backup_number GTMWORKS_BACKUP_KEEP_DAYS 7)
-  keep=$(printf '%s\n' "$archives" | awk -v count="$count" -v days="$days" -v today="$(date -u +%Y%m%d)" '
-    # A calendar date as a day number: days since 1970-01-01 in the proleptic Gregorian calendar.
-    function day(date, y,m,d,era,yoe,doy,doe) {
-      y=substr(date,1,4)+0; m=substr(date,5,2)+0; d=substr(date,7,2)+0
-      y-=m<=2
-      era=int((y>=0?y:y-399)/400); yoe=y-era*400
-      doy=int((153*(m+(m>2?-3:9))+2)/5)+d-1
-      doe=yoe*365+int(yoe/4)-int(yoe/100)+doy
-      return era*146097+doe-719468
-    }
-    { names[NR]=$0 }
-    END {
-      today_days=day(today)
-      for (i=1; i<=NR; i++) if (i<=count) print names[i]
-      for (i=1; i<=NR; i++) {
-        age=today_days-day(substr(names[i],10,8))
-        if (age>=0 && age<days && !kept[age]++) print names[i]
-      }
-    }')
-  [ -z "$protected" ] || keep="$keep
+  count=$(backup_number GTMWORKS_BACKUP_KEEP 3)
+  [ "$count" -ge 1 ] || { printf 'The setting GTMWORKS_BACKUP_KEEP in %s keeps no archive, so gtmworks keeps 1.\n' "$dir/.env.install" >&2; count=1; }
+  keep=$(printf '%s\n' "$archives" | head -n "$count")
+  for protected in "$@"; do
+    [ -z "$protected" ] || keep="$keep
 ${protected##*/}"
+  done
   printf '%s\n' "$archives" | while IFS= read -r name; do
     if printf '%s\n' "$keep" | grep -Fqx -- "$name"; then continue; fi
     rm -f -- "$backups/$name" || printf 'Could not remove the old backup %s.\n' "$backups/$name" >&2
@@ -517,6 +503,8 @@ take_backup() {
   grep -v '^Backup: ' "$stage/backup.log" || true
   archive_made=$(sed -n 's/^Backup: //p' "$stage/backup.log" | tail -n 1)
   [ -f "$archive_made" ] || { echo "The backup wrote no archive." >&2; return 1; }
+  # Only after a backup that wrote its archive (#3676): a failed one removes nothing.
+  prune_backups "$dir/backups" "$archive_made" "$restore_archive"
 }
 
 # The gtmworks command of the build $1 ($release_ref), into $stage before anything changes (#437): the get.sh that build's
@@ -893,7 +881,6 @@ update_to() {
   fi
   record_target "$target"
   place_command
-  prune_backups "$dir/backups" "$archive"
   now=$(database_migrations) || now=
   say "gtmworks $target is running: $release_ref"
   [ -z "$archive" ] || say "Backup: $archive"
@@ -1135,7 +1122,17 @@ publish_generation_pending() {
   publish_generation || return 0
 }
 
-op_backup() { check_prerequisites; in_install; check_project_owner; run_installer backup "${destination:-$dir/backups}"; }
+# A backup into the install's own backups folder keeps its fixed number there after it (#3676); a destination a person
+# names is theirs, and never pruned.
+op_backup() {
+  check_prerequisites; in_install; check_project_owner
+  [ -z "$destination" ] || { run_installer backup "$destination"; return; }
+  before=$(backup_archives "$dir/backups")
+  run_installer backup "$dir/backups"
+  # The archive this backup made is the one the folder did not hold before: it stays, whatever its name sorts as.
+  made=$(backup_archives "$dir/backups" | grep -Fvx -- "$before" | head -n 1)
+  prune_backups "$dir/backups" "$made"
+}
 
 # The Company commands are the installer's own (#382): get.sh keeps the gtmworks command's options, then hands the rest of
 # the line to install.sh, which owns the Engine helpers and the Company scripts. install.sh's own lock serializes it with

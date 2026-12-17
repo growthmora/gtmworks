@@ -3290,8 +3290,8 @@ grep -F 'Not enough free space in ' "$RUNNER_TEMP/low-space.log" || fail 'the lo
 grep -F 'Nothing was changed.' "$RUNNER_TEMP/low-space.log" || fail 'the low-space refusal says nothing changed'
 [[ $(cat .install-release) == "$head_before" && $(compose ps -q web) == "$web_before" ]] || fail 'the low-space refusal changes nothing'
 rm -f backups/gtmworks-*.tgz
-# The update keeps the newest 10 archives plus the newest of each of the last 7 days (#1115): 24 dated archives, four a
-# day for the six days before today, and its own become the 13 kept; the file the owner put there stays.
+# Every backup keeps the newest 3 archives gtmworks named, whatever the free space (#1115, #3676): of 24 dated archives,
+# four a day for the six days before today, the update's own and the two newest stay; the file the owner put there stays.
 keep_file='backups/not-a-backup.txt'
 : > "$keep_file"
 for age in 1 2 3 4 5 6; do
@@ -3318,26 +3318,18 @@ sandbox_images_first_update=$(image_ids_of "$sandbox_before" "$sandbox_1") || fa
 [[ $(repository_images localhost:5000/gtmworks-sandbox) == "$sandbox_images_first_update" ]] || fail 'the update keeps the work sandbox image it runs and the release before it'
 archive=$(sed -n 's/^Backup: //p' .gtmworks-updater.log | tail -n 1)
 [[ -n $archive && -f $archive ]] || fail 'the update keeps the archive it just made'
-[[ $(find backups -maxdepth 1 -name 'gtmworks-*.tgz' | wc -l) == 13 ]] || fail 'the update keeps the newest 10 archives and the newest of each of the last 7 days'
-for age in 1 2; do
-  day=$(date -u -d "$age days ago" +%Y%m%d) || fail 'date a kept backup'
-  for n in 1 2 3 4; do
-    [[ -f "backups/gtmworks-${day}T0${n}0000Z-$$.tgz" ]] || fail "the update keeps the ten newest archives (day $age, $n)"
-  done
+[[ $(find backups -maxdepth 1 -name 'gtmworks-*.tgz' | wc -l) == 3 ]] || fail 'the update keeps the newest 3 archives'
+day=$(date -u -d '1 day ago' +%Y%m%d) || fail 'date a kept backup'
+for n in 3 4; do
+  [[ -f "backups/gtmworks-${day}T0${n}0000Z-$$.tgz" ]] || fail "the update keeps the two newest archives before its own ($n)"
 done
-for age in 3 4 5 6; do
-  day=$(date -u -d "$age days ago" +%Y%m%d) || fail 'date a kept daily backup'
-  [[ -f "backups/gtmworks-${day}T040000Z-$$.tgz" ]] || fail "the update keeps the newest archive of day $age"
-  for n in 1 2 3; do
-    [[ ! -e "backups/gtmworks-${day}T0${n}0000Z-$$.tgz" ]] || fail "the update removes an older archive of day $age"
-  done
-done
+[[ ! -e "backups/gtmworks-${day}T020000Z-$$.tgz" ]] || fail 'the update removes the older archives'
 [[ -f $keep_file ]] || fail 'the update touches no file gtmworks did not make'
 [[ $(state) == 'updated v0.0.1' ]] || fail 'the updater records the version it installed'
 [[ $(owner read) == 'updated v0.0.1 button-on' ]] || fail 'the Owner reads Updated to v0.0.1'
 probe 'after the updater'
 gtmworks status | tee "$RUNNER_TEMP/updater-status-after.log" || fail 'healthy after the updater'
-grep -E '^Backups: 13 archives, .+ in .*/backups\.$' "$RUNNER_TEMP/updater-status-after.log" || fail 'gtmworks status prints the count and total size of backups'
+grep -E '^Backups: 3 archives, .+ in .*/backups\.$' "$RUNNER_TEMP/updater-status-after.log" || fail 'gtmworks status prints the count and total size of backups'
 # The button off: the Owner is refused, and a request recorded before is ignored by the updater.
 gtmworks update-button off || fail 'gtmworks update-button off'
 [[ $(owner refused) == refused ]] || fail 'with the button off the request is refused'

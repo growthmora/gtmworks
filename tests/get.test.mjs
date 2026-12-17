@@ -731,29 +731,88 @@ test('a release image without its get.sh: the command comes from the release tag
  assert.equal(m.file('gtmworks.sh'),getText);
 });
 
-test('gtmworks update prunes backups/ to the newest ten and one per day, and leaves other files alone', t => {
- const m=machine(t);
- ok(m.line(['--version','v1.2.3']));
+// The archives gtmworks named in a backups folder, newest first, as get.sh's backup_archives lists them.
+const archivesIn=backups=>readdirSync(backups).filter(name=>/^gtmworks-\d{8}T\d{6}Z-\d+\.tgz$/.test(name)).sort().reverse();
+// An archive name of $offset hours ago, as the real installer names one (gtmworks-<UTC time>Z-<pid>.tgz).
+const archiveAt=(hours,pid=1)=>`gtmworks-${new Date(Date.now()-hours*3600000).toISOString().replace(/[-:]/g,'').slice(0,15)}Z-${pid}.tgz`;
+// Fifteen archives one every five hours, as the server's folder held on 2026-12-17 (#3676), a file the owner put there,
+// and a renamed copy, which starts like an archive but whose suffix is not the process id gtmworks wrote.
+const fifteenArchives=m=>{
  const backups=join(m.dir,'backups');
  mkdirSync(backups,{recursive:true});
- const day=offset=>new Date(Date.now()-offset*86400000).toISOString().slice(0,10).replaceAll('-','');
- // Four a day for each of the six days before today, a file the owner put there, and a renamed copy.
- for(let age=1;age<=6;age++) for(let n=1;n<=4;n++) writeFileSync(join(backups,`gtmworks-${day(age)}T0${n}0000Z-1.tgz`),`old ${age}-${n}`);
+ const old=Array.from({length:15},(_,i)=>archiveAt(5*(i+1)));
+ for(const name of old) writeFileSync(join(backups,name),'old');
  writeFileSync(join(backups,'notes.txt'),'mine');
- // A renamed copy starts like an archive but its suffix is not the process id gtmworks wrote: it is the owner's.
- const renamed=`gtmworks-${day(6)}T000000Z-123-manual-copy.tgz`;
+ const renamed=`${archiveAt(200).slice(0,-4)}-manual-copy.tgz`;
  writeFileSync(join(backups,renamed),'mine');
- ok(m.gtmworks(['update']));
- const kept=readdirSync(backups).filter(name=>/^gtmworks-\d{8}T\d{6}Z-\d+\.tgz$/.test(name)).sort();
- // The ten newest, and the newest of days 4 to 6; days 1 and 2 keep all four and day 3 its two newest, by the ten.
- assert.equal(kept.length,13,kept.join('\n'));
- for(const age of [1,2]) for(let n=1;n<=4;n++) assert.ok(kept.includes(`gtmworks-${day(age)}T0${n}0000Z-1.tgz`),`day ${age} archive ${n}`);
- for(const age of [3,4,5,6]) assert.ok(kept.includes(`gtmworks-${day(age)}T040000Z-1.tgz`),`newest of day ${age}`);
- for(const name of [`gtmworks-${day(3)}T010000Z-1.tgz`,`gtmworks-${day(4)}T010000Z-1.tgz`,`gtmworks-${day(6)}T030000Z-1.tgz`]) {
-  assert.equal(kept.includes(name),false,`${name} is pruned`);
- }
+ return {backups,old,renamed};
+};
+
+test('every update backup keeps the newest three archives gtmworks named, whatever the free space, and leaves other files alone', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ const {backups,old,renamed}=fifteenArchives(m);
+ const made=archiveAt(0,4242);
+ ok(m.gtmworks(['update'],{extra:{BACKUP_NAME:made}}));
+ // The disk has room (no df stand-in answers short), and still only three stay: the one just made and the two newest.
+ assert.deepEqual(archivesIn(backups),[made,old[0],old[1]]);
  assert.ok(existsSync(join(backups,'notes.txt')),'a file gtmworks did not make is untouched');
  assert.ok(existsSync(join(backups,renamed)),'a renamed copy is not pruned');
+});
+
+test('the number of archives kept is the install setting GTMWORKS_BACKUP_KEEP, and never fewer than one', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ const {backups,old}=fifteenArchives(m);
+ writeFileSync(join(m.dir,'.env.install'),`${m.file('.env.install')}GTMWORKS_BACKUP_KEEP=5\n`);
+ const made=archiveAt(0,4242);
+ ok(m.gtmworks(['update'],{extra:{BACKUP_NAME:made}}));
+ assert.deepEqual(archivesIn(backups),[made,...old.slice(0,4)]);
+ // A count of none would remove the archive just made: gtmworks keeps one and says why.
+ writeFileSync(join(m.dir,'.env.install'),m.file('.env.install').replace(/^GTMWORKS_BACKUP_KEEP=5$/m,'GTMWORKS_BACKUP_KEEP=0'));
+ const next=archiveAt(-1,4243);
+ const backup=m.gtmworks(['backup'],{extra:{BACKUP_NAME:next}});
+ ok(backup);
+ assert.match(backup.stderr,/The setting GTMWORKS_BACKUP_KEEP in .*\.env\.install keeps no archive, so gtmworks keeps 1\./);
+ assert.deepEqual(archivesIn(backups),[next]);
+});
+
+test('a failed backup removes no archive', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ const {backups,old}=fifteenArchives(m);
+ const failed=m.gtmworks(['update'],{extra:{BACKUP_LEFT_STOPPED:'1'}});
+ assert.equal(failed.status,1,failed.stdout);
+ assert.deepEqual(archivesIn(backups),old,'every archive stays when the backup fails');
+ const failedBackup=m.gtmworks(['backup'],{extra:{BACKUP_LEFT_STOPPED:'1'}});
+ assert.equal(failedBackup.status,1,failedBackup.stdout);
+ assert.deepEqual(archivesIn(backups),old,'gtmworks backup that fails removes nothing either');
+});
+
+test('gtmworks backup keeps the fixed number in backups/, and never prunes a destination a person names', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ const {backups,old}=fifteenArchives(m);
+ const elsewhere=join(m.root,'elsewhere');
+ mkdirSync(elsewhere,{recursive:true});
+ for(const name of old) writeFileSync(join(elsewhere,name),'old');
+ ok(m.gtmworks(['backup',elsewhere],{extra:{BACKUP_NAME:archiveAt(0,4241)}}));
+ assert.equal(archivesIn(elsewhere).length,16,'a destination a person names keeps every archive');
+ assert.deepEqual(archivesIn(backups),old,'a backup elsewhere does not prune backups/');
+ // The archive the backup made stays even when its name sorts older than the three newest (a clock set back).
+ const made=archiveAt(100,4242);
+ ok(m.gtmworks(['backup'],{extra:{BACKUP_NAME:made}}));
+ assert.deepEqual(archivesIn(backups).sort(),[old[0],old[1],old[2],made].sort());
+});
+
+test('a restore keeps the archive it names and the safety backup it made, beside the newest three', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ const {backups,old}=fifteenArchives(m);
+ const restoring=old[10];
+ const made=archiveAt(0,4242);
+ ok(m.gtmworks(['restore',join(backups,restoring),'--version','v1.2.3','--yes'],{extra:{BACKUP_NAME:made}}));
+ assert.deepEqual(archivesIn(backups),[made,old[0],old[1],restoring]);
 });
 
 test('a backup with less than twice the last archive free stops before changing anything', t => {
@@ -782,7 +841,7 @@ test('a restore keeps the old archive it names, even through a symlink, when the
  const backups=join(m.dir,'backups');
  mkdirSync(backups,{recursive:true});
  const day=offset=>new Date(Date.now()-offset*86400000).toISOString().slice(0,10).replaceAll('-','');
- // Twelve older archives: the ten newest survive retention, so the two oldest would be pruned.
+ // Twelve older archives: the three newest survive retention, so the oldest would be pruned.
  for(let age=10;age<=21;age++) writeFileSync(join(backups,`gtmworks-${day(age)}T000000Z-100.tgz`),'old');
  const target=join(backups,`gtmworks-${day(21)}T000000Z-100.tgz`);
  const restoring=join(backups,'latest.tgz');

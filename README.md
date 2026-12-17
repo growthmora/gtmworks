@@ -498,15 +498,18 @@ optional directory after `backup` changes the destination.
 Archives have owner-only permissions (600); copy them to private storage on another
 machine. The default `backups/` directory is excluded from Git and image builds.
 
-An update prunes `backups/`: it keeps the newest 10 archives and the newest archive
-of each of the last 7 days, and removes the rest, matching only the archives gtmworks
-itself made (`gtmworks-<date>-<number>.tgz`). The archive the update just made and the
-archive a restore names are never removed, and `gtmworks backup <directory>` with an
-explicit destination never prunes that folder. Change the two numbers with
-`GTMWORKS_BACKUP_KEEP` (default 10) and `GTMWORKS_BACKUP_KEEP_DAYS` (default 7) in
-`.env.install`. Before writing a backup, update checks that twice the last archive's
-size is free; when it is not, it prunes first, and if that is still not enough it stops
-with a clear message, changing nothing. `gtmworks status` prints how many archives
+Every backup into `backups/` (an update's, a restore's, and `gtmworks backup` without a
+directory) prunes it once its archive is written: it keeps the newest 3 archives and removes
+the rest, whatever the free space, so on a disk other services share the backups never grow
+until it is full. It matches only the archives gtmworks itself made
+(`gtmworks-<date>-<number>.tgz`); a file you put there stays. The archive the backup just
+made and the archive a restore names are never removed, a backup that fails removes
+nothing, and `gtmworks backup <directory>` with an explicit destination never prunes that
+folder. Change the number with `GTMWORKS_BACKUP_KEEP` (default 3, at least 1) in
+`.env.install`, and copy the archives you want for longer to another machine. Before writing
+a backup, gtmworks checks that twice the last archive's size is free; when it is not, it
+prunes first, and if that is still not enough it stops with a clear message, changing
+nothing. `gtmworks status` prints how many archives
 `backups/` holds and their total size.
 
 ## Restore
