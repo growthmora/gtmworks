@@ -350,17 +350,23 @@ test('a file the Add-on has not taken ten minutes after it was stored is deleted
  const request=page.request;
  // While this session holds the board, the Add-on's transaction attaching the file waits, as one slow past its answer does.
  const holding=spawn('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-qAt']);
+ let waiting:ReturnType<typeof send>|undefined;
  try {
   const board=(await call(request,'POST','boards',{name:'Slow'})).body.id as string;
   const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
   const card=(await call(request,'POST',`lists/${list}/cards`,{name:'Waiting'})).body.id as string;
   holding.stdin.write(`begin;\nselect id from plan_board.boards where id='${board}' for update;\nselect 'held';\n`);
   await new Promise<void>(resolve=>holding.stdout.on('data',chunk=>{ if(String(chunk).includes('held')) resolve(); }));
-  const waiting=send(request,`cards/${card}/attachments`,'slow.png','image/png',png);
-  // The gate listed the file and stored it; the Add-on waits on the board.
-  await expect.poll(async ()=>(await laneRowsAsync(`select file from public.plan_board_file_drops where company_id='${company}' and upload`)).length,{timeout:10000}).toBe(1);
-  const [{file}]=(await laneRowsAsync(`select file from public.plan_board_file_drops where company_id='${company}' and upload`)) as {file:string}[];
-  expect((await stored())).toContain(file);
+  waiting=send(request,`cards/${card}/attachments`,'slow.png','image/png',png);
+  // The gate lists the file, then stores it (lib/plan-board-files.mjs, listUpload before the write); the Add-on waits on
+  // the board. The row can be read before the write lands, so the wait is for both.
+  const listedAndStored=async ()=>{
+   const listed=(await laneRowsAsync(`select file from public.plan_board_file_drops where company_id='${company}' and upload`)) as {file:string}[];
+   const kept=await stored();
+   return listed.map(row=>row.file).filter(one=>kept.includes(one));
+  };
+  await expect.poll(listedAndStored,{timeout:10000}).toHaveLength(1);
+  const [file]=await listedAndStored();
   // Ten minutes on, the worker takes it and deletes it.
   await query(`update public.plan_board_file_drops set asked_at=now()-interval '11 minutes' where company_id='${company}' and file='${file}'`);
   await expect.poll(async ()=>(await stored()),{timeout:15000}).not.toContain(file);
@@ -371,6 +377,8 @@ test('a file the Add-on has not taken ten minutes after it was stored is deleted
   expect((await laneRowsAsync(`select count(*)::int as n from plan_board.attachments where file='${file}'`))).toEqual([{n:0}]);
  } finally {
   holding.kill();
+  // The upload's answer is read before its context closes, so a step that failed above is the one reported.
+  await Promise.allSettled([waiting]);
   await context.close();
  }
 });
