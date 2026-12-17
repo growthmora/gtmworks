@@ -167,13 +167,17 @@ test('client gives the machine\'s Docker client a configuration with no account,
 // Docker Hub hit its rate limit, so a Docker Hub image is read through mirror.gcr.io by the same reference, then tagged
 // under the name the install runs it by; Docker Hub answers only what the mirror cannot serve. Another registry's image
 // never goes to the mirror, which mirrors Docker Hub alone.
-function pulls(images, { refuse = [], present = [] } = {}) {
+function pulls(images, { refuse = [], present = [], digestBlind = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'install-pull-'));
   try {
     writeFileSync(join(dir, 'docker'), `#!/bin/sh
 printf '%s\\n' "$*" >> "${dir}/calls"
 case "$*" in
-  'image inspect '*) case " ${present.join(' ')} " in *" $3 "*) exit 0;; esac; exit 1;;
+  'image inspect '*) case " ${present.join(' ')} " in *" $3 "*) exit 0;; esac
+    # A tag makes the image found by its digest too, as Docker's containerd image store does, unless digestBlind.
+    ${digestBlind ? '' : `grep -qxF -- "\${3%@*}" "${dir}/tagged" 2> /dev/null && exit 0`}
+    exit 1;;
+  'tag '*) echo "$3" >> "${dir}/tagged";;
   ${refuse.map(image => `'pull -q ${image}'`).join('|') || "'never'"}) echo 'manifest unknown' >&2; exit 1;;
 esac
 `);
@@ -220,4 +224,10 @@ test('pull never sends another registry\'s image to the mirror, and pulls nothin
     `pull -q ${playwright}`,
     'pull -q mirror.gcr.io/library/nginx:1.28.0-alpine', 'tag mirror.gcr.io/library/nginx:1.28.0-alpine docker.io/library/nginx:1.28.0-alpine',
   ]);
+});
+
+test('pull asks Docker Hub by the same reference when the tagged mirror image is still not found by its digest, as a classic image store may', () => {
+  const { out, calls } = pulls([alpine], { digestBlind: true });
+  assert.equal(out.status, 0, out.stderr);
+  assert.deepEqual(calls, [`pull -q mirror.gcr.io/library/${alpine}`, `tag mirror.gcr.io/library/${alpine} alpine:3.21`, `pull -q ${alpine}`]);
 });
