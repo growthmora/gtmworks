@@ -26,17 +26,23 @@ export const RECORDER_LOGIN = 'github-actions[bot]';
 export const COMMENT_JQ = '.[] | {body, created_at, login: .user.login}';
 export const byRecorder = comment => comment?.login === RECORDER_LOGIN;
 
-/** The `Fix closed: <time> at <commit>` line flaky-shape.yml writes on a flaky issue its fix closed (scripts/flaky-shape.mjs,
- * `withStamp`): the commit is the default branch's at the close, which holds the fix (#3529); a stamp of before names none.
+/** The `Fix closed: <time> at <commit> by #<pull request>` line flaky-shape.yml writes on a flaky issue its fix closed
+ * (scripts/flaky-shape.mjs, `withStamp`): the commit is the merge on the default branch of the pull request that closed the
+ * issue, which holds the fix (#3529, #3660). A stamp of before names no commit, or a commit with no pull request: the default
+ * branch's tip when the stamp ran, which may be a later merge than the fix's (#3660), so its commit is not read.
  * It lives here, beside the other words both the recorder and the shape count read, so neither script imports the other's. */
-export const STAMP_LINE = /^[ \t]*Fix closed:[ \t]*(\S+)(?:[ \t]+at[ \t]+([0-9a-f]{7,40}))?[ \t]*$/im;
+export const STAMP_LINE = /^[ \t]*Fix closed:[ \t]*(\S+)(?:[ \t]+at[ \t]+([0-9a-f]{7,40})(?:[ \t]+by[ \t]+#(\d+))?)?[ \t]*$/im;
 /** When an issue's fix closed it, as milliseconds, or undefined for an issue with no stamp. */
 export function stampOf(body) {
   const time = Date.parse(body ? String(body).match(STAMP_LINE)?.[1] ?? '' : '');
   return Number.isNaN(time) ? undefined : time;
 }
-/** The commit an issue's fix closed it at, which holds the fix, or undefined for a stamp that names none (#3529). */
-export const stampCommitOf = body => (body ? String(body).match(STAMP_LINE)?.[2] : undefined);
+/** The merge that closed an issue, which holds its fix, or undefined for a stamp that names none or names only a commit
+ * (#3529, #3660). */
+export function stampCommitOf(body) {
+  const found = body ? String(body).match(STAMP_LINE) : undefined;
+  return found?.[2] && found[3] ? found[2] : undefined;
+}
 
 export const LEDGER_BODY = [
   `<!-- ${LEDGER_LABEL} -->`,

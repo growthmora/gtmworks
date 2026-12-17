@@ -8,7 +8,7 @@ import { load } from 'js-yaml';
 import { dueIssue, issueTitle, ledgerEntries } from '../scripts/flaky-record.mjs';
 import { ledgerComments } from '../scripts/flaky-ledger.mjs';
 import {
-  OTHER, SHAPES, SHAPE_NAMES, WINDOW_DAYS, bareOther, causeOf, designIssue, designPlan, lastFailedAt, ledgerOf, shapeMessages, shapeOf, stampCommitOf, stampOf, unknownShapes, withDesignIssues, withShape, withStamp,
+  OTHER, SHAPES, SHAPE_NAMES, WINDOW_DAYS, bareOther, causeOf, designIssue, designPlan, lastFailedAt, ledgerOf, MERGE_BEFORE_CLOSE_MS, closingMerge, closingPullRequest, shapeMessages, shapeOf, stampCommitOf, stampOf, unknownShapes, withDesignIssues, withShape, withStamp,
 } from '../scripts/flaky-shape.mjs';
 
 // #2757: each flaky issue names its shape, `check` fails a closing pull request that leaves it unknown, and a shape set on 3
@@ -274,20 +274,55 @@ test('a stamp is written once and replaced by a later close', () => {
   assert.equal(stampOf('Fix closed: soon'), undefined);
 });
 
-// #3529: the stamp names the default branch's commit at the close, which holds the fix, so the recorder can tell a run that
-// held the fix from one begun on the commit before it.
-test('a stamp names the commit the fix closed at, when it is given, and a stamp without one still reads its time', () => {
+// #3529, #3660: the stamp names the merge of the pull request that closed the issue, which holds the fix, so the recorder can
+// tell a run that held the fix from one begun on the commit before it. A stamp of #3586's, which names the default branch's
+// tip with no pull request, is read by its time alone: that tip may be a later merge than the fix's.
+test('a stamp names the merge that closed the issue, when it is known, and a stamp without one, or with a commit only, reads its time alone', () => {
   const sha = 'd74e5f97f3c0e4fcdf6e613c05fcf2142f66920a';
-  const body = withStamp('text', '2026-12-16T19:53:24Z', sha);
-  assert.match(body, /^Fix closed: 2026-12-16T19:53:24Z at d74e5f97f3c0e4fcdf6e613c05fcf2142f66920a$/m);
+  const body = withStamp('text', '2026-12-16T19:53:24Z', { commit: sha, pr: 3552 });
+  assert.match(body, /^Fix closed: 2026-12-16T19:53:24Z at d74e5f97f3c0e4fcdf6e613c05fcf2142f66920a by #3552$/m);
   assert.equal(stampOf(body), Date.parse('2026-12-16T19:53:24Z'));
   assert.equal(stampCommitOf(body), sha);
-  const later = withStamp(body, '2026-12-17T10:00:00Z', 'abc1234');
-  assert.equal(stampCommitOf(later), 'abc1234', 'a later close replaces the commit with its own');
+  const later = withStamp(body, '2026-12-17T10:00:00Z', { commit: 'abc1234', pr: 3586 });
+  assert.equal(stampCommitOf(later), 'abc1234', 'a later close replaces the merge with its own');
   assert.equal(later.match(/Fix closed:/g).length, 1);
-  assert.equal(stampCommitOf(withStamp(body, '2026-12-17T10:00:00Z')), undefined, 'a close with no commit names none');
+  assert.equal(stampCommitOf(withStamp(body, '2026-12-17T10:00:00Z')), undefined, 'a close with no merge names none');
   assert.equal(stampCommitOf(withStamp('text', '2026-12-01T10:00:00Z')), undefined, 'a stamp of before names no commit');
   assert.equal(stampOf(withStamp('text', '2026-12-01T10:00:00Z')), Date.parse('2026-12-01T10:00:00Z'));
+  const tip = 'text\n\nFix closed: 2026-12-16T19:53:24Z at 360bf31ead99c5135e257998e8935a4629bb57ba\n';
+  assert.equal(stampOf(tip), Date.parse('2026-12-16T19:53:24Z'));
+  assert.equal(stampCommitOf(tip), undefined, "#3586's stamp names the tip, which is no evidence of the fix's merge");
+});
+
+// #3660, from #3529's first close: #3552 (merged as d74e5f97f, its body closing #3529) merged at 19:53:22 and closed the issue
+// at 19:53:24; #3553 merged the same second as 360bf31ea, one commit later, and the stamp job ran on it. Its timeline and
+// commits as GitHub gave them, cut to what the stamp reads.
+const FIX = 'd74e5f97f3c0e4fcdf6e613c05fcf2142f66920a';
+const TIP = '360bf31ead99c5135e257998e8935a4629bb57ba';
+const BEFORE = '20cc270e9cf803c489c5b922a2185cfb804e8bc4';
+const SECOND = '3f67c53e4fdebf9a2a054c61c5dec52fdf2f3796';
+const references = [
+  { number: 3552, repo: 'o/r', body: 'Closes #3529\n\nThe fix.', merged_at: '2026-12-16T19:53:22Z' },
+  { number: 3586, repo: 'o/r', body: 'Closes #3660 and #3529 again.\n\nCloses #3529', merged_at: '2026-12-16T21:12:24Z' },
+  { number: 3600, repo: 'o/r', body: 'Mentions #3529, closes nothing.', merged_at: '2026-12-16T19:53:23Z' },
+  { number: 3601, repo: 'o/r', body: 'Closes #3529', merged_at: null },
+];
+const commitsAt = tip => [
+  { sha: SECOND, title: 'fix(ci): a fix\'s close reopens its flaky issue only on a run whose commit holds the fix (#3529) (#3586)' },
+  { sha: TIP, title: 'ci: a local ./ci.sh fast fails a changed spec still on the blocking-calls list, compared with origin/main (#3537) (#3553)' },
+  { sha: FIX, title: 'fix(settings): a quick press on the next section after a save at Settings\' address is never pulled back (#3529) (#3552)' },
+  { sha: BEFORE, title: 'test: something before (#3540)' },
+].slice(tip === SECOND ? 0 : 1);
+
+test('closingMerge names the one pull request whose body closes the issue and that merged just before this close, and its commit, never the tip', () => {
+  assert.deepEqual(closingMerge({ number: 3529, closedAt: '2026-12-16T19:53:24Z', references, commits: commitsAt(TIP), repo: 'o/r' }), { commit: FIX, pr: 3552 });
+  assert.deepEqual(closingMerge({ number: 3529, closedAt: '2026-12-16T21:12:25Z', references, commits: commitsAt(SECOND), repo: 'o/r' }), { commit: SECOND, pr: 3586 }, 'a second close, after a reopen, names its own');
+  assert.equal(closingMerge({ number: 3529, closedAt: '2026-12-16T20:30:00Z', references, commits: commitsAt(SECOND), repo: 'o/r' }), undefined, "a person's close with no merge just before it names none");
+  assert.equal(closingMerge({ number: 3529, closedAt: '2026-12-16T19:53:24Z', references: [...references, { number: 3602, repo: 'o/r', body: 'Fixes #3529', merged_at: '2026-12-16T19:53:20Z' }], commits: commitsAt(TIP), repo: 'o/r' }), undefined, 'two pull requests that closed it are uncertain');
+  assert.equal(closingMerge({ number: 3529, closedAt: '2026-12-16T19:53:24Z', references, commits: commitsAt(TIP).filter(commit => commit.sha !== FIX), repo: 'o/r' }), undefined, 'a merge whose commit is not found names none');
+  assert.equal(closingMerge({ number: 3529, closedAt: '2026-12-16T19:53:24Z', references: references.map(item => ({ ...item, repo: 'someone/else' })), commits: commitsAt(TIP), repo: 'o/r' }), undefined, "another repository's pull request closes nothing here");
+  assert.equal(closingPullRequest({ number: 3529, closedAt: 'not a time', references, repo: 'o/r' }), undefined);
+  assert.equal(closingPullRequest({ number: 3529, closedAt: new Date(Date.parse('2026-12-16T19:53:22Z') + MERGE_BEFORE_CLOSE_MS + 1000).toISOString(), references, repo: 'o/r' }), undefined, 'a merge long before the close did not make it');
 });
 
 test('docs/testing.md lists every shape with the example from the spec', () => {
@@ -306,7 +341,10 @@ const { appendFileSync, readFileSync } = require('node:fs');
 const args = process.argv.slice(2);
 appendFileSync(process.env.CALLS, JSON.stringify(args) + '\\n');
 const data = JSON.parse(readFileSync(process.env.DATA, 'utf8'));
-if (args.includes('-X')) {
+const listed = name => { const rows = data[name] ?? []; if (rows === 'fail') { console.error('HTTP 502: Bad Gateway'); process.exit(1); } for (const row of rows) console.log(JSON.stringify(row)); };
+if (args.some(arg => /\\/issues\\/\\d+\\/timeline$/.test(arg))) listed('timeline');
+else if (args.includes('repos/o/r/commits')) listed('commits');
+else if (args.includes('-X')) {
   const label = args.find(arg => arg.startsWith('labels='));
   const comments = args[3] && /\\/issues\\/\\d+\\/comments$/.test(args[3]) ? data.comments[Number(args[3].split('/').at(-2))] ?? [] : undefined;
   const rows = comments ?? (label === 'labels=flaky' ? (args.includes('state=open') ? data.open : data.flaky) : label === 'labels=flaky-ledger' ? data.ledgers : label === 'labels=priority:p0' ? data.designs : label === 'labels=priority:p1' ? data.designsP1 : []);
@@ -376,7 +414,7 @@ test('backfill gives each open flaky issue with no Shape line Shape: unknown, an
 
 const closeEvent = issue => ({ action: 'closed', issue: { number: issue.number, body: issue.body, closed_at: ago(0) } });
 
-test('stamp writes the time of the close into the issue as it is now, and an issue with its shape unknown is left alone', t => {
+test('stamp writes the time of the close into the issue as it is now, with no commit for a close no merge made, and an issue with its shape unknown is left alone', t => {
   const closing = flakyIssue(3, 'several reads');
   const edited = { ...closing, body: `${closing.body}\n\nAn edit made after the event.`, state: 'open' };
   const { result, made } = run(t, ['stamp'], { event: closeEvent(closing), data: { single: { 3: edited } }, env: { GITHUB_SHA: '0123456789abcdef0123456789abcdef01234567' } });
@@ -384,12 +422,67 @@ test('stamp writes the time of the close into the issue as it is now, and an iss
   const patches = made.filter(call => call.includes('PATCH'));
   assert.equal(patches.length, 1);
   assert.equal(patches[0][3], `repos/o/r/issues/${closing.number}`);
-  assert.match(bodyOf(patches[0]), /^Fix closed: \S+ at 0123456789abcdef0123456789abcdef01234567$/m, 'with the default branch\'s commit at the close, which holds the fix (#3529)');
+  assert.match(bodyOf(patches[0]), /^Fix closed: \S+$/m, "a person's close names the time alone, never the default branch's tip (#3660)");
+  assert.equal(made.filter(call => call.includes('repos/o/r/commits')).length, 0, 'and reads no commits');
   assert.match(bodyOf(patches[0]), /An edit made after the event\./, 'the issue is read again, so a later edit is kept');
   const unknown = flakyIssue(5, 'unknown');
   const none = run(t, ['stamp'], { event: closeEvent(unknown), data: { single: { 5: unknown } } });
   assert.equal(none.result.status, 0, none.result.stderr);
   assert.equal(none.made.filter(call => call.includes('PATCH')).length, 0);
+});
+
+/** The stamp the `stamp` command writes on #3529 for a close at `closedAt`, the job run on `tip`, or undefined for none. */
+const stampRun = (t, { closedAt, tip, body, timeline = references, commits = commitsAt(tip) }) => {
+  const issue = { ...flakyIssue(3529, 'render or timer'), ...(body ? { body } : {}) };
+  const { result, made } = run(t, ['stamp'], { event: { action: 'closed', issue: { number: 3529, body: issue.body, closed_at: closedAt } }, data: { single: { 3529: issue }, timeline, commits }, env: { GITHUB_SHA: tip } });
+  assert.equal(result.status, 0, result.stderr);
+  return { body: bodyOf(made.find(call => call.includes('PATCH')) ?? []), made, stdout: result.stdout };
+};
+
+test('stamp names the merge that closed the issue, read from its timeline and the commits, not the tip it ran on (#3660)', t => {
+  const first = stampRun(t, { closedAt: '2026-12-16T19:53:24Z', tip: TIP });
+  assert.match(first.body, new RegExp(`^Fix closed: 2026-12-16T19:53:24Z at ${FIX} by #3552$`, 'm'));
+  assert.ok(first.made.some(call => call.includes('repos/o/r/commits') && call.includes(`sha=${TIP}`)), 'the commits are read from the tip back');
+  const second = stampRun(t, { closedAt: '2026-12-16T21:12:25Z', tip: SECOND, body: first.body });
+  assert.match(second.body, new RegExp(`^Fix closed: 2026-12-16T21:12:25Z at ${SECOND} by #3586$`, 'm'), 'a close after a reopen names its own merge');
+  assert.equal(second.body.match(/Fix closed:/g).length, 1);
+  const late = stampRun(t, { closedAt: '2026-12-16T19:53:24Z', tip: TIP, body: second.body });
+  assert.equal(late.body, undefined, 'the first close\'s event, come late, leaves the later stamp');
+  assert.match(late.stdout, /a later close stamped it already/);
+});
+
+test('stamp names the time alone when the evidence is uncertain or cannot be read (#3660)', t => {
+  const failed = stampRun(t, { closedAt: '2026-12-16T19:53:24Z', tip: TIP, timeline: 'fail' });
+  assert.match(failed.body, /^Fix closed: 2026-12-16T19:53:24Z$/m, 'a timeline that cannot be read');
+  assert.match(failed.stdout, /::warning::could not read which merge closed #3529/);
+  assert.match(stampRun(t, { closedAt: '2026-12-16T19:53:24Z', tip: TIP, commits: 'fail' }).body, /^Fix closed: 2026-12-16T19:53:24Z$/m, 'commits that cannot be read');
+  assert.match(stampRun(t, { closedAt: '2026-12-16T19:53:24Z', tip: TIP, commits: commitsAt(TIP).filter(commit => commit.sha !== FIX) }).body, /^Fix closed: 2026-12-16T19:53:24Z$/m, 'a merge whose commit is not found');
+  assert.match(stampRun(t, { closedAt: '2026-12-16T19:53:24Z', tip: TIP, timeline: [...references, { number: 3602, repo: 'o/r', body: 'Fixes #3529', merged_at: '2026-12-16T19:53:20Z' }] }).body, /^Fix closed: 2026-12-16T19:53:24Z$/m, 'two pull requests that closed it');
+});
+
+// #3660, the replay the finding asks for: the ledger's recording from #2961 comment 7784233756, as it was written, its run
+// commit varied for the controlled cases, held to the stamp the `stamp` command writes. GitHub's compare of each with the
+// fix's merge, as it answers them: 20cc270e9 is behind d74e5f97f, 360bf31ea ahead of it.
+test('the stamp writer and the recorder together: a run on the commit before the fix stays out, a run on the fix\'s merge or a later commit after the close reopens it (#3660)', async t => {
+  const { entriesOf } = await import('../scripts/flaky-ledger.mjs');
+  const { issuePlans } = await import('../scripts/flaky-record.mjs');
+  const ledgerComment = readFileSync('tests/fixtures/flaky-ledger-7784233756.md', 'utf8');
+  const [recording] = entriesOf(ledgerComment);
+  assert.equal(recording.sha, BEFORE, 'the real recording ran on the commit before the fix');
+  const compare = { [BEFORE]: false, [FIX]: true, [TIP]: true };
+  const asked = [];
+  const contains = (commit, sha) => { asked.push(commit); return compare[sha]; };
+  const now = recording.at + 60 * 60 * 1000;
+  const closed = body => ({ number: 3529, title: recording.title, body, state: 'closed', state_reason: 'completed', closed_at: '2026-12-16T19:53:24Z', labels: ['flaky'] });
+  const plans = (body, sha) => issuePlans({ entries: [{ ...recording, sha }], issues: [closed(body)], now, contains });
+  const { body } = stampRun(t, { closedAt: '2026-12-16T19:53:24Z', tip: TIP });
+  assert.deepEqual(plans(body, BEFORE), [], 'the run begun before the fix stays out');
+  assert.equal(plans(body, FIX)[0]?.reason, 'fix', "a run on the fix's own merge after the close counts");
+  assert.equal(plans(body, TIP)[0]?.reason, 'fix', 'a run on a later commit after the close counts');
+  assert.ok(asked.every(commit => commit === FIX), "each is held to the fix's merge, never the tip");
+  // #3586's stamp, which named the tip the stamp ran on, hid the run on the fix's merge; read by its time alone, it hides none.
+  const tipStamp = withStamp(flakyIssue(3529, 'render or timer').body, '2026-12-16T19:53:24Z').replace(/^(Fix closed: \S+)$/m, `$1 at ${TIP}`);
+  for (const sha of [BEFORE, FIX, TIP]) assert.equal(plans(tipStamp, sha)[0]?.reason, 'fix', `a stamp naming only the tip counts ${sha.slice(0, 9)} by time`);
 });
 
 test('count opens one p0 design issue naming the three issues of a shape, and none for two', t => {

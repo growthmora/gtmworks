@@ -3,7 +3,8 @@
 # rules and the shapes: docs/testing.md, "The shape of a flaky issue"; the code: scripts/flaky-shape.mjs.
 # It acts on a close as completed by anyone but github-actions[bot] (CI's own tooling never closes a fix). A fix's close stays
 # closed: nothing reopens it for a watch (#2902), and the recorder reopens it only when its test passes on a retry again within
-# 7 days of the `Fix closed:` stamp written here. The close event's payload carries the issue, so it reads only the issues it
+# 7 days of the `Fix closed:` stamp written here, which names the merge that closed it (read from the issue's timeline and
+# the default branch's commits, never its tip: #3660). The close event's payload carries the issue, so it reads only the issues it
 # counts.
 # The backfill gives every open `flaky` issue with no `Shape:` line `Shape: unknown`: it runs when this script changes on `main`
 # (so once, when it lands) and on demand, and an issue that has the line is left alone.

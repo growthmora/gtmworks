@@ -13,6 +13,7 @@ cd "$(dirname "$0")/.."
 #            Docker Hub through Google's mirror for availability, not speed (#3159), unlike the cache rejected above
 #   pull     pull on this host each image given that it lacks, Docker Hub's through mirror.gcr.io (`./ci.sh install`, #3624),
 #            and print the reference of each to save into the lane's machine (#3636)
+#   fill     pull on the machine each Docker Hub image of the list, each tried again after a wait when its pull fails (#3654)
 #   load     load the run's app and work sandbox images, which the job downloaded into RUNNER_TEMP, into the machine
 #   stop     remove the machine, whatever of it is there
 machine=tcp://127.0.0.1:2375
@@ -90,6 +91,38 @@ pull() {
   done
 }
 
+# The machine's daemon reads Docker Hub through mirror.gcr.io, and falls back to Docker Hub only when the mirror answers:
+# on a timeout it does not (moby distribution/errors.go, continueOnError, returns false for a deadline, which an HTTP
+# client's timeout is). On run 50019470326 the mirror's token request timed out after 15 s in the same second on two
+# machines, and `docker compose up` failed install-previous-archive and install-update on the gateway's nginx (#3654).
+# So the machine pulls each Docker Hub image of the list once it starts, all at once (its daemon downloads at most three
+# layers at a time across them), each by the reference the install names, so the proof then finds it there, and a pull
+# that fails is tried again after each wait in INSTALL_PULL_WAITS (seconds; a mirror that does not answer for a moment
+# answers again). Another registry's image (the browser image only
+# the proxy area runs) is not the mirror's and is left to the check that runs it.
+fill() {
+  local image pid pids=() status=0
+  for image in $(images); do
+    mirror_ref "$image" > /dev/null || continue
+    pull_retried "$image" & pids+=($!)
+  done
+  for pid in "${pids[@]}"; do wait "$pid" || status=1; done
+  return "$status"
+}
+
+pull_retried() {
+  local delay pulled=false
+  for delay in ${INSTALL_PULL_WAITS-20 60}; do
+    docker --host "$machine" pull -q "$1" > /dev/null && { pulled=true; break; }
+    echo "the machine's pull of $1 failed: pulling it again in ${delay} s" >&2
+    sleep "$delay"
+  done
+  $pulled || docker --host "$machine" pull -q "$1" > /dev/null || { echo "install check failed: the machine could not pull $1" >&2; return 1; }
+  # The fixed older releases run their helpers by tag alone (alpine:3.21, node:22.14.0-alpine3.21 in their install.sh),
+  # and an image pulled by its digest carries no tag: the tag is pointed at the pinned image too, as `pull` does.
+  [[ ${1%@*} == "$1" || ! ${1%@*} =~ :[^/]+$ ]] || docker --host "$machine" tag "$1" "${1%@*}"
+}
+
 # A removal of nothing is no failure.
 stop() { docker rm -fv install-docker > /dev/null 2>&1 || true; }
 
@@ -100,7 +133,7 @@ machine_image='docker:28.5.1-dind@sha256:ea9d20492ca1caaaba78e68453433895d256173
 
 # The machine reads Docker Hub through Google's mirror of it, as CI's builders do (#2817): Docker Hub answered 502 to its
 # pull of the pinned proxy image on run 49057692723 (#3159). The mirror serves the same bytes by the same digest, and the
-# daemon falls back to Docker Hub for an image the mirror cannot serve.
+# daemon falls back to Docker Hub for an image the mirror answers it cannot serve, but not after a timeout: `fill` (#3654).
 start() {
   stop
   local image
@@ -135,7 +168,8 @@ case ${1:-} in
  images) images ;;
  start) start ;;
  pull) shift; pull "$@" ;;
+ fill) fill ;;
  load) load ;;
  stop) stop ;;
- *) echo 'usage: scripts/ci-install-machine.sh client | images | start | pull IMAGE... | load | stop' >&2; exit 2;;
+ *) echo 'usage: scripts/ci-install-machine.sh client | images | start | fill | pull IMAGE... | load | stop' >&2; exit 2;;
 esac

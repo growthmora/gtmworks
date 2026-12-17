@@ -2814,7 +2814,11 @@ line() { curl -fsSL "$GTMWORKS_GET" | sh -s -- "$@"; }
 # The one line in an empty folder installs the latest release (v0.0.0 while it is the only one).
 { line || fail 'the one line in an empty folder'; } 2>&1 | tee one-line.log
 grep -Fx 'Installing gtmworks v0.0.0 into '"$dir"'.' one-line.log || fail 'the line installs the latest release'
-grep -E 'Digest: sha256:[a-f0-9]{64}' one-line.log || fail 'the log shows the image pulled by digest'
+# The release the line installs runs its image by the digest its install.sh pins. A `Digest:` line once stood in for this,
+# but it came from whichever helper image the machine happened to pull, never from the release image, which the machine
+# already holds once published; with the machine's images pulled before the proof there was none (#3654).
+[[ $first == *@sha256:* ]] || fail 'the test release pins its image by digest'
+grep -Fx "gtmworks v0.0.0: $first" one-line.log || fail 'the log shows the image pulled by digest'
 if grep -Ei 'compose build|\[\+\] Building' one-line.log; then fail 'the one line builds nothing'; fi
 grep -Fx 'http://gateway:8080/api/health 200' one-line.log || fail 'the install health probe returns 200'
 cd "$dir"

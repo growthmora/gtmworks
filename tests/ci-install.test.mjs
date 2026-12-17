@@ -142,13 +142,17 @@ test('the install and measurement jobs share one composite action for their mach
   }
   const action = load(readFileSync('.github/actions/install-machine/action.yml', 'utf8'));
   assert.equal(action.runs.using, 'composite');
-  assert.deepEqual(action.runs.steps.map(step => step.name), ['the machine\'s Docker client holds no account', 'start the isolated Docker machine', 'download the image', 'download the work sandbox image', 'load the images']);
+  assert.deepEqual(action.runs.steps.map(step => step.name), ['the machine\'s Docker client holds no account', 'start the isolated Docker machine', 'pull the proof\'s images onto the machine', 'download the image', 'download the work sandbox image', 'load the images']);
   for (const step of action.runs.steps.filter(step => step.run)) assert.equal(step.shell, 'bash', `${step.name} names its shell`);
-  const [client, start, image, sandbox, loadBoth] = action.runs.steps;
+  const [client, start, fill, image, sandbox, loadBoth] = action.runs.steps;
   // #3571: every later step of the job, the machine's start first, reads a Docker configuration with no account; what it
   // holds is scripts/ci-install-machine.sh client's (tests/ci-install-machine.test.mjs).
   assert.equal(client.run.trim(), 'bash scripts/ci-install-machine.sh client >> "$GITHUB_ENV"');
   assert.equal(start.run.trim(), 'bash scripts/ci-install-machine.sh start');
+  // #3654: the machine's daemon does not fall back from its mirror to Docker Hub after a timeout, so the proof's Docker Hub
+  // images are pulled on it before the proof, each tried again after a wait (tests/ci-install-machine.test.mjs).
+  assert.equal(fill.run.trim(), 'bash scripts/ci-install-machine.sh fill');
+  assert.equal(fill['continue-on-error'], undefined, 'an image the machine could not pull fails the job');
   // #3305: each archive is checked against the digest the image job wrote, and downloaded again when it was cut short.
   assert.equal(image.uses, './.github/actions/download-archive');
   assert.deepEqual(image.with, { name: 'gtmworks-image', file: 'gtmworks-image.tar', sha256: '${{ inputs.image-sha256 }}' });
