@@ -664,13 +664,18 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
   const unread=new Set();
   /** @type {Map<number,{from:number,to:number}>} each outbound connection to the gateway, by its local port */
   const held=new Map();
-  /** @type {Map<string,{at:number,kind:string,what:string,from:number,to:number}>} every other connection, by both its ends */
-  const lives=new Map();
+  /** Every other connection, each with when it was first and last seen and when a poll that succeeded first found it gone
+   * (`gone`, null while none has, #3591): a poll that fails proves nothing, so only a later successful one ends a life.
+   * @type {{at:number,kind:string,what:string,from:number,to:number,gone:number|null}[]} */
+  const lives=[];
+  /** @type {Map<string,(typeof lives)[number]>} the lives still open, by both their ends */
+  const open=new Map();
   const ips=await ipsOf(container);
   while(now()-startedAt<180000) {
    const list=await connectionsOf(container).catch(()=>null);
    if(list) {
     sampled++;
+    const present=new Set();
     for(const found of list) {
      const inbound=found.local.port===3000;
      const peer=names.get(found.remote.ip)??found.remote.ip;
@@ -678,9 +683,11 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
      if(ips.includes(found.remote.ip)||found.remote.ip==='127.0.0.1'||found.remote.ip==='::1') continue;
      const what=`${inbound?'in':'out'} ${peer}:${inbound?found.local.port:found.remote.port}`;
      const ends=`${found.local.port} ${found.remote.ip}:${found.remote.port}`;
-     const life=lives.get(ends);
-     if(life) life.to=Date.now(); else lives.set(ends,{at:now(),kind:'connection',what,from:Date.now(),to:Date.now()});
+     present.add(ends);
+     const life=open.get(ends);
+     if(life) life.to=Date.now(); else { const born={at:now(),kind:'connection',what,from:Date.now(),to:Date.now(),gone:null}; lives.push(born); open.set(ends,born); }
     }
+    for(const [ends,life] of open) if(!present.has(ends)) { life.gone=Date.now(); open.delete(ends); }
     const sessions=Number(await sql(`select count(*) from pg_stat_activity where client_addr in (${ips.map(ip=>`'${ip}'`).join(',')||"'0.0.0.0'"})`).catch(()=>'NaN'));
     if(!Number.isInteger(sessions)) unread.add('database sessions');
     else if(sessions) seen.push({at:now(),kind:'database session',what:`${sessions} sessions from the candidate`});
@@ -706,7 +713,7 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
   const resumed=log.split('\n').filter(line=>/resum|Turns not resumed/i.test(line)).map(line=>line.trim().slice(0,160));
   for(const [port,{from,to}] of held) if(to-from>20000) seen.push({at:from,kind:'connection',what:`out gateway, held ${Math.round((to-from)/1000)} s from port ${port}`});
   const effects=[...seen,...extra.map(line=>({at:now(),kind:'process',what:line.slice(0,120)})),...resumed.map(line=>({at:now(),kind:'resume',what:line}))];
-  return {sampled,ready,effects,connections:[...lives.values()],requests,processes,resumed,unread:[...unread]};
+  return {sampled,ready,effects,connections:lives,requests,processes,resumed,unread:[...unread]};
  };
  // Requests through the gateway, judged once a start is over (scripts/pair-handoff-verdict.mjs withRequests).
  const wall=()=>Date.now();

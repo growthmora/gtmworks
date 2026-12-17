@@ -164,7 +164,7 @@ test('the owner read is matched by its render\'s own id: the member-page probe\'
 
 test('a private check\'s one-answer Engine call passes; a socket held past the check, or a connection outside every check, is an effect (#3591)', () => {
   const window = { wallFrom: 1000, wallTo: 2000 };
-  const connection = (from, to, what = 'out gtmworks-engine-first:9119') => ({ at: 1, kind: 'connection', what, from, to });
+  const connection = (from, gone, what = 'out gtmworks-engine-first:9119') => ({ at: 1, kind: 'connection', what, from, to: gone === null ? from : gone - 250, gone });
   const pages = ['home', 'account'].map(page => ({ page, status: 200, location: null, build: 'B', signedIn: true, signInForm: false }));
   const judged = connections => privateStartup({ ...withRequests({ sampled: 4, ready: 10, unread: [], effects: [], connections, requests: [] }, [window], { from: 0, to: 30000 }), pages });
   assert.equal(judged([connection(1200, 1500)]).verdict, 'pass', 'opened and closed inside the check: a call of one answer');
@@ -174,6 +174,8 @@ test('a private check\'s one-answer Engine call passes; a socket held past the c
   assert.equal(judged([connection(500, 1500)]).verdict, 'fail', 'opened before the check');
   assert.equal(judged([connection(2500, 2600)]).verdict, 'fail', 'opened after the check');
   assert.equal(judged([connection(1200, 1500, 'in rest:3000')]).verdict, 'fail', 'an inbound connection is no call the check made');
+  assert.equal(judged([connection(1200, 1500, 'out rest:3000')]).verdict, 'fail', 'a connection to the database API is no Engine call');
+  assert.equal(judged([connection(1200, null)]).verdict, 'fail', 'seen once inside the check, its later polls failed: never seen gone, not proved closed');
   assert.equal(judged([connection(1200, 1500), connection(2500, 2600)]).verdict, 'fail', 'a one-answer call beside a connection outside the check');
   // The same connection at any other start, where no check ran, is an effect.
   const start = withRequests({ sampled: 4, ready: 10, unread: [], effects: [], connections: [connection(1200, 1500)], requests: [] }, [], { from: 0, to: 30000 });

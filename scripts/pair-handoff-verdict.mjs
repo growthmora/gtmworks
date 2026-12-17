@@ -179,12 +179,13 @@ export function quietStartup(observed) {
  * run's own private checks (`windows`, 3 s of grace) is a read it asked for, a write among them failing the check, and so
  * is the container's own health check, which reads one Company id as the public key every few seconds (lib/health.mjs);
  * any other is a start-up effect. A database session is the audit's own effect whenever it happened (#3532). A connection
- * the candidate opened (`audit.connections`, each with when it was first and last seen, `from` and `to`, wall-clock) is a
- * call of one answer a private check's render made (lib/engine/transport.mjs, #3523) only when its whole life lies inside
- * one check's window: opened in it and gone within `connectionGraceMs` of its end, the time a client keeps an idle
- * connection of a finished call before closing it (#3591). One opened outside every check, or still there past that, is a
- * socket held and an effect. What the audit could not read, and whether it was seen ready, go on with it.
- * @param {{sampled:number,ready:number|null,unread:string[],effects:{at:number,kind:string,what:string}[],connections?:{at:number,kind:string,what:string,from:number,to:number}[],requests:{at:number,kind:string,what:string,method:string,stamp:number}[]}} audit
+ * the candidate opened (`audit.connections`, each with when it was first and last seen, `from` and `to`, and when a poll
+ * that succeeded first found it gone, `gone`, all wall-clock) is a call of one answer a private check's render made to the
+ * Engine (lib/engine/transport.mjs, #3523) only when its whole life lies inside one check's window: opened in it and seen
+ * gone within `connectionGraceMs` of its end, the time a client keeps an idle connection of a finished call before closing
+ * it (#3591). One to anything but an Engine, one opened outside every check, one still there past that, or one never seen
+ * gone (the polls after it failed) is a socket held, or not proved otherwise, and an effect. What the audit could not read, and whether it was seen ready, go on with it.
+ * @param {{sampled:number,ready:number|null,unread:string[],effects:{at:number,kind:string,what:string}[],connections?:{at:number,kind:string,what:string,from:number,to:number,gone?:number|null}[],requests:{at:number,kind:string,what:string,method:string,stamp:number}[]}} audit
  * @param {{wallFrom:number,wallTo:number}[]} windows @param {{from:number,to:number}} span */
 export function withRequests(audit,windows,{from,to}) {
  const inside=(/** @type {number} */ stamp)=>windows.some(window=>stamp>=window.wallFrom&&stamp<=window.wallTo+3000);
@@ -202,12 +203,13 @@ export function withRequests(audit,windows,{from,to}) {
 /** How long after a private check's end a connection of a call it made may still be seen (#3591): an idle connection a
  * finished call left in its client's pool is closed within 4 s (Node's fetch), and the audit samples every 250 ms. */
 export const connectionGraceMs=5000;
-/** A connection of one answer during a private check (#3591): outbound, first seen inside one check's window and last seen
- * within `connectionGraceMs` of that same window's end. An inbound connection, or one held past it, is no call's.
+/** A connection of one answer during a private check (#3591): outbound to an Engine (`out <…engine…>:<port>`), first seen
+ * inside one check's window and seen gone, by a poll that succeeded, within `connectionGraceMs` of that same window's
+ * end. An inbound connection, one to the database or the Add-on, one held past it or one never seen gone is no call's.
  * @param {{wallFrom:number,wallTo:number}[]} windows */
-const oneAnswer=windows=>(/** @type {{what:string,from:number,to:number}} */ found)=>found.what.startsWith('out ')
- &&Number.isFinite(found.from)&&Number.isFinite(found.to)
- &&windows.some(window=>found.from>=window.wallFrom&&found.from<=window.wallTo&&found.to<=window.wallTo+connectionGraceMs);
+const oneAnswer=windows=>(/** @type {{what:string,from:number,to:number,gone?:number|null}} */ found)=>/^out \S*engine\S*:\d+$/.test(found.what)
+ &&Number.isFinite(found.from)&&typeof found.gone==='number'&&Number.isFinite(found.gone)
+ &&windows.some(window=>found.from>=window.wallFrom&&found.from<=window.wallTo&&found.gone<=window.wallTo+connectionGraceMs);
 
 /** The signed-in pages the run's private checks must reach on the candidate (#3532), each by its own address. */
 export const privatePages=['home','account'];
