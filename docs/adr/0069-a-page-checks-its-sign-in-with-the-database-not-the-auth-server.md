@@ -48,3 +48,5 @@ After the change above, a Member's Company home still asked its reads in two rou
 6. **The reads it folds stay.** Each reader takes its part from it when one was started for that Company in the request, and reads the part itself otherwise: a failed call, a route handler, the sidebar's poll. A page whose combined read failed is drawn as before, in two rounds.
 
 Measured on the stand-in (`tests/member-page-reads.spec.ts`), the requests a Member's Company home asks went from 21 in 4 rounds (before #3672), to 15 in 2 rounds (the check above), to 4 in 1 round. The server's own read of the Company's Engine record is kept by the server once read and is not counted.
+
+A known follow-up, kept as it is here (decided by Hermes on #3672): the Conversations part of `company_page_reads` has no limit. The read it folds paged 1,000 rows at a time but read every page, so it was unbounded in total too. A Member with very many Conversations gets them in one answer per page drawn. A limit would change which Conversations the sidebar and All conversations list, so it needs its own decision.
