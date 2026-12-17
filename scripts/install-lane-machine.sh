@@ -17,9 +17,12 @@
 set -uo pipefail
 name=gtmworks-install-lane
 here=$(cd "$(dirname "$0")/.." && pwd)
-# The free space the lane needs where the host's Docker keeps its data before its machine starts (#3624): the machine
-# takes a copy of every image the proof runs, about 20 GB, and the whole proof's installs, builds and archives grow in it.
-floor_gb=40
+# The free space the lane needs where the host's Docker keeps its data before its machine starts (#3624). The machine
+# takes a copy of every image the proof runs: loaded into a `docker:28.5.1-dind` on 2026-12-17, the pulled images and the
+# work sandbox took 12 GB, and the app and Add-on images add about 2 GB; the rest is room for the areas' own installs.
+# The check runs after the host's builds and pulls, so they are not counted here. A whole-proof run could not measure the
+# peak then (a cloud session's app build cannot reach Google Fonts): measure one where it can and set this from it.
+floor_gb=20
 label() { printf 'gtmworks.install-lane=%s' "$1"; }
 
 # Waits while a `docker run` is still starting this run's machine: up to $1 seconds, or as long as it takes with 0.
