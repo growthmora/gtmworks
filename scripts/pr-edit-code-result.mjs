@@ -16,10 +16,15 @@
 // run, and the newer head's own run judges the pull request. So the pull request's head is read before the first read
 // of the checks and again on each poll, and an edit whose commit is no longer the head ends at once, green, naming the
 // newer head; it never waits on, nor fails over, the code run that push cancelled. On the current head nothing changes.
+// A manual `repeat` run (#2566) tested chosen specs, not the head's code, so it is no code result either, however it
+// ended (#3662): it is known by its name, REPEAT_BY_HAND, or by its `repeat (n)` legs.
 import { spawnSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
+
+// The name `ci.yml`'s `run-name` gives a manual run that repeats chosen browser tests (#3662).
+export const REPEAT_BY_HAND = 'CI, repeat by hand';
 
 // The jobs `check` judges (scripts/ci-verdict.mjs), by their names in ci.yml: the integration matrix's legs and the
 // install proof's one job per area carry the matrix value. The jobs that only warm a cache or judge nothing are not here.
@@ -42,14 +47,16 @@ const newest = checks => {
  * skipped one left out. `green` when each is completed and successful, `red` when one ended any other way, and `open`
  * while one is still queued or running, so the code run has not decided yet. A snapshot with no judged result is `none`:
  * the code run may not have registered a job yet (`waitFor` waits on it).
- * `cancelledRuns` are the ids of the head's workflow runs that ended cancelled, whatever their jobs show.
+ * `workflowRuns` are the head's workflow runs (`{ id, conclusion, display_title }`): one that ended cancelled is cancelled
+ * whatever its jobs show, and one named REPEAT_BY_HAND tested chosen specs and no code (#3662).
  * The result is chosen from the runs that tested the code on that head (#2866). An edit run tested none — it runs
- * `edit-code-result` and its `fast` skips — so it is never read, finished or cancelled (#2881). A code run whose `check`
+ * `edit-code-result` and its `fast` skips — so it is never read, finished or cancelled (#2881), and neither is a manual
+ * repeat run, which tested chosen specs (#3662). A code run whose `check`
  * has not registered after its judged jobs is `open`, its green so far not yet its result (#2648). A code run whose newest result for a
  * job is cancelled, with no failure beside it, is left out while another code run exists; a snapshot holding such runs
  * alone is `cancelled`, waited for like `none`, and names the cancel at the bound: no code run has decided the head.
  */
-export function judge(checks, runId, cancelledRuns = []) {
+export function judge(checks, runId, workflowRuns = []) {
   const byRun = new Map();
   for (const check of checks) {
     if (runId && check.details_url?.includes(`/runs/${runId}/`)) continue;
@@ -58,7 +65,11 @@ export function judge(checks, runId, cancelledRuns = []) {
   // An edit's run tested no code (#2881): it registers `edit-code-result`, which a code run skips, or its `changes` passed
   // and its `fast` skipped, which `fast` does only on an edit or a cancel. A run an edit cancelled can leave its
   // `edit-code-result` skipped or unregistered, so `fast` tells it apart, whatever that job's state.
-  const testedNoCode = run => run.some(check => check.name === 'edit-code-result' && check.conclusion !== 'skipped')
+  // A manual repeat run tested the specs it was given (#3662): its verdict is theirs, not the head's code's, whether its
+  // planner refused the list (`changes` failed), its legs (`repeat (n)`) failed, or it was cancelled.
+  const repeatRun = new Set(workflowRuns.filter(run => run.display_title === REPEAT_BY_HAND).map(run => String(run.id)));
+  const testedNoCode = (run, id) => repeatRun.has(id) || run.some(check => /^repeat \(/.test(check.name))
+    || run.some(check => check.name === 'edit-code-result' && check.conclusion !== 'skipped')
     || (newest(run).get('changes')?.conclusion === 'success'
       && run.some(check => check.name === 'fast') && run.every(check => check.name !== 'fast' || check.conclusion === 'skipped')
       // A judged job that ran beside the skipped `fast` means the run tested code and was cancelled as it started.
@@ -67,13 +78,13 @@ export function judge(checks, runId, cancelledRuns = []) {
   // judged job and runs always, so it registers only when they have all finished, a re-run's included.
   const isFinished = run => Math.max(...run.filter(check => check.name === 'check').map(check => check.id))
     > Math.max(...run.filter(check => judged(check.name)).map(check => check.id));
-  const runs = [...byRun].filter(([, run]) => !testedNoCode(run))
+  const runs = [...byRun].filter(([id, run]) => !testedNoCode(run, id))
     .map(([id, run]) => ({ id, finished: isFinished(run), jobs: newest(run.filter(check => judged(check.name) && check.conclusion !== 'skipped')) }))
     .filter(run => run.jobs.size);
   const results = jobs => [...jobs.values()];
   // A run cancelled between two jobs leaves every job it registered green and the rest skipped, and its `check` still
   // registers (`always()`), so the workflow run's own conclusion names that cancel (#2648).
-  const cancelledRun = new Set(cancelledRuns.map(String));
+  const cancelledRun = new Set(workflowRuns.filter(run => run.conclusion === 'cancelled').map(run => String(run.id)));
   const isCancelled = ({ id, jobs }) => (cancelledRun.has(id) || results(jobs).some(check => check.conclusion === 'cancelled'))
     && !results(jobs).some(check => check.status === 'completed' && !['success', 'cancelled'].includes(check.conclusion));
   const code = runs.filter(run => !isCancelled(run));
@@ -119,16 +130,16 @@ export function report(verdict, waitSeconds = 0) {
  * read again every `everySeconds`, for at most `waitSeconds`, and a wait that runs out judges the result still running,
  * or the missing one, as red. A read that answers green at the bound passes on it; the bound stops waiting on a suite
  * that is still running or not yet there, never a verdict that arrived. The head's cancelled workflow runs are read
- * after its check runs, so a cancel is never missed for a run whose jobs were read. The pull request's head (`fetchHead`)
+ * after its check runs, with their names, so a cancel or a repeat run is never missed for a run whose jobs were read. The pull request's head (`fetchHead`)
  * is read before the first read and after every pause: once it is not `headSha`, the verdict is `superseded` (#3540). `now`
  * and `sleep` are given so a test drives the clock instead of waiting.
  */
-export async function waitFor(fetchChecks, { runId, headSha, fetchHead = () => '', fetchCancelledRuns = () => [], waitSeconds = 0, everySeconds = 60, now = Date.now, sleep: pause = sleep } = {}) {
+export async function waitFor(fetchChecks, { runId, headSha, fetchHead = () => '', fetchRuns = () => [], waitSeconds = 0, everySeconds = 60, now = Date.now, sleep: pause = sleep } = {}) {
   // A bound or a poll that is not a number would keep the deadline from ever passing; judge at once instead.
   const wait = Number.isFinite(waitSeconds) && waitSeconds > 0 ? waitSeconds : 0;
   const every = Number.isFinite(everySeconds) && everySeconds > 0 ? everySeconds : 60;
   const deadline = now() + wait * 1000;
-  const read = () => judge(fetchChecks(), runId, fetchCancelledRuns());
+  const read = () => judge(fetchChecks(), runId, fetchRuns());
   // The pull request's head when it is no longer this commit, else null: a head that could not be read moves nothing,
   // so the edit keeps today's rules rather than passing on a guess (#3540).
   const movedTo = () => {
@@ -169,7 +180,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     return run.stdout.split('\n').filter(Boolean).map(line => JSON.parse(line));
   };
   const readChecks = () => read(`repos/${process.env.REPO}/commits/${process.env.HEAD_SHA}/check-runs?per_page=100&filter=all`, '.check_runs[] | {id, name, status, conclusion, details_url}', 'check runs');
-  const readCancelledRuns = () => read(`repos/${process.env.REPO}/actions/runs?head_sha=${process.env.HEAD_SHA}&per_page=100`, '.workflow_runs[] | select(.conclusion == "cancelled") | .id', 'workflow runs');
+  const readRuns = () => read(`repos/${process.env.REPO}/actions/runs?head_sha=${process.env.HEAD_SHA}&per_page=100`, '.workflow_runs[] | {id, conclusion, display_title}', 'workflow runs');
   // The pull request's head (#3540). A read that fails proves no newer head, so it is named and the wait goes on as before.
   const readHead = () => {
     if (!process.env.PR_NUMBER) return '';
@@ -179,7 +190,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   };
   const asked = Number(process.env.EDIT_WAIT_SECONDS ?? 0);
   const waitSeconds = Number.isFinite(asked) && asked > 0 ? asked : 0;
-  const verdict = await waitFor(readChecks, { runId: process.env.RUN_ID, headSha: process.env.HEAD_SHA, fetchHead: readHead, fetchCancelledRuns: readCancelledRuns, waitSeconds });
+  const verdict = await waitFor(readChecks, { runId: process.env.RUN_ID, headSha: process.env.HEAD_SHA, fetchHead: readHead, fetchRuns: readRuns, waitSeconds });
   for (const [stream, line] of report(verdict, waitSeconds)) console[stream](line);
   // `check` reads the newer head from here and judges nothing of this run's (scripts/ci-verdict.mjs superseded).
   if (verdict.state === 'superseded' && process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `superseded-by=${verdict.by}\n`);

@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { load } from 'js-yaml';
-import { judge, report, waitFor } from '../scripts/pr-edit-code-result.mjs';
+import { REPEAT_BY_HAND, judge, report, waitFor } from '../scripts/pr-edit-code-result.mjs';
 
 // #2407: a title or body edited alone runs no suite (scripts/ci-verdict.mjs), so `check` reads the commit's code result
 // before it can pass: the newest suite result that is not skipped and not this run's own must be green, and a failed one
@@ -219,14 +219,14 @@ test('a run cancelled between two jobs, its registered jobs all green, is cancel
   const cancelledBetween = [runJob(60, 600, 'changes', 'completed', 'success'), runJob(60, 601, 'fast', 'completed', 'success'),
     runJob(60, 602, 'image', 'completed', 'success'), runJob(60, 603, 'integration', 'completed', 'skipped'), runJob(60, 604, 'check', 'completed', 'failure')];
   assert.equal(judge(cancelledBetween, '99').state, 'green', 'the check runs alone cannot tell');
-  assert.equal(judge(cancelledBetween, '99', [60]).state, 'cancelled');
-  assert.equal(judge(cancelledBetween, '99', ['60']).state, 'cancelled', 'a run id read as text');
+  assert.equal(judge(cancelledBetween, '99', [{ id: 60, conclusion: 'cancelled' }]).state, 'cancelled');
+  assert.equal(judge(cancelledBetween, '99', [{ id: '60', conclusion: 'cancelled' }]).state, 'cancelled', 'a run id read as text');
   // Beside another finished code run, it is left out like any cancelled run.
-  assert.equal(judge([...green, ...cancelledBetween], '99', [60]).state, 'green');
+  assert.equal(judge([...green, ...cancelledBetween], '99', [{ id: 60, conclusion: 'cancelled' }]).state, 'green');
   // A real failure in the cancelled run still reads red.
-  assert.equal(judge([...cancelledBetween, runJob(60, 605, 'database', 'completed', 'failure')], '99', [60]).state, 'red');
+  assert.equal(judge([...cancelledBetween, runJob(60, 605, 'database', 'completed', 'failure')], '99', [{ id: 60, conclusion: 'cancelled' }]).state, 'red');
   const { fetch } = snapshots(cancelledBetween);
-  const verdict = await waitFor(fetch, { runId: '99', fetchCancelledRuns: () => [60], waitSeconds: 30, everySeconds: 10, ...clock() });
+  const verdict = await waitFor(fetch, { runId: '99', fetchRuns: () => [{ id: 60, conclusion: 'cancelled' }], waitSeconds: 30, everySeconds: 10, ...clock() });
   assert.equal(verdict.state, 'red');
   assert.ok(errors(verdict, 30).every(line => line.includes('rerun the code')), 'the bound names the cancel');
 });
@@ -250,7 +250,7 @@ test('a cancelled edit run whose edit-code-result skipped or never registered is
 test('a cancelled code run whose fast skipped but another judged job ran is still a code run', () => {
   const cancelledCode = [runJob(70, 700, 'changes', 'completed', 'success'), runJob(70, 701, 'fast', 'completed', 'skipped'),
     runJob(70, 702, 'database', 'completed', 'failure'), runJob(70, 703, 'check', 'completed', 'failure')];
-  const verdict = judge([...green, ...cancelledCode], '99', [70]);
+  const verdict = judge([...green, ...cancelledCode], '99', [{ id: 70, conclusion: 'cancelled' }]);
   assert.equal(verdict.state, 'red');
   assert.ok(errors(verdict).some(line => line.includes('newest database result is failure')));
 });
@@ -416,4 +416,27 @@ test('the edit job reads the pull request\'s head and hands a newer one to check
   assert.equal(step.env.PR_NUMBER, '${{ github.event.pull_request.number }}');
   assert.equal(edit.permissions['pull-requests'], 'read');
   assert.equal(edit.outputs['superseded-by'], `\${{ steps.${step.id}.outputs.superseded-by }}`);
+});
+
+// #3662: a manual `repeat` run (#2566) on the head tested chosen specs, not the head's code, so it is never the code
+// result, however it ended. Run 50037367947 on #3658: its planner refused the list (`changes` failed), it was cancelled,
+// and its cancelled `boot` and `smoke` were newer than the pull request run's green, so every later edit read red. Such a
+// run is told apart by its name (`ci.yml`'s `run-name`, REPEAT_BY_HAND), or by its `repeat (n)` legs.
+test('a manual repeat run on the head is never the code result, whether it failed, was cancelled or passed', async () => {
+  const repeatRun = [runJob(70, 700, 'changes', 'completed', 'failure'), runJob(70, 701, 'boot', 'completed', 'cancelled'),
+    runJob(70, 702, 'smoke', 'completed', 'cancelled'), runJob(70, 703, 'database', 'completed', 'cancelled'), runJob(70, 704, 'check', 'completed', 'failure')];
+  const named = [{ id: 70, conclusion: 'cancelled', display_title: REPEAT_BY_HAND }];
+  assert.equal(judge([...green, ...repeatRun], '99', named).state, 'green', 'the pull request run answers');
+  assert.equal(judge([...green, ...repeatRun], '99', [{ id: 70, conclusion: 'cancelled', display_title: 'CI by hand' }]).state, 'red', 'an unnamed run by hand still tested code');
+  // A repeat run is known by its legs too, its name unread.
+  const legs = [runJob(80, 800, 'changes', 'completed', 'success'), runJob(80, 801, 'image', 'completed', 'success'),
+    runJob(80, 802, 'repeat (1)', 'completed', 'failure'), runJob(80, 803, 'repeat (2)', 'completed', 'cancelled'), runJob(80, 804, 'check', 'completed', 'failure')];
+  assert.equal(judge([...green, ...legs], '99', [{ id: 80, conclusion: 'cancelled' }]).state, 'green');
+  // Alone on the head, it is no result at all: the edit waits for a code run, as on an empty commit.
+  assert.equal(judge(repeatRun, '99', named).state, 'none');
+  const { fetch } = snapshots([...green, ...repeatRun]);
+  const verdict = await waitFor(fetch, { runId: '99', fetchRuns: () => named, ...clock() });
+  assert.equal(verdict.state, 'green');
+  // The workflow runs are read with their names, so the script knows a repeat run.
+  assert.match(readFileSync('scripts/pr-edit-code-result.mjs', 'utf8'), /actions\/runs\?head_sha=[^\n]*display_title/);
 });
