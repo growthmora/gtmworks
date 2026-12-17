@@ -57,15 +57,18 @@ function read(text:string) { try { return text?JSON.parse(text):null; } catch { 
 const inside=(page:Page)=>page.frameLocator('iframe');
 /** The notifications since `after`, by id: each one's id, and who it went to, by the person's seed name, and its kind. */
 const notesSince=async (after:number)=>(await laneRowsAsync(`select id,person_id,kind from plan_board.notifications where id>${after} order by id`))
- .map(row=>({id:Number(row.id),told:`${named[row.person_id as string]??row.person_id} ${row.kind}`}));
-const toldOf=(notes:{told:string}[])=>notes.map(one=>one.told).sort();
+ .map(row=>({id:Number(row.id),to:`${named[row.person_id as string]??row.person_id} ${row.kind}`}));
+/** Each note's person and kind, sorted. */
+const toldOf=(notes:{to:string}[])=>notes.map(one=>one.to).sort();
 
 test('through the gate, each notification reaches the people it is about and no one else, and each person reads and marks their own',async({browser})=>{
  // The five sign in at once, each in their own browser: one after another they took a quarter of the test's time, and on a
  // loaded shard the whole journey ran past its 60 s (#2114).
  const [admin,member,observer,viewer,owner]=await Promise.all(['reviewer','manager','multi','viewer','omar'].map(name=>signedIn(browser,`${name}@example.com`,home)));
- // Who each notification since the last read went to, and its kind, sorted; the next read starts after them. One read of
- // the lane's database a step, each a `docker exec` (#2114): a second read for the highest id took the rest of the time.
+ // Who each notification since the last read went to, and its kind, sorted, and the mark moved past them, so the next read
+ // starts after them (a bare call only moves it). A step's notifications are written in its request's own transaction, so
+ // one read of the lane's database a step, each a `docker exec`, is enough (#2114): a second read for the highest id took
+ // the rest of the time.
  let at=0;
  const told=async ()=>{ const notes=await notesSince(at); at=notes.at(-1)?.id??at; return toldOf(notes); };
  try {
@@ -83,10 +86,10 @@ test('through the gate, each notification reaches the people it is about and no 
   expect((await call(viewer.request,'PUT',`boards/${board}/watch`,{watching:true})).status).toBe(200);
   expect(await told()).toEqual(['manager addedToBoard','multi addedToBoard']);
 
-  const step=async(done:Promise<{status:number,body:unknown}>,toldNow:string[])=>{
+  const step=async(done:Promise<{status:number,body:unknown}>,expected:string[])=>{
    const answer=await done;
    expect(answer.status,JSON.stringify(answer.body)).toBeLessThan(300);
-   expect(await told()).toEqual([...toldNow].sort());
+   expect(await told()).toEqual([...expected].sort());
   };
   // Put on the card: the person put on it, and whoever follows it, of someone put on it.
   await step(call(admin.request,'POST',`cards/${card}/members`,{person:people.manager}),['manager addedToCard','multi memberAddedToCard','viewer memberAddedToCard']);
