@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './offline-browser';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -71,9 +71,13 @@ test.beforeAll(async () => {
   NEXT_PUBLIC_SUPABASE_ANON_KEY: 'stand-in', SUPABASE_SERVICE_ROLE_KEY: 'stand-in', WEBHOOK_ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', APP_ORIGIN: origin,
   GTMWORKS_SELF_HOSTED: 'true', BUNDLED_HERMES_URL: 'http://127.0.0.1:9', HERMES_API_KEY: 'stand-in', GTMWORKS_WEB_ROLE: '' } });
  let said = '';
- app.stdout?.on('data', chunk => { said += chunk; });
- app.stderr?.on('data', chunk => { said += chunk; });
- for (const end = Date.now() + 30000; Date.now() < end && !/listening/.test(said);) await new Promise(done => setTimeout(done, 100));
+ // Ready when it says it is listening; one that exits first has failed to start.
+ await new Promise<void>(done => {
+  const heard = (chunk: Buffer) => { said += chunk; if (/listening/.test(said)) done(); };
+  app.stdout?.on('data', heard);
+  app.stderr?.on('data', heard);
+  app.on('exit', () => done());
+ });
  expect(said, 'the built app starts').toMatch(/listening/);
 });
 test.afterAll(async () => {
