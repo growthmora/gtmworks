@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { acknowledgedWrite, caught, evidenceFormat, exactlyOnce, expectedObservations, failedCandidate, failureCases, faultBoundary, heldCases, inFlight, inFlightAtFault, judgeAgain } from '../scripts/pair-handoff-verdict.mjs';
+import { acknowledgedWrite, caught, evidenceFormat, evidenceFormats, exactlyOnce, expectedObservations, failedCandidate, failureCases, faultBoundary, heldCases, inFlight, inFlightAtFault, judgeAgain } from '../scripts/pair-handoff-verdict.mjs';
 
 // #3526: a candidate that fails at each boundary of a switch. The checks the pair handoff proof judges each case by,
 // each with a passing control, the broken counterexample it catches, and a missing observation it never reads as a pass.
@@ -132,7 +132,7 @@ test('evidence formats are placed by the order they came, not by their ticket\'s
   const once = { check: 'exactlyOnce', args: [[{ key: 'saved', count: 1 }]] };
   // The order the formats came in: #3532, #3526's branch before it took in #3561, #3561, then #3615 (the branch with
   // #3561 in it, which records the matrix as judged now). Their numbers are not that order.
-  assert.equal(evidenceFormat, 3615);
+  assert.equal(evidenceFormat, 3527, 'the integrated replay (#3527) came last');
   const judged = format => judgeAgain({ format, observations: { case: refused, older: once, ownerRead: once } }, expected);
   const current = judged(3615);
   assert.equal(current.case.verdict, 'pass');
@@ -205,8 +205,8 @@ test('every observation judged by a finished answer is defined by the format tha
   for (const name of ['old tab: Server Action saved exactly once after the switch', 'old tab: Server Action saved exactly once after rollback',
     'old tab: every request served by the build that drew it, its API by the owner', 'candidate-era tab after rollback: files, RSC read and Server Action on its own build']) {
     const found = expectedObservations.find(observation => observation.name === name);
-    assert.equal(found?.defined, 3615, name);
-    const replayed = judgeAgain({ format: 3561, observations: { [name]: { check: found.check, args: found.check === 'oneOwner' ? [[{ id: 'x', owner: 'web', destinations: ['web'], effects: 1 }]] : [[{ key: 'saved', count: 1 }]] } } }, [found]);
+    assert.ok(evidenceFormats.indexOf(found?.defined) >= evidenceFormats.indexOf(3615), name);
+    const replayed = judgeAgain({ format: 3561, observations: { [name]: { check: found.check, args: found.check === 'oneOwner' ? [(found.owners ?? [{ id: 'x', owner: 'web' }]).map(({ id, owner, prefix }) => ({ id: prefix ? `${id}1` : id, owner, destinations: [owner], effects: 1 }))] : [[{ key: 'saved', count: 1 }]] } } }, [found]);
     assert.equal(replayed[name].verdict, 'inconclusive', `${name}: #3561's evidence did not check that the answer finished`);
   }
 });
@@ -219,7 +219,8 @@ test('a write begun before the fault: reached the candidate and never sent to A 
   assert.equal(inFlight([{ ...held, to: ['candidate', 'web'], sent: [4100, null] }]).verdict, 'inconclusive', 'A\'s bytes unknown');
   // The overlap with the fault: begun before it is seen, its bytes leaving before it is not, so never a pass here.
   assert.equal(inFlightAtFault({ began: true, sentBeforeFault: null }).verdict, 'inconclusive');
-  assert.equal(inFlightAtFault({ began: true, sentBeforeFault: false }).verdict, 'inconclusive', 'its bytes left after the fault');
+  // #3527: a write first sent after the fault was not in flight at it: the case did not exercise one, which fails.
+  assert.equal(inFlightAtFault({ began: true, sentBeforeFault: false }).verdict, 'fail', 'its bytes left after the fault');
   assert.equal(inFlightAtFault(null).verdict, 'inconclusive', 'no such write');
   assert.equal(inFlightAtFault({ began: true, sentBeforeFault: true }).verdict, 'pass', 'only a seen overlap passes');
   assert.deepEqual(heldCases, ['slow candidate, immediately after commit', 'slow candidate, after an acknowledged write']);

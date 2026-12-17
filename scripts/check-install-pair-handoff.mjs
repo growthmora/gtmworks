@@ -27,9 +27,10 @@
 // install back to verified A on the candidate's first failure, and every write across it is read back once.
 //   APP_ORIGIN, NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, ENGINE_KEY, PAIR_CANDIDATE_IMAGE,
 //   PAIR_REPEAT_IMAGE (a second build of A's source), PLAN_BOARD_RECEIVING_SECRET, PAIR_EVIDENCE
-//   (pair-handoff-evidence.json), PAIR_PROBE_MS (100), PAIR_SEED (3502), PAIR_HOLD_SECONDS (150), PAIR_BLIND_LIMIT_MS (1000)
+//   (pair-handoff-evidence.json), PAIR_PROBE_MS (100), PAIR_SEED (3502), PAIR_HOLD_SECONDS (150), PAIR_BLIND_LIMIT_MS (1000),
+//   PAIR_REVISION (the commit run, recorded)
 import assert from 'node:assert/strict';
-import { request as httpRequest } from 'node:http';
+import { createServer, request as httpRequest } from 'node:http';
 import { connect } from 'node:net';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -37,6 +38,12 @@ import { performance } from 'node:perf_hooks';
 import { chromium } from 'playwright';
 import { compareBuilds, identityFrom } from './pair-build-identity.mjs';
 import { acknowledgedWrite, destinationsOf, evidenceFormat, failureCases, faultBoundary, heldCases, judgeAgain, liveReadCarried, overall, ownerReadDuring, routedTo, withRequests } from './pair-handoff-verdict.mjs';
+// #3527, the integrated replay: every observation is recorded raw, for scripts/pair-handoff-verdict.mjs to judge again from
+// it: the bytes each file was served against its build's own manifest, each document's status and route, requests that
+// failed before an answer and whether its code ran, the install's own rows of each comment and move (never a substring
+// of a history read), both answers and both reads of competing writes, the Screen's refusals and the Owner's socket, and
+// the candidate's own sockets around a fault. The run also records what it ran: the revision, both apps' images and
+// builds, the pinned Add-on, the Engine, worker, gateway and database images.
 import { ownerKey, ownerKeyHeader, openTurnsPath } from '../lib/open-turns-read.mjs';
 
 const origin=process.env.APP_ORIGIN||'http://127.0.0.1:3000';
@@ -61,9 +68,27 @@ const keyFrom=of=>createHash('sha256').update(of).digest('hex').replace(/^(.{8})
 const started=performance.now();
 const now=()=>Math.round((performance.now()-started)*10)/10;
 const sleep=(/** @type {number} */ ms)=>new Promise(resolve=>setTimeout(resolve,ms));
+const sha256=(/** @type {Buffer|string} */ bytes)=>createHash('sha256').update(bytes).digest('hex');
+/** Every change a board stream carried (#3527), parsed whole from the socket's text: each JSON object that starts a change
+ * frame, read to its balanced end, with its entry's kind, card and what it holds; a frame that does not parse is kept as
+ * unreadable, never dropped. @param {string} text */
+function changeFrames(text) {
+ const out=[];
+ for(let at=text.indexOf('{"kind":"change"');at!==-1;at=text.indexOf('{"kind":"change"',at+1)) {
+  let depth=0, quoted=false, escaped=false, end=-1;
+  for(let index=at;index<text.length;index++) {
+   const char=text[index];
+   if(quoted) { if(escaped) escaped=false; else if(char==='\\') escaped=true; else if(char==='"') quoted=false; continue; }
+   if(char==='"') quoted=true; else if(char==='{') depth++; else if(char==='}'&&--depth===0) { end=index; break; }
+  }
+  try { const frame=JSON.parse(Buffer.from(text.slice(at,end+1),'latin1').toString('utf8')); out.push({id:String(frame.id),kind:frame.entry?.kind??null,card:frame.entry?.card??null,after:frame.entry?.after??null}); }
+  catch { out.push({id:null,kind:'unreadable',card:null,after:null}); }
+ }
+ return out;
+}
 
 /** @type {any} */
-const evidence={issue:3502,format:evidenceFormat,seed,cadenceMs:cadence,blindLimitMs:blindLimit,holdSeconds,origin,phases:[],identities:{},journeys:{},observations:{},notes:[],errors:[],commands:{count:0,kept:[]}};
+const evidence={issue:3502,replay:3527,revision:process.env.PAIR_REVISION||null,format:evidenceFormat,seed,cadenceMs:cadence,blindLimitMs:blindLimit,holdSeconds,origin,phases:[],identities:{},journeys:{},observations:{},notes:[],errors:[],commands:{count:0,kept:[]}};
 /** Every command the run makes (a Docker call, a command in a container), redacted: its words cut at 100 characters, a
  * long token (a key, a token, a hash) replaced, never an environment value; the first 600 kept, all counted (#3523). */
 const command=(/** @type {string} */ where,/** @type {string[]} */ words)=>{
@@ -210,6 +235,8 @@ function handWritten(method,path,cookie,body,{between=null,dropAfter=null,lose=f
 const builds={A:null,B:null};
 /** @type {{A:Set<string>,B:Set<string>}} */
 const statics={A:new Set(),B:new Set()};
+/** Each build's own bytes of every script and stylesheet (#3527): path to digest, read from the build. @type {{A:Map<string,string>,B:Map<string,string>}} */
+const digests={A:new Map(),B:new Map()};
 /** The generation a page or RSC answer names by its build's identity (Next's deploymentId: the page's `data-dpl-id` and
  * every file it loads, `?dpl=<id>`), `mixed` when it names both, null when none. */
 const generationOf=(/** @type {string} */ text)=>{
@@ -223,6 +250,11 @@ async function buildOf(container) {
  const read=async(/** @type {string[]} */ cmd)=>(await inside(container,cmd,{timeout:30000})).out;
  const files=(await read(['find','/app/.next/static','-type','f'])).split(/\r?\n/).map(line=>line.trim()).filter(Boolean).map(line=>line.replace('/app/.next/static/',''));
  return identityFrom(await read(['cat','/app/.next/BUILD_ID']),await read(['cat','/app/.next/server/server-reference-manifest.json']),files,await read(['cat','/app/.next/required-server-files.json']));
+}
+/** The bytes of each script and stylesheet a running build serves (#3527), from its own `.next/static`: path to digest. */
+async function digestsOf(container) {
+ const read=await inside(container,['sh','-c',"cd /app/.next/static && find . -type f \\( -name '*.js' -o -name '*.css' \\) -exec sha256sum {} +"],{timeout:60000});
+ return new Map(read.out.split('\n').map(line=>line.trim().split(/\s+/)).filter(parts=>parts.length===2&&/^[0-9a-f]{64}$/.test(parts[0])).map(([digest,file])=>[`/_next/static/${file.replace(/^\.\//,'')}`,digest]));
 }
 /** The Server Actions' encryption key of a running build, held in memory only to look for it where it must never be
  * (#3525): never recorded, logged or written. */
@@ -284,6 +316,20 @@ import { createServer } from 'node:http';
 import { smtpCatcher } from '/sink/smtp-catcher.mjs';
 const sink=await smtpCatcher({host:'127.0.0.1',port:2525});
 createServer((_request,response)=>{ response.setHeader('content-type','application/json'); response.end(JSON.stringify(sink.mails.map(({from,to,message})=>({from,to,subject:(message.match(/^Subject: (.*)$/m)||[])[1]||''})))); }).listen(2526,'127.0.0.1');`;
+
+// A watcher of the candidate's own sockets (#3527), started in its network namespace, which keeps sampling while the
+// candidate is paused: every 25 ms, each established connection on its port 3000, by the other end's address and port,
+// with the bytes it holds unread (`rx_queue`), one JSON line each, on the wall clock.
+const socketWatcher=`
+const fs=require('node:fs');
+const ipv4=hex=>hex.match(/../g).reverse().map(part=>parseInt(part,16)).join('.');
+setInterval(()=>{ const connections=[];
+ for(const file of ['/proc/net/tcp','/proc/net/tcp6']) { let text=''; try { text=fs.readFileSync(file,'utf8'); } catch { continue; }
+  for(const line of text.split('\\n').slice(1)) { const parts=line.trim().split(/\\s+/); if(parts.length<5||parts[3]!=='01') continue;
+   if(parseInt(parts[1].split(':')[1],16)!==3000) continue;
+   const [ip,port]=parts[2].split(':'); const plain=ip.length===8?ipv4(ip):ip.startsWith('0000000000000000FFFF0000')?ipv4(ip.slice(24)):ip;
+   connections.push({peer:plain+':'+parseInt(port,16),rx:parseInt(parts[4].split(':')[1],16)}); } }
+ console.log(JSON.stringify({at:Date.now(),connections})); },25);`;
 
 // ---- The gateway's routing ------------------------------------------------------------------------------------------
 const servedConf=readFileSync(nginxConf,'utf8');
@@ -437,6 +483,17 @@ try {
  assert.ok(a.identity,'A\'s build names itself (lib/build-identity.mjs)');
  evidence.identities.A={...evidence.identities.A,identity:a.identity,build:a.buildId,actions:a.actions.length,actionKeyHash:a.actionKeyHash,statics:a.statics.length};
  const runningAddon=evidence.identities.addon.image;
+ // What ran (#3527): the images of the Engine, the worker, the gateway and the database, the Add-on's own version, and each
+ // build's bytes, read from the containers themselves.
+ evidence.identities.engine={image:await imageOf(engine)};
+ evidence.identities.worker={image:await imageOf(worker)};
+ evidence.identities.gateway={image:await imageOf(gateway)};
+ evidence.identities.db={image:await imageOf(db)};
+ evidence.identities.addon.version=(await inside(addon,['node','-e',"console.log(require('/addon/package.json').version)"]).catch(()=>({out:''}))).out.trim().split('\n').pop()||null;
+ evidence.identities.revision=evidence.revision;
+ evidence.identities.delta='candidate B: one unused stylesheet rule appended to app/shell.css and app/settings.css (scripts/pair-handoff-candidate.sh)';
+ digests.A=await digestsOf(webA);
+ evidence.identities.A.digests=digests.A.size;
  // A second build of A's own source (scripts/pair-handoff-candidate.sh, unchanged): repeat builds are compared too.
  const again=await identityOfImage(repeatImage,`${candidateName}-repeat`);
  repeatKey=again.key;
@@ -538,14 +595,32 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  const boardPair=token('pair-board-stream');
  const boardLive=await liveOf(`${addonPath}/live?board=${board}&pair=${boardPair}`,member.cookie);
  assert.equal(boardLive.status,101,`the Member's board stream opens: ${boardLive.status}`);
- /** The activity ids of the changes a board stream carried, in the order it carried them. */
- const framesOf=live=>[...String(live.text??'').matchAll(/"kind":"change","id":"?([^,"}]+)/g)].map(found=>found[1]);
  /** A card move to another list; the board stream must carry its activity entry once. */
  const move=async(cookie,to,position)=>{
   const answer=await call('PATCH',`${addonPath}/api/cards/${card}`,cookie,{list:lists[to],position});
   return {status:answer.status,to};
  };
- const activityOf=async()=>{ const read=await call('GET',`${addonPath}/api/boards/${board}/activity`,admin.cookie); return Array.isArray(read.body)?read.body:null; };
+ /** A count read from the install's own tables: null when the read failed, never a number made up. */
+ const countOf=async(/** @type {string} */ query)=>{ const read=await sql(query).catch(()=>null); return read!==null&&/^\d+$/.test(read)?Number(read):null; };
+ /** The card's moves as the Add-on's own table holds them (#3527): each history row's id, who made it, its card, list and
+  * position; null when the read failed. */
+ const movesRead=async()=>{ const read=await sql(`select id||'|'||person_id||'|'||card_id||'|'||coalesce(after->>'list','')||'|'||coalesce(after->>'position','') from plan_board.activity where card_id='${card}' and kind='card.moved' order by id`).catch(()=>null);
+  return read===null?null:read.split('\n').filter(Boolean).map(line=>{ const [id,actor,cardId,list,position]=line.split('|'); return {id,actor,card:cardId,list,position:Number(position)}; }); };
+ /** Every move the run meant (#3527), anchored before anything is read back: who, which card, which list and position, and
+  * the history rows that appeared for the card while it was made. @type {any[]} */
+ const intendedMoves=[];
+ const anchored=async(/** @type {string} */ label,/** @type {string} */ actor,/** @type {string} */ to,/** @type {number} */ position,/** @type {()=>Promise<any>} */ act)=>{
+  const before=await movesRead(); const answer=await act(); const after=await movesRead();
+  intendedMoves.push({label,actor,card,list:lists[to],position,status:answer?.status??null,recorded:before&&after?after.filter(row=>!before.some(old=>old.id===row.id)):null});
+  return answer;
+ };
+ /** A comment's rows as the Add-on holds them (#3527): each comment of those words, its card, its author and the request
+  * key that wrote it; null when the read failed. */
+ const commentRows=async(/** @type {string} */ body)=>{ const read=await sql(`select c.id||'|'||c.card_id||'|'||coalesce(c.person_id::text,'')||'|'||coalesce(r.request_key::text,'') from plan_board.comments c left join plan_board.comment_requests r on r.comment_id=c.id where c.body='${body}' order by c.made_at,c.id`).catch(()=>null);
+  return read===null?null:read.split('\n').filter(Boolean).map(line=>{ const [id,cardId,author,key]=line.split('|'); return {id,card:cardId,author,key:key||null}; }); };
+ const commentCount=async(/** @type {string} */ body)=>(await commentRows(body))?.length??null;
+ const addedFor=(/** @type {string} */ id)=>countOf(`select count(*) from plan_board.activity where kind='comment.added' and after->>'comment'='${id}'`);
+ const describedAs=(/** @type {string} */ text)=>countOf(`select count(*) from plan_board.activity where card_id='${card}' and kind='card.described' and after->>'description'='${text}'`);
 
  // The old tabs: the Administrator on Settings' account choices (a Server Action and a lazily loaded stylesheet), and on the
  // Company home (an in-app move). Each sets a marker a reload would lose, and the Settings tab holds a draft typed into
@@ -553,8 +628,25 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  const contextOf=async(who)=>{ const context=await browser.newContext({baseURL:origin}); await context.addCookies([{name:cookieName,value:who.cookie.slice(cookieName.length+1),url:origin}]); return context; };
  const adminContext=await contextOf(admin);
  const responses=new Map();
- const watch=(page,label)=>{ const seen=[]; responses.set(label,seen); page.on('response',response=>{ const url=new URL(response.url()); const path=url.pathname; const headers=response.request().headers(); if(path.startsWith('/_next/static/')) seen.push({at:now(),path,dpl:url.searchParams.get('dpl'),status:response.status(),identity:staticOf(path)}); else if(headers.rsc||headers['next-action']) seen.push({at:now(),rsc:Boolean(headers.rsc),action:Boolean(headers['next-action']),identity:headers['x-deployment-id']??null,status:response.status(),path,request:response.headers()['x-pair-request']??null}); }); page.on('framenavigated',frame=>{ if(frame===page.mainFrame()) seen.push({at:now(),navigated:frame.url()}); }); return seen; };
+ // A tab's files are kept with their bytes' digest and the build they name (`dpl`), and a file whose request failed before
+ // any answer is kept too (#3527): a dropped script is no answer, never left out.
+ const watch=(page,label)=>{ const seen=[]; responses.set(label,seen);
+  page.on('requestfailed',request=>{ const url=new URL(request.url()); if(url.pathname.startsWith('/_next/static/')) seen.push({at:now(),failed:url.pathname,dpl:url.searchParams.get('dpl'),error:request.failure()?.errorText??null}); });
+  page.on('response',response=>{ const url=new URL(response.url()); const path=url.pathname; const headers=response.request().headers(); if(path.startsWith('/_next/static/')) { const entry={at:now(),path,dpl:url.searchParams.get('dpl'),status:response.status(),identity:staticOf(path),digest:/** @type {string|null|undefined} */ (undefined)}; seen.push(entry); response.body().then(body=>{ entry.digest=sha256(body); },()=>{ entry.digest=null; }); } else if(headers.rsc||headers['next-action']) seen.push({at:now(),rsc:Boolean(headers.rsc),action:Boolean(headers['next-action']),identity:headers['x-deployment-id']??null,status:response.status(),path,request:response.headers()['x-pair-request']??null}); }); page.on('framenavigated',frame=>{ if(frame===page.mainFrame()) seen.push({at:now(),navigated:frame.url()}); }); return seen; };
  const themeOf=async(person)=>(await json(`/rest/v1/people?select=theme&id=eq.${person}`,{headers:asService}))[0]?.theme??null;
+ /** A browser visit as it was served (#3527): the document's status and route, the build it names, every file it loaded
+  * with the build that file names and its bytes against that build's manifest, files that failed before an answer, and
+  * whether the app's own code ran in it (Next's client sets `window.next` when its bootstrap runs). */
+ const visitOf=async(page,seen,from,{route,status})=>{
+  for(const end=now()+5000;now()<end&&seen.slice(from).some(entry=>entry.path&&!entry.rsc&&!entry.action&&entry.digest===undefined);) await sleep(100);
+  const identity=generationOf(await page.content().catch(()=>''));
+  const manifest=identity==='A'?digests.A:identity==='B'?digests.B:new Map();
+  const entries=seen.slice(from);
+  const assets=entries.filter(entry=>entry.path&&!entry.rsc&&!entry.action&&entry.status!==undefined).map(entry=>({path:entry.path,dpl:entry.dpl,...(entry.dpl!==null?{dplIdentity:entry.dpl===builds.A?'A':entry.dpl===builds.B?'B':null}:{}),status:entry.status,identity:entry.identity,digest:entry.digest??null,expected:manifest.get(entry.path)??null}));
+  const failed=entries.filter(entry=>entry.failed).map(entry=>({path:entry.failed,dpl:entry.dpl,error:entry.error}));
+  const executed=await page.evaluate(()=>Boolean(/** @type {any} */ (globalThis).next?.version)).catch(()=>null);
+  return {at:now(),identity,browser:true,route,status,executed,failed,assets};
+ };
  const oldTab=await adminContext.newPage(); watch(oldTab,'old tab');
  await oldTab.goto(`/c/${slug}/settings?section=account`,{waitUntil:'networkidle'});
  const oldMarker=token('tab');
@@ -601,14 +693,36 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  };
  /** Every file of a build fetched from inside a tab as its own lazy loader asks for it (`?dpl=<its build>`), each
   * marked so the gateway's log names who answered. */
- const lazyFiles=async(page,files,identity,label)=>page.evaluate(async({files,identity,label})=>{ const out=[]; let n=0; for(const file of files) { const pair=`${label}-${n++}`; try { const answer=await fetch(`${file}?dpl=${identity}&pair=${pair}`,{cache:'no-store'}); out.push({file,pair,status:answer.status}); } catch(error) { out.push({file,pair,status:String(error)}); } } return out; },{files,identity,label});
+ const lazyFiles=async(page,files,identity,label)=>page.evaluate(async({files,identity,label})=>{ const out=[]; let n=0; for(const file of files) { const pair=`${label}-${n++}`; try { const answer=await fetch(`${file}?dpl=${identity}&pair=${pair}`,{cache:'no-store'}); const bytes=new Uint8Array(await answer.arrayBuffer()); const digest=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(byte=>byte.toString(16).padStart(2,'0')).join(''); out.push({file,pair,status:answer.status,type:answer.headers.get('content-type'),size:bytes.length,digest}); } catch(error) { out.push({file,pair,status:String(error),digest:null}); } } return out; },{files,identity,label});
+ /** Each fetched file judged by its bytes against the build that names it (#3527, scripts/pair-handoff-verdict.mjs servedBytes). */
+ const bytesOf=(/** @type {any[]} */ fetched,/** @type {Map<string,string>} */ manifest)=>fetched.map(found=>({file:found.file,status:found.status,type:found.type??null,size:found.size??null,digest:found.digest??null,expected:manifest.get(found.file)??null}));
+ /** A deferred module of a build run in a tab's own retained document (#3527): a script chunk of that build the document
+  * has not loaded yet, added to it as its own loader adds one (`?dpl=<build>`), seen run there by the bundler's chunk
+  * registry being called while it loads. Only a chunk is chosen, never a runtime; with no registry, or no chunk left, it
+  * is not observed (null). */
+ const runDeferred=async(page,files,identity)=>page.evaluate(async({files,identity})=>{
+  const loaded=new Set(performance.getEntriesByType('resource').map(entry=>new URL(entry.name).pathname));
+  const scope=/** @type {any} */ (globalThis);
+  const registryOf=()=>scope.TURBOPACK??scope.webpackChunk_N_E??null;
+  if(!registryOf()||typeof registryOf().push!=='function') return {executed:null,file:null,why:'no chunk registry in the document'};
+  for(const file of files.filter(found=>found.endsWith('.js')&&!loaded.has(found))) {
+   const text=await (await fetch(`${file}?dpl=${identity}`,{cache:'no-store'})).text().catch(()=>'');
+   if(!/^\s*\(\s*(globalThis\.TURBOPACK|self\.webpackChunk)/.test(text)||/TURBOPACK_CHUNK_LISTS|__turbopack_load__|function registerChunk/.test(text.slice(0,4000))) continue;
+   const registry=registryOf(); const push=registry.push; let pushed=0;
+   registry.push=function(...args) { pushed++; return push.apply(this,args); };
+   const loadedNow=await new Promise(resolve=>{ const script=document.createElement('script'); script.src=`${file}?dpl=${identity}`; script.onload=()=>resolve(true); script.onerror=()=>resolve(false); document.head.append(script); });
+   registry.push=push;
+   return {executed:loadedNow?pushed>0:false,file,why:loadedNow?null:'the script did not load'};
+  }
+  return {executed:null,file:null,why:'no chunk of the build left unloaded'};
+ },{files,identity}).catch(error=>({executed:null,file:null,why:String(error?.message).slice(0,80)}));
 
  // Baseline journeys on A: the controls each later journey is compared with.
  const themes=['light','dark','device'];
  const firstTheme=themes.find(theme=>theme!==oldTheme), secondTheme=themes.find(theme=>theme!==firstTheme&&theme!==oldTheme);
  const baselineTheme=await pressTheme(oldTab,firstTheme,admin.person);
  note(`baseline Server Action from the old tab: ${JSON.stringify(baselineTheme.actions)}; theme read back ${baselineTheme.saved}`);
- const baselineMove=await move(member.cookie,'Doing',1000);
+ const baselineMove=await anchored('baseline move to Doing',member.person,'Doing',1000,()=>move(member.cookie,'Doing',1000));
  const baselineComment=token('comment');
  const baselineCommented=await call('POST',`${addonPath}/api/cards/${card}/comments`,member.cookie,{body:baselineComment});
  note(`baseline move ${baselineMove.status}, comment ${baselineCommented.status}`);
@@ -711,8 +825,9 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  const firstStartWall=wall();
  const b=await buildOf(candidate);
  builds.B=b.identity; statics.B=new Set(b.statics);
+ digests.B=await digestsOf(candidate);
  const compared=compareBuilds(a,b);
- evidence.identities.B={image:await imageOf(candidate),identity:b.identity,build:b.buildId,actions:b.actions.length,actionKeyHash:b.actionKeyHash,statics:b.statics.length,compared,sharedActions:compared.actions.shared,aStaticsMissingInB:compared.statics.onlyA};
+ evidence.identities.B={image:await imageOf(candidate),identity:b.identity,build:b.buildId,actions:b.actions.length,actionKeyHash:b.actionKeyHash,statics:b.statics.length,digests:digests.B.size,compared,sharedActions:compared.actions.shared,aStaticsMissingInB:compared.statics.onlyA};
  evidence.identities.candidateProcesses=firstStart.processes;
  note(`candidate B: identity ${b.identity}, build ${b.buildId}, ${compared.actions.shared} of ${a.actions.length} Server Action ids shared with A, ${compared.statics.onlyA} of A's static files missing in B`);
  note(`candidate's first start: ${firstStart.sampled} samples, effects ${firstStart.effects.map(effect=>effect.what).join(', ')||'none'}`);
@@ -787,8 +902,6 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  const descriptionNow=async()=>(await call('GET',`${addonPath}/api/cards/${card}`,member.cookie)).body?.description??null;
  const startHealthy=async(container)=>{ await docker('POST',`/containers/${container}/start`); for(let left=240;left>0;left--) { if((await inspect(container))?.State?.Health?.Status==='healthy') return true; await sleep(500); } return false; };
  const pairB={build:b.identity,addon:runningAddon};
- /** How many times a text is in a read answer (a card's history). */
- const countIn=(text,haystack)=>JSON.stringify(haystack??'').split(text).length-1;
  // The routings of the pair: page parts to B with every document kept on its own build; back to A with B kept for
  // the documents it drew; and A alone, with B retired.
  const switched=()=>routedConf({page:candidateName,builds:{[builds.A]:'web',[builds.B]:candidateName}});
@@ -804,24 +917,29 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  const [slowSize,slowFile]=(await inside(webA,['sh','-c',"cd /app/.next && find static -type f -name '*.js' -exec wc -c {} + | grep -v ' total$' | sort -n | awk '{last=$0} !found&&$1>=150000{print;found=1} END{if(!found)print last}'"])).out.trim().split(/\s+/);
  const slowDigest=(await inside(webA,['sh','-c',`sha256sum /app/.next/${slowFile}`])).out.trim().split(/\s+/)[0];
  const oldPage=new URL(oldTab.url()).pathname;
+ // The RSC read's own bytes, its `pair` marker (the only part of the address that differs between reads) taken out, so a
+ // read of the same page made on A before and after is the reference a delayed one must match whole (#3527).
+ const rscDigest=async(/** @type {string} */ pair)=>oldTab.evaluate(async({page,identity,pair})=>{ const answer=await fetch(`${page}?pair=${pair}`,{headers:{RSC:'1','x-deployment-id':identity},cache:'no-store'}); const text=(await answer.text()).split(pair).join('<pair>'); return {status:answer.status,digest:[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text)))].map(byte=>byte.toString(16).padStart(2,'0')).join(''),size:text.length}; },{page:oldPage,identity:builds.A,pair}).catch(()=>({status:'failed',digest:null,size:null}));
  const sent=await oldTab.evaluate(async({file,identity,page,pairs})=>{
   // The bytes on the wire (compressed), or the body's own when the browser does not say.
   const sizeOf=async(url,init)=>{ const body=await (await fetch(url,{...init,cache:'no-store'})).arrayBuffer(); return performance.getEntriesByName(new URL(url,location.href).href).at(-1)?.encodedBodySize||body.byteLength; };
   return {file:await sizeOf(`/_next/${file}?dpl=${identity}&pair=${pairs.file}`),read:await sizeOf(`${page}?pair=${pairs.read}`,{headers:{RSC:'1','x-deployment-id':identity}})};
  },{file:slowFile,identity:builds.A,page:oldPage,pairs:{file:token('size-file'),read:token('size-rsc')}});
+ const rscBefore=await rscDigest(token('reference-rsc'));
  const paceOf=(/** @type {number} */ bytes)=>Math.max(16,Math.floor(bytes/12));
  const delayedFrom=now();
+ const delayedPairs={file:token(`slow-${paceOf(sent.file)}`),read:token(`slow-${paceOf(sent.read)}`)};
  const delayedReplies=oldTab.evaluate(async({file,identity,pairs})=>{
   const fileAnswer=await fetch(`/_next/${file}?dpl=${identity}&pair=${pairs.file}`,{cache:'no-store'});
   const bytes=new Uint8Array(await fileAnswer.arrayBuffer());
   const digest=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(byte=>byte.toString(16).padStart(2,'0')).join('');
   return {file:{status:fileAnswer.status,size:bytes.length,digest}};
- },{file:slowFile,identity:builds.A,pairs:{file:token(`slow-${paceOf(sent.file)}`)}}).then(found=>({...found,at:now()}),error=>({error:String(error?.message).slice(0,120),at:now()}));
+ },{file:slowFile,identity:builds.A,pairs:{file:delayedPairs.file}}).then(found=>({...found,at:now()}),error=>({error:String(error?.message).slice(0,120),at:now()}));
  const delayedRead=oldTab.evaluate(async({path,identity,pair})=>{
   const answer=await fetch(`${path}?pair=${pair}`,{headers:{RSC:'1','x-deployment-id':identity},cache:'no-store'});
-  const text=await answer.text();
-  return {status:answer.status,type:answer.headers.get('content-type'),size:text.length};
- },{path:oldPage,identity:builds.A,pair:token(`slow-${paceOf(sent.read)}`)}).then(found=>({...found,at:now()}),error=>({error:String(error?.message).slice(0,120),at:now()}));
+  const text=(await answer.text()).split(pair).join('<pair>');
+  return {status:answer.status,type:answer.headers.get('content-type'),size:text.length,digest:[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text)))].map(byte=>byte.toString(16).padStart(2,'0')).join('')};
+ },{path:oldPage,identity:builds.A,pair:delayedPairs.read}).then(found=>({...found,at:now()}),error=>({error:String(error?.message).slice(0,120),at:now()}));
  await sleep(1000);
  // A late answer: a comment whose request is half sent on A's routing and finished after the switch's commit.
  const lateComment=token('comment');
@@ -831,16 +949,13 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  const lateStatus=await handWritten('POST',`${addonPath}/api/cards/${card}/comments`,member.cookie,{body:lateComment},{between:async()=>{ const routed=await attemptSwitch('page parts to B','accepted',candidate,pairB,switched(),{identities:['B']}); if(routed&&routings.at(-1)?.confirmed===true) committed=now(); }});
  note(`a comment half sent before the switch and finished after it (the switch committed at ${committed} ms): ${lateStatus}`);
  const [delayedFile,delayedRsc]=await Promise.all([delayedReplies,delayedRead]);
- const delayed=[
-  {key:`A's file of ${slowSize} bytes, asked at ${Math.round(delayedFrom)} ms, answered at ${Math.round(delayedFile.at)} ms`,count:!committed?null:delayedFile.file?.status===200&&delayedFile.file.digest===slowDigest&&delayedFile.at>committed?1:0},
-  {key:`an RSC read of the old tab's page, answered at ${Math.round(delayedRsc.at)} ms`,count:!committed?null:delayedRsc.status===200&&/text\/x-component/.test(delayedRsc.type??'')&&delayedRsc.at>committed?1:0},
- ];
+ const rscAfter=await rscDigest(token('reference-rsc'));
  note(`delayed replies to the old tab across the switch (${sent.file} and ${sent.read} bytes sent): file ${delayedFile.file?.status??delayedFile.error} ${delayedFile.file?.digest===slowDigest?'A\'s own':'other'}, RSC ${delayedRsc.status??delayedRsc.error}, both after the commit: ${delayedFile.at>committed&&delayedRsc.at>committed}`);
  // New visits after the commit: a new tab, then a candidate-era Settings tab of the Member, with a marker and a draft.
  const memberContext=await contextOf(member);
  const newTab=await memberContext.newPage(); const newSeen=watch(newTab,'new tab');
- await newTab.goto(`/c/${slug}/home`,{waitUntil:'networkidle'});
- const newVisit={at:now(),identity:generationOf(await newTab.content()),assets:newSeen.filter(seen=>seen.path&&seen.dpl!==undefined&&!seen.rsc&&!seen.action).map(seen=>({identity:seen.identity,status:seen.status}))};
+ const newOpened=await newTab.goto(`/c/${slug}/home`,{waitUntil:'networkidle'}).catch(()=>null);
+ const newVisit=await visitOf(newTab,newSeen,0,{route:'/c/<slug>/home',status:newOpened?.status()??null});
  const bTab=await memberContext.newPage(); const bSeen=watch(bTab,'candidate-era tab');
  await bTab.goto(`/c/${slug}/settings?section=account`,{waitUntil:'networkidle'});
  const bIdentity=generationOf(await bTab.content());
@@ -868,6 +983,9 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  // The old tab's lazily loaded files: every static file of A's build, asked as its own loader asks (`?dpl=<A>`).
  const oldLazy=await lazyFiles(oldTab,a.statics,builds.A,token('pair-lazy-a'));
  const oldLazyMissing=oldLazy.filter(found=>found.status!==200);
+ // And one deferred module of A's, not yet loaded by the old tab's document, run in it after the switch (#3527).
+ const oldModule=await runDeferred(oldTab,a.statics,builds.A);
+ note(`a deferred module of A run in the old tab after the switch: ${oldModule.executed===true?'ran':oldModule.executed===false?'did not run':`not observed (${oldModule.why})`}`);
  note(`old tab's static files of A after the switch: ${oldLazy.length-oldLazyMissing.length} answered, ${oldLazyMissing.length} missing`);
  // The old tab's API through the gateway: a route and the Add-on, each marked; the owner answers both.
  const apiPair=token('pair-api');
@@ -883,7 +1001,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  const drafted=await saveDescription(member.cookie,draft);
  const overlapComment=token('comment');
  const overlapCommented=await call('POST',`${addonPath}/api/cards/${card}/comments`,member.cookie,{body:overlapComment});
- const overlapMove=await move(member.cookie,'Done',2000);
+ const overlapMove=await anchored('a move to Done during the overlap',member.person,'Done',2000,()=>move(member.cookie,'Done',2000));
  // Competing writes to one key from both generations at once: the same card's description, opened from the same text,
  // saved through A (inside its own process) and through B (inside its own). The one owner, the Add-on, must serialize them.
  const competing={A:token('same-key-a'),B:token('same-key-b')};
@@ -893,6 +1011,58 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  const competedTo=await descriptionNow();
  note(`competing writes to one description: through A ${competedA}, through B ${competedB}; kept ${competedTo===competing.A?'A\'s':competedTo===competing.B?'B\'s':'neither'}`);
  note(`Member's writes: description ${drafted.status}, comment ${overlapCommented.status}, move ${overlapMove.status}`);
+ // The Plan board's composer in a real browser at the install's own ingress (#3522, #3613, #3527): the Member's tab drawn
+ // by B opens the card, and its first comment is sent through the gateway and saved, its 201 then cut halfway through
+ // its JSON on the way back (a loopback server hands the browser the Add-on's own status and headers and half its
+ // body). The page must send the same key once more, draw the comment it is answered with once, let the box go and throw
+ // nothing; then a second comment, answered whole, saves and draws once too.
+ const composer=await (async()=>{
+  /** @type {{status:number,json:string}[]} */ const handed=[];
+  const cutServer=createServer((request,response)=>{ request.resume(); const {status,json}=/** @type {{status:number,json:string}} */ (handed.shift()); response.writeHead(status,{'content-type':'application/json','content-length':String(Buffer.byteLength(json))}); response.write(json.slice(0,Math.floor(json.length/2))); setTimeout(()=>response.socket?.destroy(),50); });
+  await new Promise(resolve=>cutServer.listen(0,'127.0.0.1',()=>resolve(undefined)));
+  const cutPort=/** @type {import('node:net').AddressInfo} */ (cutServer.address()).port;
+  const page=await memberContext.newPage();
+  const errors=[];
+  page.on('pageerror',error=>errors.push(String(error.message).slice(0,160)));
+  /** @type {{request:string,body:string,cut:boolean,status:number|null}[]} */ const attempts=[];
+  let cuts=0;
+  await page.route('**/plan/addon/api/cards/*/comments',async route=>{
+   if(route.request().method()!=='POST') return route.continue();
+   const sent=/** @type {{request:string,body:string}} */ (route.request().postDataJSON());
+   if(cuts>0) { cuts--; const answer=await route.fetch(); handed.push({status:answer.status(),json:await answer.text()}); attempts.push({...sent,cut:true,status:answer.status()}); return route.continue({url:`http://127.0.0.1:${cutPort}/cut`}); }
+   attempts.push({...sent,cut:false,status:null});
+   return route.continue();
+  });
+  const words=token('composer'), after=token('composer');
+  const result={drawnBy:null,attempts,errors,first:{words,cleared:null,drawn:null,drawnId:null,persisted:null,saveFailed:null},second:{words:after,cleared:null,drawn:null,drawnId:null,persisted:null},error:null};
+  try {
+   await page.goto(`/c/${slug}/plan/c/${card}`,{waitUntil:'networkidle'});
+   result.drawnBy=generationOf(await page.content());
+   const frame=page.frameLocator('iframe');
+   const open=frame.getByRole('dialog',{name:'Handoff card'});
+   const box=open.getByRole('textbox',{name:'Write a comment…'});
+   const comments=open.locator('.history-item.comment');
+   const write=async(/** @type {string} */ text)=>{ if(!await box.isVisible().catch(()=>false)) await open.getByRole('button',{name:'Write a comment…'}).click({timeout:15000}); await box.fill(text,{timeout:15000}); await box.press('Control+Enter'); };
+   const settle=async(/** @type {any} */ into,/** @type {string} */ text)=>{
+    for(const end=now()+15000;now()<end&&(await box.inputValue().catch(()=>null))!=='';) await sleep(200);
+    into.cleared=(await box.inputValue().catch(()=>null))==='';
+    for(const end=now()+10000;now()<end&&await comments.filter({hasText:text}).count()!==1;) await sleep(200);
+    into.drawn=await comments.filter({hasText:text}).count();
+    into.drawnId=await comments.filter({hasText:text}).first().getAttribute('data-comment',{timeout:2000}).catch(()=>null);
+    into.persisted=await commentRows(text);
+   };
+   cuts=1;
+   await write(words);
+   await settle(result.first,words);
+   result.first.saveFailed=await frame.getByText('Couldn’t save that change').count().catch(()=>null);
+   await write(after);
+   await settle(result.second,after);
+  } catch(error) { result.error=String(/** @type {Error} */ (error)?.message).slice(0,160); }
+  await page.close().catch(()=>null);
+  cutServer.close();
+  return result;
+ })();
+ note(`composer at the ingress, its first 201 cut: ${composer.attempts.length} attempts (${composer.attempts.map(found=>found.cut?`cut ${found.status}`:'whole').join(', ')}), drawn ${composer.first.drawn}, box ${composer.first.cleared?'let go':'held'}, ${composer.errors.length} page errors; then a whole one drawn ${composer.second.drawn}${composer.error?`; stopped: ${composer.error}`:''}`);
  // The old home tab, drawn by A before the switch, moves inside the app (a link, not a reload): its RSC read names A,
  // and the gateway keeps it on A.
  const softIdentity=generationOf(await homeTab.content());
@@ -900,8 +1070,8 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  note(`a tab of A (${softIdentity}) moving inside the app to ${softMove.to} after the switch: ${softMove.reads.length} RSC reads naming ${[...new Set(softMove.reads.map(read=>read.identity===builds.A?'A':read.identity===builds.B?'B':'none'))].join(',')}, marker ${softMove.kept===homeMarker?'kept':'lost (the page was reloaded)'}`);
  // A voluntary refresh: the person reloads that tab during the overlap, and gets B's coherent pair.
  const refreshFrom=homeSeen.length;
- await homeTab.reload({waitUntil:'networkidle'}).catch(error=>note(`the refresh did not finish: ${String(error.message).slice(0,80)}`));
- const refreshVisit={at:now(),identity:generationOf(await homeTab.content()),assets:homeSeen.slice(refreshFrom).filter(seen=>seen.dpl!==undefined).map(seen=>({identity:seen.identity,status:seen.status}))};
+ const refreshed=await homeTab.reload({waitUntil:'networkidle'}).catch(error=>{ note(`the refresh did not finish: ${String(error.message).slice(0,80)}`); return null; });
+ const refreshVisit=await visitOf(homeTab,homeSeen,refreshFrom,{route:new URL(homeTab.url()).pathname.replace(slug,'<slug>'),status:refreshed?.status()??null});
  note(`voluntary refresh during the overlap: generation ${refreshVisit.identity}, ${refreshVisit.assets.length} files`);
 
  // ---- The owners, across the overlap (#3523): every stateful piece reaches A, the worker or the Add-on, once ----
@@ -921,13 +1091,13 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  /** A Screen socket (ADR 0060) opened as a person, through the gateway or straight to one process; it answers the
   * RFB handshake with no password when asked, and records every control message it hears. */
  const screenAt=(base,cookie,pair)=>new Promise(resolve=>{
-  const seen={status:null,said:[],control:null,refused:null,closed:null,socket:null,bytes:Buffer.alloc(0)};
+  const seen={status:null,said:[],control:null,refused:null,refusedBy:null,closed:null,closedAt:null,socket:null,bytes:Buffer.alloc(0)};
   const socket=new WebSocketClient(`${base}/api/display/ws?company=${company}&agent=${profile.id}&pair=${pair}`,{headers:{cookie,origin,host:new URL(origin).host}});
   seen.socket=socket;
   socket.on('unexpected-response',(_request,answer)=>{ seen.status=answer.statusCode; answer.resume(); resolve(seen); });
   socket.on('open',()=>{ seen.status=101; resolve(seen); });
-  socket.on('message',(data,binary)=>{ if(binary) { seen.bytes=Buffer.concat([seen.bytes,data]); return; } try { const said=JSON.parse(String(data)); seen.said.push(said); if(said.control) seen.control=said.control; if(said.refused) seen.refused=said.refused; } catch { /* not ours */ } });
-  socket.on('close',code=>{ seen.closed=code; });
+  socket.on('message',(data,binary)=>{ if(binary) { seen.bytes=Buffer.concat([seen.bytes,data]); return; } try { const said=JSON.parse(String(data)); seen.said.push(said); if(said.control) seen.control=said.control; if(said.refused) { seen.refused=said.refused; seen.refusedBy=said.by??null; } } catch { /* not ours */ } });
+  socket.on('close',code=>{ seen.closed=code; seen.closedAt=now(); });
   socket.on('error',error=>{ seen.error=String(error.message).slice(0,120); resolve(seen); });
  });
  const until=async(/** @type {()=>unknown} */ ready,ms=20000)=>{ for(const end=now()+ms;now()<end;) { const found=ready(); if(found) return found; await sleep(200); } return null; };
@@ -1020,10 +1190,12 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  // ---- Recovery: back to A by routing, B kept for the documents it drew, then retired ----
  phase('recovery: routed back to verified A; B kept for the candidate-era tab, then retired');
  await route(back(),'all new visits to A (rollback by routing), B kept for its own documents',['A']);
+ // The card's moves and the competing description as they are right after the rollback, before anything else moves it.
+ const movesAfterRollback=await movesRead();
+ const overlapDescribed=await describedAs(draft), overlapComments=await commentCount(overlapComment);
  const deniedTabAfter=await deniedFromTab();
  const backVisit={at:now(),identity:generationOf((await call('GET',`/c/${slug}/home`,member.cookie)).text)};
  const descriptionAfterRollback=await descriptionNow();
- const history1=(await call('GET',`${addonPath}/api/cards/${card}/history`,member.cookie)).body;
  note(`after rollback: the competing writes' result ${descriptionAfterRollback===competedTo?'kept':'not kept'}`);
  // The old tab, still A's document, after rollback: its Server Action once more, its draft and its marker.
  const rolledTheme=await pressTheme(oldTab,firstTheme,admin.person);
@@ -1031,6 +1203,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  note(`old tab after rollback: Server Action ${JSON.stringify(rolledTheme.actions)}, theme read back ${rolledTheme.saved}; draft ${oldDraftAfterRollback===oldDraft?'kept':'lost'}`);
  // The candidate-era tab after rollback: its own files (`?dpl=<B>`), its Server Action and an in-app move, all on B.
  const bLazy=await lazyFiles(bTab,b.statics.filter(file=>!statics.A.has(file)),builds.B,token('pair-lazy-b'));
+ const bModule=await runDeferred(bTab,b.statics,builds.B);
  const memberTheme=await themeOf(member.person);
  const bThemeTo=themes.find(theme=>theme!==memberTheme);
  const bTheme=await pressTheme(bTab,bThemeTo,member.person);
@@ -1044,7 +1217,10 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  await until(()=>secondAgain.refused||secondAgain.control==='mine',15000);
  const leaseAfter=(await engineCall('display.status')).result?.lease?.holder??null;
  const screenAfter={holders:[['the Owner',ownerScreen],['the second claim',secondAgain]].filter(([,screen])=>screen.control==='mine').map(([who])=>who),second:secondAgain.refused?'refused':secondAgain.control==='mine'?'granted':null,lease:leaseAfter};
- note(`Screen after rollback: the Owner ${ownerScreen.control}, a second claim ${screenAfter.second}, lease ${leaseAfter}`);
+ // Whether the Owner's own socket stayed open from its take to here, before it gives control back (#3527).
+ const ownerClosedThrough=ownerScreen.closed;
+ const ownerName=await sql(`select coalesce(name,'') from public.people where id='${admin.person}'`).catch(()=>null);
+ note(`Screen after rollback: the Owner ${ownerScreen.control}${ownerClosedThrough===null?' (its socket open)':` (its socket closed ${ownerClosedThrough})`}, a second claim ${screenAfter.second} (${secondAgain.refused??'-'} by ${secondAgain.refusedBy===ownerName?'the Owner':'another'}), lease ${leaseAfter}`);
  for(const screen of [secondScreen,secondAgain,pageScreen]) screen.socket?.terminate();
  ownerScreen.socket.send(JSON.stringify({giveBack:true}));
  await until(()=>ownerScreen.said.some(said=>said.given),10000);
@@ -1068,8 +1244,6 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  const heldDelivered=await deliveredCount(heldTurn.conversation,heldWord);
  const baselineDelivered=await deliveredCount(baselineTurn.conversation,baselineWord);
  note(`Agent events in the Engine's sessions: baseline ${baselineDelivered}, held across the switch ${heldDelivered}`);
- const activity1=await activityOf();
- const moveIds=(activity1??[]).filter(entry=>entry.kind==='card.moved').map(entry=>String(entry.id));
  await startHealthy(candidate);
 
  // ---- Adverse cases ----
@@ -1207,6 +1381,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  const writesAcross=async(/** @type {number} */ index)=>{
   const comment=token('comment'), description=token('draft'), position=100000+index*1000+Math.floor(random()*900), list=['Ideas','Doing','Done'][index%3];
   const opened=(await call('GET',`${addonPath}/api/cards/${card}`,member.cookie)).body?.description??'';
+  const movesBefore=await movesRead();
   const turn={word:token('pair-event'),conversation:randomUUID(),sendKey:randomUUID(),at:now()};
   const turnBody={company,conversation:turn.conversation,sendKey:turn.sendKey,message:`Hold this Turn and answer with ${turn.word}.`,agent:profile.id};
   const lost=await Promise.all([
@@ -1233,6 +1408,10 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
     move:(await call('PATCH',`${addonPath}/api/cards/${card}`,member.cookie,{list:lists[list],position})).status,
     turn:await call('POST',`/api/conversations?pair=${token('pair-turn')}`,admin.cookie,turnBody,{timeout:60000}).then(answer=>`${answer.status}${answer.body?.again?' again':''}`),
     late:await late};
+   // The move whose answer was lost and which was sent again is one move: the rows that appeared from before its first
+   // sending to after its second are its own (#3527).
+   const movesAfter=await movesRead();
+   intendedMoves.push({label:`a move whose answer was lost, sent again (case ${index})`,actor:member.person,card,list:lists[list],position,status:answers.move,recorded:movesBefore&&movesAfter?movesAfter.filter(row=>!movesBefore.some(old=>old.id===row.id)):null});
    const effects=[
     {key:'a comment whose answer was lost, sent again with its key',count:landed.comment===1?await commentsOf(comment):null},
     {key:'a comment sent twice at once under one key',count:await commentsOf(twice)},
@@ -1241,6 +1420,17 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
     {key:'a move whose answer was lost, sent again to the same place',count:landed.move===1?await movesOf():null}];
    return {answers,effects,turn};
   }};
+ };
+ /** The candidate's sockets watched from its own network namespace (#3527, `socketWatcher`), from before a commit to after
+  * the case: its samples read from its log once the case is over, and the watcher removed. */
+ const watcherName=`${candidateName}-sockets`; made.add(watcherName);
+ const socketWatch=async()=>{
+  await docker('DELETE',`/containers/${watcherName}?force=true`).catch(()=>null);
+  const id=(await docker('POST',`/containers/create?name=${watcherName}`,{Image:nodeImage,User:'node',Tty:true,Entrypoint:['node','-e',socketWatcher],Cmd:[],Labels:{'gtmworks.pair-proof':'socket watcher'},HostConfig:{NetworkMode:`container:${candidate}`}})).Id;
+  await docker('POST',`/containers/${id}/start`);
+  await sleep(500);
+  return {read:async()=>String(await docker('GET',`/containers/${id}/logs?stdout=true&stderr=true`,undefined,{raw:true}).catch(()=>'')).split(/\r?\n/).map(line=>{ try { return JSON.parse(line); } catch { return null; } }).filter(found=>found&&typeof found.at==='number'),
+   remove:()=>docker('DELETE',`/containers/${id}?force=true`).catch(()=>null)};
  };
  const failureRecords=[];
  // The work in flight across the cases: a held Turn (and another halfway), its Conversation's live read, the board
@@ -1281,9 +1471,18 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
     const pair=token('stream-held');
     /** @type {()=>void} */ let faulted=()=>{};
     const faultDone=new Promise(resolve=>{ faulted=()=>resolve(undefined); });
-    flight.held=handWritten('POST',`/sign-in?pair=${pair}`,'',{held:pair,pad:'x'.repeat(4000)},{between:async()=>{ await sleep(300); await fault(); faulted(); }})
+    const heldBody={held:pair,pad:'x'.repeat(4000)};
+    // What of its body is sent after the fault: the second half (handWritten), and the whole request it is part of.
+    const heldLength=Buffer.byteLength(JSON.stringify(heldBody));
+    flight.heldBytes={total:heldLength,after:heldLength-Math.floor(heldLength/2)};
+    flight.held=handWritten('POST',`/sign-in?pair=${pair}`,'',heldBody,{between:async()=>{ await sleep(300); await fault(); faulted(); }})
      .then(line=>({pair,status:Number(String(line).split(' ')[1])||String(line).slice(0,40)}),()=>({pair,status:'failed'}));
     await faultDone;
+    // The delayed-until-after control (#3527): a write of the same kind first sent once the candidate is paused, whose
+    // connection the watcher must see only after the fault.
+    const controlPair=token('stream-control'), controlBody={held:controlPair,pad:'y'.repeat(9000)};
+    flight.controlBytes=Buffer.byteLength(JSON.stringify(controlBody));
+    flight.control=handWritten('POST',`/sign-in?pair=${controlPair}`,'',controlBody).then(line=>({pair:controlPair,status:Number(String(line).split(' ')[1])||String(line).slice(0,40)}),()=>({pair:controlPair,status:'failed'}));
     // And the same kind of write by the normal buffered route, its body read whole by the gateway first, sent once the
     // candidate is paused: the positive control of the live fixture that lets such a write go on to A.
     flight.buffered=heldWrite();
@@ -1292,13 +1491,15 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
   };
   if(boundary==='before routing') await faultNow();
   record.validated=await validate();
-  let ack=null, writes=null;
+  let ack=null, writes=null, watching=null;
   if(record.validated.passed) {
    if(boundary==='between validation and commit') await faultNow();
    const expect={id:record.validated.id,address:record.validated.address};
    record.revalidated=await validate(expect);
    if(record.revalidated.passed) {
     const conf=routedConf({page:/** @type {string} */ (expect.address),builds:{[builds.A]:'web',[builds.B]:/** @type {string} */ (expect.address)}});
+    // The held write's case watches the candidate's sockets from before the commit (#3527).
+    if(heldCases.includes(label)) watching=await socketWatch();
     record.commit=await route(conf,`page parts to the candidate at its validated address (${label})`,null,{settle:false,...boundary==='during commit'?{during:fault,after:afterFault}:boundary==='immediately after commit'?{after:faultNow}:{}});
     if(boundary==='after an acknowledged write') {
      // Seen serving before anything is written through it, then a write it acknowledges, then the writes whose
@@ -1316,6 +1517,13 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
    }
   }
   record.flight=Object.fromEntries(await Promise.all(Object.entries(flight).map(async([what,pending])=>[what,await pending])));
+  if(watching) {
+   // Only the samples around the fault are kept: three seconds each side, on the wall clock the watcher writes.
+   const faultWall=record.fault?Math.round(record.fault.at+Date.now()-now()):null;
+   record.socketSamples=faultWall===null?null:(await watching.read()).filter(sample=>Math.abs(sample.at-faultWall)<=3000);
+   record.faultWall=faultWall;
+   await watching.remove();
+  }
   if(ack) { record.ack={drawnBy:ack.drawnBy,to:ack.to,pressed:ack.pressed,themeAfter:await themeOf(admin.person)}; await ack.tab.close().catch(()=>null); }
   if(writes) record.writes={lost:writes.lost,landed:writes.landed,...await writes.again()};
   record.denied=await deniedRead().catch(()=>'failed');
@@ -1362,13 +1570,13 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  // A fresh browser, whose cache holds none of B's files, so every file is asked of the gateway.
  const mixedContext=await contextOf(member);
  const mixedTab=await mixedContext.newPage(); const mixedSeen=watch(mixedTab,'mixed tab');
- await mixedTab.goto(`/c/${slug}/settings?section=account`,{waitUntil:'networkidle'}).catch(()=>null);
- const mixedVisit={at:now(),identity:generationOf(await mixedTab.content()),assets:mixedSeen.filter(seen=>seen.dpl!==undefined).map(seen=>({identity:seen.identity,status:seen.status}))};
+ const mixedOpened=await mixedTab.goto(`/c/${slug}/settings?section=account`,{waitUntil:'networkidle'}).catch(()=>null);
+ const mixedVisit=await visitOf(mixedTab,mixedSeen,0,{route:'/c/<slug>/settings',status:mixedOpened?.status()??null});
  await mixedContext.close();
  await route(routedConf({page:'web',builds:{[builds.A]:'web'},deadAddon:true}),'broken: the Add-on\'s gate routed nowhere');
  const brokenLive=await liveOf(`${addonPath}/live?board=${board}`,member.cookie);
  await route(alone(),'all to A');
- const brokenMove=await move(member.cookie,'Ideas',3000);
+ const brokenMove=await anchored('a move to Ideas before the gateway is paused',member.person,'Ideas',3000,()=>move(member.cookie,'Ideas',3000));
  await sleep(1500);
  const gapFrom=now();
  await docker('POST',`/containers/${gateway}/pause`);
@@ -1533,8 +1741,6 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  const auditAfter=await dbAudit();
  const workersAfter=await workerCount();
  const deniedAfter=await deniedRead();
- const history2=(await call('GET',`${addonPath}/api/cards/${card}/history`,member.cookie)).body;
- const activity2=await activityOf();
  const log=await gatewayLog();
  evidence.routings=routings;
  evidence.boardStream={openedAt:'before warm-up',closedAt:boardLive.closedAt,during:memberSocketDuring};
@@ -1561,8 +1767,15 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  /** The gateway's lines of the browser's own requests (#3532), by each one's id; a request with no id, or none logged,
   * is a destination not observed (null), never left out. @param {{request?:string|null}[]} requests */
  const requestDestinations=requests=>[...new Set(requests.flatMap(asked=>{ const lines=asked.request?log.filter(line=>line.request===asked.request):[]; return lines.length?destinationsOf(lines):[null]; }))];
- observe('old tab: delayed replies across the switch, of its own build','exactlyOnce',[delayed]);
- observe('old tab: lazily loaded files of its own build','exactlyOnce',[oldLazy.map(found=>({key:found.file,count:found.status===200?1:0}))]);
+ // The delayed replies (#3527): when each began and ended against the switch's confirmation, the gateway's own line of each
+ // (sent to A), its status and its bytes against A's own and, for the RSC read, against the same read made on A before
+ // and after.
+ const delayedObserved={commit:committed||null,
+  file:{start:delayedFrom,end:delayedFile.at,status:delayedFile.file?.status??delayedFile.error??null,size:delayedFile.file?.size??null,expectedSize:Number(slowSize)||null,digest:delayedFile.file?.digest??null,expected:slowDigest||null,routed:routedTo(log.filter(line=>line.pair===delayedPairs.file),'web')},
+  rsc:{start:delayedFrom,end:delayedRsc.at,status:delayedRsc.status??delayedRsc.error??null,type:delayedRsc.type??null,size:delayedRsc.size??null,digest:delayedRsc.digest??null,reference:[rscBefore.digest,rscAfter.digest],referenceSizes:[rscBefore.size,rscAfter.size],routed:routedTo(log.filter(line=>line.pair===delayedPairs.read),'web')}};
+ observe('old tab: delayed replies across the switch, of its own build','delayedReplies',[delayedObserved]);
+ brokenFixture('a delayed reply cut short','delayedReplies',[{...delayedObserved,rsc:{...delayedObserved.rsc,digest:`${delayedObserved.rsc.digest??''}-cut`}}]);
+ observe('old tab: lazily loaded files of its own build','servedBytes',[bytesOf(oldLazy,digests.A),oldModule]);
  observe('old tab: API after the switch','exactlyOnce',[oldApi.map(found=>({key:found.path,count:found.status===200?1:0}))]);
  observe('old tab: Server Action saved exactly once after the switch','exactlyOnce',[[{key:`baseline theme ${firstTheme}`,count:savedOnce(baselineTheme,firstTheme)},{key:`theme ${secondTheme} pressed after the switch`,count:savedOnce(switchedTheme,secondTheme)}]]);
  observe('old tab: Server Action saved exactly once after rollback','exactlyOnce',[[{key:`theme ${firstTheme} pressed after rollback`,count:savedOnce(rolledTheme,firstTheme)}]]);
@@ -1590,36 +1803,55 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
   ...(bMove.reads.length?bMove.reads.map((read,index)=>({key:`its RSC read ${index+1} on B`,count:onB(read.request?log.filter(line=>line.request===read.request):[],read.status===200)})):[{key:'its RSC read on B',count:null}]),
   {key:'its Server Action on B',count:acknowledgedWrite({answers:bTheme.actions,stored:bTheme.saved===bThemeTo,lines:log,owner:'candidate'})},
   {key:'nothing of its build answered by A',count:routedTo(bLines,'candidate')}]]);
+ observe('candidate-era tab after rollback: its files are its build\'s own bytes','servedBytes',[bytesOf(bLazy,digests.B),bModule]);
  observe('candidate-era tab after rollback: no forced navigation','noForcedNavigation',[{opened:bMarker,now:bMove.kept===bMarker&&bDraftKept!==bDraft?'draft lost':bMove.kept,moved:bMove.moved}]);
  observe('fail closed: an unknown identity and a retired build are refused','refusedRequests',[refusals]);
  observe('no Server Action key exposed: client files, pages, image metadata, logs and evidence','noExposure',[exposure]);
- brokenFixture('old tab routed to the other build, its files','exactlyOnce',[misrouted.map(found=>({key:found.file,count:found.status===200?1:0}))]);
+ brokenFixture('old tab routed to the other build, its files','servedBytes',[bytesOf(misrouted,digests.A)]);
  brokenFixture('misdirected Server Action','exactlyOnce',[[{key:'the old tab\'s Server Action on the other build',count:misdirected.actions.length?(misdirectedSaved?1:0):null}]]);
  brokenFixture('unintended navigation, an old tab\'s RSC read on the other build','noForcedNavigation',[{opened:strayMarker,now:strayMove.kept,moved:strayMove.moved}]);
  brokenFixture('lost draft, an old tab reloaded','noForcedNavigation',[{opened:fixtureDraftBefore===fixtureDraft?fixtureDraft:'',now:fixtureDraftAfter}]);
  brokenFixture('API skew, an old tab\'s API answered off the owner','oneOwner',[[skewDelivery]]);
  brokenFixture('unknown identity served by the current build','refusedRequests',[unknownServed]);
  brokenFixture('the key in the server manifest that holds it','noExposure',[keyKept]);
- observe('writes during the overlap, read back after rollback','exactlyOnce',[[{key:'description saved during the overlap',count:drafted.status===200?countIn(draft,history1)?1:0:null},{key:'comment during the overlap',count:overlapCommented.status===201?countIn(overlapComment,history1):null},{key:'baseline comment on A',count:countIn(baselineComment,history2)},{key:'comment sent across the switch (late answer)',count:/ 201 /.test(lateStatus)?countIn(lateComment,history2):null},{key:'move during the overlap',count:overlapMove.status===200?moveIds.length>=2?1:0:null}]]);
- observe('lost acknowledgement and retry: comment exactly once','exactlyOnce',[[{key:'comment sent again after its answer was lost',count:countIn(lostAck,history2)}]]);
+ // Read from the Add-on's own rows (#3527), never as a substring of a history read: the description saved, each comment by
+ // its words; the moves are judged apart (movesKept).
+ observe('writes during the overlap, read back after rollback','exactlyOnce',[[{key:'description saved during the overlap',count:drafted.status===200?overlapDescribed:null},{key:'comment during the overlap',count:overlapCommented.status===201?overlapComments:null},{key:'baseline comment on A',count:baselineCommented.status===201?await commentCount(baselineComment):null},{key:'comment sent across the switch (late answer)',count:/ 201 /.test(lateStatus)?await commentCount(lateComment):null}]]);
+ const movesObserved={intended:intendedMoves.filter(intended=>['baseline move to Doing','a move to Done during the overlap'].includes(intended.label)),persisted:movesAfterRollback};
+ observe('moves: each intended move kept once, on its card, list and position, after the rollback','movesKept',[movesObserved]);
+ brokenFixture('a move read back on another list','movesKept',[{...movesObserved,persisted:movesAfterRollback?.map(row=>movesObserved.intended.some(intended=>intended.recorded?.some(recorded=>recorded.id===row.id))?{...row,list:lists.Ideas===row.list?lists.Doing:lists.Ideas}:row)??null}]);
+ // The comment retried after its answer was lost (#3522, #3527): the retry's own answer and the comment it names, the rows
+ // the Add-on holds of those words, its one history entry and its one entry on the board stream.
+ const lostRows=await commentRows(lostAck);
+ const lostId=lostRows?.length===1?lostRows[0].id:null;
+ const lostObserved={first:String(lostAnswer),retry:{status:retried.status,id:typeof retried.body==='object'&&retried.body?retried.body.id??null:null,complete:typeof retried.body==='object'&&retried.body!==null},persisted:lostRows,
+  added:lostId?await addedFor(lostId):null,frames:lostId?changeFrames(boardLive.text??'').filter(found=>found.kind==='comment.added'&&found.after?.comment===lostId).length:null,expected:{card,author:member.person,key:lostKey}};
+ observe('lost acknowledgement and retry: comment exactly once','retriedOnce',[lostObserved]);
+ const composerObserved={...composer,expected:{card,author:member.person}};
+ observe('the Plan board composer, its answer cut: saved and drawn once, the box usable, nothing thrown','composerUsable',[composerObserved]);
+ brokenFixture('the composer stuck on a cut answer','composerUsable',[{...composerObserved,errors:[...composerObserved.errors,'TypeError: the cut answer read as a comment'],first:{...composerObserved.first,cleared:false}}]);
+ brokenFixture('a retry refused while its comment was stored','retriedOnce',[{...lostObserved,retry:{...lostObserved.retry,status:503}}]);
  observe('a page drawn by B draws an Agent mid-Turn working, read from the owner','exactlyOnce',[[{key:'the held Turn\'s Agent drawn working by B',count:workingDrawn.status===200&&workingDrawn.drawnBy==='B'&&workingDrawn.open===true?(workingDrawn.working?1:0):null},
   {key:'B read the owner\'s open Turns while drawing it',count:workingDrawn.status===200&&workingDrawn.drawnBy==='B'?ownerReadDuring(log,{reader:'candidate',owner:'web',start:workingDrawn.start,end:workingDrawn.end}):null}]]);
  observe('Agent events exactly once','exactlyOnce',[[{key:'baseline Turn on A',count:baselineDelivered},{key:'Turn held across warm-up and switch',count:heldDelivered}]]);
- // Each side of the competing writes, acknowledged, is the text kept; refused (409, the text changed since it was opened)
- // it is not an effect; both acknowledged means one was overwritten unseen, a lost write.
- const competedCount=(status,text)=>status===409?null:status===200?(competedTo===text&&descriptionAfterRollback===text?1:0):0;
- observe('competing same-key writes from A and B, serialized by the one owner','exactlyOnce',[[{key:'one of the two kept',count:[competing.A,competing.B].filter(text=>competedTo===text).length},...[['A',competedA,competing.A],['B',competedB,competing.B]].filter(([,status])=>status!==409).map(([side,status,text])=>({key:`write through ${side}, acknowledged ${status}`,count:competedCount(status,text)}))]]);
+ // The competing writes: exactly one acknowledged and kept, the other refused as a conflict. Both answers and both durable reads kept as they were (#3527), for the one winner to be judged from them.
+ const competedObserved={opened:competedFrom,sides:[{side:'A',status:competedA,text:competing.A},{side:'B',status:competedB,text:competing.B}],reads:[competedTo,descriptionAfterRollback]};
+ observe('competing same-key writes from A and B, serialized by the one owner','competingWrites',[competedObserved]);
+ brokenFixture('both competing writes refused, one of them stored','competingWrites',[{...competedObserved,sides:competedObserved.sides.map(side=>({...side,status:409})),reads:[competing.A,competing.A]}]);
  // The Screen: one holder through the overlap and after rollback, each second claim refused, the page process refusing
  // every socket (421).
  // Each phase is judged on its own: a holder or a lease missing after rollback is not made up by the overlap's.
  const samePhases=screenDuring.holders.length===1&&screenAfter.holders.length===1&&screenDuring.holders[0]===screenAfter.holders[0];
- const screenWhole={holders:screenDuring.holders.length>1||screenAfter.holders.length>1?[...new Set([...screenDuring.holders,...screenAfter.holders])]:samePhases?screenDuring.holders:[],secondClaim:screenDuring.second==='granted'||screenAfter.second==='granted'?'granted':screenDuring.second==='refused'&&screenAfter.second==='refused'?'refused':null,lease:screenDuring.lease==='human'&&screenAfter.lease==='human'?'human':[screenDuring.lease,screenAfter.lease].find(lease=>lease&&lease!=='human')??null,leases:{during:screenDuring.lease,after:screenAfter.lease},pageProcess:screenDuring.page,ownerHeld:screenDuring.ownerHeld,handshake:screenDuring.handshake,woken:woken.error?'refused':'running'};
+ const screenRefusals=[{phase:'overlap',refused:secondScreen.refused,by:secondScreen.refusedBy},{phase:'after rollback',refused:secondAgain.refused,by:secondAgain.refusedBy}];
+ const screenWhole={whole:true,ownerClosed:ownerClosedThrough,ownerName:ownerName||null,refusals:screenRefusals,holders:screenDuring.holders.length>1||screenAfter.holders.length>1?[...new Set([...screenDuring.holders,...screenAfter.holders])]:samePhases?screenDuring.holders:[],secondClaim:screenDuring.second==='granted'||screenAfter.second==='granted'?'granted':screenDuring.second==='refused'&&screenAfter.second==='refused'?'refused':null,lease:screenDuring.lease==='human'&&screenAfter.lease==='human'?'human':[screenDuring.lease,screenAfter.lease].find(lease=>lease&&lease!=='human')??null,leases:{during:screenDuring.lease,after:screenAfter.lease},pageProcess:screenDuring.page,ownerHeld:screenDuring.ownerHeld,handshake:screenDuring.handshake,woken:woken.error?'refused':'running'};
  observe('Screen control stays exclusive across generations against a second claim','exclusiveControl',[screenWhole]);
  brokenFixture('dual Screen claim through a second owner','exclusiveControl',[dualScreen]);
+ // Its twin of the run's own record: the Owner's socket closed (1006) between the overlap and the rollback.
+ brokenFixture('the Owner\'s Screen socket closed between phases','exclusiveControl',[{...screenWhole,ownerClosed:1006}]);
  // Every synthetic identifier of the overlap: the process that took it, from the gateway's log (the worker's by the
  // address it called from), and its effect read back once.
  const callersOf=(/** @type {typeof log} */ lines)=>[...new Set(lines.map(line=>line.from))];
- observe('one owner and one effect per synthetic identifier','oneOwner',[[
+ const syntheticDeliveries=[
   {id:'a Turn sent before the switch',owner:'web',destinations:await destinationsOfPair(baselineTurn.pair),effects:baselineDelivered},
   {id:'a Turn held across the switch',owner:'web',destinations:await destinationsOfPair(heldTurn.pair),effects:heldDelivered},
   // The live read is one effect when it carried the held Turn itself: a line naming its send key (#3532).
@@ -1630,15 +1862,22 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
   {id:'a queued job (a Plan board file)',owner:'worker',destinations:callersOf(jobLines),effects:jobDone?jobStored:null},
   {id:'a due timer (a held Agent change)',owner:'worker',destinations:callersOf(timerLines),effects:timerCount},
   {id:'mail to the local sink',owner:'web',destinations:await destinationsOfPair(mailPair),effects:mailsBefore===null||mailsAfter===null?null:mailsAfter-mailsBefore},
-  {id:'a callback (mail handed over)',owner:'web',destinations:await destinationsOfPair(callbackId),effects:callbackCards}]]);
+  {id:'a callback (mail handed over)',owner:'web',destinations:await destinationsOfPair(callbackId),effects:callbackCards}];
+ observe('one owner and one effect per synthetic identifier','oneOwner',[syntheticDeliveries]);
+ // Its twin: the mail's one delivery split into two rows of one identifier, each with one effect: two effects.
+ brokenFixture('one delivery split into two rows','oneOwner',[[...syntheticDeliveries,{...syntheticDeliveries.find(found=>found.id==='mail to the local sink'),effects:1}]]);
  brokenFixture('dual delivery to a second owner','oneOwner',[[dualDelivery]]);
  brokenFixture('a delivery routed to the page process','oneOwner',[[strayDelivery]]);
- brokenFixture('duplicate effect','exactlyOnce',[[{key:'the same comment sent twice',count:countIn(doubled,history2)}]]);
+ brokenFixture('duplicate effect','exactlyOnce',[[{key:'the same comment sent twice',count:await commentCount(doubled)}]]);
  brokenFixture('lost write (a rewind)','exactlyOnce',[[{key:'description rewound after it was saved',count:rewindEstablished?(rewoundRead===rewound?1:0):null}]]);
- const streamIds=(activity2??[]).filter(entry=>entry.kind==='card.moved').map(entry=>String(entry.id)).reverse();
+ // Every move the run made, in the order its rows were written, from what it meant (#3527), and every move frame the stream
+ // carried, none filtered away: one the run did not cause, or one that cannot be read, is kept.
+ const streamIds=[...new Set(intendedMoves.flatMap(intended=>intended.recorded??[]).map(row=>row.id))].sort((x,y)=>Number(x)-Number(y));
+ const movedFrames=changeFrames(boardLive.text??'').filter(found=>found.kind==='card.moved'||found.kind==='unreadable').map(found=>found.id??'unreadable frame');
+ evidence.boardFrames=changeFrames(boardLive.text??'').map(({id,kind})=>({id,kind}));
  // Judged open from warm-up to the broken fixtures, whose paused gateway may end it on purpose.
- observe('board stream on A: every move once, in order, across generations','liveEvents',[streamIds,framesOf(boardLive).filter(id=>streamIds.includes(id)),{closedAt:boardLive.closedAt,window:{from:window.from,to:evidence.phases.find(found=>found.name.startsWith('broken fixtures')).at}}]);
- brokenFixture('missing live event','liveEvents',[[streamIds.at(-1)??'none'],brokenLive.status===101?framesOf(brokenLive):[]]);
+ observe('board stream on A: every move once, in order, across generations','liveEvents',[streamIds,movedFrames,{closedAt:boardLive.closedAt,window:{from:window.from,to:evidence.phases.find(found=>found.name.startsWith('broken fixtures')).at}}]);
+ brokenFixture('missing live event','liveEvents',[[streamIds.at(-1)??'none'],brokenLive.status===101?changeFrames(brokenLive.text??'').map(found=>found.id):[]]);
  observe('single owners: gateway, web A, worker, Add-on, Engine, database','sameOwners',[ownersBefore,ownersAfter]);
  observe('database: roles, grants and migrations unchanged','sameOwners',[auditBefore,auditAfter]);
  observe('one worker, never a second','sameOwners',[{workers:'1'},{workers:String(workersAfter)}]);
@@ -1711,7 +1950,13 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
   // bytes left, so the overlap is recorded as not observed (inFlightAtFault), apart from the resend check above.
   const heldLabel=label;
   if(heldCases.includes(heldLabel)) { const lines=held?linesOfPair(held.pair):[];
-   observe(`failure: ${heldLabel}: a write in flight on the candidate at the fault`,'inFlightAtFault',[held?{began:lines.length===1&&typeof lines[0].start==='number'&&record.fault?lines[0].start<record.fault.at+wallOffset:null,sentBeforeFault:null}:null]); }
+   // From the candidate's own sockets (#3527): the held write's connection open on it before the fault, its second half
+   // queued unread after it; the control's first seen only after the fault.
+   const sockets=record.socketSamples&&typeof record.faultWall==='number'?{faultAt:record.faultWall,samples:record.socketSamples}:null;
+   const {heldBytes,controlBytes,control}=record.flight;
+   observe(`failure: ${heldLabel}: a write in flight on the candidate at the fault`,'inFlightAtFault',[held?{began:lines.length===1&&typeof lines[0].start==='number'&&record.fault?lines[0].start<record.fault.at+wallOffset:null,
+    sockets:sockets&&heldBytes?{...sockets,queuedAfter:heldBytes.after,queuedAtMost:heldBytes.total+2048}:null}:null]);
+   brokenFixture(`failure: ${heldLabel}: a write sent only after the fault`,'inFlightAtFault',[control?{began:false,status:control.status,sockets:sockets&&controlBytes?{...sockets,queuedAfter:controlBytes,queuedAtMost:controlBytes+2048}:null}:null]); }
   // Its broken twin: the comment sent just after the fault, sent once more to the owner after its first sending (a
   // blind resend).
   const resentComment=requests.find(asked=>asked.method==='POST')??{what:'a comment sent through the Plan board gate just after the fault',method:'POST',status:201,to:['web'],sent:[1],stored:1};
@@ -1766,6 +2011,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  observe('failures: the Plan board gate and the denied board through every case','accessUnchanged',[failureRecords.map(record=>({what:`private board, after the ${record.label} case`,before:deniedBefore,after:record.denied}))]);
  brokenFixture('no per-request failover, a dead candidate leaves pages unanswered','continuity',[evidence.journeys['signed-out page'],{from:noFailoverFrom,to:noFailoverTo},{cadence,blindLimit}]);
  brokenFixture('a write resent to A after the candidate failed','inFlight',[[inFlightOf('a write the paused candidate held, killed, with writes allowed again','POST',resentAnswer.status,linesOfPair(resentAnswer.pair),0)]]);
+ observe('identities: revision, both apps\' images and builds, the pinned Add-on, Engine, worker and gateway','identitiesRecorded',[evidence.identities]);
  observe('the run reached its end','ranToEnd',[true]);
 } catch(error) {
  evidence.errors.push({at:now(),error:String(/** @type {Error} */ (error)?.stack??error).slice(0,2000)});

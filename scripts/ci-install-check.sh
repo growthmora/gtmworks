@@ -4182,6 +4182,7 @@ ENGINE_KEY=$(first_engine_key) PAIR_CANDIDATE_IMAGE=$candidate PAIR_REPEAT_IMAGE
   docker run --rm --network host --ipc=host -v "$PWD:$PWD" -w "$PWD" -v /var/run/docker.sock:/var/run/docker.sock \
   --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY|PLAN_BOARD_RECEIVING_SECRET)=' .env.install) -e ENGINE_KEY -e PAIR_CANDIDATE_IMAGE -e PAIR_REPEAT_IMAGE \
   -e APP_ORIGIN=http://localhost:3000 -e PAIR_EVIDENCE="$PWD/pair-handoff-evidence.json" -e PAIR_SEED="${PAIR_SEED:-3502}" -e PAIR_PROBE_MS="${PAIR_PROBE_MS:-100}" \
+  -e PAIR_REVISION="${PAIR_REVISION:-$(git rev-parse HEAD 2> /dev/null || true)}" \
   ${PAIR_HOLD_SECONDS:+-e PAIR_HOLD_SECONDS} ${PAIR_BLIND_LIMIT_MS:+-e PAIR_BLIND_LIMIT_MS} \
   mcr.microsoft.com/playwright:v1.64.1-noble node scripts/check-install-pair-handoff.mjs | tee pair-handoff.log && ran=0 || ran=$?
 # The evidence is kept before any failure is named: in RUNNER_TEMP on CI (the job uploads it), and where
