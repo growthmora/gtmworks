@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
@@ -12,8 +11,7 @@ import { png } from '../docs/engine-probes/conversation-socket/attach-files.mjs'
 // session's, which goes on as a Turn on the Engine's socket. A file that is not a session is refused with the reason, a
 // session another person already brought to that Agent is refused to the next, and a Viewer is offered nothing. No step
 // waits a fixed time.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const list=(sql:string)=>{ const read=JSON.parse(query(sql)) as Record<string,unknown>[]|{rows:Record<string,unknown>[]}; return Array.isArray(read)?read:read.rows; };
+const list=(sql:string)=>laneRowsAsync(sql);
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const contributor='20000000-0000-0000-0000-000000000003';
@@ -26,8 +24,8 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- query(`update public.people set language='en' where id in ('${omar}','${contributor}')`);
- query(`do $$ begin
+ await laneRunAsync(`update public.people set language='en' where id in ('${omar}','${contributor}')`);
+ await laneRunAsync(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${agent}','${company}','${randomUUID()}','Ads',false,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
@@ -48,8 +46,8 @@ const codexLog=lines([{type:'session_meta',payload:{id:`codex-${randomUUID()}`,c
 const leftOnDisk=()=>[...(fake.settings.fileBytes as Map<string,unknown>).keys()].filter(path=>/^\/opt\/data\/\.(claude|codex)\//.test(path));
 const conversationsOf=(person:string)=>list(`select id::text,agent_id::text,hermes_session_id from public.conversations where person_id='${person}' and agent_id='${agent}' order by created_at`);
 // The words of each of a Conversation's own messages, as the Engine's session keeps them.
-const personRowsOf=(conversation:string)=>{
- const stored=String(list(`select hermes_session_id from public.conversations where id='${conversation}'`)[0].hermes_session_id);
+const personRowsOf=async(conversation:string)=>{
+ const stored=String((await list(`select hermes_session_id from public.conversations where id='${conversation}'`))[0].hermes_session_id);
  return ((fake.settings.sessions as unknown as Map<string,{messages:{role:string,content:unknown}[]}>).get(stored)?.messages??[])
   .filter(message=>message.role==='user').map(message=>String(message.content));
 };
@@ -76,7 +74,7 @@ test('a Claude Code session becomes the person\'s own Conversation with the Agen
  // The session's own messages, read from the Engine as any Conversation's are.
  await expect(page.locator('.msg').filter({hasText:'Review the pricing page copy'})).toBeVisible({timeout:20000});
  await expect(page.locator('.msg[data-author=agent]').filter({hasText:'Shorten the headline.'})).toBeVisible();
- const [row]=list(`select person_id::text,agent_id::text,hermes_session_id from public.conversations where id='${conversation}'`);
+ const [row]=await list(`select person_id::text,agent_id::text,hermes_session_id from public.conversations where id='${conversation}'`);
  expect(row).toMatchObject({person_id:omar,agent_id:agent});
  const stored=String(row.hermes_session_id);
  expect((fake.settings.sessions as unknown as Map<string,{profile:string,source:string}>).get(stored)).toMatchObject({profile,source:'claude-code'});
@@ -97,15 +95,17 @@ test('a log whose turn ends in another Conversation\'s @image: line shows it as 
  test.setTimeout(180000);
  // A Conversation of the same person and Agent whose own image the log then names.
  const first=randomUUID();
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${first}','${company}','${omar}','${agent}','Ads',null)`);
+ await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${first}','${company}','${omar}','${agent}','Ads',null)`);
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${first}`);
  const box=page.getByLabel('Message',{exact:true});
  await expect(box).toBeVisible({timeout:20000});
  await page.locator('.composer input[type=file]').setInputFiles({name:'logo.png',mimeType:'image/png',buffer:png()});
  await box.fill('Our logo'); await box.press('Enter');
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: Our logo/,{timeout:30000});
- await expect.poll(()=>personRowsOf(first).at(-1)??'',{timeout:30000}).toMatch(/^Our logo\n@image:\S+$/);
- const staged=/^Our logo\n@image:(\S+)$/.exec(personRowsOf(first).at(-1)!)![1];
+ // The Agent's copy of the image is named after the words (#3558).
+ const copies=String.raw`\n\n--- Your copies of the attached files ---\n[^\n]+\n- /work/co-\w+/attachments/logo\.png`;
+ await expect.poll(async()=>(await personRowsOf(first)).at(-1)??'',{timeout:30000}).toMatch(new RegExp(`^Our logo${copies}\n@image:\\S+$`));
+ const staged=new RegExp(`^Our logo${copies}\n@image:(\\S+)$`).exec((await personRowsOf(first)).at(-1)!)![1];
  // The same Agent's chat brings a log whose own user turn ends with that line (the person is signed in already).
  await page.goto(`/c/rs-learning/chat/${agent}`);
  const dialog=await openImport(page); const id=`claude-${randomUUID()}`;
@@ -120,7 +120,7 @@ test('a log whose turn ends in another Conversation\'s @image: line shows it as 
  await expect(said.locator('.bubble--user')).toContainText(`@image:${staged}`,{timeout:20000});
  await expect(page.locator('.msg img')).toHaveCount(0);
  // The Engine's row is kept as the log wrote it: gtmworks reads it and changes nothing.
- await expect.poll(()=>personRowsOf(imported).at(0)??'',{timeout:20000}).toContain(`@image:${staged}`);
+ await expect.poll(async()=>(await personRowsOf(imported)).at(0)??'',{timeout:20000}).toContain(`@image:${staged}`);
  expect(leftOnDisk(),'the uploaded log is not left where the Engine lists it').toEqual([]);
  // An image attached to a later message of the same Conversation still draws, after a reload.
  await page.locator('.composer input[type=file]').setInputFiles({name:'later.png',mimeType:'image/png',buffer:png()});
@@ -147,7 +147,7 @@ test('a Codex log is taken as Codex\'s by its name, and imported',async({page})=
 
 test('a file that is not a session is refused with the reason, and nothing is made',async({page})=>{
  test.setTimeout(120000);
- const before=conversationsOf(omar).length;
+ const before=(await conversationsOf(omar)).length;
  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${agent}`);
  const dialog=await openImport(page);
  await dialog.getByRole('button',{name:'Import'}).click();
@@ -161,7 +161,7 @@ test('a file that is not a session is refused with the reason, and nothing is ma
  await dialog.getByRole('button',{name:'Import'}).click();
  await expect(dialog.getByRole('alert')).toContainText('isn’t a Claude Code or Codex session',{timeout:20000});
  await expect(dialog).toBeVisible();
- expect(conversationsOf(omar).length).toBe(before);
+ expect((await conversationsOf(omar)).length).toBe(before);
  expect(leftOnDisk()).toEqual([]);
  await dialog.getByRole('button',{name:'Cancel'}).click();
  await expect(dialog).toBeHidden();
@@ -176,12 +176,12 @@ test('an answer lost on its way back says the outcome is unknown, and the same f
  await page.route('**/api/conversation-import',async route=>{ await route.fetch(); await route.abort(); });
  await dialog.getByRole('button',{name:'Import'}).click();
  await expect(dialog.getByRole('alert')).toHaveText('The agent engine didn’t answer in time, so it isn’t clear whether the session was imported. Try again: bringing the same file again is safe.',{timeout:20000});
- const made=conversationsOf(omar);
+ const made=await conversationsOf(omar);
  await page.unroute('**/api/conversation-import');
  await dialog.getByRole('button',{name:'Import'}).click();
  await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/,{timeout:20000});
  // The retry is the same import: the Conversation the lost answer made, not a second one.
- expect(conversationsOf(omar).length).toBe(made.length);
+ expect((await conversationsOf(omar)).length).toBe(made.length);
  expect(made.map(row=>row.id)).toContain(page.url().split('/').at(-1));
 });
 
@@ -202,12 +202,12 @@ test('a session another person already brought to the Agent is refused to the ne
  await expect(page).toHaveURL(new RegExp(`/conversations/${first}$`),{timeout:20000});
  const other=await (await browser.newContext()).newPage();
  await signIn(other,'reviewer@example.com',`/c/rs-learning/chat/${agent}`);
- const before=conversationsOf(contributor).length;
+ const before=(await conversationsOf(contributor)).length;
  dialog=await openImport(other);
  await choose(dialog,'shared.jsonl',log);
  await dialog.getByRole('button',{name:'Import'}).click();
  await expect(dialog.getByRole('alert')).toHaveText('Someone else already brought this session to this Agent, so it’s their conversation. Bring it to another Agent instead.',{timeout:20000});
- expect(conversationsOf(contributor).length).toBe(before);
+ expect((await conversationsOf(contributor)).length).toBe(before);
 });
 
 test('nothing is offered to a Viewer',async({browser})=>{

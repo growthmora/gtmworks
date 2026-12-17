@@ -143,7 +143,8 @@ test('a Contributor cannot transcribe for a hidden Agent or in another Company',
 // size and type, its state, and the Engine's own time, which holds the Engine's wait. A failing Engine writes `failed`.
 test('a dictation writes one dictation_done line with its size, its state and the Engine\'s time', async ({ page }) => {
  await signIn(page, 'omar@example.com', '/c/rs-learning/chat');
- const agent = (await laneRowsAsync<{ id: string }>(`select id from public.hermes_agents where company_id='${company}' and is_default limit 1`))[0]?.id; expect(agent).toBeTruthy();
+ // The Owner sees every Agent of the Company, the one the Contributor does not see included.
+ const agent = (await laneRowsAsync<{ id: string }>(`select id from public.hermes_agents where company_id='${company}' and name='Hidden writer'`))[0]?.id; expect(agent).toBeTruthy();
  const from = (await readFile(serverLogOf(), 'utf8').catch(() => '')).length;
  const lines = async () => (await readFile(serverLogOf(), 'utf8').catch(() => '')).slice(from).split('\n').filter(entry => entry.includes('"dictation_done"') && entry.includes(agent))
   .map(entry => JSON.parse(entry.slice(entry.indexOf('{'))) as { company: string, agent: string, bytes: number, mimeType: string, state: string, ms: { read: number, engine: number } });

@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
@@ -10,8 +9,7 @@ import { signIn } from './sign-in';
 // routes each time it is opened. The fake Engine keeps a Turn's images in its session as `@image:` lines after the words,
 // as the pinned release does (tests/fake-hermes-socket/attachments.mjs); a session a Run wrote before #1511 keeps them
 // as its `[Image attached at: …]` lines, which are still read.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const list=(sql:string)=>{ const read=JSON.parse(query(sql)) as Record<string,unknown>[]|{rows:Record<string,unknown>[]}; return Array.isArray(read)?read:read.rows; };
+const list=(sql:string)=>laneRowsAsync(sql);
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
@@ -22,8 +20,8 @@ const webm=Buffer.from('GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEA
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64');
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 // Every place a person's image or an Agent's file was ever kept: the old record's file rows and the private bucket.
-const kept=()=>list(`select (select count(*) from public.conversation_attachments) as rows,(select count(*) from public.conversation_messages) as messages,
- (select count(*) from storage.objects where bucket_id='creatives') as objects`)[0];
+const kept=async()=>(await list(`select (select count(*) from public.conversation_attachments) as rows,(select count(*) from public.conversation_messages) as messages,
+ (select count(*) from storage.objects where bucket_id='creatives') as objects`))[0];
 
 test.describe.configure({mode:'serial'});
 test.use({actionTimeout:15000});
@@ -31,8 +29,8 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- query(`update public.people set language='en' where id='${omar}'`);
- query(`do $$ begin
+ await laneRunAsync(`update public.people set language='en' where id='${omar}'`);
+ await laneRunAsync(`do $$ begin
   update public.hermes_agents set is_default=false where company_id='${company}' and is_default;
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
@@ -51,7 +49,7 @@ const bytesOf=(path:string)=>Buffer.from(fake.settings.fileBytes.get(path)!.body
 
 const openConversation=async(page:Page,messages:object[]=[],box='Message')=>{
  const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}')`);
+ await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}')`);
  fake.settings.sessions.set(session,{profile,messages});
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(page.getByLabel(box,{exact:true})).toBeVisible({timeout:20000});
@@ -64,12 +62,13 @@ test('an image a person attaches reaches the Agent\'s Turn and is drawn in the C
  test.setTimeout(180000);
  const {conversation,session}=await openConversation(page,[{role:'user',content:'Hello',timestamp:1},{role:'assistant',content:'Hi Omar.',timestamp:2}]);
  await expect(page.locator('.msg[data-author=agent]')).toHaveText(/Hi Omar\./,{timeout:20000});
- const before=kept();
+ const before=await kept();
  const sentBefore=fake.settings.chat.prompts.length;
  await page.locator('.composer input[type=file]').setInputFiles({name:'logo.png',mimeType:'image/png',buffer:png});
  const box=page.getByLabel('Message',{exact:true});
  await box.fill('Our logo'); await box.press('Enter');
- await expect.poll(()=>fake.settings.chat.prompts.slice(sentBefore)).toEqual(['Our logo']);
+ // The Turn's words name where the Agent's tools open the image's copy in its work folder (#3558), after the person's own.
+ await expect.poll(()=>fake.settings.chat.prompts.slice(sentBefore)).toEqual([`Our logo\n\n--- Your copies of the attached files ---\nOpen each attached file at its path below, in your work folder. A path the attached context gives on the Engine's disk is not in your workspace.\n- /work/co-${company.replaceAll('-','')}/attachments/logo.png`]);
  // The Agent's Turn is handed the image the Engine staged for it, the person's own bytes.
  const images=turnImages()!;
  expect(images).toHaveLength(1);
@@ -81,7 +80,7 @@ test('an image a person attaches reaches the Agent\'s Turn and is drawn in the C
  // #1316: the Engine keeps the message as text naming the file it staged (an `@image:` line, #1511); the person reads
  // their words, never that.
  expect(String(fake.settings.sessions.get(session)?.messages.find((message:{role:string,content:unknown})=>message.role==='user'&&String(message.content).startsWith('Our logo'))?.content))
-  .toMatch(/^Our logo\n@image:\/opt\/data\/profiles\/co-\w+\/images\/upload_\w+\.png$/);
+  .toMatch(/^Our logo\n\n--- Your copies of the attached files ---\n[^\n]+\n- \/work\/co-\w+\/attachments\/logo\.png\n@image:\/opt\/data\/profiles\/co-\w+\/images\/upload_\w+\.png$/);
  expect(await sent.innerHTML()).not.toMatch(/@image|upload_|\/opt\/data/);
  // Drawn from the file the Engine committed, through gtmworks's own address.
  const image=sent.locator('.msg-files .file-thumb img');
@@ -94,7 +93,7 @@ test('an image a person attaches reaches the Agent\'s Turn and is drawn in the C
  expect(opened.headers()['content-type']).toBe('image/png');
  expect(opened.headers()['content-disposition']).toMatch(/^inline;/);
  expect(Buffer.from(await opened.body())).toEqual(png);
- expect(kept(),'no row and no stored object for the image').toEqual(before);
+ expect(await kept(),'no row and no stored object for the image').toEqual(before);
 });
 
 test('Try again on an image message with no reply sends its words as they were and its images again, read back from the session',async({page})=>{
@@ -106,8 +105,9 @@ test('Try again on an image message with no reply sends its words as they were a
  await expect(sent.locator('.msg-files .file-thumb img')).toHaveCount(1,{timeout:20000});
  const sentBefore=fake.settings.chat.prompts.length;
  await page.locator('[data-outcome=no-reply]').getByRole('button',{name:'Try again'}).click();
- // One Turn on the words as they were, handed the image again, its own bytes (#1511).
- await expect.poll(()=>fake.settings.chat.prompts.slice(sentBefore)).toEqual(['Look at this\n']);
+ // One Turn on the words as they were, handed the image again, its own bytes (#1511), the copy of it in the Agent's work
+ // folder named after them (#3558).
+ await expect.poll(()=>fake.settings.chat.prompts.slice(sentBefore)).toEqual([`Look at this\n\n\n--- Your copies of the attached files ---\nOpen each attached file at its path below, in your work folder. A path the attached context gives on the Engine's disk is not in your workspace.\n- /work/${profile}/attachments/image-1.png`]);
  const images=turnImages()!;
  expect(images).toHaveLength(1);
  expect(bytesOf(images[0])).toEqual(png);
@@ -168,7 +168,7 @@ test('the limits on a person\'s files on a Turn: any kind goes, more than five a
 
 test('a file the Agent named is listed under its reply and downloads, read from its work folder in the work sandbox',async({page})=>{
  test.setTimeout(120000);
- const before=kept();
+ const before=await kept();
  const {conversation}=await openConversation(page,named);
  const reply=page.locator('.msg[data-author=agent]');
  await expect(reply.locator('.bubble--agent')).toHaveText('Here is the plan and its cover.',{timeout:20000});
@@ -191,7 +191,7 @@ test('a file the Agent named is listed under its reply and downloads, read from 
  await expect.poll(()=>cover.evaluate(element=>(element as HTMLImageElement).naturalWidth)).toBe(1);
  // An address the reply does not hold is the missing page.
  expect((await page.request.get(href.replace(/-0$/,'-7'))).status()).toBe(404);
- expect(kept(),'no copy of the Agent\'s files').toEqual(before);
+ expect(await kept(),'no copy of the Agent\'s files').toEqual(before);
 });
 
 // #1319: an Agent that names its file by the bare path of its own work folder, with no MEDIA line, hands it as a tag
@@ -286,7 +286,7 @@ for(const [language,words,label,box] of [['en','Here are the slides.','Preview a
   wav.writeUInt32LE(8000,24); wav.writeUInt32LE(16000,28); wav.writeUInt16LE(2,32); wav.writeUInt16LE(16,34); wav.write('data',36); wav.writeUInt32LE(1600,40);
   fake.settings.files.set(folder,[{name:'ai-standards-1.png',size:png.length},{name:'ai-standards-2.png',size:png.length},{name:'jingle.wav',size:wav.length}]);
   fake.settings.fileBytes.set(`${folder}/jingle.wav`,{body:new Uint8Array(wav),type:'audio/wav'});
-  query(`update public.people set language='${language}' where id='${omar}'`);
+  await laneRunAsync(`update public.people set language='${language}' where id='${omar}'`);
   try {
    const shared=`/work/${space}/marketing/designs/trial`;
    const {conversation}=await openConversation(page,[{role:'user',content:'show me',timestamp:1},
@@ -314,7 +314,7 @@ for(const [language,words,label,box] of [['en','Here are the slides.','Preview a
    await expect(page.locator('dialog[open] img.pv-img')).toBeVisible();
    await page.keyboard.press('Escape');
    await expect(page.locator('dialog[open]')).toHaveCount(0);
-  } finally { query(`update public.people set language='en' where id='${omar}'`); }
+  } finally { await laneRunAsync(`update public.people set language='en' where id='${omar}'`); }
  });
 
 test('only the Conversation\'s own person downloads its files',async({page,browser})=>{
@@ -331,14 +331,14 @@ test('only the Conversation\'s own person downloads its files',async({page,brows
  const outside=await browser.newContext();
  expect((await outside.request.get(new URL(href,page.url()).toString())).status(),'signed out').toBe(404);
  await outside.close();
- expect(list(`select count(*)::int as n from public.conversations where id='${conversation}' and person_id='${omar}'`)[0].n).toBe(1);
+ expect((await list(`select count(*)::int as n from public.conversations where id='${conversation}' and person_id='${omar}'`))[0].n).toBe(1);
 });
 
 // #1331: the Files tab of a Conversation lists that Conversation's files, read from the same session the thread is,
 // newest first, each opening by the thread's own route; nothing new is kept, and another Member reads none of them.
 test('the Files tab of a Conversation lists its files newest first, each opening as in the thread, and another Member reads none',async({page,browser})=>{
  test.setTimeout(180000);
- const before=kept();
+ const before=await kept();
  await page.setViewportSize({width:1440,height:900});
  const url=`data:image/png;base64,${png.toString('base64')}`;
  // The thread and the Files tab are two reads of the same session (#2652): the browser's read of the thread is held until
@@ -378,11 +378,11 @@ test('the Files tab of a Conversation lists its files newest first, each opening
  expect(await pdf.text()).toBe('%PDF the plan');
  const image=await page.request.get(listed.at(-1)!);
  expect(Buffer.from(await image.body())).toEqual(png);
- expect(kept(),'nothing new is kept').toEqual(before);
+ expect(await kept(),'nothing new is kept').toEqual(before);
  // Another Member's own Conversation with the same Agent lists none of these, and theirs is not found for them.
  const manager='20000000-0000-0000-0000-000000000002';
  const theirs=randomUUID(); const session=`gtmworks-${randomUUID()}`;
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${theirs}','${company}','${manager}','${lead}','Lead','${session}')`);
+ await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${theirs}','${company}','${manager}','${lead}','Lead','${session}')`);
  fake.settings.sessions.set(session,{profile,messages:[{role:'user',content:'Hello',timestamp:1},{role:'assistant',content:'Hi.',finish_reason:'stop',timestamp:2}]});
  const context=await browser.newContext(); const other=await context.newPage();
  await signIn(other,'manager@example.com','/c/rs-learning/home');

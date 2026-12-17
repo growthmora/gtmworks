@@ -62,7 +62,9 @@ async function respond(request:NextRequest) {
   const asking=performance.now();
   const heard=await engine.transcribe({dataUrl:body.dataUrl,mimeType:body.mimeType});
   const engineMs=performance.now()-asking;
-  const bytes=Math.max(0,Math.floor((body.dataUrl.length-body.dataUrl.indexOf(',')-1)*3/4));
+  // The recording's size from its base64 alone, its padding taken off: nothing of it is decoded here.
+  const encoded=body.dataUrl.length-body.dataUrl.indexOf(',')-1;
+  const bytes=Math.max(0,Math.floor(encoded*3/4)-(body.dataUrl.endsWith('==')?2:body.dataUrl.endsWith('=')?1:0));
   const state=heard.state==='transcribed'||heard.state==='unavailable'?heard.state:'failed';
   try { console.log(dictationDoneLine({company:body.company,agent:body.agent,bytes,mimeType:body.mimeType,state,ms:{read:readMs,engine:engineMs}})); } catch { /* A broken log never breaks a dictation. */ }
   if(heard.state==='transcribed') return reply({text:heard.text});

@@ -1117,7 +1117,7 @@ test('sending a message while recording ends the recording and sends the typed t
  await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'Send this now');
  vi.useFakeTimers(); mic(); const engine = dictate({ text: 'please' });
  await pointer(boxOf(screen), 'pointerdown'); await flush();
- await screen.getByRole('button', { name: 'Finish recording and send' }).click(); await flush();
+ await screen.getByRole('button', { name: 'Stop and send' }).click(); await flush();
  await expect.poll(() => send.mock.calls.length).toBe(1);
  expect(engine.calls).toHaveLength(1);
  expect(send.mock.calls[0][0]).toBe('Send this now please');
@@ -1171,8 +1171,8 @@ test('Send while recording stops it, asks the Engine once, and sends the attache
  vi.useFakeTimers(); mic(); const engine = dictate({ text: 'Make an ad around this photo' });
  await pointer(boxOf(screen), 'pointerdown'); await flush(); await pointer(boxOf(screen), 'pointerup'); await flush();
  expect(FakeRecorder.made[0].state).toBe('recording');
- await expect.element(screen.getByRole('button', { name: 'Finish recording and send' })).toBeEnabled();
- await screen.getByRole('button', { name: 'Finish recording and send' }).click(); await flush();
+ await expect.element(screen.getByRole('button', { name: 'Stop and send' })).toBeEnabled();
+ await screen.getByRole('button', { name: 'Stop and send' }).click(); await flush();
  expect(FakeRecorder.made[0].state).toBe('inactive');
  await expect.poll(() => send.mock.calls.length).toBe(1);
  expect(engine.calls).toHaveLength(1);

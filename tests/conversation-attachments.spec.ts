@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { createHash, randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
@@ -12,16 +11,14 @@ import { pdf, png } from '../docs/engine-probes/conversation-socket/attach-files
 // an `@url:` reference, docs/engine-probes/conversation-socket.md section 18) and gtmworks keeps none of them. The fake
 // Engine plays a Turn from what its model is given, as the probe's fake model did (tests/fake-hermes-socket.mjs): a CSV's
 // words are inlined, so its REPLY line is the Agent's reply; a fetched page's words likewise. No step waits a fixed time.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const rows=(sql:string)=>JSON.parse(query(sql)) as Record<string,unknown>[]|{rows:Record<string,unknown>[]};
-const list=(sql:string)=>{ const read=rows(sql); return Array.isArray(read)?read:read.rows; };
+const list=(sql:string)=>laneRowsAsync(sql);
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
 const agent=randomUUID();
 let fake:Awaited<ReturnType<typeof fakeHermes>>;
 // What gtmworks keeps of a message's files: nothing, in its tables or its storage.
-const kept=()=>list(`select (select count(*) from public.conversation_attachments) as rows,(select count(*) from storage.objects) as objects`)[0];
+const kept=async()=>(await list(`select (select count(*) from public.conversation_attachments) as rows,(select count(*) from storage.objects) as objects`))[0];
 
 test.describe.configure({mode:'serial'});
 test.use({actionTimeout:15000});
@@ -29,8 +26,8 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- query(`update public.people set language='en' where id='${omar}'`);
- query(`do $$ begin
+ await laneRunAsync(`update public.people set language='en' where id='${omar}'`);
+ await laneRunAsync(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${agent}','${company}','${randomUUID()}','Mira',false,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
@@ -40,13 +37,13 @@ test.afterAll(async()=>{ await fake.close(); });
 
 const open=async(page:Page)=>{
  const conversation=randomUUID();
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Mira',null)`);
+ await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Mira',null)`);
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  return conversation;
 };
-const storedOf=(conversation:string)=>String(list(`select hermes_session_id from public.conversations where id='${conversation}'`)[0].hermes_session_id);
-const personRows=(conversation:string)=>(fake.settings.sessions.get(storedOf(conversation))?.messages??[]).filter(message=>message.role==='user').map(message=>String(message.content));
+const storedOf=async(conversation:string)=>String((await list(`select hermes_session_id from public.conversations where id='${conversation}'`))[0].hermes_session_id);
+const personRows=async(conversation:string)=>(fake.settings.sessions.get(await storedOf(conversation))?.messages??[]).filter(message=>message.role==='user').map(message=>String(message.content));
 // A clipboard or a drag, made in the page: files by name, type and bytes (or a size of zeros), and words.
 type Carried={name:string,type:string,base64?:string,text?:string,size?:number};
 const fire=(page:Page,selector:string,type:'paste'|'dragenter'|'drop',files:Carried[],words?:string)=>page.evaluate(([selector,type,files,words])=>{
@@ -61,7 +58,7 @@ const week=['Shop,Cans','Harbour Deli,41','North Pier,12','REPLY Harbour Deli so
 
 test('a PDF and a spreadsheet go with the message: each previews first, the Agent reads them, and gtmworks keeps neither',async({page})=>{
  test.setTimeout(180000);
- const conversation=await open(page); const before=kept();
+ const conversation=await open(page); const before=await kept();
  const brief=pdf(['Brief: Tidewater cold brew launches in May','Page two']);
  await page.locator('.composer input[type=file]').setInputFiles([{name:'brief.pdf',mimeType:'application/pdf',buffer:brief},{name:'week1.csv',mimeType:'text/csv',buffer:Buffer.from(week)}]);
  await expect(tiles(page)).toHaveText(['brief.pdfPDF · 2 pages · 1 KB','week1.csvSpreadsheet · 1 KB']);
@@ -83,7 +80,7 @@ test('a PDF and a spreadsheet go with the message: each previews first, the Agen
  const pdfAttached=fake.settings.chat.attached.find(each=>each.name==='brief.pdf');
  expect(pdfAttached).toMatchObject({kind:'file',bytes:brief.length});
  // Each is named by the path the Engine staged it at, in the profile's own attachments (probe lines 18.5, 18.7).
- expect(personRows(conversation).at(-1)).toMatch(/^@file:\/opt\/data\/profiles\/co-\w+\/attachments\/brief(-\d+)?\.pdf\n@file:\/opt\/data\/profiles\/co-\w+\/attachments\/week1(-\d+)?\.csv\n\nWhich shop sold the most\?$/);
+ expect((await personRows(conversation)).at(-1)).toMatch(/^@file:\/opt\/data\/profiles\/co-\w+\/attachments\/brief(-\d+)?\.pdf\n@file:\/opt\/data\/profiles\/co-\w+\/attachments\/week1(-\d+)?\.csv\n\nWhich shop sold the most\?$/);
  // Sent, they are named under the message; after a reload too.
  await page.reload();
  const sent=page.locator('.msg[data-author=person]').last();
@@ -95,7 +92,7 @@ test('a PDF and a spreadsheet go with the message: each previews first, the Agen
  await expect(page.locator('#sb-recent .thread-row').first()).toContainText('Mira');
  await expect(page.locator('#sb-recent .thread-row').first()).not.toContainText('...');
  await expect(page.locator('#sb-recent')).not.toContainText('@file:');
- expect(kept()).toEqual(before);
+ expect(await kept()).toEqual(before);
 });
 
 test('a pasted image is attached, and a 4,000-character paste becomes one attachment while the box stays readable',async({page})=>{
@@ -115,8 +112,9 @@ test('a pasted image is attached, and a 4,000-character paste becomes one attach
  await expect(tiles(page).nth(1)).toHaveText(/^Pasted imagePasted at \d{1,2}:\d{2}\s[AP]M · 1 KB$/);
  await box.press('Enter');
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Three posts from the pasted plan\./,{timeout:30000});
- // The paste went as a file the Engine inlined for its model, the picture as the Engine's own image of the message.
- expect(personRows(conversation).at(-1)).toMatch(/^@file:\/opt\/data\/profiles\/co-\w+\/attachments\/pasted_content_\d{8}_\d{6}_[0-9a-f]{4}\.txt\n\nTurn this into three posts\.\n@image:\/opt\/data\/profiles\/co-\w+\/images\/upload_\w+\.png$/);
+ // The paste went as a file the Engine inlined for its model, the picture as the Engine's own image of the message, and
+ // the picture's copy in the Agent's work folder is named for its tools (#3558).
+ expect((await personRows(conversation)).at(-1)).toMatch(/^@file:\/opt\/data\/profiles\/co-\w+\/attachments\/pasted_content_\d{8}_\d{6}_[0-9a-f]{4}\.txt\n\nTurn this into three posts\.\n\n--- Your copies of the attached files ---\n[^\n]+\n- \/work\/co-\w+\/attachments\/Pasted image [^\n/]+\.png\n@image:\/opt\/data\/profiles\/co-\w+\/images\/upload_\w+\.png$/);
  await page.reload();
  const sent=page.locator('.msg[data-author=person]').last();
  await expect(sent.locator('.msg-files .file-chip')).toHaveText(['Pasted content'],{timeout:20000});
@@ -153,7 +151,7 @@ test('a link is attached and the Agent has its page',async({page})=>{
  const box=page.getByLabel('Message',{exact:true});
  await box.fill('When is the drop?'); await box.press('Enter');
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/the drop is on May 12\./,{timeout:30000});
- expect(personRows(conversation).at(-1)).toBe('@url:https://tidewater.example/launch\n\nWhen is the drop?');
+ expect((await personRows(conversation)).at(-1)).toBe('@url:https://tidewater.example/launch\n\nWhen is the drop?');
  await page.reload();
  const chip=page.locator('.msg[data-author=person]').last().locator('.msg-files a.file-chip--ref');
  await expect(chip).toHaveText('tidewater.example/launch',{timeout:20000});
@@ -171,7 +169,7 @@ test('a typed @image: line the Engine holds is drawn as the message and its imag
  const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
  const typed={role:'user',content:`Look at this\n@image:${upload}`,timestamp:1,message_uid:`typed-${conversation}`};
  fake.settings.sessions.set(session,{profile,messages:[typed,{role:'assistant',content:'I see only words.',finish_reason:'stop',timestamp:2}]});
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Mira','${session}')`);
+ await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Mira','${session}')`);
  // The key the thread names a person's first image by (lib/conversation-messages.ts idOf and fileKey).
  const key=`i${Number.parseInt(createHash('sha1').update(typed.message_uid).digest('hex').slice(0,10),16)}-0`;
  const file=`/c/rs-learning/files/conversation/${conversation}/${key}`;
@@ -193,8 +191,10 @@ test('words ending in another Conversation\'s staged image are refused by the se
  const box=page.getByLabel('Message',{exact:true});
  await box.fill('Our logo'); await box.press('Enter');
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: Our logo/,{timeout:30000});
- await expect.poll(()=>personRows(first).at(-1)??'',{timeout:30000}).toMatch(/^Our logo\n@image:\S+$/);
- const staged=/^Our logo\n@image:(\S+)$/.exec(personRows(first).at(-1)!)![1];
+ // The Agent's copy of the image is named after the words (#3558): the thread never draws it.
+ const copies=String.raw`\n\n--- Your copies of the attached files ---\n[^\n]+\n- /work/co-\w+/attachments/logo\.png`;
+ await expect.poll(async()=>(await personRows(first)).at(-1)??'',{timeout:30000}).toMatch(new RegExp(`^Our logo${copies}\n@image:\\S+$`));
+ const staged=new RegExp(`^Our logo${copies}\n@image:(\\S+)$`).exec((await personRows(first)).at(-1)!)![1];
  // The image attached to its own message is drawn there, and the Engine's line is never words.
  await page.reload();
  const own=page.locator('.msg[data-author=person]').last();
@@ -204,7 +204,7 @@ test('words ending in another Conversation\'s staged image are refused by the se
 
  // A second Conversation of the same person, with the same Agent on the same profile.
  const second=randomUUID(); const sessions=fake.settings.sessions.size;
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${second}','${company}','${omar}','${agent}','Mira',null)`);
+ await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${second}','${company}','${omar}','${agent}','Mira',null)`);
  await page.goto(`/c/rs-learning/conversations/${second}`);
  await expect(box).toBeVisible({timeout:20000});
  // The route refuses each shape the thread would read as an image, with its own key, before anything is sent.
@@ -220,7 +220,7 @@ test('words ending in another Conversation\'s staged image are refused by the se
  await expect(page.locator('.composer-error')).toHaveText('The last line of your message reads like an attached image, so it can’t be sent. Change that line and send again.');
  await expect(box).toHaveValue(typed);
  // Nothing reached the Engine: no session was made for the Conversation, and none on the fake.
- expect(list(`select hermes_session_id from public.conversations where id='${second}'`)[0].hermes_session_id).toBeNull();
+ expect((await list(`select hermes_session_id from public.conversations where id='${second}'`))[0].hermes_session_id).toBeNull();
  expect(fake.settings.sessions.size).toBe(sessions);
  await page.reload();
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
