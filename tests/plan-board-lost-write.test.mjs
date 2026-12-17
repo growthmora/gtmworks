@@ -112,6 +112,15 @@ test('a write whose 201 the network cut after its headers counts as lost, and on
   assert.equal(page.open('GET', 'boards/b1').length, 0, 'nothing is read again');
 });
 
+test('a write made outside the board\'s queue whose body is cut keeps reading as nothing, as its caller has no read-back (#3613, CodeRabbit on #3616)', { timeout: 10000 }, async () => {
+  const visibility = shared.api('PATCH', 'boards/b1', { visibility: 'public' });
+  await drawn();
+  page.open('PATCH', 'boards/b1')[0].answerCut(200);
+  assert.deepEqual(await visibility, {}, 'the write is taken as answered, as before');
+  page.advance(0);
+  assert.equal(page.open('GET', 'boards/b1').length, 0, 'nothing is read again');
+});
+
 test('a write whose answer its caller cannot use counts as lost before it is counted or drawn (#3613)', { timeout: 10000 }, async () => {
   const half = board.write('POST', 'cards/c1/comments', { body: 'Ready', request: 'k' }, { usable: made => typeof made?.id === 'string' });
   await drawn();

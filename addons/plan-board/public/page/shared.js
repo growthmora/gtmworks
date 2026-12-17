@@ -94,9 +94,10 @@ export async function api(method, path, body, own = false, headers = {}) {
     });
     const read = await answer.json().catch(error => {
       // Headers answered and the body cut short, by the limit or by the network (#3613, a 201 whose JSON never ended): a
-      // write so answered is lost all the same, as it may have been saved, never a success with nothing in it. A body read
-      // whole that is empty or no JSON is read as nothing, as before: a write answered with no words of its own.
-      if (stop?.signal.aborted || (writes && !(error instanceof SyntaxError))) throw lost(error);
+      // write of the board's queue so answered is lost all the same, as it may have been saved, and its queue reads the
+      // board again. A body read whole that is empty or no JSON is read as nothing, as before; so is a cut one of a write
+      // made outside the queue, whose caller has no read-back of its own (CodeRabbit on #3616: visibility, sharing).
+      if (stop?.signal.aborted || (stop && !(error instanceof SyntaxError))) throw lost(error);
       return {};
     });
     if (!answer.ok) throw Object.assign(new Error(read.error || String(answer.status)), { status: answer.status, reason: read.error, answered: read });
