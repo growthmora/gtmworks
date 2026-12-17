@@ -18,7 +18,7 @@ import '@/app/board.css';
 // as waiting_list returns them. The board this browser chose plays no part: a question on a client's board waits here as
 // one on the default board does. A row that is decided where it waits (a key) carries its own buttons; any other opens
 // its chat. A decision made in a Task's window comes back here, and a failure in words above the list.
-export default function Waiting({company,slug,writer,reviewer,me,items,people,message}:{company:string,slug:string,writer:boolean,reviewer:boolean,me:string,items:WaitingItem[],people:WaitingPeople,message?:string}) {
+export default function Waiting({company,slug,writer,me,items,people,message}:{company:string,slug:string,writer:boolean,me:string,items:WaitingItem[],people:WaitingPeople,message?:string}) {
  const {t,language}=useI18n();
  const every=useEveryBoardCards(company);
  const cards=useWaitingCards(company);
@@ -57,7 +57,7 @@ export default function Waiting({company,slug,writer,reviewer,me,items,people,me
   {waiting&&<div className="waiting-list"><WaitingRows items={items} cards={cards??[]} columnName={columnName} people={people} cardHref={tileHref}/></div>}
   {!waiting&&cards!==undefined&&<div className="board-bare" role="note"><p>{t('nothingWaitingOnYou')}</p></div>}
   {archiving.left}
-  {open&&<CardWindow key={`${company}:${openBoard??''}`} company={company} cardBoard={openBoard} id={open} me={me} seen={openCard} writer={writer} reviewer={reviewer}
+  {open&&<CardWindow key={`${company}:${openBoard??''}`} company={company} cardBoard={openBoard} id={open} me={me} seen={openCard} writer={writer}
    board={onBoard} lines={every.lines??[]} columns={workflow.columns} manual={workflow.manual} cardHref={cardHref}
    fileHref={(card,file)=>`/c/${slug}/files/board/${encodeURIComponent(card)}/${encodeURIComponent(file)}?${boardQuery(company,openBoard)}`} showCard={showCard} onBoard={accept}
    archive={writer?(id,done)=>void archiving.archive([id],{done,board:openBoard}):undefined} restore={writer?id=>archiving.restore([id],{board:openBoard}):undefined} onClose={closeCard}/>}

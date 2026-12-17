@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page, type Browser } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page, type Browser } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
@@ -10,8 +9,8 @@ import { signIn } from './sign-in';
 // page's first content, and their other rows as waiting_list returns them. The Inbox's count is that list. The board
 // draws the Engine's eight columns and no Waiting on you column. A Task's window opens over the waiting page and a
 // decision there takes the row away, with no reload. With the Engine stopped the bell keeps its last count.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
+const query=laneRunAsync;
+const rows=laneRowsAsync;
 const rs='10000000-0000-0000-0000-000000000001';
 // A waiting item names what it waits on; since the old board left (#1296) an item of a test kind names a Conversation of
 // its own, so it opens that chat.
@@ -29,15 +28,16 @@ const titles={
  given:'Shoot the course reel',agentAsks:'Google Ads numbers for October',makerAsks:'Plan the December ads',review:'SEO article: online accounting course',
  hiddenReview:'Seo keywords for the diploma',planned:'Write the alumni email',passed:'Spring offer copy',
 };
-// Who each Task waits on, by the rules above (the Manager does not see Seo, so its review is not theirs). A Task given to
+// Who each Task waits on, by the rules above: a review waits on every Member who may write, the Contributor included
+// (ADR 0050 item 6, #3678), and the Manager and the Contributor do not see Seo, so its review is not theirs. A Task given to
 // nobody and moving by itself waits on no one.
-const waitsOn:Record<Reader,(keyof typeof titles)[]>={omar:['given','agentAsks','review','hiddenReview'],manager:['agentAsks','review'],reviewer:['makerAsks'],viewer:[]};
+const waitsOn:Record<Reader,(keyof typeof titles)[]>={omar:['given','agentAsks','review','hiddenReview'],manager:['agentAsks','review'],reviewer:['makerAsks','review'],viewer:[]};
 
 test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
- query(`do $$ begin
+ await query(`do $$ begin
    update public.people set language='en' where id in ('${omar}','${manager}','${reviewer}','${viewer}');
    insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}'),('${seo}','${rs}');
    insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${rs}','Ads',false,'${adsProfile}'),
@@ -51,14 +51,14 @@ test.beforeAll(async({},testInfo)=>{
  put('given',{status:'blocked'});
  put('agentAsks',{status:'blocked',assignee:adsProfile});
  put('makerAsks',{status:'blocked',assignee:adsProfile});
- // A review its Agent handed in (#839), which an Administrator or a Manager passes in the Task's window.
+ // A review its Agent handed in (#839), which any Member who may write passes in the Task's window.
  put('review',{status:'ready',assignee:adsProfile});
  kanban.dispatch();
  kanban.requestReview(cards.review,'Wrote the article, 1,850 words.');
  put('hiddenReview',{status:'review',assignee:seoProfile});
  put('planned',{status:'todo'});
  // The rows gtmworks keeps beside the Tasks (#836, #2155): who made each, and no Member Assignee.
- query(`insert into public.kanban_cards(company_id,task_id,made_by) values
+ await query(`insert into public.kanban_cards(company_id,task_id,made_by) values
   ('${rs}','${cards.given}','${omar}'),('${rs}','${cards.makerAsks}','${reviewer}'),('${rs}','${cards.review}','${reviewer}'),
   ('${rs}','${cards.planned}','${omar}')`);
  // A question the Agent asked on its Task (#838), which the Task's window shows with its answer box.
@@ -83,10 +83,10 @@ async function holds(page:Page,names:(keyof typeof titles)[]) {
 }
 
 test('Waiting on you is its own page: each reader\'s list and bell hold the board\'s Tasks that wait on them, after the page\'s first content, and nothing else of the board',async({browser})=>{
- const before=rows(`select count(*)::int as n from public.waiting_items where company_id='${rs}'`)[0].n;
+ const before=(await rows(`select count(*)::int as n from public.waiting_items where company_id='${rs}'`))[0].n;
  // An item of another kind waits on Omar as before; the old board's approval in review (seed Task 5) is no part of the list.
  const stamp=Date.now();
- waitOn(omar,`Another kind ${stamp}`);
+ await waitOn(omar,`Another kind ${stamp}`);
  try {
   for(const who of Object.keys(emails) as Reader[]) {
    const answers:string[]=[];
@@ -122,10 +122,10 @@ test('Waiting on you is its own page: each reader\'s list and bell hold the boar
    } finally { fake.settings.managedDelay=null; await page.close(); }
   }
   // Nothing about a Task was written to the waiting list's table.
-  expect(rows(`select count(*)::int as n from public.waiting_items where company_id='${rs}'`)[0].n).toBe(Number(before)+1);
-  expect(rows(`select count(*)::int as n from public.waiting_items where ${Object.values(titles).map(title=>`title like '%${title.replaceAll("'","''")}%'`).join(' or ')}`)[0].n).toBe(0);
+  expect((await rows(`select count(*)::int as n from public.waiting_items where company_id='${rs}'`))[0].n).toBe(Number(before)+1);
+  expect((await rows(`select count(*)::int as n from public.waiting_items where ${Object.values(titles).map(title=>`title like '%${title.replaceAll("'","''")}%'`).join(' or ')}`))[0].n).toBe(0);
  } finally {
-  query(`update public.waiting_items set resolved_at=now() where resolved_at is null and title like '%${stamp}'`);
+  await query(`update public.waiting_items set resolved_at=now() where resolved_at is null and title like '%${stamp}'`);
  }
 });
 
@@ -146,11 +146,11 @@ test('the board has no Waiting on you column: the Engine\'s eight columns, and t
   } finally { await page.close(); }
  }
  // The Owner in Arabic: the hand's name in Egyptian Arabic.
- query(`update public.people set language='ar' where id='${omar}'`);
+ await query(`update public.people set language='ar' where id='${omar}'`);
  try {
   const page=await as(browser,'omar','/c/rs-learning/work/kanban');
   try { await expect(boardTile(page,cards.review).locator('[data-sym="onYou"]')).toHaveAttribute('title','عليك انت'); } finally { await page.close(); }
- } finally { query(`update public.people set language='en' where id='${omar}'`); }
+ } finally { await query(`update public.people set language='en' where id='${omar}'`); }
 });
 
 test('answering, finishing and passing take the row away for everyone it was shown to, with no reload',async({browser})=>{
@@ -167,11 +167,12 @@ test('answering, finishing and passing take the row away for everyone it was sho
   // The Manager, who was shown it too, loses the row and one from the bell, with no reload.
   await expect(lead.locator(`.waiting-list .kcard[data-card="${cards.agentAsks}"]`)).toHaveCount(0);
   await expect(bell(lead).locator('.sb-count__n')).toHaveText(String(counts[1]-1));
-  // The Manager passes the review in the Task's window, opened from their list: it leaves the Owner's list and bell too.
+  // The Manager passes the review in the Task's window, opened from their list: it leaves the Owner's and the
+  // Contributor's lists and bells too.
   await lead.locator(`.waiting-list .kcard[data-card="${cards.review}"] a`).click();
   await lead.getByRole('dialog').getByRole('region',{name:'Needs review'}).getByRole('button',{name:'Pass'}).click();
   await expect(lead.getByRole('dialog').locator('.cw-status')).toContainText('Done');
-  for(const [page,was] of [[owner,counts[0]-1],[lead,counts[1]-1]] as const) {
+  for(const [page,was] of [[owner,counts[0]-1],[lead,counts[1]-1],[mona,counts[2]]] as const) {
    await expect(page.locator(`.waiting-list .kcard[data-card="${cards.review}"]`)).toHaveCount(0);
    await expect(bell(page).locator('.sb-count__n')).toHaveText(String(was-1));
   }
@@ -181,7 +182,7 @@ test('answering, finishing and passing take the row away for everyone it was sho
 test('a Task is given to an Agent only: nobody\'s list or bell holds it until a question waits on them (#2155)',async({browser})=>{
  const kanban=fake.settings.kanban;
  const card=kanban.task({title:titles.passed,status:'todo',assignee:adsProfile}).id;
- query(`insert into public.kanban_cards(company_id,task_id,made_by) values ('${rs}','${card}','${reviewer}')`);
+ await query(`insert into public.kanban_cards(company_id,task_id,made_by) values ('${rs}','${card}','${reviewer}')`);
  const mona=await as(browser,'reviewer');
  try {
   await expect(list(mona).locator(`.kcard[data-card="${card}"]`)).toHaveCount(0);
