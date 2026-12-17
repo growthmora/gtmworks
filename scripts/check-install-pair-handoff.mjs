@@ -37,6 +37,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { chromium } from 'playwright';
 import { compareBuilds, identityFrom } from './pair-build-identity.mjs';
+import { connectionLives, tcpTable } from './pair-handoff-connections.mjs';
 import { acknowledgedWrite, destinationsOf, evidenceFormat, failureCases, faultBoundary, heldCases, judgeAgain, liveReadCarried, overall, ownerReadDuring, routedTo, withRequests } from './pair-handoff-verdict.mjs';
 // #3527, the integrated replay: every observation is recorded raw, for scripts/pair-handoff-verdict.mjs to judge again from
 // it: the bytes each file was served against its build's own manifest, each document's status and route, requests that
@@ -169,18 +170,11 @@ async function addressBook() {
  }
  return book;
 }
-/** A container's TCP connections, read from its own /proc/net/tcp and tcp6: established and opening ones, with each end. */
+/** A container's TCP connections, read from its own /proc/net/tcp and tcp6: established and opening ones, with each end,
+ * or null when the read failed (scripts/pair-handoff-connections.mjs tcpTable). The IPv4 table must be read; tcp6 may be
+ * absent. */
 async function connectionsOf(container) {
- const read=await inside(container,['sh','-c','cat /proc/net/tcp; cat /proc/net/tcp6 2>/dev/null; true'],{timeout:10000});
- if(read.code!==0) return null;
- const ipv4=(/** @type {string} */ hex)=>hex.match(/../g).reverse().map(part=>parseInt(part,16)).join('.');
- const address=(/** @type {string} */ value)=>{
-  const [ip,port]=value.split(':');
-  const plain=ip.length===8?ipv4(ip):ip.startsWith('0000000000000000FFFF0000')?ipv4(ip.slice(24)):ip;
-  return {ip:plain,port:parseInt(port,16)};
- };
- return read.out.split('\n').map(line=>line.trim().split(/\s+/)).filter(parts=>/^\d+:$/.test(parts[0]??'')&&['01','02'].includes(parts[3]))
-  .map(parts=>({local:address(parts[1]),remote:address(parts[2]),state:parts[3]==='01'?'established':'opening'}));
+ return tcpTable(await inside(container,['sh','-c','cat /proc/net/tcp && { cat /proc/net/tcp6 2>/dev/null; true; }'],{timeout:10000}));
 }
 
 // ---- The install and its people ------------------------------------------------------------------------------------
@@ -338,19 +332,21 @@ const servedConf=readFileSync(nginxConf,'utf8');
 // identity), which container answered and how. It names the owner of each synthetic identifier the run makes, and every
 // request a candidate makes through the gateway (#3523). Nothing secret is in it. Each request's own id, nginx's
 // `$request_id`, is logged and answered to the browser (`X-Pair-Request`), so a browser's request is matched with its own
-// line and destination, never with a neighbour's by its time (#3532).
+// line and destination, never with a neighbour's by its time (#3532). The id goes on to the process the request reaches
+// (`X-Pair-Request`), which sends it on the owner read its render makes (`x-gtmworks-render`, lib/open-turns-read.mjs), and
+// that read's line logs it, so a render is matched with its own owner read (#3591).
 const pairLogFile='/var/log/nginx/pair-proof.log';
 // The bytes sent to each destination nginx tried (`$upstream_bytes_sent`, in the order of `$upstream_addr`) tell a write
 // tried on a dead candidate it never reached from one sent to it and then sent again (#3526). A line is written when its
 // request ends; `$request_time` (seconds, ms precision) gives when it began, so a request is placed by its start.
-const logFormat=`log_format pair_proof '$msec|$remote_addr|$request_method|$uri|$arg_pair|$upstream_addr|$status|$http_x_deployment_id|$arg_dpl|$http_next_action|$http_upgrade|$request_id|$upstream_bytes_sent|$request_time';\n`;
+const logFormat=`log_format pair_proof '$msec|$remote_addr|$request_method|$uri|$arg_pair|$upstream_addr|$status|$http_x_deployment_id|$arg_dpl|$http_next_action|$http_upgrade|$request_id|$upstream_bytes_sent|$request_time|$http_x_gtmworks_render';\n`;
 // A request the run marks `slow-<bytes>-` is answered at that many bytes a second, so its reply is still arriving when the
 // routing changes (a delayed reply, #3525); every other request at the gateway's own pace. A page part so marked goes
 // through its own internal location that buffers it (routedConf), since a page's answer asks for none
 // (`X-Accel-Buffering: no`, next.config.mjs) and nginx paces only what it buffers; the served routing gets the same
 // location for the run (slowServed).
 const slowReplies='map $arg_pair $pair_rate { ~^slow-(?<pair_slow>[0-9]+)- $pair_slow; default 0; }\n';
-const logged=(/** @type {string} */ conf)=>`${logFormat}${slowReplies}${conf.replace('    listen 8080;\n',`    listen 8080;\n    access_log ${pairLogFile} pair_proof;\n    limit_rate $pair_rate;\n    add_header X-Pair-Request $request_id always;\n`)}`;
+const logged=(/** @type {string} */ conf)=>`${logFormat}${slowReplies}${conf.replace('    listen 8080;\n',`    listen 8080;\n    access_log ${pairLogFile} pair_proof;\n    limit_rate $pair_rate;\n    add_header X-Pair-Request $request_id always;\n    proxy_set_header X-Pair-Request $request_id;\n`)}`;
 /** The gateway's file for a pair (#3523, #3525). The owner, A's web container, keeps every API route, stream and socket
  * (`/api/`, `/mcp`, the Screen's and boards' sockets, the Conversation's live read, the Hermes dashboard and the Plan
  * board Add-on's gate): a page process takes none. A page part (a document, its RSC reads and Server Actions, its files)
@@ -462,9 +458,9 @@ try {
   const read=await inside(gateway,['cat',pairLogFile],{timeout:30000});
   assert.equal(read.code,0,`the gateway's log is read: ${read.out.slice(0,200)}`);
   // Each destination is named by its address, as it was when the run named it (`names`, kept up to date by `remember`).
-  return read.out.split('\n').map(line=>line.split('|')).filter(parts=>parts.length>=14).map(([msec,from,method,uri,pair,upstream,status,header,dpl,action,upgrade,request,sent,took])=>({
+  return read.out.split('\n').map(line=>line.split('|')).filter(parts=>parts.length>=14).map(([msec,from,method,uri,pair,upstream,status,header,dpl,action,upgrade,request,sent,took,render])=>({
    at:Math.round(Number(msec)*1000),start:Number.isFinite(Number(took))?Math.round((Number(msec)-Number(took))*1000):null,from:names.get(from)??from,method,uri:uri.replace(/\/c\/[a-z0-9-]+\//,'/c/<slug>/'),pair,
-   to:upstream==='-'?null:upstream.split(/[ ,]+/).filter(token=>token&&token!==':').map(address=>names.get(address.split(':')[0])??address.split(':')[0]),status:Number(status),identity:header!=='-'&&header?header:dpl!=='-'?dpl:'',action:action!=='-'&&Boolean(action),upgrade:upgrade!=='-'&&Boolean(upgrade),request:request||null,
+   to:upstream==='-'?null:upstream.split(/[ ,]+/).filter(token=>token&&token!==':').map(address=>names.get(address.split(':')[0])??address.split(':')[0]),status:Number(status),identity:header!=='-'&&header?header:dpl!=='-'?dpl:'',action:action!=='-'&&Boolean(action),upgrade:upgrade!=='-'&&Boolean(upgrade),request:request||null,render:render&&render!=='-'?render:null,
    sent:sent==='-'||!sent?null:sent.split(/[ ,]+/).filter(token=>token&&token!==':').map(bytes=>/^\d+$/.test(bytes)?Number(bytes):null)}));
  };
  /** Which containers answered the requests carrying a synthetic identifier (`?pair=<id>`); a line naming none is kept as
@@ -765,8 +761,9 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
   * its address, every process beside its web server, and a Turn resumed in its log. A connection with the gateway is
   * not judged by itself: every request it carried is in the gateway's own log, judged one by one (one inside the run's
   * own private checks is a read it asked for, withRequests), except one the candidate holds open over 20 s (a socket,
-  * whose log line is written only when it closes). Any other connection, and a database session, is an effect even
-  * inside a private check: its time alone does not make it one of that check's reads (#3532). A read of the sessions,
+  * whose log line is written only when it closes). Any other connection is kept with when it was first and last seen
+  * (`connections`): one opened and gone inside a private check is a call of one answer that check's render made, and any
+  * other an effect (withRequests, #3591). A database session is an effect even inside a private check (#3532). A read of the sessions,
   * the processes or the log that fails is recorded (`unread`), never taken for none. */
  const auditStart=async(/** @type {string} */ container,/** @type {string} */ label,{settleMs=20000,during=null}={})=>{
   const startedAt=now();
@@ -775,9 +772,15 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
   const unread=new Set();
   /** @type {Map<number,{from:number,to:number}>} each outbound connection to the gateway, by its local port */
   const held=new Map();
+  /** Every other connection's life across the polls (scripts/pair-handoff-connections.mjs, #3591): a poll that fails proves
+   * nothing, so only a later successful one ends a life, and a failed poll is missing coverage. */
+  const lives=connectionLives();
   const ips=await ipsOf(container);
   while(now()-startedAt<180000) {
    const list=await connectionsOf(container).catch(()=>null);
+   /** @type {{ends:string,what:string}[]} */
+   const others=[];
+   if(!list) lives.poll(null,Date.now(),now());
    if(list) {
     sampled++;
     for(const found of list) {
@@ -785,8 +788,11 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
      const peer=names.get(found.remote.ip)??found.remote.ip;
      if(peer==='gateway') { if(!inbound) held.set(found.local.port,{from:held.get(found.local.port)?.from??now(),to:now()}); continue; }
      if(ips.includes(found.remote.ip)||found.remote.ip==='127.0.0.1'||found.remote.ip==='::1') continue;
-     seen.push({at:now(),kind:'connection',what:`${inbound?'in':'out'} ${peer}:${inbound?found.local.port:found.remote.port}`});
+     const what=`${inbound?'in':'out'} ${peer}:${inbound?found.local.port:found.remote.port}`;
+     const ends=`${found.local.port} ${found.remote.ip}:${found.remote.port}`;
+     others.push({ends,what});
     }
+    lives.poll(others,Date.now(),now());
     const sessions=Number(await sql(`select count(*) from pg_stat_activity where client_addr in (${ips.map(ip=>`'${ip}'`).join(',')||"'0.0.0.0'"})`).catch(()=>'NaN'));
     if(!Number.isInteger(sessions)) unread.add('database sessions');
     else if(sessions) seen.push({at:now(),kind:'database session',what:`${sessions} sessions from the candidate`});
@@ -812,7 +818,8 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
   const resumed=log.split('\n').filter(line=>/resum|Turns not resumed/i.test(line)).map(line=>line.trim().slice(0,160));
   for(const [port,{from,to}] of held) if(to-from>20000) seen.push({at:from,kind:'connection',what:`out gateway, held ${Math.round((to-from)/1000)} s from port ${port}`});
   const effects=[...seen,...extra.map(line=>({at:now(),kind:'process',what:line.slice(0,120)})),...resumed.map(line=>({at:now(),kind:'resume',what:line}))];
-  return {sampled,ready,effects,requests,processes,resumed,unread:[...unread]};
+  if(lives.unread) unread.add('connections');
+  return {sampled,ready,effects,connections:lives.lives,requests,processes,resumed,unread:[...unread]};
  };
  // Requests through the gateway, judged once a start is over (scripts/pair-handoff-verdict.mjs withRequests).
  const wall=()=>Date.now();
@@ -830,7 +837,7 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  evidence.identities.B={image:await imageOf(candidate),identity:b.identity,build:b.buildId,actions:b.actions.length,actionKeyHash:b.actionKeyHash,statics:b.statics.length,digests:digests.B.size,compared,sharedActions:compared.actions.shared,aStaticsMissingInB:compared.statics.onlyA};
  evidence.identities.candidateProcesses=firstStart.processes;
  note(`candidate B: identity ${b.identity}, build ${b.buildId}, ${compared.actions.shared} of ${a.actions.length} Server Action ids shared with A, ${compared.statics.onlyA} of A's static files missing in B`);
- note(`candidate's first start: ${firstStart.sampled} samples, effects ${firstStart.effects.map(effect=>effect.what).join(', ')||'none'}`);
+ note(`candidate's first start: ${firstStart.sampled} samples, effects ${[...firstStart.effects,...firstStart.connections].map(effect=>effect.what).join(', ')||'none'}`);
  // Repeated starts: the same candidate started again twice, each audited the same way, the held Turn still working.
  const repeated=[];
  for(let again=1;again<=2;again++) {
@@ -869,7 +876,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  const restarts=repeated.map(({audit,from,to})=>withRequests(audit,[],{from,to}));
  observe('candidate start-up: repeated starts','quietStartup',[{sampled:restarts.every(one=>one.ready&&one.sampled)?restarts.reduce((sum,one)=>sum+one.sampled,0):0,unread:[...new Set(restarts.flatMap(one=>one.unread))],effects:restarts.flatMap(one=>one.effects),privateReads:restarts.flatMap(one=>one.privateReads)}]);
  observe('candidate start-up: private signed-in checks','privateStartup',[{...withRequests(privateAudit,windows,{from:privateFrom,to:privateTo}),pages:privatePagesSeen}]);
- evidence.startup={first:{ready:firstStart.ready-warmStart,samples:firstStart.sampled},repeated:repeated.map(({audit})=>({samples:audit.sampled,effects:audit.effects.length})),privateWindows:windows.map(({from,to,what})=>({from,to,what}))};
+ evidence.startup={first:{ready:firstStart.ready-warmStart,samples:firstStart.sampled},repeated:repeated.map(({audit})=>({samples:audit.sampled,effects:audit.effects.length+audit.connections.length})),privateWindows:windows.map(({from,to,what})=>({from,to,what}))};
  const candidateLog=(await docker('GET',`/containers/${candidate}/logs?stdout=true&stderr=true&tail=40`,undefined,{raw:true})).replace(/[^\x20-\x7e\n]/g,'').split('\n').map(line=>line.trim()).filter(line=>line&&!/key|token|secret|password/i.test(line)).map(line=>line.slice(0,160));
  evidence.identities.B.log=candidateLog;
  // Turn ownership: which web processes hold Engine connections now, with the held Turn still working.
@@ -966,19 +973,19 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  // A page drawn by B while the held Turn works (#3532): B holds no Turn, so it reads the Turns open now from the owner
  // (lib/open-turns-read.mjs) and draws the held Turn's Agent working. The owner is asked, through the gateway's `/api/`,
  // whether the held Turn is still open, so a Turn that ended first decides nothing; and a read of the owner from B is looked
- // for in the gateway's log during the render (#3561). The window does not single out this render while the member-page
- // probe renders on B too: matching the render's own id is #3591.
+ // for in the gateway's log by the render's own id (#3561, #3591): the member-page probe renders on B too, and its reads are
+ // never counted for this one.
  /** The Conversations whose Turns the owner holds open now (lib/open-turns-read.mjs, through the gateway's `/api/`), or
   * null when the read failed. */
  const openNow=async()=>{ const answer=await fetch(`${origin}${openTurnsPath}?company=${company}`,{headers:{[ownerKeyHeader]:/** @type {string} */ (await ownerKey({SUPABASE_SERVICE_ROLE_KEY:service}))}}).catch(()=>null); const body=answer?.ok?await answer.json().catch(()=>null):null; return Array.isArray(body?.turns)?new Set(body.turns.map(found=>found.conversation)):null; };
  const heldOpen=async()=>{ const open=await openNow(); return open?open.has(heldTurn.conversation):null; };
  const openBefore=await heldOpen();
- // The render's wall-clock window, to find B's own owner read among the gateway's lines (ownerReadDuring, #3561).
+ // The render's own id, the gateway's (`X-Pair-Request`), to find B's own owner read among its lines (ownerReadDuring, #3591).
  const renderStart=Date.now();
- const workingPage=await call('GET',`/c/${slug}/home`,admin.cookie).catch(()=>({status:'failed',text:''}));
+ const workingPage=await call('GET',`/c/${slug}/home`,admin.cookie).catch(()=>({status:'failed',text:'',headers:null}));
  const renderEnd=Date.now();
  const openAfter=await heldOpen();
- const workingDrawn={status:workingPage.status,drawnBy:generationOf(workingPage.text??''),working:new RegExp(`data-agent="${profile.id}"[^>]*data-state="working"`).test(workingPage.text??''),open:openBefore===true&&openAfter===true?true:openBefore===null||openAfter===null?null:false,start:renderStart,end:renderEnd};
+ const workingDrawn={status:workingPage.status,drawnBy:generationOf(workingPage.text??''),working:new RegExp(`data-agent="${profile.id}"[^>]*data-state="working"`).test(workingPage.text??''),open:openBefore===true&&openAfter===true?true:openBefore===null||openAfter===null?null:false,start:renderStart,end:renderEnd,render:workingPage.headers?.get('x-pair-request')??null};
  note(`a page drawn by ${workingDrawn.drawnBy} with the held Turn ${workingDrawn.open?'open':'not seen open'}: its Agent ${workingDrawn.working?'working':'not drawn working'}`);
  // The old tab's lazily loaded files: every static file of A's build, asked as its own loader asks (`?dpl=<A>`).
  const oldLazy=await lazyFiles(oldTab,a.statics,builds.A,token('pair-lazy-a'));
@@ -1834,7 +1841,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  brokenFixture('the composer stuck on a cut answer','composerUsable',[{...composerObserved,errors:[...composerObserved.errors,'TypeError: the cut answer read as a comment'],first:{...composerObserved.first,cleared:false}}]);
  brokenFixture('a retry refused while its comment was stored','retriedOnce',[{...lostObserved,retry:{...lostObserved.retry,status:503}}]);
  observe('a page drawn by B draws an Agent mid-Turn working, read from the owner','exactlyOnce',[[{key:'the held Turn\'s Agent drawn working by B',count:workingDrawn.status===200&&workingDrawn.drawnBy==='B'&&workingDrawn.open===true?(workingDrawn.working?1:0):null},
-  {key:'B read the owner\'s open Turns while drawing it',count:workingDrawn.status===200&&workingDrawn.drawnBy==='B'?ownerReadDuring(log,{reader:'candidate',owner:'web',start:workingDrawn.start,end:workingDrawn.end}):null}]]);
+  {key:'B read the owner\'s open Turns while drawing it',count:workingDrawn.status===200&&workingDrawn.drawnBy==='B'?ownerReadDuring(log,{owner:'web',render:workingDrawn.render}):null}]]);
  observe('Agent events exactly once','exactlyOnce',[[{key:'baseline Turn on A',count:baselineDelivered},{key:'Turn held across warm-up and switch',count:heldDelivered}]]);
  // The competing writes: exactly one acknowledged and kept, the other refused as a conflict. Both answers and both durable reads kept as they were (#3527), for the one winner to be judged from them.
  const competedObserved={opened:competedFrom,sides:[{side:'A',status:competedA,text:competing.A},{side:'B',status:competedB,text:competing.B}],reads:[competedTo,descriptionAfterRollback]};

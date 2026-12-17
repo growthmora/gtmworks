@@ -151,3 +151,21 @@ test('the owner reads its own map, with no request (#3532)', async () => {
   assert.deepEqual(await openTurnsRead(company, { env: {}, fetcher: /** @type {any} */ (fetcher) }), [{ conversation, agent, since: 5, team: true }]);
  } finally { held.chats.delete(conversation); held.of.delete(conversation); }
 });
+
+test('a page process\'s owner read carries the id of the render it was made for, and no id a client made up (#3591)', async () => {
+ const { openTurnsRead, renderOf, renderHeader, ownerKeyHeader } = await import('../lib/open-turns-read.mjs');
+ const env = { GTMWORKS_WEB_ROLE: 'page', GTMWORKS_GATEWAY: 'gateway', SUPABASE_SERVICE_ROLE_KEY: 'service-key-of-this-install' };
+ /** @type {Record<string,string>[]} */
+ const sent = [];
+ const fetcher = async (/** @type {string} */ _url, /** @type {{headers:Record<string,string>}} */ init) => { sent.push(init.headers); return new Response(JSON.stringify({ turns: [] }), { status: 200 }); };
+ const render = '0123456789abcdef0123456789abcdef';
+ await openTurnsRead('11111111-1111-4111-8111-111111111111', { env, fetcher: /** @type {any} */ (fetcher), render: renderOf(new Headers({ 'x-pair-request': render })) });
+ assert.equal(sent[0][renderHeader], render, 'the gateway\'s id of the page request rides on the owner read');
+ assert.ok(sent[0][ownerKeyHeader], 'beside the install\'s key');
+ await openTurnsRead('11111111-1111-4111-8111-111111111111', { env, fetcher: /** @type {any} */ (fetcher) });
+ assert.equal(sent[1][renderHeader], undefined, 'a read for no render carries none');
+ assert.equal(renderOf({ get: () => 'evil\r\nx: 1' }), null, 'an id not of the gateway\'s form is dropped');
+ assert.equal(renderOf(new Headers({ 'x-pair-request': 'not-the-gateway-id' })), null);
+ assert.equal(renderOf(new Headers()), null);
+ assert.equal(renderOf(null), null);
+});

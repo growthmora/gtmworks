@@ -196,19 +196,38 @@ export function quietStartup(observed) {
  * requests the candidate made (`audit.requests`, each with the gateway's own time, `stamp`): one inside a window of the
  * run's own private checks (`windows`, 3 s of grace) is a read it asked for, a write among them failing the check, and so
  * is the container's own health check, which reads one Company id as the public key every few seconds (lib/health.mjs);
- * any other is a start-up effect. Only requests: a connection or a database session is the audit's own effect whenever it
- * happened (#3532). What the audit could not read, and whether it was seen ready, go on with it.
- * @param {{sampled:number,ready:number|null,unread:string[],effects:{at:number,kind:string,what:string}[],requests:{at:number,kind:string,what:string,method:string,stamp:number}[]}} audit
+ * any other is a start-up effect. A database session is the audit's own effect whenever it happened (#3532). A connection
+ * the candidate opened (`audit.connections`, each with when it was first and last seen, `from` and `to`, and when a poll
+ * that succeeded first found it gone, `gone`, all wall-clock) is a call of one answer a private check's render made to the
+ * Engine (lib/engine/transport.mjs, #3523) only when its whole life lies inside one check's window: opened in it and seen
+ * gone within `connectionGraceMs` of its end, the time a client keeps an idle connection of a finished call before closing
+ * it (#3591). One to anything but an Engine, one opened outside every check, one still there past that, or one never seen
+ * gone (the polls after it failed) is a socket held, or not proved otherwise, and an effect. What the audit could not read, and whether it was seen ready, go on with it.
+ * @param {{sampled:number,ready:number|null,unread:string[],effects:{at:number,kind:string,what:string}[],connections?:{at:number,kind:string,what:string,from:number,to:number,gone?:number|null}[],requests:{at:number,kind:string,what:string,method:string,stamp:number}[]}} audit
  * @param {{wallFrom:number,wallTo:number}[]} windows @param {{from:number,to:number}} span */
 export function withRequests(audit,windows,{from,to}) {
  const inside=(/** @type {number} */ stamp)=>windows.some(window=>stamp>=window.wallFrom&&stamp<=window.wallTo+3000);
  const healthRead=(/** @type {{what:string}} */ request)=>request.what==='GET /companies';
  const own=audit.requests.filter(request=>request.stamp>=from&&request.stamp<=to);
  const asked=own.filter(request=>inside(request.stamp)||healthRead(request));
+ const connections=audit.connections??[];
+ const answered=connections.filter(oneAnswer(windows));
  return {sampled:audit.sampled,ready:audit.ready,unread:audit.unread,
-  effects:[...audit.effects,...own.filter(request=>!asked.includes(request)).map(({at,kind,what})=>({at,kind,what}))],
-  privateReads:asked.map(({at,what,method})=>({at,what,method}))};
+  effects:[...audit.effects,...connections.filter(found=>!answered.includes(found)).map(({at,kind,what})=>({at,kind,what})),
+   ...own.filter(request=>!asked.includes(request)).map(({at,kind,what})=>({at,kind,what}))],
+  privateReads:[...asked.map(({at,what,method})=>({at,what,method})),...answered.map(({at,what})=>({at,what,method:'CALL'}))]};
 }
+
+/** How long after a private check's end a connection of a call it made may still be seen (#3591): an idle connection a
+ * finished call left in its client's pool is closed within 4 s (Node's fetch), and the audit samples every 250 ms. */
+export const connectionGraceMs=5000;
+/** A connection of one answer during a private check (#3591): outbound to an Engine (`out <…engine…>:<port>`), first seen
+ * inside one check's window and seen gone, by a poll that succeeded, within `connectionGraceMs` of that same window's
+ * end. An inbound connection, one to the database or the Add-on, one held past it or one never seen gone is no call's.
+ * @param {{wallFrom:number,wallTo:number}[]} windows */
+const oneAnswer=windows=>(/** @type {{what:string,from:number,to:number,gone?:number|null}} */ found)=>/^out \S*engine\S*:\d+$/.test(found.what)
+ &&Number.isFinite(found.from)&&typeof found.gone==='number'&&Number.isFinite(found.gone)
+ &&windows.some(window=>found.from>=window.wallFrom&&found.from<=window.wallTo&&found.gone<=window.wallTo+connectionGraceMs);
 
 /** The signed-in pages the run's private checks must reach on the candidate (#3532), each by its own address. */
 export const privatePages=['home','account'];
@@ -275,14 +294,18 @@ export function acknowledgedWrite({answers,stored,lines,owner=null,kept}) {
  return kept===false?0:1;
 }
 
-/** A page process read the owner during one render (#3561), from the gateway's lines: every line from `reader` to the
- * owner's open Turns (`openTurnsPath`) logged between `start` and `end` (wall-clock milliseconds) answered 200 and was routed to `owner` (routedTo). No such
- * line is 0: what the page drew came from elsewhere (a Routine, the database), not from the owner. Another render from
- * the same reader inside the window is not told apart from the measured one (#3591).
- * @param {{at:number,from:string,uri:string,status:number,to:(string|null)[]|null}[]} lines
- * @param {{reader:string,owner:string,start:number,end:number}} render @returns {0|1|null} */
-export function ownerReadDuring(lines,{reader,owner,start,end}) {
- const reads=lines.filter(line=>line.from===reader&&line.uri===openTurnsPath&&line.at>=start&&line.at<=end);
+/** A page process read the owner during one render (#3561), from the gateway's lines, matched by the render's own id
+ * (#3591): the gateway gives each request its id (`X-Pair-Request`), the page process sends it on the owner read that
+ * render made (`x-gtmworks-render`, lib/open-turns-read.mjs) and the gateway logs it (`render`). Every line to the owner's
+ * open Turns (`openTurnsPath`) carrying `render` answered 200 and was routed to `owner` (routedTo): 1. No such line is 0:
+ * what the page drew came from elsewhere (a Routine, the database), not from the owner. Another render's reads, the
+ * member-page probe's on the same process in the same moment included, are never counted for it, a success or a failure.
+ * A render with no id of its own is not observed: null.
+ * @param {{uri:string,status:number,to:(string|null)[]|null,render?:string|null}[]} lines
+ * @param {{owner:string,render:string|null}} measured @returns {0|1|null} */
+export function ownerReadDuring(lines,{owner,render}) {
+ if(!render) return null;
+ const reads=lines.filter(line=>line.uri===openTurnsPath&&line.render===render);
  if(!reads.length||reads.some(line=>line.status!==200)) return 0;
  return routedTo(reads,owner);
 }
@@ -742,9 +765,12 @@ const checks={continuity,coherentPairs,exactlyOnce,liveEvents,noForcedNavigation
  * evidence's was recorded under an older definition (#3532): replay judges it inconclusive, never a pass, while a
  * failure it holds stays a failure. Evidence with no format, or one not listed, is older than them all. 3526 is #3526's
  * branch before it took in #3561 (its matrix as first recorded, without #3561's owner-read correlation); 3615 is that
- * branch with #3561 taken in, whose pull request (#3615) first records the matrix as it is judged now. 3527 is the
- * integrated replay, whose observations are judged from raw answers, bytes, rows and sockets. */
-export const evidenceFormats=[3532,3526,3561,3615,3527];
+ * branch with #3561 taken in, whose pull request (#3615) first records the matrix. 3591 matches the owner read by its
+ * render's own id and keeps a private check's own one-answer connections apart from start-up effects. 3623 takes a
+ * connection for one answer only when it is an Engine's and a poll that succeeded saw it gone, and keeps a failed poll as
+ * missing coverage: a start observed before it certifies none of the start-up observations. 3527, the integrated
+ * replay after both, judges its observations from raw answers, bytes, rows and sockets. */
+export const evidenceFormats=[3532,3526,3561,3615,3591,3623,3527];
 /** The format this run writes: the last one. */
 export const evidenceFormat=evidenceFormats.at(-1);
 /** A format's place in that order: -1 for none, or one not listed. @param {unknown} format */
@@ -778,9 +804,9 @@ export function identitiesRecorded(identities) {
 export const expectedObservations=[
  ...journeys.flatMap(journey=>[...continuityWindows.map(window=>({name:`continuity: ${journey}, ${window}`,check:'continuity'})),{name:`broken fixture: service gap (${journey})`,check:'continuity',fixture:true}]),
  // The page candidate's start (#3523).
- {name:'candidate start-up: first start, before traffic and while warming',check:'quietStartup',defined:3532},
- {name:'candidate start-up: repeated starts',check:'quietStartup',defined:3532},
- {name:'candidate start-up: private signed-in checks',check:'privateStartup',defined:3532},
+ {name:'candidate start-up: first start, before traffic and while warming',check:'quietStartup',defined:3623},
+ {name:'candidate start-up: repeated starts',check:'quietStartup',defined:3623},
+ {name:'candidate start-up: private signed-in checks',check:'privateStartup',defined:3623},
  {name:'broken fixture: a candidate started as a second owner',check:'quietStartup',fixture:true},
  {name:'coherent pairs: probes, new tab and voluntary refresh',check:'coherentPairs',defined:3527,browserVisits:2},
  {name:'broken fixture: mixed pair',check:'coherentPairs',fixture:true},
@@ -816,7 +842,7 @@ export const expectedObservations=[
  {name:'broken fixture: a retry refused while its comment was stored',check:'retriedOnce',fixture:true,defined:3527},
  {name:'the Plan board composer, its answer cut: saved and drawn once, the box usable, nothing thrown',check:'composerUsable',defined:3527},
  {name:'broken fixture: the composer stuck on a cut answer',check:'composerUsable',fixture:true,defined:3527},
- {name:'a page drawn by B draws an Agent mid-Turn working, read from the owner',check:'exactlyOnce',defined:3561},
+ {name:'a page drawn by B draws an Agent mid-Turn working, read from the owner',check:'exactlyOnce',defined:3591},
  {name:'Agent events exactly once',check:'exactlyOnce'},
   // A candidate that fails at each boundary of a switch (#3526): its routing and the work in flight, each with a broken
  // twin of the case's own record the check must catch; the writes across the failure where B acknowledged one first.

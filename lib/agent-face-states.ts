@@ -38,10 +38,12 @@ const placeOf=(row:Row):FailurePlace|null=>row.failed_conversation?{conversation
 // no Run, so the Turns the owner holds open on the Company's Engine (lib/open-turns-read.mjs, read from the owner in a
 // page process, #3532) make their Agents working, whoever's Conversation it is, as the database counts every Conversation's Run.
 // The database's answer, read once per server render for its client and Company (React's cache; a route handler reads it
-// each call): the Shell's sidebar and an Agent's Settings page under it share one read (#1565).
+// each call): the Shell's sidebar and an Agent's Settings page under it share one read (#1565). `render` is the id of the
+// render it is read for (renderOf in lib/open-turns-read.mjs), from the server caller's own request headers: this module
+// is in the browser's bundle too, so it reads no request itself (#3591).
 const faceRows=cache(async(db:Database,company:string)=>db.rpc('agent_face_states',{c:company}));
-export async function agentFaceStates(db:Database,company:string,given?:Record<string,unknown>):Promise<{available:boolean,of:(agent:string)=>AgentFace,states:Record<string,AgentFaceState>}> {
- const turnsRead=openTurnsRead(company);
+export async function agentFaceStates(db:Database,company:string,given?:Record<string,unknown>,render?:string|null):Promise<{available:boolean,of:(agent:string)=>AgentFace,states:Record<string,AgentFaceState>}> {
+ const turnsRead=openTurnsRead(company,{render:render??null});
  const {data,error}=await faceRows(db,company);
  // Read after the database answers, so an answer that aged out while it read is not counted.
  const routines=given??heldRoutines(company);
