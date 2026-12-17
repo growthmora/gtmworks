@@ -47,7 +47,7 @@ import { acknowledgedWrite, destinationsOf, evidenceFormat, failoverWitness, fai
 // the candidate's own sockets around a fault. The run also records what it ran: the revision, both apps' images and
 // builds, the pinned Add-on, the Engine, worker, gateway and database images.
 import { ownerKey, ownerKeyHeader, openTurnsPath } from '../lib/open-turns-read.mjs';
-import { gatewayDestinations, logged, pairLogFile, routedConf as pairRoutedConf, slowServed } from './pair-routing.mjs';
+import { logged, pairLogFile, routedConf as pairRoutedConf, slowServed } from './pair-routing.mjs';
 import { routeBack } from './pair-route-back.mjs';
 
 const origin=process.env.APP_ORIGIN||'http://127.0.0.1:3000';
@@ -427,13 +427,10 @@ try {
   const read=await inside(gateway,['cat',pairLogFile],{timeout:30000});
   assert.equal(read.code,0,`the gateway's log is read: ${read.out.slice(0,200)}`);
   // Each destination is named by its address, as it was when the run named it (`names`, kept up to date by `remember`).
-  // The candidate's try (scripts/pair-routing.mjs, #3651) reads as the path asked, its handover to A as no destination.
-  return read.out.split('\n').map(line=>line.split('|')).filter(parts=>parts.length>=14).map(([msec,from,method,asked,pair,upstream,status,header,dpl,action,upgrade,request,sentTo,took,render])=>{
-   const {uri,to,sent}=gatewayDestinations(asked,upstream,sentTo);
-   return {at:Math.round(Number(msec)*1000),start:Number.isFinite(Number(took))?Math.round((Number(msec)-Number(took))*1000):null,from:names.get(from)??from,method,uri:uri.replace(/\/c\/[a-z0-9-]+\//,'/c/<slug>/'),pair,
-    to:to?.map(address=>names.get(address.split(':')[0])??address.split(':')[0])??null,status:Number(status),identity:header!=='-'&&header?header:dpl!=='-'?dpl:'',action:action!=='-'&&Boolean(action),upgrade:upgrade!=='-'&&Boolean(upgrade),request:request||null,render:render&&render!=='-'?render:null,
-    sent:sent?.map(bytes=>bytes!==null&&/^\d+$/.test(bytes)?Number(bytes):null)??null};
-  });
+  return read.out.split('\n').map(line=>line.split('|')).filter(parts=>parts.length>=14).map(([msec,from,method,uri,pair,upstream,status,header,dpl,action,upgrade,request,sent,took,render])=>({
+   at:Math.round(Number(msec)*1000),start:Number.isFinite(Number(took))?Math.round((Number(msec)-Number(took))*1000):null,from:names.get(from)??from,method,uri:uri.replace(/\/c\/[a-z0-9-]+\//,'/c/<slug>/'),pair,
+   to:upstream==='-'?null:upstream.split(/[ ,]+/).filter(token=>token&&token!==':').map(address=>names.get(address.split(':')[0])??address.split(':')[0]),status:Number(status),identity:header!=='-'&&header?header:dpl!=='-'?dpl:'',action:action!=='-'&&Boolean(action),upgrade:upgrade!=='-'&&Boolean(upgrade),request:request||null,render:render&&render!=='-'?render:null,
+   sent:sent==='-'||!sent?null:sent.split(/[ ,]+/).filter(token=>token&&token!==':').map(bytes=>/^\d+$/.test(bytes)?Number(bytes):null)}));
  };
  /** Which containers answered the requests carrying a synthetic identifier (`?pair=<id>`); a line naming none is kept as
   * null, not observed (#3532). */
@@ -1327,26 +1324,28 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
   return now();
  };
  /** The watcher after a commit: every 50 ms, the name still names the validated container, it runs, and its address
-  * answers a page naming B within 300 ms (a signed-out page, which it answers in tens of ms). The first failure and
-  * why, or null when none came within `ms`. */
+  * answers a page naming B within 300 ms (a signed-out page, which it answers in tens of ms), the look and the page
+  * asked at once. The first failure and why, or null when none came within `ms`. */
  const watchCandidate=async(/** @type {{id:string|null,address:string|null}} */ expect,/** @type {number} */ ms)=>{
   for(const end=now()+ms;now()<end;) {
-   const found=await inspect(candidateName);
-   const why=found?.Id!==expect.id?'its name names another container':!found?.State?.Running?'stopped':null;
+   const looked=inspect(candidateName).then(found=>found?.Id!==expect.id?'its name names another container':!found?.State?.Running?'stopped':null);
    // Its answer read whole within 300 ms: a refused connection, or headers whose body then stalls, is a failure seen.
-   const answered=why??await (async()=>{ try { const answer=await fetch(`http://${expect.address}:3000/sign-in`,{signal:AbortSignal.timeout(300)}); return answer.status!==200?`answered ${answer.status}`:generationOf(await answer.text())!=='B'?'served another build':null; } catch { return 'gave no answer within 300 ms'; } })();
-   if(answered) return {at:now(),why:answered};
+   const asked=(async()=>{ try { const answer=await fetch(`http://${expect.address}:3000/sign-in`,{signal:AbortSignal.timeout(300)}); return answer.status!==200?`answered ${answer.status}`:generationOf(await answer.text())!=='B'?'served another build':null; } catch { return 'gave no answer within 300 ms'; } })();
+   // Both at once, the first failure either sees taken as it comes (#3651): Docker's answer to an inspect takes hundreds
+   // of ms on a loaded machine, and the candidate's own answer was asked only after it, so a frozen candidate was seen
+   // that much later and the reads it held waited for it.
+   const why=await new Promise(resolve=>{ let left=2; for(const seen of [looked,asked]) seen.then(found=>{ if(found) resolve(found); else if(--left===0) resolve(null); }); });
+   if(why) return {at:now(),why};
    await sleep(50);
   }
   return null;
  };
  /** The route back (#3526): all to A, confirmed by three fresh visits A serves; the Plan board gate asked through the
-  * owner and the denied board read again. The install is routed to A first, then the failed candidate is retired
-  * (#3651): one still answering (a mismatched one, only displaced by name) is stopped, so it finishes the pages it was
-  * rendering, which are its own build's; a frozen one is killed, since it finishes nothing, and a write it was sent fails
-  * there and is never sent again. Killing a candidate that still answered first cut its pages half-way, for A to render
-  * again from the start: over a second for the visitor. A read held by a frozen one goes on to A by itself once the
-  * candidate's try ends (scripts/pair-routing.mjs candidateTryMs). */
+  * owner and the denied board read again. The failed candidate is retired in the order scripts/pair-route-back.mjs
+  * gives (#3651): a frozen one is killed first, since it finishes nothing, so what it holds fails at once and a read goes
+  * on to A; one still answering (a mismatched one, only displaced by name; an unready one draining) is stopped only once
+  * the install is routed to A, so it finishes the pages it was rendering, its own build's. Killing a candidate that still
+  * answered cut its pages half-way, for A to render again from the start: over a second for the visitor. */
  const recover=async(/** @type {string} */ why)=>{
   const routing=await routeBack({
    state:async()=>(await inspect(candidate))?.State??null,

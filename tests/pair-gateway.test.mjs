@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { candidateTryMs, routedConf } from '../scripts/pair-routing.mjs';
+import { routedConf } from '../scripts/pair-routing.mjs';
 
 // #3651: the gateway answers every page a candidate is given within the blind limit, whatever the candidate does. Each
 // case runs the install's own gateway image (docker-compose.install.yml) with the very file the pair proof writes
@@ -15,7 +15,9 @@ import { candidateTryMs, routedConf } from '../scripts/pair-routing.mjs';
 //     and the Plan board gate's own read cut at a commit, answered 404);
 //   - a candidate killed half-way through a page: the gateway, speaking HTTP/1.0 to it, read the close as the page's end
 //     and passed a cut page on as a whole 200 naming no build;
-//   - a frozen candidate held a page until it was retired, 1.5 s and more;
+//   - a frozen candidate held a page until it was retired, 1.5 s and more: the gateway cannot tell it from a slow one,
+//     so a page it holds goes on to A the moment it is killed (scripts/pair-route-back.mjs kills it first), and a page a
+//     slow but working candidate takes long over is still its own;
 //   - a stopping candidate ended the page it was rendering for A to render again (lib/graceful-close.mjs).
 // It needs Docker: on CI a missing daemon fails it; elsewhere it is skipped, saying why.
 
@@ -156,23 +158,23 @@ test('a candidate killed half-way through a page: the cut page is never passed o
  assert.ok('error' in answer,'the page the candidate was cut off in is a failed request, as it was');
 });
 
-test('a frozen candidate: a read naming no build is answered by A within the candidate\'s try, and A keeps its own time', { skip }, async () => {
+test('a frozen candidate: a read it holds goes on to A the moment it is killed, a write it holds never does, and a slow candidate keeps its page', { skip }, async () => {
  await freshCandidate();
- // In flight on the candidate when it freezes: it would have taken 300 ms there.
+ // A page a working candidate takes 900 ms over is its own: no limit of the gateway hands it to A to render again.
+ const slow=await page('/sign-in?ms=900&on=gB');
+ assert.deepEqual([slow.status,slow.build],[200,'gB'],'a slow candidate answers its own page');
+ // In flight on the candidate when it freezes: a read naming no build, and a write.
  const held=page('/sign-in?ms=300&on=gB');
- await sleep(100);
- docker('pause',`${run}-candidate`);
- const answer=await held;
- assert.equal(answer.build,'gA','answered by A');
- assert.ok(answer.took<candidateTryMs+400,`answered in ${Math.round(answer.took)} ms, within the try (${candidateTryMs} ms) and A's own time`);
- // A read A takes longer than the candidate's try to answer: A is never held to that limit.
- const slowOnA=await page('/sign-in?ms=900&on=gA');
- assert.deepEqual([slowOnA.status,slowOnA.build],[200,'gA'],'A answers a read past the candidate\'s try');
- // A write the frozen candidate was sent is never sent again to A.
  const mark=`write-${process.pid}`;
  const write=page(`/sign-in?mark=${mark}`,{method:'POST',body:'{}'});
- await sleep(candidateTryMs+300);
+ await sleep(100);
+ docker('pause',`${run}-candidate`);
+ await sleep(400);
+ const killed=performance.now();
  docker('kill',`${run}-candidate`);
+ const answer=await held;
+ assert.deepEqual([answer.status,answer.build],[200,'gA'],'the read it held is answered by A');
+ assert.ok(performance.now()-killed<500,`answered ${Math.round(performance.now()-killed)} ms after the kill`);
  assert.notEqual((await write).build,'gA');
  assert.ok(!JSON.parse(docker('exec',`${run}-web`,'wget','-qO-','http://127.0.0.1:3000/seen')).includes(mark),'A never received the write');
 });
