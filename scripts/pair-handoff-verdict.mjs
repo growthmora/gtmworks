@@ -439,7 +439,11 @@ export function failedCandidate(record) {
  * write is not observed whole. A write acknowledged (2xx) must be stored once; one refused or failed must not be stored twice, and
  * stored once it is an unknown state left whole, never resent. A request with no gateway line, or a write's effect not
  * read, is not observed. A write marked `reaches` (the candidate a held write must have been sent) proves nothing unless
- * its first attempt went there and carried bytes. @param {{what:string,method:string,status:number|string|null,to:(string|null)[]|null,sent?:(number|null)[]|null,stored?:number|null,reaches?:string}[]} requests */
+ * its first attempt went there and carried bytes. A write marked `build` (the candidate a B-era tab's Server Action
+ * names) fails when any other destination was sent its bytes. A write with `began` (in flight when the fault landed) is
+ * not observed unless it began before the fault; one with `effect: 'none'` (a page posted to, which stores nothing) is
+ * judged by where its bytes went alone.
+ * @param {{what:string,method:string,status:number|string|null,to:(string|null)[]|null,sent?:(number|null)[]|null,stored?:number|null,reaches?:string,build?:string,began?:boolean|null,effect?:'none'}[]} requests */
 export function inFlight(requests) {
  if(!requests.length) return unknown('no request was in flight');
  const wrong=[], unread=[];
@@ -458,6 +462,10 @@ export function inFlight(requests) {
   // ... and a destination other than its build whose bytes are unknown may have been sent it: not observed whole.
   if(asked.build&&tried.some((to,index)=>to!==asked.build&&typeof bytes[index]!=='number')) unread.push(asked.what);
   if(asked.reaches&&!(tried[0]===asked.reaches&&typeof bytes[0]==='number'&&bytes[0]>0)&&!unread.includes(asked.what)) unread.push(asked.what);
+  // A write in flight at the fault (`began` given) proves nothing unless it began before the fault.
+  if('began' in asked&&asked.began!==true&&!unread.includes(asked.what)) unread.push(asked.what);
+  // A write with no durable effect (`effect: 'none'`, a page posted to) is judged by where its bytes went alone.
+  if(asked.effect==='none') { if((!tried.length||tried.includes(null)||(asked.sent&&asked.sent.length!==tried.length))&&!unread.includes(asked.what)) unread.push(asked.what); continue; }
   const acknowledged=typeof asked.status==='number'&&asked.status>=200&&asked.status<300;
   if(typeof asked.stored==='number'&&asked.stored>1) { wrong.push({what:asked.what,why:`stored ${asked.stored} times`}); continue; }
   if(acknowledged&&asked.stored===0) { wrong.push({what:asked.what,why:'acknowledged and not stored'}); continue; }

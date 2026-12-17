@@ -210,3 +210,13 @@ test('every observation judged by a finished answer is defined by the format tha
     assert.equal(replayed[name].verdict, 'inconclusive', `${name}: #3561's evidence did not check that the answer finished`);
   }
 });
+
+test('a write in flight on the candidate at the fault: reached it, began before the fault and never sent to A passes; otherwise it proves nothing or fails', () => {
+  const held = { what: 'a write in flight on the candidate when it failed', method: 'POST', status: 502, to: ['candidate'], sent: [4100], stored: null, effect: 'none', reaches: 'candidate', began: true };
+  assert.equal(inFlight([held]).verdict, 'pass');
+  assert.equal(inFlight([{ ...held, began: false }]).verdict, 'inconclusive', 'it began after the fault');
+  assert.equal(inFlight([{ ...held, began: null }]).verdict, 'inconclusive', 'its start not read');
+  assert.equal(inFlight([{ ...held, sent: [0] }]).verdict, 'inconclusive', 'it never reached the candidate');
+  assert.equal(inFlight([{ ...held, to: ['candidate', 'web'], sent: [4100, 4100] }]).verdict, 'fail', 'sent again to A');
+  assert.equal(inFlight([{ ...held, to: ['candidate', 'web'], sent: [4100, null] }]).verdict, 'inconclusive', 'A\'s bytes unknown');
+});

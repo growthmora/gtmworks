@@ -317,6 +317,9 @@ const logged=(/** @type {string} */ conf)=>`${logFormat}${slowReplies}${conf.rep
  * sent (`proxy_next_upstream`'s default keeps a write it sent to the candidate there, so a write is never sent twice).
  * A request naming a build has no backup: no other build answers it. `page` is the address the gate validated, so a
  * name another container takes later is never what serves.
+ * A request the run marks `stream-` goes through a location that streams its body to the page process as it arrives
+ * (`proxy_request_buffering off`), so a write can be in flight on the candidate when it fails (#3526); every other
+ * request is read whole by the gateway first, as nginx does by default.
  * Options for the adverse cases and broken fixtures: `failover` false (no backup: a dead candidate's pages go
  * unanswered), `resend` (a write sent to the candidate sent again to A: a blind resend), `byIdentity` false (every page
  * part to `page`, whatever build drew it), `failClosed` false (an unknown identity to `page`), `apiTo` (the API to
@@ -331,7 +334,7 @@ function routedConf({page,builds={},failover=page!=='web',resend=false,byIdentit
  let conf=`${failover?`upstream pair_page { server ${page}:3000 max_fails=1 fail_timeout=10s; server web:3000 backup; }\n`:''}${maps}${servedConf}`;
  const pageParts=`proxy_connect_timeout 100ms; proxy_next_upstream error timeout http_502 http_503 http_504${resend?' non_idempotent':''};`;
  conf=conf.replace('location / { set $web web:3000; proxy_pass http://$web; }',
-  `location /api/ { set $web ${apiTo??'web'}:3000; proxy_pass http://$web; }\n    location /mcp { set $web web:3000; proxy_pass http://$web; }\n    location ^~ /pair-slow/ { internal; ${pageParts} rewrite ^/pair-slow(.*)$ $1 break; proxy_ignore_headers X-Accel-Buffering; proxy_pass http://$pair_page; }\n    location / { ${pageParts} if ($pair_page = refused) { return 421; } if ($arg_pair ~ ^slow-) { rewrite ^(.*)$ /pair-slow$1 last; } proxy_pass http://$pair_page; }`);
+  `location /api/ { set $web ${apiTo??'web'}:3000; proxy_pass http://$web; }\n    location /mcp { set $web web:3000; proxy_pass http://$web; }\n    location ^~ /pair-slow/ { internal; ${pageParts} rewrite ^/pair-slow(.*)$ $1 break; proxy_ignore_headers X-Accel-Buffering; proxy_pass http://$pair_page; }\n    location ^~ /pair-stream/ { internal; ${pageParts} proxy_request_buffering off; proxy_http_version 1.1; rewrite ^/pair-stream(.*)$ $1 break; proxy_pass http://$pair_page; }\n    location / { ${pageParts} if ($pair_page = refused) { return 421; } if ($arg_pair ~ ^slow-) { rewrite ^(.*)$ /pair-slow$1 last; } if ($arg_pair ~ ^stream-) { rewrite ^(.*)$ /pair-stream$1 last; } proxy_pass http://$pair_page; }`);
  if(deadAddon) conf=conf.replace(/location ~ \^\/c\/\[a-z0-9-\]\+\/\(hermes\|plan\/addon\)\(\/\|\$\) \{\n        set \$web web:3000;/,
   'location ~ ^/c/[a-z0-9-]+/(hermes|plan/addon)(/|$) {\n        set $web 127.0.0.1:9;');
  if(staticTo) conf=conf.replace('    location / {',`    location /_next/static/ { set $web ${staticTo}:3000; proxy_pass http://$web; }\n    location / {`);
@@ -1270,7 +1273,20 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
    flight.after=pageAsked(); flight.comment=commentThroughGate();
    if(['during commit','immediately after commit','after an acknowledged write'].includes(boundary)) { const file=randomUUID(); jobFiles.push({file,label}); await asSuperuser(`insert into public.plan_board_file_writes(company_id,file,bytes,type) values ('${company}','${file}',convert_to('pair job ${file}','UTF8'),'text/plain')`); }
   };
-  const faultNow=async()=>{ await fault(); await afterFault(); };
+  // Against a slow candidate past the commit, the failure lands while a write is in flight on it: a page posted to with
+  // no build named, through the normal page route, its body streamed to the candidate. Half of it is sent, then the
+  // candidate is paused, then the rest; it must end where it was sent, never sent to A.
+  const faultNow=async()=>{
+   if(kind==='slow'&&['immediately after commit','after an acknowledged write'].includes(boundary)) {
+    const pair=token('stream-held');
+    /** @type {()=>void} */ let faulted=()=>{};
+    const faultDone=new Promise(resolve=>{ faulted=()=>resolve(undefined); });
+    flight.held=handWritten('POST',`/sign-in?pair=${pair}`,'',{held:pair,pad:'x'.repeat(4000)},{between:async()=>{ await sleep(300); await fault(); faulted(); }})
+     .then(line=>({pair,status:Number(String(line).split(' ')[1])||String(line).slice(0,40)}),()=>({pair,status:'failed'}));
+    await faultDone;
+   } else await fault();
+   await afterFault();
+  };
   if(boundary==='before routing') await faultNow();
   record.validated=await validate();
   let ack=null, writes=null;
@@ -1669,11 +1685,16 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
   // Its broken twin, the case's own record with the one thing the case proves taken away: routed back but never seen
   // serving A, or a request having reached a candidate that was never routed.
   brokenFixture(`failure: ${label}: routing`,'failedCandidate',[routing.commit?{...routing,recovery:{...routing.recovery,confirmed:false}}:{...routing,candidateLines:(routing.candidateLines??0)+1}]);
-  const {before,after,comment,stray}=record.flight;
+  const {before,after,comment,stray,held}=record.flight;
   const requests=[
    ...(before?[inFlightOf('a page asked just before the fault','GET',before.status,linesOfPair(before.pair))]:[]),
    ...(after?[inFlightOf('a page asked just after the fault','GET',after.status,linesOfPair(after.pair))]:[]),
    ...(comment?[inFlightOf('a comment sent through the Plan board gate just after the fault','POST',comment.status,linesOfPair(comment.pair),await commentsOf(comment.text))]:[]),
+   // The write in flight on the slow candidate at the fault (no build named, the normal page route): it must have
+   // reached the candidate, begun before the fault, and never been sent to A. A page posted to stores nothing.
+   ...(held?[(()=>{ const lines=linesOfPair(held.pair);
+     return {...inFlightOf('a write in flight on the candidate when it failed','POST',held.status,lines,null),effect:'none',reaches:'candidate',
+      began:lines.length===1&&typeof lines[0].start==='number'&&record.fault?lines[0].start<record.fault.at+wallOffset:null}; })()]:[]),
    // The candidate-era tab's Server Action just after the failure: answered once by its own build, or refused and not
    // stored. Against a paused candidate it is the write the candidate holds: sent to it (its line's bytes), failed there
    // when it is retired, and never sent to A.
