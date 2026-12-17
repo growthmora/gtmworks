@@ -1,7 +1,7 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
+import { isEngineRead } from './fake-hermes.mjs';
 import { hermesHostOf } from './lane.mjs';
 import { signIn } from './sign-in';
 
@@ -11,7 +11,6 @@ import { signIn } from './sign-in';
 // describer. Every choice is a Company Agent by name and face, never a profile name; each change is saved as it is made
 // and its row is in the Activity log under the Administrator's name. A Manager, a Contributor and a Viewer are offered no
 // settings and the server refuses every write before the Engine is asked; a person who is no Member finds no route.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const rs='10000000-0000-0000-0000-000000000001', aleem='10000000-0000-0000-0000-000000000003';
 const omar='20000000-0000-0000-0000-000000000001';
 const rsProfile=`co-${rs.replaceAll('-','')}`;
@@ -28,7 +27,7 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.profiles.set(rsProfile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{},description:'General',description_auto:false});
  fake.settings.profiles.set(adsProfile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{},description:'Runs the Meta ads.',description_auto:false});
  fake.settings.kanban.orchestration.active_profile=rsProfile;
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
    update public.company_engines set address='http://${hermesHostOf()}:8642'
     where id=(select engine_id from public.companies where id='${rs}');
    insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}');
@@ -39,7 +38,7 @@ test.beforeAll(async({},testInfo)=>{
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
   end $$;`);
 });
-test.afterAll(async()=>{ query(`update public.people set language='en' where id='${omar}'`); await fake?.close(); });
+test.afterAll(async()=>{ await laneRunAsync(`update public.people set language='en' where id='${omar}'`); await fake?.close(); });
 
 const dialog=(page:Page)=>page.getByRole('dialog');
 const group=(page:Page,name:string)=>dialog(page).getByRole('group',{name,exact:true});
@@ -158,16 +157,16 @@ test('each change is saved as it is made, and the description is written by hand
 });
 
 test('every change is in the Activity log under the Administrator\'s name, and only an Administrator reads it',async({page})=>{
- const settings=JSON.parse(query(`select actor_id,details->>'setting' as setting,details->>'value' as value,details->>'agent_name' as agent_name
-   from public.company_log where company_id='${rs}' and source='board_orchestration' order by id`));
+ const settings=await laneRowsAsync<{actor_id:string,setting:string,value:string,agent_name:string}>(`select actor_id,details->>'setting' as setting,details->>'value' as value,details->>'agent_name' as agent_name
+   from public.company_log where company_id='${rs}' and source='board_orchestration' order by id`);
  expect(settings.map((row:{setting:string})=>row.setting)).toEqual(['orchestrator_profile','default_assignee','auto_decompose','auto_promote_children']);
  for(const row of settings) {
   expect(row.actor_id).toBe(omar);
   expect(row.value).toBe(row.setting==='orchestrator_profile'||row.setting==='default_assignee'?'agent':'off');
  }
  expect(settings[0].agent_name).toBe('Ads');
- const described=JSON.parse(query(`select actor_id,details->>'field' as field from public.company_log
-   where company_id='${rs}' and agent_id='${ads}' and action='agent_setting_changed' order by id`));
+ const described=await laneRowsAsync<{actor_id:string,field:string}>(`select actor_id,details->>'field' as field from public.company_log
+   where company_id='${rs}' and agent_id='${ads}' and action='agent_setting_changed' order by id`);
  expect(described.length).toBeGreaterThanOrEqual(2);
  for(const row of described) { expect(row.actor_id).toBe(omar); expect(row.field).toBe('about'); }
  await signIn(page,'omar@example.com','/c/rs-learning/log');
@@ -183,7 +182,7 @@ test('every change is in the Activity log under the Administrator\'s name, and o
 });
 
 test('a Manager, a Contributor and a Viewer are offered no settings, and the server refuses every write before the Engine',async({page})=>{
- const writes=()=>fake.settings.managementRequests.filter(request=>request.method!=='GET'&&(String(request.path).startsWith('/api/plugins/kanban/orchestration')||String(request.path).startsWith('/api/plugins/kanban/profiles'))).length;
+ const writes=()=>fake.settings.managementRequests.filter(request=>!isEngineRead(request)&&(String(request.path).startsWith('/api/plugins/kanban/orchestration')||String(request.path).startsWith('/api/plugins/kanban/profiles'))).length;
  const before=writes();
  for(const email of ['manager@example.com','reviewer@example.com','viewer@example.com']) {
   await page.context().clearCookies();
@@ -209,7 +208,7 @@ test('a Manager, a Contributor and a Viewer are offered no settings, and the ser
 });
 
 test('the settings read right to left in Arabic',async({page})=>{
- query(`update public.people set language='ar' where id='${omar}'`);
+ await laneRunAsync(`update public.people set language='ar' where id='${omar}'`);
  try {
   await page.setViewportSize({width:1440,height:900});
   await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
@@ -223,7 +222,7 @@ test('the settings read right to left in Arabic',async({page})=>{
   await expect(box.getByRole('checkbox',{name:'يفكّك مهام الترياج الجديدة لوحده'})).not.toBeChecked();
   await expect(box.getByText('الوكلاء اللي المنظّم بيقراهم')).toBeVisible();
  } finally {
-  query(`update public.people set language='en' where id='${omar}'`);
+  await laneRunAsync(`update public.people set language='en' where id='${omar}'`);
  }
 });
 

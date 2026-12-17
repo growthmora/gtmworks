@@ -1,8 +1,8 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
+import { isEngineRead } from './fake-hermes.mjs';
 import { signIn } from './sign-in';
 import { dropKept } from './drop-kept';
 import { serverLogOf } from './lane.mjs';
@@ -15,7 +15,6 @@ import { engineDeadline } from '../lib/engine/transport.mjs';
 // the page then rightly said it could not read. Each Settings page draws what gtmworks stores with a first byte under
 // half a second and within that second-short mark, while its Engine reads are held; each part the Engine backs says it
 // is being read, and fills in when its read lands. One page never has more than four Engine reads open at once.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const co=`co-${company.replaceAll('-','')}`;
 const lead=randomUUID();
@@ -33,7 +32,7 @@ test.beforeAll(async({},testInfo)=>{
  fake=await laneHermes();
  fake.settings.profiles.set(co,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{},
   display_name:'Lead',description:'Runs the team.',description_auto:false,bot_title:'Marketing lead'});
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${co}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${co}',true)
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
@@ -86,7 +85,6 @@ async function settled(page:Page) {
 // A read is a GET, or the one call gtmworks's plugin answers many reads in (#2478), a POST: Learning reads its Skills and
 // learning graph that way alone, so a hold of GETs never held it, and its read landed before its "Reading…" line was
 // looked for (#1565, two runs of 2026-12-13; #3216 found the same).
-const batchedReads=/^\/api\/plugins\/gtmworks\/reads(\?|$)/;
 function holdReads() {
  let release=()=>{};
  const gate=new Promise<void>(resolve=>{ release=resolve; });
@@ -95,7 +93,7 @@ function holdReads() {
   try { await work(); } finally { fake.settings.managedDelay=hold; }
  }};
  const hold=(method:string,path:string)=>{
-  if(method!=='GET'&&!(method==='POST'&&batchedReads.test(path))) return null;
+  if(!isEngineRead({method,path})) return null;
   held.count++;
   const answeredAtLast=new Promise<void>(answer=>{ AbortSignal.timeout(drawnWithin).addEventListener('abort',()=>answer()); });
   return Promise.race([gate,answeredAtLast]);

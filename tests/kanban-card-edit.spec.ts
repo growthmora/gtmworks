@@ -2,6 +2,7 @@ import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from 
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { laneHermes } from './lane-hermes';
+import { isEngineRead } from './fake-hermes.mjs';
 import { signIn } from './sign-in';
 import { chooseLanguageInSettings } from './choose-language';
 
@@ -400,8 +401,7 @@ test('a Viewer is offered none of these changes and is refused each on the serve
  // Nothing is changed on the Engine. The board's own reads go on meanwhile, one of them a POST: gtmworks's batch of
  // Engine reads (lib/engine/read-batch.mjs), which the plugin answers with read routes only, and which can land in this
  // window or not (#3684), so it is no change.
- const engineRead=(request:{method?:string,path?:string})=>request.method==='GET'||(request.method==='POST'&&/^\/api\/plugins\/gtmworks\/reads(\?|$)/.test(String(request.path)));
- expect(fake.settings.managementRequests.slice(asked).filter(request=>!engineRead(request))).toEqual([]);
+ expect(fake.settings.managementRequests.slice(asked).filter(request=>!isEngineRead(request))).toEqual([]);
  expect([task(id).title,task(id).body,task(id).status]).toEqual(['Webinar invite','- [ ] Write it','todo']);
  // A person of another Company finds no such board.
  const stranger=await page.request.patch('/api/board/card/edit',{data:{company:'10000000-0000-0000-0000-000000000003',card:id,change:{column:'done'}}});
