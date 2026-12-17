@@ -1678,7 +1678,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
    // when it is retired, and never sent to A.
    ...(stray?[(()=>{ const answers=stray.actions.filter(action=>typeof action.status==='number'); const lines=answers.flatMap(action=>action.request?log.filter(line=>line.request===action.request):[]);
      const status=answers.length===1?answers[0].complete===true?answers[0].status:`${answers[0].status}, its body ${answers[0].complete===false?'cut off':'not seen finish'}`:answers.length?`${answers.length} answers`:'no answer';
-     return {...inFlightOf('the candidate-era tab\'s Server Action just after the fault','POST',status,lines,stray.storedNow===stray.aimed?1:0),...(record.kind==='slow'?{reaches:'candidate'}:{})}; })()]:[])];
+     return {...inFlightOf('the candidate-era tab\'s Server Action just after the fault','POST',status,lines,stray.storedNow===stray.aimed?1:0),build:'candidate',...(record.kind==='slow'?{reaches:'candidate'}:{})}; })()]:[])];
   observe(`failure: ${label}: work in flight`,'inFlight',[requests]);
   // Its broken twin: the comment sent just after the fault, sent once more to the owner after its first sending (a
   // blind resend).
@@ -1695,7 +1695,9 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
     // a rewind or a lost write; a later press's header alone supersedes nothing.
     {key:'a theme the candidate acknowledged before it failed, kept after the route back',count:record.ack?(()=>{
      const later=(record.flight.stray?.actions??[]).filter(action=>typeof action.status==='number');
-     const supersededBy=later.length===1&&later[0].status===200&&later[0].complete===true&&!later[0].notFound?record.flight.stray.aimed:null;
+     // ... and only when the gateway's own line of that press shows the candidate, its build, answered it.
+     const answeredByB=later.length===1&&later[0].request?routedTo(log.filter(line=>line.request===later[0].request),'candidate')===1:false;
+     const supersededBy=later.length===1&&later[0].status===200&&later[0].complete===true&&!later[0].notFound&&answeredByB?record.flight.stray.aimed:null;
      const expected=supersededBy??record.ack.to;
      return ackKept(record.ack,record.ack.themeAfter===expected?record.ack.to:record.ack.themeAfter); })():null},
     ...record.writes.effects,

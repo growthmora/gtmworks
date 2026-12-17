@@ -452,6 +452,9 @@ export function inFlight(requests) {
   const unsure=bytes.filter(count=>typeof count!=='number').length;
   if(sentTo>=2) { wrong.push({what:asked.what,why:`sent ${sentTo} times`,to:tried,sent:bytes}); continue; }
   if(tried.length>1&&sentTo+unsure>=2) unread.push(asked.what);
+  // A write naming its build (`build`, the candidate) is answered by that build or by nobody: bytes sent anywhere else is
+  // a write answered off its own build, a mixed pair (#3526).
+  if(asked.build&&tried.some((to,index)=>to!==asked.build&&typeof bytes[index]==='number'&&bytes[index]>0)) { wrong.push({what:asked.what,why:`answered off its build ${asked.build}`,to:tried}); continue; }
   if(asked.reaches&&!(tried[0]===asked.reaches&&typeof bytes[0]==='number'&&bytes[0]>0)&&!unread.includes(asked.what)) unread.push(asked.what);
   const acknowledged=typeof asked.status==='number'&&asked.status>=200&&asked.status<300;
   if(typeof asked.stored==='number'&&asked.stored>1) { wrong.push({what:asked.what,why:`stored ${asked.stored} times`}); continue; }
@@ -528,13 +531,13 @@ export const expectedObservations=[
  {name:'old tab: delayed replies across the switch, of its own build',check:'exactlyOnce'},
  {name:'old tab: lazily loaded files of its own build',check:'exactlyOnce'},
  {name:'old tab: API after the switch',check:'exactlyOnce'},
- {name:'old tab: Server Action saved exactly once after the switch',check:'exactlyOnce',defined:3532},
- {name:'old tab: Server Action saved exactly once after rollback',check:'exactlyOnce',defined:3532},
+ {name:'old tab: Server Action saved exactly once after the switch',check:'exactlyOnce',defined:3615},
+ {name:'old tab: Server Action saved exactly once after rollback',check:'exactlyOnce',defined:3615},
  {name:'old tab: no forced navigation after its Server Action',check:'noForcedNavigation'},
  {name:'old tab: no forced navigation on an in-app move after the switch',check:'noForcedNavigation'},
  {name:'old tab: draft kept across the switch, its Server Action and rollback',check:'noForcedNavigation'},
- {name:'old tab: every request served by the build that drew it, its API by the owner',check:'oneOwner',defined:3532},
- {name:'candidate-era tab after rollback: files, RSC read and Server Action on its own build',check:'exactlyOnce',defined:3532},
+ {name:'old tab: every request served by the build that drew it, its API by the owner',check:'oneOwner',defined:3615},
+ {name:'candidate-era tab after rollback: files, RSC read and Server Action on its own build',check:'exactlyOnce',defined:3615},
  {name:'candidate-era tab after rollback: no forced navigation',check:'noForcedNavigation'},
  {name:'fail closed: an unknown identity and a retired build are refused',check:'refusedRequests'},
  {name:'no Server Action key exposed: client files, pages, image metadata, logs and evidence',check:'noExposure'},

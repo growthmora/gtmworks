@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { acknowledgedWrite, caught, evidenceFormat, exactlyOnce, failedCandidate, failureCases, faultBoundary, inFlight, judgeAgain } from '../scripts/pair-handoff-verdict.mjs';
+import { acknowledgedWrite, caught, evidenceFormat, exactlyOnce, expectedObservations, failedCandidate, failureCases, faultBoundary, inFlight, judgeAgain } from '../scripts/pair-handoff-verdict.mjs';
 
 // #3526: a candidate that fails at each boundary of a switch. The checks the pair handoff proof judges each case by,
 // each with a passing control, the broken counterexample it catches, and a missing observation it never reads as a pass.
@@ -189,4 +189,22 @@ test('an acknowledgement is a 200 the tab saw finish: a body cut off mid-answer 
   assert.equal(exactlyOnce([{ key: 'a theme acknowledged by a cut-off answer', count: press({ complete: false }) }]).verdict, 'inconclusive', 'never a pass');
   // A known wrong route still fails first.
   assert.equal(acknowledgedWrite({ answers: [{ status: 200, request: 'r1', complete: false }], stored: true, lines: [{ request: 'r1', to: ['web'] }], owner: 'candidate' }), 0);
+});
+
+test('a B-era tab\'s write is answered by B or by nobody: bytes sent to A are a mixed pair, never a supersession', () => {
+  const press = { what: 'the candidate-era tab\'s Server Action', method: 'POST', status: 200, to: ['candidate'], sent: [700], stored: 1, build: 'candidate' };
+  assert.equal(inFlight([press]).verdict, 'pass');
+  assert.equal(inFlight([{ ...press, to: ['web'], sent: [700] }]).verdict, 'fail', 'answered by A');
+  assert.equal(inFlight([{ ...press, to: ['candidate', 'web'], sent: [0, 700] }]).verdict, 'fail', 'never reached B, then answered by A');
+  assert.equal(inFlight([{ ...press, status: 502, to: ['candidate'], sent: [700], stored: 0 }]).verdict, 'pass', 'refused where it was sent');
+});
+
+test('every observation judged by a finished answer is defined by the format that records it, so older evidence certifies none of them', () => {
+  for (const name of ['old tab: Server Action saved exactly once after the switch', 'old tab: Server Action saved exactly once after rollback',
+    'old tab: every request served by the build that drew it, its API by the owner', 'candidate-era tab after rollback: files, RSC read and Server Action on its own build']) {
+    const found = expectedObservations.find(observation => observation.name === name);
+    assert.equal(found?.defined, 3615, name);
+    const replayed = judgeAgain({ format: 3561, observations: { [name]: { check: found.check, args: found.check === 'oneOwner' ? [[{ id: 'x', owner: 'web', destinations: ['web'], effects: 1 }]] : [[{ key: 'saved', count: 1 }]] } } }, [found]);
+    assert.equal(replayed[name].verdict, 'inconclusive', `${name}: #3561's evidence did not check that the answer finished`);
+  }
 });

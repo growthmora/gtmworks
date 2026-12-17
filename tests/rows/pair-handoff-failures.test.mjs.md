@@ -6,7 +6,9 @@ promise; a visit served a pair not verified at its time, or another Add-on, fail
 promise; in the work in flight an unanswered read, a write whose bytes went out on two attempts, or an acknowledged write not stored or stored twice fails, while an attempt that sent nothing is no second sending and an attempt of unknown bytes that could be one is inconclusive (#3526).
 promise; a fault off its boundary, a case with no Turn, board stream or Conversation stream in flight through it, a routing to the candidate no request was seen sent through, a candidate that served no visit before it failed after an acknowledged write, or a part not observed stays inconclusive, never a pass (#3526).
 promise; a candidate that stops answering with no request seen tried on it and answered by A, an Add-on identity not observed, or a held write never seen reaching the candidate is inconclusive, while a mismatched candidate that keeps answering needs no failover (#3526).
-promise; an acknowledgement is a 200 the tab saw finish: a body cut off mid-answer acknowledges nothing, whatever was stored, and a known wrong route still fails first (#3526).
+promise; an acknowledgement is a 200 the tab saw finish: a body cut off mid-answer acknowledges nothing, whatever was stored, and a known wrong route still fails first; every observation judged by such an answer is defined by the format that records it, so older evidence certifies none of them (#3526).
+promise; a B-era tab's write is answered by B or by nobody: bytes sent to A fail as a mixed pair, never count as a supersession (#3526).
 promise; evidence formats are placed by the order they came, not by their ticket's number: #3561's evidence certifies none of the matrix, and #3526's branch before it took in #3561 certifies neither #3561's owner-read correlation nor the matrix as judged now (#3526).
 runtime: 0.1 s
+also guarded by: —
 decision: new
