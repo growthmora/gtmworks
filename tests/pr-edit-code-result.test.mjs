@@ -421,22 +421,26 @@ test('the edit job reads the pull request\'s head and hands a newer one to check
 // #3662: a manual `repeat` run (#2566) on the head tested chosen specs, not the head's code, so it is never the code
 // result, however it ended. Run 50037367947 on #3658: its planner refused the list (`changes` failed), it was cancelled,
 // and its cancelled `boot` and `smoke` were newer than the pull request run's green, so every later edit read red. Such a
-// run is told apart by its name (`ci.yml`'s `run-name`, REPEAT_BY_HAND), or by its `repeat (n)` legs.
+// run is told apart by the name a run by hand gets (`ci.yml`'s `run-name`, REPEAT_BY_HAND); a pull request's own run is
+// named after its title, which proves nothing (#3663's review).
 test('a manual repeat run on the head is never the code result, whether it failed, was cancelled or passed', async () => {
   const repeatRun = [runJob(70, 700, 'changes', 'completed', 'failure'), runJob(70, 701, 'boot', 'completed', 'cancelled'),
     runJob(70, 702, 'smoke', 'completed', 'cancelled'), runJob(70, 703, 'database', 'completed', 'cancelled'), runJob(70, 704, 'check', 'completed', 'failure')];
-  const named = [{ id: 70, conclusion: 'cancelled', display_title: REPEAT_BY_HAND }];
+  const named = [{ id: 70, conclusion: 'cancelled', display_title: REPEAT_BY_HAND, event: 'workflow_dispatch' }];
   assert.equal(judge([...green, ...repeatRun], '99', named).state, 'green', 'the pull request run answers');
-  assert.equal(judge([...green, ...repeatRun], '99', [{ id: 70, conclusion: 'cancelled', display_title: 'CI by hand' }]).state, 'red', 'an unnamed run by hand still tested code');
-  // A repeat run is known by its legs too, its name unread.
-  const legs = [runJob(80, 800, 'changes', 'completed', 'success'), runJob(80, 801, 'image', 'completed', 'success'),
-    runJob(80, 802, 'repeat (1)', 'completed', 'failure'), runJob(80, 803, 'repeat (2)', 'completed', 'cancelled'), runJob(80, 804, 'check', 'completed', 'failure')];
-  assert.equal(judge([...green, ...legs], '99', [{ id: 80, conclusion: 'cancelled' }]).state, 'green');
+  assert.equal(judge([...green, ...repeatRun], '99', [{ ...named[0], display_title: 'CI by hand' }]).state, 'red', 'an unnamed run by hand still tested code');
+  assert.equal(judge([...green, ...repeatRun], '99', [{ ...named[0], event: 'pull_request' }]).state, 'red', 'a pull request titled like it still tested code');
+  // A run by hand that ran the whole suite beside its repeat keeps that name: its ordinary jobs judge, its legs do not.
+  const whole = [runJob(80, 800, 'changes', 'completed', 'success'), runJob(80, 801, 'database', 'completed', 'failure'),
+    runJob(80, 802, 'repeat (1)', 'completed', 'success'), runJob(80, 803, 'check', 'completed', 'failure')];
+  const wholeRun = [{ id: 80, conclusion: 'failure', display_title: 'CI, whole suite by hand', event: 'workflow_dispatch' }];
+  assert.equal(judge([...green, ...whole], '99', wholeRun).state, 'red');
+  assert.equal(judge([...green, ...whole.filter(check => check.name !== 'database')], '99', wholeRun).state, 'green', 'a failed repeat leg is no code result');
   // Alone on the head, it is no result at all: the edit waits for a code run, as on an empty commit.
   assert.equal(judge(repeatRun, '99', named).state, 'none');
   const { fetch } = snapshots([...green, ...repeatRun]);
   const verdict = await waitFor(fetch, { runId: '99', fetchRuns: () => named, ...clock() });
   assert.equal(verdict.state, 'green');
   // The workflow runs are read with their names, so the script knows a repeat run.
-  assert.match(readFileSync('scripts/pr-edit-code-result.mjs', 'utf8'), /actions\/runs\?head_sha=[^\n]*display_title/);
+  assert.match(readFileSync('scripts/pr-edit-code-result.mjs', 'utf8'), /actions\/runs\?head_sha=[^\n]*display_title, event/);
 });
