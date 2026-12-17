@@ -1,0 +1,192 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { connect } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { candidateTryMs, routedConf } from '../scripts/pair-routing.mjs';
+
+// #3651: the gateway answers every page a candidate is given within the blind limit, whatever the candidate does. Each
+// case runs the install's own gateway image (docker-compose.install.yml) with the very file the pair proof writes
+// (scripts/pair-routing.mjs over scripts/install-nginx.conf), A and the candidate B as stand-in page processes on a
+// network of their own, and makes the fault run 662c179 met (docs/measurements/pair-handoff-replay.md):
+//   - a reload of the gateway cut a request sent on a connection it had kept open (the signed-out page's UND_ERR_SOCKET,
+//     and the Plan board gate's own read cut at a commit, answered 404);
+//   - a candidate killed half-way through a page: the gateway, speaking HTTP/1.0 to it, read the close as the page's end
+//     and passed a cut page on as a whole 200 naming no build;
+//   - a frozen candidate held a page until it was retired, 1.5 s and more;
+//   - a stopping candidate ended the page it was rendering for A to render again (lib/graceful-close.mjs).
+// It needs Docker: on CI a missing daemon fails it; elsewhere it is skipped, saying why.
+
+const root=resolve(import.meta.dirname,'..');
+const gatewayImage=/^ {4}image: (nginx:\S+)$/m.exec(readFileSync(join(root,'docker-compose.install.yml'),'utf8'))?.[1];
+const nodeImage=/^node_image='([^']+)'$/m.exec(readFileSync(join(root,'scripts/ci-install-lib.sh'),'utf8'))?.[1];
+const docker=(/** @type {string[]} */ ...args)=>execFileSync('docker',args,{encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
+const reachable=spawnSync('docker',['info'],{stdio:'ignore'}).status===0;
+const skip=reachable?false:process.env.CI?false:'Docker is not reachable here';
+const run=`pair-gateway-${process.pid}`;
+const sleep=(/** @type {number} */ ms)=>new Promise(done=>setTimeout(done,ms));
+
+/** An image by its pinned reference, from mirror.gcr.io first (Docker Hub limits a cloud session's pulls, #3624). */
+function present(/** @type {string} */ image) {
+ if(spawnSync('docker',['image','inspect',image],{stdio:'ignore'}).status===0) return;
+ const [name]=image.split('@');
+ const mirrored=`mirror.gcr.io/library/${name}`;
+ if(spawnSync('docker',['pull','-q',mirrored],{stdio:'ignore'}).status===0) { docker('tag',mirrored,name); if(spawnSync('docker',['image','inspect',image],{stdio:'ignore'}).status===0) return; }
+ docker('pull','-q',image);
+}
+
+// A page process: `/sign-in` answers a page naming its build (gA or gB). `?ms=N&on=gB` waits N ms on that build only;
+// `?split=N` sends the head and the page's start at once and the rest, with the build, N ms later; `/seen` lists the
+// marks (`?mark=`) it was asked. It stops as gtmworks's web server stops (lib/graceful-close.mjs).
+const standIn=`
+import { createServer } from 'node:http';
+import { drainOnClose } from '/lib/graceful-close.mjs';
+const id=process.env.IDENTITY, seen=[];
+const server=createServer((asked,answer)=>{
+ const url=new URL(asked.url,'http://x'), mark=url.searchParams.get('mark');
+ if(mark) seen.push(mark);
+ if(url.pathname==='/seen') return answer.end(JSON.stringify(seen));
+ asked.resume(); asked.on('end',()=>{
+  const split=Number(url.searchParams.get('split')||0);
+  if(split) { answer.writeHead(200,{'content-type':'text/html'}); answer.write('<!doctype html><html><body>'+'x'.repeat(2000)); setTimeout(()=>answer.end('<p>'+id+'</p></body></html>'),split); return; }
+  const ms=url.searchParams.get('on')===id?Number(url.searchParams.get('ms')||0):0;
+  setTimeout(()=>{ answer.writeHead(200,{'content-type':'text/html'}); answer.end('<!doctype html><p>'+id+'</p>'); },ms);
+ });
+});
+const stopping=drainOnClose(server);
+server.listen(3000);
+process.on('SIGTERM',()=>{ void stopping.close().then(()=>process.exit(0)); });
+`;
+
+let folder='', port=0, candidate='';
+/** The gateway's file for the candidate at its address, written where the gateway reads it, and reloaded. */
+const routeTo=(/** @type {string} */ address)=>{
+ writeFileSync(join(folder,'default.conf'),routedConf(readFileSync(join(root,'scripts/install-nginx.conf'),'utf8'),{page:address,builds:{gA:'web',gB:address}}));
+};
+const reload=()=>docker('exec',`${run}-gateway`,'nginx','-s','reload');
+/** A page asked through the gateway as a browser asks it, on a fresh connection: its status, the build it names and how
+ * long it waited, or the error that ended it. */
+async function page(/** @type {string} */ path,/** @type {RequestInit} */ init={}) {
+ const at=performance.now();
+ try {
+  const answer=await fetch(`http://127.0.0.1:${port}${path}`,{signal:AbortSignal.timeout(20000),...init});
+  const text=await answer.text();
+  return {status:answer.status,build:/g[AB]/.exec(text)?.[0]??null,took:performance.now()-at};
+ } catch(error) { return {error:String(/** @type {any} */ (error).cause?.code??/** @type {any} */ (error).message),took:performance.now()-at}; }
+}
+/** A stand-in page process on the run's network. */
+const startPage=(/** @type {string} */ name,/** @type {string} */ identity,/** @type {string[]} */ alias=[])=>docker('run','-d','--name',name,'--network',run,...alias,'-e',`IDENTITY=${identity}`,
+ '-v',`${join(folder,'stand-in.mjs')}:/stand-in.mjs:ro`,'-v',`${join(root,'lib/graceful-close.mjs')}:/lib/graceful-close.mjs:ro`,/** @type {string} */ (nodeImage),'node','/stand-in.mjs');
+/** A fresh candidate B for a case, routed to at its address. */
+async function freshCandidate() {
+ spawnSync('docker',['rm','-f',`${run}-candidate`],{stdio:'ignore'});
+ startPage(`${run}-candidate`,'gB');
+ candidate=docker('inspect','-f',`{{(index .NetworkSettings.Networks "${run}").IPAddress}}`,`${run}-candidate`);
+ routeTo(candidate);
+ reload();
+ for(let tries=0;tries<100;tries++) { if((await page('/sign-in')).build==='gB') return; await sleep(50); }
+ throw new Error('the candidate never served');
+}
+
+before(async () => {
+ if(skip) return;
+ assert.ok(gatewayImage&&nodeImage,'the gateway and node images are pinned');
+ present(gatewayImage); present(nodeImage);
+ folder=mkdtempSync(join(tmpdir(),'pair-gateway-'));
+ writeFileSync(join(folder,'stand-in.mjs'),standIn);
+ writeFileSync(join(folder,'real-ip.conf'),'');
+ docker('network','create',run);
+ startPage(`${run}-web`,'gA',['--network-alias','web']);
+ routeTo('127.0.0.1');
+ docker('run','-d','--name',`${run}-gateway`,'--network',run,'-p','127.0.0.1::8080','-v',`${folder}:/etc/nginx/conf.d:ro`,'-v',`${join(folder,'real-ip.conf')}:/etc/nginx/gtmworks-real-ip.conf:ro`,gatewayImage);
+ port=Number(docker('port',`${run}-gateway`,'8080/tcp').split('\n')[0].split(':').pop());
+ await freshCandidate();
+});
+after(() => {
+ if(skip) return;
+ spawnSync('docker',['rm','-f',`${run}-gateway`,`${run}-web`,`${run}-candidate`],{stdio:'ignore'});
+ spawnSync('docker',['network','rm',run],{stdio:'ignore'});
+ if(folder) rmSync(folder,{recursive:true,force:true});
+});
+
+/** Two requests on one connection, as an HTTP/1.1 client sends them: the second on the same connection only when the
+ * first answer kept it open, a new one otherwise. `between` runs between them. Each answer's status line, or null when
+ * the connection ended with none. */
+async function twoInARow(/** @type {() => Promise<void>} */ between) {
+ const asked='GET /sign-in HTTP/1.1\r\nHost: gateway\r\n\r\n';
+ const open=()=>{ const socket=connect(port,'127.0.0.1'); let text=''; socket.on('data',chunk=>{ text+=chunk; }); socket.on('error',()=>null); return {socket,read:()=>text}; };
+ const answered=async(/** @type {{read:()=>string,socket:import('node:net').Socket}} */ connection,/** @type {number} */ from)=>{
+  for(const end=Date.now()+3000;Date.now()<end;) { const text=connection.read().slice(from); if(/<\/p>/.test(text)||connection.socket.destroyed||connection.socket.readableEnded) break; await sleep(10); }
+  return connection.read().slice(from);
+ };
+ const first=open(); first.socket.write(asked);
+ const one=await answered(first,0);
+ const kept=!/^connection: close/im.test(one.split('\r\n\r\n')[0]);
+ await between();
+ const second=kept?first:open();
+ const from=kept?one.length:0;
+ second.socket.write(asked);
+ const two=await answered(second,from);
+ first.socket.destroy(); second.socket.destroy();
+ return [one,two].map(text=>/^HTTP\/1\.1 (\d{3})/.exec(text)?.[1]??null);
+}
+
+test('a reload of the gateway never cuts a request: no connection is kept open for one to be sent on', { skip }, async () => {
+ const [one,two]=await twoInARow(async()=>{ reload(); await sleep(300); });
+ assert.equal(one,'200');
+ assert.equal(two,'200','the request after the reload is answered, never cut with none');
+ // And under load: clients that keep asking, through twenty reloads, never see a request cut.
+ let asking=true; const answers=[];
+ const client=async()=>{ while(asking) answers.push(await page('/sign-in')); };
+ const clients=[client(),client(),client(),client()];
+ for(let reloads=0;reloads<20;reloads++) { await sleep(60); reload(); }
+ asking=false; await Promise.all(clients);
+ assert.deepEqual(answers.filter(answer=>answer.status!==200),[],`${answers.length} requests through 20 reloads, none cut`);
+});
+
+test('a candidate killed half-way through a page: the cut page is never passed on as a whole one naming no build', { skip }, async () => {
+ await freshCandidate();
+ const asked=page('/sign-in?split=800');
+ await sleep(300);
+ docker('kill',`${run}-candidate`);
+ const answer=await asked;
+ assert.ok(!('status' in answer&&answer.status===200&&answer.build===null),`a whole 200 naming no build: ${JSON.stringify(answer)}`);
+ assert.ok('error' in answer,'the page the candidate was cut off in is a failed request, as it was');
+});
+
+test('a frozen candidate: a read naming no build is answered by A within the candidate\'s try, and A keeps its own time', { skip }, async () => {
+ await freshCandidate();
+ // In flight on the candidate when it freezes: it would have taken 300 ms there.
+ const held=page('/sign-in?ms=300&on=gB');
+ await sleep(100);
+ docker('pause',`${run}-candidate`);
+ const answer=await held;
+ assert.equal(answer.build,'gA','answered by A');
+ assert.ok(answer.took<candidateTryMs+400,`answered in ${Math.round(answer.took)} ms, within the try (${candidateTryMs} ms) and A's own time`);
+ // A read A takes longer than the candidate's try to answer: A is never held to that limit.
+ const slowOnA=await page('/sign-in?ms=900&on=gA');
+ assert.deepEqual([slowOnA.status,slowOnA.build],[200,'gA'],'A answers a read past the candidate\'s try');
+ // A write the frozen candidate was sent is never sent again to A.
+ const mark=`write-${process.pid}`;
+ const write=page(`/sign-in?mark=${mark}`,{method:'POST',body:'{}'});
+ await sleep(candidateTryMs+300);
+ docker('kill',`${run}-candidate`);
+ assert.notEqual((await write).build,'gA');
+ assert.ok(!JSON.parse(docker('exec',`${run}-web`,'wget','-qO-','http://127.0.0.1:3000/seen')).includes(mark),'A never received the write');
+});
+
+test('a stopping candidate finishes the page it was rendering, and its next visit goes to A at once', { skip }, async () => {
+ await freshCandidate();
+ const rendering=page('/sign-in?ms=300&on=gB');
+ await sleep(150);
+ docker('kill','-s','TERM',`${run}-candidate`);
+ await sleep(50);
+ const next=await page('/sign-in');
+ assert.deepEqual([next.build],['gA'],'a refused connection goes on to A');
+ assert.ok(next.took<200,`the next visit waited ${Math.round(next.took)} ms`);
+ const answer=await rendering;
+ assert.deepEqual([answer.status,answer.build],[200,'gB'],'the page it was rendering reaches its visitor from the build that drew it');
+ assert.ok(answer.took<600,`in ${Math.round(answer.took)} ms, not rendered again by A`);
+});

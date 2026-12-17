@@ -47,6 +47,7 @@ const { markPeer } = await import('../lib/client-address.mjs');
 const { refuseForeignFrames } = await import('../lib/frame-ancestors.mjs');
 const { keepRenderedSearch } = await import('../lib/rendered-search.mjs');
 const { holdsState } = await import('../lib/web-role.mjs');
+const { drainOnClose } = await import('../lib/graceful-close.mjs');
 
 const app = next({ dev, dir, port, hostname: host ?? 'localhost' });
 await app.prepare();
@@ -67,4 +68,8 @@ server.emit = function (event, ...rest) {
 const keepAlive = Number.parseInt(process.env.KEEP_ALIVE_TIMEOUT ?? '', 10);
 if (Number.isFinite(keepAlive) && keepAlive >= 0) server.keepAliveTimeout = keepAlive;
 server.listen(port, host, () => console.log(`gtmworks is listening on ${host ?? '*'}:${port}${dev ? ' (development)' : ''}`));
-for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => { server.close(); server.closeAllConnections(); process.exit(0); });
+// Told to stop, it takes no new connection and finishes the requests it began before it exits (lib/graceful-close.mjs,
+// #3651): a page a stopping candidate was rendering reaches its visitor, never cut for the gateway to ask again.
+const stopping = drainOnClose(server);
+// A second signal (a stop after the one that began it) waits for the same drain rather than ending the process at once.
+for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => { void stopping.close().then(() => process.exit(0)); });
