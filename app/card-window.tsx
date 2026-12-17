@@ -365,7 +365,7 @@ export function CardWindow({company,id,me,seen,writer,board=[],lines=[],columns=
      {card&&read.state==='failed'&&<p className="cw-said" role="status">{c('cwRefreshFailed')}</p>}
      {card?.archived&&<ArchivedCallout restore={restore&&(()=>void restore(card.id).then(read.reread))}/>}
      {card&&card.symbol&&<CardCallout key={card.id} company={company} board={cardOn} card={card} writer={writer} person={writer?me:''} ui={ui} c={c} sym={sym(card.symbol)} at={epoch=>at(epoch,{weekday:'short',hour:'numeric',minute:'2-digit'})} onDone={talked}/>}
-     {card&&<ReviewCallout key={`review-${card.id}`} company={company} board={cardOn} card={card} reviewer={writer} person={writer?me:''} ui={ui} c={c} sym={kind=>sym({kind})} label={t('symReview')} onDone={talked}/>}
+     {card&&<ReviewCallout key={`review-${card.id}`} company={company} board={cardOn} card={card} writer={writer} person={writer?me:''} ui={ui} c={c} sym={kind=>sym({kind})} label={t('symReview')} onDone={talked}/>}
      {editable&&card&&<StatusActions key={`actions:${card.id}`} company={company} board={cardOn} card={card} c={c} columnName={value=>columnText(workflow,value,t,language==='ar')} onDone={talked} onArchive={archive?()=>archive(card.id,read.reread):undefined}/>}
      {editable&&card&&<TaskWarnings key={`warnings:${card.id}`} company={company} board={cardOn} card={card} c={c} onDone={talked}/>}
      {editable&&card&&<TaskNotifications key={`notify:${card.id}`} company={company} board={cardOn} card={card.id} c={c}/>}

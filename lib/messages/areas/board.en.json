@@ -173,5 +173,6 @@
   "boardAboutPlan": "Work for a Member goes on the {0}.",
   "boardNudgeMissing": "That board is no longer there, so nothing was started.",
   "boardNotMember": "You’re no longer a member of {0}.",
-  "boardNotMemberHome": "Go to your Companies"
+  "boardNotMemberHome": "Go to your Companies",
+  "boardWaitingWriters": "Waiting on an Administrator, a Manager or a Contributor"
 }
