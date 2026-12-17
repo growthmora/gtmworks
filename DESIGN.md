@@ -599,7 +599,7 @@ Under `prefers-reduced-motion` every transition and animation is cut to zero and
 - **Don't** add an upstream feature to manufacture parity with Paperclip.
 - **Don't** introduce a brand accent colour: the identity is Paperclip's (`PRODUCT.md`, Brand Commitments).
 - **Don't** hard-code a radius or colour that a token already carries.
-- **Don't** raise the JavaScript budget to fit a feature; load what only appears after a click or a drag lazily (see "JavaScript budget").
+- **Don't** load at first paint what only appears after a click or a drag; load it on demand (see "JavaScript budget").
 - **Don't** present a redrawn picture as Paperclip reference evidence; reference screenshots come from the local upstream run.
 
 ## Deviations and their reasons

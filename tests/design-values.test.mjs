@@ -564,3 +564,7 @@ function rawValueExceptions() {
     ['app/shell.css', '.gw .step__dot', 'box-shadow', '0 0 0 2px var(--gw-bg-chrome)'],
   ];
 }
+
+test('DESIGN.md no longer tells anyone not to raise the JavaScript budget, which was removed (#3677)', () => {
+  assert.doesNotMatch(readFileSync('DESIGN.md', 'utf8'), /raise the JavaScript budget/);
+});
