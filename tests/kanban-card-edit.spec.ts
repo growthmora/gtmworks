@@ -2,6 +2,7 @@ import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from 
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { laneHermes } from './lane-hermes';
+import { isEngineRead } from './fake-hermes.mjs';
 import { signIn } from './sign-in';
 import { chooseLanguageInSettings } from './choose-language';
 
@@ -397,7 +398,9 @@ test('a Viewer is offered none of these changes and is refused each on the serve
   const answer=await page.request.patch('/api/board/card/edit',{data:{company:rs,card:id,change}});
   expect(answer.status()).toBe(403);
  }
- expect(fake.settings.managementRequests.slice(asked).filter(request=>request.method!=='GET')).toEqual([]);
+ // Nothing is changed on the Engine. The board's own reads go on meanwhile, its batch of Engine reads a POST that lands in
+ // this window or not (#3684): a read, not a change.
+ expect(fake.settings.managementRequests.slice(asked).filter(request=>!isEngineRead(request))).toEqual([]);
  expect([task(id).title,task(id).body,task(id).status]).toEqual(['Webinar invite','- [ ] Write it','todo']);
  // A person of another Company finds no such board.
  const stranger=await page.request.patch('/api/board/card/edit',{data:{company:'10000000-0000-0000-0000-000000000003',card:id,change:{column:'done'}}});

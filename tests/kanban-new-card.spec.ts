@@ -5,7 +5,7 @@ import { promisify } from 'node:util';
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { createClient } from '@supabase/supabase-js';
-import { fakeHermes } from './fake-hermes.mjs';
+import { fakeHermes, isEngineRead } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
 import { laneEngineRecords } from './spec-engine-records';
@@ -57,7 +57,7 @@ const board=(page:Page)=>page.locator('#board-cols');
 const column=(page:Page,name:string)=>board(page).locator(`.col[data-column="${name}"]`);
 const task=(title:string)=>fake.settings.kanban.tasks.find(found=>found.title===title);
 const row=async (id:string)=>(await laneRowsAsync(`select made_by from public.kanban_cards where company_id='${rs}' and task_id='${id}'`))[0];
-const kanbanWrites=()=>fake.settings.managementRequests.filter(request=>String(request.path).startsWith('/api/plugins/kanban')&&request.method!=='GET');
+const kanbanWrites=()=>fake.settings.managementRequests.filter(request=>String(request.path).startsWith('/api/plugins/kanban')&&!isEngineRead(request));
 const make=(page:Page,body:Record<string,unknown>)=>page.request.post('/api/board/cards',{data:{company:rs,key:randomUUID(),title:'A task',assignee:'',...body}});
 const openForm=(page:Page,columnKey:string,columnLabel:string)=>column(page,columnKey).getByRole('button',{name:`Create task in ${columnLabel}`}).click();
 

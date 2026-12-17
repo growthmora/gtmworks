@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engineServing } from './engine-records.mjs';
+import { isEngineReadBatch } from './fake-hermes.mjs';
 import { companyEngine, inReadScope } from '../lib/engine/handle.mjs';
 import { listenerHealth } from '../lib/engine/transport.mjs';
 import { companyProfile } from '../lib/agent-toolsets.mjs';
@@ -72,7 +73,7 @@ const parts={
  routines:db=>readCompanyRoutines(db,{company}),
 };
 // The management calls the Engine took apart from the batch's own, and the batches.
-const engineCalls=fake=>fake.settings.managed.filter(call=>!(call.method==='POST'&&call.path?.startsWith('/api/plugins/gtmworks/reads')));
+const engineCalls=fake=>fake.settings.managed.filter(call=>!isEngineReadBatch(call));
 
 for(const [name,read] of Object.entries(parts)) {
  test(`the ${name} part of a Company of ${AGENTS} Agents is one call to the Engine, and reads what the calls one by one read`,async()=>{

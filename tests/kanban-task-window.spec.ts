@@ -1,8 +1,8 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { laneTaskWindowHermes } from './lane-task-window-hermes';
+import { isEngineRead } from './fake-hermes.mjs';
 import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
 import { chooseLanguageInSettings } from './choose-language';
@@ -15,7 +15,6 @@ import { businessLinesSkill } from '../lib/business-lines-skill.mjs';
 // Runs -- and a Member who may write changes the fields Hermes changes, links a parent or a child, and acts with
 // -> triage, -> ready, Block, Unblock, Complete and Archive. A Viewer reads all of it and writes none, and the server
 // refuses each write. The Engine's own model options feed the model choice.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const rs='10000000-0000-0000-0000-000000000001';
 const rsProfile=`co-${rs.replaceAll('-','')}`;
 const space=`cs-${rs.replaceAll('-','')}`;
@@ -30,7 +29,7 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  await mkdir('test-results/screenshots',{recursive:true});
  fake=await laneTaskWindowHermes();
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
    insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}');
    insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${rs}','Ads',false,'${adsProfile}');
    insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${rs}','${rsProfile}',true)
@@ -48,7 +47,7 @@ const kanban=()=>fake.settings.kanban as typeof fake.settings.kanban&{setLog:(id
 const windowOf=(page:Page)=>page.getByRole('dialog');
 const task=(id:string)=>kanban().tasks.find(found=>found.id===id)!;
 const details=(page:Page,name='Task details')=>windowOf(page).getByRole('complementary',{name});
-const writes=()=>fake.settings.managed.filter(request=>request.method!=='GET'&&String(request.path).startsWith('/api/plugins/kanban'));
+const writes=()=>fake.settings.managed.filter(request=>!isEngineRead(request)&&String(request.path).startsWith('/api/plugins/kanban'));
 
 test('a Member reads every field and section Hermes\'s drawer shows, from the Engine', async ({page})=>{
  const tasks=kanban();
@@ -166,7 +165,7 @@ test('the Engine\'s acts are Hermes\'s for the Task\'s status, and each one move
 test('a draft completed with the link of the post a person published reads that link in its Activity, and a note is optional', async ({page})=>{
  const id=kanban().task({title:'Thursday Facebook post',status:'blocked',assignee:adsProfile,body:'Draft: Excel for accountants starts Sunday.'}).id;
  const other=kanban().task({title:'Instagram story',status:'ready'}).id;
- const out=JSON.parse(query(`select name from public.people where id=(select id from auth.users where email='omar@example.com')`)); const name=(out.rows??out)[0].name as string;
+ const [{name}]=await laneRowsAsync<{name:string}>(`select name from public.people where id=(select id from auth.users where email='omar@example.com')`);
  await signIn(page,'omar@example.com',`${board}?card=${id}`);
  const sheet=windowOf(page);
  const action=(name:string|RegExp)=>sheet.getByRole('group',{name:'Task actions'}).getByRole('button',{name});

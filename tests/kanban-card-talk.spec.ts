@@ -1,6 +1,7 @@
 import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
+import { isEngineRead } from './fake-hermes.mjs';
 import { signIn } from './sign-in';
 import { chooseLanguageInSettings } from './choose-language';
 
@@ -34,7 +35,7 @@ test.afterAll(async()=>{ await fake?.close(); });
 const windowOf=(page:Page)=>page.getByRole('dialog');
 const boardCard=(page:Page,id:string)=>page.locator(`#board-cols .kcard[data-card="${id}"]`);
 const taskOf=(id:string)=>fake.settings.kanban.tasks.find(task=>task.id===id);
-const kanbanWrites=()=>fake.settings.managed.filter(request=>request.method!=='GET'&&String(request.path).startsWith('/api/plugins/kanban'));
+const kanbanWrites=()=>fake.settings.managed.filter(request=>!isEngineRead(request)&&String(request.path).startsWith('/api/plugins/kanban'));
 
 test('a comment shows under the writer\'s name for every Member who opens the Card, and starts nothing',async({page,browser})=>{
  const kanban=fake.settings.kanban;

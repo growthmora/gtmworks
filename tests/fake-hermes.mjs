@@ -109,6 +109,15 @@ export function requestKind(method,url) {
  if(path.startsWith('/api/mcp')) return 'apps';
  return 'other';
 }
+// Whether one request to the management listener (a `managed` or `managementRequests` record, or a `managedDelay`'s method
+// and path) reads the Engine and changes nothing (#3688): a GET, or the one POST gtmworks's plugin answers many read routes
+// in (#2478, gtmworks-plugin/profile_reads.py), matched on its exact path with or without a query. The board's background
+// batch is such a POST, and lands in a test's window or not (#3684): a spec that counts what was changed on the Engine
+// counts what this says is no read. `isEngineReadBatch` is that POST alone, for a test that counts the Engine's other calls.
+/** @param {{method?:string,path?:string}} request */
+export const isEngineReadBatch=({method,path})=>method==='POST'&&/^\/api\/plugins\/gtmworks\/reads(\?|$)/.test(String(path));
+/** @param {{method?:string,path?:string}} request */
+export const isEngineRead=request=>request.method==='GET'||isEngineReadBatch(request);
 export const viewerHash=viewer=>createHash('sha256').update(viewer).digest('hex').slice(0,12);
 /** @param {number} grab */
 export function screenFrame(grab) {

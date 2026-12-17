@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { engineServing } from './engine-records.mjs';
+import { isEngineReadBatch } from './fake-hermes.mjs';
 import { inReadScope, companyEngine } from '../lib/engine/handle.mjs';
 import { landedFor, readStats } from '../lib/engine/read-scope.mjs';
 import { prefetchReads, deadline } from '../lib/engine/read-batch.mjs';
@@ -313,7 +314,7 @@ test('an answer asked before a write is not used by a read after it, in this rea
   // landed ones for the rest of the page; it dropped them all, so every part read route by route behind the tests.
   {
    let let_go=()=>{}; const holding=new Promise(resolve=>{ let_go=resolve; });
-   fake.settings.managedDelay=(method,path)=>method==='POST'&&path.startsWith('/api/plugins/gtmworks/reads')?holding:null;
+   fake.settings.managedDelay=(method,path)=>isEngineReadBatch({method,path})?holding:null;
    // The page is drawn before its first part asks the Engine.
    const drawn=Date.now();
    await inReadScope(async()=>{
@@ -335,7 +336,7 @@ test('an answer asked before a write is not used by a read after it, in this rea
   }
   // A write that overlaps the call itself: its answers may be from before the write, so none is kept.
   let release=()=>{}; const held=new Promise(resolve=>{ release=resolve; });
-  fake.settings.managedDelay=(method,path)=>method==='POST'&&path.startsWith('/api/plugins/gtmworks/reads')?held:null;
+  fake.settings.managedDelay=(method,path)=>isEngineReadBatch({method,path})?held:null;
   await inReadScope(async()=>{
    const asking=prefetchReads(connection,[configOf(agent)]);
    await new Promise(resolve=>setTimeout(resolve,50));
@@ -452,7 +453,7 @@ test('a read counts its own Engine calls, names the slowest by its route alone, 
   assert.ok(stats.slowestMs>=100,`with its time (${stats.slowestMs} ms)`);
   assert.equal(stats.dropped,0);
   let release=()=>{}; const held=new Promise(resolve=>{ release=resolve; });
-  fake.settings.managedDelay=(method,path)=>method==='POST'&&path.startsWith('/api/plugins/gtmworks/reads')?held:null;
+  fake.settings.managedDelay=(method,path)=>isEngineReadBatch({method,path})?held:null;
   const dropped=await inReadScope(async()=>{
    const asking=prefetchReads(connection,[configOf(other)]);
    await new Promise(resolve=>setTimeout(resolve,50));

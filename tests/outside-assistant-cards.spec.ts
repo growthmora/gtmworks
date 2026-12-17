@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { test, expect, freshSeed, laneRowsAsync, laneRunAsync } from './fresh-seed';
 import { laneHermes } from './lane-hermes';
+import { isEngineRead } from './fake-hermes.mjs';
 import { connectOutsideAssistant, outsideAssistantTokens } from './outside-assistant';
 
 // #2138 (ADR 0051, ADR 0050): the Card tools of an Outside assistant, end to end. A real MCP client from the SDK, with a
@@ -167,7 +168,7 @@ test('a Contributor passes a Card in review and a Manager sends another back, wi
 test('a Viewer reads but every write is refused with its reason, and an Agent not picked for the Member is absent and refused', async () => {
  const hiddenCard = fake.settings.kanban.task({ title: 'Secret plan', status: 'ready', assignee: profileOf(hidden) }).id;
  const before = (await rows()).length;
- const writes = fake.settings.managed.filter(request => request.method !== 'GET' && String(request.path).startsWith('/api/plugins/kanban')).length;
+ const writes = fake.settings.managed.filter(request => !isEngineRead(request) && String(request.path).startsWith('/api/plugins/kanban')).length;
  await as('viewer', async client => {
   expect((await call(client, 'read_board', { company: 'rs-learning' })).cards.some((card: { id: string }) => card.id === made)).toBe(true);
   expect((await call(client, 'read_card', { company: 'rs-learning', card: made })).card.id).toBe(made);
@@ -182,7 +183,7 @@ test('a Viewer reads but every write is refused with its reason, and an Agent no
    ['send_back_card', { card: made, reason: 'No.' }],
   ] as const) expect(await refused(client, name, { company: 'rs-learning', ...args }), name).toContain('Viewer');
  });
- expect(fake.settings.managed.filter(request => request.method !== 'GET' && String(request.path).startsWith('/api/plugins/kanban')).length).toBe(writes);
+ expect(fake.settings.managed.filter(request => !isEngineRead(request) && String(request.path).startsWith('/api/plugins/kanban')).length).toBe(writes);
  expect(taskOf(made)?.title).toBe('Launch post, shorter');
  await as('contributor', async client => {
   expect((await call(client, 'read_board', { company: 'rs-learning' })).cards.some((card: { id: string }) => card.id === hiddenCard)).toBe(false);
@@ -227,7 +228,7 @@ test('a move to Done the Engine made but whose answer was lost is one move and o
 test('the Card tools take a board: the boards a Member may see are listed, a named board is read and made on, one not listed is missing, and a Viewer may not make there', async () => {
  fake.settings.kanban.makeBoard({ slug: 'launch', name: 'Launch plan' });
  const there = fake.settings.kanban.on('launch')!.task({ title: 'Banner for the launch', status: 'ready', assignee: profileOf(nour) }).id;
- const writes = () => fake.settings.managed.filter(request => request.method !== 'GET' && String(request.path).startsWith('/api/plugins/kanban')).length;
+ const writes = () => fake.settings.managed.filter(request => !isEngineRead(request) && String(request.path).startsWith('/api/plugins/kanban')).length;
  let madeThere = '';
  await as('contributor', async client => {
   expect((await client.listTools()).tools.map(tool => tool.name)).toContain('list_boards');

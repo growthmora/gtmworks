@@ -1,8 +1,8 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { laneTaskWindowHermes } from './lane-task-window-hermes';
+import { isEngineRead } from './fake-hermes.mjs';
 import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
 import { chooseLanguageInSettings } from './choose-language';
@@ -14,7 +14,6 @@ import { businessLinesSkill } from '../lib/business-lines-skill.mjs';
 // running Run, and turns each notification toggle the Engine shows for the platforms it has connected on or off; each
 // reclaim, reassign and terminate is one line in the Activity log under the person's name. A Viewer has none of these
 // controls and the server refuses each write. The window reads right to left in Arabic.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const rs='10000000-0000-0000-0000-000000000001';
 const rsProfile=`co-${rs.replaceAll('-','')}`;
 const space=`cs-${rs.replaceAll('-','')}`;
@@ -30,7 +29,7 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  await mkdir('test-results/screenshots',{recursive:true});
  fake=await laneTaskWindowHermes();
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
    insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}'),('${seo}','${rs}');
    insert into public.hermes_agents(id,company_id,name,is_default,profile) values
     ('${ads}','${rs}','Ads',false,'${adsProfile}'),('${seo}','${rs}','SEO',false,'${seoProfile}');
@@ -52,9 +51,9 @@ const windowOf=(page:Page)=>page.getByRole('dialog');
 const task=(id:string)=>kanban().tasks.find(found=>found.id===id)!;
 const actions=(page:Page,name='Task actions')=>windowOf(page).getByRole('group',{name});
 const pathOf=(request:{path?:string})=>new URL(String(request.path),'http://engine').pathname;
-const writes=()=>fake.settings.managed.filter(request=>request.method!=='GET'&&String(request.path).startsWith('/api/plugins/kanban'));
-const logRows=(action:string)=>JSON.parse(query(`select actor_id,actor_name,agent_id,details->>'task' as task,details->>'title' as title from public.company_log
-  where company_id='${rs}' and source='board_task' and action='${action}' order by id`)) as {actor_id:string,actor_name:string,agent_id:string|null,task:string,title:string}[];
+const writes=()=>fake.settings.managed.filter(request=>!isEngineRead(request)&&String(request.path).startsWith('/api/plugins/kanban'));
+const logRows=(action:string)=>laneRowsAsync<{actor_id:string,actor_name:string,agent_id:string|null,task:string,title:string}>(`select actor_id,actor_name,agent_id,details->>'task' as task,details->>'title' as title from public.company_log
+  where company_id='${rs}' and source='board_task' and action='${action}' order by id`);
 const stale=(id:string)=>({kind:'stale_running',severity:'error',title:'Worker stopped answering',detail:`Task ${id} was claimed but its worker went quiet.`,
  actions:[{kind:'reclaim',label:'Reclaim the dead claim',payload:{},suggested:true},{kind:'reassign',label:'Reassign to a different worker',payload:{reclaim_first:true}}],first_seen_at:1,last_seen_at:2,count:1,run_id:null,data:{}});
 
@@ -129,7 +128,7 @@ test('a warning flag offers Reclaim and Reassign, each the Engine\'s own act and
  expect(task(stuck).assignee).toBe(seoProfile);
  const sent=fake.settings.managementRequests.find(request=>pathOf(request).endsWith(`/${stuck}/reassign`))!;
  expect([sent.body.profile,sent.body.reclaim_first,sent.body.reason]).toEqual([seoProfile,true,'Reassigned by عمر']);
- const reassigned=logRows('task_reassigned');
+ const reassigned=await logRows('task_reassigned');
  expect(reassigned).toHaveLength(1);
  expect([reassigned[0].actor_id,reassigned[0].actor_name,reassigned[0].agent_id,reassigned[0].task,reassigned[0].title]).toEqual([omar,'عمر',seo,stuck,'December ads']);
  // Reclaim takes a running Task back: the Engine ends its Run and the Task is ready again.
@@ -141,7 +140,7 @@ test('a warning flag offers Reclaim and Reassign, each the Engine\'s own act and
  await expect(sheet.getByText('Reclaimed. The task is ready for the next tick.')).toBeVisible();
  expect([task(again).status,task(again).claim_lock]).toEqual(['ready',null]);
  expect(kanban().runs.filter(run=>run.task_id===again).map(run=>run.outcome)).toEqual(['reclaimed']);
- const reclaimed=logRows('task_reclaimed');
+ const reclaimed=await logRows('task_reclaimed');
  expect(reclaimed).toHaveLength(1);
  expect([reclaimed[0].actor_id,reclaimed[0].actor_name,reclaimed[0].agent_id,reclaimed[0].task]).toEqual([omar,'عمر',ads,again]);
  // Each is a line of the Activity log, in the person's name.
@@ -170,7 +169,7 @@ test('a running Run is ended from the Runs tab after one confirmation, and an en
  await expect.poll(()=>kanban().runs.find(run=>run.id===open.id)!.outcome).toBe('reclaimed');
  const sent=fake.settings.managementRequests.filter(request=>pathOf(request).endsWith(`/runs/${open.id}/terminate`));
  expect(sent.map(request=>request.body.reason)).toEqual(['Ended by عمر']);
- const ended=logRows('run_terminated');
+ const ended=await logRows('run_terminated');
  expect(ended).toHaveLength(1);
  expect([ended[0].actor_id,ended[0].actor_name,ended[0].agent_id,ended[0].task]).toEqual([omar,'عمر',ads,id]);
  await page.goto('/c/rs-learning/log');
