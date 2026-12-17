@@ -1,6 +1,6 @@
 file: `plan-board-cut-answers.spec.ts`
 promise: In the browser, through the lane's gate and store, with a loopback that sends half the Add-on's JSON after its headers and closes: Copy board whose 201 is cut opens the copy read back by its name, never `b/undefined`, beside an older board of that name; a visibility change whose 200 is cut shows the audience the store saved, nothing said failed and nothing thrown on the page (#3618).
-runtime: 20 s
+runtime: 3 s
 also guarded by: plan-board-cut-writes.test.mjs (each caller in node)
 decision: new (#3618)
 

@@ -40,7 +40,7 @@ test('an import whose answer is cut and whose board is not read back says to loo
   await drawn();
   only('POST', 'imports').answerCut(201);
   await drawn();
-  only('GET', 'boards').answer([{ id: 'b0', name: 'Another board', made_at: '2026-11-01T10:00:00.000Z' }]);
+  only('GET', 'boards').answer([{ id: 'b0', name: 'Another board', madeAt: '2026-11-01T10:00:00.000Z' }]);
   await drawn();
   assert.equal(page.sent.filter(one => /undefined/.test(one.path)).length, 0, 'nothing is read for an undefined board');
   assert.deepEqual(addresses, [], 'the address keeps no board');
@@ -53,7 +53,7 @@ test('an import whose answer is cut reads its board back by its name and draws i
   await drawn();
   only('POST', 'imports').answerCut(201);
   await drawn();
-  only('GET', 'boards').answer([{ id: 'b0', name: 'Plan', made_at: '2026-11-01T10:00:00.000Z' }, { id: 'b5', name: 'Plan', made_at: '2026-12-17T10:00:00.000Z' }]);
+  only('GET', 'boards').answer([{ id: 'b0', name: 'Plan', madeAt: '2026-11-01T10:00:00.000Z' }, { id: 'b5', name: 'Plan', madeAt: '2026-12-17T10:00:00.000Z' }]);
   await drawn();
   assert.deepEqual(addresses, ['/c/rs/plan/addon/import?board=b5'], 'the address keeps the board read back');
   only('GET', 'imports/b5').answer(reportOf('b5'));

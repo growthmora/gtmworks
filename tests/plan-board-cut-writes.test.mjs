@@ -45,9 +45,9 @@ test('Copy whose answer is cut opens the copy read back by its name, never b/und
   await drawn();
   // The workspace's boards: an older board of that name, and the copy, made last.
   only('GET', 'boards').answer([
-    { id: 'b0', name: 'Plan for May', made_at: '2026-11-01T10:00:00.000Z' },
-    { id: 'b1', name: 'Plan', made_at: '2026-10-01T10:00:00.000Z' },
-    { id: 'b9', name: 'Plan for May', made_at: '2026-12-17T10:00:00.000Z' },
+    { id: 'b0', name: 'Plan for May', madeAt: '2026-11-01T10:00:00.000Z' },
+    { id: 'b1', name: 'Plan', madeAt: '2026-10-01T10:00:00.000Z' },
+    { id: 'b9', name: 'Plan for May', madeAt: '2026-12-17T10:00:00.000Z' },
   ]);
   await drawn();
   assert.ok(went().endsWith('/b/b9'), `the copy is opened, not ${went()}`);

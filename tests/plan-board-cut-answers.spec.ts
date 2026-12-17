@@ -91,7 +91,7 @@ test('in the browser, Copy board whose 201 is cut opens the copy read back by it
   const copies=()=>laneRowsAsync<{id:string}>(`select id from plan_board.boards where name='Cut copies, May' and id<>'${older}'`);
   await expect.poll(async()=>(await copies()).length).toBe(1);
   const copied=(await copies())[0].id;
-  await expect.poll(()=>admin.page.frames().map(one=>one.url()).find(url=>url.includes('/addon/b/'))??'').toContain(`/addon/b/${copied}`);
+  await expect.poll(()=>admin.page.frames().some(one=>one.url().includes(`/addon/b/${copied}`))).toBe(true);
   await expect(inner.locator('#board-name')).toHaveText('Cut copies, May');
   expect(admin.page.frames().some(one=>one.url().includes('undefined'))).toBe(false);
   expect(faults).toEqual([]);

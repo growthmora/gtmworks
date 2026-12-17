@@ -40,8 +40,8 @@ async function createCut(name) {
 test('Create whose answer is cut opens the board read back by its name, its photo set on it (#3618)', async () => {
   await createCut('Launch week');
   only('GET', 'boards').answer([
-    { id: 'b0', name: 'Launch week', made_at: '2026-11-01T10:00:00.000Z' },
-    { id: 'b9', name: 'Launch week', made_at: '2026-12-17T10:00:00.000Z' },
+    { id: 'b0', name: 'Launch week', madeAt: '2026-11-01T10:00:00.000Z' },
+    { id: 'b9', name: 'Launch week', madeAt: '2026-12-17T10:00:00.000Z' },
   ]);
   await drawn();
   only('PUT', 'boards/b9/background').answer({});

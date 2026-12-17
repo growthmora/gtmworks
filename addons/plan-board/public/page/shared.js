@@ -83,7 +83,7 @@ export async function newestBoardNamed(name, except = null) {
   const folded = String(name).replace(/\s+/g, ' ').trim();
   const boards = await api('GET', 'boards').catch(() => []);
   const named = (Array.isArray(boards) ? boards : []).filter(board => board.id !== except && board.name === folded);
-  return named.sort((one, other) => Date.parse(other.made_at) - Date.parse(one.made_at))[0] ?? null;
+  return named.sort((one, other) => Date.parse(other.madeAt) - Date.parse(one.madeAt))[0] ?? null;
 }
 /** The Add-on's API, under the gate's address (the page's base). */
 /**
