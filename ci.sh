@@ -512,9 +512,14 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   export GTMWORKS_IMAGE_PREBUILT=true
   # Behind an HTTPS proxy (a cloud session) Node reaches GitHub through it, as curl and git do.
   [[ -z ${HTTPS_PROXY:-}${https_proxy:-} ]] || export NODE_USE_ENV_PROXY=1
+  # A cloud session's GH_TOKEN is good only through that proxy, which the install's containers do not use: the update's
+  # source download sent it to GitHub and got 401 (#3641). Behind an HTTPS proxy the proof runs without it, so that
+  # download is the anonymous one a public repository serves, and the releases list is read anonymously too.
+  [[ -z ${HTTPS_PROXY:-}${https_proxy:-} ]] || unset GH_TOKEN
   # Docker Hub's images through mirror.gcr.io, as CI's machine reads them, because a cloud session's anonymous pulls hit
   # Docker Hub's rate limit (#3624); Docker Hub answers what the mirror cannot serve. It prints the reference each image
-  # is saved by: on a classic image store a mirror-served image's tag, never a Docker Hub request for its digest (#3636).
+  # is saved by: a pinned image's tag, which the machine's containerd store then finds by the digest too, never a Docker
+  # Hub request for its digest (#3636, #3641).
   images=$(bash scripts/ci-install-machine.sh pull $images)
   # The machine takes a copy of them all: on a host short of room the run stops here, saying how to free some, rather
   # than half-way through the proof (#3624).
@@ -536,6 +541,9 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   # runner or a server: files the job makes are left writable to every user, so a container run as the user can write them.
   umask 0000
   export INSTALL_LANE_FOREIGN_OWNER=1
+  # The install's own helper containers trust this host's extra CA too (#3641): install.sh hands GTMWORKS_EXTRA_CA to
+  # its update download, which a cloud session's re-signing network would otherwise refuse.
+  if [[ -n ${NODE_EXTRA_CA_CERTS:-} && -f $NODE_EXTRA_CA_CERTS ]]; then export GTMWORKS_EXTRA_CA; GTMWORKS_EXTRA_CA=$(realpath "$NODE_EXTRA_CA_CERTS"); fi
   DOCKER_HOST=$machine bash scripts/ci-install-check.sh "$@"
   ;;
   *) echo 'usage: ./ci.sh check | fast | static | components | database | images | integration | smoke | boot | specs | area-specs | flaky-repeat | disorder <seed> | chat-open | cloud-verify | budgets | install [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | measure | pair-handoff]' >&2; exit 2;;

@@ -412,19 +412,34 @@ release_build_args() {
   [[ $1 == "$before_sandbox_release_commit" ]] && printf '%s\n' --build-arg NEXT_SKIP_CHECKS=true
   true
 }
+# A fixed commit's Dockerfile, read on stdin, with its npm steps trusting the build CA scripts/docker-build.sh hands over
+# (#3641), as this checkout's Dockerfile does: those releases' Dockerfiles take none, so a cloud session, whose network
+# re-signs every TLS connection, could not build them. Their commits are fixed, so the rewrite is the lane's, not theirs.
+release_dockerfile_with_ca() {
+  sed -E 's#^RUN (npm (ci|run build)( |$))#RUN --mount=type=secret,id=build-ca if [ -f /run/secrets/build-ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/build-ca SSL_CERT_FILE=/run/secrets/build-ca; fi; \1#'
+}
 # A fixed commit's image, built from its checkout ($3) and tagged $2. Its image is the same on every run, so with
 # GTMWORKS_RELEASE_IMAGES set (CI, a folder the Actions cache keeps per commit) the first build is saved there and every
 # later run loads it instead of building it again (#423); `./ci.sh install` sets nothing and builds it. One already on the
-# machine (keep_release_image, CI's step before the proof) is neither loaded nor built again.
+# machine (keep_release_image, CI's step before the proof) is neither loaded nor built again. Where scripts/docker-build.sh
+# hands a CA over (a cloud session), the build reads the commit's Dockerfile rewritten to trust it; CI and a release
+# build the commit's own.
 release_image() {
-  local commit=$1 tag=$2 source=$3 kept='' args
+  local commit=$1 tag=$2 source=$3 kept='' args dockerfile=() rewritten='' status=0
   mapfile -t args < <(release_build_args "$commit")
   [[ -n ${GTMWORKS_RELEASE_IMAGES:-} ]] && kept="$GTMWORKS_RELEASE_IMAGES/$commit.tar"
   # A kept archive that does not load (a cut-off save) is built again, as if none were kept.
   # A fixed release's Dockerfile predates the build CA (#562), and a cloud session's direct route re-signs TLS with a CA
   # it cannot trust, so its build reaches every host through the session's proxy, the hosts NO_PROXY lists too (#3640).
   if ! docker image inspect "gtmworks-release:$commit" > /dev/null 2>&1 && ! { [[ -n $kept && -f $kept ]] && docker load -q -i "$kept" > /dev/null; }; then
-    NO_PROXY= no_proxy= bash scripts/docker-build.sh -q ${args[@]+"${args[@]}"} -t "gtmworks-release:$commit" "$source" > /dev/null || return 1
+    if [[ -n ${NODE_EXTRA_CA_CERTS:-} && -f $NODE_EXTRA_CA_CERTS ]]; then
+      rewritten=$(mktemp -d)
+      dockerfile=(-f "$rewritten/Dockerfile")
+      release_dockerfile_with_ca < "$source/Dockerfile" > "$rewritten/Dockerfile" || status=1
+    fi
+    (( status != 0 )) || NO_PROXY= no_proxy= bash scripts/docker-build.sh -q ${args[@]+"${args[@]}"} ${dockerfile[@]+"${dockerfile[@]}"} -t "gtmworks-release:$commit" "$source" > /dev/null || status=1
+    [[ -z $rewritten ]] || rm -rf "$rewritten"
+    (( status == 0 )) || return 1
     if [[ -n $kept ]]; then mkdir -p "$GTMWORKS_RELEASE_IMAGES" && docker save -o "$kept" "gtmworks-release:$commit" || return 1; fi
   fi
   docker tag "gtmworks-release:$commit" "$tag"

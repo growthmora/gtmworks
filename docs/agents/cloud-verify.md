@@ -123,12 +123,16 @@ The `cloud:up` app has no email, photos or maps (no receiving domain, photo libr
 `image` job's build and health check) run in a cloud session as they do on CI's runner, with the stack from step 1 up.
 Every app image build goes through `scripts/docker-build.sh` (#562): the session's network re-signs every TLS connection
 with its own CA, which the VM's Node trusts through `NODE_EXTRA_CA_CERTS` and a container does not, so the helper hands
-that file to the build as the BuildKit secret `build-ca`, and the Dockerfile's npm steps trust it only while they run.
+that file to the build as the BuildKit secret `build-ca` (a bundle of the VM's own roots and that CA), and the
+Dockerfile's npm steps trust it only while they run, through `NODE_EXTRA_CA_CERTS` for Node and `SSL_CERT_FILE` for
+Turbopack, which fetches the Google fonts in its own code (#3641).
 Nothing of it reaches the image, and where the variable names no file (CI, a release) it is the plain `docker build`. A
 build you type yourself does the same with `bash scripts/docker-build.sh -t gtmworks:ci .`. `./ci.sh install <area>`
 builds the app image on the VM the same way and loads it into its isolated machine, as CI's install jobs load the image
-job's build, and that machine's Docker trusts the same CA for the pulls it makes; the areas that update from a fixed older commit (`update`, `previous-archive`, `sandbox-update`,
-`staged-update`) build that commit's own Dockerfile, which takes the CA only once the commit is one made after #562. The work sandbox check needs `ssh-keygen`, which CI's runner has
+job's build, and that machine's Docker trusts the same CA for the pulls it makes, as does the update's source download,
+which the lane names it to as `GTMWORKS_EXTRA_CA` (#3641); the areas that update from a fixed older commit (`update`,
+`previous-archive`, `sandbox-update`, `staged-update`) build that commit's Dockerfile rewritten to trust the same CA
+(#3641), but that commit's own installer downloads the update with no CA, so those areas still stop at that download. The work sandbox check needs `ssh-keygen`, which CI's runner has
 and a cloud VM may not: `apt-get install -y openssh-client` first. Docker needs no proxy setting
 here: the network reaches containers directly (plain HTTP, such as the sandbox image's `apt-get`, works as it is), and
 the session proxy at `127.0.0.1` would be the container's own loopback.
