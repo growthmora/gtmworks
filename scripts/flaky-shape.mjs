@@ -116,12 +116,46 @@ export function withShape(body, shape) {
 }
 
 /** The body with the time its fix closed it, the line the count reads (a reopened and closed issue is counted from its last
- * close), and the default branch's commit at that close when it is given, which the recorder holds a later recording to
- * (#3529). */
-export function withStamp(body, closedAt, commit) {
+ * close), and, when it is known, the merge of the pull request that closed it (`{ commit, pr }`, `closingMerge`), which the
+ * recorder holds a later recording to (#3529, #3660). */
+export function withStamp(body, closedAt, merge) {
   const text = String(body ?? '');
-  const line = `Fix closed: ${closedAt}${commit ? ` at ${commit}` : ''}`;
+  const line = `Fix closed: ${closedAt}${merge?.commit && merge?.pr ? ` at ${merge.commit} by #${merge.pr}` : ''}`;
   return stampLine.test(text) ? text.replace(stampLine, line) : `${text.replace(/\s+$/, '')}\n\n${line}\n`;
+}
+
+/** How long before an issue's close the pull request that closed it merged, at most, and after it, for the two clocks. */
+export const MERGE_BEFORE_CLOSE_MS = 2 * 60 * 1000;
+const MERGE_AFTER_CLOSE_MS = 5 * 1000;
+const mergeTitle = pr => new RegExp(`(?:\\(#${pr}\\)\\s*$|^Merge pull request #${pr}\\b)`);
+
+/** The merge that closed issue `number` at `closedAt`, as `{ commit, pr }`, or undefined when the evidence does not name one
+ * for sure (#3660). The default branch's tip when the stamp runs is not it: another pull request may have merged the same
+ * second. GitHub's close event names no commit, so the evidence is the issue's timeline (`references`, each a pull request
+ * that mentions it: `{ number, repo, body, merged_at }`) and the default branch's commits (`commits`, newest first,
+ * `{ sha, title }`): the one pull request of this repository whose body closes the issue and that merged just before this
+ * close, and its one commit whose title names it (a squash merge's `… (#n)`). A close by a person with no such merge, two
+ * such pull requests, or a commit not found, is uncertain, and the stamp then names the time only. */
+export function closingMerge({ number, closedAt, references = [], commits = [], repo }) {
+  const pr = closingPullRequest({ number, closedAt, references, repo });
+  if (pr === undefined) return undefined;
+  const found = commits.filter(commit => /^[0-9a-f]{40}$/.test(commit.sha ?? '') && mergeTitle(pr).test(commit.title ?? ''));
+  return found.length === 1 ? { commit: found[0].sha, pr } : undefined;
+}
+
+/** The one pull request of `closingMerge`'s evidence that closed issue `number` at `closedAt`, or undefined. */
+export function closingPullRequest({ number, closedAt, references = [], repo }) {
+  const closed = Date.parse(closedAt);
+  if (!Number.isFinite(closed)) return undefined;
+  const prs = new Set(references
+    .filter(item => !repo || !item.repo || item.repo.toLowerCase() === repo.toLowerCase())
+    .filter(item => {
+      const merged = Date.parse(item.merged_at ?? '');
+      return Number.isFinite(merged) && merged <= closed + MERGE_AFTER_CLOSE_MS && closed - merged <= MERGE_BEFORE_CLOSE_MS;
+    })
+    .filter(item => closedIssues(item.body, { repo }).includes(Number(number)))
+    .map(item => Number(item.number)));
+  return prs.size === 1 ? [...prs][0] : undefined;
 }
 
 /** The recorder's own words for a recording: its comment on a test's open issue starts so, and each recording it lists (an
@@ -321,19 +355,38 @@ function backfill(env) {
   console.log(`${missing.length} of ${open.length} open flaky issues were given Shape: ${UNKNOWN}.`);
 }
 
-/** Stamps the issue of a close event with the time its fix closed it. It reads the issue again first, so an edit made since the
- * event is kept, and it counts nothing: stamping needs no lock and a count run reads every stamp (below). */
+/** The merge that closed the issue of a close event (`closingMerge`), read from GitHub with the job's own token: the issue's
+ * timeline (`issues`) and the default branch's commits (`contents`). Undefined when a read fails, so the stamp names the time
+ * only. */
+function readClosingMerge(env, number, closedAt) {
+  try {
+    const references = ghLines(['api', `repos/${env.REPO}/issues/${number}/timeline`, '-X', 'GET', '-f', 'per_page=100', '--paginate', '--jq', '.[] | select(.event == "cross-referenced" and .source.issue.pull_request != null) | {number: .source.issue.number, repo: .source.issue.repository.full_name, body: .source.issue.body, merged_at: .source.issue.pull_request.merged_at}']);
+    // A close no pull request made for sure reads no commits.
+    if (closingPullRequest({ number, closedAt, references, repo: env.REPO }) === undefined) return undefined;
+    const tip = /^[0-9a-f]{40}$/.test(env.GITHUB_SHA ?? '') ? ['-f', `sha=${env.GITHUB_SHA}`] : [];
+    const commits = ghLines(['api', '-X', 'GET', `repos/${env.REPO}/commits`, ...tip, '-f', 'per_page=100', '--jq', '.[] | {sha, title: (.commit.message | split("\n")[0])}']);
+    return closingMerge({ number, closedAt, references, commits, repo: env.REPO });
+  } catch (error) {
+    console.log(`::warning::could not read which merge closed #${number}, so its stamp names the time only: ${error.message.split('\n')[0]}`);
+    return undefined;
+  }
+}
+
+/** Stamps the issue of a close event with the time its fix closed it and the merge that closed it. It reads the issue again
+ * first, so an edit made since the event is kept, and it counts nothing: stamping needs no lock and a count run reads every
+ * stamp (below). A close older than the issue's stamp leaves it: its event came late, after a later close stamped. */
 function stamp(env) {
   const { issue: event } = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
   const issue = readIssue(env.REPO, event.number);
   if (!issue || shapeOf(issue.body) === UNKNOWN) { console.log(`#${event.number} closed with its shape unknown: it counts toward no shape.`); return; }
   // The stamp is the issue's own record of this close: a later reopen (the recorder's, when the fix did not hold, #2902)
   // takes GitHub's own closed time away, and the count still reads it.
-  // GITHUB_SHA of an `issues` event is the default branch's last commit, which the merge that closed the issue is in (#3529).
-  const commit = /^[0-9a-f]{40}$/.test(env.GITHUB_SHA ?? '') ? env.GITHUB_SHA : undefined;
-  const stamped = withStamp(issue.body, event.closed_at, commit);
+  const was = stampOf(issue.body);
+  if (was !== undefined && was > Date.parse(event.closed_at)) { console.log(`#${issue.number}: a later close stamped it already, so this close at ${event.closed_at} leaves it.`); return; }
+  const merge = readClosingMerge(env, issue.number, event.closed_at);
+  const stamped = withStamp(issue.body, event.closed_at, merge);
   if (stamped !== issue.body) patchBody(env.REPO, issue.number, stamped);
-  console.log(`#${issue.number}: Shape: ${shapeOf(issue.body)}, fix closed ${event.closed_at}${commit ? ` at ${commit}` : ''}.`);
+  console.log(`#${issue.number}: Shape: ${shapeOf(issue.body)}, fix closed ${event.closed_at}${merge ? ` at ${merge.commit} by #${merge.pr}` : ', no merge found for sure, so by time only'}.`);
 }
 
 /** Counts the shapes of the last 14 days from every stamp and opens the design issue of a shape that reached 3, or adds to its

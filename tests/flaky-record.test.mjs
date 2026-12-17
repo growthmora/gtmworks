@@ -236,7 +236,7 @@ test('a recording within 7 days of a fix\'s close reopens the issue at once; aft
 // never held the fix. A stamp that names the fix's commit reopens only on a recording whose commit holds it.
 test('a recording after a fix\'s close reopens the issue only when its commit holds the fix; a stamp with no commit, or a commit GitHub cannot compare, counts as before', () => {
   const fix = 'd74e5f97f3c0e4fcdf6e613c05fcf2142f66920a';
-  const fixed = { number: 5, title: TITLE, body: withStamp('text\n\nShape: render or timer', new Date(now - 3 * DAY).toISOString(), fix), state: 'closed', state_reason: 'completed', closed_at: new Date(now - 3 * DAY).toISOString(), labels: ['flaky'] };
+  const fixed = { number: 5, title: TITLE, body: withStamp('text\n\nShape: render or timer', new Date(now - 3 * DAY).toISOString(), { commit: fix, pr: 3552 }), state: 'closed', state_reason: 'completed', closed_at: new Date(now - 3 * DAY).toISOString(), labels: ['flaky'] };
   const on = (sha, n) => ({ ...entry(1, TITLE, n), sha });
   const asked = [];
   const holds = { '727ddea': true, [fix]: true, '20cc270': false };
@@ -250,6 +250,8 @@ test('a recording after a fix\'s close reopens the issue only when its commit ho
   const old = { ...fixed, body: withStamp('text\n\nShape: render or timer', new Date(now - 3 * DAY).toISOString()) };
   asked.length = 0;
   assert.equal(issuePlans({ entries: [on('20cc270', 1)], issues: [old], now, contains })[0]?.reason, 'fix', 'a stamp of before, with no commit, counts by time');
+  const tip = { ...fixed, body: fixed.body.replace(/ by #3552$/m, '') };
+  assert.equal(issuePlans({ entries: [on('20cc270', 1)], issues: [tip], now, contains })[0]?.reason, 'fix', 'a stamp naming a commit with no pull request (the tip, #3660) counts by time');
   assert.deepEqual(asked, [], 'and asks nothing');
 });
 
@@ -368,7 +370,7 @@ test('record: a recording within 7 days of a fix\'s close reopens the issue as r
 
 test('record: a recording after a fix\'s close on a commit before the fix leaves the issue closed; on one after it, reopens it (#3529)', t => {
   const fix = 'd74e5f97f3c0e4fcdf6e613c05fcf2142f66920a';
-  const fixed = { number: 12, title: TITLE, body: withStamp('text\n\nShape: render or timer', new Date(Date.now() - DAY).toISOString(), fix), state: 'closed', state_reason: 'completed', closed_at: new Date(Date.now() - DAY).toISOString(), labels: ['flaky'] };
+  const fixed = { number: 12, title: TITLE, body: withStamp('text\n\nShape: render or timer', new Date(Date.now() - DAY).toISOString(), { commit: fix, pr: 3552 }), state: 'closed', state_reason: 'completed', closed_at: new Date(Date.now() - DAY).toISOString(), labels: ['flaky'] };
   const github = fakeGitHub(t, { issues: [fixed], compares: { [`${fix}...abc1234`]: 'behind' } });
   record(github, shardsFolder(t), 1);
   assert.equal(github.issue(12).state, 'closed', 'the run never held the fix');

@@ -186,9 +186,11 @@ export function fixClosedAt(issue) {
  *    open one): `open` when it has no issue, `reopen` when its issue is closed, `ready` when its issue is open and nobody
  *    holds it;
  *  - anything else: nothing, since a recording is no work yet, and an issue someone holds is theirs.
- * A fix's stamp that names its commit holds a recording to it: only a recording whose commit `contains` it is the fix not
- * holding, since a run begun on a commit before the fix ran the code it replaced, though its recorder ran after the close
- * (#3529). `contains(commit, sha)` answers true, false, or undefined when GitHub cannot say, which counts.
+ * A fix's stamp that names the merge that closed it holds a recording to it: only a recording whose commit `contains` that
+ * merge is the fix not holding, since a run begun on a commit before the fix ran the code it replaced, though its recorder
+ * ran after the close (#3529); the merge's own commit holds it. A stamp naming no merge, or only a commit (the default
+ * branch's tip of an older stamp, which may be a later merge than the fix's, #3660), counts every recording after its time.
+ * `contains(commit, sha)` answers true, false, or undefined when GitHub cannot say, which counts.
  * Returns `[{ action, reason: 'due' | 'fix', title, issue?, recordings }]`, one per issue. */
 export function issuePlans({ entries, issues, now, contains = () => undefined }) {
   const byTitle = new Map();
