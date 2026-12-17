@@ -157,6 +157,32 @@ test('a fast job that failed with a failing component test names that test, neve
   }
 });
 
+// #3690: run 50123035227's `components` step was stopped at its limit with tests/components/team-table-names.test.tsx
+// never finished, before Vitest wrote its JSON report, and the incident said the `fast` job "named no failing test". Each
+// file it still ran when stopped (scripts/vitest-unfinished.mjs) is now named as a failing test of its own.
+test('a components step stopped at its limit names each file still running, never "named no failing test" (#3690)', () => {
+  const unfinished = [
+    { file: 'tests/components/team-table-names.test.tsx', last: { names: ['the table', 'a table that fits draws no edge and does not scroll'], line: 140 } },
+    { file: 'tests/components/member-note.test.tsx' },
+  ];
+  const stopped = 'never finished: still running when the components step was stopped (scripts/ci-fast.mjs stops it at its time limit)';
+  assert.deepEqual(fastTests({ components: undefined, node: [], unfinished }), [
+    { kind: 'component', step: 'components', name: 'tests/components/team-table-names.test.tsx', where: 'tests/components/team-table-names.test.tsx',
+      failure: `${stopped}; the last of its tests reported started: the table › a table that fits draws no edge and does not scroll (line 140)` },
+    { kind: 'component', step: 'components', name: 'tests/components/member-note.test.tsx', where: 'tests/components/member-note.test.tsx',
+      failure: `${stopped}; none of its tests was reported started` },
+  ]);
+  // A run that ended wrote an empty list: nothing is named from it.
+  assert.deepEqual(fastTests({ components: components(), node: [], unfinished: [] }), []);
+  const jobs = [{ name: 'suite / fast', conclusion: 'failure', html_url: 'https://x/job/154550181075', step: 'fast' }];
+  const steps = ['lint', 'node', 'components'].map(name => ({ name, result: name === 'components' ? 'failure' : 'success' }));
+  const out = tickets({ jobs, shards: [], fast: { components: undefined, node: [], unfinished: unfinished.slice(0, 1), steps }, sha, runUrl });
+  assert.deepEqual(out.map(item => item.title), ['Full suite after merge fails: tests/components/team-table-names.test.tsx']);
+  assert.match(out[0].body, /^The component test `tests\/components\/team-table-names\.test\.tsx` failed/);
+  assert.match(out[0].body, /still running when the components step was stopped/);
+  assert.doesNotMatch(out[0].body, /named no failing test/);
+});
+
 // #3033: a run on a commit older than the fix that closed a test's ticket failed for the fault already fixed, so it
 // comments on that closed ticket and opens no fresh p0. The ticket is the newest closed as completed for the title.
 test('a failure\'s closed ticket is the newest one closed as completed, by its title or its "## Also records" list', () => {
@@ -477,6 +503,8 @@ test('the command lines print each ticket and the open issue that holds a title'
     writeFileSync(join(dir, 'times', 'fast-tests', 'components.json'), JSON.stringify(components([path, 'failed', [failedComponent]])));
     // A line cut short is left out, never the lines beside it.
     writeFileSync(join(dir, 'times', 'fast-tests', 'node-failures.jsonl'), `${JSON.stringify({ file: 'tests/a.test.mjs', line: 3, name: 'a case', failure: 'boom' })}\n{"file":"tests/b\n`);
+    // A components step that ended wrote an empty list of what it still ran (#3690): nothing more is named.
+    writeFileSync(join(dir, 'times', 'fast-tests', 'components-unfinished.json'), '[]\n');
     writeFileSync(join(dir, 'times', 'fast-tests', 'steps.json'), JSON.stringify([{ name: 'lint', result: 'success' }, { name: 'node', result: 'failure' }, { name: 'components', result: 'failure' }]));
     const script = resolve('scripts/full-suite-tickets.mjs');
     const printed = execFileSync(process.execPath, [script, jobsFile, join(dir, 'times'), sha, runUrl], { encoding: 'utf8' })
@@ -557,7 +585,8 @@ test('Full suite after merge runs the whole suite on a push to main, nightly and
   const keep = ci.jobs.fast.steps.find(step => step.with?.name === 'fast-tests');
   assert.equal(keep.uses, 'actions/upload-artifact@v4');
   assert.equal(keep.if, "${{ failure() && steps.fast.outcome == 'failure' }}");
-  assert.deepEqual(keep.with.path.trim().split('\n'), ['ci-ledger/fast/components.json', 'ci-ledger/fast/node-failures.jsonl', 'ci-ledger/fast/steps.json']);
+  // With what the components step still ran when it was stopped at its limit (#3690).
+  assert.deepEqual(keep.with.path.trim().split('\n'), ['ci-ledger/fast/components.json', 'ci-ledger/fast/components-unfinished.json', 'ci-ledger/fast/node-failures.jsonl', 'ci-ledger/fast/steps.json']);
   assert.equal(keep.with['if-no-files-found'], 'ignore');
   assert.deepEqual(ci.on.workflow_call.inputs.full, { type: 'boolean', default: false });
 });

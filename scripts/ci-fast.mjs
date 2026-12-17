@@ -31,8 +31,10 @@ export const steps = [
   // the install and the browser (spec #255 D2). Naming the reporters replaces Vitest's own choice, so the GitHub one that
   // marks failures on the pull request is named too when it runs there. CI's workflow brings the browser; elsewhere the
   // step installs it, after the discovery gate. Vitest's JSON report, with each test's line, goes to
-  // $LEDGER/components.json, which `Full suite after merge` reads to name a failing test (#3633).
-  { name: 'components', command: '{ [ "${CI:-}" = true ] || npx playwright install chromium; } && npm run test:components -- --reporter=default ${GITHUB_ACTIONS:+--reporter=github-actions} --reporter=json --outputFile.json="$LEDGER/components.json" --includeTaskLocation', yields: true },
+  // $LEDGER/components.json, which `Full suite after merge` reads to name a failing test (#3633). That report is written
+  // only when the run ends; $LEDGER/components-unfinished.json (scripts/vitest-unfinished.mjs) names what a step stopped
+  // at its limit still ran (#3690).
+  { name: 'components', command: '{ [ "${CI:-}" = true ] || npx playwright install chromium; } && npm run test:components -- --reporter=default ${GITHUB_ACTIONS:+--reporter=github-actions} --reporter=json --outputFile.json="$LEDGER/components.json" --reporter=./scripts/vitest-unfinished.mjs --includeTaskLocation', yields: true },
 ];
 
 // A step still running this long after the run began is stopped and red, and its log lists what still ran under it
