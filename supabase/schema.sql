@@ -11790,23 +11790,24 @@ $$;
 ALTER FUNCTION public.send_conversation_message(conversation uuid, c uuid, agent uuid, message text, message_key uuid, run text, started_on uuid) OWNER TO postgres;
 
 --
--- Name: session_is_live(); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: session_person(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.session_is_live() RETURNS boolean
+CREATE FUNCTION public.session_person() RETURNS jsonb
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
- select coalesce(auth.jwt()->>'aud','')='authenticated' and exists(
-  select 1 from auth.sessions s join auth.users u on u.id=s.user_id
-  where s.user_id=auth.uid()
-   and s.id=nullif(auth.jwt()->>'session_id','')::uuid
-   and (s.not_after is null or s.not_after>now())
-   and (u.banned_until is null or u.banned_until<=now())
-   and u.deleted_at is null);
+ select jsonb_build_object('id',u.id,'email',u.email)
+ from auth.sessions s join auth.users u on u.id=s.user_id
+ where coalesce(auth.jwt()->>'aud','')='authenticated'
+  and s.user_id=auth.uid()
+  and s.id=nullif(auth.jwt()->>'session_id','')::uuid
+  and (s.not_after is null or s.not_after>now())
+  and (u.banned_until is null or u.banned_until<=now())
+  and u.deleted_at is null;
 $$;
 
-ALTER FUNCTION public.session_is_live() OWNER TO postgres;
+ALTER FUNCTION public.session_person() OWNER TO postgres;
 
 --
 -- Name: set_agent_learning_mode(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -23749,11 +23750,11 @@ REVOKE ALL ON FUNCTION public.send_conversation_message(conversation uuid, c uui
 GRANT ALL ON FUNCTION public.send_conversation_message(conversation uuid, c uuid, agent uuid, message text, message_key uuid, run text, started_on uuid) TO authenticated;
 
 --
--- Name: FUNCTION session_is_live(); Type: ACL; Schema: public; Owner: postgres
+-- Name: FUNCTION session_person(); Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON FUNCTION public.session_is_live() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.session_is_live() TO authenticated;
+REVOKE ALL ON FUNCTION public.session_person() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.session_person() TO authenticated;
 
 --
 -- Name: FUNCTION set_agent_learning_mode(agent uuid, mode text); Type: ACL; Schema: public; Owner: postgres

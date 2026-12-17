@@ -12,7 +12,7 @@ import type { AddressInfo } from 'node:net';
 // frozen candidate was retired) and each read a share of the web process's one thread, so the page took 600 ms and more
 // on A after a frozen candidate held it. The sign-in is now the database's answer, asked beside the first reads (ADR 0069).
 // The proxy still refreshes a session whose access has run out, where the browser's cookie can be written, and the
-// page still refuses a session the database says is not live: both are proved here too. What the database checks (the
+// page still refuses a session the database says is no one's: both are proved here too. What the database checks (the
 // token's signature, a session ended elsewhere, a closed account) is proved against the real one in
 // tests/page-sign-in-check.spec.ts.
 // The app's own production build is served here against a stand-in for Supabase that holds every answer `hold` ms and
@@ -31,7 +31,7 @@ const functions: Record<string, unknown> = { can_manage_company: false, conversa
 // The stand-in's own address, which the app takes as the public one, names the issuer of its tokens.
 let issuer = '';
 
-let supabase: Server, app: ChildProcess, origin = '', asked: Read[] = [], from = 0, ended = false;
+let supabase: Server, app: ChildProcess, origin = '', asked: Read[] = [], from = 0, ended = false, answeredFor = person;
 const b64 = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
 const expires = Math.floor(Date.now() / 1000) + 3600;
 /** A token as Auth signs one for the Member, its claims changed by `with`; the stand-in signs nothing. */
@@ -56,8 +56,9 @@ test.beforeAll(async () => {
     const user = { id: person, aud: 'authenticated', role: 'authenticated', email: 'mona@example.com', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' };
     if (url.pathname === '/auth/v1/token') return answer.end(JSON.stringify({ access_token: fresh(), refresh_token: 'stand-in-next', token_type: 'bearer', expires_in: 3600, expires_at: expires, user }));
     const name = url.pathname.replace(/^\/rest\/v1\//, '');
-    // The database's answer whether the token's session is live: a session ended elsewhere is not.
-    if (name === 'rpc/session_is_live') return answer.end(JSON.stringify(!ended));
+    // The database's answer whose live session the token names: no one for a session ended elsewhere, and whoever the
+    // stand-in is told to name when the token it was sent was another's.
+    if (name === 'rpc/session_person') return answer.end(JSON.stringify(ended ? null : { id: answeredFor, email: 'mona@example.com' }));
     if (name.startsWith('rpc/')) return answer.end(JSON.stringify(Object.hasOwn(functions, name.slice(4)) ? functions[name.slice(4)] : []));
     const rows = table[name] ?? [];
     const one = /vnd\.pgrst\.object/.test(request.headers.accept ?? '');
@@ -114,7 +115,7 @@ test('a Member\'s Company home checks the sign-in once and asks its reads in two
  // start once the Company is found, beside the reads of the reader's Role.
  expect(rounds, `the reads arrived in ${rounds} rounds:\n${list}`).toBeLessThanOrEqual(2);
  const first = reads.filter(read => read.at - reads[0].at <= hold / 2).map(read => read.path);
- expect(first, list).toEqual(expect.arrayContaining(['/rest/v1/rpc/session_is_live', '/rest/v1/companies']));
+ expect(first, list).toEqual(expect.arrayContaining(['/rest/v1/rpc/session_person', '/rest/v1/companies']));
  // Each read once: the person's row gives the page's language and the sidebar's name and photo, the Members read gives
  // the reader's Role and every face, the Company's first-run answer comes with the Company, and the Agents the reader
  // sees are read once for the recent chats and the Team chat marks. The sign-in is checked once, by the page, with the
@@ -125,7 +126,7 @@ test('a Member\'s Company home checks the sign-in once and asks its reads in two
  expect(reads.filter(read => read.path === '/rest/v1/people'), list).toHaveLength(1);
  expect(reads.filter(read => read.path === '/rest/v1/members'), list).toHaveLength(1);
  expect(reads.filter(read => read.path === '/rest/v1/companies' && /select=work_mode(&|$)/.test(read.query)), list).toEqual([]);
- expect(reads.filter(read => read.path === '/rest/v1/rpc/session_is_live'), list).toHaveLength(1);
+ expect(reads.filter(read => read.path === '/rest/v1/rpc/session_person'), list).toHaveLength(1);
  expect(reads.filter(read => read.path.startsWith('/auth/v1/')), list).toEqual([]);
  // Whether the reader manages the Company and writes in its chats is their Role's, read with it, never asked again.
  expect(reads.filter(read => /^\/rest\/v1\/rpc\/(can_manage_company|conversation_can_write)$/.test(read.path)), list).toEqual([]);
@@ -143,16 +144,29 @@ test('a session whose access has run out is still refreshed before the page, and
  expect(kept && JSON.parse(Buffer.from(kept, 'base64url').toString()).access_token, cookies.join('\n')).toBe(fresh());
 });
 
-test('a session the database says is not live draws no Member page, though its cookie still holds tokens (#3672)', async () => {
+test('a session the database says is no one\'s draws no Member page, though its cookie still holds tokens (#3672)', async () => {
  test.setTimeout(60000);
  ended = true;
  try {
   const { status, location, text, reads } = await home();
   const list = reads.map(read => `${Math.round(read.at)} ${read.method} ${read.path}${read.query}`).join('\n');
   // The page's own check asks the database, so a session ended elsewhere is refused there.
-  expect(reads.filter(read => read.path === '/rest/v1/rpc/session_is_live'), list).toHaveLength(1);
+  expect(reads.filter(read => read.path === '/rest/v1/rpc/session_person'), list).toHaveLength(1);
   expect(text).not.toContain('home-dashboard');
   expect(text).not.toContain('sb-nav');
   expect(`${status} ${location ?? ''}`, list).toMatch(/^30[278] .*\/sign-in/);
  } finally { ended = false; }
+});
+
+test('a page draws no one when the database answers for another person than its token named (#3672)', async () => {
+ test.setTimeout(60000);
+ // The client sends whichever token its session holds when the call goes out (a refresh between the two reads); the
+ // person is the database's answer for the token it checked, so an answer for someone else is no one.
+ answeredFor = '20000000-0000-0000-0000-0000000000dd';
+ try {
+  const { status, location, text, reads } = await home();
+  const list = reads.map(read => `${Math.round(read.at)} ${read.method} ${read.path}${read.query}`).join('\n');
+  expect(text).not.toContain('sb-nav');
+  expect(`${status} ${location ?? ''}`, list).toMatch(/^30[278] .*\/sign-in/);
+ } finally { answeredFor = person; }
 });

@@ -1,5 +1,5 @@
 file: `page-sign-in-check.spec.ts`
-promise: A Company page asks the database whether the session's token is live (public.session_is_live, ADR 0069) and is drawn only when it is: against the real stack it refuses a token with a bad signature, a signed token past its expiry or for another audience, a session a sign-out everywhere ended while its token had not expired, and a closed (banned) account, and a Member taken off a private board loses it on their next read (#3672).
+promise: A Company page asks the database whether the session's token is live (public.session_person, ADR 0069) and is drawn only when it is: against the real stack it refuses a token with a bad signature, a signed token past its expiry or for another audience, a session a sign-out everywhere ended while its token had not expired, and a closed (banned) account, and a Member taken off a private board loses it on their next read (#3672).
 runtime: 70 s
 also guarded by: session-token.test.mjs (the app's first look at the token), member-page-reads.spec.ts (one check, beside the first reads)
 decision: new

@@ -5,7 +5,7 @@ import { signIn } from './sign-in';
 import { seededPassword } from './sign-in';
 
 // #3672, ADR 0069: a page checks who is signed in with the database, not the auth server. The app reads who the session's
-// token names and asks public.session_is_live() with it, beside its first reads; the database's API refuses a token not
+// token names and asks public.session_person() with it, beside its first reads; the database's API refuses a token not
 // signed with the install's secret or past its expiry, and the function refuses a session a sign-out ended, a closed
 // account and another audience's token. Each is proved here against the real stack: a page asked with the session's
 // cookie is drawn, or sent to sign in. A Member taken off a board loses it on their next read: access stays row-level.
@@ -42,16 +42,17 @@ async function pageWith(session: Session, access = session.access_token) {
  const text = await answer.text();
  return { status: answer.status, signIn: /\/sign-in/.test(answer.headers.get('location') ?? ''), drawn: answer.status === 200 && text.includes('sb-nav') };
 }
-/** The database's own answer for this token, asked as a page asks it. */
+/** The database's own answer for this token, asked as a page asks it: whose live session it is, null for no one. */
 async function live(token: string) {
  const config = await (await fetch(`${appOrigin}/api/config`)).json();
- const answer = await fetch(`${config.url}/rest/v1/rpc/session_is_live`, { method: 'POST', headers: { apikey: config.anonKey, authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: '{}' });
- return { status: answer.status, live: answer.status === 200 ? await answer.json() : null };
+ const answer = await fetch(`${config.url}/rest/v1/rpc/session_person`, { method: 'POST', headers: { apikey: config.anonKey, authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: '{}' });
+ return { status: answer.status, person: answer.status === 200 ? await answer.json() : undefined };
 }
 
 test('a page is drawn for a live session and refused for a token with a bad signature (#3672)', async () => {
  const session = await sessionOf('manager@example.com');
  expect(await pageWith(session)).toMatchObject({ status: 200, drawn: true });
+ expect(await live(session.access_token)).toEqual({ status: 200, person: { id: people.manager, email: 'manager@example.com' } });
  // The same claims signed again with the stack's secret pass, so the secret here is the stack's.
  expect(await pageWith(session, resigned(session.access_token, {}))).toMatchObject({ status: 200, drawn: true });
  const [head, body] = session.access_token.split('.');
@@ -68,7 +69,7 @@ test('a page refuses a signed token past its expiry and one for another audience
  const elsewhere = resigned(session.access_token, { aud: 'another-audience' });
  expect(await pageWith(session, elsewhere)).toMatchObject({ drawn: false, signIn: true });
  // The database refuses it too, not only the app's first look at the token.
- expect(await live(elsewhere)).toEqual({ status: 200, live: false });
+ expect(await live(elsewhere)).toEqual({ status: 200, person: null });
 });
 
 test('a session ended by a sign-out everywhere is refused on the next page, its token not yet expired (#3672)', async () => {
@@ -79,7 +80,7 @@ test('a session ended by a sign-out everywhere is refused on the next page, its 
  expect(out.status).toBe(204);
  expect(claimsOf(kept.access_token).exp * 1000).toBeGreaterThan(Date.now() + 60000);
  expect(await pageWith(kept)).toMatchObject({ drawn: false, signIn: true });
- expect(await live(kept.access_token)).toEqual({ status: 200, live: false });
+ expect(await live(kept.access_token)).toEqual({ status: 200, person: null });
 });
 
 test('a closed account is refused on the next page, its session still open (#3672)', async () => {
@@ -88,7 +89,7 @@ test('a closed account is refused on the next page, its session still open (#367
  await query(`update auth.users set banned_until=now()+interval '1 day' where id='${people.viewer}'`);
  try {
   expect(await pageWith(session)).toMatchObject({ drawn: false, signIn: true });
-  expect(await live(session.access_token)).toEqual({ status: 200, live: false });
+  expect(await live(session.access_token)).toEqual({ status: 200, person: null });
  } finally { await query(`update auth.users set banned_until=null where id='${people.viewer}'`); }
  expect(await pageWith(session)).toMatchObject({ status: 200, drawn: true });
 });
