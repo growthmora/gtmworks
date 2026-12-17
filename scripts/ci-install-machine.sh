@@ -95,9 +95,10 @@ pull() {
 # on a timeout it does not (moby distribution/errors.go, continueOnError, returns false for a deadline, which an HTTP
 # client's timeout is). On run 50019470326 the mirror's token request timed out after 15 s in the same second on two
 # machines, and `docker compose up` failed install-previous-archive and install-update on the gateway's nginx (#3654).
-# So the machine pulls each Docker Hub image of the list once it starts, all at once, each by the reference the install
-# names, so the proof then finds it there (the daemon itself downloads at most three layers at once), and a pull that fails is tried again after each wait in INSTALL_PULL_WAITS
-# (seconds; a mirror that does not answer for a moment answers again). Another registry's image (the browser image only
+# So the machine pulls each Docker Hub image of the list once it starts, all at once (its daemon downloads at most three
+# layers at a time across them), each by the reference the install names, so the proof then finds it there, and a pull
+# that fails is tried again after each wait in INSTALL_PULL_WAITS (seconds; a mirror that does not answer for a moment
+# answers again). Another registry's image (the browser image only
 # the proxy area runs) is not the mirror's and is left to the check that runs it.
 fill() {
   local image pid pids=() status=0
