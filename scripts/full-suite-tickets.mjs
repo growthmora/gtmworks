@@ -7,9 +7,9 @@ import { firstLineOf, pages, post as write, realGh } from './gh-rest.mjs';
 
 // `Full suite after merge` (.github/workflows/full-suite.yml, #2800, decision 0175, ADR 0055) runs the whole suite after
 // the merge and blocks nothing, so each of its failures becomes a ticket by itself: one `priority:p0`, `ready-for-agent`
-// issue per failing browser test, and one per failing job whose failure names no test (an install area, the cloud walk,
-// a shard that never reached its tests). A test that failed and then passed on its retry is not here: flaky-record files
-// it in its `flaky` issue (#1220). A test or job whose ticket is still open gets a comment instead of a second ticket,
+// issue per failing test (a browser shard's, or the fast job's component or node test, #3633), and one per failing job
+// whose failure names no test (an install area, the cloud walk, a shard that never reached its tests). A test that
+// failed and then passed on its retry is not here: flaky-record files it in its `flaky` issue (#1220). A test or job whose ticket is still open gets a comment instead of a second ticket,
 // found by its title as flaky-record finds a flaky test's issue (`recordingIssue`, its "## Also records" list included).
 // A run on a commit older than the fix that closed a test's ticket failed for the fault already fixed (#3033: a run on
 // 4de5e86 ended after #3015 closed #3007 and opened #3033 for it), so it comments on that closed ticket and opens none.
@@ -27,9 +27,10 @@ import { firstLineOf, pages, post as write, realGh } from './gh-rest.mjs';
 // Only a test's ticket is held back so: a job's title names the job, not the fault, so a new fault of the same job is a
 // new ticket. The fix is the commit of the ticket's last close, a completed one, and only a fix `main` holds counts; a
 // comment there that fails opens the ticket after all, so the failure is never left unrecorded (#2927).
-// Usage: node scripts/full-suite-tickets.mjs <jobs jsonl> <folder of browser-times-<shard>/times.json> <sha> <run url>
+// The reports folder holds each shard's browser-times-<shard>/times.json and the fast job's fast-tests/ (#3633).
+// Usage: node scripts/full-suite-tickets.mjs <jobs jsonl> <reports folder> <sha> <run url>
 //          prints one line of JSON per ticket: { title, body, comment, olderThanFix? }
-//        node scripts/full-suite-tickets.mjs file <jobs jsonl> <folder of browser-times-<shard>/times.json> <sha> <run url>
+//        node scripts/full-suite-tickets.mjs file <jobs jsonl> <reports folder> <sha> <run url>
 //          (the `tickets` job) files each ticket: a comment on its open ticket, on the closed one whose fix the run lacks,
 //          or a new ticket; exits 1 when one could not be filed. Needs GH_TOKEN and GITHUB_REPOSITORY; calls `gh api` alone.
 
@@ -70,8 +71,36 @@ export function failingTests(shards) {
   return tests;
 }
 
-/** The shard a job ran, when it is a browser shard (`integration (3)` ran `browser-times-3`). */
-const shardOf = name => name.match(/^integration \((\d+)\)$/)?.[1];
+/** The job that ran a shard, when it is a browser shard (`browser-times-3` was run by `integration (3)`). */
+const shardJob = shard => (/^\d+$/.test(shard) ? `integration (${shard})` : undefined);
+
+/** A path inside the checkout, from the runner's absolute one. */
+const checkoutPath = path => String(path ?? '').replace(/^.*?\/(?=tests\/)/, '');
+
+/** The fast job's failing tests (#3633): its component tests from Vitest's JSON report, and its node tests as
+ * scripts/node-test-failures.mjs writes them, so a failing `fast` job names them as a browser shard does. Each names
+ * the fast step it failed in. */
+export function fastTests({ components, node = [] } = {}) {
+  const tests = [];
+  for (const file of components?.testResults ?? []) {
+    const path = checkoutPath(file.name);
+    const failed = (file.assertionResults ?? []).filter(item => item.status === 'failed');
+    for (const item of failed) {
+      tests.push({ kind: 'component', step: 'components', name: [path, ...(item.ancestorTitles ?? []), item.title].join(' › '), where: item.location ? `${path}:${item.location.line}` : path, failure: firstLine(item.failureMessages?.[0]) });
+    }
+    // A file's own error (it did not load, a hook threw, also after a test of it failed, #3638's review) is a failure of
+    // its own, and so is a failed file that names no error and no failed test.
+    if (file.message || (failed.length === 0 && file.status === 'failed')) tests.push({ kind: 'component', step: 'components', name: path, where: path, failure: firstLine(file.message) });
+  }
+  for (const item of node) tests.push({ kind: 'node', step: 'node', name: `${item.file} › ${item.name}`, where: item.line ? `${item.file}:${item.line}` : item.file, failure: firstLine(item.failure) });
+  return tests;
+}
+
+/** The red steps of the fast job that none of its named tests failed in (lint, typecheck, a test step whose report named
+ * nothing), or undefined when the job wrote no step results: then its tests account for nothing on their own (#3638's
+ * review). */
+const unnamedSteps = (fast, tests) => fast?.steps?.filter(({ name, result }) => (result === 'failure' || result === 'cancelled')
+  && !tests.some(test => test.step === name)).map(({ name }) => name);
 
 /** A ticket's title: GitHub refuses one over 256 characters, so a longer one is cut the same way on every run. */
 export function ticketTitle(what) {
@@ -204,28 +233,34 @@ export const holdsJob = (body, name) => String(body ?? '').includes(jobCheck(nam
 
 /** The tickets a run's failures open or comment on: a failing test each, and one CI incident for every failing job whose
  * failure names no test (#3598); past the limit, the failing jobs list their tests in the incident. */
-export function tickets({ jobs, shards, sha, runUrl }) {
+export function tickets({ jobs, shards, fast, sha, runUrl }) {
   const failed = jobs.map(job => ({ ...job, name: jobName(job.name) }))
     .filter(job => (job.conclusion === 'failure' || job.conclusion === 'timed_out') && !QUIET.has(job.name));
-  const tests = failingTests(shards);
-  const testsOf = job => tests.filter(test => test.shard === shardOf(job.name));
+  const tests = [
+    ...failingTests(shards).map(test => ({ ...test, kind: 'browser', job: shardJob(test.shard) })),
+    ...fastTests(fast).map(test => ({ ...test, job: 'fast' })),
+  ];
+  const testsOf = job => tests.filter(test => test.job === job.name);
   const out = [];
   const perTest = tests.length <= TEST_TICKET_LIMIT;
   if (perTest) {
     for (const test of tests) {
       out.push(ticket({
-        title: ticketTitle(test.name), what: `The browser test \`${test.where}\``, detail: 'The test', sha, runUrl, perTest: true,
-        lines: [`- \`${test.name}\`, shard ${test.shard}: ${quote(test.failure)}`],
+        title: ticketTitle(test.name), what: `The ${test.kind} test \`${test.where}\``, detail: 'The test', sha, runUrl, perTest: true,
+        lines: [`- \`${test.name}\`, ${test.shard ? `shard ${test.shard}` : `job \`${test.job}\``}: ${quote(test.failure)}`],
       }));
     }
   }
   const incident = [];
   for (const job of failed) {
     const own = testsOf(job);
-    if (perTest && own.length > 0) continue;
+    // The fast job runs checks beside its tests: its named tests stand for it only when they account for each red step.
+    const unnamed = job.name === 'fast' ? unnamedSteps(fast, own) : [];
+    if (perTest && own.length > 0 && unnamed?.length === 0) continue;
     const url = job.html_url ?? runUrl;
     const step = job.step || undefined;
-    const line = `- [${job.name}](${url}): ${job.conclusion === 'timed_out' ? 'timed out' : 'failed'}${step ? ` at the step \`${step}\`` : ''}${own.length > 0 ? `, ${own.length} tests failed:` : ', and named no failing test.'}`;
+    const also = own.length > 0 && unnamed?.length ? `; the steps ${names(unnamed.map(name => ({ name })))} failed naming no test` : '';
+    const line = `- [${job.name}](${url}): ${job.conclusion === 'timed_out' ? 'timed out' : 'failed'}${step ? ` at the step \`${step}\`` : ''}${own.length > 0 ? `, ${own.length} tests failed${also}:` : ', and named no failing test.'}`;
     const tests = own.map(test => `  - \`${test.name}\` (\`${test.where}\`): ${quote(test.failure)}`);
     // The comment its own ticket from before gets, while that ticket is open.
     const { title, comment } = ticket({ title: ticketTitle(`job ${job.name}`), what: `The job \`${job.name}\``, detail: 'The job', sha, runUrl, lines: [line, ...tests] });
@@ -439,6 +474,18 @@ export function fileTickets({ repository, sha, items, gh, log = console.log }) {
   return { failed };
 }
 
+/** The fast job's reports under the folder (`fast-tests/`, #3633); one it did not write, or an unreadable one, is none. */
+function readFast(folder) {
+  const parse = text => { try { return JSON.parse(text); } catch { return undefined; } };
+  const read = file => (existsSync(join(folder, 'fast-tests', file)) ? readFileSync(join(folder, 'fast-tests', file), 'utf8') : undefined);
+  return {
+    components: parse(read('components.json')),
+    // A line that does not read (one cut short) is left out, never the lines beside it.
+    node: (read('node-failures.jsonl') ?? '').split('\n').filter(Boolean).map(parse).filter(Boolean),
+    steps: parse(read('steps.json')),
+  };
+}
+
 /** Every shard's report under the folder; a shard that wrote none, or an unreadable one, is left out. */
 function readShards(folder) {
   const shards = [];
@@ -456,7 +503,7 @@ const readJsonLines = file => existsSync(file) ? readFileSync(file, 'utf8').spli
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const filing = process.argv[2] === 'file';
   const [jobsFile, folder, sha, runUrl] = process.argv.slice(filing ? 3 : 2);
-  const items = tickets({ jobs: readJsonLines(jobsFile), shards: readShards(folder), sha, runUrl });
+  const items = tickets({ jobs: readJsonLines(jobsFile), shards: readShards(folder), fast: readFast(folder), sha, runUrl });
   if (!filing) for (const item of items) console.log(JSON.stringify(item));
   else if (items.length === 0) console.log('No failure to file.');
   else if (fileTickets({ repository: process.env.GITHUB_REPOSITORY, sha, items, gh: realGh }).failed) process.exit(1);

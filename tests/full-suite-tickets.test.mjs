@@ -5,7 +5,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, w
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { load } from 'js-yaml';
-import { BODY_LIMIT, INCIDENT_LABELS, INCIDENT_TITLE, TEST_TICKET_LIMIT, TICKET_LABELS, charter, closedTicket, closerFix, failingTests, fileTickets, fixCommit, fixPulls, jobName, lacksFix, onMain, ticketTitle, tickets } from '../scripts/full-suite-tickets.mjs';
+import { BODY_LIMIT, INCIDENT_LABELS, INCIDENT_TITLE, TEST_TICKET_LIMIT, TICKET_LABELS, charter, closedTicket, closerFix, failingTests, fastTests, fileTickets, fixCommit, fixPulls, jobName, lacksFix, onMain, ticketTitle, tickets } from '../scripts/full-suite-tickets.mjs';
 import { pages } from '../scripts/gh-rest.mjs';
 
 // #2800 (decision 0175, ADR 0055): `Full suite after merge` blocks nothing, so each of its failures opens a `priority:p0`,
@@ -87,6 +87,74 @@ test('past the limit, each failing job lists its tests in the CI incident, so on
   assert.match(out[0].body, /`frame\.spec\.ts › test 10` \(`tests\/frame\.spec\.ts:7`\): `fault 10`/);
   // At the limit, each test still has its own ticket.
   assert.equal(tickets({ jobs, shards: [shard(1, ...many.slice(1))], sha, runUrl }).length, TEST_TICKET_LIMIT);
+});
+
+// #3633: run 49976820977's `fast` job failed on a component test, which it printed as `FAIL` and as an annotation, and the
+// CI incident still said the job "named no failing test". The fast job now writes Vitest's JSON report and its node
+// tests' failures (scripts/node-test-failures.mjs), and a failing test there is named as a browser shard's is.
+const components = (...files) => ({
+  testResults: files.map(([name, status, results = [], message = '']) => ({ name, status, message, assertionResults: results })),
+});
+const failedComponent = { ancestorTitles: ['the apps sheet'], title: 'a kept list\'s read behind it is asked once Settings\' parts are read', status: 'failed', location: { line: 42, column: 3 },
+  failureMessages: ['AssertionError: expected 2 to be 1 // Object.is equality\n    at http://localhost:63315/home/runner/work/gtmworks/gtmworks/tests/components/apps-sheet.test.tsx:42:13'] };
+const path = '/home/runner/work/gtmworks/gtmworks/tests/components/apps-sheet.test.tsx';
+
+test('the fast job\'s failing component and node tests are read from its reports, each with its file, line and first error line (#3633)', () => {
+  const report = components(
+    [path, 'failed', [{ ...failedComponent }, { ancestorTitles: [], title: 'it opens', status: 'passed', failureMessages: [] }]],
+    ['/home/runner/work/gtmworks/gtmworks/tests/components/fine.test.tsx', 'passed', [{ ancestorTitles: [], title: 'fine', status: 'passed', failureMessages: [] }]],
+    // A file that failed before any of its tests did: the file is its failure.
+    ['/home/runner/work/gtmworks/gtmworks/tests/components/broken.test.tsx', 'failed', [], 'Failed to import "./missing"\nmore'],
+  );
+  const node = [{ file: 'tests/ci-fast.test.mjs', line: 30, name: 'the fast layer › a step fails', failure: 'Expected values to be strictly equal:' }];
+  assert.deepEqual(fastTests({ components: report, node }), [
+    { kind: 'component', step: 'components', name: 'tests/components/apps-sheet.test.tsx › the apps sheet › a kept list\'s read behind it is asked once Settings\' parts are read', where: 'tests/components/apps-sheet.test.tsx:42', failure: 'AssertionError: expected 2 to be 1 // Object.is equality' },
+    { kind: 'component', step: 'components', name: 'tests/components/broken.test.tsx', where: 'tests/components/broken.test.tsx', failure: 'Failed to import "./missing"' },
+    { kind: 'node', step: 'node', name: 'tests/ci-fast.test.mjs › the fast layer › a step fails', where: 'tests/ci-fast.test.mjs:30', failure: 'Expected values to be strictly equal:' },
+  ]);
+  // A file's own error after one of its tests failed (an `afterAll` that threw) is kept beside that test (#3638's review).
+  const both = fastTests({ components: components([path, 'failed', [failedComponent], 'Error: afterAll broke\n  at x']) });
+  assert.deepEqual(both.map(test => [test.name, test.failure]), [
+    ['tests/components/apps-sheet.test.tsx › the apps sheet › a kept list\'s read behind it is asked once Settings\' parts are read', 'AssertionError: expected 2 to be 1 // Object.is equality'],
+    ['tests/components/apps-sheet.test.tsx', 'Error: afterAll broke'],
+  ]);
+  // No reports (the job failed before its tests, or wrote none): no tests.
+  assert.deepEqual(fastTests(), []);
+  assert.deepEqual(fastTests({ components: undefined, node: [] }), []);
+});
+
+test('a fast job that failed with a failing component test names that test, never "named no failing test" (#3633)', () => {
+  const jobs = [{ name: 'suite / fast', conclusion: 'failure', html_url: 'https://x/job/154048294952', step: 'fast' }];
+  const steps = (...red) => ['lint', 'typecheck', 'node', 'components'].map(name => ({ name, result: red.includes(name) ? 'failure' : 'success' }));
+  const fast = { components: components([path, 'failed', [failedComponent]]), node: [], steps: steps('components') };
+  const out = tickets({ jobs, shards: [], fast, sha, runUrl });
+  // Its own test ticket, as a browser test's, and no incident line beside it.
+  assert.deepEqual(out.map(item => item.title), ['Full suite after merge fails: tests/components/apps-sheet.test.tsx › the apps sheet › a kept list\'s read behind it is asked once Settings\' parts are read']);
+  assert.match(out[0].body, /^The component test `tests\/components\/apps-sheet\.test\.tsx:42` failed/);
+  assert.match(out[0].body, /, job `fast`: `AssertionError: expected 2 to be 1 \/\/ Object\.is equality`/);
+  assert.doesNotMatch(out[0].body, /named no failing test/);
+  assert.equal(typeof out[0].olderThanFix, 'string');
+  // Past the limit, the incident's line for the job lists its tests with their file, line and first error line.
+  const many = Array.from({ length: TEST_TICKET_LIMIT + 1 }, (_, index) => ({ file: 'tests/x.test.mjs', line: index + 1, name: `case ${index}`, failure: `fault ${index}` }));
+  const [incident] = tickets({ jobs, shards: [], fast: { components: undefined, node: many, steps: steps('node') }, sha, runUrl });
+  assert.equal(incident.title, INCIDENT_TITLE);
+  assert.match(incident.body, new RegExp(`\\[fast\\]\\(https://x/job/154048294952\\): failed at the step \`fast\`, ${TEST_TICKET_LIMIT + 1} tests failed:`));
+  assert.match(incident.body, /`tests\/x\.test\.mjs › case 10` \(`tests\/x\.test\.mjs:11`\): `fault 10`/);
+  assert.doesNotMatch(incident.body, /\[fast\][^\n]*, and named no failing test\./);
+  // A fast job that failed at a check, with no report of a failing test, is still the incident's job that named none.
+  const [lint] = tickets({ jobs, shards: [], fast: { components: components(), node: [], steps: steps('lint') }, sha, runUrl });
+  assert.match(lint.body, /\[fast\]\(https:\/\/x\/job\/154048294952\): failed at the step `fast`, and named no failing test\./);
+  // Named tests stand for the job only when they account for each red step (#3638's review): a check that failed beside
+  // them, a test step whose report named nothing, or a job that wrote no step results keeps the job in the incident.
+  for (const [what, report, note] of [
+    ['lint beside the test', { ...fast, steps: steps('lint', 'components') }, '; the steps `lint` failed naming no test'],
+    ['a node step that named nothing', { ...fast, steps: steps('node', 'components') }, '; the steps `node` failed naming no test'],
+    ['no step results', { ...fast, steps: undefined }, ''],
+  ]) {
+    const both = tickets({ jobs, shards: [], fast: report, sha, runUrl });
+    assert.deepEqual(both.map(item => item.title), [out[0].title, INCIDENT_TITLE], what);
+    assert.ok(both[1].body.includes(`- [fast](https://x/job/154048294952): failed at the step \`fast\`, 1 tests failed${note}:`), `${what}: ${both[1].body}`);
+  }
 });
 
 // #3033: a run on a commit older than the fix that closed a test's ticket failed for the fault already fixed, so it
@@ -397,17 +465,29 @@ test('the command lines print each ticket and the open issue that holds a title'
   const dir = mkdtempSync(join(tmpdir(), 'full-suite-tickets-'));
   try {
     const jobsFile = join(dir, 'jobs.jsonl');
-    writeFileSync(jobsFile, [{ name: 'suite / integration (5)', conclusion: 'failure' }, { name: 'suite / install-proxy', conclusion: 'failure' }].map(line => JSON.stringify(line)).join('\n'));
+    writeFileSync(jobsFile, [{ name: 'suite / integration (5)', conclusion: 'failure' }, { name: 'suite / fast', conclusion: 'failure' }, { name: 'suite / install-proxy', conclusion: 'failure' }].map(line => JSON.stringify(line)).join('\n'));
     mkdirSync(join(dir, 'times', 'browser-times-5'), { recursive: true });
     writeFileSync(join(dir, 'times', 'browser-times-5', 'times.json'), JSON.stringify(report(['the sidebar opens', 'unexpected', [result('failed', 'boom')]])));
     // A shard that wrote no report, and an unreadable one, are left out.
     mkdirSync(join(dir, 'times', 'browser-times-6'));
     mkdirSync(join(dir, 'times', 'browser-times-7'));
     writeFileSync(join(dir, 'times', 'browser-times-7', 'times.json'), '{');
+    // The fast job's reports beside them (#3633).
+    mkdirSync(join(dir, 'times', 'fast-tests'));
+    writeFileSync(join(dir, 'times', 'fast-tests', 'components.json'), JSON.stringify(components([path, 'failed', [failedComponent]])));
+    // A line cut short is left out, never the lines beside it.
+    writeFileSync(join(dir, 'times', 'fast-tests', 'node-failures.jsonl'), `${JSON.stringify({ file: 'tests/a.test.mjs', line: 3, name: 'a case', failure: 'boom' })}\n{"file":"tests/b\n`);
+    writeFileSync(join(dir, 'times', 'fast-tests', 'steps.json'), JSON.stringify([{ name: 'lint', result: 'success' }, { name: 'node', result: 'failure' }, { name: 'components', result: 'failure' }]));
     const script = resolve('scripts/full-suite-tickets.mjs');
     const printed = execFileSync(process.execPath, [script, jobsFile, join(dir, 'times'), sha, runUrl], { encoding: 'utf8' })
       .trim().split('\n').map(line => JSON.parse(line));
-    assert.deepEqual(printed.map(item => item.title), ['Full suite after merge fails: frame.spec.ts › the sidebar opens', INCIDENT_TITLE]);
+    assert.deepEqual(printed.map(item => item.title), [
+      'Full suite after merge fails: frame.spec.ts › the sidebar opens',
+      'Full suite after merge fails: tests/components/apps-sheet.test.tsx › the apps sheet › a kept list\'s read behind it is asked once Settings\' parts are read',
+      'Full suite after merge fails: tests/a.test.mjs › a case',
+      INCIDENT_TITLE,
+    ]);
+    printed.splice(1, 2);
     assert.deepEqual(printed[1].jobs.map(job => job.title), ['Full suite after merge fails: job install-proxy']);
     // A job's ticket has no message for a closed ticket: only a test's may be held back by a fix (#2927).
     assert.equal(typeof printed[0].olderThanFix, 'string');
@@ -466,10 +546,19 @@ test('Full suite after merge runs the whole suite on a push to main, nightly and
   const run = tickets.steps.map(step => step.run ?? '').join('\n');
   // The filing is the script's own (`fileTickets`, proved above over a stand-in gh): the workflow hands it the run's jobs
   // and each shard's report.
-  assert.match(run, /node scripts\/full-suite-tickets\.mjs file "\$RUNNER_TEMP\/jobs\.jsonl" "\$RUNNER_TEMP\/browser-times" "\$GITHUB_SHA" "\$RUN_URL"/);
+  assert.match(run, /node scripts\/full-suite-tickets\.mjs file "\$RUNNER_TEMP\/jobs\.jsonl" "\$RUNNER_TEMP\/reports" "\$GITHUB_SHA" "\$RUN_URL"/);
+  // Each shard's report and the fast job's failing tests (#3633) land in the folder the script reads.
+  const downloads = tickets.steps.filter(step => (step.uses ?? '').startsWith('actions/download-artifact@'));
+  assert.deepEqual(downloads.map(step => [step.with.pattern, step.with.path]), [['browser-times-*', '${{ runner.temp }}/reports'], ['fast-tests', '${{ runner.temp }}/reports']]);
   assert.doesNotMatch(run, /gh api "repos\/\$GITHUB_REPOSITORY\/issues"/, 'no ticket is opened beside it');
   // The CI workflow calls nothing back: its `full` input is the call's.
   const ci = load(readFileSync('.github/workflows/ci.yml', 'utf8'));
+  // The fast job keeps its failing tests' reports when its tests failed, under the name the ticket job downloads (#3633).
+  const keep = ci.jobs.fast.steps.find(step => step.with?.name === 'fast-tests');
+  assert.equal(keep.uses, 'actions/upload-artifact@v4');
+  assert.equal(keep.if, "${{ failure() && steps.fast.outcome == 'failure' }}");
+  assert.deepEqual(keep.with.path.trim().split('\n'), ['ci-ledger/fast/components.json', 'ci-ledger/fast/node-failures.jsonl', 'ci-ledger/fast/steps.json']);
+  assert.equal(keep.with['if-no-files-found'], 'ignore');
   assert.deepEqual(ci.on.workflow_call.inputs.full, { type: 'boolean', default: false });
 });
 

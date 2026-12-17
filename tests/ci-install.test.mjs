@@ -496,7 +496,7 @@ test('release_image builds a fixed commit once, then loads what it saved', async
     chmodSync(`${dir}/docker`, 0o755);
     const run = (env, status = 0, commit = 'abc123') => {
       const out = spawnSync('bash', ['-c', `. scripts/ci-install-lib.sh; release_image ${commit} localhost:5000/gtmworks:0.0.0-main /src`], {
-        encoding: 'utf8', env: { ...process.env, NODE_EXTRA_CA_CERTS: '', PATH: `${dir}:${process.env.PATH}`, DOCKER_LOG: `${dir}/log`, ...env },
+        encoding: 'utf8', env: { ...process.env, NODE_EXTRA_CA_CERTS: '', HTTPS_PROXY: '', https_proxy: '', PATH: `${dir}:${process.env.PATH}`, DOCKER_LOG: `${dir}/log`, ...env },
       });
       assert.equal(out.status, status, out.stderr);
       const log = readFileSync(`${dir}/log`, 'utf8').trim().split('\n');
@@ -533,7 +533,7 @@ test('keep_release_image builds the area\'s fixed release from its own checkout,
     for (const tool of ['docker', 'git']) chmodSync(`${dir}/${tool}`, 0o755);
     const run = area => {
       const out = spawnSync('bash', ['-c', '. scripts/ci-install-lib.sh; keep_release_image "$1"', '_', area], {
-        encoding: 'utf8', env: { ...process.env, NODE_EXTRA_CA_CERTS: '', PATH: `${dir}:${process.env.PATH}`, DOCKER_LOG: `${dir}/log`, RUNNER_TEMP: dir, GTMWORKS_RELEASE_IMAGES: '' },
+        encoding: 'utf8', env: { ...process.env, NODE_EXTRA_CA_CERTS: '', HTTPS_PROXY: '', https_proxy: '', PATH: `${dir}:${process.env.PATH}`, DOCKER_LOG: `${dir}/log`, RUNNER_TEMP: dir, GTMWORKS_RELEASE_IMAGES: '' },
       });
       assert.equal(out.status, 0, out.stderr);
       let log = [];

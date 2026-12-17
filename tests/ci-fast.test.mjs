@@ -135,6 +135,17 @@ test('a step sees the ledger folder it writes its test records to', async t => {
   assert.equal(readFileSync(join(dir, 'node.jsonl'), 'utf8'), '{}\n');
 });
 
+// #3633: `Full suite after merge` names the fast job's failing tests only where they account for each red step, so the
+// command writes each step's result beside the logs.
+test('the command writes each step\'s result to the ledger as steps.json', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'ci-fast-steps-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  // The discovery gate alone, and a step it skips.
+  const run = spawnSync(process.execPath, ['scripts/ci-fast.mjs', dir, '--only', 'docs', '--skip', 'docs'], { encoding: 'utf8', env: { ...process.env, GITHUB_OUTPUT: '' } });
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'steps.json'), 'utf8')), [{ name: 'discovery', result: 'success' }, { name: 'docs', result: 'skipped' }]);
+});
+
 test('the fast layer is the static checks, the node tests and the component tests', () => {
   assert.deepEqual(steps.map(step => step.name), ['discovery', 'docs', 'i18n', 'temporary', 'probes', 'openapi', 'lint', 'typecheck', 'knip', 'node', 'components']);
   const command = name => steps.find(step => step.name === name).command;
@@ -142,6 +153,9 @@ test('the fast layer is the static checks, the node tests and the component test
   // Offline, as `npm test` runs them (#266).
   assert.match(command('node'), /^node --import \.\/tests\/offline\.mjs --test /);
   assert.doesNotMatch(command('components'), /shard/i);
+  // Each test runner also writes its failing tests to the ledger, which `Full suite after merge` reads to name them (#3633).
+  assert.match(command('node'), / --test-reporter=spec --test-reporter-destination=stdout --test-reporter=\.\/scripts\/node-test-failures\.mjs --test-reporter-destination="\$LEDGER\/node-failures\.jsonl" /);
+  assert.match(command('components'), / --reporter=default \$\{GITHUB_ACTIONS:\+--reporter=github-actions\} --reporter=json --outputFile\.json="\$LEDGER\/components\.json" --includeTaskLocation$/);
   // In CI the workflow restores or installs the browser; elsewhere the step installs it, behind the discovery gate.
   assert.match(command('components'), /^\{ \[ "\$\{CI:-\}" = true \] \|\| npx playwright install chromium; \} && npm run test:components /);
   const fastCase = readFileSync('ci.sh', 'utf8').match(/^ fast \| static \| components\)\n([\s\S]*?)\n  ;;$/m)[1];
