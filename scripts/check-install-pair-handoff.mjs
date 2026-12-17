@@ -35,9 +35,10 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { chromium } from 'playwright';
+import { answersRead, completeFrom, watchAnswers } from './pair-answer-whole.mjs';
 import { compareBuilds, identityFrom } from './pair-build-identity.mjs';
 import { connectionLives, tcpTable } from './pair-handoff-connections.mjs';
-import { acknowledgedWrite, destinationsOf, evidenceFormat, failureCases, faultBoundary, heldCases, judgeAgain, liveReadCarried, overall, ownerReadDuring, routedTo, withRequests } from './pair-handoff-verdict.mjs';
+import { acknowledgedWrite, destinationsOf, evidenceFormat, failoverWitness, failureCases, faultBoundary, heldCases, judgeAgain, liveReadCarried, overall, ownerReadDuring, routedTo, withRequests, witnessedCases } from './pair-handoff-verdict.mjs';
 import { ownerKey, ownerKeyHeader, openTurnsPath } from '../lib/open-turns-read.mjs';
 
 const origin=process.env.APP_ORIGIN||'http://127.0.0.1:3000';
@@ -573,12 +574,16 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
   const actions=[];
   // Each answer's own body is waited for (#3526): `complete` is true only once the tab received all of it, false when
   // the connection was cut mid-answer, and absent while it is still arriving, so a cut-off 200 acknowledges nothing.
-  const listen=response=>{ if(response.request().method()==='POST'&&response.request().headers()['next-action']) { const answer={status:response.status(),action:response.request().headers()['next-action'].slice(0,8),identity:response.request().headers()['x-deployment-id']===builds.A?'A':response.request().headers()['x-deployment-id']===builds.B?'B':null,notFound:response.headers()['x-nextjs-action-not-found']??null,request:response.headers()['x-pair-request']??null}; actions.push(answer); response.finished().then(error=>{ answer.complete=error===null; },()=>{ answer.complete=false; }); } };
+  // Whole is the tab's own read of the answer to its end (#3619, scripts/pair-answer-whole.mjs): neither `finished()`
+  // nor `body()` tells a cut-off answer from one the page let go of once it had its value.
+  await watchAnswers(page).catch(()=>null);
+  const listen=response=>{ if(response.request().method()==='POST'&&response.request().headers()['next-action']) { const answer={status:response.status(),action:response.request().headers()['next-action'].slice(0,8),identity:response.request().headers()['x-deployment-id']===builds.A?'A':response.request().headers()['x-deployment-id']===builds.B?'B':null,notFound:response.headers()['x-nextjs-action-not-found']??null,request:response.headers()['x-pair-request']??null}; actions.push(answer); } };
   page.on('response',listen);
   const from=Date.now();
   await page.locator(`#ac-th-${theme}`).click({timeout:10000}).catch(error=>actions.push({error:String(error.message).slice(0,120)}));
   await sleep(wait);
   page.off('response',listen);
+  completeFrom(actions,await answersRead(page));
   return {actions,saved:await themeOf(person),from,to:Date.now()};
  };
  /** A tab moves inside the app (a link, not a reload): its RSC read names the build that drew it. Returns what it read,
@@ -1200,6 +1205,10 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  };
  /** A page a Member asks with no build named, as a fresh visit, marked so the gateway's log names who answered it. */
  const pageAsked=()=>{ const pair=token('pair-flight'); return call('GET',`/c/${slug}/home?pair=${pair}`,member.cookie,undefined,{timeout:30000}).then(answer=>({pair,status:answer.status,identity:generationOf(answer.text??'')}),error=>({pair,status:'failed',identity:null,error:String(error?.cause?.code??error?.message).slice(0,80)})); };
+ /** The failover's witness (#3619): a signed-out page asked with no build named, marked so the gateway's own line of it
+  * says where nginx tried it, sent the moment the candidate's failure is in effect. A signed-out page is answered in
+  * tens of ms, so its line ends inside the case. */
+ const witnessRead=()=>{ const pair=token('pair-witness'); return call('GET',`/sign-in?pair=${pair}`,'',undefined,{timeout:30000}).then(answer=>({pair,status:answer.status}),()=>({pair,status:'failed'})); };
  /** A comment sent through the Plan board gate with its request key (#3522), marked for the gateway's log. */
  const commentThroughGate=()=>{ const text=token('comment'), pair=token('pair-flight'); return call('POST',`${addonPath}/api/cards/${card}/comments?pair=${pair}`,member.cookie,{body:text,request:keyFrom(text)},{timeout:30000}).then(answer=>({text,pair,status:answer.status}),()=>({text,pair,status:'failed'})); };
  /** A write the candidate is sent and holds (a page posted to, no build named), marked for the gateway's log. */
@@ -1276,7 +1285,10 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
   // Plan board gate and, once the commit has started, a job queued for the worker. During the commit the work after
   // the failure is asked once the reload is done, so it meets the routing to the failed candidate.
   const fault=async()=>{ flight.before=pageAsked(); record.fault={at:await inject(kind)}; };
+  // Once the routing to the candidate is in effect, a candidate that stops answering is witnessed failing over by one
+  // marked read sent first (#3619): its own gateway line must try the candidate, then A.
   const afterFault=async()=>{
+   if(witnessedCases.includes(label)) flight.witness=witnessRead();
    flight.after=pageAsked(); flight.comment=commentThroughGate();
    if(['during commit','immediately after commit','after an acknowledged write'].includes(boundary)) { const file=randomUUID(); jobFiles.push({file,label}); await asSuperuser(`insert into public.plan_board_file_writes(company_id,file,bytes,type) values ('${company}','${file}',convert_to('pair job ${file}','UTF8'),'text/plain')`); }
   };
@@ -1691,6 +1703,9 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
    // A read that began after the fault and was answered before the route back's end (200), whose own line tried the
    // candidate and then A (`web`): a 502 that tried both is no failover, and one begun or answered after the route back
    // is not this case's. The failed candidate is retired before the route back, so a failover ends inside that window.
+   // The witness (#3619): the marked read sent right after the fault, judged by its own line in the window from the
+   // fault to the route back's start; the failover lines above only support it.
+   witness:record.flight.witness&&record.fault&&record.recovery?.routed?{...failoverWitness(linesOfPair(record.flight.witness.pair),{after:record.fault.at+wallOffset,before:record.recovery.routed.from+wallOffset}),answered:record.flight.witness.status}:null,
    kind:record.kind,fellBack:record.commit&&record.fault&&record.recovery?.routed?log.filter(line=>typeof line.start==='number'&&line.start>=record.fault.at+wallOffset&&line.at<=record.recovery.routed.to+wallOffset&&line.method==='GET'&&line.status===200&&(line.to??[]).indexOf('candidate')!==-1&&(line.to??[]).indexOf('web')>(line.to??[]).indexOf('candidate')).length:null};
   observe(`failure: ${label}: routing`,'failedCandidate',[routing]);
   // Its broken twin, the case's own record with the one thing the case proves taken away: routed back but never seen

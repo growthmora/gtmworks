@@ -371,6 +371,9 @@ export const failureKinds=['slow','unready','mismatched','dead'];
 export const failureBoundaries=['before routing','between validation and commit','during commit','immediately after commit','after an acknowledged write'];
 /** Every case of the matrix, by the name its observations carry: `<kind> candidate, <boundary>`. */
 export const failureCases=failureKinds.flatMap(kind=>failureBoundaries.map(boundary=>`${kind} candidate, ${boundary}`));
+/** The cases whose failover a marked read sent right after the fault must witness (#3619): a candidate that stops
+ * answering (slow, unready, dead) once the routing to it is in effect. */
+export const witnessedCases=failureCases.filter(label=>!label.startsWith('mismatched')&&/, (during commit|immediately after commit|after an acknowledged write)$/.test(label));
 /** The cases with a write in flight on the candidate at the fault: the slow candidate's past the commit's reload. */
 export const heldCases=['slow candidate, immediately after commit','slow candidate, after an acknowledged write'];
 /** The longest a failed candidate may serve before the install is routed back to verified A, confirmed: from the fault
@@ -438,10 +441,16 @@ export function failedCandidate(record) {
  // The routing to the candidate must be seen in use, not taken from the reload's exit (nginx switches its workers
  // after it): at least one request the gateway sent to the candidate between the commit and the route back.
  if(commit&&!(typeof record.candidateTried==='number'&&record.candidateTried>0)) return unknown('no request was seen sent to the candidate while it was routed',{candidateTried:record.candidateTried??null});
- // A candidate that stops answering (slow, unready, dead) must be seen failed over: at least one request after the fault
- // whose own gateway line tried the candidate and was then answered by A (`fellBack`). A mismatched one keeps answering
- // at its address, so it has none to show.
- if(commit&&record.kind!=='mismatched'&&!(typeof record.fellBack==='number'&&record.fellBack>0)) return unknown('no request was seen tried on the failed candidate and answered by A',{fellBack:record.fellBack??null});
+ // A candidate that stops answering (slow, unready, dead) must be seen failed over (#3619): the marked read sent right
+ // after the fault (`witness`, failoverWitness) whose own gateway line tried the candidate and was then answered by A.
+ // A dead candidate is marked down within about 100 ms, so no other request is relied on to land in that window; the
+ // requests that did (`fellBack`) only support it. A marked read sent straight to A, the candidate already marked down,
+ // witnessed nothing. A mismatched candidate keeps answering at its address, so it has none to show.
+ if(commit&&record.kind!=='mismatched') {
+  const witness=record.witness??null;
+  if(witness?.outcome==='straight to A') return unknown('the marked read after the fault went straight to A: the candidate was already marked down, so no failover was witnessed',{witness,fellBack:record.fellBack??null});
+  if(witness?.outcome!=='fell back') return unknown('the marked read after the fault was not seen tried on the failed candidate and answered by A',{witness,fellBack:record.fellBack??null});
+ }
  // A candidate that fails after it acknowledged a write must have served first: with no visit B served between the
  // commit and the fault, only the failover to A was exercised, never the candidate's own failure.
  if(record.boundary==='after an acknowledged write'&&commit&&!(record.visits??[]).some(visit=>visit.identity==='B'&&visit.at>=commit.reloaded&&visit.at<=/** @type {number} */ (record.fault?.at)))
@@ -454,6 +463,22 @@ export function failedCandidate(record) {
  if(recovery?.confirmed!==true||recovery.addon?.status!==200||recovery.addon.role===null||![401,403,404].includes(/** @type {number} */ (recovery.denied))) return unknown('the route back was not observed whole',{recovery});
  const after=typeof recovery.detected==='number'&&typeof record.fault?.at==='number'?Math.round(recovery.detected-record.fault.at):null;
  return pass(`routed back to verified A ${after??'?'} ms after the fault, the Plan board gate answering through the owner`,{landed,detectedAfter:after,routedBack:recovery.routed?Math.round(recovery.routed.to-recovery.routed.from):null});
+}
+
+/** The marked read sent right after a fault, with no build named (#3619), judged by its own gateway lines: `fell back`
+ * when its one line began inside the case's window (`after` the fault, `before` the route back began, on the gateway's
+ * wall clock) and tried the candidate, then A (`web`), which answered 200; `straight to A` when its line never tried the
+ * candidate (nginx had already marked it down); `not answered by A` when it tried the candidate and no 200 came from A;
+ * `outside the window` when it began before the fault or after the route back began; `not seen` with no one line of it.
+ * Only `fell back` witnesses a failover. It may end after the route back: the worker that took it keeps its routing.
+ * @param {{start?:number,at?:number,status?:number|string,to?:(string|null)[]|null}[]} lines @param {{after:number,before:number}} window */
+export function failoverWitness(lines,{after,before}) {
+ if(lines.length!==1) return {outcome:'not seen',lines:lines.length};
+ const [{start,status,to:tried=[]}]=lines, to=tried??[];
+ if(typeof start!=='number'||start<after||start>before) return {outcome:'outside the window',start:start??null,to,status:status??null};
+ const candidate=to.indexOf('candidate');
+ if(candidate===-1) return {outcome:to.length&&to.every(destination=>destination==='web')?'straight to A':'not answered by A',to,status:status??null};
+ return {outcome:status===200&&to.lastIndexOf('web')>candidate?'fell back':'not answered by A',to,status:status??null};
 }
 
 /** The work in flight when a candidate failed (#3526), each request matched with its own gateway lines: `to`, the
@@ -549,8 +574,10 @@ const checks={continuity,coherentPairs,exactlyOnce,liveEvents,noForcedNavigation
  * branch with #3561 taken in, whose pull request (#3615) first records the matrix. 3591 matches the owner read by its
  * render's own id and keeps a private check's own one-answer connections apart from start-up effects. 3623 takes a
  * connection for one answer only when it is an Engine's and a poll that succeeded saw it gone, and keeps a failed poll as
- * missing coverage: a start observed before it certifies none of the start-up observations. */
-export const evidenceFormats=[3532,3526,3561,3615,3591,3623];
+ * missing coverage: a start observed before it certifies none of the start-up observations. 3619 takes a Server Action's
+ * finish from the tab's own read of its answer to the end (Playwright's `finished()` never resolved for one) and
+ * witnesses a failed candidate's failover by a marked read sent right after the fault. */
+export const evidenceFormats=[3532,3526,3561,3615,3591,3623,3619];
 /** The format this run writes: the last one. */
 export const evidenceFormat=evidenceFormats.at(-1);
 /** A format's place in that order: -1 for none, or one not listed. @param {unknown} format */
@@ -578,13 +605,13 @@ export const expectedObservations=[
  {name:'old tab: delayed replies across the switch, of its own build',check:'exactlyOnce'},
  {name:'old tab: lazily loaded files of its own build',check:'exactlyOnce'},
  {name:'old tab: API after the switch',check:'exactlyOnce'},
- {name:'old tab: Server Action saved exactly once after the switch',check:'exactlyOnce',defined:3615},
- {name:'old tab: Server Action saved exactly once after rollback',check:'exactlyOnce',defined:3615},
+ {name:'old tab: Server Action saved exactly once after the switch',check:'exactlyOnce',defined:3619},
+ {name:'old tab: Server Action saved exactly once after rollback',check:'exactlyOnce',defined:3619},
  {name:'old tab: no forced navigation after its Server Action',check:'noForcedNavigation'},
  {name:'old tab: no forced navigation on an in-app move after the switch',check:'noForcedNavigation'},
  {name:'old tab: draft kept across the switch, its Server Action and rollback',check:'noForcedNavigation'},
- {name:'old tab: every request served by the build that drew it, its API by the owner',check:'oneOwner',defined:3615},
- {name:'candidate-era tab after rollback: files, RSC read and Server Action on its own build',check:'exactlyOnce',defined:3615},
+ {name:'old tab: every request served by the build that drew it, its API by the owner',check:'oneOwner',defined:3619},
+ {name:'candidate-era tab after rollback: files, RSC read and Server Action on its own build',check:'exactlyOnce',defined:3619},
  {name:'candidate-era tab after rollback: no forced navigation',check:'noForcedNavigation'},
  {name:'fail closed: an unknown identity and a retired build are refused',check:'refusedRequests'},
  {name:'no Server Action key exposed: client files, pages, image metadata, logs and evidence',check:'noExposure'},
@@ -602,12 +629,12 @@ export const expectedObservations=[
   // A candidate that fails at each boundary of a switch (#3526): its routing and the work in flight, each with a broken
  // twin of the case's own record the check must catch; the writes across the failure where B acknowledged one first.
  ...failureCases.flatMap(label=>[
-  {name:`failure: ${label}: routing`,check:'failedCandidate',defined:3615},
+  {name:`failure: ${label}: routing`,check:'failedCandidate',defined:witnessedCases.includes(label)?3619:3615},
   {name:`broken fixture: failure: ${label}: routing`,check:'failedCandidate',fixture:true,defined:3615},
   {name:`failure: ${label}: work in flight`,check:'inFlight',defined:3615},
   {name:`broken fixture: failure: ${label}: work in flight`,check:'inFlight',fixture:true,defined:3615},
   ...(heldCases.includes(label)?[{name:`failure: ${label}: a write in flight on the candidate at the fault`,check:'inFlightAtFault',defined:3615}]:[]),
-  ...(label.endsWith('after an acknowledged write')?[{name:`failure: ${label}: writes across the failure exactly once`,check:'exactlyOnce',defined:3615},
+  ...(label.endsWith('after an acknowledged write')?[{name:`failure: ${label}: writes across the failure exactly once`,check:'exactlyOnce',defined:3619},
    {name:`broken fixture: failure: ${label}: writes across the failure exactly once`,check:'exactlyOnce',fixture:true,defined:3615}]:[])]),
  {name:'failures: the Turns, streams and a queued job in flight across every case, each with its one owner',check:'oneOwner',defined:3615},
  {name:'failures: the Plan board gate and the denied board through every case',check:'accessUnchanged',defined:3615},
