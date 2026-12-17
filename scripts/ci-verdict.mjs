@@ -36,10 +36,10 @@
 // request run, whether a newer run of this pull request superseded it (`superseded`); when one did, the steps that
 // judge are skipped and the verdict passes naming it, so a superseded run never reports a failure: the newer run judges
 // the pull request. A run cancelled with no newer run (a cancel by hand, a job past its ceiling) is still red.
-// A manual run on a branch other than main (#3626): a newer manual run on the same branch cancels it in progress (ci.yml's
-// and full-suite.yml's concurrency), on any head, and it is superseded the same way: by any newer manual run of its
-// group on the branch, read from CI's manual runs and, for a whole-suite run, from `Full suite after merge`'s too. CI's
-// manual runs are told apart by the name ci.yml's `run-name` gives them: a whole-suite one and any other are in two groups.
+// A manual whole-suite run on a branch other than main (#3626): a newer one on the same branch cancels it in progress
+// (ci.yml's and full-suite.yml's concurrency), on any head, and it is superseded the same way: by any newer whole-suite run
+// by hand on the branch, read from CI's manual runs and from `Full suite after merge`'s. CI's whole-suite runs are told
+// from its other manual runs, which are never cancelled (#3634's review), by the name ci.yml's `run-name` gives them.
 import { appendFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
@@ -69,7 +69,7 @@ export function superseded({ runId, headSha, headRepo, prNumber, edit = false, m
 }
 
 function supersededStep() {
-  const { REPO, RUN_ID, HEAD_SHA, HEAD_REF, HEAD_REPO, PR_NUMBER, EDIT_RUN, EDIT_SUPERSEDED_BY, MANUAL_RUN, MANUAL_FULL, GITHUB_OUTPUT } = process.env;
+  const { REPO, RUN_ID, HEAD_SHA, HEAD_REF, HEAD_REPO, PR_NUMBER, EDIT_RUN, EDIT_SUPERSEDED_BY, MANUAL_RUN, GITHUB_OUTPUT } = process.env;
   const manual = MANUAL_RUN === 'true';
   // An edit whose commit the pull request moved past (#3540): its edit-code-result job read the newer head and ended
   // green, so this run judges nothing; the newer head's run does.
@@ -79,10 +79,9 @@ function supersededStep() {
     if (GITHUB_OUTPUT) appendFileSync(GITHUB_OUTPUT, `by=${by}\n`);
     return;
   }
-  // A pull request's run reads CI's pull request runs on its branch. A manual run (#3626) reads CI's manual runs, and a
-  // whole-suite one also `Full suite after merge`'s by hand, which share its group: each calls CI with `full`.
-  const full = MANUAL_FULL === 'true';
-  const workflows = manual && full ? ['ci.yml', 'full-suite.yml'] : ['ci.yml'];
+  // A pull request's run reads CI's pull request runs on its branch. A manual whole-suite run (#3626) reads CI's manual
+  // runs and `Full suite after merge`'s by hand, which share its group: each calls CI with `full`.
+  const workflows = manual ? ['ci.yml', 'full-suite.yml'] : ['ci.yml'];
   const event = manual ? 'workflow_dispatch' : 'pull_request';
   const runs = new Map();
   for (const workflow of workflows) {
@@ -91,12 +90,12 @@ function supersededStep() {
     if (read.status !== 0) console.error(`Reading the branch's runs of ${workflow} failed: ${(read.stderr || read.error?.message || '').trim()}`);
     else for (const line of read.stdout.split('\n').filter(Boolean)) {
       const run = JSON.parse(line);
-      // A manual run is superseded only by a newer one of its own group (#3626).
-      if (!manual || wholeSuite(workflow, run) === full) runs.set(String(run.id), run);
+      // A manual whole-suite run is superseded only by a newer whole-suite run (#3626).
+      if (!manual || wholeSuite(workflow, run)) runs.set(String(run.id), run);
     }
   }
   const by = superseded({ runId: RUN_ID, headSha: HEAD_SHA, headRepo: HEAD_REPO, prNumber: PR_NUMBER, edit: EDIT_RUN === 'true', manual, runs: [...runs.values()] });
-  console.log(by ? `This run was superseded by ${by}.` : `No newer ${manual ? 'manual run on this branch' : 'run for this pull request'}: the cancel is judged.`);
+  console.log(by ? `This run was superseded by ${by}.` : `No newer ${manual ? 'whole-suite run by hand on this branch' : 'run for this pull request'}: the cancel is judged.`);
   if (GITHUB_OUTPUT) appendFileSync(GITHUB_OUTPUT, `by=${by}\n`);
 }
 
