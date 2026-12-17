@@ -574,10 +574,12 @@ const checks={continuity,coherentPairs,exactlyOnce,liveEvents,noForcedNavigation
  * branch with #3561 taken in, whose pull request (#3615) first records the matrix. 3591 matches the owner read by its
  * render's own id and keeps a private check's own one-answer connections apart from start-up effects. 3623 takes a
  * connection for one answer only when it is an Engine's and a poll that succeeded saw it gone, and keeps a failed poll as
- * missing coverage: a start observed before it certifies none of the start-up observations. 3619 takes a Server Action's
- * finish from the tab's own read of its answer to the end (Playwright's `finished()` never resolved for one) and
- * witnesses a failed candidate's failover by a marked read sent right after the fault. */
-export const evidenceFormats=[3532,3526,3561,3615,3591,3623,3619];
+ * missing coverage: a start observed before it certifies none of the start-up observations. 3619 is #3619's branch before
+ * it took in #3623: a Server Action's finish from the tab's own read of its answer to the end (Playwright's `finished()`
+ * never resolved for one) and a failed candidate's failover witnessed by a marked read sent right after the fault, without
+ * #3623's connection audit, so it sits before 3623 and certifies none of 3623's observations. 3630 is that branch with
+ * #3623 taken in, whose pull request (#3630) records both: older evidence certifies none of #3619's observations. */
+export const evidenceFormats=[3532,3526,3561,3615,3591,3619,3623,3630];
 /** The format this run writes: the last one. */
 export const evidenceFormat=evidenceFormats.at(-1);
 /** A format's place in that order: -1 for none, or one not listed. @param {unknown} format */
@@ -605,13 +607,13 @@ export const expectedObservations=[
  {name:'old tab: delayed replies across the switch, of its own build',check:'exactlyOnce'},
  {name:'old tab: lazily loaded files of its own build',check:'exactlyOnce'},
  {name:'old tab: API after the switch',check:'exactlyOnce'},
- {name:'old tab: Server Action saved exactly once after the switch',check:'exactlyOnce',defined:3619},
- {name:'old tab: Server Action saved exactly once after rollback',check:'exactlyOnce',defined:3619},
+ {name:'old tab: Server Action saved exactly once after the switch',check:'exactlyOnce',defined:3630},
+ {name:'old tab: Server Action saved exactly once after rollback',check:'exactlyOnce',defined:3630},
  {name:'old tab: no forced navigation after its Server Action',check:'noForcedNavigation'},
  {name:'old tab: no forced navigation on an in-app move after the switch',check:'noForcedNavigation'},
  {name:'old tab: draft kept across the switch, its Server Action and rollback',check:'noForcedNavigation'},
- {name:'old tab: every request served by the build that drew it, its API by the owner',check:'oneOwner',defined:3619},
- {name:'candidate-era tab after rollback: files, RSC read and Server Action on its own build',check:'exactlyOnce',defined:3619},
+ {name:'old tab: every request served by the build that drew it, its API by the owner',check:'oneOwner',defined:3630},
+ {name:'candidate-era tab after rollback: files, RSC read and Server Action on its own build',check:'exactlyOnce',defined:3630},
  {name:'candidate-era tab after rollback: no forced navigation',check:'noForcedNavigation'},
  {name:'fail closed: an unknown identity and a retired build are refused',check:'refusedRequests'},
  {name:'no Server Action key exposed: client files, pages, image metadata, logs and evidence',check:'noExposure'},
@@ -629,12 +631,14 @@ export const expectedObservations=[
   // A candidate that fails at each boundary of a switch (#3526): its routing and the work in flight, each with a broken
  // twin of the case's own record the check must catch; the writes across the failure where B acknowledged one first.
  ...failureCases.flatMap(label=>[
-  {name:`failure: ${label}: routing`,check:'failedCandidate',defined:witnessedCases.includes(label)?3619:3615},
+  {name:`failure: ${label}: routing`,check:'failedCandidate',defined:witnessedCases.includes(label)?3630:3615},
   {name:`broken fixture: failure: ${label}: routing`,check:'failedCandidate',fixture:true,defined:3615},
-  {name:`failure: ${label}: work in flight`,check:'inFlight',defined:3615},
+  // After an acknowledged write the work in flight holds the candidate-era tab's Server Action, whose status is judged by
+  // the tab's own read of its answer (#3619), so it is defined by the format that records that read.
+  {name:`failure: ${label}: work in flight`,check:'inFlight',defined:label.endsWith('after an acknowledged write')?3630:3615},
   {name:`broken fixture: failure: ${label}: work in flight`,check:'inFlight',fixture:true,defined:3615},
   ...(heldCases.includes(label)?[{name:`failure: ${label}: a write in flight on the candidate at the fault`,check:'inFlightAtFault',defined:3615}]:[]),
-  ...(label.endsWith('after an acknowledged write')?[{name:`failure: ${label}: writes across the failure exactly once`,check:'exactlyOnce',defined:3619},
+  ...(label.endsWith('after an acknowledged write')?[{name:`failure: ${label}: writes across the failure exactly once`,check:'exactlyOnce',defined:3630},
    {name:`broken fixture: failure: ${label}: writes across the failure exactly once`,check:'exactlyOnce',fixture:true,defined:3615}]:[])]),
  {name:'failures: the Turns, streams and a queued job in flight across every case, each with its one owner',check:'oneOwner',defined:3615},
  {name:'failures: the Plan board gate and the denied board through every case',check:'accessUnchanged',defined:3615},

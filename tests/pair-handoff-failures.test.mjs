@@ -135,9 +135,10 @@ test('evidence formats are placed by the order they came, not by their ticket\'s
   const once = { check: 'exactlyOnce', args: [[{ key: 'saved', count: 1 }]] };
   // The order the formats came in: #3532, #3526's branch before it took in #3561, #3561, then #3615 (the branch with
   // #3561 in it, which records the matrix), then #3591 (the owner read matched by its render's own id). Their numbers are
-  // not that order: #3591 comes after #3615, then #3623 (a start's connections judged by their observed end), then #3619.
+  // not that order: #3591 comes after #3615, then #3619's branch before it took in #3623, #3623 (a start's connections
+  // judged by their observed end), then #3630 (#3619's branch with #3623 taken in).
   assert.equal(evidenceFormats.indexOf(3591), evidenceFormats.indexOf(3615) + 1);
-  assert.equal(evidenceFormats.indexOf(3623), evidenceFormats.indexOf(3591) + 1);
+  assert.equal(evidenceFormats.indexOf(3623), evidenceFormats.indexOf(3591) + 2);
   const judged = format => judgeAgain({ format, observations: { case: refused, older: once, ownerRead: once } }, expected);
   const current = judged(3615);
   assert.equal(current.case.verdict, 'pass');
@@ -258,19 +259,26 @@ test('a case whose marked read went straight to A stays inconclusive, whatever o
   assert.equal(failedCandidate({ ...after, witness: { outcome: 'straight to A' }, recovery: null }).verdict, 'fail', 'never routed back');
 });
 
-test('since #3619 the run writes format 3619: the witnessed routing and the finished Server Action answers are defined by it', () => {
-  assert.equal(evidenceFormat, 3619);
-  assert.equal(evidenceFormats.at(-2), 3623);
+test('since #3619 the run writes format 3630: the witnessed routing and the finished Server Action answers are defined by it, and neither branch before the merge certifies the other\'s observations', () => {
+  assert.equal(evidenceFormat, 3630);
+  assert.deepEqual(evidenceFormats.slice(-4), [3591, 3619, 3623, 3630]);
   const witnessed = expectedObservations.filter(found => /^failure: (slow|unready|dead) candidate, (during commit|immediately after commit|after an acknowledged write): routing$/.test(found.name));
   assert.equal(witnessed.length, 9);
-  for (const found of witnessed) assert.equal(found.defined, 3619, found.name);
+  for (const found of witnessed) assert.equal(found.defined, 3630, found.name);
   for (const found of expectedObservations.filter(found => /^failure: (mismatched candidate|\w+ candidate, (before routing|between validation and commit)): routing$/.test(found.name))) assert.equal(found.defined, 3615, found.name);
-  for (const name of ['old tab: Server Action saved exactly once after the switch', 'old tab: Server Action saved exactly once after rollback',
+  const answered = ['old tab: Server Action saved exactly once after the switch', 'old tab: Server Action saved exactly once after rollback',
     'old tab: every request served by the build that drew it, its API by the owner', 'candidate-era tab after rollback: files, RSC read and Server Action on its own build',
-    ...failureCases.filter(label => label.endsWith('after an acknowledged write')).map(label => `failure: ${label}: writes across the failure exactly once`)]) {
+    ...failureCases.filter(label => label.endsWith('after an acknowledged write')).flatMap(label => [`failure: ${label}: writes across the failure exactly once`, `failure: ${label}: work in flight`])];
+  for (const name of answered) {
     const found = expectedObservations.find(observation => observation.name === name);
-    assert.equal(found?.defined, 3619, name);
-    const replayed = judgeAgain({ format: 3623, observations: { [name]: { check: found.check, args: found.check === 'oneOwner' ? [[{ id: 'x', owner: 'web', destinations: ['web'], effects: 1 }]] : [[{ key: 'saved', count: 1 }]] } } }, [found]);
-    assert.equal(replayed[name].verdict, 'inconclusive', `${name}: #3623's evidence took the finish from finished(), which never resolved`);
+    assert.equal(found?.defined, 3630, name);
+    const args = found.check === 'oneOwner' ? [[{ id: 'x', owner: 'web', destinations: ['web'], effects: 1 }]] : found.check === 'inFlight' ? [[{ what: 'a page', method: 'GET', status: 200, to: ['web'], sent: [1] }]] : [[{ key: 'saved', count: 1 }]];
+    for (const format of [3591, 3619, 3623]) assert.equal(judgeAgain({ format, observations: { [name]: { check: found.check, args } } }, [found])[name].verdict, 'inconclusive', `${name}: format ${format} is not the merged recorder`);
+    assert.equal(judgeAgain({ format: 3630, observations: { [name]: { check: found.check, args } } }, [found])[name].verdict, 'pass', name);
   }
+  // #3619's branch before it took in #3623 certifies none of #3623's start-up observations.
+  const startUp = expectedObservations.find(found => found.defined === 3623);
+  assert.ok(startUp, 'an observation #3623 defines');
+  const ranks = format => evidenceFormats.indexOf(format);
+  assert.ok(ranks(3619) < ranks(startUp.defined));
 });
