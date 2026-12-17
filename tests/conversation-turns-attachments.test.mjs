@@ -414,3 +414,33 @@ test('a refused send takes back the copies it wrote, and keeps the copy an earli
  assert.equal(copyAt('shot.png'),undefined,'the refused send\'s new copy is gone');
  assert.ok(copyAt('logo.png'),'the copy an earlier sent message left stays');
 });
+
+// #3622's review: a refused send takes back only the very file it wrote. A copy another send adopted meanwhile (same bytes,
+// found already there) stays, and so does a file someone put under the same name since (other bytes).
+test('a refused send keeps a copy another send adopted meanwhile, and a file put under its name since',async()=>{
+ const AGENT='ag-3a000000000000000000000000003622';
+ fake.settings.profiles.set(AGENT,{...fake.settings.profiles.get(PROFILE)});
+ const work=`/opt/data/work/${AGENT}`;
+ fake.settings.files.set(work,[]);
+ const agentConnection={...connection,profile:AGENT};
+ const copyAt=name=>fake.settings.fileBytes.get(`${work}/attachments/${name}`)?.body;
+ const turns=(send)=>({...staging,turns:{...staging.turns,...(send?{send}:{}),copyToWork:files=>copyFilesToWork(agentConnection,files),uncopyFromWork:copies=>removeWorkCopies(agentConnection,copies)}});
+ const first=randomUUID(); const second=randomUUID();
+ await openTurns(agentConnection,{conversation:first,session:null});
+ await openTurns(agentConnection,{conversation:second,session:null});
+ // Adopted: while the first send is under way, a second Conversation sends the same image, found already there, and goes.
+ const plan=fileOf('plan.png','image/png','\x89PNG\r\n\x1a\nplan');
+ const adopting=async()=>{
+  const went=await sendStaged(/** @type {any} */(turns()),{conversation:second,message:'Same plan',files:[plan],links:[],refs:[]});
+  assert.equal(went.state,'started');
+  return {state:'busy'};
+ };
+ assert.equal((await sendStaged(/** @type {any} */(turns(adopting)),{conversation:first,message:'Plan',files:[plan],links:[],refs:[]})).state,'refused');
+ await ended(second);
+ assert.ok(copyAt('plan.png'),'the copy the second send adopted stays');
+ // Replaced: while the send is under way, another file is put under the name it wrote.
+ const draft=fileOf('draft.png','image/png','\x89PNG\r\n\x1a\ndraft');
+ const replacing=async()=>{ fake.settings.fileBytes.set(`${work}/attachments/draft.png`,{body:Buffer.from('a Manager\'s own file')}); return {state:'busy'}; };
+ assert.equal((await sendStaged(/** @type {any} */(turns(replacing)),{conversation:first,message:'Draft',files:[draft],links:[],refs:[]})).state,'refused');
+ assert.equal(String(copyAt('draft.png')),'a Manager\'s own file','a file put under the name since stays');
+});
