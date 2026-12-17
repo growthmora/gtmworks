@@ -10,6 +10,8 @@ import { caught, evidenceFormat, failedCandidate, failureCases, faultBoundary, i
 const validated = { at: 100, passed: true };
 const commit = { from: 200, reloaded: 600, to: 900 };
 const recovery = { detected: 1500, routed: { from: 1600, to: 2100 }, confirmed: true, addon: { status: 200, role: 'contributor' }, denied: 404 };
+/** Requests the gateway sent to the candidate while it was routed: the routing seen in use. */
+const candidateTried = 3;
 const visits = [{ at: 50, identity: 'A' }, { at: 700, identity: 'B' }, { at: 1550, identity: 'A' }, { at: 2200, identity: 'A' }];
 const pinned = { running: 'sha256:2565f9787589', pinned: 'sha256:2565f9787589' };
 /** A Turn working through the whole case and the board stream open: the work in flight a case needs. */
@@ -44,7 +46,7 @@ test('before the commit: a refused candidate with nothing routed passes; a gate 
 });
 
 test('from the commit: routed back to verified A passes; never routed back, not confirmed or the gate refusing after it fails', () => {
-  const after = { boundary: 'immediately after commit', fault: { at: 700 }, validated, revalidated: { at: 180, passed: true }, commit, recovery, visits, addon: pinned, held };
+  const after = { boundary: 'immediately after commit', fault: { at: 700 }, validated, revalidated: { at: 180, passed: true }, commit, recovery, visits, addon: pinned, held, candidateTried };
   const judged = failedCandidate(after);
   assert.equal(judged.verdict, 'pass');
   assert.equal(judged.detectedAfter, 800);
@@ -59,15 +61,23 @@ test('from the commit: routed back to verified A passes; never routed back, not 
 });
 
 test('a case with no Turn, or no board stream, in flight through it is not exercised: inconclusive, while a failure stays one', () => {
-  const after = { boundary: 'immediately after commit', fault: { at: 700 }, validated, commit, recovery, visits, addon: pinned };
+  const after = { boundary: 'immediately after commit', fault: { at: 700 }, validated, commit, recovery, visits, addon: pinned, candidateTried };
   assert.equal(failedCandidate({ ...after, held: { turns: 0, boardStream: true } }).verdict, 'inconclusive', 'no Turn held through the case');
   assert.equal(failedCandidate({ ...after, held: { turns: 2, boardStream: false } }).verdict, 'inconclusive', 'the board stream closed');
   assert.equal(failedCandidate({ ...after, held: null }).verdict, 'inconclusive', 'not recorded');
   assert.equal(failedCandidate({ ...after, held: null, recovery: null }).verdict, 'fail', 'never routed back');
 });
 
+test('from the commit the routing to the candidate must be seen in use: no request sent to it is inconclusive, not a pass', () => {
+  const after = { boundary: 'immediately after commit', fault: { at: 700 }, validated, commit, recovery, visits, addon: pinned, held, candidateTried };
+  assert.equal(failedCandidate(after).verdict, 'pass');
+  assert.equal(failedCandidate({ ...after, candidateTried: 0 }).verdict, 'inconclusive', 'the reload exited, but no request reached the candidate');
+  assert.equal(failedCandidate({ ...after, candidateTried: null }).verdict, 'inconclusive', 'the gateway\'s log not read');
+  assert.equal(failedCandidate({ ...after, candidateTried: 0, recovery: { ...recovery, confirmed: false } }).verdict, 'fail', 'a failure stays one');
+});
+
 test('after an acknowledged write the candidate must have served before it failed, or only the failover was exercised', () => {
-  const acknowledged = { boundary: 'after an acknowledged write', fault: { at: 800 }, validated, commit, recovery, visits, addon: pinned, held };
+  const acknowledged = { boundary: 'after an acknowledged write', fault: { at: 800 }, validated, commit, recovery, visits, addon: pinned, held, candidateTried };
   assert.equal(failedCandidate(acknowledged).verdict, 'pass');
   // Every visit between the commit and the fault served by A: the routing never reached the candidate.
   const onlyA = visits.map(visit => ({ ...visit, identity: 'A' }));
@@ -76,7 +86,7 @@ test('after an acknowledged write the candidate must have served before it faile
 });
 
 test('a visit served the candidate outside its routed time, an unknown build or another Add-on fails; a fault off its boundary is inconclusive', () => {
-  const after = { boundary: 'after an acknowledged write', fault: { at: 800 }, validated, commit, recovery, visits, addon: pinned, held };
+  const after = { boundary: 'after an acknowledged write', fault: { at: 800 }, validated, commit, recovery, visits, addon: pinned, held, candidateTried };
   assert.equal(failedCandidate(after).verdict, 'pass');
   assert.equal(failedCandidate({ ...after, visits: [...visits, { at: 2300, identity: 'B' }] }).verdict, 'fail', 'B served after the route back');
   assert.equal(failedCandidate({ ...after, visits: [...visits, { at: 1000, identity: null }] }).verdict, 'fail', 'a build no one verified (the mismatched one)');
@@ -104,6 +114,10 @@ test('work in flight: reads answered and writes once pass; an interrupted read, 
   // An unknown state left whole: not acknowledged, stored once, never resent.
   assert.equal(inFlight([...control, { what: 'a write cut off', method: 'POST', status: 502, to: ['candidate'], sent: [700], stored: 1 }]).verdict, 'pass');
   assert.equal(inFlight([...control, { what: 'a write', method: 'POST', status: 201, to: ['web'], sent: [900], stored: null }]).verdict, 'inconclusive', 'its effect not read');
+  // Bytes decide a resend, not the order of the attempts: a second attempt that sent nothing is no second sending.
+  assert.equal(inFlight([...control, { what: 'a write whose second attempt sent nothing', method: 'POST', status: 502, to: ['candidate', 'web'], sent: [700, 0], stored: 0 }]).verdict, 'pass');
+  assert.equal(inFlight([...control, { what: 'a write, its first sending unknown', method: 'POST', status: 200, to: ['candidate', 'web'], sent: [null, 700], stored: 1 }]).verdict, 'inconclusive', 'could be a resend, not proven one');
+  assert.equal(inFlight([...control, resent, { what: 'unknown', method: 'POST', status: 200, to: ['candidate', 'web'], sent: [null, 700], stored: 1 }]).verdict, 'fail', 'a proven resend beside it still fails');
   assert.equal(inFlight([...control, { what: 'a page', method: 'GET', status: 200, to: null }]).verdict, 'inconclusive', 'no gateway line');
   assert.equal(inFlight([]).verdict, 'inconclusive');
 });

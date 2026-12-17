@@ -358,12 +358,14 @@ export function faultBoundary({fault,validated,commit}) {
  * every fresh visit is served a pair verified at its time (A always; B only between the commit and the route back) and
  * the Add-on is the pinned one. The route back is confirmed within `recoveryLimit` of the fault. A case is exercised
  * only with work in flight through it (`held`: at least one Turn working through the whole case and the board stream
- * open), and, after an acknowledged write, with the candidate seen serving visits before it failed. A recorded contradiction fails; a fault that did not land where its case puts it, or a part not observed, is
+ * open, each Turn read open from the owner at the case's start and end), with the routing to the candidate seen in use
+ * (`candidateTried`, requests the gateway sent it between the commit and the route back), and, after an acknowledged
+ * write, with the candidate seen serving visits before it failed. A recorded contradiction fails; a fault that did not land where its case puts it, or a part not observed, is
  * inconclusive.
  * @param {{boundary:string,fault?:{at:number|null}|null,validated?:{at:number,passed:boolean}|null,revalidated?:{at:number,passed:boolean}|null,
  *  commit?:{from:number,reloaded:number,to:number}|null,candidateLines?:number|null,
  *  recovery?:{detected:number|null,routed:{from:number,to:number}|null,confirmed:boolean|null,addon:{status:number|string,role?:string|null}|null,denied:number|string|null}|null,
- *  visits?:{at:number,identity:string|null}[],addon?:{running:string|null,pinned:string|null},held?:{turns:number,boardStream:boolean}|null}} record */
+ *  visits?:{at:number,identity:string|null}[],addon?:{running:string|null,pinned:string|null},held?:{turns:number,boardStream:boolean}|null,candidateTried?:number|null}} record */
 export function failedCandidate(record) {
  const landed=faultBoundary(record);
  const {commit=null,recovery=null}=record;
@@ -387,6 +389,9 @@ export function failedCandidate(record) {
  if(landed!==intended) return unknown(`the fault landed ${landed}, not ${intended}`,{landed});
  if(!record.visits?.length) return unknown('no visit was observed in the case');
  if(!record.held||record.held.turns<1||!record.held.boardStream) return unknown('no Turn, or no board stream, was in flight through the whole case',{held:record.held??null});
+ // The routing to the candidate must be seen in use, not taken from the reload's exit (nginx switches its workers
+ // after it): at least one request the gateway sent to the candidate between the commit and the route back.
+ if(commit&&!(typeof record.candidateTried==='number'&&record.candidateTried>0)) return unknown('no request was seen sent to the candidate while it was routed',{candidateTried:record.candidateTried??null});
  // A candidate that fails after it acknowledged a write must have served first: with no visit B served between the
  // commit and the fault, only the failover to A was exercised, never the candidate's own failure.
  if(record.boundary==='after an acknowledged write'&&commit&&!(record.visits??[]).some(visit=>visit.identity==='B'&&visit.at>=commit.reloaded&&visit.at<=/** @type {number} */ (record.fault?.at)))
@@ -403,9 +408,10 @@ export function failedCandidate(record) {
 
 /** The work in flight when a candidate failed (#3526), each request matched with its own gateway lines: `to`, the
  * destinations nginx tried in order, and `sent`, the bytes it sent each (`$upstream_bytes_sent`). A read (GET or HEAD)
- * must be answered 200: nginx may try it again on A. A write is never sent twice: one sent to a destination and then
- * to another is a blind resend, whatever came of it; one only tried on a destination it never reached went nowhere
- * and may go on. A write acknowledged (2xx) must be stored once; one refused or failed must not be stored twice, and
+ * must be answered 200: nginx may try it again on A. A write is never sent twice: bytes sent on two of its attempts
+ * are a blind resend, whatever came of it; an attempt that sent nothing (a destination it never reached) went nowhere,
+ * and the write may go on. An attempt whose bytes are unknown could be either: when it could make a second sending, the
+ * write is not observed whole. A write acknowledged (2xx) must be stored once; one refused or failed must not be stored twice, and
  * stored once it is an unknown state left whole, never resent. A request with no gateway line, or a write's effect not
  * read, is not observed. @param {{what:string,method:string,status:number|string|null,to:(string|null)[]|null,sent?:(number|null)[]|null,stored?:number|null}[]} requests */
 export function inFlight(requests) {
@@ -415,12 +421,15 @@ export function inFlight(requests) {
   const reading=['GET','HEAD'].includes(asked.method);
   if(reading) { if(asked.status!==200) wrong.push({what:asked.what,why:`answered ${asked.status}`}); else if(!asked.to?.length||asked.to.includes(null)) unread.push(asked.what); continue; }
   const tried=asked.to??[];
-  const reached=tried.filter((_,index)=>(asked.sent?.[index]??0)>0||asked.sent?.[index]===null);
-  if(tried.length>1&&reached.length&&tried.indexOf(reached[0])<tried.length-1) { wrong.push({what:asked.what,why:`resent after ${reached[0]} was sent it`,to:tried}); continue; }
+  const bytes=tried.map((_,index)=>asked.sent?.[index]);
+  const sentTo=bytes.filter(count=>typeof count==='number'&&count>0).length;
+  const unsure=bytes.filter(count=>typeof count!=='number').length;
+  if(sentTo>=2) { wrong.push({what:asked.what,why:`sent ${sentTo} times`,to:tried,sent:bytes}); continue; }
+  if(tried.length>1&&sentTo+unsure>=2) unread.push(asked.what);
   const acknowledged=typeof asked.status==='number'&&asked.status>=200&&asked.status<300;
   if(typeof asked.stored==='number'&&asked.stored>1) { wrong.push({what:asked.what,why:`stored ${asked.stored} times`}); continue; }
   if(acknowledged&&asked.stored===0) { wrong.push({what:asked.what,why:'acknowledged and not stored'}); continue; }
-  if(!tried.length||tried.includes(null)||(asked.sent&&asked.sent.length!==tried.length)||asked.stored===null||asked.stored===undefined) unread.push(asked.what);
+  if((!tried.length||tried.includes(null)||(asked.sent&&asked.sent.length!==tried.length)||asked.stored===null||asked.stored===undefined)&&!unread.includes(asked.what)) unread.push(asked.what);
  }
  if(wrong.length) return fail(`${wrong.length} of ${requests.length} requests in flight were interrupted, resent or lost`,{wrong});
  if(unread.length) return unknown(`${unread.length} requests in flight were not observed whole`,{unread});

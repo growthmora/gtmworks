@@ -842,7 +842,10 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  // A page drawn by B while the held Turn works (#3532): B holds no Turn, so it reads the Turns open now from the owner
  // (lib/open-turns-read.mjs) and draws the held Turn's Agent working. The owner is asked, through the gateway's `/api/`,
  // whether the held Turn is still open, so a Turn that ended first decides nothing.
- const heldOpen=async()=>{ const answer=await fetch(`${origin}${openTurnsPath}?company=${company}`,{headers:{[ownerKeyHeader]:/** @type {string} */ (await ownerKey({SUPABASE_SERVICE_ROLE_KEY:service}))}}).catch(()=>null); const body=answer?.ok?await answer.json().catch(()=>null):null; return Array.isArray(body?.turns)?body.turns.some(turn=>turn.conversation===heldTurn.conversation):null; };
+ /** The Conversations whose Turns the owner holds open now (lib/open-turns-read.mjs, through the gateway's `/api/`), or
+  * null when the read failed. */
+ const openNow=async()=>{ const answer=await fetch(`${origin}${openTurnsPath}?company=${company}`,{headers:{[ownerKeyHeader]:/** @type {string} */ (await ownerKey({SUPABASE_SERVICE_ROLE_KEY:service}))}}).catch(()=>null); const body=answer?.ok?await answer.json().catch(()=>null):null; return Array.isArray(body?.turns)?new Set(body.turns.map(found=>found.conversation)):null; };
+ const heldOpen=async()=>{ const open=await openNow(); return open?open.has(heldTurn.conversation):null; };
  const openBefore=await heldOpen();
  const workingPage=await call('GET',`/c/${slug}/home`,admin.cookie).catch(()=>({status:'failed',text:''}));
  const openAfter=await heldOpen();
@@ -1156,7 +1159,8 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
   for(const end=now()+ms;now()<end;) {
    const found=await inspect(candidateName);
    const why=found?.Id!==expect.id?'its name names another container':!found?.State?.Running?'stopped':null;
-   const answered=why??await fetch(`http://${expect.address}:3000/sign-in`,{signal:AbortSignal.timeout(300)}).then(async answer=>answer.status!==200?`answered ${answer.status}`:generationOf(await answer.text())!=='B'?'served another build':null,()=>'gave no answer within 300 ms');
+   // Its answer read whole within 300 ms: a refused connection, or headers whose body then stalls, is a failure seen.
+   const answered=why??await (async()=>{ try { const answer=await fetch(`http://${expect.address}:3000/sign-in`,{signal:AbortSignal.timeout(300)}); return answer.status!==200?`answered ${answer.status}`:generationOf(await answer.text())!=='B'?'served another build':null; } catch { return 'gave no answer within 300 ms'; } })();
    if(answered) return {at:now(),why:answered};
    await sleep(50);
   }
@@ -1196,9 +1200,14 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
    handWritten('PATCH',`${addonPath}/api/cards/${card}`,member.cookie,{description,opened},{dropAfter:1500}),
    handWritten('PATCH',`${addonPath}/api/cards/${card}`,member.cookie,{list:lists[list],position},{dropAfter:1500}),
    handWritten('POST',`/api/conversations?pair=${token('pair-turn')}`,admin.cookie,turnBody,{dropAfter:3000})]).catch(error=>[String(error?.message).slice(0,80)]);
+  // Each first attempt's own effect, read before the failure: a retry is credited as one after a lost answer only when
+  // the first was seen stored (or its Turn seen open on the owner); otherwise it proves nothing of the kind.
+  const descriptionsOf=()=>counted(`select count(*) from plan_board.activity where card_id='${card}' and kind='card.described' and after->>'description'='${description}'`);
+  const movesOf=()=>counted(`select count(*) from plan_board.activity where card_id='${card}' and kind='card.moved' and after->>'list'='${lists[list]}' and (after->>'position')::numeric=${position}`);
+  const landed={comment:await commentsOf(comment),description:await descriptionsOf(),move:await movesOf(),turn:(await openNow())?.has(turn.conversation)??null};
   const lateText=token('comment');
   const late=call('POST',`${addonPath}/api/cards/${card}/comments?pair=${token('slow-120')}`,member.cookie,{body:lateText,request:keyFrom(lateText)},{timeout:90000}).then(answer=>({status:answer.status,at:now()}),()=>({status:'failed',at:now()}));
-  return {lost,again:async()=>{
+  return {lost,landed,again:async()=>{
    const twice=token('comment');
    const answers={
     comment:(await call('POST',`${addonPath}/api/cards/${card}/comments`,member.cookie,{body:comment,request:keyFrom(comment)})).status,
@@ -1208,11 +1217,11 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
     turn:await call('POST',`/api/conversations?pair=${token('pair-turn')}`,admin.cookie,turnBody,{timeout:60000}).then(answer=>`${answer.status}${answer.body?.again?' again':''}`),
     late:await late};
    const effects=[
-    {key:'a comment whose answer was lost, sent again with its key',count:await commentsOf(comment)},
+    {key:'a comment whose answer was lost, sent again with its key',count:landed.comment===1?await commentsOf(comment):null},
     {key:'a comment sent twice at once under one key',count:await commentsOf(twice)},
     {key:'a comment answered late, through the failure',count:answers.late.status===201?await commentsOf(lateText):null},
-    {key:'a description whose answer was lost, sent again naming the text it opened',count:await counted(`select count(*) from plan_board.activity where card_id='${card}' and kind='card.described' and after->>'description'='${description}'`)},
-    {key:'a move whose answer was lost, sent again to the same place',count:await counted(`select count(*) from plan_board.activity where card_id='${card}' and kind='card.moved' and after->>'list'='${lists[list]}' and (after->>'position')::numeric=${position}`)}];
+    {key:'a description whose answer was lost, sent again naming the text it opened',count:landed.description===1?await descriptionsOf():null},
+    {key:'a move whose answer was lost, sent again to the same place',count:landed.move===1?await movesOf():null}];
    return {answers,effects,turn};
   }};
  };
@@ -1235,6 +1244,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
   const [kind,boundary]=label.split(' candidate, ');
   if(index&&index%6===0) await holdTurn();
   await restore();
+  const openAtStart=await openNow();
   const record={label,kind,boundary,from:now(),fault:null,validated:null,revalidated:null,commit:null,recovery:null,detected:null,flight:{},writes:null,ack:null,stray:null};
   const flight={};
   // The failure, with a page asked just before it; then the work asked just after it: a page, a comment through the
@@ -1273,15 +1283,16 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
   }
   record.flight=Object.fromEntries(await Promise.all(Object.entries(flight).map(async([what,pending])=>[what,await pending])));
   if(ack) { record.ack={drawnBy:ack.drawnBy,to:ack.to,pressed:ack.pressed,themeAfter:await themeOf(admin.person)}; await ack.tab.close().catch(()=>null); }
-  if(writes) record.writes={lost:writes.lost,...await writes.again()};
+  if(writes) record.writes={lost:writes.lost,landed:writes.landed,...await writes.again()};
   record.denied=await deniedRead().catch(()=>'failed');
   record.addon={running:await imageOf(addon),pinned:runningAddon};
   // Two seconds more of probes after the route back or the refusal, inside the case's window.
   await sleep(2000);
   record.to=now();
-  // The work held through the whole case: Turns started before it whose model still holds their answer, and the board
-  // stream, open since the baseline.
-  record.held={turns:failureTurns.filter(turn=>turn.at<=record.from&&turn.at+holdSeconds*1000>=record.to).length,boardStream:boardLive.closedAt===null||boardLive.closedAt>record.to};
+  // The work held through the whole case: the Turns the owner says are open both as the case starts and as it ends (a
+  // Turn only queued is not open), and the board stream, open since the baseline.
+  const openAtEnd=await openNow();
+  record.held={turns:openAtStart&&openAtEnd?failureTurns.filter(turn=>openAtStart.has(turn.conversation)&&openAtEnd.has(turn.conversation)).length:null,boardStream:boardLive.closedAt===null||boardLive.closedAt>record.to};
   failureRecords.push(record);
   note(`${label}: fault ${record.fault?`at ${Math.round(record.fault.at-record.from)} ms`:'not made'}; gate ${record.validated.passed?'passed':`refused (${record.validated.refused.join(', ')})`}${record.revalidated?`, look before the commit ${record.revalidated.passed?'passed':`refused (${record.revalidated.refused.join(', ')})`}`:''}; ${record.commit?`committed ${Math.round(record.commit.from-record.from)}–${Math.round(record.commit.reloaded-record.from)} ms, ${record.detected?`failure seen (${record.detected.why}) ${Math.round(record.detected.at-(record.fault?.at??0))} ms after the fault`:'no failure seen'}, routed back${record.recovery?.confirmed?' and confirmed':' (not confirmed)'}`:'nothing routed'}`);
  }
@@ -1626,19 +1637,21 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
   const span={from:record.from,to:record.to};
   for(const [name,samples] of Object.entries(evidence.journeys)) observe(`continuity: ${name}, ${label}`,'continuity',[samples,span,{cadence,blindLimit}]);
   const routing={boundary:record.boundary,fault:record.fault,validated:record.validated&&{at:record.validated.at,passed:record.validated.passed},revalidated:record.revalidated&&{at:record.revalidated.at,passed:record.revalidated.passed},
-   commit:record.commit&&{from:record.commit.from,reloaded:record.commit.reloaded,to:record.commit.to},candidateLines:record.commit?null:candidateLinesIn(span),recovery:record.recovery,visits:visitsIn(span),addon:record.addon,held:record.held};
+   commit:record.commit&&{from:record.commit.from,reloaded:record.commit.reloaded,to:record.commit.to},candidateLines:record.commit?null:candidateLinesIn(span),recovery:record.recovery,visits:visitsIn(span),addon:record.addon,held:record.held,
+   // The routing seen in use: requests the gateway sent to the candidate from the commit to the route back.
+   candidateTried:record.commit?log.filter(line=>line.at>=record.commit.from+wallOffset&&line.at<=(record.recovery?.routed?.to??record.to)+wallOffset&&(line.to??[]).includes('candidate')).length:null};
   observe(`failure: ${label}: routing`,'failedCandidate',[routing]);
   // Its broken twin, the case's own record with the one thing the case proves taken away: routed back but never seen
   // serving A, or a request having reached a candidate that was never routed.
   brokenFixture(`failure: ${label}: routing`,'failedCandidate',[routing.commit?{...routing,recovery:{...routing.recovery,confirmed:false}}:{...routing,candidateLines:(routing.candidateLines??0)+1}]);
-  const {before,after,comment,held,stray}=record.flight;
+  const {before,after,comment,stray}=record.flight;
   const requests=[
    ...(before?[inFlightOf('a page asked just before the fault','GET',before.status,linesOfPair(before.pair))]:[]),
    ...(after?[inFlightOf('a page asked just after the fault','GET',after.status,linesOfPair(after.pair))]:[]),
    ...(comment?[inFlightOf('a comment sent through the Plan board gate just after the fault','POST',comment.status,linesOfPair(comment.pair),await commentsOf(comment.text))]:[]),
-   // A write the paused candidate was sent and held: it fails where it was sent, never sent to A; it stores nothing.
-   ...(held?[inFlightOf('a write the candidate held when it failed','POST',held.status,linesOfPair(held.pair),0)]:[]),
-   // The candidate-era tab's Server Action just after the failure: answered once by its own build, or refused and not stored.
+   // The candidate-era tab's Server Action just after the failure: answered once by its own build, or refused and not
+   // stored. Against a paused candidate it is the write the candidate holds: sent to it (its line's bytes), failed there
+   // when it is retired, and never sent to A.
    ...(stray?[(()=>{ const answers=stray.actions.filter(action=>typeof action.status==='number'); const lines=answers.flatMap(action=>action.request?log.filter(line=>line.request===action.request):[]);
      return inFlightOf('the candidate-era tab\'s Server Action just after the fault','POST',answers.length===1?answers[0].status:answers.length?`${answers.length} answers`:'no answer',lines,stray.storedNow===stray.aimed?1:0); })()]:[])];
   observe(`failure: ${label}: work in flight`,'inFlight',[requests]);
@@ -1654,7 +1667,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
     // is the person's later write over it, not a loss.
     {key:'a theme the candidate acknowledged before it failed, kept after the route back',count:record.ack?ackKept(record.ack,record.ack.themeAfter===record.ack.to||(record.flight.stray?.actions?.some(action=>action.status===200)&&record.ack.themeAfter===record.flight.stray.aimed)?record.ack.to:record.ack.themeAfter):null},
     ...record.writes.effects,
-    {key:'an Agent\'s Turn whose answer was lost, sent again with its send key: its event',count:turnEvents}];
+    {key:'an Agent\'s Turn whose answer was lost, sent again with its send key: its event',count:record.writes.landed?.turn===true?turnEvents:null}];
    observe(`failure: ${ackLabel}: writes across the failure exactly once`,'exactlyOnce',[writesOnce]);
    // Its broken twin: the comment sent again after its answer was lost, stored once more (a retry not kept once).
    brokenFixture(`failure: ${ackLabel}: writes across the failure exactly once`,'exactlyOnce',[writesOnce.map((effect,index)=>index===1?{...effect,count:(effect.count??1)+1}:effect)]);
@@ -1664,7 +1677,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
    refused:[...(record.validated?.refused??[]),...(record.revalidated?.refused??[])],detected:record.detected?{why:record.detected.why,afterFault:Math.round(record.detected.at-(record.fault?.at??0))}:null,
    routedBack:record.recovery?.routed?[Math.round(record.recovery.routed.from-record.from),Math.round(record.recovery.routed.to-record.from)]:null,confirmed:record.recovery?.confirmed??null,gate:record.recovery?.addon??null,denied:record.denied,
    ack:record.ack?{drawnBy:record.ack.drawnBy,saved:record.ack.pressed.saved===record.ack.to,themeAfter:record.ack.themeAfter===record.ack.to?'its own':'other',answers:record.ack.pressed.actions.map(action=>({status:action.status??null,error:action.error??null,identity:action.identity??null,notFound:action.notFound??null,to:action.request?log.filter(line=>line.request===action.request).map(line=>line.to):null}))}:null,
-   held:record.held,flight:Object.fromEntries(Object.entries(record.flight).map(([what,found])=>[what,found?.status??(found?.actions?found.actions.map(action=>action.status):null)])),writes:record.writes?{lost:record.writes.lost,answers:record.writes.answers,effects:record.writes.effects,turnEvents:record.writes.turnEvents}:null});
+   held:record.held,flight:Object.fromEntries(Object.entries(record.flight).map(([what,found])=>[what,found?.status??(found?.actions?found.actions.map(action=>action.status):null)])),writes:record.writes?{lost:record.writes.lost,landed:record.writes.landed,answers:record.writes.answers,effects:record.writes.effects,turnEvents:record.writes.turnEvents}:null});
  }
  evidence.failures={from:failuresFrom,to:failuresTo,cases:failureSummaries};
  // The work every case had in flight: the held Turns and their events, the first one's live read (it ends with its
