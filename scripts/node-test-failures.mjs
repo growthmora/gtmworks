@@ -1,7 +1,8 @@
 // A Node test runner reporter (#3633): one line of JSON for each test that failed of its own, with its file, line, the
 // names of the tests it sits in and its first error line, so `Full suite after merge` names a failing node test of the
 // fast job as it names a browser shard's (scripts/full-suite-tickets.mjs). A test that failed only because a subtest
-// did is left out: the subtest is the failure. The fast step names it beside `spec` (scripts/ci-fast.mjs):
+// did is left out: the subtest is the failure. So is a test cancelled because its suite failed (a `before` hook that
+// threw): the suite's own record names the hook's error, and its tests never ran (#3638's review). The fast step names it beside `spec` (scripts/ci-fast.mjs):
 //   node --test --test-reporter=spec --test-reporter-destination=stdout \
 //     --test-reporter=./scripts/node-test-failures.mjs --test-reporter-destination=<file> ...
 
@@ -25,7 +26,7 @@ export default async function* failures(source) {
     }
     if (type !== 'test:fail') continue;
     const error = data.details?.error;
-    if (error?.failureType === 'subtestsFailed') continue;
+    if (error?.failureType === 'subtestsFailed' || error?.failureType === 'cancelledByParent') continue;
     const names = [...(open.get(file) ?? []).slice(0, data.nesting), data.name];
     const cause = ownError(error);
     yield `${JSON.stringify({ file: relative(process.cwd(), file), line: data.line, name: names.join(' › '), failure: firstLine(cause?.message ?? cause) })}\n`;

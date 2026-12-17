@@ -48,8 +48,12 @@ test('the helper builds on the host network with the HTTPS proxy and no-proxy li
   assert.deepEqual(build(()=>env),['build',...withProxy,'-q','-t','gtmworks:ci','.']);
  // With the CA too: the secret first, then the proxy.
  assert.deepEqual(build(ca=>({NODE_EXTRA_CA_CERTS:ca,HTTPS_PROXY:proxy,NO_PROXY:noProxy})),['build','--secret','id=build-ca,src=<dir>/ca.crt',...withProxy,'-q','-t','gtmworks:ci','.']);
- // No HTTPS proxy (CI, a release), an empty one, or an HTTP proxy alone: the plain build on the build's own network.
- for(const env of [{},{HTTPS_PROXY:''},{HTTP_PROXY:proxy,http_proxy:proxy,NO_PROXY:noProxy}])
+ // This host's daemon named by its socket is this host's too.
+ assert.deepEqual(build(()=>({HTTPS_PROXY:proxy,NO_PROXY:noProxy,DOCKER_HOST:'unix:///var/run/docker.sock'})),['build',...withProxy,'-q','-t','gtmworks:ci','.']);
+ // No HTTPS proxy (CI, a release), an empty one, or an HTTP proxy alone: the plain build on the build's own network. So
+ // is a build by the install lane's machine (#3638's review): its host network is a container's, with no proxy on its
+ // 127.0.0.1, and its builds keep the network they had.
+ for(const env of [{},{HTTPS_PROXY:''},{HTTP_PROXY:proxy,http_proxy:proxy,NO_PROXY:noProxy},{HTTPS_PROXY:proxy,NO_PROXY:noProxy,DOCKER_HOST:'tcp://127.0.0.1:2375'}])
   assert.deepEqual(build(()=>env),['build','-q','-t','gtmworks:ci','.']);
 });
 

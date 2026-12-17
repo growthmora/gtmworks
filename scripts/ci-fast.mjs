@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process';
-import { appendFileSync, createWriteStream, mkdirSync } from 'node:fs';
+import { appendFileSync, createWriteStream, mkdirSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { rules } from './ci-classify.mjs';
@@ -143,6 +143,8 @@ async function main(argv) {
   const list = choose(steps, values.only);
   const results = await run(list, { skip: values.skip, env: { ...process.env, LEDGER: ledger } });
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${outputLine(results)}\n`);
+  // Each step's result beside its log, so `Full suite after merge` knows which red steps its named tests account for (#3633).
+  writeFileSync(`${ledger}/steps.json`, `${JSON.stringify(results)}\n`);
   process.exitCode = results.every(({ result }) => result !== 'failure' && result !== 'cancelled') ? 0 : 1;
 }
 

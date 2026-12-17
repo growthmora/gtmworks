@@ -15,9 +15,11 @@
 set -euo pipefail
 ca=()
 if [[ -n ${NODE_EXTRA_CA_CERTS:-} && -f $NODE_EXTRA_CA_CERTS ]]; then ca=(--secret "id=build-ca,src=$NODE_EXTRA_CA_CERTS"); fi
+# Only a build by this host's own daemon is handed the proxy (#3638's review): the install lane's machine (DOCKER_HOST
+# tcp://…) is a container of its own, whose host network has no proxy on its 127.0.0.1, so its builds stay as they were.
 proxy=()
 https_proxy=${HTTPS_PROXY:-${https_proxy:-}}
-if [[ -n $https_proxy ]]; then
+if [[ -n $https_proxy && ( -z ${DOCKER_HOST:-} || ${DOCKER_HOST} == unix://* ) ]]; then
   no_proxy=${NO_PROXY:-${no_proxy:-}}
   proxy=(--network host --build-arg "HTTPS_PROXY=$https_proxy" --build-arg "https_proxy=$https_proxy"
     --build-arg "NO_PROXY=$no_proxy" --build-arg "no_proxy=$no_proxy")

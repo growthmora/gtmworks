@@ -78,21 +78,29 @@ const shardJob = shard => (/^\d+$/.test(shard) ? `integration (${shard})` : unde
 const checkoutPath = path => String(path ?? '').replace(/^.*?\/(?=tests\/)/, '');
 
 /** The fast job's failing tests (#3633): its component tests from Vitest's JSON report, and its node tests as
- * scripts/node-test-failures.mjs writes them, so a failing `fast` job names them as a browser shard does. */
+ * scripts/node-test-failures.mjs writes them, so a failing `fast` job names them as a browser shard does. Each names
+ * the fast step it failed in. */
 export function fastTests({ components, node = [] } = {}) {
   const tests = [];
   for (const file of components?.testResults ?? []) {
     const path = checkoutPath(file.name);
     const failed = (file.assertionResults ?? []).filter(item => item.status === 'failed');
     for (const item of failed) {
-      tests.push({ kind: 'component', name: [path, ...(item.ancestorTitles ?? []), item.title].join(' › '), where: item.location ? `${path}:${item.location.line}` : path, failure: firstLine(item.failureMessages?.[0]) });
+      tests.push({ kind: 'component', step: 'components', name: [path, ...(item.ancestorTitles ?? []), item.title].join(' › '), where: item.location ? `${path}:${item.location.line}` : path, failure: firstLine(item.failureMessages?.[0]) });
     }
-    // A file that failed before any test of it did (it did not load, a hook threw) is a failure of its own.
-    if (failed.length === 0 && file.status === 'failed') tests.push({ kind: 'component', name: path, where: path, failure: firstLine(file.message) });
+    // A file's own error (it did not load, a hook threw, also after a test of it failed, #3638's review) is a failure of
+    // its own, and so is a failed file that names no error and no failed test.
+    if (file.message || (failed.length === 0 && file.status === 'failed')) tests.push({ kind: 'component', step: 'components', name: path, where: path, failure: firstLine(file.message) });
   }
-  for (const item of node) tests.push({ kind: 'node', name: `${item.file} › ${item.name}`, where: item.line ? `${item.file}:${item.line}` : item.file, failure: firstLine(item.failure) });
+  for (const item of node) tests.push({ kind: 'node', step: 'node', name: `${item.file} › ${item.name}`, where: item.line ? `${item.file}:${item.line}` : item.file, failure: firstLine(item.failure) });
   return tests;
 }
+
+/** The red steps of the fast job that none of its named tests failed in (lint, typecheck, a test step whose report named
+ * nothing), or undefined when the job wrote no step results: then its tests account for nothing on their own (#3638's
+ * review). */
+const unnamedSteps = (fast, tests) => fast?.steps?.filter(({ name, result }) => (result === 'failure' || result === 'cancelled')
+  && !tests.some(test => test.step === name)).map(({ name }) => name);
 
 /** A ticket's title: GitHub refuses one over 256 characters, so a longer one is cut the same way on every run. */
 export function ticketTitle(what) {
@@ -246,10 +254,13 @@ export function tickets({ jobs, shards, fast, sha, runUrl }) {
   const incident = [];
   for (const job of failed) {
     const own = testsOf(job);
-    if (perTest && own.length > 0) continue;
+    // The fast job runs checks beside its tests: its named tests stand for it only when they account for each red step.
+    const unnamed = job.name === 'fast' ? unnamedSteps(fast, own) : [];
+    if (perTest && own.length > 0 && unnamed?.length === 0) continue;
     const url = job.html_url ?? runUrl;
     const step = job.step || undefined;
-    const line = `- [${job.name}](${url}): ${job.conclusion === 'timed_out' ? 'timed out' : 'failed'}${step ? ` at the step \`${step}\`` : ''}${own.length > 0 ? `, ${own.length} tests failed:` : ', and named no failing test.'}`;
+    const also = own.length > 0 && unnamed?.length ? `; the steps ${names(unnamed.map(name => ({ name })))} failed naming no test` : '';
+    const line = `- [${job.name}](${url}): ${job.conclusion === 'timed_out' ? 'timed out' : 'failed'}${step ? ` at the step \`${step}\`` : ''}${own.length > 0 ? `, ${own.length} tests failed${also}:` : ', and named no failing test.'}`;
     const tests = own.map(test => `  - \`${test.name}\` (\`${test.where}\`): ${quote(test.failure)}`);
     // The comment its own ticket from before gets, while that ticket is open.
     const { title, comment } = ticket({ title: ticketTitle(`job ${job.name}`), what: `The job \`${job.name}\``, detail: 'The job', sha, runUrl, lines: [line, ...tests] });
@@ -465,10 +476,13 @@ export function fileTickets({ repository, sha, items, gh, log = console.log }) {
 
 /** The fast job's reports under the folder (`fast-tests/`, #3633); one it did not write, or an unreadable one, is none. */
 function readFast(folder) {
-  const read = (file, parse) => { try { return existsSync(file) ? parse(readFileSync(file, 'utf8')) : undefined; } catch { return undefined; } };
+  const parse = text => { try { return JSON.parse(text); } catch { return undefined; } };
+  const read = file => (existsSync(join(folder, 'fast-tests', file)) ? readFileSync(join(folder, 'fast-tests', file), 'utf8') : undefined);
   return {
-    components: read(join(folder, 'fast-tests', 'components.json'), JSON.parse),
-    node: read(join(folder, 'fast-tests', 'node-failures.jsonl'), text => text.split('\n').filter(Boolean).map(line => JSON.parse(line))) ?? [],
+    components: parse(read('components.json')),
+    // A line that does not read (one cut short) is left out, never the lines beside it.
+    node: (read('node-failures.jsonl') ?? '').split('\n').filter(Boolean).map(parse).filter(Boolean),
+    steps: parse(read('steps.json')),
   };
 }
 
