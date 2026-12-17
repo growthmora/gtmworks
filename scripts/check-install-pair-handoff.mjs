@@ -568,7 +568,9 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  /** A theme pressed in a tab: the Server Action of the build that drew the tab, answered by whoever the gateway routes it to. */
  const pressTheme=async(page,theme,person,wait=2500)=>{
   const actions=[];
-  const listen=response=>{ if(response.request().method()==='POST'&&response.request().headers()['next-action']) actions.push({status:response.status(),action:response.request().headers()['next-action'].slice(0,8),identity:response.request().headers()['x-deployment-id']===builds.A?'A':response.request().headers()['x-deployment-id']===builds.B?'B':null,notFound:response.headers()['x-nextjs-action-not-found']??null,request:response.headers()['x-pair-request']??null}); };
+  // Each answer's own body is waited for (#3526): `complete` is true only once the tab received all of it, false when
+  // the connection was cut mid-answer, and absent while it is still arriving, so a cut-off 200 acknowledges nothing.
+  const listen=response=>{ if(response.request().method()==='POST'&&response.request().headers()['next-action']) { const answer={status:response.status(),action:response.request().headers()['next-action'].slice(0,8),identity:response.request().headers()['x-deployment-id']===builds.A?'A':response.request().headers()['x-deployment-id']===builds.B?'B':null,notFound:response.headers()['x-nextjs-action-not-found']??null,request:response.headers()['x-pair-request']??null}; actions.push(answer); response.finished().then(error=>{ answer.complete=error===null; },()=>{ answer.complete=false; }); } };
   page.on('response',listen);
   const from=Date.now();
   await page.locator(`#ac-th-${theme}`).click({timeout:10000}).catch(error=>actions.push({error:String(error.message).slice(0,120)}));
@@ -1645,7 +1647,9 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
   const routing={boundary:record.boundary,fault:record.fault,validated:record.validated&&{at:record.validated.at,passed:record.validated.passed},revalidated:record.revalidated&&{at:record.revalidated.at,passed:record.revalidated.passed},
    commit:record.commit&&{from:record.commit.from,reloaded:record.commit.reloaded,to:record.commit.to},candidateLines:record.commit?null:candidateLinesIn(span),recovery:record.recovery,visits:visitsIn(span),addon:record.addon,held:record.held,
    // The routing seen in use: requests the gateway sent to the candidate from the commit to the route back.
-   candidateTried:record.commit?log.filter(line=>line.at>=record.commit.from+wallOffset&&line.at<=(record.recovery?.routed?.to??record.to)+wallOffset&&(line.to??[]).includes('candidate')).length:null};
+   candidateTried:record.commit?log.filter(line=>line.at>=record.commit.from+wallOffset&&line.at<=(record.recovery?.routed?.to??record.to)+wallOffset&&(line.to??[]).includes('candidate')).length:null,
+   // The failover seen: requests logged after the fault whose own line tried the candidate and then A (`web`).
+   kind:record.kind,fellBack:record.commit&&record.fault?log.filter(line=>line.at>=record.fault.at+wallOffset&&line.at<=record.to+wallOffset&&(line.to??[]).indexOf('candidate')!==-1&&(line.to??[]).indexOf('web')>(line.to??[]).indexOf('candidate')).length:null};
   observe(`failure: ${label}: routing`,'failedCandidate',[routing]);
   // Its broken twin, the case's own record with the one thing the case proves taken away: routed back but never seen
   // serving A, or a request having reached a candidate that was never routed.
@@ -1659,7 +1663,8 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
    // stored. Against a paused candidate it is the write the candidate holds: sent to it (its line's bytes), failed there
    // when it is retired, and never sent to A.
    ...(stray?[(()=>{ const answers=stray.actions.filter(action=>typeof action.status==='number'); const lines=answers.flatMap(action=>action.request?log.filter(line=>line.request===action.request):[]);
-     return inFlightOf('the candidate-era tab\'s Server Action just after the fault','POST',answers.length===1?answers[0].status:answers.length?`${answers.length} answers`:'no answer',lines,stray.storedNow===stray.aimed?1:0); })()]:[])];
+     const status=answers.length===1?answers[0].complete===true?answers[0].status:`${answers[0].status}, its body ${answers[0].complete===false?'cut off':'not seen finish'}`:answers.length?`${answers.length} answers`:'no answer';
+     return {...inFlightOf('the candidate-era tab\'s Server Action just after the fault','POST',status,lines,stray.storedNow===stray.aimed?1:0),...(record.kind==='slow'?{reaches:'candidate'}:{})}; })()]:[])];
   observe(`failure: ${label}: work in flight`,'inFlight',[requests]);
   // Its broken twin: the comment sent just after the fault, sent once more to the owner after its first sending (a
   // blind resend).

@@ -35,7 +35,7 @@ const passing = {
   distinctBuilds: [[{ name: 'A', identity: 'ga' }, { name: 'B', identity: 'gb' }]],
   noExposure: [[{ place: 'client files', found: false }]],
   refusedRequests: [[{ what: 'unknown identity', status: 421 }]],
-  failedCandidate: [{ boundary: 'before routing', fault: { at: 5 }, validated: { at: 10, passed: false }, commit: null, candidateLines: 0, visits: [{ at: 1, identity: 'A' }], held: { turns: 1, boardStream: true } }],
+  failedCandidate: [{ boundary: 'before routing', fault: { at: 5 }, validated: { at: 10, passed: false }, commit: null, candidateLines: 0, visits: [{ at: 1, identity: 'A' }], held: { turns: 1, boardStream: true }, addon: { running: 'sha256:a', pinned: 'sha256:a' } }],
   inFlight: [[{ what: 'a page', method: 'GET', status: 200, to: ['candidate', 'web'], sent: [600, 600] }]],
 };
 const broken = {
