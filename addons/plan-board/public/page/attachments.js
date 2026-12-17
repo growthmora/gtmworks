@@ -56,13 +56,14 @@ export function drawAttachments(card) {
     // An image's or a PDF's thumbnail is one more door to the viewer its name opens (#3613): the picture is what is clicked.
     const open = () => { held.viewing = { attachment: attachment.id }; held.popover = null; drawCard(); cardWindow.querySelector('.viewer')?.focus(); };
     const opens = !attachment.url && inViewer(attachment);
-    const thumbAs = (attributes, ...inside) => opens
-      ? el('button', { type: 'button', ...attributes, 'aria-hidden': undefined, 'data-focus': `thumb-${attachment.id}`, 'aria-label': t('openAttachment', attachment.name), onclick: open }, ...inside)
-      : el('span', attributes, ...inside);
+    // A thumbnail that opens is a button named as its name is; any other is a picture the name beside it says.
+    const thumbOf = (attributes, ...inside) => opens
+      ? el('button', { type: 'button', ...attributes, 'data-focus': `thumb-${attachment.id}`, 'aria-label': t('openAttachment', attachment.name), onclick: open }, ...inside)
+      : el('span', { ...attributes, 'aria-hidden': 'true' }, ...inside);
     const thumb = attachment.url
       ? el('span', { class: 'thumb link', 'aria-hidden': 'true', text: hostOf(attachment.url).slice(0, 1).toUpperCase() })
-      : isImage(attachment) ? thumbAs({ class: 'thumb' }, el('img', { src: fileAddress(attachment.file), alt: '', loading: 'lazy' }))
-        : thumbAs({ class: 'thumb file', 'aria-hidden': 'true', text: (attachment.name.split('.').pop() ?? '').slice(0, 4).toUpperCase() || 'FILE' });
+      : isImage(attachment) ? thumbOf({ class: 'thumb' }, el('img', { src: fileAddress(attachment.file), alt: '', loading: 'lazy' }))
+        : thumbOf({ class: 'thumb file', text: (attachment.name.split('.').pop() ?? '').slice(0, 4).toUpperCase() || 'FILE' });
     const name = attachment.url
       ? el('a', { href: attachment.url, target: '_blank', rel: 'noopener noreferrer', dir: 'auto', class: 'attachment-name', 'aria-label': t('visitLink', attachment.name), text: attachment.name })
       : opens

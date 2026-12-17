@@ -488,6 +488,9 @@ test('in the browser, a comment whose 201 is cut after its headers is sent again
   await expect(comments.nth(1)).toContainText(first);
   expect(attempts.slice(2).map(one=>one.request)).toEqual(Array(2).fill(attempts[2].request));
   expect(attempts[2].request).not.toBe(attempts[0].request);
+  const [savedSecond]=await laneRowsAsync<{id:string}>(`select id from plan_board.comments where card_id='${card}' and body=${literal(second)}`);
+  await expect(comments.nth(0)).toHaveAttribute('data-comment',savedSecond.id);
+  await expect(seen.locator('.history-item.comment')).toHaveCount(2);
   expect(await effects(card,second)).toEqual({comments:1,history:1,told:0});
 
   // Cut twice, the retry too: said maybe saved, the words kept with their key, the history read again shows it once, and
