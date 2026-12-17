@@ -409,7 +409,7 @@ export function fileTickets({ repository, sha, items, gh, log = console.log }) {
     const relabel = (number, labels) => write(gh, 'PUT', `repos/${repository}/issues/${number}/labels`, { labels });
     const markReady = (number, labels, why) => {
       try { relabel(number, swap(labels, 'needs-info', 'ready-for-agent')); }
-      catch (error) { log(`::warning::could not mark #${number} ready once ${why}: ${firstLineOf(error)}`); failed = true; }
+      catch (error) { log(`::warning::could not mark #${number} ready ${why}: ${firstLineOf(error)}`); failed = true; }
     };
     let rest = [];
     for (const job of item.jobs) {
@@ -427,7 +427,7 @@ export function fileTickets({ repository, sha, items, gh, log = console.log }) {
       if (held.length === 0) continue;
       // An incident left `needs-info` by a run whose evidence or label write failed is ready once this run's is on it (#3640).
       if (comment(incident.number, incidentComments({ jobs: held, sha: at, runUrl: url })) && labelsOf(incident).includes('needs-info') && !building(incident))
-        markReady(incident.number, labelsOf(incident), 'its jobs\' evidence was on it again');
+        markReady(incident.number, labelsOf(incident), 'once its jobs\' evidence was on it again');
       rest = rest.filter(job => !held.includes(job));
     }
     if (rest.length === 0) return;
@@ -454,15 +454,12 @@ export function fileTickets({ repository, sha, items, gh, log = console.log }) {
           try { write(gh, 'PATCH', `repos/${repository}/issues/${target.number}`, { body: withChecks(now.body, rest, at, url) }); written = true; }
           catch (error) {
             log(`::warning::could not add ${rest.length} jobs to the checks of #${target.number} (${firstLineOf(error)}); they open an incident of their own`);
-            if (ready) {
-              try { relabel(target.number, labels); }
-              catch (again) { log(`::warning::could not mark #${target.number} ready again: ${firstLineOf(again)}`); failed = true; }
-            }
+            if (ready) markReady(target.number, waiting, 'again');
           }
         }
         if (written) {
           if (comment(target.number, incidentComments({ jobs: rest, sha: at, runUrl: url, added: rest })) && waiting.includes('needs-info'))
-            markReady(target.number, waiting, 'its new jobs\' evidence was on it');
+            markReady(target.number, waiting, 'once its new jobs\' evidence was on it');
           return;
         }
       }

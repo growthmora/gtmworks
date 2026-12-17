@@ -159,7 +159,8 @@ test('the local install lane builds the Add-on and the area\'s fixed release ima
  assert.ok(keep>0,'the fixed release image is built by keep_release_image');
  assert.ok(keep<lane.indexOf('docker save $images')&&keep<lane.indexOf('bash "$lane" start'),'on this host, before the machine starts');
  assert.match(lane,/images="\$images gtmworks-release:\$commit"/);
- assert.match(read('scripts/ci-install-lib.sh'),/bash scripts\/docker-build\.sh -q \$\{args\[@\]\+"\$\{args\[@\]\}"\} -t "gtmworks-release:\$commit" "\$source"/);
+ // Through the session's proxy for every host: the release's Dockerfile cannot trust the CA of the direct route.
+ assert.match(read('scripts/ci-install-lib.sh'),/NO_PROXY= no_proxy= bash scripts\/docker-build\.sh -q \$\{args\[@\]\+"\$\{args\[@\]\}"\} -t "gtmworks-release:\$commit" "\$source"/);
  // The area named, or for the whole proof one area of each fixed commit, so every commit is built.
  const lib=read('scripts/ci-install-lib.sh');
  const commitOf=area=>spawnSync('bash',['-c','. scripts/ci-install-lib.sh; area_release_commit "$1"','_',area],{encoding:'utf8'}).stdout;
