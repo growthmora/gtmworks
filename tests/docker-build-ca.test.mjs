@@ -36,6 +36,23 @@ test('the helper hands the CA the host trusts to the build as a secret, and only
   assert.deepEqual(build(env),['build','-q','-t','gtmworks:ci','.']);
 });
 
+// #3629: a cloud session reaches HTTPS hosts only through its own proxy on the host's 127.0.0.1, which a build's own
+// network cannot reach, so the app image's fonts could not be fetched. Only the HTTPS proxy goes to the build: the
+// session's proxy answers plain HTTP with 405, which made apt in the sandbox image exit 100.
+test('the helper builds on the host network with the HTTPS proxy and no-proxy list only when a proxy is set, and never hands over an HTTP proxy',()=>{
+ const proxy='http://127.0.0.1:41131';
+ const noProxy='localhost,127.0.0.1,registry.npmjs.org';
+ const withProxy=['--network','host','--build-arg',`HTTPS_PROXY=${proxy}`,'--build-arg',`https_proxy=${proxy}`,'--build-arg',`NO_PROXY=${noProxy}`,'--build-arg',`no_proxy=${noProxy}`];
+ // Either spelling of the variables, and an HTTP proxy beside them that the build never gets.
+ for(const env of [{HTTPS_PROXY:proxy,NO_PROXY:noProxy},{https_proxy:proxy,no_proxy:noProxy},{HTTPS_PROXY:proxy,NO_PROXY:noProxy,HTTP_PROXY:proxy,http_proxy:proxy}])
+  assert.deepEqual(build(()=>env),['build',...withProxy,'-q','-t','gtmworks:ci','.']);
+ // With the CA too: the secret first, then the proxy.
+ assert.deepEqual(build(ca=>({NODE_EXTRA_CA_CERTS:ca,HTTPS_PROXY:proxy,NO_PROXY:noProxy})),['build','--secret','id=build-ca,src=<dir>/ca.crt',...withProxy,'-q','-t','gtmworks:ci','.']);
+ // No HTTPS proxy (CI, a release), an empty one, or an HTTP proxy alone: the plain build on the build's own network.
+ for(const env of [{},{HTTPS_PROXY:''},{HTTP_PROXY:proxy,http_proxy:proxy,NO_PROXY:noProxy}])
+  assert.deepEqual(build(()=>env),['build','-q','-t','gtmworks:ci','.']);
+});
+
 test('every npm step of the Dockerfile trusts the build CA only while it runs, and the image keeps nothing of it',()=>{
  const dockerfile=read('Dockerfile');
  const runs=dockerfile.replace(/\\\n/g,' ').split('\n').filter(line=>/^RUN\b/.test(line));
