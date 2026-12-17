@@ -444,3 +444,36 @@ test('a refused send keeps a copy another send adopted meanwhile, and a file put
  assert.equal((await sendStaged(/** @type {any} */(turns(replacing)),{conversation:first,message:'Draft',files:[draft],links:[],refs:[]})).state,'refused');
  assert.equal(String(copyAt('draft.png')),'a Manager\'s own file','a file put under the name since stays');
 });
+
+// #3622's review: a removal and an adoption of the same copy never overlap. While a refused send is reading the copy it is
+// about to take back, a second send with the same bytes writes a numbered copy of its own instead of adopting that one,
+// so the copy the second send's words name is never removed.
+test('a send that meets a copy being taken back writes its own, and the copy its words name stays',async()=>{
+ const AGENT='ag-3a000000000000000000000000036221';
+ fake.settings.profiles.set(AGENT,{...fake.settings.profiles.get(PROFILE)});
+ const work=`/opt/data/work/${AGENT}`;
+ fake.settings.files.set(work,[]);
+ const agentConnection={...connection,profile:AGENT};
+ const copyAt=name=>fake.settings.fileBytes.get(`${work}/attachments/${name}`)?.body;
+ const turns=(send)=>({...staging,turns:{...staging.turns,...(send?{send}:{}),copyToWork:files=>copyFilesToWork(agentConnection,files),uncopyFromWork:copies=>removeWorkCopies(agentConnection,copies)}});
+ const first=randomUUID(); const second=randomUUID();
+ await openTurns(agentConnection,{conversation:first,session:null});
+ await openTurns(agentConnection,{conversation:second,session:null});
+ const chart=fileOf('chart.png','image/png','\x89PNG\r\n\x1a\nchart');
+ let secondPaths=null; let refusing=false;
+ // The refused send's removal is held as it reads its copy, while the second send stages the same image.
+ fake.settings.fileReading=async path=>{
+  if(!refusing||!path.endsWith('/attachments/chart.png')) return;
+  refusing=false;
+  const copied=await copyFilesToWork(agentConnection,[{name:'chart.png',body:chart.body}]);
+  secondPaths=copied.state==='copied'?copied.paths:null;
+ };
+ try {
+  const busy=async()=>{ refusing=true; return {state:'busy'}; };
+  assert.equal((await sendStaged(/** @type {any} */(turns(busy)),{conversation:first,message:'Chart',files:[chart],links:[],refs:[]})).state,'refused');
+ } finally { fake.settings.fileReading=null; }
+ assert.ok(secondPaths,'the second send staged its copy');
+ const named=secondPaths[0].split('/').at(-1);
+ assert.notEqual(named,'chart.png','it did not adopt the copy being taken back');
+ assert.ok(copyAt(named),'the copy its words name stays');
+});
