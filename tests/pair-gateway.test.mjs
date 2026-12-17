@@ -56,7 +56,7 @@ const server=createServer((asked,answer)=>{
  });
 });
 const stopping=drainOnClose(server);
-server.listen(3000);
+server.listen(Number(process.env.PORT));
 process.on('SIGTERM',()=>{ void stopping.close().then(()=>process.exit(0)); });
 `;
 
@@ -77,7 +77,7 @@ async function page(/** @type {string} */ path,/** @type {RequestInit} */ init={
  } catch(error) { return {error:String(/** @type {any} */ (error).cause?.code??/** @type {any} */ (error).message),took:performance.now()-at}; }
 }
 /** A stand-in page process on the run's network. */
-const startPage=(/** @type {string} */ name,/** @type {string} */ identity,/** @type {string[]} */ alias=[])=>docker('run','-d','--name',name,'--network',run,...alias,'-e',`IDENTITY=${identity}`,
+const startPage=(/** @type {string} */ name,/** @type {string} */ identity,/** @type {string[]} */ alias=[])=>docker('run','-d','--name',name,'--network',run,...alias,'-e',`IDENTITY=${identity}`,'-e','PORT=3000',
  '-v',`${join(folder,'stand-in.mjs')}:/stand-in.mjs:ro`,'-v',`${join(root,'lib/graceful-close.mjs')}:/lib/graceful-close.mjs:ro`,/** @type {string} */ (nodeImage),'node','/stand-in.mjs');
 /** A fresh candidate B for a case, routed to at its address. */
 async function freshCandidate() {
