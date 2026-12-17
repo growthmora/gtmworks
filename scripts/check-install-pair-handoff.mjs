@@ -696,8 +696,6 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
   const from=Date.now();
   await page.locator(`#ac-th-${theme}`).click({timeout:10000}).catch(error=>actions.push({error:String(error.message).slice(0,120)}));
   await sleep(wait);
-  // An answer still arriving is given up to five seconds more to finish before it is read as not seen whole.
-  for(const end=now()+5000;now()<end&&actions.some(action=>typeof action.status==='number'&&action.complete===undefined);) await sleep(100);
   page.off('response',listen);
   completeFrom(actions,await answersRead(page));
   return {actions,saved:await themeOf(person),from,to:Date.now()};
