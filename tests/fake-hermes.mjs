@@ -1181,6 +1181,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   libraryCut:false,
   // Awaited once just before an upload's file is placed (#1497): a test lands another write there.
   beforeLibraryUpload:/** @type {(()=>Promise<unknown>)|null} */(null),
+  // Awaited as a work file is read, given its path (#3622's review): a test lands another send there.
+  fileReading:/** @type {((path:string)=>unknown)|null} */(null),
   // The work sandbox is stopped (#395, #398): the profile's ssh workspace cannot be reached, so `/api/fs/*` answers 503
   // while the Engine's own read-only mount still lists the work folder.
   sandboxDown:false,
@@ -2632,6 +2634,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    // size, the type, whether more follows and whether it reads as binary (hermes_cli/web_routers/files.py 1032-1079).
    if(url.pathname==='/api/fs/read-text'&&request.method==='GET') {
     const path=url.searchParams.get('path')||'';
+    if(settings.fileReading) await settings.fileReading(path);
     const engine=inSandbox(path); if(!engine) return send(response,404,{detail:'File not found'});
     const found=fileAt(path,engine); if(!found) return;
     const data=Buffer.from(found.file.body);
@@ -2640,6 +2643,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    }
    if(url.pathname==='/api/fs/download'&&['GET','HEAD'].includes(request.method)) {
     const path=url.searchParams.get('path')||'';
+    if(settings.fileReading) await settings.fileReading(path);
     const engine=inSandbox(path); if(!engine) return send(response,404,{detail:'File not found'});
     const found=fileAt(path,engine); if(!found) return;
     return attachment(found.entry.name,found.file.type??mimeOf(found.entry.name),Buffer.from(found.file.body));

@@ -135,8 +135,9 @@ test('evidence formats are placed by the order they came, not by their ticket\'s
   const once = { check: 'exactlyOnce', args: [[{ key: 'saved', count: 1 }]] };
   // The order the formats came in: #3532, #3526's branch before it took in #3561, #3561, then #3615 (the branch with
   // #3561 in it, which records the matrix), then #3591 (the owner read matched by its render's own id). Their numbers are
-  // not that order: #3591 comes after #3615.
+  // not that order: #3591 comes after #3615, then #3623 (a start's connections judged by their observed end), then #3619.
   assert.equal(evidenceFormats.indexOf(3591), evidenceFormats.indexOf(3615) + 1);
+  assert.equal(evidenceFormats.indexOf(3623), evidenceFormats.indexOf(3591) + 1);
   const judged = format => judgeAgain({ format, observations: { case: refused, older: once, ownerRead: once } }, expected);
   const current = judged(3615);
   assert.equal(current.case.verdict, 'pass');
@@ -259,7 +260,7 @@ test('a case whose marked read went straight to A stays inconclusive, whatever o
 
 test('since #3619 the run writes format 3619: the witnessed routing and the finished Server Action answers are defined by it', () => {
   assert.equal(evidenceFormat, 3619);
-  assert.equal(evidenceFormats.at(-2), 3591);
+  assert.equal(evidenceFormats.at(-2), 3623);
   const witnessed = expectedObservations.filter(found => /^failure: (slow|unready|dead) candidate, (during commit|immediately after commit|after an acknowledged write): routing$/.test(found.name));
   assert.equal(witnessed.length, 9);
   for (const found of witnessed) assert.equal(found.defined, 3619, found.name);
@@ -269,7 +270,7 @@ test('since #3619 the run writes format 3619: the witnessed routing and the fini
     ...failureCases.filter(label => label.endsWith('after an acknowledged write')).map(label => `failure: ${label}: writes across the failure exactly once`)]) {
     const found = expectedObservations.find(observation => observation.name === name);
     assert.equal(found?.defined, 3619, name);
-    const replayed = judgeAgain({ format: 3591, observations: { [name]: { check: found.check, args: found.check === 'oneOwner' ? [[{ id: 'x', owner: 'web', destinations: ['web'], effects: 1 }]] : [[{ key: 'saved', count: 1 }]] } } }, [found]);
-    assert.equal(replayed[name].verdict, 'inconclusive', `${name}: #3591's evidence took the finish from finished(), which never resolved`);
+    const replayed = judgeAgain({ format: 3623, observations: { [name]: { check: found.check, args: found.check === 'oneOwner' ? [[{ id: 'x', owner: 'web', destinations: ['web'], effects: 1 }]] : [[{ key: 'saved', count: 1 }]] } } }, [found]);
+    assert.equal(replayed[name].verdict, 'inconclusive', `${name}: #3623's evidence took the finish from finished(), which never resolved`);
   }
 });

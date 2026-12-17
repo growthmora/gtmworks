@@ -164,7 +164,7 @@ test('the owner read is matched by its render\'s own id: the member-page probe\'
 
 test('a private check\'s one-answer Engine call passes; a socket held past the check, or a connection outside every check, is an effect (#3591)', () => {
   const window = { wallFrom: 1000, wallTo: 2000 };
-  const connection = (from, to, what = 'out gtmworks-engine-first:9119') => ({ at: 1, kind: 'connection', what, from, to });
+  const connection = (from, gone, what = 'out gtmworks-engine-first:9119') => ({ at: 1, kind: 'connection', what, from, to: gone === null ? from : gone - 250, gone });
   const pages = ['home', 'account'].map(page => ({ page, status: 200, location: null, build: 'B', signedIn: true, signInForm: false }));
   const judged = connections => privateStartup({ ...withRequests({ sampled: 4, ready: 10, unread: [], effects: [], connections, requests: [] }, [window], { from: 0, to: 30000 }), pages });
   assert.equal(judged([connection(1200, 1500)]).verdict, 'pass', 'opened and closed inside the check: a call of one answer');
@@ -174,6 +174,8 @@ test('a private check\'s one-answer Engine call passes; a socket held past the c
   assert.equal(judged([connection(500, 1500)]).verdict, 'fail', 'opened before the check');
   assert.equal(judged([connection(2500, 2600)]).verdict, 'fail', 'opened after the check');
   assert.equal(judged([connection(1200, 1500, 'in rest:3000')]).verdict, 'fail', 'an inbound connection is no call the check made');
+  assert.equal(judged([connection(1200, 1500, 'out rest:3000')]).verdict, 'fail', 'a connection to the database API is no Engine call');
+  assert.equal(judged([connection(1200, null)]).verdict, 'fail', 'seen once inside the check, its later polls failed: never seen gone, not proved closed');
   assert.equal(judged([connection(1200, 1500), connection(2500, 2600)]).verdict, 'fail', 'a one-answer call beside a connection outside the check');
   // The same connection at any other start, where no check ran, is an effect.
   const start = withRequests({ sampled: 4, ready: 10, unread: [], effects: [], connections: [connection(1200, 1500)], requests: [] }, [], { from: 0, to: 30000 });
@@ -252,4 +254,52 @@ test('evidence recorded before an observation was defined as it is now certifies
   const old = judgeAgain({ format: evidenceFormat, observations: { 'candidate start-up: private signed-in checks': { check: 'quietStartup', args: [{ sampled: 4, effects: [] }] } } });
   assert.equal(old['missing: candidate start-up: private signed-in checks'].verdict, 'inconclusive');
   assert.notEqual(overall(old), 'go');
+});
+
+test('a start observed before #3623 certifies none of the start-up observations, yet its failures stand (#3623)', () => {
+  const pages = ['home', 'account'].map(page => ({ page, status: 200, location: null, build: 'B', signedIn: true, signInForm: false }));
+  const healthy = { sampled: 4, ready: 10, unread: [], effects: [], privateReads: [{ at: 1, what: 'out rest:3000', method: 'CALL' }], pages };
+  for (const name of ['candidate start-up: first start, before traffic and while warming', 'candidate start-up: repeated starts', 'candidate start-up: private signed-in checks']) {
+    const expected = expectedObservations.filter(found => found.name === name);
+    assert.equal(expected[0].defined, 3623, name);
+    const observation = { check: expected[0].check, args: [healthy] };
+    assert.equal(judgeAgain({ format: 3591, observations: { [name]: observation } }, expected)[name].verdict, 'inconclusive', `${name}: a 3591 run's pass, which may have counted a brief non-Engine connection as a read`);
+    assert.equal(judgeAgain({ format: evidenceFormat, observations: { [name]: observation } }, expected)[name].verdict, 'pass', name);
+    const broken = { check: expected[0].check, args: [{ ...healthy, effects: [{ at: 1, what: 'out gtmworks-engine-first:9119', kind: 'connection' }] }] };
+    assert.equal(judgeAgain({ format: 3591, observations: { [name]: broken } }, expected)[name].verdict, 'fail', `${name}: an older failure stays one`);
+  }
+});
+
+test('a failed poll of the connections proves nothing: it is missing coverage, never a connection seen gone (#3591)', async () => {
+  const { connectionLives, tcpTable } = await import('../scripts/pair-handoff-connections.mjs');
+  const header = '  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode';
+  const engine = '   1: 0200A8C0:A1B2 0300A8C0:23A7 01 00000000:00000000 00:00000000 00000000  1000        0 1 1 0 20 4 30 10 -1';
+  assert.deepEqual(tcpTable({ code: 0, out: `${header}\n${engine}\n` }), [{ local: { ip: '192.168.0.2', port: 0xA1B2 }, remote: { ip: '192.168.0.3', port: 9127 }, state: 'established' }]);
+  assert.deepEqual(tcpTable({ code: 0, out: `${header}\n` }), [], 'a table with no connection: none');
+  assert.equal(tcpTable({ code: 1, out: '' }), null, 'the read failed');
+  assert.equal(tcpTable({ code: 0, out: '' }), null, 'nothing read, though the shell said it went well: not a container with no connections');
+  assert.equal(tcpTable({ code: 0, out: 'cat: /proc/net/tcp: No such file or directory\n' }), null, 'no table');
+
+  const one = [{ ends: '41394 192.168.0.3:9127', what: 'out gtmworks-engine-first:9127' }];
+  const lives = connectionLives();
+  lives.poll(one, 1200, 1);
+  lives.poll(null, 1450, 2);
+  lives.poll(null, 1700, 3);
+  assert.equal(lives.lives[0].gone, null, 'failed polls end no life');
+  assert.equal(lives.unread, true, 'and are missing coverage');
+  lives.poll([], 1950, 4);
+  assert.equal(lives.lives[0].gone, 1950, 'only a successful poll without it sees it gone');
+  lives.poll(one, 2200, 5);
+  assert.equal(lives.lives.length, 2, 'the same ends seen again later are another connection');
+
+  const clean = connectionLives();
+  clean.poll(one, 1200, 1); clean.poll([], 1450, 2);
+  assert.equal(clean.unread, false);
+  // As judged: a connection whose polls failed after it was seen is never a one-answer call, and the observation stays
+  // short of a pass for the missing coverage.
+  const pages = ['home', 'account'].map(page => ({ page, status: 200, location: null, build: 'B', signedIn: true, signInForm: false }));
+  const judged = (log, unread) => privateStartup({ ...withRequests({ sampled: 4, ready: 10, unread, effects: [], connections: log.lives, requests: [] }, [{ wallFrom: 1000, wallTo: 2000 }], { from: 0, to: 30000 }), pages }).verdict;
+  const hidden = connectionLives(); hidden.poll(one, 1200, 1); hidden.poll(null, 1450, 2);
+  assert.equal(judged(hidden, ['connections']), 'fail', 'never seen gone: an effect');
+  assert.equal(judged(clean, []), 'pass', 'seen gone inside the check: its call of one answer');
 });

@@ -37,6 +37,7 @@ import { performance } from 'node:perf_hooks';
 import { chromium } from 'playwright';
 import { answersRead, completeFrom, watchAnswers } from './pair-answer-whole.mjs';
 import { compareBuilds, identityFrom } from './pair-build-identity.mjs';
+import { connectionLives, tcpTable } from './pair-handoff-connections.mjs';
 import { acknowledgedWrite, destinationsOf, evidenceFormat, failoverWitness, failureCases, faultBoundary, heldCases, judgeAgain, liveReadCarried, overall, ownerReadDuring, routedTo, withRequests, witnessedCases } from './pair-handoff-verdict.mjs';
 import { ownerKey, ownerKeyHeader, openTurnsPath } from '../lib/open-turns-read.mjs';
 
@@ -145,18 +146,11 @@ async function addressBook() {
  }
  return book;
 }
-/** A container's TCP connections, read from its own /proc/net/tcp and tcp6: established and opening ones, with each end. */
+/** A container's TCP connections, read from its own /proc/net/tcp and tcp6: established and opening ones, with each end,
+ * or null when the read failed (scripts/pair-handoff-connections.mjs tcpTable). The IPv4 table must be read; tcp6 may be
+ * absent. */
 async function connectionsOf(container) {
- const read=await inside(container,['sh','-c','cat /proc/net/tcp; cat /proc/net/tcp6 2>/dev/null; true'],{timeout:10000});
- if(read.code!==0) return null;
- const ipv4=(/** @type {string} */ hex)=>hex.match(/../g).reverse().map(part=>parseInt(part,16)).join('.');
- const address=(/** @type {string} */ value)=>{
-  const [ip,port]=value.split(':');
-  const plain=ip.length===8?ipv4(ip):ip.startsWith('0000000000000000FFFF0000')?ipv4(ip.slice(24)):ip;
-  return {ip:plain,port:parseInt(port,16)};
- };
- return read.out.split('\n').map(line=>line.trim().split(/\s+/)).filter(parts=>/^\d+:$/.test(parts[0]??'')&&['01','02'].includes(parts[3]))
-  .map(parts=>({local:address(parts[1]),remote:address(parts[2]),state:parts[3]==='01'?'established':'opening'}));
+ return tcpTable(await inside(container,['sh','-c','cat /proc/net/tcp && { cat /proc/net/tcp6 2>/dev/null; true; }'],{timeout:10000}));
 }
 
 // ---- The install and its people ------------------------------------------------------------------------------------
@@ -669,11 +663,15 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
   const unread=new Set();
   /** @type {Map<number,{from:number,to:number}>} each outbound connection to the gateway, by its local port */
   const held=new Map();
-  /** @type {Map<string,{at:number,kind:string,what:string,from:number,to:number}>} every other connection, by both its ends */
-  const lives=new Map();
+  /** Every other connection's life across the polls (scripts/pair-handoff-connections.mjs, #3591): a poll that fails proves
+   * nothing, so only a later successful one ends a life, and a failed poll is missing coverage. */
+  const lives=connectionLives();
   const ips=await ipsOf(container);
   while(now()-startedAt<180000) {
    const list=await connectionsOf(container).catch(()=>null);
+   /** @type {{ends:string,what:string}[]} */
+   const others=[];
+   if(!list) lives.poll(null,Date.now(),now());
    if(list) {
     sampled++;
     for(const found of list) {
@@ -683,9 +681,9 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
      if(ips.includes(found.remote.ip)||found.remote.ip==='127.0.0.1'||found.remote.ip==='::1') continue;
      const what=`${inbound?'in':'out'} ${peer}:${inbound?found.local.port:found.remote.port}`;
      const ends=`${found.local.port} ${found.remote.ip}:${found.remote.port}`;
-     const life=lives.get(ends);
-     if(life) life.to=Date.now(); else lives.set(ends,{at:now(),kind:'connection',what,from:Date.now(),to:Date.now()});
+     others.push({ends,what});
     }
+    lives.poll(others,Date.now(),now());
     const sessions=Number(await sql(`select count(*) from pg_stat_activity where client_addr in (${ips.map(ip=>`'${ip}'`).join(',')||"'0.0.0.0'"})`).catch(()=>'NaN'));
     if(!Number.isInteger(sessions)) unread.add('database sessions');
     else if(sessions) seen.push({at:now(),kind:'database session',what:`${sessions} sessions from the candidate`});
@@ -711,7 +709,8 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
   const resumed=log.split('\n').filter(line=>/resum|Turns not resumed/i.test(line)).map(line=>line.trim().slice(0,160));
   for(const [port,{from,to}] of held) if(to-from>20000) seen.push({at:from,kind:'connection',what:`out gateway, held ${Math.round((to-from)/1000)} s from port ${port}`});
   const effects=[...seen,...extra.map(line=>({at:now(),kind:'process',what:line.slice(0,120)})),...resumed.map(line=>({at:now(),kind:'resume',what:line}))];
-  return {sampled,ready,effects,connections:[...lives.values()],requests,processes,resumed,unread:[...unread]};
+  if(lives.unread) unread.add('connections');
+  return {sampled,ready,effects,connections:lives.lives,requests,processes,resumed,unread:[...unread]};
  };
  // Requests through the gateway, judged once a start is over (scripts/pair-handoff-verdict.mjs withRequests).
  const wall=()=>Date.now();
