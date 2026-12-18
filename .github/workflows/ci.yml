@@ -1787,7 +1787,7 @@ jobs:
   # for it.
   install-lane:
     needs: [changes]
-    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && (inputs.install_room == true || inputs.install_area != '') }}
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && (inputs.install_room || inputs.install_area) }}
     runs-on: ubuntu-latest
     # Two cloud runs had reached area 15 of 21 after 73 minutes.
     timeout-minutes: 300
