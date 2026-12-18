@@ -13,8 +13,8 @@ import { load } from 'js-yaml';
 const hangCeiling = 30;
 const githubLimit = 360;
 // What the full check runs, and the edit-alone job the required check reads when a title or body is edited alone (#2443).
-// `budgets` and `install-measure` are not part of it: they run on main and on a manual run. Nor is `install-room`, the
-// install lane's floor measured by hand (#3681).
+// `budgets` and `install-measure` are not part of it: they run on main and on a manual run. Nor is `install-lane`, the
+// install lane run by hand, as its floor's measurement (#3681).
 // `supabase-images` is not part of it either: it only warms a cache, never fails a run, and after a cache-key change it
 // pulls every Supabase image, so its limit is not one of the check's.
 const fullCheck = ['changes', 'fast', 'image', 'database', 'smoke', 'boot', 'integration', 'specs', 'area-specs', 'flaky-repeat', 'chat-open', 'cloud-verify', 'install', 'check', 'edit-code-result'];
@@ -46,7 +46,7 @@ test('a job of the full check has a ceiling for a hang, never a limit near its o
 test('the jobs outside the full check keep their own limits', () => {
   assert.deepEqual(
     Object.fromEntries(Object.entries(jobs).filter(([name]) => !fullCheck.includes(name)).map(([name, job]) => [name, job['timeout-minutes']])),
-    { 'supabase-images': 15, budgets: 25, 'flaky-record': 5, 'install-measure': 90, 'install-room': 300 },
+    { 'supabase-images': 15, budgets: 25, 'flaky-record': 5, 'install-measure': 90, 'install-lane': 300 },
   );
 });
 

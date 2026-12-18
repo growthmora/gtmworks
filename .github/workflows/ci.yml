@@ -15,7 +15,7 @@ name: CI
 # superseding it only a newer whole-suite run (scripts/ci-verdict.mjs), and by whether it repeats chosen browser tests
 # (#3662), so an edit's `check` never reads that run as the head's code result (scripts/pr-edit-code-result.mjs). Every
 # other run keeps GitHub's own name: an empty name falls back.
-run-name: ${{ github.event_name == 'workflow_dispatch' && (inputs.full && 'CI, whole suite by hand' || inputs.repeat && 'CI, repeat by hand' || inputs.install_room && 'CI, install room by hand' || 'CI by hand') || '' }}
+run-name: ${{ github.event_name == 'workflow_dispatch' && (inputs.full && 'CI, whole suite by hand' || inputs.repeat && 'CI, repeat by hand' || inputs.install_room && 'CI, install room by hand' || inputs.install_area && 'CI, install lane by hand' || 'CI by hand') || '' }}
 
 on:
   pull_request:
@@ -52,6 +52,10 @@ on:
         description: "Measure the install lane's floor (#3681): one complete sampled `./ci.sh install` on one runner, judged by scripts/install-lane-room.mjs"
         type: boolean
         default: false
+      install_area:
+        description: "Run one area of the install lane by hand on one runner (`./ci.sh install <area>`), as `pair-handoff` (#3694)"
+        type: string
+        default: ''
       repeat:
         description: "Repeat chosen browser tests instead (#2566): space-separated <spec file>[:<grep>] entries, each split over shards by measured time to fit the job's hour (#2865), with no retry. Every other stage is skipped"
         type: string
@@ -1772,15 +1776,18 @@ jobs:
         if: ${{ always() && runner.environment != 'github-hosted' }}
         run: bash scripts/ci-install-machine.sh stop
 
-  # The install lane's floor (#3681): one complete default run of `./ci.sh install`, every area on one machine as a
-  # person runs the lane, sampled every 5 s for the free space where the host's Docker keeps its data, and judged by
-  # scripts/install-lane-room.mjs, which certifies a floor only from a whole run that reached its end. It runs only by
-  # hand, with `install_room`: two runs in a cloud session ran out of disk before the last areas, so it runs on the
-  # runner's emptiest disk (scripts/ci-install-room.sh). The install matrix above is no such run: each area there has a
-  # machine of its own. The sample is kept as an artifact for the floor's pull request. `check` does not wait for it.
-  install-room:
+  # The install lane run by hand on one runner (`./ci.sh install`, as a person runs it), when a cloud session's disk is
+  # too small for it. With `install_room` (#3681): its floor, one complete default run, every area on one machine,
+  # sampled every 5 s for the free space where the host's Docker keeps its data and judged by
+  # scripts/install-lane-room.mjs, which certifies a floor only from a whole run that reached its end; two runs in a cloud
+  # session ran out of disk before the last areas. With `install_area`: that one area alone, as the isolated pair
+  # handoff proof (`pair-handoff`, #3694), whose own builds leave a cloud session under the lane's floor. It runs on the
+  # runner's emptiest disk (scripts/ci-install-room.sh). The install matrix above is neither: each area there has a
+  # machine of its own and no lane. The sample and the pair proof's evidence are kept as artifacts. `check` does not wait
+  # for it.
+  install-lane:
     needs: [changes]
-    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.install_room == true }}
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && (inputs.install_room == true || inputs.install_area != '') }}
     runs-on: ubuntu-latest
     # Two cloud runs had reached area 15 of 21 after 73 minutes.
     timeout-minutes: 300
@@ -1814,24 +1821,33 @@ jobs:
         working-directory: ${{ steps.place.outputs.dir }}
         run: npm ci --ignore-scripts
       # As root, as a cloud session runs the lane: the machine's containers write files of root's in the checkout, which
-      # the runner's own user could not write after them (run 50239070662 stopped so in the rollback area).
-      - name: the whole install proof, sampled
+      # the runner's own user could not write after them (run 50239070662 stopped so in the rollback area). A floor's
+      # run is the whole proof, whatever area was also named.
+      - name: the install lane
         working-directory: ${{ steps.place.outputs.dir }}
         env:
           GH_TOKEN: ${{ github.token }}
-          INSTALL_ROOM_SAMPLES: ${{ runner.temp }}/install-room.samples
+          INSTALL_ROOM: ${{ inputs.install_room }}
+          INSTALL_AREA: ${{ inputs.install_area }}
+          SAMPLES: ${{ runner.temp }}/install-room.samples
         run: |
+          area=$INSTALL_AREA
+          [[ $INSTALL_ROOM != true ]] || area=
+          [[ $area =~ ^[a-z-]*$ ]] || { echo "no area of the install proof is named \"$area\"" >&2; exit 2; }
+          [[ $INSTALL_ROOM != true ]] || export INSTALL_ROOM_SAMPLES=$SAMPLES
           sudo chown -R 0:0 .
-          sudo --preserve-env=GH_TOKEN,INSTALL_ROOM_SAMPLES env "PATH=$PATH" HOME=/root ./ci.sh install
+          sudo --preserve-env=GH_TOKEN,INSTALL_ROOM_SAMPLES env "PATH=$PATH" HOME=/root ./ci.sh install $area
       - name: the floor the sample certifies
-        if: ${{ always() && steps.place.outcome == 'success' }}
+        if: ${{ always() && steps.place.outcome == 'success' && inputs.install_room == true }}
         run: node scripts/install-lane-room.mjs "$RUNNER_TEMP/install-room.samples"
-      - name: keep the sample
+      - name: keep the sample and the evidence
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
-          name: install-room-samples
-          path: ${{ runner.temp }}/install-room.samples
+          name: install-lane
+          path: |
+            ${{ runner.temp }}/install-room.samples
+            ${{ steps.place.outputs.dir }}/pair-handoff-evidence.json
           if-no-files-found: ignore
           retention-days: 30
 
