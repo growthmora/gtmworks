@@ -910,7 +910,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // which every profile reads. `id` is what the picker writes into `image_gen.provider`.
   imageBackends:/** @type {{name:string,id:string,post_setup?:string,signIn?:string,env?:string}[]} */([
    {name:'FAL.ai',id:'fal',env:'FAL_KEY'},
-   {name:'OpenAI (Codex auth)',id:'openai-codex',post_setup:'openai_codex',signIn:'openai-codex'}]),
+   {name:'OpenAI (Codex auth)',id:'openai-codex',post_setup:'openai_codex',signIn:'openai-codex'},
+   // gtmworks's own plugin's backend (#3697, lib/engine/gtmworks-plugin/image_fallback.py): ready with a Gemini key.
+   {name:'OpenAI, then Gemini when OpenAI is out',id:'codex-gemini',env:'GEMINI_API_KEY'}]),
   envWriteFail:/** @type {Set<string>} */(new Set()),serverCreateFail:/** @type {Set<string>} */(new Set()),serverCreateDrop:/** @type {Set<string>} */(new Set()),serverCreateLost:/** @type {Set<string>} */(new Set()),configGarbleAt:/** @type {Map<string,number>} */(new Map()),serverDeleteFail:/** @type {Set<string>} */(new Set()),envDeleteFail:/** @type {Set<string>} */(new Set()),
   // A profile whose every management request is answered with this status (#937): 403 refuses it, 503 does not answer.
   profileStatus:/** @type {Map<string,number>} */(new Map()),

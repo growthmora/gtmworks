@@ -44,7 +44,9 @@ the Engine's disk, and nothing is copied out of it.
 The image or video Hermes's own ``image_generate`` and ``video_generate`` make is copied after the call into the Agent's
 own folder of the work folder, and named in Hermes's own ``agent_visible_image`` field, so its terminal, file tools and
 Apps open it there; the Engine's disk stays out of the sandbox otherwise, as the ssh backend's file sync stays off
-(#2396, generated.py).
+(#2396, generated.py). The image backend ``codex-gemini`` is the plugin's on every profile (#3697, image_fallback.py):
+OpenAI through the ChatGPT sign-in first, and Gemini at 2K only when OpenAI is out, never after a content refusal, under
+the Company's monthly cap, each fallback image written with its price to a ledger in the Engine.
 
 Every Agent's profile also has the tools of a Run a Member started by mentioning it on a Plan card (#1384), or by asking
 the main Agent for an AI act on one, whose suggestion it hands with a fourth (#1385):
@@ -83,7 +85,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, apps, auto_load, board, connections, generated, marks, plan, removals, routines, saves, servers, teamchat, zips
+from . import acts, apps, auto_load, board, connections, generated, image_fallback, marks, plan, removals, routines, saves, servers, teamchat, zips
 
 TOOL = "gtmworks_make_agent"
 # The Engine keeps a display name of 64 characters at most (hermes_cli.profiles.set_profile_display_name).
@@ -1252,6 +1254,9 @@ def register(ctx) -> None:
     board.register(ctx)
     # Any Agent may be given a ZIP in a private Conversation (#3534): its text, read for the Turn it came with (zips.py).
     ctx.register_tool(name=zips.TOOL, toolset="gtmworks", schema=zips.SCHEMA, handler=read_zip, description=zips.SCHEMA["description"])
+    # Any Agent's images may fall back to Gemini when OpenAI is out, under the Company's monthly cap (#3697,
+    # image_fallback.py): the image backend `codex-gemini`, which a profile's `image_gen.provider` may name.
+    image_fallback.register(ctx)
     if MAIN_PROFILE.match(_profile()):
         # The team tools are named in the main Agent's own section of the prompt, whatever its instructions say.
         section(TEAM_SECTION, lambda _info: TEAM_RULE, TEAM_RULE)

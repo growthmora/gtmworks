@@ -130,6 +130,29 @@ test('a new Agent starts with the main Agent\'s image backend in the worker path
  } finally { await fake.close(); }
 });
 
+test('a Company with a Gemini key is offered the plugin\'s fallback backend for every Agent, and a new Agent starts with it',async()=>{
+ const fake=await engineServing(company); signedIn(fake);
+ const fallback='OpenAI, then Gemini when OpenAI is out';
+ try {
+  for(const name of [co,writer]) fake.settings.profiles.set(name,profile());
+  // Without a Gemini key the row is the Engine's but never offered.
+  assert.equal((await readImageBackend(connection(fake,writer))).options.some(option=>option.name===fallback),false);
+  assert.deepEqual(await applyCompanySetting(session(),{company,setting:'imageProvider',value:fallback}),{state:'notEnabled'});
+  for(const name of [co,writer]) fake.settings.profiles.get(name).env.GEMINI_API_KEY='test-gemini-key';
+  assert.deepEqual((await readImageBackend(connection(fake,writer))).options.find(option=>option.name===fallback),{name:fallback,chatgpt:false});
+  const answer=await applyCompanySetting(session(),{company,setting:'imageProvider',value:fallback});
+  assert.deepEqual(answer.agents.map(row=>row.outcome),['written','written']);
+  assert.equal(imageAt(fake,co),'codex-gemini');
+  assert.equal(imageAt(fake,writer),'codex-gemini');
+  // A new Agent is given the main Agent's `image_gen.provider` (lib/engine/agents.mjs): the backend is the plugin's on
+  // every profile, so the name resolves there too.
+  const next='ag-000000000000000000000000000c3697';
+  fake.settings.seedModel={provider:'openai-codex',model:'gpt-5.5'};
+  assert.deepEqual(await provideAgent(connection(fake,co),{name:next,instructions:'Draw.',mainAgent:co}),{state:'provided'});
+  assert.equal(imageAt(fake,next),'codex-gemini');
+ } finally { await fake.close(); }
+});
+
 test('the Company\'s models read carries what makes images and what each Agent uses, and says so when there is none',async()=>{
  const fake=await engineServing(company); signedIn(fake);
  try {
