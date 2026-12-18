@@ -79,7 +79,9 @@ function subscribe(listener:()=>void) {
 }
 // The acts on one Conversation's queue.
 export const queueActs={
- add:(queue:Queue,text:string,id=crypto.randomUUID()):Queue=>({...queue,entries:[...queue.entries,{id,key:id,text,at:new Date().toISOString()}]}),
+ // `key`: the send key the box chose for the message (#3696), so one sent again after its answer was lost (it may have
+ // started its Turn) is handed over under its first key, which the server answers with that Turn; else the id.
+ add:(queue:Queue,text:string,id=crypto.randomUUID(),key=id):Queue=>({...queue,entries:[...queue.entries,{id,key,text,at:new Date().toISOString()}]}),
  remove:(queue:Queue,id:string):Queue=>({...queue,entries:queue.entries.filter(each=>each.id!==id),...(queue.next===id?{next:undefined}:{})}),
  // A message deleted and brought back by Undo takes its place again among the messages still waiting: after the one before
  // it, or else before the one after it, or else first, as those before it have gone. It is Next again if it was, and a
