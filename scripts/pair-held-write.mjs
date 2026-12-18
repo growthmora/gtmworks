@@ -49,3 +49,18 @@ export async function arrangeHeld(attempt,{tries=3}={}) {
   abandoned.push(sent.pair);
  }
 }
+
+/**
+ * The held write's fault as one injection shared by every path that lands it (#3710): the kept write's own, between its
+ * halves, and the fallback once its answer settles. The first call starts `fault()`; every later call, also one made
+ * while it is still pending, gets that same promise, so the candidate is never paused twice, and a rejected injection
+ * reaches each caller once and is never retried.
+ * @template T
+ * @param {()=>Promise<T>} fault
+ * @returns {()=>Promise<T>}
+ */
+export function faultOnce(fault) {
+ /** @type {Promise<T>|null} */
+ let injected=null;
+ return ()=>injected??=fault();
+}

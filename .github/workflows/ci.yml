@@ -1833,7 +1833,8 @@ jobs:
         run: |
           area=$INSTALL_AREA
           [[ $INSTALL_ROOM != true ]] || area=
-          [[ $area =~ ^[a-z-]*$ ]] || { echo "no area of the install proof is named \"$area\"" >&2; exit 2; }
+          # The whole proof is no area (#3710): `all` would run it on one area's floor with no fixed release built.
+          [[ $area =~ ^[a-z-]*$ && $area != all ]] || { echo "no area of the install proof is named \"$area\": the whole proof is install_room, or no area" >&2; exit 2; }
           [[ $INSTALL_ROOM != true ]] || export INSTALL_ROOM_SAMPLES=$SAMPLES
           sudo chown -R 0:0 .
           sudo --preserve-env=GH_TOKEN,INSTALL_ROOM_SAMPLES env "PATH=$PATH" HOME=/root ./ci.sh install $area
