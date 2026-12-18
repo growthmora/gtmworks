@@ -874,3 +874,29 @@ test('pause_updater_timer stops the updater timer, waits for its run, and resume
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// #3695: the sizes area holds a render under a limit it must be stopped at. A render's peak varies from run to run by
+// more than a fifth (run 50247784469: 501 MiB at the defaults, then 354 MiB for the same render), so a limit of four
+// fifths of the measured peak let it finish and failed a whole run in area 18 of 21. The limit is half the peak.
+test('the sizes area holds the render at half its measured peak, under Chromium\'s spread from run to run', () => {
+  const low = script.match(/^low_mib=\$\(\( (.+) \)\)$/m)?.[1];
+  assert.equal(low, 'render_peak / 2');
+  const limit = peak => Math.max(Math.floor(peak / 2), 64);
+  assert.ok(limit(501) < 354, 'the lower render of run 50247784469 is still over the limit');
+  assert.match(script, /^\(\( low_mib >= 64 \)\) \|\| low_mib=64$/m);
+});
+
+// #3681: a whole run (`./ci.sh install`) runs every area on one machine, and one machine runs one install. The one-line
+// area ends with its `--version` install running in `one-line-fresh`, so the updater area's own one-line install was
+// refused ("gtmworks already runs from …/one-line-fresh") in area 20 of 21 of run 50281797064, and the updater area
+// ends with its own running in `updater-home/gtmworks` before measure: the next area's reset takes both down, as it does
+// the release areas' folders.
+test('an area\'s reset takes down the installs the one-line and updater areas leave running in their folders', () => {
+  const lib = readFileSync('scripts/ci-install-lib.sh', 'utf8');
+  assert.match(lib, /for fixture in [^;]*\bone-line-fresh\b/, 'the one-line area\'s --version install is taken down');
+  assert.match(lib, /for fixture in [^;]*\bupdater-home\/gtmworks\b/, 'the updater area\'s install is taken down before measure');
+  assert.match(script, /^dir="\$workspace\/updater-home\/gtmworks"$/m, 'the folder the updater area installs into');
+  assert.match(script, /^fresh="\$workspace\/one-line-fresh"$/m, 'the folder the one-line area installs into last');
+  const updater = script.slice(script.indexOf('\nupdater() {'));
+  assert.ok(updater.indexOf('reset_install') < updater.indexOf('the one line installs v0.0.0'), 'the updater area resets before its one-line install');
+});

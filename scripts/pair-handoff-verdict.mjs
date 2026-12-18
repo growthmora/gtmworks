@@ -579,9 +579,13 @@ export function inFlight(requests) {
  * fault when one of the gateway's connections had received its first part before the fault and received the rest after
  * it, while open. One whose bytes all arrived after the fault was not in flight at it, which fails, since the case did
  * not exercise a write in flight. No such connection, or no byte counts, is not observed.
- * @param {{began?:boolean|null,sentBeforeFault?:boolean|null,sockets?:{faultAt:number,firstPart:number,secondPart:number,growthAtMost?:number|null,gateway?:string|string[]|null,samples:{at:number,connections:{peer:string,rx?:number,received?:number|null}[]}[]}|null}|null} observed */
+ * From #3694 the run sends the write again while its first part has not reached the candidate before the fault
+ * (scripts/pair-held-write.mjs): a write that never did in its tries (`arranged` false) went where the gateway's routing
+ * sent it, so the case was not arranged, and it is not observed.
+ * @param {{began?:boolean|null,arranged?:boolean|null,tries?:number|null,sentBeforeFault?:boolean|null,sockets?:{faultAt:number,firstPart:number,secondPart:number,requestLine?:number,growthAtMost?:number|null,gateway?:string|string[]|null,samples:{at:number,connections:{peer:string,rx?:number,received?:number|null}[]}[]}|null}|null} observed */
 export function inFlightAtFault(observed) {
  if(!observed) return unknown('no write was in flight at the fault');
+ if(observed.arranged===false) return unknown(`its first part never reached the candidate before the fault in ${observed.tries??'its'} tries: the case was not arranged`);
  const seen=observed.sockets?heldConnection(observed.sockets):null;
  const sent=observed.sockets?seen?.sentBeforeFault??null:observed.sentBeforeFault;
  if(sent===true) return pass('its connection had received the first part of it before the fault and the rest after it',{connection:seen});
@@ -591,12 +595,14 @@ export function inFlightAtFault(observed) {
 
 /** The write's own connection among the candidate's sampled sockets (#3527), by the bytes TCP received on each
  * (`received`): one of the gateway's connections (`gateway`, its addresses) that received at least `secondPart` more
- * bytes after the fault than before it (at most `growthAtMost`, so another write's larger body is never taken for it).
+ * bytes after the fault than before it (at most `growthAtMost`, so another write's larger body is never taken for it),
+ * and at least the write's whole length by then (`firstPart`, `secondPart` and its `requestLine`, #3694), so a smaller
+ * request (a signed-in probe's GET of a few kB, first seen after the fault) is never taken for it either.
  * It was sent before the fault (`sentBeforeFault` true) when that connection had already received at least `firstPart`
  * bytes in a sample before the fault; false when every such connection received its bytes only after the fault (a
  * `firstPart` of 0 asks only that); null when none is seen, or the samples hold no byte counts.
- * @param {{faultAt:number,firstPart:number,secondPart:number,growthAtMost?:number|null,gateway?:string|string[]|null,samples:{at:number,connections:{peer:string,rx?:number,received?:number|null}[]}[]}} sockets */
-export function heldConnection({faultAt,firstPart,secondPart,growthAtMost=null,gateway=null,samples}) {
+ * @param {{faultAt:number,firstPart:number,secondPart:number,requestLine?:number,growthAtMost?:number|null,gateway?:string|string[]|null,samples:{at:number,connections:{peer:string,rx?:number,received?:number|null}[]}[]}} sockets */
+export function heldConnection({faultAt,firstPart,secondPart,requestLine=0,growthAtMost=null,gateway=null,samples}) {
  const gateways=[gateway??[]].flat().filter(Boolean);
  if(!gateways.length||!(secondPart>0)||typeof firstPart!=='number') return {peer:null,sentBeforeFault:null,why:'no gateway address or no bytes expected'};
  /** @type {Map<string,{before:number|null,after:number|null}>} */
@@ -607,7 +613,8 @@ export function heldConnection({faultAt,firstPart,secondPart,growthAtMost=null,g
   if(sample.at<faultAt) seen.before=Math.max(seen.before??0,found.received); else seen.after=Math.max(seen.after??0,found.received);
   peers.set(found.peer,seen);
  }
- const grew=[...peers].filter(([,seen])=>seen.after!==null&&seen.after-(seen.before??0)>=secondPart&&(typeof growthAtMost!=='number'||seen.after-(seen.before??0)<=growthAtMost));
+ const whole=firstPart+secondPart+(Number(requestLine)||0);
+ const grew=[...peers].filter(([,seen])=>seen.after!==null&&seen.after>=whole&&seen.after-(seen.before??0)>=secondPart&&(typeof growthAtMost!=='number'||seen.after-(seen.before??0)<=growthAtMost));
  const before=grew.find(([,seen])=>firstPart>0&&seen.before!==null&&seen.before>=firstPart);
  if(before) return {peer:before[0],...before[1],sentBeforeFault:true};
  if(grew.length) return {peer:grew[0][0],...grew[0][1],sentBeforeFault:false};

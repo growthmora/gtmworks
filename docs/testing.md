@@ -59,6 +59,7 @@ running full run holds such an edit.
 | `flaky-record` | a browser test that passed only on its retry is written to the flaky test ledger, and its issue opens or reopens when it is due (#2902); judged by nothing | never | after the smoke set | after the smoke set, and after the browser suite in `Full suite after merge` | in `Full suite after merge` | |
 | `budgets` | the measured navigation budgets; a failure opens `budget-regression` | never | never | in `Full suite after merge` | in `Full suite after merge` | |
 | `install-measure` | the disk and memory Agent profiles take, for the README; judged by nothing | never | never | in `Full suite after merge` | in `Full suite after merge` | |
+| `install-lane` | the install lane by hand on one runner: with `install_room` its floor (#3681), one complete `./ci.sh install` sampled for the free space its Docker keeps, judged by `scripts/install-lane-room.mjs`; with `install_area` one area alone, as `pair-handoff` (#3694); the sample and the pair proof's evidence kept as artifacts | never | never | never | never | with `install_room` or `install_area` |
 | `Disorderly Engine` (`disorder.yml`) | the Conversation and Settings › Apps specs with the fake Engine delaying and reordering its answers and frames from a seed (#2756) | when the mode or its run changes | never | never | five seeds of the night's own day; each failing test is a finding on `area:tests`'s findings ticket (`scripts/finding.mjs`, #2903, #3130) | |
 | `check` | the one required check: every stage asked for passed (`scripts/ci-verdict.mjs`), and the edit-alone job's answer | yes, once the title follows Conventional Commits, the body's boxes are ticked and no quarantined test's issue is closed with its entry kept or its entry removed without its issue closed (#2747) and no flaky issue it closes leaves its shape unknown (#2757) | yes | yes | | |
 | `edit-code-result` | a title or body edited alone rests on the commit's code result: it waits, bounded, for the code run it raced and fails on a failed or cancelled suite (#2407, #2443) | when a title or body is edited alone | never | never | | |
@@ -313,6 +314,12 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   budgets (#408, Omar, 2026-11-19); `check` does not wait for it. It makes the install and the two Companies its prepare step
   reads on a fresh isolated Docker machine of its own, and loads the run's one image. The numbers the README states come
   from its log, line `capacity: …`.
+- `install-lane` runs the install lane by hand on one runner's emptiest disk (`scripts/ci-install-room.sh`), as a person
+  runs it, as root, when a cloud session's disk is too small for it. With `install_room` it measures the lane's floor
+  (`scripts/install-lane-machine.sh`, #3681): one complete default `./ci.sh install`, every area on one machine (the
+  `install` matrix gives each area a machine of its own, so it measures no such run), with `INSTALL_ROOM_SAMPLES`;
+  `scripts/install-lane-room.mjs` judges the sample, and only a whole run that reached its end certifies a floor. With
+  `install_area` it runs that one area, as the isolated pair handoff proof (#3694). `check` does not wait for it.
 - A manual run (`gh workflow run ci.yml --ref <branch>`) runs the fast job and the database; the browser suite and the install
   run only with `-f e2e=true` and `-f install=true`, both off by default (like Hermes `e2e` and `e2e_upgrade`), and
   `-f full=true` (#2494) asks for the whole suite at once, as `Full suite after merge` runs it: every shard, the chat's open time, the cloud walk

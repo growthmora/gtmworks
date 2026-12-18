@@ -5,8 +5,9 @@
 #   reclaim WORK          removes what an earlier run left behind: its machine, and every other work folder with its
 #                         checkout and labelled machine; it runs before room, so a leftover that fills the disk is not
 #                         what stops the run (#3636)
-#   room                  stops (exit 1) when the host's Docker has less free space than floor_gb, before a machine starts;
-#                         with INSTALL_ROOM_SAMPLES it writes its reading there first
+#   room [AREA]           stops (exit 1) when the host's Docker has less free space than the floor, before a machine
+#                         starts: whole_floor_gb for a whole run, floor_gb for one AREA; with INSTALL_ROOM_SAMPLES it
+#                         writes its reading there first
 #   sample FILE [once]    appends the free space where the host's Docker keeps its data to FILE every 5 s, until stopped;
 #                         with once, one reading
 #   note FILE WORDS...    appends one marked line to FILE: what the run is, a release it built, the machine's store, its end
@@ -24,14 +25,20 @@
 set -uo pipefail
 name=gtmworks-install-lane
 here=$(cd "$(dirname "$0")/.." && pwd)
-# The free space the lane needs where the host's Docker keeps its data before its machine starts (#3624), measured on
-# a whole-proof run (#3631): on 2026-12-17 in a cloud session, sampling `df -Pk` of the data root every 5 s, the free
-# space fell from 26.2 GB when `room` ran to 9.3 GB at its lowest, a drop of 16.9 GB, reached during the first install
-# (the machine's copy of every image, then the install's own containers and volumes); the companies and agents areas
-# after it held about 12.9 GB free. The release areas build an older release's image in the machine, about 2 GB more,
-# and that run could not reach them (#3641), so the floor is the drop plus 5 GB. The check runs after the host's builds
-# and pulls, so they are not counted here.
+# The free space the lane needs where the host's Docker keeps its data before its machine starts (#3624), after the
+# host's builds and pulls, which are not counted. The areas of a whole run give back none of the room they take, so a
+# whole run needs more than any area alone (#3681).
+# One area (`./ci.sh install <area>`): the first install takes the most of the first areas, measured on 2026-12-17 in a
+# cloud session (#3631): the free space fell from 26.2 GB when `room` ran to 9.3 GB at its lowest, a drop of 16.9 GB
+# (the machine's copy of every image, then the install's own containers and volumes), and the floor is that drop plus
+# 5 GB. A release area alone builds an older release's image in the machine too, about 2 GB more.
 floor_gb=22
+# A whole run (`./ci.sh install`): every area on one machine, both fixed releases built, measured on 2026-12-18 at
+# 59148eb by the `install-lane` job (`install_room`, run 50301769794, a GitHub runner, containerd image store): the free
+# space fell from 78.6 GB when `room` ran to 35.8 GB at its lowest, in the updater area, a drop of 42.8 GB over the
+# 96 minutes of all 21 areas, and the floor is that drop plus 4 GB (`node scripts/install-lane-room.mjs`, which
+# certifies a floor only from a complete run; the sample is tests/fixtures/install-room.samples).
+whole_floor_gb=47
 label() { printf 'gtmworks.install-lane=%s' "$1"; }
 
 # Waits while a `docker run` is still starting this run's machine: up to $1 seconds, or as long as it takes with 0.
@@ -102,19 +109,21 @@ case "${1:-}" in
   done
   ;;
  room)
+  floor=$floor_gb
+  [[ -n ${2:-} ]] || floor=$whole_floor_gb
   # Read where the host's Docker keeps its data; a Docker whose data this machine cannot read (in a VM of its own, as
   # Docker Desktop's is) gets a note, not a stop, since its room is not known here.
   root=$(docker info --format '{{.DockerRootDir}}' 2> /dev/null) || root=
   free_kb=
   [[ -z $root ]] || free_kb=$(df -Pk "$root" 2> /dev/null | awk 'NR == 2 {print $4}')
   if [[ ! $free_kb =~ ^[0-9]+$ ]]; then
-    echo "the install lane cannot read the free space where this host's Docker keeps its data (${root:-unknown}): it needs ${floor_gb} GB there" >&2
+    echo "the install lane cannot read the free space where this host's Docker keeps its data (${root:-unknown}): it needs ${floor} GB there" >&2
     exit 0
   fi
   [[ -z ${INSTALL_ROOM_SAMPLES:-} ]] || printf '%s room %s\n' "$(date +%s)" "$free_kb" >> "$INSTALL_ROOM_SAMPLES"
   free_gb=$((free_kb / 1024 / 1024))
-  if (( free_kb < floor_gb * 1024 * 1024 )); then
-    echo "the install lane needs ${floor_gb} GB free where this host's Docker keeps its data ($root), which has ${free_gb} GB: free some with \`docker builder prune -af\`, then run it again" >&2
+  if (( free_kb < floor * 1024 * 1024 )); then
+    echo "the install lane needs ${floor} GB free where this host's Docker keeps its data ($root), which has ${free_gb} GB: free some with \`docker builder prune -af\`, then run it again" >&2
     exit 1
   fi
   ;;
@@ -188,5 +197,5 @@ case "${1:-}" in
   else perl -MPOSIX -e 'fork and exit; POSIX::setsid() or die "setsid: $!"; exec @ARGV' bash -c "$watch" < /dev/null > /dev/null 2>&1
   fi
   ;;
- *) echo 'usage: scripts/install-lane-machine.sh reclaim WORK | room | sample FILE [once] | note FILE WORDS... | start WORK PORT | remove WORK LANE_PID | sweep WORK [LANE_GROUP] | guard LANE_PID WORK' >&2; exit 2;;
+ *) echo 'usage: scripts/install-lane-machine.sh reclaim WORK | room [AREA] | sample FILE [once] | note FILE WORDS... | start WORK PORT | remove WORK LANE_PID | sweep WORK [LANE_GROUP] | guard LANE_PID WORK' >&2; exit 2;;
 esac

@@ -522,6 +522,18 @@ test('a manual run with full=true asks for every suite, the whole suite\'s, and 
   );
 });
 
+// #3681: the install lane on a runner's own disk (`install-lane`) starts only on a manual run that asks for it, for the
+// floor's complete sampled run (`install_room`) or one area (`install_area`); a whole suite by hand never starts it.
+test('the install lane by hand starts only on a manual run that asks for the room or an area', () => {
+  assert.equal(started({ event: 'workflow_dispatch', answers: full, inputs: { full: true } }).includes('install-lane'), false, 'the whole suite by hand');
+  assert.equal(started({ event: 'workflow_dispatch', files: ['scripts/ci-fast.mjs'], inputs: { install_area: '' } }).includes('install-lane'), false, 'a manual run that names no area');
+  assert.ok(started({ event: 'workflow_dispatch', files: [], inputs: { install_room: true } }).includes('install-lane'), 'the room');
+  assert.ok(started({ event: 'workflow_dispatch', files: [], inputs: { install_area: 'pair-handoff' } }).includes('install-lane'), 'one area');
+  for (const event of ['push', 'schedule', 'merge_group']) {
+    assert.equal(started({ event, answers: full, inputs: { full: true, install_room: true } }).includes('install-lane'), false, event);
+  }
+});
+
 // #408: the profile-size measurement is no check a pull request needs. It runs on a push to main and on a manual run
 // only, like the navigation budgets, and a documents-only push starts none of it.
 test('the profile-size measurement starts in the whole suite after the merge and on a manual run, never on a pull request or in the queue', () => {

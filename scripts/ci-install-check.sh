@@ -3997,12 +3997,13 @@ screen_awake=$(sed -n 's/^screen=.*"awakeMiB":\([0-9]*\).*/\1/p' screen-defaults
 (( screen_peak + render_peak < default_mib )) || fail "a Screen ($screen_peak MiB) beside the render ($render_peak MiB) fits in the default limit ($default_mib MiB)"
 [[ $(oom_kills "$first_sandbox") == 0 ]] || fail 'the Screen at the defaults had no process killed at the memory limit'
 echo "sizes: the Screen awake with a page open held $screen_awake MiB and peaked at $screen_peak MiB of the $default_mib MiB limit"
-# A render that needs more memory than its Company's limit: the second Company's sandbox gets four fifths of the render's
-# measured peak, so Chromium renders part of the way before the limit stops it, and the first Company's sandbox is asked
-# throughout. It is set on the running sandbox with `docker update`, the cgroup change a Company's own limit (`company
+# A render that needs more memory than its Company's limit: the second Company's sandbox gets half the render's measured
+# peak, so Chromium renders part of the way before the limit stops it, and the first Company's sandbox is asked
+# throughout. A render's peak varies from run to run by more than a fifth (501 MiB, then 354 MiB for the same render in
+# run 50247784469), so four fifths let it finish (#3695). It is set on the running sandbox with `docker update`, the cgroup change a Company's own limit (`company
 # limits`, #396, which the companies area proves) makes, because only this way can swap be held at the same figure so the
 # render cannot spill into it.
-low_mib=$(( render_peak * 4 / 5 ))
+low_mib=$(( render_peak / 2 ))
 (( low_mib >= 64 )) || low_mib=64
 (( render_peak > low_mib )) || fail "the render needs more memory ($render_peak MiB) than the low limit ($low_mib MiB)"
 docker update --memory "${low_mib}m" --memory-swap "${low_mib}m" "$second_sandbox" > /dev/null || fail 'give the second sandbox a low memory limit'

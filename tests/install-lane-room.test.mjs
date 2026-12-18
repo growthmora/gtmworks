@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { judge, marginGb, parseSamples, wholeRunAreas, wholeRunReleases } from '../scripts/install-lane-room.mjs';
 
-// #3681: the install lane's floor (scripts/install-lane-machine.sh floor_gb) is the free space one complete default run
-// of `./ci.sh install` takes, plus a stated margin. Only such a run's sample certifies it: the #3644 sample stopped at
-// agents, before the release areas, and was still taken for a whole-proof floor.
+// #3681: the install lane's floor for a whole run (scripts/install-lane-machine.sh whole_floor_gb) is the free space one
+// complete default run of `./ci.sh install` takes, plus a stated margin. Only such a run's sample certifies it: the #3644
+// sample stopped at agents, before the release areas, and was still taken for a whole-proof floor.
 
 const gib=1024*1024;
 const areas=wholeRunAreas();
@@ -70,4 +70,26 @@ test('the dispatch and the lane give the judge the areas and the releases a whol
  assert.deepEqual(wholeRunReleases(),['update','sandbox-update']);
  assert.ok(!areas.includes('pair_handoff'),'the pair handoff proof is no part of a whole run');
  assert.match(readFileSync('scripts/ci-install-check.sh','utf8'),/^ all\) mark_area first_install; \(first_install\);/m);
+});
+
+// #3681: the whole run's floor in scripts/install-lane-machine.sh is the one its committed sample certifies: one complete
+// default `./ci.sh install`, sampled on a runner by the `install-lane` job (`install_room`), kept here as it was written.
+// A floor typed by hand, or a sample cut short or missing a release area, fails here; an area added to the proof makes
+// the sample incomplete too, so the floor is measured again with it.
+const measured=readFileSync('tests/fixtures/install-room.samples','utf8');
+test('the whole run\'s floor is the one its committed complete sample certifies', () => {
+ const verdict=judge(parseSamples(measured));
+ assert.equal(verdict.certified,true,`measure the floor again (the install-lane job with install_room): ${verdict.refused?.join('; ')}`);
+ const wholeFloor=Number(readFileSync('scripts/install-lane-machine.sh','utf8').match(/^whole_floor_gb=(\d+)$/m)?.[1]);
+ assert.equal(wholeFloor,verdict.floorGb,`whole_floor_gb is ${wholeFloor}; the committed sample certifies ${verdict.floorGb}`);
+});
+
+test('the committed sample cut after agents, or without a release area, certifies nothing', () => {
+ const lines=measured.split('\n');
+ const cut=lines.slice(0,lines.findIndex(line=>/ area agents_sandbox$/.test(line))).join('\n');
+ const cutVerdict=judge(parseSamples(cut));
+ assert.equal(cutVerdict.certified,false);
+ assert.match(cutVerdict.refused.join('; '),/it stopped after agents: agents_sandbox, .* never ran/);
+ const noRelease=judge(parseSamples(lines.filter(line=>!/ release sandbox-update /.test(line)).join('\n')));
+ assert.deepEqual(noRelease.refused,['it built no fixed release for sandbox-update']);
 });

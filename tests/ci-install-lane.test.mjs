@@ -111,12 +111,12 @@ const until = async (ok, ms, what, detail, step = 50) => {
 };
 
 // Runs `./ci.sh install` in its own process group, as a terminal or an agent's tool would, and resolves with how it ended.
-function lane(t, { proof: mode = 'pass', env = {}, leftover = false, setup = () => {} } = {}) {
+function lane(t, { proof: mode = 'pass', env = {}, leftover = false, setup = () => {}, area = null } = {}) {
   const state = mkdtempSync(join(root, 'state-'));
   setup(state);
   if (leftover) { mkdirSync(join(state, 'local')); writeFileSync(join(state, 'local', 'f00d'), 'gtmworks-install-lane gtmworks.install-lane=/an/earlier/run\n'); }
   const { DOCKER_HOST, ...inherited } = process.env;
-  const child = spawn('bash', ['ci.sh', 'install'], {
+  const child = spawn('bash', ['ci.sh', 'install', ...(area ? [area] : [])], {
     cwd: repo, detached: true, stdio: ['ignore', 'ignore', 'pipe'],
     env: { ...inherited, PATH: `${bin}:${process.env.PATH}`, FAKE_DOCKER_STATE: state, LANE_PROOF: mode, ...env },
   });
@@ -320,7 +320,10 @@ test('SIGKILL of the whole run, which runs no trap, still removes everything wit
 // half-way, after the machine had started. The lane reads the free space where the host's Docker keeps its data, through
 // a stand-in `df` here, and stops before any machine starts when it is under the floor, naming the free space, the floor
 // and the command that frees some.
-const floor = Number(readFileSync('scripts/install-lane-machine.sh', 'utf8').match(/^floor_gb=(\d+)$/m)[1]);
+// A whole run needs its own floor, more than one area's (#3681): the areas give back none of the room they take.
+const machineScript = readFileSync('scripts/install-lane-machine.sh', 'utf8');
+const floor = Number(machineScript.match(/^whole_floor_gb=(\d+)$/m)[1]);
+const areaFloor = Number(machineScript.match(/^floor_gb=(\d+)$/m)[1]);
 function withFree(gb) {
   const dir = mkdtempSync(join(root, 'df-'));
   writeFileSync(join(dir, 'df'), `#!/bin/sh
@@ -362,6 +365,27 @@ test('a host Docker one GB under the floor stops the lane, and one with exactly 
   assert.equal(code, 0, stderr);
   assert.doesNotMatch(stderr, /GB free/);
   cleanedUp(at.state);
+});
+
+// #3681: one area alone needs only its own floor; the same room under the whole run's floor stops a whole run.
+test('one area runs with its own floor, under the whole run\'s, and stops one GB under it; a whole run with that room stops', async t => {
+  assert.ok(areaFloor < floor, `one area's floor (${areaFloor}) is under a whole run's (${floor})`);
+  const under = lane(t, { area: 'proxy', env: withFree(areaFloor - 1) });
+  const [{ code: stopped }, refused] = await Promise.all([under.ended, under.written]);
+  assert.equal(stopped, 1);
+  assert.match(refused, new RegExp(`needs ${areaFloor} GB free .* which has ${areaFloor - 1} GB`));
+  cleanedUp(under.state);
+  const at = lane(t, { area: 'proxy', env: withFree(areaFloor) });
+  const [{ code }, stderr] = await Promise.all([at.ended, at.written]);
+  assert.equal(code, 0, stderr);
+  assert.doesNotMatch(stderr, /GB free/);
+  cleanedUp(at.state);
+  const whole = lane(t, { env: withFree(areaFloor) });
+  const [{ code: wholeStopped }, wholeRefused] = await Promise.all([whole.ended, whole.written]);
+  assert.equal(wholeStopped, 1);
+  assert.match(wholeRefused, new RegExp(`needs ${floor} GB free .* which has ${areaFloor} GB`));
+  assert.equal(existsSync(join(whole.state, 'started')), false, 'no machine was started');
+  cleanedUp(whole.state);
 });
 
 // #3681: a run sampled for the floor writes what ran, each fixed release it built, the room check's reading, the

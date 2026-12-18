@@ -204,12 +204,33 @@ test('a write in flight at the fault: its first part received on the candidate b
   assert.equal(again('inFlightAtFault', [{ began: true, sockets: held }]), 'pass');
   // The control, sent whole after the fault: its connection received everything after it.
   assert.equal(again('inFlightAtFault', [{ began: false, sockets: { ...held, firstPart: 0, secondPart: 9046, growthAtMost: null } }]), 'fail');
-  // A large-cookie GET first seen after the fault (2870 bytes) is never taken for the held write.
-  assert.equal(again('inFlightAtFault', [{ began: true, sockets: { ...held, samples: [samples[0], { at: 1050, connections: [connection('gw:50890', 2841), connection('gw:50918', 2870)] }] } }]), 'fail', 'its rest never arrived; only a stranger grew');
+  // A large-cookie GET first seen after the fault (2870 bytes) is never taken for the held write (#3694): it received
+  // less than the write's whole length, so no connection is named and the line is not observed, never failed.
+  const stranger = { ...held, samples: [samples[0], { at: 1050, connections: [connection('gw:50890', 2841), connection('gw:50918', 2870)] }] };
+  assert.equal(heldConnection(stranger).peer, null);
+  assert.equal(again('inFlightAtFault', [{ began: true, sockets: stranger }]), 'inconclusive', 'its rest never arrived; only a stranger grew');
   assert.equal(again('inFlightAtFault', [{ began: true, sockets: { ...held, samples: samples.slice(1) } }]), 'fail', 'nothing seen before the fault: its bytes all came after it');
   assert.equal(again('inFlightAtFault', [{ began: true, sockets: { ...held, samples: samples.map(sample => ({ ...sample, connections: sample.connections.map(({ peer, rx }) => ({ peer, rx })) })) } }]), 'inconclusive', 'no byte counts');
   assert.equal(again('inFlightAtFault', [{ began: true, sockets: { ...held, gateway: ['other'] } }]), 'inconclusive', 'not the gateway\'s connections');
   assert.equal(again('inFlightAtFault', [{ began: true, sentBeforeFault: null }]), 'inconclusive', 'the older format\'s log alone');
+});
+
+test('run 6 of 73ce4fc: a held write that went to A names no connection and is not observed; one never arranged says so', () => {
+  // The write never seen on the candidate, a signed-in probe's GET (2870 bytes) first seen after the fault (#3694).
+  const connection = (peer, received) => ({ peer, rx: 0, received });
+  const samples = [{ at: 900, connections: [connection('gw:41000', 410)] }, { at: 1050, connections: [connection('gw:41000', 410), connection('gw:41010', 2870)] }];
+  const sockets = { faultAt: 1000, firstPart: 2017, secondPart: 2018, requestLine: 47, growthAtMost: 8131, gateway: ['gw'], samples };
+  assert.equal(heldConnection(sockets).peer, null);
+  const verdict = judgeAgain(JSON.parse(JSON.stringify({ format: evidenceFormat, observations: { held: { check: 'inFlightAtFault', args: [{ began: true, sockets }] } } })), []).held;
+  assert.equal(verdict.verdict, 'inconclusive');
+  assert.equal(verdict.connection?.peer ?? null, null, 'no stranger named as the write\'s connection');
+  // The write's own connection received its whole length (both parts and its request line); one short of it is not it.
+  const own = { ...sockets, samples: [{ at: 900, connections: [connection('gw:41020', 2339)] }, { at: 1050, connections: [connection('gw:41020', 4361)] }] };
+  assert.equal(heldConnection(own).peer, 'gw:41020');
+  assert.equal(heldConnection({ ...own, requestLine: 400 }).peer, null);
+  // A case whose write never reached the candidate in its tries was not arranged: not observed, whatever its sockets.
+  const notArranged = again('inFlightAtFault', [{ began: true, arranged: false, tries: 3, sockets: own }]);
+  assert.equal(notArranged, 'inconclusive');
 });
 
 test('identities: every revision, image, build and owner identity recorded, or the run is unidentified', () => {
