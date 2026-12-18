@@ -12,7 +12,9 @@ the root profile's ``config.yaml`` as ``image_gen.codex-gemini.monthly_cap_usd``
 never called. Each fallback image is written, with its price, to a ledger beside the Engine's root plugin data
 (``plugin-data/gtmworks/image-fallback/ledger.jsonl``), which every profile of the Engine shares; the month's sum of that
 ledger is what the cap is measured against, and a call that would pass it is refused with an error that names the cap.
-The ledger is about Agents' spending, not people, and lives in the Engine (ADR 0033).
+The ledger is about Agents' spending, not people, and lives in the Engine (ADR 0033). One fallback runs at a time across
+the Engine, its Gemini call included, so two cannot both pass the cap: the fallback is the rare path, and a wait there is
+cheaper than a month past its cap.
 
 The row reads ``ready`` in the Engine's picker only with a Gemini key (``GEMINI_API_KEY``, the Engine's own name for
 it), so gtmworks's image setting offers it only to a Company that has one (lib/image-provider.mjs).
@@ -50,9 +52,14 @@ RATIOS = {"landscape": "3:2", "square": "1:1", "portrait": "2:3"}
 
 # A content refusal is checked first: a prompt OpenAI's safety system refused is never sent on.
 REFUSED = re.compile(r"moderation|safety|content[ _-]?policy|policy[ _-]?violation|rejected as a result", re.I)
-OUT = re.compile(r"HTTP (?:429|401|403|5\d\d)\b|usage[ _-]?limit|rate[ _-]?limit|quota|timed? ?out|timeout", re.I)
+# OpenAI out: its status, its limits, or a request that never got an answer. The ChatGPT backend flattens the request's
+# exception into its text (``… via Codex auth failed: <exception>``), and an httpx timeout's text is often empty, so an
+# empty exception text is a request with no answer too.
+OPENAI_OUT = re.compile(r"HTTP (?:429|401|403|5\d\d)\b|usage[ _-]?limit|rate[ _-]?limit|quota|timed? ?out|timeout|"
+                        r"connection attempts failed|connect(?:ion)? ?(?:error|refused|reset)|temporarily unavailable|"
+                        r"name or service not known|via Codex auth failed:\s*$", re.I)
 # What OpenAI said, kept short in the ledger and in an error.
-SAID = 300
+SAID_LIMIT = 300
 
 
 def openai_is_out(result) -> bool:
@@ -63,7 +70,7 @@ def openai_is_out(result) -> bool:
     said = str(result.get("error") or "")
     if REFUSED.search(said) or result.get("error_type") in ("content_refused", "content_policy_violation"):
         return False
-    return result.get("error_type") == "auth_required" or bool(OUT.search(said))
+    return result.get("error_type") == "auth_required" or bool(OPENAI_OUT.search(said))
 
 
 def _root() -> Path:
@@ -105,6 +112,15 @@ def price() -> float:
 def model() -> str:
     value = settings().get("model")
     return value.strip() if isinstance(value, str) and re.fullmatch(r"[\w.-]{1,100}", value.strip()) else MODEL
+
+
+def configured():
+    try:
+        from hermes_cli.config import load_config_readonly
+        value = ((load_config_readonly() or {}).get("image_gen") or {}).get("provider")
+    except Exception:  # noqa: BLE001 - a config that cannot be read names no backend
+        return None
+    return value.strip() if isinstance(value, str) else None
 
 
 def gemini_key():
@@ -198,7 +214,10 @@ def make_provider():
             return LABEL
 
         def is_available(self) -> bool:
-            return bool(gemini_key()) or bool(self._openai() and self._openai().is_available())
+            # Only a profile whose ``image_gen.provider`` names this backend, with a Gemini key: a profile that names no
+            # backend is given the one available backend by the Engine (agent/image_gen_registry.py), and this one must
+            # never make a second, nor be chosen for a person who did not pick it.
+            return configured() == PROVIDER_ID and bool(gemini_key())
 
         def get_setup_schema(self) -> dict:
             return {"name": LABEL, "badge": "paid fallback",
@@ -233,7 +252,7 @@ def make_provider():
             # Gemini makes a new image from the words only: an edit of a given image stays OpenAI's.
             if image_url or reference_image_urls:
                 return first
-            said = str(first.get("error") or "")[:SAID]
+            said = str(first.get("error") or "")[:SAID_LIMIT]
             return fallback(prompt, aspect, said, save_b64_image, success_response, error_response)
 
     return CodexGemini()
@@ -264,7 +283,7 @@ def fallback(prompt, aspect, said, save_b64_image, success_response, error_respo
         try:
             answer = _gemini_request(key, name, prompt, aspect)
         except urllib.error.HTTPError as error:
-            body = error.read().decode("utf-8", "replace")[:SAID] if error.fp else ""
+            body = error.read().decode("utf-8", "replace")[:SAID_LIMIT] if error.fp else ""
             return fail(f"Gemini returned HTTP {error.code}: {body}", "api_error")
         except Exception as error:  # noqa: BLE001 - the network's fault is the call's answer, not the Engine's
             return fail(f"Gemini could not be reached: {error}", "api_error")
@@ -272,15 +291,19 @@ def fallback(prompt, aspect, said, save_b64_image, success_response, error_respo
         if data is None:
             return fail(mime, kind)
         extension = {"image/jpeg": "jpg", "image/webp": "webp"}.get(mime, "png")
+        # The image is paid for once Gemini answered it, so it is written to the ledger before anything else can fail.
+        entry = {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "month": this_month, "model": name,
+                 "size": SIZE, "price_usd": cost, "profile": _profile(), "openai": said}
         try:
-            base64.b64decode(data, validate=True)
+            with open(path, "a", encoding="utf-8") as ledger:
+                ledger.write(json.dumps(entry, ensure_ascii=False) + "\n")
+        except OSError as error:
+            return fail(f"Gemini's image could not be written to the ledger: {error}", "io_error")
+        try:
+            base64.b64decode(data, validate=True)  # bytes that are not base64 are no image to save
             saved = save_b64_image(data, prefix=f"gemini_{name}", extension=extension)
         except Exception as error:  # noqa: BLE001
             return fail(f"Could not save Gemini's image: {error}", "io_error")
-        entry = {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "month": this_month, "model": name,
-                 "size": SIZE, "price_usd": cost, "profile": _profile(), "image": str(saved), "openai": said}
-        with open(path, "a", encoding="utf-8") as ledger:
-            ledger.write(json.dumps(entry, ensure_ascii=False) + "\n")
     return success_response(image=str(saved), model=name, prompt=prompt, aspect_ratio=aspect, provider=PROVIDER_ID,
                             extra={"fallback": "gemini", "size": SIZE, "price_usd": cost, "openai_error": said,
                                    "month_spent_usd": round(used + cost, 6), "monthly_cap_usd": limit})

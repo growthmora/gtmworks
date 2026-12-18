@@ -23,6 +23,7 @@ root = pathlib.Path(sys.argv[2])
 home = root / 'profiles' / ('ag-' + 'c' * 32)
 (home / 'cache' / 'generated' / 'images').mkdir(parents=True)
 config = {}
+profile_config = {}
 env = {'GEMINI_API_KEY': 'test-gemini-key'}
 openai_answer = {}
 asked = []
@@ -93,7 +94,7 @@ stub('agent.image_gen_provider', DEFAULT_ASPECT_RATIO='landscape', ImageGenProvi
 stub('agent.image_gen_registry', get_provider=lambda name: openai if name == 'openai-codex' else None)
 stub('hermes_cli', profiles=stub('hermes_cli.profiles'))
 stub('hermes_cli.config', read_user_config_raw=lambda path: config if path == root / 'config.yaml' else {},
-     get_env_value=lambda key: env.get(key), load_config_readonly=lambda: {})
+     get_env_value=lambda key: env.get(key), load_config_readonly=lambda: profile_config)
 stub('hermes_constants', get_hermes_home=lambda: home, get_default_hermes_root=lambda: root)
 stub('utils')
 
@@ -115,6 +116,14 @@ def read_ledger():
     return [json.loads(line) for line in ledger.read_text().splitlines()] if ledger.exists() else []
 
 said = {'name': provider.name, 'schema': provider.get_setup_schema()}
+# Available only to a profile that names it, with a Gemini key: never a second backend for a profile that names none.
+said['available_unnamed'] = provider.is_available()
+profile_config['image_gen'] = {'provider': 'codex-gemini'}
+said['available_named'] = provider.is_available()
+said['out'] = {text: fallback.openai_is_out({'success': False, 'error_type': 'api_error',
+                                             'error': 'OpenAI image generation via Codex auth failed: ' + text})
+               for text in ['', 'The read operation timed out', 'All connection attempts failed', '[Errno 111] Connection refused',
+                            'Codex images API returned HTTP 500: oops', 'Codex images API returned HTTP 400: bad size']}
 
 def run(label, answer, **kwargs):
     openai_answer.clear()
@@ -148,6 +157,7 @@ ledger.write_text(''.join(json.dumps(entry) + '\n' for entry in lines))
 run('new_month', {'success': False, 'image': None, 'error_type': 'api_error',
                   'error': 'OpenAI image generation via Codex auth failed: timed out'})
 env.clear()
+said['available_no_key'] = provider.is_available()
 run('no_key', out)
 said['openai_calls'] = OpenAI.calls
 server.shutdown()
@@ -163,6 +173,12 @@ test('an Agent\'s images fall back to Gemini when OpenAI is out, never after a r
   // The backend is the plugin's own, under the id the CD Agent's profile already names, and is ready only with a Gemini key.
   assert.equal(said.name,'codex-gemini');
   assert.deepEqual(said.schema.env_vars.map(row=>row.key),['GEMINI_API_KEY']);
+  assert.equal(said.available_unnamed,false);
+  assert.equal(said.available_named,true);
+  assert.equal(said.available_no_key,false);
+  // A request with no answer is OpenAI out, whatever words the exception had; a request OpenAI judged is not.
+  assert.deepEqual(said.out,{'':true,'The read operation timed out':true,'All connection attempts failed':true,
+   '[Errno 111] Connection refused':true,'Codex images API returned HTTP 500: oops':true,'Codex images API returned HTTP 400: bad size':false});
 
   // No cap is zero: OpenAI out, Gemini not called, the error names the cap.
   assert.equal(said.no_cap.gemini_calls,0);
