@@ -172,21 +172,25 @@ test('a candidate killed half-way through a page: the cut page is never passed o
 test('a candidate frozen after a page\'s head was ready: a page process\'s read goes on to A whole, where a streamed one was cut (#3687)', { skip }, async () => {
  /** A page whose head and start are ready at once and whose rest is held 10 s, asked while the candidate freezes
   * 300 ms in and is killed 400 ms later, as the route back kills a frozen candidate. */
- const frozen=async(/** @type {string} */ role)=>{
+ const frozen=async(/** @type {string} */ role,/** @type {string} */ path,/** @type {RequestInit} */ init={})=>{
   await freshCandidate(role);
-  const asked=page('/sign-in?split=10000');
+  const asked=page(`${path}?split=10000`,init);
   await sleep(300);
   docker('pause',`${run}-candidate`);
   await sleep(400);
   docker('kill',`${run}-candidate`);
   return asked;
  };
- // The code before: the candidate streamed, so its head had gone out and nginx could not send the read again.
- const streamed=await frozen('owner');
- assert.ok('error' in streamed||streamed.build!=='gA',`a streamed page is cut, not answered by A: ${JSON.stringify(streamed)}`);
- // A page process had sent nothing: the read goes on to A and the visitor gets the whole page.
- const held=await frozen('page');
- assert.deepEqual(['status' in held&&held.status,'build' in held&&held.build],[200,'gA'],`answered by A: ${JSON.stringify(held)}`);
+ // The sign-in page, and a Member's Company page asked signed in (Hermes on #3687: the cut hit both).
+ const visits=[['the sign-in page','/sign-in',{}],['a Member\'s Company page','/c/acme-1/home',{headers:{cookie:'sb-gtmworks-auth-token=base64-member'}}]];
+ for(const [what,path,init] of /** @type {[string,string,RequestInit][]} */ (visits)) {
+  // The code before: the candidate streamed, so its head had gone out and nginx could not send the read again.
+  const streamed=await frozen('owner',path,init);
+  assert.ok('error' in streamed||streamed.build!=='gA',`${what}: a streamed page is cut, not answered by A: ${JSON.stringify(streamed)}`);
+  // A page process had sent nothing: the read goes on to A and the visitor gets the whole page.
+  const held=await frozen('page',path,init);
+  assert.deepEqual(['status' in held&&held.status,'build' in held&&held.build],[200,'gA'],`${what}: answered by A: ${JSON.stringify(held)}`);
+ }
 });
 
 test('a frozen candidate: a read it holds goes on to A the moment it is killed, a write it holds never does, and a slow candidate keeps its page', { skip }, async () => {
