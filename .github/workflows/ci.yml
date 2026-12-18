@@ -1813,12 +1813,16 @@ jobs:
       - name: test packages
         working-directory: ${{ steps.place.outputs.dir }}
         run: npm ci --ignore-scripts
+      # As root, as a cloud session runs the lane: the machine's containers write files of root's in the checkout, which
+      # the runner's own user could not write after them (run 50239070662 stopped so in the rollback area).
       - name: the whole install proof, sampled
         working-directory: ${{ steps.place.outputs.dir }}
         env:
           GH_TOKEN: ${{ github.token }}
           INSTALL_ROOM_SAMPLES: ${{ runner.temp }}/install-room.samples
-        run: ./ci.sh install
+        run: |
+          sudo chown -R 0:0 .
+          sudo --preserve-env=GH_TOKEN,INSTALL_ROOM_SAMPLES env "PATH=$PATH" HOME=/root ./ci.sh install
       - name: the floor the sample certifies
         if: ${{ always() && steps.place.outcome == 'success' }}
         run: node scripts/install-lane-room.mjs "$RUNNER_TEMP/install-room.samples"
