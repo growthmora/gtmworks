@@ -33,8 +33,12 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 # (the machine's copy of every image, then the install's own containers and volumes), and the floor is that drop plus
 # 5 GB. A release area alone builds an older release's image in the machine too, about 2 GB more.
 floor_gb=22
-# A whole run (`./ci.sh install`): WHOLE_RUN_COMMENT
-whole_floor_gb=48
+# A whole run (`./ci.sh install`): every area on one machine, both fixed releases built, measured on 2026-12-18 at
+# 59148eb by the `install-lane` job (`install_room`, run 50301769794, a GitHub runner, containerd image store): the free
+# space fell from 78.6 GB when `room` ran to 35.8 GB at its lowest, in the updater area, a drop of 42.8 GB over the
+# 96 minutes of all 21 areas, and the floor is that drop plus 4 GB (`node scripts/install-lane-room.mjs`, which
+# certifies a floor only from a complete run; the sample is tests/fixtures/install-room.samples).
+whole_floor_gb=47
 label() { printf 'gtmworks.install-lane=%s' "$1"; }
 
 # Waits while a `docker run` is still starting this run's machine: up to $1 seconds, or as long as it takes with 0.
