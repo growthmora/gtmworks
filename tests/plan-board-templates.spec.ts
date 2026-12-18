@@ -355,7 +355,7 @@ test(`an Admin makes a board a template, a Member makes boards from it, groups t
   await link.getByRole('button',{name:en.makeCalendarLink,exact:true}).click();
   const url=link.getByLabel(en.yourCalendarLink,{exact:true}).first();
   await expect(url).toHaveValue(/\/c\/rs-learning\/plan\/addon\/calendar\/[0-9a-f-]{36}\/[0-9a-f]{64}\.ics$/);
-  await expect(url).toHaveAttribute('lang','en');
+  await expect(url).toHaveAttribute('dir','ltr');
   const first=await url.inputValue();
   const served=await calendar.request.get(first);
   expect(served.status()).toBe(200);

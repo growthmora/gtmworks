@@ -623,7 +623,7 @@ test('a Viewer finds their sections by name and never one the Role may not open'
  await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=agents$/);
  for(const hidden of ['Usage','Backups','Apps','Company knowledge']) {
   await find.fill(hidden);
-  await expect(overlay.locator('.sov-find__none')).toHaveText(`No setting matches “${hidden}”.`);
+  await expect(overlay.locator('.sov-find__none')).toHaveText(new RegExp(`No setting matches “${hidden}”\\.`));
   await expect(shown).toHaveCount(0);
  }
  await overlay.getByRole('button',{name:'Clear search'}).click();

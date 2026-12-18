@@ -449,7 +449,7 @@ test(`a Member chooses their email notifications in the bell and reads their boa
   await openPanel(inner,t,'email');
   const address=inner.locator('#board-email-address');
   await expect(address).toHaveValue(new RegExp(`^[a-z2-7]{24}@${receivingDomain.replaceAll('.','\\.')}$`));
-  await expect(address).toHaveAttribute('lang','en');
+  await expect(address).toHaveAttribute('dir','ltr');
   await expect(inner.getByLabel(t.boardEmailAddress)).toBeVisible();
   await expect(inner.getByText(t.boardEmailSaid)).toBeVisible();
   await expect(inner.getByText(t.boardEmailList)).toBeVisible();
