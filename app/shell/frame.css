@@ -144,7 +144,7 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
 .gw .work-tab[aria-current="page"] { color: var(--gw-text-1); }
 .gw .work-tab[aria-current="page"]::after { content: ""; position: absolute; inset-inline: 8px; bottom: -1px; height: 2px; background: var(--gw-text-1); }
 @media (hover: hover) { .gw .work-tab:hover { color: var(--gw-text-1); } }
-@media (max-width: 767px) { .gw .work-tab { min-height: 44px; } .gw .work-tabs { height: auto; } }
+@media (max-width: 767px) { .gw .work-tab { min-width: 44px; min-height: 44px; justify-content: center; } .gw .work-tabs { height: auto; } }
 
 /* ---------- Lead's dock ---------- */
 .gw .lead-dock {
@@ -193,6 +193,10 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
   .gw.is-chat .frame-head { display: flex; }
   .gw .m-top-end { display: flex; align-items: center; margin-inline-start: auto; }
   .gw .m-top-end .circle-btn, .gw.has-rail .frame-head .mobile-menu { width: 44px; height: 44px; background: none; box-shadow: none; }
+  /* A finger's target: a page's own action in its head (Skills' Add a skill), and the panel's New chat in the drawer. */
+  .gw .frame-head .topbar__actions :is(a, button) { min-height: 44px; }
+  .gw .ctx-head { height: 52px; }
+  .gw .ctx-head .circle-btn { width: 44px; height: 44px; }
   .gw .topbar__actions + .m-top-end { margin-inline-start: 0; }
   .gw .lead-dock { position: fixed; inset: 0; z-index: 60; width: auto; border: 0; }
   .gw .dock-head { min-height: 52px; }
