@@ -15,7 +15,13 @@ each month's spending is a yes of its own (money stays with Omar). Each fallback
 ledger is what the cap is measured against, and a call that would pass it is refused with an error that names the cap.
 Each image is counted before Google is asked for it, and released only when Google's answer says nothing was made, so a
 call that dies or a ledger write that fails after Google answered never leaves a paid image uncounted; a ledger line that
-cannot be read is unknown spending, and stops the fallback until a person mends it (#3713 review).
+cannot be read is unknown spending, and stops the fallback until a person mends it (#3713 review). Only the current
+month's lines are read strictly: a broken line whose month can be read (its ``month``, or the month of its ``at``) and is
+an earlier one stops nothing, and each record starts on a line of its own even after an append was cut short (#3716).
+A person mends the ledger by replacing each unreadable line with a reservation at the price of one image, under the
+Engine-wide lock beside it (``ledger.lock``) or with the Engine stopped, for example
+``{"id": "mended-1", "month": "2026-12", "price_usd": 0.06, "mended": true}``: an image that may have been paid is
+counted, never dropped.
 The ledger is about Agents' spending, not people, and lives in the Engine (ADR 0033). One fallback runs at a time across
 the Engine, its Gemini call included, so two cannot both pass the cap: the fallback is the rare path, and a wait there is
 cheaper than a month past its cap.
@@ -65,6 +71,8 @@ REFUSED = re.compile(r"moderation|safety|content[ _-]?policy|policy[ _-]?violati
 OPENAI_OUT = re.compile(r"HTTP (?:429|401|403|5\d\d)\b|usage[ _-]?limit|rate[ _-]?limit|too many requests|quota|timed? ?out|timeout|"
                         r"connection attempts failed|connect(?:ion)? ?(?:error|refused|reset)|temporarily unavailable|"
                         r"name or service not known|via Codex auth failed:\s*$", re.I)
+# The month a broken ledger line names, from its ``month`` or the start of its ``at`` (#3716).
+LEDGER_MONTH = re.compile(rb'"(?:month|at)"\s*:\s*"(\d{4}-\d{2})')
 # What OpenAI said, kept short in the ledger and in an error.
 SAID_LIMIT = 300
 
@@ -141,6 +149,10 @@ def ledger_path() -> Path:
     return _root() / "plugin-data" / "gtmworks" / "image-fallback" / "ledger.jsonl"
 
 
+def _now() -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
 def month(now=None) -> str:
     return time.strftime("%Y-%m", time.gmtime(time.time() if now is None else now))
 
@@ -151,20 +163,25 @@ class Unreadable(Exception):
 
 def spent(path: Path, this_month: str) -> float:
     """The month's spending from the ledger: each reservation's price, less the reservations released as never paid
-    (#3713 review). A line that cannot be read raises ``Unreadable``, never counts as nothing."""
+    (#3713 review). A line of this month, or of no readable month, that cannot be read raises ``Unreadable``, never
+    counts as nothing; a broken line of an earlier month is skipped (#3716)."""
     reserved, released = {}, set()
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()
+        lines = path.read_bytes().split(b"\n")
     except FileNotFoundError:
         return 0.0
-    for number, line in enumerate(lines, 1):
-        if not line.strip():
+    for number, raw in enumerate(lines, 1):
+        if not raw.strip():
             continue
         try:
-            entry = json.loads(line)
-        except ValueError:
+            entry = json.loads(raw.decode("utf-8", errors="strict"))
+        except (UnicodeDecodeError, ValueError):
             entry = None
         if not isinstance(entry, dict):
+            # A broken line of an earlier month stops nothing now (#3716); one whose month cannot be read may be this
+            # month's spending, so it stops the fallback.
+            if _month_of(raw) not in (None, this_month):
+                continue
             raise Unreadable(f"line {number} of {path}")
         if entry.get("released"):
             released.add(str(entry["released"]))
@@ -176,9 +193,21 @@ def spent(path: Path, this_month: str) -> float:
     return round(sum(value for key, value in reserved.items() if key not in released), 6)
 
 
+def _month_of(raw: bytes):
+    """The month a broken ledger line names, from its ``month`` or the start of its ``at``; None when it names none."""
+    found = LEDGER_MONTH.search(raw)
+    return found.group(1).decode("ascii") if found else None
+
+
 def _append(path: Path, entry: dict) -> None:
-    with open(path, "a", encoding="utf-8") as ledger:
-        ledger.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    """One record on a line of its own: a last line cut short of its newline is ended first (#3716)."""
+    with open(path, "a+b") as ledger:
+        ledger.seek(0, os.SEEK_END)
+        start = b""
+        if ledger.tell():
+            ledger.seek(-1, os.SEEK_END)
+            start = b"" if ledger.read(1) == b"\n" else b"\n"
+        ledger.write(start + (json.dumps(entry, ensure_ascii=False) + "\n").encode("utf-8"))
         ledger.flush()
         os.fsync(ledger.fileno())
 
@@ -321,7 +350,7 @@ def fallback(prompt, aspect, said, save_b64_image, success_response, error_respo
         # Google's answer says nothing was made; a call with no answer keeps it, as it may have been paid.
         reservation = uuid.uuid4().hex
         try:
-            _append(path, {"id": reservation, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            _append(path, {"id": reservation, "at": _now(),
                            "month": this_month, "model": name, "size": SIZE, "price_usd": cost, "profile": _profile(),
                            "openai": said})
         except OSError as error:
@@ -330,7 +359,7 @@ def fallback(prompt, aspect, said, save_b64_image, success_response, error_respo
 
         def release(error, error_type):
             try:
-                _append(path, {"released": reservation, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
+                _append(path, {"released": reservation, "at": _now()})
             except OSError:
                 pass  # a release not written keeps the image counted, which only spends less
             return fail(error, error_type)
@@ -347,7 +376,9 @@ def fallback(prompt, aspect, said, save_b64_image, success_response, error_respo
             return release(mime, kind)
         extension = {"image/jpeg": "jpg", "image/webp": "webp"}.get(mime, "png")
         try:
-            _append(path, {"made": reservation, "usage": answer.get("usageMetadata") if isinstance(answer, dict) else None})
+            # Its ``at`` gives the line a readable month, so a broken one of an earlier month stops nothing (#3716).
+            _append(path, {"made": reservation, "at": _now(),
+                           "usage": answer.get("usageMetadata") if isinstance(answer, dict) else None})
         except OSError:
             pass  # the image is counted by its reservation already
         try:
