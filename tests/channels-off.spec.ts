@@ -1,6 +1,5 @@
-import { test, expect, freshSeed } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync } from './fresh-seed';
 import { laneHermes } from './lane-hermes';
-import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { signIn } from './sign-in';
 
@@ -13,8 +12,8 @@ import { signIn } from './sign-in';
 // written straight into it: All conversations, its search and its Archived list hold no Channel row; "Waiting on you",
 // its count in the sidebar's poll and the Numbers page leave out every Channel item, and since #1093 the database does
 // too; the routes that took a Channel refuse one as any unknown place; and the log row reads in words, with no link.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
+const query=(sql:string)=>laneRunAsync(sql);
+const rows=async(sql:string)=>await laneRowsAsync(sql);
 const company='10000000-0000-0000-0000-000000000001';
 const general='69000000-0000-0000-0000-000000000001';
 // Lead, the Company's main Agent and shown to every Member, so its chat draws the composer and its "+".
@@ -22,8 +21,8 @@ const lead=randomUUID();
 const omar='20000000-0000-0000-0000-000000000001';
 const launch=randomUUID();
 // What waiting_list answers Omar, read as him (auth.uid() reads the claims set first).
-const waitingKinds=()=>rows(`select w.kind from (select set_config('request.jwt.claims','{"sub":"${omar}","role":"authenticated"}',false) as claims) s
- cross join lateral public.waiting_list(case when s.claims is not null then '${company}'::uuid end) w order by w.kind`).map(row=>row.kind as string);
+const waitingKinds=async()=>(await rows(`select w.kind from (select set_config('request.jwt.claims','{"sub":"${omar}","role":"authenticated"}',false) as claims) s
+ cross join lateral public.waiting_list(case when s.claims is not null then '${company}'::uuid end) w order by w.kind`)).map(row=>row.kind as string);
 
 // The lane's fake Engine (#342): the seed's Companies point their board reads at it, so what waits on the reader is a
 // read that answers — an empty board here — and not a read that failed, which says it does not know (#3338).
@@ -33,7 +32,7 @@ test.afterAll(async()=>{ await fake?.close(); });
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
- query(`do $$ begin
+ await query(`do $$ begin
   update public.people set language='en' where id in ('20000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002');
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'co-${company.replaceAll('-','')}');
   insert into public.member_agent_access(company_id,person_id,agent_id) select company_id,person_id,'${lead}' from public.members where company_id='${company}' and removed_at is null and role<>'owner';
@@ -41,8 +40,8 @@ test.beforeAll(async({},testInfo)=>{
 });
 
 test('a team\'s sidebar has no Channels group and no New channel button, and the "+" menu has no New channel',async({page})=>{
- expect(rows(`select work_mode from public.companies where id='${company}'`)).toEqual([{work_mode:'team'}]);
- expect(rows(`select kind from public.channels where id='${general}'`)).toEqual([{kind:'general'}]);
+ expect(await rows(`select work_mode from public.companies where id='${company}'`)).toEqual([{work_mode:'team'}]);
+ expect(await rows(`select kind from public.channels where id='${general}'`)).toEqual([{kind:'general'}]);
  for(const email of ['omar@example.com','manager@example.com']) {
   await signIn(page,email,`/c/rs-learning/chat/${lead}`);
   const sidebar=page.locator('.sidebar');
@@ -81,18 +80,18 @@ test('the former Channel API route and a Channel file\'s route are not found',as
  expect((await page.request.post('/api/channels',{data:{company,channel:general,sendKey:randomUUID(),message:'Hello'}})).status()).toBe(404);
  expect((await page.request.get('/c/rs-learning/files/channel/1')).status()).toBe(404);
  // Nothing was written: the general channel holds no message from this request.
- expect(rows(`select count(*)::int as n from public.channel_messages where channel_id='${general}' and body='Hello'`)).toEqual([{n:0}]);
+ expect(await rows(`select count(*)::int as n from public.channel_messages where channel_id='${general}' and body='Hello'`)).toEqual([{n:0}]);
 });
 
 test('All conversations, its search and its Archived list hold no Channel, though the database holds Channels with messages',async({page})=>{
- query(`do $$ begin
+ await query(`do $$ begin
   insert into public.channel_messages(company_id,channel_id,author,person_id,author_name,body,send_key) values ('${company}','${general}','person','${omar}','Omar','Spring launch plan for the general channel','${randomUUID()}');
   insert into public.channels(id,company_id,kind,name,created_by,create_key) values ('${launch}','${company}','team','launch','${omar}','${randomUUID()}');
   insert into public.channel_people(channel_id,company_id,person_id,added_by) values ('${launch}','${company}','${omar}','${omar}');
   insert into public.channel_messages(company_id,channel_id,author,person_id,author_name,body,send_key) values ('${company}','${launch}','person','${omar}','Omar','Spring launch plan for the launch channel','${randomUUID()}');
   update public.channels set archived_at=now(),archived_by='${omar}' where id='${launch}';
  end $$;`);
- expect(rows(`select count(*)::int as n from public.channel_messages where body like 'Spring launch plan%'`)).toEqual([{n:2}]);
+ expect(await rows(`select count(*)::int as n from public.channel_messages where body like 'Spring launch plan%'`)).toEqual([{n:2}]);
  await signIn(page,'omar@example.com','/c/rs-learning/conversations');
  const list=page.locator('.all-convos');
  await expect(list.getByRole('heading',{name:'All conversations'})).toBeAttached();
@@ -114,7 +113,7 @@ test('All conversations, its search and its Archived list hold no Channel, thoug
 test('an item of each Channel kind, written straight into the database, is neither listed nor counted in Waiting on you',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/approvals');
  const before=await (await page.request.get(`/api/sidebar?company=${company}`)).json() as {approvals:number};
- query(`do $$ declare asked bigint; said bigint; begin
+ await query(`do $$ declare asked bigint; said bigint; begin
   insert into public.channel_messages(company_id,channel_id,author,person_id,author_name,body,send_key) values ('${company}','${general}','person','${omar}','Omar','@Lead plan the spring launch','${randomUUID()}') returning id into asked;
   insert into public.channel_runs(message_id,ordinal,company_id,channel_id,agent_id,agent_name,session,input,run_id,profile,attempts,attempted_at)
    values (asked,1,'${company}','${general}','${lead}','Lead',gen_random_uuid(),'@Lead plan the spring launch','channels-off-run','channels-off',1,now());
@@ -127,7 +126,7 @@ test('an item of each Channel kind, written straight into the database, is neith
   insert into public.waiting_items(company_id,person_id,kind,title,channel_message_id) values ('${company}','${omar}','channel_mention','general',said);
  end $$;`);
  // The database no longer returns any of them to Omar: the Channel kinds left "Waiting on you" (#1093).
- expect(waitingKinds().filter(kind=>kind.startsWith('channel_'))).toEqual([]);
+ expect((await waitingKinds()).filter(kind=>kind.startsWith('channel_'))).toEqual([]);
  const asked=/Which week for the launch|Publish the launch post|Post the launch to the page|which tone for the launch/;
  await page.reload();
  // Omar has nothing else waiting on him in this Company: the column and the sidebar's entry still say so.
@@ -166,16 +165,11 @@ test('the routes for dictation and an Agent\'s face refuse a Channel as any unkn
  expect((await page.request.get(`/api/run-steps?company=${company}&channel=${general}`)).status()).toBe(404);
 });
 
-test('a log row written earlier about a Channel reads in both languages and links nowhere',async({page})=>{
- query(`insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,action,details,source,source_id,created_at)
+test('a log row written earlier about a Channel reads in words and links nowhere',async({page})=>{
+ await query(`insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,action,details,source,source_id,created_at)
   values ('${company}','${omar}','person','Omar','company','channel_archived','{"channel_id":"${launch}","channel":"launch"}','channel_archives',nextval('public.agent_log_ids'),now())`);
- for(const [language,words] of [['en','archived the channel'],['ar','أرشف قناة']]) {
-  query(`update public.people set language='${language}' where id='${omar}'`);
-  await signIn(page,'omar@example.com','/c/rs-learning/log');
-  const row=page.locator('.lg-body').filter({hasText:words}).filter({hasText:'#launch'});
-  await expect(row,language).toHaveCount(1);
-  await expect(row.locator('xpath=..').locator('a'),language).toHaveCount(0);
-  await page.context().clearCookies();
- }
- query(`update public.people set language='en' where id='${omar}'`);
+ await signIn(page,'omar@example.com','/c/rs-learning/log');
+ const row=page.locator('.lg-body').filter({hasText:'archived the channel'}).filter({hasText:'#launch'});
+ await expect(row).toHaveCount(1);
+ await expect(row.locator('xpath=..').locator('a')).toHaveCount(0);
 });

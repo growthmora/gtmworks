@@ -187,34 +187,29 @@ test('no Agent draws a sub-agents switch, every Agent has the Engine\'s sub-agen
  await contributor.close();
 });
 
-test('every provider and subscription shows its logo from the install, in both themes', async({page},testInfo)=>{
- await language(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000001'`);
+test('every provider and subscription shows its logo from the install', async({page},testInfo)=>{
  const origin=new URL(testInfo.project.use.baseURL!).origin;
  const outside:string[]=[];
  page.on('request',request=>{ if(request.resourceType()==='image'&&new URL(request.url()).origin!==origin) outside.push(request.url()); });
  await openModels(page,'omar@example.com');
- for(const theme of ['light','dark'] as const) {
-  await page.emulateMedia({colorScheme:theme});
-  if(theme==='dark') { await language(`update public.people set language='ar' where id='20000000-0000-0000-0000-000000000001'`); await page.reload(); }
-  // What is not connected yet, in Add an account behind the list's last row (#617, #2705): each subscription and provider a
-  // tile with its mark beside its name (the mark is the name's picture, so it is not read out again).
-  const add=page.locator('.pv-add');
-  await expect(async()=>{ await page.locator('#pv-row-add').click(); await expect(add).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
-  const tiles=add.locator('.pv-add__tile');
-  await expect(tiles.first()).toBeVisible();
-  for(const tile of await tiles.all()) {
-   await expect(tile.locator('.tool-tile')).toBeVisible();
-   await expect(tile.locator('.pv-add__name')).not.toBeEmpty();
-  }
-  await expect.poll(()=>add.locator('img.tool-logo').evaluateAll(images=>images.length>0&&images.every(image=>(image as HTMLImageElement).complete&&(image as HTMLImageElement).naturalWidth>0))).toBe(true);
-  await page.keyboard.press('Escape');
-  await expect(add).toHaveCount(0);
-  // A held one shows its mark in its row, beside its name.
-  const held=page.locator('.pv-row[id^="pv-row-key-"], .pv-row[id^="pv-row-sub-"]');
-  for(const row of await held.all()) await expect(row.locator('.tool-tile .tool-logo')).toBeVisible();
-  await page.locator('#md-providers').scrollIntoViewIfNeeded();
-  await testInfo.attach(`models-${theme}`,{body:await page.screenshot({fullPage:true}),contentType:'image/png'});
+ // What is not connected yet, in Add an account behind the list's last row (#617, #2705): each subscription and provider a
+ // tile with its mark beside its name (the mark is the name's picture, so it is not read out again).
+ const add=page.locator('.pv-add');
+ await expect(async()=>{ await page.locator('#pv-row-add').click(); await expect(add).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
+ const tiles=add.locator('.pv-add__tile');
+ await expect(tiles.first()).toBeVisible();
+ for(const tile of await tiles.all()) {
+  await expect(tile.locator('.tool-tile')).toBeVisible();
+  await expect(tile.locator('.pv-add__name')).not.toBeEmpty();
  }
+ await expect.poll(()=>add.locator('img.tool-logo').evaluateAll(images=>images.length>0&&images.every(image=>(image as HTMLImageElement).complete&&(image as HTMLImageElement).naturalWidth>0))).toBe(true);
+ await page.keyboard.press('Escape');
+ await expect(add).toHaveCount(0);
+ // A held one shows its mark in its row, beside its name.
+ const held=page.locator('.pv-row[id^="pv-row-key-"], .pv-row[id^="pv-row-sub-"]');
+ for(const row of await held.all()) await expect(row.locator('.tool-tile .tool-logo')).toBeVisible();
+ await page.locator('#md-providers').scrollIntoViewIfNeeded();
+ await testInfo.attach('models',{body:await page.screenshot({fullPage:true}),contentType:'image/png'});
  expect(outside).toEqual([]);
 });
 

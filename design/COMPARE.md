@@ -1,6 +1,6 @@
 # Comparing a built screen with the design reference
 
-`design-reference/` (repo root) is the approved prototype for the #284 build, as plain HTML, CSS and JavaScript. Every screen built for #284 must match the same prototype screen at the same width, language and theme. You prove that by attaching a side-by-side capture to the pull request.
+`design-reference/` (repo root) is the approved prototype for the #284 build, as plain HTML, CSS and JavaScript. Every screen built for #284 must match the same prototype screen at the same width, in English and dark: gtmworks has one interface language and one theme (ADR 0070), so the reference's Arabic and light theme are never compared. You prove that by attaching a side-by-side capture to the pull request.
 
 ## The reference is frozen
 
@@ -15,12 +15,12 @@
 python3 -m http.server -d design-reference 8800
 ```
 
-Then open `http://127.0.0.1:8800/index.html?lang=ar` or `http://127.0.0.1:8800/index.html?lang=en`. The `lang` query parameter picks the language (top of `app.js`). Without it, the prototype falls back to the language it saved in `localStorage` under `gtm-lang`, else English. The prototype stores the theme in `localStorage` under `gtm-theme-v2` (`light` or `dark`). It reads that key when it starts (near the end of `app.js`), and its theme switch writes the same key.
+Then open `http://127.0.0.1:8800/index.html?lang=ar` or `http://127.0.0.1:8800/index.html?lang=en`. The `lang` query parameter picks the language (top of `app.js`). Without it, the prototype falls back to the language it saved in `localStorage` under `gtm-lang`, else English. The prototype stores the theme in `localStorage` under `gtm-theme-v2` (`light` or `dark`). It reads that key when it starts (near the end of `app.js`), and its theme switch writes the same key. The tool opens it with `?lang=en` and `dark`, the product's one language and theme.
 
 ## The capture command
 
 ```sh
-npm run design:compare -- --screen NAME --width PX --lang ar|en --theme light|dark \
+npm run design:compare -- --screen NAME --width PX \
   [--built-url URL] [--built-path PATH] [--sign-in EMAIL] [--out FILE.png] [--reference-only]
 ```
 
@@ -28,20 +28,18 @@ npm run design:compare -- --screen NAME --width PX --lang ar|en --theme light|da
 | --- | --- |
 | `--screen` | A reference screen name from the table in `scripts/design-compare-lib.mjs`. An unknown name prints the valid ones and exits 2. |
 | `--width` | Window width in pixels, used for both sides. |
-| `--lang` | `ar` or `en`. On the reference this is `?lang=`. On the built app it is the account's saved language, chosen in the settings overlay's Your account. Without `--sign-in`, the sign-in page is opened with `?language=ar` for Arabic and without it for English. |
-| `--theme` | `light` or `dark`. On the reference this is `gtm-theme-v2`. On the built app it is the browser colour scheme, which the product follows while the account's theme is `device` (the seeded default). If the account saved another theme, the tool warns. |
 | `--built-url` | Where the built app runs. Default `http://127.0.0.1:3000`. |
 | `--built-path` | The built page. Default: the screen's path from the table below. A screen with no built equivalent needs this flag or `--reference-only`. |
 | `--sign-in` | Signs in through the local Supabase mailbox first, as `tests/sign-in.ts` does. Use the seeded agency owner `omar@example.com`. Without it, a built page that asks for sign-in is captured as the sign-in page, with a message saying so. |
-| `--out` | The side-by-side image. Default `test-results/design-compare/NAME-LANG-THEME-WIDTH.png`. |
+| `--out` | The side-by-side image. Default `test-results/design-compare/NAME-WIDTH.png`. |
 | `--reference-only` | A debugging aid: captures only the reference side. |
 
-The tool prints the image path. It also writes the two single captures next to the image, as `...-reference.png` and `...-built.png`. Each side has a caption strip naming it (`reference` or `built`) with the width, language and theme. The prototype loads IBM Plex from Google Fonts; offline, the tool warns and the reference is drawn with fallback fonts.
+The tool prints the image path. It also writes the two single captures next to the image, as `...-reference.png` and `...-built.png`. Each side has a caption strip naming it (`reference` or `built`) with the width. The prototype loads IBM Plex from Google Fonts; offline, the tool warns and the reference is drawn with fallback fonts.
 
 Example, the reference's main screen against the built Conversation with the main Agent:
 
 ```sh
-npm run design:compare -- --screen home --width 1440 --lang ar --theme dark --sign-in omar@example.com
+npm run design:compare -- --screen home --width 1440 --sign-in omar@example.com
 ```
 
 ### Screen names
@@ -106,7 +104,7 @@ A screen's built steps may also take two actions the reference never has:
 
 ### Where the database exists
 
-The built side needs the app on the seeded local database. Without one, run the `Design compare` workflow (`.github/workflows/design-compare.yml`). It starts the local database and the production app, runs the command with the owner signed in, and uploads the images as the `design-compare` artifact. Its inputs are `screen`, `width`, `lang` and `theme`, with defaults `home`, `1440`, `ar` and `dark`. It also runs, with those defaults, on every pull request that changes the tool (`scripts/design-compare.mjs`, `scripts/design-compare-lib.mjs`), the workflow itself, or `design-reference/`. Download the `design-compare` artifact from that run.
+The built side needs the app on the seeded local database. Without one, run the `Design compare` workflow (`.github/workflows/design-compare.yml`). It starts the local database and the production app, runs the command with the owner signed in, and uploads the images as the `design-compare` artifact. Its inputs are `screen` and `width`, with defaults `home` and `1440`. It also runs, with those defaults, on every pull request that changes the tool (`scripts/design-compare.mjs`, `scripts/design-compare-lib.mjs`), the workflow itself, or `design-reference/`. Download the `design-compare` artifact from that run.
 
 ```sh
 gh workflow run design-compare.yml --ref <branch> -R growthmora/gtmworks
@@ -130,7 +128,7 @@ gh workflow run design-compare.yml --ref <branch> -f screen=ready-roles -f fixtu
 gh workflow run design-compare.yml --ref <branch> -f screen=learning
 ```
 
-Add `-f lang=en`, `-f theme=light` and `-f width=390` for the other variants; both sides always use the same width, language and theme.
+Add `-f width=390` for the narrow variant; both sides always use the same width, in English and dark.
 
 ## The delivery record
 
@@ -140,7 +138,7 @@ A screen, or a part's motion, is matched with the reference once, in the pull re
 ## Delivery record
 
 - Screen: `NAME` (`scripts/design-compare-lib.mjs`), the page's name for a screen built from a design approved on its issue, or the motion issue it ships.
-- Captures: the side-by-side image for each width, language and theme the issue names (at least 1440 and 390 wide, Arabic and English), made by `npm run design:compare` or the `Design compare` workflow.
+- Captures: the side-by-side image for each width the issue names (at least 1440 and 390 wide), made by `npm run design:compare` or the `Design compare` workflow.
 - Motion: what moves, its time and curve as the reference has it, and the test that holds the behaviour (reduced motion, a timer, a press).
 - Differences kept on purpose: each one with its reason, or "none".
 ```

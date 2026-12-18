@@ -1,5 +1,4 @@
-import { test, expect, freshSeed } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync } from './fresh-seed';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
@@ -14,13 +13,13 @@ import { i18n } from '../lib/i18n.mjs';
 // time after a reload with an Engine whose every call takes three seconds, shows what it read before one second after
 // the page drew, with no "Reading…", and then the new read. The page itself is drawn with what was kept (the server reads
 // it beside the page's other reads), so it holds no request of the browser's own to wait for.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const query=(sql:string)=>laneRunAsync(sql);
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
 const co=`co-${hex}`;
 const lead=randomUUID();
 const models=['claude-opus-4-6','claude-sonnet-4-6'];
-const en=i18n('en').t;
+const en=i18n().t;
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 
 test.describe.configure({mode:'serial'});
@@ -34,7 +33,7 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.defaultCredentials.anthropic='test-only-claude-oauth';
  fake.settings.subscriptionModels.anthropic=models;
  fake.settings.providerModels.anthropic=models;
- query(`do $$ begin
+ await query(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${co}');
   insert into public.company_profiles(company_id,profile,tools_confirmed,skills_shared) values ('${company}','${co}',true,true)
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false,skills_shared=true;

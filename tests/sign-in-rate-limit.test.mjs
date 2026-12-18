@@ -17,8 +17,7 @@ import { messages as appMessages } from '../lib/i18n.mjs';
 // Repeated wrong passwords are limited by the auth service's own setting (#41). GoTrue applies its limit per value of
 // the header GOTRUE_RATE_LIMIT_HEADER names, and not at all when that header is missing; the gateway writes it from the
 // connection address and passes on no client-supplied address, as it does for X-Forwarded-Host (issue #40).
-const en=appMessages.en;
-const ar=appMessages.ar;
+const en=appMessages;
 
 test('the sign-in page says to try again later when the auth service answers 429, and nothing else does', () => {
  assert.equal(signInMessage({status:429,code:'over_request_rate_limit'}),'tooManySignInAttempts');
@@ -29,7 +28,6 @@ test('the sign-in page says to try again later when the auth service answers 429
  assert.equal(signInMessage({status:500,code:'unexpected_failure'}),'wrongEmailOrPassword');
  assert.equal(signInMessage(null),'');
  assert.equal(en.tooManySignInAttempts,'Too many sign-in attempts. Try again later.');
- assert.ok(ar.tooManySignInAttempts?.trim());
  assert.notEqual(en.tooManySignInAttempts,en.wrongEmailOrPassword);
 });
 

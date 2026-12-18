@@ -9,7 +9,6 @@ import type {} from '@vitest/browser-playwright';
 import { FeedWhen, LogDays, LogFilters } from '@/app/c/[slug]/log/log-client';
 import { FeedText, LogEntry } from '@/app/c/[slug]/log/entries';
 import { LogEmpty } from '@/app/c/[slug]/log/parts';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { i18n } from '@/lib/i18n.mjs';
 import { logEmptyNote } from '@/lib/activity-log.mjs';
 import { twoFrames } from './two-frames';
@@ -26,10 +25,10 @@ afterEach(() => { push.mockClear(); });
 const gone = 'a:ffffffff-ffff-ffff-ffff-ffffffffffff';
 const people = [{ value: 'p:20000000-0000-0000-0000-000000000002', label: 'مدير' }];
 const agents = [{ value: 'a:30000000-0000-0000-0000-000000000001', label: 'وكيل المحتوى' }];
-const log = (who: string, total: number) => <LanguageProvider language="en">
+const log = (who: string, total: number) => <>
  <LogFilters slug="rs-learning" filters={{who,kind:'all',period:'all'}} people={people} agents={agents} count={0}/>
- <div className="lgp-body"><LogEmpty t={i18n('en').t} slug="rs-learning" note={logEmptyNote({ companyRows: total })}/></div>
-</LanguageProvider>;
+ <div className="lgp-body"><LogEmpty t={i18n().t} slug="rs-learning" note={logEmptyNote({ companyRows: total })}/></div>
+</>;
 
 test('a filter that matches nothing says so, still holds once the page has loaded, and offers everything back', async () => {
  const screen = await render(log(gone, 12));
@@ -69,22 +68,21 @@ test('the log\'s day headings and times the server drew in UTC read in the reade
  const zone = (timezoneId: string) => cdp().send('Emulation.setTimezoneOverride', { timezoneId });
  onTestFinished(async () => { await zone(''); });
  const row = { id: 1, created_at: '2025-11-12T22:30:00Z', actor_kind: 'system', actor_id: null, subject: 'company', action: 'company.created' } as const;
- const view = (language: 'en' | 'ar') => <LanguageProvider language={language}><div className="gw"><div className="log-page">
-  <LogDays items={[{ id: 1, at: row.created_at, node: <LogEntry row={row} people={{} as never} me="" t={i18n(language).t} language={language}/> }]}/>
+ const view = () => <><div className="gw"><div className="log-page">
+  <LogDays items={[{ id: 1, at: row.created_at, node: <LogEntry row={row} people={{} as never} me="" t={i18n().t}/> }]}/>
   <FeedWhen value="2025-11-12T06:05:00Z"/>
- </div></div></LanguageProvider>;
- for (const [language, utc, cairo] of [
-  ['en', ['Wed, Nov 12', '10:30 PM', 'Wed, Nov 12 · 6:05 AM'], ['Thu, Nov 13', '12:30 AM', 'Wed, Nov 12 · 8:05 AM']],
-  ['ar', ['الأربعاء، 12 نوفمبر', '10:30 م', 'الأربعاء، 12 نوفمبر · 6:05 ص'], ['الخميس، 13 نوفمبر', '12:30 ص', 'الأربعاء، 12 نوفمبر · 8:05 ص']],
+ </div></div></>;
+ for (const [utc, cairo] of [
+  [['Wed, Nov 12', '10:30 PM', 'Wed, Nov 12 · 6:05 AM'], ['Thu, Nov 13', '12:30 AM', 'Wed, Nov 12 · 8:05 AM']],
  ] as const) {
   await zone('UTC');
   const host = document.body.appendChild(document.createElement('div'));
-  host.innerHTML = renderToString(view(language));
+  host.innerHTML = renderToString(view());
   const drawn = () => [...host.querySelectorAll('.lg-day__h, time')];
   expect(drawn().map(node => [node.textContent, getComputedStyle(node).visibility])).toEqual(utc.map(text => [text, 'hidden']));
   await zone('Africa/Cairo');
   const recoverable = vi.fn();
-  const root = await act(async () => hydrateRoot(host, view(language), { onRecoverableError: recoverable }));
+  const root = await act(async () => hydrateRoot(host, view(), { onRecoverableError: recoverable }));
   try {
    await expect.poll(() => drawn().map(node => node.textContent)).toEqual(cairo);
    expect(drawn().map(node => getComputedStyle(node).visibility)).toEqual(cairo.map(() => 'visible'));
@@ -95,7 +93,7 @@ test('the log\'s day headings and times the server drew in UTC read in the reade
 
 // #1568 (ADR 0062): an Agent's own save is a line under the Agent's name and face: the Skill it learned, improved or
 // removed, or that it updated one of its memory stores, which never shows a note.
-test('an Agent\'s own Skill and memory saves read under the Agent, in English and Arabic', async () => {
+test('an Agent\'s own Skill and memory saves read under the Agent', async () => {
  const agent = '30000000-0000-0000-0000-000000001568';
  const people = { members: [], agents: [{ id: agent, name: 'Lead', connection_id: 'c', is_default: true }] };
  const save = (id: number, action: string, details: Record<string, string>) => ({ id, created_at: '2026-12-04T23:07:54Z', actor_kind: 'agent', actor_id: agent,
@@ -107,14 +105,14 @@ test('an Agent\'s own Skill and memory saves read under the Agent, in English an
   save(4, 'agent_memory_saved', { store: 'memory' }),
   save(5, 'agent_memory_saved', { store: 'user' }),
  ];
- const lines = async (language: 'en' | 'ar') => {
-  const screen = await render(<LanguageProvider language={language}>{rows.map(row => <div className="lg-row" key={row.id}>
-   <LogEntry row={row as never} people={people} me="" t={i18n(language).t} language={language} slug="rs-learning" role="owner"/></div>)}</LanguageProvider>);
+ const lines = async () => {
+  const screen = await render(<>{rows.map(row => <div className="lg-row" key={row.id}>
+   <LogEntry row={row as never} people={people} me="" t={i18n().t} slug="rs-learning" role="owner"/></div>)}</>);
   await expect.element(screen.getByText('Lead').first()).toBeVisible();
   const read = [...document.querySelectorAll('.lg-line')].map(line => line.textContent);
   expect(document.querySelectorAll('.lg-face').length, 'each line wears the Agent\'s face').toBe(rows.length);
   // #2066: the learned and improved rows open their Skill's page; the removed row and the memory saves stay plain.
-  const quote = (text: string) => language === 'ar' ? `«${text}»` : `“${text}”`;
+  const quote = (text: string) => `“${text}”`;
   const skillHref = (skill: string) => `/c/rs-learning/settings?section=learning&agent=${agent}&skill=${skill}`;
   expect([...document.querySelectorAll('.lg-obj a')].map(link => [link.textContent, link.getAttribute('href')])).toEqual([
    [quote('faq-tuesday'), skillHref('faq-tuesday')],
@@ -123,19 +121,12 @@ test('an Agent\'s own Skill and memory saves read under the Agent, in English an
   await screen.unmount();
   return read;
  };
- expect(await lines('en')).toEqual([
+ expect(await lines()).toEqual([
   'Lead learned the skill “faq-tuesday”',
   'Lead improved the skill “gtmworks-agents-and-routines”',
   'Lead removed the skill “old-hashtags”',
   'Lead updated its own memory notes',
   'Lead updated its notes about the people it works with',
- ]);
- expect(await lines('ar')).toEqual([
-  'Lead اتعلّم مهارة «faq-tuesday»',
-  'Lead حسّن مهارة «gtmworks-agents-and-routines»',
-  'Lead شال مهارة «old-hashtags»',
-  'Lead حدّث ملاحظات ذاكرته',
-  'Lead حدّث ملاحظاته عن الناس اللي بيشتغل معاهم',
  ]);
 });
 
@@ -148,9 +139,9 @@ test('a learned Skill links for the Roles that read Learning, and stays plain fo
   actor_name: 'Lead', subject: 'agent', agent_id: agent, action: 'agent_skill_improved',
   details: { agent_name: 'Lead', skill }, body: null, source: 'hermes_agent_audit', source_id: 1 });
  const shown = async (role: string, skill = 'weekly-recap') => {
-  const screen = await render(<LanguageProvider language="en"><div className="lg-row">
-   <LogEntry row={row(skill) as never} people={people} me="" t={i18n('en').t} language="en" slug="rs-learning" role={role}/>
-  </div></LanguageProvider>);
+  const screen = await render(<><div className="lg-row">
+   <LogEntry row={row(skill) as never} people={people} me="" t={i18n().t} slug="rs-learning" role={role}/>
+  </div></>);
   const link = document.querySelector<HTMLAnchorElement>('.lg-obj a');
   const read = { href: link?.getAttribute('href'), text: link?.textContent, line: document.querySelector('.lg-line')?.textContent };
   await screen.unmount();
@@ -164,19 +155,19 @@ test('a learned Skill links for the Roles that read Learning, and stays plain fo
 });
 
 // #2066: the Agent details' log and the one-line feeds (Latest activity, Numbers) open the same Skill page.
-test('the details log and the Latest activity feed link a learned Skill to its page, in English and Arabic', async () => {
+test('the details log and the Latest activity feed link a learned Skill to its page', async () => {
  const agent = '30000000-0000-0000-0000-000000002067';
  const people = { members: [], agents: [{ id: agent, name: 'Lead', connection_id: 'c', is_default: true }] };
  const row = { id: 1, created_at: '2026-12-09T09:00:00Z', actor_kind: 'agent', actor_id: agent, actor_name: 'Lead', subject: 'agent',
   agent_id: agent, action: 'agent_skill_learned', details: { agent_name: 'Lead', skill: 'weekly-recap' }, body: null, source: 'hermes_agent_audit', source_id: 1 };
  const href = `/c/rs-learning/settings?section=learning&agent=${agent}&skill=weekly-recap`;
- for (const language of ['en', 'ar'] as const) {
-  const screen = await render(<LanguageProvider language={language}>
-   <div className="lg-row"><LogEntry row={row as never} people={people} me="" t={i18n(language).t} language={language} slug="rs-learning" role="manager"/></div>
-   <span className="feed__t"><FeedText row={row as never} people={people} t={i18n(language).t} language={language} slug="rs-learning" role="manager"/></span>
-  </LanguageProvider>);
-  const quotes = language === 'ar' ? '«weekly-recap»' : '“weekly-recap”';
-  const text = language === 'ar' ? `Lead اتعلّم مهارة ${quotes}` : `Lead learned the skill ${quotes}`;
+ {
+  const screen = await render(<>
+   <div className="lg-row"><LogEntry row={row as never} people={people} me="" t={i18n().t} slug="rs-learning" role="manager"/></div>
+   <span className="feed__t"><FeedText row={row as never} people={people} t={i18n().t} slug="rs-learning" role="manager"/></span>
+  </>);
+  const quotes = '“weekly-recap”';
+  const text = `Lead learned the skill ${quotes}`;
   await expect.element(screen.getByText(text, { exact: false }).first()).toBeVisible();
   expect(document.querySelector('.lg-line')?.textContent).toBe(text);
   expect(document.querySelector('.feed__t')?.textContent).toBe(text);
@@ -185,25 +176,24 @@ test('the details log and the Latest activity feed link a learned Skill to its p
  }
 });
 
-// #2139 (ADR 0051): an act made through an Outside assistant says so on its row, «من Claude», beside the time; a row made
+// #2139 (ADR 0051): an act made through an Outside assistant says so on its row, «from Claude», beside the time; a row made
 // in the browser says nothing of the kind.
-test('a row an Outside assistant made says it came from that assistant, in English and Arabic, and a browser row does not', async () => {
+test('a row an Outside assistant made says it came from that assistant, and a browser row does not', async () => {
  const lead = '30000000-0000-0000-0000-000000002139';
  const omar = '20000000-0000-0000-0000-000000002139';
  const people = { members: [{ person_id: omar, removed_at: null, people: { name: 'Omar' } }], agents: [{ id: lead, name: 'Lead', connection_id: 'c', is_default: true }] };
  const sent = (id: number, via: string | null) => ({ id, created_at: '2026-12-09T09:00:00Z', actor_kind: 'person', actor_id: omar, actor_name: 'Omar', subject: 'agent',
   agent_id: lead, action: 'conversation_message', details: { agent_name: 'Lead', private: true, teller: omar }, body: null, source: 'outside_assistant', source_id: id, via });
- const lines = async (language: 'en' | 'ar') => {
-  const screen = await render(<LanguageProvider language={language}>{[sent(1, 'Claude'), sent(2, null)].map(row => <div className="lg-row" key={row.id}>
-   <LogEntry row={row as never} people={people} me="" t={i18n(language).t} language={language} slug="rs-learning" role="owner"/></div>)}</LanguageProvider>);
+ const lines = async () => {
+  const screen = await render(<>{[sent(1, 'Claude'), sent(2, null)].map(row => <div className="lg-row" key={row.id}>
+   <LogEntry row={row as never} people={people} me="" t={i18n().t} slug="rs-learning" role="owner"/></div>)}</>);
   await expect.element(screen.getByText('Omar').first()).toBeVisible();
   const marks = [...document.querySelectorAll('.lg-row')].map(row => row.querySelector('.lg-via')?.textContent ?? null);
   expect([...document.querySelectorAll('.lg-via')].map(mark => mark.getAttribute('data-via'))).toEqual(['Claude']);
   await screen.unmount();
   return marks;
  };
- expect(await lines('en')).toEqual(['from Claude', null]);
- expect(await lines('ar')).toEqual(['من Claude', null]);
+ expect(await lines()).toEqual(['from Claude', null]);
 });
 
 // #3370: the period and kind choices load the log with every filter in its address, Who included; a chosen range names
@@ -211,9 +201,9 @@ test('a row an Outside assistant made says it came from that assistant, in Engli
 test('the kind and period filters load the log with every filter in its address (#3370)', async () => {
  const who = people[0].value;
  const filters = (next: Record<string, string | undefined> = {}) => ({ who, kind: 'all', period: 'all', ...next });
- const view = (state: ReturnType<typeof filters>) => <LanguageProvider language="en">
+ const view = (state: ReturnType<typeof filters>) => <>
   <LogFilters slug="rs-learning" filters={state} people={people} agents={agents} count={3}/>
- </LanguageProvider>;
+ </>;
  const screen = await render(view(filters()));
  await screen.getByLabelText('Kind').selectOptions('apps');
  expect(push.mock.calls.at(-1)).toEqual([`/c/rs-learning/log?who=${encodeURIComponent(who)}&kind=apps`]);
@@ -255,8 +245,8 @@ test('an App, Routine, Agent setting and Member line open it, and a gone thing h
   row(6, 'member_removed', { person_name: 'Nour' }, { subject: 'member', person_id: member, agent_id: null }),
   row(7, 'app_connected', { app: 'gone-app' }, { subject: 'company', agent_id: null }),
  ];
- const view = (role: string) => <LanguageProvider language="en">{rows.map(each => <div className="lg-row" key={each.id}>
-  <LogEntry row={each as never} people={people} me="" t={i18n('en').t} language="en" slug="rs-learning" role={role}/></div>)}</LanguageProvider>;
+ const view = (role: string) => <>{rows.map(each => <div className="lg-row" key={each.id}>
+  <LogEntry row={each as never} people={people} me="" t={i18n().t} slug="rs-learning" role={role}/></div>)}</>;
  const screen = await render(view('owner'));
  const links = [...document.querySelectorAll<HTMLAnchorElement>('.lg-row .lg-obj a')].map(link => [link.textContent, link.getAttribute('href')]);
  expect(links).toEqual([
@@ -280,15 +270,14 @@ test('an automatic line says in plain words whether the reader must act (#3370)'
  const row = (actor_kind: string, id = 1) => ({ id, created_at: '2026-12-14T09:00:00Z', actor_kind, actor_id: actor_kind === 'system' ? null : agent,
   actor_name: actor_kind === 'system' ? 'gtmworks' : 'Lead', subject: 'agent', agent_id: agent, action: 'reserved_skill_renamed',
   details: { agent_name: 'Lead', skill: 'task-drafts', renamed_to: 'task-drafts-own' }, body: null, source: 'hermes_agent_audit', source_id: id });
- for (const [language, words] of [['en', 'Nothing broke: the skill is still there under its new name, and nothing is needed from you.'],
-  ['ar', 'مفيش حاجة اتكسرت: المهارة لسه موجودة باسمها الجديد، ومش مطلوب منك حاجة.']] as const) {
-  const screen = await render(<LanguageProvider language={language}><div className="lg-row">
-   <LogEntry row={row('system') as never} people={people} me="" t={i18n(language).t} language={language} slug="rs-learning" role="owner"/></div></LanguageProvider>);
+ for (const [words] of [['Nothing broke: the skill is still there under its new name, and nothing is needed from you.']] as const) {
+  const screen = await render(<><div className="lg-row">
+   <LogEntry row={row('system') as never} people={people} me="" t={i18n().t} slug="rs-learning" role="owner"/></div></>);
   expect(document.querySelector('.lg-auto')?.textContent).toBe(words);
   await screen.unmount();
  }
- const screen = await render(<LanguageProvider language="en"><div className="lg-row">
-  <LogEntry row={row('agent') as never} people={people} me="" t={i18n('en').t} language="en" slug="rs-learning" role="owner"/></div></LanguageProvider>);
+ const screen = await render(<><div className="lg-row">
+  <LogEntry row={row('agent') as never} people={people} me="" t={i18n().t} slug="rs-learning" role="owner"/></div></>);
  expect(document.querySelector('.lg-auto')).toBeNull();
  await screen.unmount();
 });

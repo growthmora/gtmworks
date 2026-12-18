@@ -12,7 +12,7 @@ import en from '@/lib/messages/member-note.en.json';
 // label over a card holding the text, a hint with the count, and Save). It is checked here for length and anything
 // that looks like a secret before it is sent; the server action and the database check both again. It loads only when
 // the account section is open (settings-overlay.tsx), so no other page carries it, nor its strings: they live in
-// member-note.en.json and member-note.ar.json, in this component's own chunk, not in the catalogue every route loads.
+// member-note.en.json, in this component's own chunk, not in the catalogue every route loads.
 export default function MemberNote({company,note}:{company:string,note:string}) {
  const {locale}=useI18n(); const text:Record<string,string>=en;
  const t=(key:string,...values:unknown[])=>text[key].replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)] ?? ''));

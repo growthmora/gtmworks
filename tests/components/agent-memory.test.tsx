@@ -4,7 +4,6 @@ import { userEvent } from 'vitest/browser';
 import type { ComponentProps } from 'react';
 import { AgentMemory, type AgentMemoryProps } from '@/app/agent-memory';
 import { ToastHost } from '@/app/toast';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { companyKnowledgeHref } from '@/lib/settings-overlay.mjs';
 import { twoFrames } from './two-frames';
 import '@/app/shell.css';
@@ -26,13 +25,13 @@ const notes = [
 ];
 // Three notes, for the search (#192): a query keeps one of them, and the heading still counts all three.
 const three = [...notes, { id: 'memory:memory:2:9e8d7c6b5a4f', text: 'Never mention prices before the offer.' }];
-const view = (props: Partial<AgentMemoryProps> = {}, language: 'en' | 'ar' = 'en') => <LanguageProvider language={language}>
- <div className="gw"><div className="details is-open" dir={language === 'ar' ? 'rtl' : 'ltr'}>
+const view = (props: Partial<AgentMemoryProps> = {}) => <>
+ <div className="gw"><div className="details is-open">
   <div className="dp-sections"><AgentMemory company="co-1" agent={{ id: 'ag-1', name: 'Ads' }} notes={notes} main={false} canReset={false} canEdit={false} canForget={false} {...props}/></div>
  </div></div>
  <ToastHost/>
-</LanguageProvider>;
-const drawn = (props: Partial<AgentMemoryProps> = {}, language: 'en' | 'ar' = 'en') => render(view(props, language));
+</>;
+const drawn = (props: Partial<AgentMemoryProps> = {}) => render(view(props));
 
 test('an Agent with notes shows each note as its own row, under the heading with their count', async () => {
  const screen = await drawn();
@@ -96,15 +95,6 @@ test('a reset the server refuses says so and keeps the notes on the page', async
  await expect.element(screen.getByRole('alert')).toHaveTextContent('The memory wasn’t reset. Try again.');
  expect(screen.container.querySelectorAll('.mem-note')).toHaveLength(2);
  expect(refresh).not.toHaveBeenCalled();
-});
-
-test('in Arabic the tab reads as the reference words it', async () => {
- const screen = await drawn({ canReset: true }, 'ar');
- await expect.element(screen.getByRole('heading', { name: /^اللي Ads فاكره 2/ })).toBeVisible();
- await expect.element(screen.getByRole('button', { name: 'امسح الذاكرة' })).toBeVisible();
- await expect.element(screen.getByText('Prefers short subject lines.')).toBeVisible();
- await userEvent.click(screen.getByRole('button', { name: 'امسح الذاكرة' }));
- await expect.element(screen.getByText('تمسح ذاكرة Ads؟ الملاحظات هتتمسح ومش هترجع تاني.')).toBeVisible();
 });
 
 // #191: an Owner and a Manager edit a note in place; the Owner alone forgets one, with Undo. No "Add" is drawn for
@@ -304,15 +294,6 @@ test('the memory drawn away removes a note whose toast never ended, and no clock
  expect(JSON.parse(String(send.mock.calls[0][1].body)).note).toBe('memory:memory:0:4d2c1b0a9f8e');
 });
 
-test('in Arabic the note actions read as the reference words them', async () => {
- const screen = await drawn({ canEdit: true, canForget: true }, 'ar');
- await expect.element(screen.getByRole('button', { name: /^عدّل: Prefers/ })).toBeVisible();
- await expect.element(screen.getByRole('button', { name: /^انسى ده: Prefers/ })).toBeVisible();
- await screen.getByRole('button', { name: /^انسى ده: Prefers/ }).click();
- await expect.poll(() => document.querySelector('.toast')?.textContent).toContain('Ads نسي الملاحظة دي');
- expect(document.querySelector('.toast__act')?.textContent).toBe('رجّعها');
-});
-
 // #192: the search narrows the notes as a person types, keeps the heading's whole count, and a search that finds
 // nothing offers "Clear search"; Escape in a filled field does the same. The two intro lines name the Agent and offer
 // the edit line only to someone who may edit or forget a note, and "Open company knowledge" reaches Settings for
@@ -387,16 +368,6 @@ test('forgetting the last note gives the focus to Search memory, where the refer
  await expect.element(screen.getByRole('searchbox', { name: 'Search memory' })).toHaveFocus();
 });
 
-test('in Arabic the search, its no-match line, Clear search and the knowledge link read as the reference words them', async () => {
- const screen = await drawn({ notes: three, knowledgeHref: companyKnowledgeHref('rs-learning', 'manager') }, 'ar');
- const field = screen.getByRole('searchbox', { name: 'دوّر في الذاكرة' });
- await expect.element(field).toBeVisible();
- await expect.element(screen.getByRole('link', { name: 'افتح معرفة الشركة' })).toBeVisible();
- await userEvent.fill(field, 'zzz');
- await expect.element(screen.getByText(/مفيش حاجة في ذاكرة Ads فيها «zzz»/)).toBeVisible();
- await expect.element(screen.getByRole('button', { name: 'امسح البحث' })).toBeVisible();
-});
-
 // #769 (ADR 0030): the Memory tab is read when it is shown: the reference's skeleton while its notes are read, then the
 // notes; a read that fails is the tab's own line, and nothing else of the details waits on it.
 test('the Memory tab shows its skeleton, then the notes; a failed read is its own line', async () => {
@@ -404,7 +375,7 @@ test('the Memory tab shows its skeleton, then the notes; a failed read is its ow
  let answer: (response: Response) => void = () => {};
  const fetch = vi.spyOn(window, 'fetch').mockReturnValue(new Promise<Response>(resolve => { answer = resolve; }));
  try {
-  const screen = await render(<LanguageProvider language="en"><div className="gw"><AgentMemoryPart company="co-1" agent={{ id: 'ag-1', name: 'Mona' }} canReset={false} canEdit={false} canForget={false}/></div></LanguageProvider>);
+  const screen = await render(<><div className="gw"><AgentMemoryPart company="co-1" agent={{ id: 'ag-1', name: 'Mona' }} canReset={false} canEdit={false} canForget={false}/></div></>);
   expect(fetch).toHaveBeenCalledWith('/api/agent-memory?company=co-1&agent=ag-1', expect.objectContaining({ cache: 'no-store' }));
   await expect.poll(() => screen.container.querySelectorAll('.sk.sk-line').length).toBeGreaterThan(0);
   expect(screen.container.querySelector('[aria-busy="true"]')?.textContent).toBe('Loading memory');
@@ -414,7 +385,7 @@ test('the Memory tab shows its skeleton, then the notes; a failed read is its ow
  } finally { fetch.mockRestore(); }
  const failing = vi.spyOn(window, 'fetch').mockResolvedValue(new Response('{}', { status: 503 }));
  try {
-  const failed = await render(<LanguageProvider language="en"><div className="gw"><AgentMemoryPart company="co-1" agent={{ id: 'ag-2', name: 'Mona' }} canReset={false} canEdit={false} canForget={false}/></div></LanguageProvider>);
+  const failed = await render(<><div className="gw"><AgentMemoryPart company="co-1" agent={{ id: 'ag-2', name: 'Mona' }} canReset={false} canEdit={false} canForget={false}/></div></>);
   await expect.poll(() => failed.container.querySelector('.panel-empty')?.textContent).toBeTruthy();
   expect(failed.container.querySelector('.sk')).toBeNull();
  } finally { failing.mockRestore(); }

@@ -1,5 +1,5 @@
 /* Power-Ups (#2361): the board's plug popover and the directory, from design-reference-plan-board/d/power-ups.html.
-   Values are DESIGN.md's `pb-` tokens, written into tokens.css; logical properties keep the page mirrored in Arabic. */
+   Values are DESIGN.md's `pb-` tokens, written into tokens.css; logical properties throughout. */
 .pu-pop-backdrop { position: fixed; inset: 0; z-index: 10; }
 .pu-popover { position: fixed; z-index: 11; width: 304px; max-width: calc(100vw - 16px); max-height: calc(100vh - 80px); overflow-y: auto;
   padding: 12px; border-radius: var(--pb-r-8); background: var(--pb-surface-overlay); color: var(--pb-list-fg); box-shadow: var(--pb-shadow-overlay); }

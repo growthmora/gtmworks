@@ -271,10 +271,10 @@ test('with the work sandbox stopped a picture or video the Engine generated stil
 });
 
 // #2481: the Agent works in the Company's shared folder (`/work/cs-<company>/marketing/`), so what it makes there is its
-// reply's file. The thread draws the image itself, in English and in Arabic, and no path is in the words.
+// reply's file. The thread draws the image itself, and no path is in the words.
 const space=`cs-${company.replaceAll('-','')}`;
-for(const [language,words,label,box] of [['en','Here are the slides.','Preview ai-standards-1.png','Message'],['ar','دي الشرايح.','اعرض ai-standards-1.png','الرسالة']] as const)
- test(`an image an Agent made in the Company's shared folder shows in the reply itself, with no path in its words (${language})`,async({page})=>{
+for(const [words,label,box] of [['Here are the slides.','Preview ai-standards-1.png','Message']] as const)
+ test(`an image an Agent made in the Company's shared folder shows in the reply itself, with no path in its words`,async({page})=>{
   test.setTimeout(120000);
   const folder=`/opt/data/work/${space}/marketing/designs/trial`;
   fake.settings.files.set(`/opt/data/work/${space}`,[{name:'marketing',isFolder:true}]);
@@ -286,35 +286,32 @@ for(const [language,words,label,box] of [['en','Here are the slides.','Preview a
   wav.writeUInt32LE(8000,24); wav.writeUInt32LE(16000,28); wav.writeUInt16LE(2,32); wav.writeUInt16LE(16,34); wav.write('data',36); wav.writeUInt32LE(1600,40);
   fake.settings.files.set(folder,[{name:'ai-standards-1.png',size:png.length},{name:'ai-standards-2.png',size:png.length},{name:'jingle.wav',size:wav.length}]);
   fake.settings.fileBytes.set(`${folder}/jingle.wav`,{body:new Uint8Array(wav),type:'audio/wav'});
-  await laneRunAsync(`update public.people set language='${language}' where id='${omar}'`);
-  try {
-   const shared=`/work/${space}/marketing/designs/trial`;
-   const {conversation}=await openConversation(page,[{role:'user',content:'show me',timestamp:1},
-    {role:'assistant',content:`${words}\n\`${shared}/ai-standards-1.png\`\n\`${shared}/ai-standards-2.png\`\n\`${shared}/jingle.wav\``,finish_reason:'stop',timestamp:2}],box);
-   const reply=page.locator('.msg[data-author=agent]');
-   await expect(reply.locator('.reply-media__image')).toHaveCount(2,{timeout:20000});
-   for(const image of await reply.locator('.reply-media__image').all()) await expect.poll(()=>image.evaluate(element=>(element as HTMLImageElement).naturalWidth)).toBe(1);
-   await expect(reply.locator('.reply-media__name bdi')).toHaveText(['ai-standards-1.png','ai-standards-2.png','jingle.wav']);
-   // The sound is a player that plays from the thread's own address, served inline as audio and cut by a Range.
-   const player=reply.locator('audio');
-   await expect(player).toHaveAttribute('controls','');
-   await expect.poll(()=>player.evaluate(element=>(element as HTMLAudioElement).readyState)).toBeGreaterThan(0);
-   const sound=await page.request.get((await player.getAttribute('src'))!,{headers:{Range:'bytes=0-99'}});
-   expect([sound.status(),sound.headers()['content-type'],sound.headers()['content-range']]).toEqual([206,'audio/wav','bytes 0-99/1644']);
-   await expect(reply.locator('.bubble--agent')).toHaveText(words,{useInnerText:true});
-   expect(await reply.innerHTML()).not.toMatch(/\/work\/|\/opt\/data|cs-1000/);
-   expect(await page.locator('.turns').innerText()).not.toMatch(/\/work\/|\/opt\/data/);
-   // Pressing it opens it large; the file is read through the Conversation's own route, from the shared folder.
-   const src=(await reply.locator('.reply-media__image').first().getAttribute('src'))!;
-   expect(src).toMatch(new RegExp(`^/c/rs-learning/files/conversation/${conversation}/f\\d+-0$`));
-   const read=await page.request.get(src);
-   expect([read.status(),read.headers()['content-type']]).toEqual([200,'image/png']);
-   expect(Buffer.from(await read.body())).toEqual(png);
-   await reply.getByRole('button',{name:label}).first().click();
-   await expect(page.locator('dialog[open] img.pv-img')).toBeVisible();
-   await page.keyboard.press('Escape');
-   await expect(page.locator('dialog[open]')).toHaveCount(0);
-  } finally { await laneRunAsync(`update public.people set language='en' where id='${omar}'`); }
+  const shared=`/work/${space}/marketing/designs/trial`;
+  const {conversation}=await openConversation(page,[{role:'user',content:'show me',timestamp:1},
+   {role:'assistant',content:`${words}\n\`${shared}/ai-standards-1.png\`\n\`${shared}/ai-standards-2.png\`\n\`${shared}/jingle.wav\``,finish_reason:'stop',timestamp:2}],box);
+  const reply=page.locator('.msg[data-author=agent]');
+  await expect(reply.locator('.reply-media__image')).toHaveCount(2,{timeout:20000});
+  for(const image of await reply.locator('.reply-media__image').all()) await expect.poll(()=>image.evaluate(element=>(element as HTMLImageElement).naturalWidth)).toBe(1);
+  await expect(reply.locator('.reply-media__name bdi')).toHaveText(['ai-standards-1.png','ai-standards-2.png','jingle.wav']);
+  // The sound is a player that plays from the thread's own address, served inline as audio and cut by a Range.
+  const player=reply.locator('audio');
+  await expect(player).toHaveAttribute('controls','');
+  await expect.poll(()=>player.evaluate(element=>(element as HTMLAudioElement).readyState)).toBeGreaterThan(0);
+  const sound=await page.request.get((await player.getAttribute('src'))!,{headers:{Range:'bytes=0-99'}});
+  expect([sound.status(),sound.headers()['content-type'],sound.headers()['content-range']]).toEqual([206,'audio/wav','bytes 0-99/1644']);
+  await expect(reply.locator('.bubble--agent')).toHaveText(words,{useInnerText:true});
+  expect(await reply.innerHTML()).not.toMatch(/\/work\/|\/opt\/data|cs-1000/);
+  expect(await page.locator('.turns').innerText()).not.toMatch(/\/work\/|\/opt\/data/);
+  // Pressing it opens it large; the file is read through the Conversation's own route, from the shared folder.
+  const src=(await reply.locator('.reply-media__image').first().getAttribute('src'))!;
+  expect(src).toMatch(new RegExp(`^/c/rs-learning/files/conversation/${conversation}/f\\d+-0$`));
+  const read=await page.request.get(src);
+  expect([read.status(),read.headers()['content-type']]).toEqual([200,'image/png']);
+  expect(Buffer.from(await read.body())).toEqual(png);
+  await reply.getByRole('button',{name:label}).first().click();
+  await expect(page.locator('dialog[open] img.pv-img')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
  });
 
 test('only the Conversation\'s own person downloads its files',async({page,browser})=>{

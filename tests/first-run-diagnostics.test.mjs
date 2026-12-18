@@ -23,7 +23,7 @@ test('first-run refusals log distinct causes and retain their responses and acco
  const code=generateSetupCode();
  process.env.SETUP_CODE=code;
  const marker='marker-password-41';
- const input={name:'Owner',email:'owner@example.test',company:'Company',language:'en',code,password:marker,confirm:marker};
+ const input={name:'Owner',email:'owner@example.test',company:'Company',code,password:marker,confirm:marker};
  const authError={name:'AuthApiError',code:'email_exists',status:422,message:'User owner@example.test already exists',email:input.email};
  const sqlError={code:'23503',message:'Foreign key violation',details:input.email};
  for(const scenario of [
@@ -32,7 +32,6 @@ test('first-run refusals log distinct causes and retain their responses and acco
   // Only the link the installer printed opens setup (issue #50): nothing is created without its code.
   {name:'no setup code',input:{...input,code:undefined},actions:['first_run_wrong_code'],status:403},
   {name:'wrong setup code',input:{...input,code:generateSetupCode()},actions:['first_run_wrong_code'],status:403},
-  {name:'wrong setup code in Arabic',input:{...input,code:'guess',language:'ar'},actions:['first_run_wrong_code'],status:403},
   {name:'closed before the code is checked',input:{...input,code:'guess'},open:[false],actions:['first_run_setup_closed'],status:404},
   {name:'Auth error',authError,actions:['first_run_createUser'],status:303},
   {name:'Auth returned no user',noUser:true,actions:['first_run_createUser'],status:303},
@@ -40,9 +39,9 @@ test('first-run refusals log distinct causes and retain their responses and acco
   {name:'RPC error',sqlError,actions:['complete_setup'],status:404,cleanup:1},
   {name:'empty slug',slug:'',actions:['first_run_empty_slug'],status:404,cleanup:1},
   {name:'cleanup error',sqlError,cleanupError:true,actions:['complete_setup','first_run_cleanup'],cleanup:1},
-  {name:'short password',input:{...input,password:'short',confirm:'short'},actions:['first_run_invalid_input'],status:303,location:'/first-run?invalid=passwordTooShort&language=en'},
-  {name:'mismatched password',input:{...input,confirm:'something-else'},actions:['first_run_invalid_input'],status:303,location:'/first-run?invalid=passwordsDoNotMatch&language=en'},
-  {name:'sign-in after setup fails',signInError:{name:'AuthApiError',code:'unexpected_failure',status:500,message:'Database error'},actions:['first_run_signIn'],status:303,location:'/sign-in?next=%2Fc%2Fcompany-slug%2Fhome&language=en'},
+  {name:'short password',input:{...input,password:'short',confirm:'short'},actions:['first_run_invalid_input'],status:303,location:'/first-run?invalid=passwordTooShort'},
+  {name:'mismatched password',input:{...input,confirm:'something-else'},actions:['first_run_invalid_input'],status:303,location:'/first-run?invalid=passwordsDoNotMatch'},
+  {name:'sign-in after setup fails',signInError:{name:'AuthApiError',code:'unexpected_failure',status:500,message:'Database error'},actions:['first_run_signIn'],status:303,location:'/sign-in?next=%2Fc%2Fcompany-slug%2Fhome'},
   {name:'successful setup',actions:[],status:303,location:'/c/company-slug/home'},
  ]) await t.test(scenario.name,async()=>{
   const lines=[],open=[...(scenario.open ?? [true])];
@@ -71,7 +70,7 @@ test('first-run refusals log distinct causes and retain their responses and acco
   else if(scenario.status===403) {
    const response=await POST(request);
    assert.equal(response.status,403);
-   assert.equal(await response.text(),i18n.i18n(body.language).t('setupNeedsLink'));
+   assert.equal(await response.text(),i18n.i18n().t('setupNeedsLink'));
    assert.equal(created+completed,0,'nothing is created without the right code');
   }
   else {

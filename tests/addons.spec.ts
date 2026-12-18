@@ -200,30 +200,6 @@ test('only an Administrator sees the Add-ons page, and the Plan board\'s entry s
  } finally { await context.close(); }
 });
 
-test('in Arabic the Add-ons page reads right to left in Egyptian Arabic',async({browser})=>{
- await laneRunAsync(`update public.people set language='ar' where id='${omar}'`);
- const {context,page}=await signedIn(browser,'omar@example.com',addonsPage);
- try {
-  await expect(page.locator('html')).toHaveAttribute('dir','rtl');
-  await expect(page.getByRole('heading',{name:'الإضافات',exact:true})).toBeVisible();
-  await expect(item(page)).toContainText('بورد الخطة');
-  await expect(item(page)).toContainText('بوردات فريقك بينظّم فيها خطة المحتوى');
-  await expect(page.locator('#addon-plan-board-version')).toHaveText('إصدار 0.8.1 · مش متنزّلة للشركة دي');
-  // The Add-on's acts stand at the left end of its row, as its name stands at the right.
-  const [name,install]=await Promise.all([page.locator('#addon-plan-board-name').boundingBox(),page.locator('#addon-plan-board-install').boundingBox()]);
-  expect(install!.x).toBeLessThan(name!.x);
-  await page.screenshot({path:test.info().outputPath('addons-ar.png')});
-  await page.locator('#addon-plan-board-install').click();
-  await expect(page.locator('#addon-plan-board-version')).toHaveText('إصدار 0.8.1 · شغالة للشركة دي');
-  await expect(planEntry(page,'بورد الخطة')).toBeVisible();
-  await page.goto('/c/aleem/log');
-  await expect(page.getByText('نزّل الإضافة بورد الخطة').first()).toBeVisible();
- } finally {
-  await laneRunAsync(`update public.people set language='en' where id='${omar}'`);
-  await context.close();
- }
-});
-
 // The gate keeps a socket only while the Add-on is on (lib/plan-board-gate.mjs): one asked for while it is off is refused.
 test('a socket asked for while the Add-on is off for the Company is refused',async({browser})=>{
  await laneRunAsync(`update public.company_addons set turned_on=false where company_id='${aleem}'`);

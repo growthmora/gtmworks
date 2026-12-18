@@ -1,5 +1,4 @@
-import { test, expect, freshSeed } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync } from './fresh-seed';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
@@ -12,7 +11,7 @@ import { knowledgeSkill } from '../lib/company-knowledge-skill.mjs';
 // both languages; a Viewer reads and is offered no Reset, and an Agent hidden from a Member is not found, so they get the
 // Agents list. RS Learning: Lead, the main Agent, with two notes, and Ads with one. The Engine is the fake, as in
 // agent-memory.spec.ts.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const query=(sql:string)=>laneRunAsync(sql);
 const company='10000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
 const space=`cs-${company.replaceAll('-','')}`;
@@ -36,7 +35,7 @@ test.beforeAll(async({browser},testInfo)=>{
  const page=await browser.newPage();
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/home');
-  query(`do $$ begin
+  await query(`do $$ begin
    set local session_replication_role=replica;
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
     ('${lead}','${company}','${id(4)}','Lead',true,'${profile}'),
@@ -108,15 +107,10 @@ test('Company knowledge opens the memory of the main Agent, else the first Agent
  await expect(overlay.locator('.mem-note__t')).toHaveText(notes);
  await expect(overlay.getByText('This is the main agent. Its memory also holds what the company’s agents remembered before each agent got its own profile.')).toBeVisible();
  // With no main Agent in the list, the first Agent the reader sees is opened, as when the main one is hidden from them.
- query(`update public.hermes_agents set is_default=false where id='${lead}'`);
+ await query(`update public.hermes_agents set is_default=false where id='${lead}'`);
  await page.goto('/c/rs-learning/settings?section=knowledge');
  await expect(overlay.getByRole('link',{name:'Open the memory of Ads'})).toHaveAttribute('href',`/c/rs-learning/settings?agent=${ads}&tab=memory`);
- query(`update public.hermes_agents set is_default=true where id='${lead}'`);
- // In Arabic the same link names the same Agent.
- query(`update public.people set language='ar' where id='20000000-0000-0000-0000-000000000001'`);
- await page.goto('/c/rs-learning/settings?section=knowledge');
- await expect(page.getByRole('link',{name:'افتح ذاكرة Lead'})).toHaveAttribute('href',`/c/rs-learning/settings?agent=${lead}&tab=memory`);
- query(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000001'`);
+ await query(`update public.hermes_agents set is_default=true where id='${lead}'`);
  // A reader who sees no Agent at all is offered no link; the Company knowledge page still opens (Aleem has none).
  await page.goto('/c/aleem/settings?section=knowledge');
  await expect(page.getByRole('dialog',{name:'Settings'}).getByRole('heading',{name:'Company knowledge',exact:true})).toBeVisible();

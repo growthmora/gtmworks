@@ -2,11 +2,9 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import { SpeechToText, FallbackModel, ImagesMadeWith, SideJobs, AgentFallbackModel, DefaultModel, EachAgent, AgentModel, DefaultEffort, type AgentModels, type ModelOption, type ImageOption, type SideJob } from '@/app/settings-models';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { ToastHost } from '@/app/toast';
 import { messages as appMessages } from '@/lib/i18n.mjs';
-const en = appMessages.en;
-const ar = appMessages.ar;
+const en = appMessages;
 import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/settings.css';
@@ -41,8 +39,8 @@ const openRows = async () => {
   for (const head of document.querySelectorAll<HTMLButtonElement>('.md-row__head[aria-expanded="false"]')) head.click();
   await expect.poll(() => document.querySelectorAll('.md-row__head[aria-expanded="false"]').length).toBe(0);
 };
-const renderNode = async (node: React.ReactNode, language: 'en' | 'ar' = 'en') => {
-  const screen = await render(<LanguageProvider language={language}>{node}</LanguageProvider>);
+const renderNode = async (node: React.ReactNode) => {
+  const screen = await render(<>{node}</>);
   await openRows();
   return screen;
 };
@@ -73,11 +71,11 @@ test('the Owner picks a speech-to-text provider with its key, Deepgram first; a 
   await expect.poll(() => sent.length).toBe(2);
   expect(sent[1]).toEqual({ url: '/api/speech-provider', body: { company, provider: 'deepgram', intent: 'remove' } });
   await used.unmount();
-  await renderNode(<SpeechToText readAt={Date.now()} company={company} owner={false} data={{ provider: 'deepgram', keys: ['deepgram'], missing: [] }}/>, 'ar');
+  await renderNode(<SpeechToText readAt={Date.now()} company={company} owner={false} data={{ provider: 'deepgram', keys: ['deepgram'], missing: [] }}/>);
   expect(document.querySelector('#md-stt input')).toBeNull();
   expect(document.querySelector('#md-stt button:not(.info__btn)')).toBeNull();
-  await expect.element(page.getByText(ar.settingsSpeechOwnerOnly)).toBeVisible();
-  await expect.element(page.getByText(ar.settingsSpeechInUse)).toBeVisible();
+  await expect.element(page.getByText(en.settingsSpeechOwnerOnly)).toBeVisible();
+  await expect.element(page.getByText(en.settingsSpeechInUse)).toBeVisible();
 });
 
 // #862: a provider whose key the Engine holds says so; the Owner switches back to it with no new key, and removing
@@ -104,9 +102,9 @@ test('a speech-to-text provider with a saved key is chosen again with no key, an
   await expect.element(page.elementLocator(document.getElementById('mdl-stt-deepgram-state')!)).toHaveTextContent(en.settingsSpeechInUse);
   await expect.element(page.elementLocator(document.getElementById('mdl-stt-openai-state')!)).not.toHaveTextContent(en.settingsSpeechKeySaved);
   await again.unmount();
-  await renderNode(<SpeechToText readAt={Date.now()} company={company} owner data={{ provider: 'openai', keys: ['deepgram', 'openai'], missing: [] }}/>, 'ar');
-  await expect.element(page.getByText(ar.settingsSpeechKeySaved)).toBeVisible();
-  await expect.element(page.getByRole('button', { name: ar.settingsSpeechUseLabel.replace('{0}', 'Deepgram Nova-3') })).toBeVisible();
+  await renderNode(<SpeechToText readAt={Date.now()} company={company} owner data={{ provider: 'openai', keys: ['deepgram', 'openai'], missing: [] }}/>);
+  await expect.element(page.getByText(en.settingsSpeechKeySaved)).toBeVisible();
+  await expect.element(page.getByRole('button', { name: en.settingsSpeechUseLabel.replace('{0}', 'Deepgram Nova-3') })).toBeVisible();
 });
 
 test('a speech-to-text change that misses an Agent names it and says to try again, with no success toast', async () => {
@@ -130,8 +128,8 @@ test('the default model\'s closed row says what every Agent runs on, and a membe
   expect(document.querySelectorAll('[role=radio]')).toHaveLength(0);
   await expect.element(screen.getByText(en.settingsModelsOwnerOnly)).toBeVisible();
   await screen.unmount();
-  await renderNode(<DefaultModel readAt={Date.now()} company="20000000-0000-0000-0000-000000000942" owner={false} agents={crew([gpt, opus, gpt])} options={options}/>, 'ar');
-  await expect.poll(defaultLine).toBe(ar.settingsDefaultDifferFew.replace('{0}', '1').replace('{1}', '3').replace('{2}', gptName));
+  await renderNode(<DefaultModel readAt={Date.now()} company="20000000-0000-0000-0000-000000000942" owner={false} agents={crew([gpt, opus, gpt])} options={options}/>);
+  await expect.poll(defaultLine).toBe(en.settingsDefaultDifferFew.replace('{0}', '1').replace('{1}', '3').replace('{2}', gptName));
   expect(document.body.textContent).not.toContain('Follows');
 });
 
@@ -313,15 +311,15 @@ test('every Agent has sub-agents: no switch is drawn, and the Engine\'s settings
     { key: 'delegation.reasoning_effort', type: 'select' as const, choices: ['', 'low', 'high'], default: '', value: 'high', limits: null, label: 'settingSubagentEffort' },
     { key: 'delegation.max_spawn_depth', type: 'number' as const, choices: null, default: 1, value: 1, limits: { min: 1, integer: true }, label: 'settingSubagentDepth' },
   ];
-  const screen = await renderNode(<EachAgent readAt={Date.now()} company={company} owner models={{ default: { options }, agents: [agent({ settings })] }}/>, 'ar');
+  const screen = await renderNode(<EachAgent readAt={Date.now()} company={company} owner models={{ default: { options }, agents: [agent({ settings })] }}/>);
   expect(document.querySelectorAll('[role=switch]')).toHaveLength(0);
   expect(document.getElementById('mdl-sub-a-1-state')).toBeNull();
   // The Engine's sub-agent settings are rarely changed: under Advanced, closed until opened (#614).
   expect((document.getElementById('mdl-sub-a-1-advanced') as HTMLDetailsElement).open).toBe(false);
-  await screen.getByText(ar.settingsAdvanced, { exact: true }).click();
-  await expect.element(screen.getByText(ar.settingSubagentEffort)).toBeVisible();
+  await screen.getByText(en.settingsAdvanced, { exact: true }).click();
+  await expect.element(screen.getByText(en.settingSubagentEffort)).toBeVisible();
   expect((document.getElementById('mdl-sub-a-1-max_concurrent_children') as HTMLInputElement).value).toBe('10');
-  await expect.element(screen.getByText(ar.settingsSubagentsAtOnce.replace('{0}', '10'))).toBeVisible();
+  await expect.element(screen.getByText(en.settingsSubagentsAtOnce.replace('{0}', '10'))).toBeVisible();
   expect(document.getElementById('mdl-sub-a-1-effort')).not.toBeNull();
   expect(sent).toEqual([]);
 });
@@ -415,7 +413,7 @@ test('a save overtaken by a newer one still says its log row is missing', async 
   await screen.unmount();
 });
 
-test('the model choices are one Tab stop and the arrow keys move and select them, left in Arabic', async () => {
+test('the model choices are one Tab stop and the arrow keys move and select them', async () => {
  const sent = stub({ agents: [{ agent: 'dm-0', name: 'Lead', outcome: 'written' }] });
  const screen = await renderNode(<DefaultModel readAt={Date.now()} company="20000000-0000-0000-0000-000000000944" owner agents={crew([gpt])} options={options}/>);
  const first = screen.getByRole('radio', { name: /gpt-5.5/ });
@@ -431,12 +429,6 @@ test('the model choices are one Tab stop and the arrow keys move and select them
  await expect.poll(() => sent.length).toBe(1);
  expect(sent[0].body).toEqual({ company: '20000000-0000-0000-0000-000000000944', setting: 'model', value: 'anthropic/claude-opus-4-6' });
  await screen.unmount();
- const arabic = await renderNode(<DefaultModel readAt={Date.now()} company="20000000-0000-0000-0000-000000000945" owner agents={crew([gpt])} options={options}/>, 'ar');
- arabic.getByRole('radio', { name: /gpt-5.5/ }).element().focus();
- await userEvent.keyboard('{ArrowLeft}');
- await expect.element(arabic.getByRole('radio', { name: /claude-opus-4-6/ })).toHaveAttribute('aria-checked', 'true');
- await expect.poll(() => sent.length).toBe(2);
- await arabic.unmount();
  const agent = await renderNode(<AgentModel readAt={Date.now()} company={company} agent="a-1" name="Writer" model="openrouter/openai/gpt-5.5" options={options} choosable owner/>);
  const agentFirst = agent.getByRole('radio', { name: /gpt-5.5/ });
  const agentSecond = agent.getByRole('radio', { name: /claude-opus-4-6/ });
@@ -444,8 +436,8 @@ test('the model choices are one Tab stop and the arrow keys move and select them
  expect(agentSecond.element().tabIndex).toBe(-1);
  agentFirst.element().focus();
  await userEvent.keyboard('{ArrowRight}');
- await expect.poll(() => sent.length).toBe(3);
- expect(sent[2].body).toEqual({ company, agent: 'a-1', setting: 'model', value: 'anthropic/claude-opus-4-6' });
+ await expect.poll(() => sent.length).toBe(2);
+ expect(sent[1].body).toEqual({ company, agent: 'a-1', setting: 'model', value: 'anthropic/claude-opus-4-6' });
  expect(document.activeElement?.textContent).toContain('claude-opus-4-6');
 });
 
@@ -478,7 +470,7 @@ test('each Agent in "Each agent" reads the model its profile holds and its own t
 });
 
 test('Thinking before answering is a closed row on Medium, listing Low, Medium and High with their lines, read-only for every Role', async () => {
- const screen = await render(<LanguageProvider language="en"><DefaultEffort/></LanguageProvider>);
+ const screen = await render(<><DefaultEffort/></>);
  expect(document.querySelector('#md-effort-head')?.getAttribute('aria-expanded')).toBe('false');
  expect(document.querySelector<HTMLElement>('#md-effort-body')?.hidden).toBe(true);
  expect(document.querySelector('#md-effort-value')?.textContent).toBe(en.settingsEffortMedium);
@@ -488,9 +480,9 @@ test('Thinking before answering is a closed row on Medium, listing Low, Medium a
  await expect.element(screen.getByText(en.settingsEffortEachAgent)).toBeVisible();
  expect(document.querySelectorAll('[role=radio]')).toHaveLength(0);
  await screen.unmount();
- await renderNode(<DefaultEffort/>, 'ar');
- expect(document.querySelector('#md-effort-value')?.textContent).toBe(ar.settingsEffortMedium);
- await expect.element(page.getByText(ar.settingsEffortMediumHint)).toBeVisible();
+ await renderNode(<DefaultEffort/>);
+ expect(document.querySelector('#md-effort-value')?.textContent).toBe(en.settingsEffortMedium);
+ await expect.element(page.getByText(en.settingsEffortMediumHint)).toBeVisible();
 });
 
 test('a sub-agent model is one choice that saves the provider and the bare model id apart, as the Engine reads them', async () => {
@@ -654,9 +646,9 @@ test('the section says every Agent holds one Fallback model, or how many hold an
   expect(document.querySelectorAll('[role=radio]')).toHaveLength(0);
   await expect.element(one.getByText(en.settingsModelsOwnerOnly)).toBeVisible();
   await one.unmount();
-  const differ = await renderNode(<FallbackModel readAt={Date.now()} company="20000000-0000-0000-0000-000000000938" owner={false} agents={team([{ model: opus }, { model: null }, { model: opus }, null])} options={options}/>, 'ar');
-  await expect.poll(heldLine).toBe(ar.settingsFallbackDifferFew.replace('{0}', '1').replace('{1}', '3').replace('{2}', opusName));
-  await expect.element(differ.getByText(ar.settingsFallbackUnread.replace('{0}', 'Notes'))).toBeVisible();
+  const differ = await renderNode(<FallbackModel readAt={Date.now()} company="20000000-0000-0000-0000-000000000938" owner={false} agents={team([{ model: opus }, { model: null }, { model: opus }, null])} options={options}/>);
+  await expect.poll(heldLine).toBe(en.settingsFallbackDifferFew.replace('{0}', '1').replace('{1}', '3').replace('{2}', opusName));
+  await expect.element(differ.getByText(en.settingsFallbackUnread.replace('{0}', 'Notes'))).toBeVisible();
 });
 
 // #2610: on a slow Engine some Agents are not read; "Every agent holds None" was said of the few read.
@@ -770,19 +762,19 @@ test('an Agent the Engine says cannot use the applied backend is named, and no s
   await screen.unmount();
 });
 
-test('a Company with no image backend is told so, and a member reads what makes images with no control, in both languages', async () => {
+test('a Company with no image backend is told so, and a member reads what makes images with no control', async () => {
   const none = await renderNode(<ImagesMadeWith readAt={Date.now()} company="20000000-0000-0000-0000-000000001132" owner agents={imageTeam([{ name: 'OpenAI (Codex auth)' }])} options={[]}/>);
   await expect.element(none.getByText(en.settingsImagesNoBackend)).toBeVisible();
   expect(document.querySelector('#md-images-apply')).toBeNull();
   await none.unmount();
-  const arNone = await renderNode(<ImagesMadeWith readAt={Date.now()} company="20000000-0000-0000-0000-000000001133" owner agents={imageTeam([{ name: null }])} options={[]}/>, 'ar');
-  await expect.element(arNone.getByText(ar.settingsImagesNoBackend)).toBeVisible();
+  const arNone = await renderNode(<ImagesMadeWith readAt={Date.now()} company="20000000-0000-0000-0000-000000001133" owner agents={imageTeam([{ name: null }])} options={[]}/>);
+  await expect.element(arNone.getByText(en.settingsImagesNoBackend)).toBeVisible();
   await arNone.unmount();
   const member = await renderNode(<ImagesMadeWith readAt={Date.now()} company="20000000-0000-0000-0000-000000001134" owner={false}
-    agents={imageTeam([{ name: 'OpenAI (Codex auth)' }, { name: 'FAL.ai' }])} options={imageOptions}/>, 'ar');
-  await expect.poll(imageLine).toBe(ar.settingsImagesDifferTwo.replace('{0}', '1').replace('{1}', '2').replace('{2}', ar.settingsImagesChatgpt));
+    agents={imageTeam([{ name: 'OpenAI (Codex auth)' }, { name: 'FAL.ai' }])} options={imageOptions}/>);
+  await expect.poll(imageLine).toBe(en.settingsImagesDifferTwo.replace('{0}', '1').replace('{1}', '2').replace('{2}', en.settingsImagesChatgpt));
   expect(document.querySelectorAll('#md-images [role=radio]')).toHaveLength(0);
-  await expect.element(member.getByText(ar.settingsImagesOwnerOnly)).toBeVisible();
+  await expect.element(member.getByText(en.settingsImagesOwnerOnly)).toBeVisible();
   await member.unmount();
   const unread = await renderNode(<ImagesMadeWith readAt={Date.now()} company="20000000-0000-0000-0000-000000001135" owner agents={imageTeam([null])} options={null}/>);
   expect(document.querySelector('#md-images-value')?.textContent).toBe(en.settingsImagesUnreadNow);
@@ -847,19 +839,19 @@ test('the side jobs the Engine describes are listed, each saying the Engine choo
   await screen.unmount();
 });
 
-test('a member reads every side job with no control, and a read that failed or found none says so, in both languages', async () => {
+test('a member reads every side job with no control, and a read that failed or found none says so', async () => {
   const member = await renderNode(<SideJobs readAt={Date.now()} company="20000000-0000-0000-0000-000000001263" owner={false}
-    agents={jobTeam([{ vision: opus }, { vision: opus }])} jobs={jobs.slice(0, 1)} options={options}/>, 'ar');
+    agents={jobTeam([{ vision: opus }, { vision: opus }])} jobs={jobs.slice(0, 1)} options={options}/>);
   expect(document.querySelector('#md-job-vision-value')?.textContent).toBe(opusName);
   expect(document.querySelectorAll('#md-jobs select, #md-jobs .set-actions button')).toHaveLength(0);
-  await expect.element(member.getByText(ar.settingsSideJobsOwnerOnly)).toBeVisible();
+  await expect.element(member.getByText(en.settingsSideJobsOwnerOnly)).toBeVisible();
   await member.unmount();
   const unread = await renderNode(<SideJobs readAt={Date.now()} company="20000000-0000-0000-0000-000000001264" owner agents={jobTeam([null])} jobs={null} options={options}/>);
   expect(document.querySelector('#md-jobs-value')?.textContent).toBe(en.settingsSideJobsUnreadAll);
   await expect.element(unread.getByRole('region').getByText(en.settingsSideJobsUnreadAll)).toBeVisible();
   await unread.unmount();
-  const none = await renderNode(<SideJobs readAt={Date.now()} company="20000000-0000-0000-0000-000000001265" owner agents={jobTeam([{}])} jobs={[]} options={options}/>, 'ar');
-  await expect.element(none.getByRole('region').getByText(ar.settingsSideJobsNone)).toBeVisible();
+  const none = await renderNode(<SideJobs readAt={Date.now()} company="20000000-0000-0000-0000-000000001265" owner agents={jobTeam([{}])} jobs={[]} options={options}/>);
+  await expect.element(none.getByRole('region').getByText(en.settingsSideJobsNone)).toBeVisible();
   await none.unmount();
   // One Agent's profile not read now is named under each side job, never counted as holding the Engine's choice.
   const partly = await renderNode(<SideJobs readAt={Date.now()} company="20000000-0000-0000-0000-000000001266" owner agents={jobTeam([{ vision: null }, null])} jobs={jobs.slice(0, 1)} options={options}/>);
@@ -898,8 +890,8 @@ test('an Agent\'s page shows the Fallback model its profile holds as a fact, Non
   await expect.element(held.getByText(en.settingsAgentFallbackHint)).toBeVisible();
   expect(document.querySelectorAll('button,[role=radio]')).toHaveLength(0);
   await held.unmount();
-  const none = await renderNode(<AgentFallbackModel company={company} agent="fb-none" fallback={{ model: null }} readAt={Date.now()}/>, 'ar');
-  await expect.element(none.getByText(ar.settingsFallbackNone)).toBeVisible();
+  const none = await renderNode(<AgentFallbackModel company={company} agent="fb-none" fallback={{ model: null }} readAt={Date.now()}/>);
+  await expect.element(none.getByText(en.settingsFallbackNone)).toBeVisible();
   await none.unmount();
   const unread = await renderNode(<AgentFallbackModel company={company} agent="fb-unread" fallback={null} readAt={Date.now()}/>);
   await expect.element(unread.getByText(en.settingsAgentFallbackUnread)).toBeVisible();

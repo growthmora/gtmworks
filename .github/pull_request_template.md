@@ -6,7 +6,7 @@ test, a file and line, a screenshot. `check` fails a body that leaves a box unti
 
 ## What's new
 <!-- A change a person can see adds its entry as a file of its own, lib/whats-new/<issue>.json (issue, date, title and
-one sentence in English and Egyptian Arabic; never lib/whats-new.json, which is closed, #1231); Owners read it in Update
+one sentence, in English; never lib/whats-new.json, which is closed, #1231); Owners read it in Update
 ready and What's new (#442). Otherwise say why none is needed. -->
 - [ ] Entry added as `lib/whats-new/<issue>.json`, or this change is nothing a person sees.
 

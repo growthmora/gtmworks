@@ -35,13 +35,13 @@ export const emailRoutes=[
   if(body.renew!==undefined&&typeof body.renew!=='boolean') throw new Refused(400,'renewInvalid');
   return [200,addressOf(await store.boardEmail(by,board,{list:body.list,position:body.position,renew:body.renew===true}),domain)];
  }],
- // The address sent to the person's own email, in their language, while the install sends email.
+ // The address sent to the person's own email, while the install sends email.
  ['POST',new RegExp(`^/api/boards/(${boardPath})/email/send$`,'i'),async(store,by,[board],request)=>{
   const domain=receivingOf(request);
   const {address}=addressOf(await store.boardEmail(by,board),domain);
   const own=await store.ownEmail(by,board);
-  const t=wordsOf(own.language);
-  await store.mailPerson(own.email,{subject:t('boardEmailSubject'),text:t('boardEmailText',own.board,address),language:own.language});
+  const t=wordsOf();
+  await store.mailPerson(own.email,{subject:t('boardEmailSubject'),text:t('boardEmailText',own.board,address)});
   return [200,{sent:true}];
  }],
 ];

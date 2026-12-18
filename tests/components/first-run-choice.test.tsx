@@ -5,8 +5,6 @@ import { renderToString } from 'react-dom/server';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import FirstRunChoice, { FirstRunGate, type FirstRunState } from '@/app/first-run-choice';
-import { LanguageProvider } from '@/lib/i18n-client';
-import type { Language } from '@/lib/i18n.mjs';
 import { untilDrawn, fakeClock } from './fake-clock';
 import '@/app/tokens.css';
 import '@/app/first-run-choice.css';
@@ -19,10 +17,10 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push, replace: vi.fn(), 
 const finish = vi.fn<(state: FirstRunState, form: FormData) => Promise<FirstRunState>>();
 afterEach(() => { vi.useRealTimers(); finish.mockReset(); finish.mockResolvedValue({}); push.mockReset(); vi.unstubAllGlobals(); });
 
-const show = (language: Language = 'en') => render(<LanguageProvider language={language}>
+const show = () => render(<>
  <FirstRunChoice slug="acme-abcd1234" company="10000000-0000-0000-0000-000000000090" companyName="Acme" personName="Omar"
   lead={{ id: 'f0000000-0000-0000-0000-000000000090', name: 'Lead' }} brand={<>gtm<span>works</span></>} mark={<span/>} finish={finish}/>
-</LanguageProvider>);
+</>);
 const fields = () => [...document.querySelectorAll<HTMLInputElement>('.fr-row input[type=text]')];
 const roles = () => [...document.querySelectorAll<HTMLSelectElement>('.fr-row select')];
 const removeButtons = () => [...document.querySelectorAll<HTMLButtonElement>('.fr-row__rm')].filter(button => button.tagName === 'BUTTON');
@@ -75,10 +73,10 @@ test('picking "Alone" opens the workspace as one step, sending alone and no row'
 // The cloud journey's "Alone", picked on the server-drawn question before React took it over, stayed checked with the
 // button disabled, and picking it again changed nothing (scripts/cloud-verify.mjs).
 test('"Alone" picked on the server-drawn question before the page hydrates is kept, and opens the workspace', async () => {
- const question = <LanguageProvider language="en">
+ const question = <>
   <FirstRunChoice slug="acme-abcd1234" company="10000000-0000-0000-0000-000000000090" companyName="Acme" personName="Omar"
    lead={{ id: 'f0000000-0000-0000-0000-000000000090', name: 'Lead' }} brand={<>gtm<span>works</span></>} mark={<span/>} finish={finish}/>
- </LanguageProvider>;
+ </>;
  const host = document.body.appendChild(document.createElement('div'));
  host.innerHTML = renderToString(question);
  host.querySelector<HTMLInputElement>('input[value="alone"]')!.click();
@@ -152,16 +150,6 @@ test('the made Invite links are shown once to copy, and the question leaves only
  expect(push.mock.calls).toEqual([['/c/acme-abcd1234/conversations/cv-1?first=team&invites=2']]);
 });
 
-test('in Arabic the second step keeps its words, the name field follows the name, and the link step reads as the reference words it', async () => {
- const screen = await show('ar');
- await screen.getByRole('radio', { name: 'مع تيم' }).click();
- await screen.getByRole('button', { name: 'كمّل' }).click();
- expect(document.querySelector('.fr__eyebrow')?.textContent).toBe('مع تيم · الخطوة 2 من 2');
- expect(fields()[0].getAttribute('dir')).toBe('auto');
- expect(screen.getByRole('button', { name: 'اتخطى' }).element()).toBeVisible();
- expect(screen.getByRole('button', { name: 'افتح المساحة' }).element()).toBeVisible();
-});
-
 test('Enter in a name field opens the links, never Skip, the form\'s first submit button', async () => {
  const screen = await show();
  await showStepTwo(screen);
@@ -171,17 +159,10 @@ test('Enter in a name field opens the links, never Skip, the form\'s first submi
  expect(finish.mock.calls[0][1].get('choice')).toBe('open');
 });
 
-test('Back\'s chevron points the way the reference draws it: left in English', async () => {
+test('Back\'s chevron points left, the way the reference draws it', async () => {
  const screen = await show();
  await showStepTwo(screen);
- expect(document.querySelector('#fr-back svg path')!.getAttribute('d'), 'English Back points left, as icon(\'chevronRight\') flips').toBe('M15 6l-6 6 6 6');
-});
-
-test('Back\'s chevron in Arabic points right, as the reference\'s chevronRight does', async () => {
- const screen = await show('ar');
- await screen.getByRole('radio', { name: 'مع تيم' }).click();
- await screen.getByRole('button', { name: 'كمّل' }).click();
- expect(document.querySelector('#fr-back svg path')!.getAttribute('d')).toBe('M9 6l6 6-6 6');
+ expect(document.querySelector('#fr-back svg path')!.getAttribute('d'), 'Back points left').toBe('M15 6l-6 6 6 6');
 });
 
 // #130: once the answer is saved the question leaves with the dialog's exit (design-reference: closeDlg), then Lead's
@@ -221,7 +202,7 @@ test('an answer whose save draws the layout again without the question still ope
  finish.mockResolvedValue({ opened: '/c/acme-abcd1234/conversations/c1' });
  const question = <FirstRunChoice slug="acme-abcd1234" company="10000000-0000-0000-0000-000000000090" companyName="Acme" personName="Omar"
   lead={{ id: 'f0000000-0000-0000-0000-000000000090', name: 'Lead' }} brand={<>gtm<span>works</span></>} mark={<span/>} finish={finish}/>;
- const gate = (asked: boolean) => <LanguageProvider language="en"><FirstRunGate question={asked ? question : null}><main data-testid="workspace">Workspace</main></FirstRunGate></LanguageProvider>;
+ const gate = (asked: boolean) => <><FirstRunGate question={asked ? question : null}><main data-testid="workspace">Workspace</main></FirstRunGate></>;
  const screen = await render(gate(true));
  const workspace = () => document.querySelector('[data-testid="workspace"]')!.parentElement!;
  expect(workspace().inert).toBe(true);

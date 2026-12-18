@@ -2,7 +2,6 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import type { ComponentProps } from 'react';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { AgentVoice, AgentVoiceSpeed } from '@/app/settings-agent-voice';
 import { AgentSaveBar } from '@/app/settings-agent-form';
 import { ToastHost } from '@/app/toast';
@@ -17,7 +16,7 @@ vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'> & { replace?
 // #162: the Voice section is the Agent's own settings held as a draft: Listen plays the sound the agent engine makes with
 // the saved voice, and is off while the section differs; the voice is a list only for ElevenLabs and otherwise the saved
 // one with a line naming what is missing; the arrow keys move the speed, left for faster in Arabic; and the line beside
-// Listen says the sample text goes to Microsoft to be spoken, in both languages (Omar, 2026-11-18).
+// Listen says the sample text goes to Microsoft to be spoken (Omar, 2026-11-18).
 const company = '10000000-0000-0000-0000-000000000001';
 const sample = 'Hi Omar, I finished the December campaign analysis and I have three new angles.';
 
@@ -41,14 +40,14 @@ const read = (over: Record<string, unknown> = {}) => ({ state: 'found', own: tru
 // The Agent page as the server draws it: the Voice group and, in Advanced (#615), the speed, in one draft; the bar after
 // the panel, the toasts the page raises. Each test takes a new Agent, so the page's one draft starts from the read.
 let count = 0;
-const voicePage = (voice = read(), language: 'en' | 'ar' = 'en') => {
+const voicePage = (voice = read()) => {
  const agent = `ag-voice-${++count}`;
- return render(<LanguageProvider language={language}>
+ return render(<>
   <ToastHost />
   <div id="sov-agent-panel"><AgentVoice company={company} agent={agent} personName="Omar Abdelrahman" voice={voice as never}/>
    <AgentVoiceSpeed agent={agent} speed={voice.speed as number} editable/></div>
   <AgentSaveBar company={company} agent={agent} name="Lead" />
- </LanguageProvider>);
+ </>);
 };
 
 const answerFor = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
@@ -129,26 +128,19 @@ test('while the section has unsaved changes Listen is off with the line to save 
  await expect.element(screen.getByText('1× is normal speed. Slower is clearer for numbers and names.')).toBeVisible();
 });
 
-test('the line beside Listen says the text goes to Microsoft, in English and in Arabic', async () => {
+test('the line beside Listen says the text goes to Microsoft', async () => {
  const english = await voicePage();
  await expect.element(english.getByText('“Listen” sends the sample text to Microsoft to be spoken.')).toBeVisible();
- const arabic = await voicePage(read(), 'ar');
- await expect.element(arabic.getByText('«اسمع» بيبعت نص العيّنة لمايكروسوفت عشان يتقال.')).toBeVisible();
 });
 
-test('the arrow keys move the speed: forward is left in Arabic', async () => {
- const screen = await voicePage(read(), 'ar');
- await screen.getByRole('radio', { name: '1×', exact: true }).click();
- await userEvent.keyboard('{ArrowLeft}');
- await expect.element(screen.getByRole('radio', { name: '1.25×' })).toHaveAttribute('aria-checked', 'true');
- await expect.element(screen.getByRole('radio', { name: '1.25×' })).toHaveFocus();
- await userEvent.keyboard('{ArrowRight}');
- await expect.element(screen.getByRole('radio', { name: '1×' })).toHaveAttribute('aria-checked', 'true');
-});
-
-test('the arrow keys move the speed: forward is right in English, and ends at the last step', async () => {
+test('the arrow keys move the speed: forward is right, back is left, and it ends at the last step', async () => {
  const screen = await voicePage();
  await screen.getByRole('radio', { name: '1×', exact: true }).click();
+ await userEvent.keyboard('{ArrowRight}');
+ await expect.element(screen.getByRole('radio', { name: '1.25×' })).toHaveAttribute('aria-checked', 'true');
+ await expect.element(screen.getByRole('radio', { name: '1.25×' })).toHaveFocus();
+ await userEvent.keyboard('{ArrowLeft}');
+ await expect.element(screen.getByRole('radio', { name: '1×' })).toHaveAttribute('aria-checked', 'true');
  await userEvent.keyboard('{ArrowRight}');
  await expect.element(screen.getByRole('radio', { name: '1.25×' })).toHaveAttribute('aria-checked', 'true');
  await userEvent.keyboard('{ArrowRight}');
@@ -182,7 +174,7 @@ test('a Listen answer that arrives after the speed changed is dropped, not playe
 });
 
 test('everyone who may not change the voice reads the speed as text in Advanced', async () => {
- const screen = await render(<LanguageProvider language="en"><AgentVoiceSpeed agent="ag-voice-read" speed={1.25} editable={false}/></LanguageProvider>);
+ const screen = await render(<><AgentVoiceSpeed agent="ag-voice-read" speed={1.25} editable={false}/></>);
  await expect.poll(() => document.getElementById('set-speed-val')?.textContent).toBe('1.25×');
  expect(screen.container.querySelector('[role=radio]')).toBeNull();
 });

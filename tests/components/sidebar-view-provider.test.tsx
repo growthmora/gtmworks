@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { SidebarSections, SidebarViewProvider, agentChoices, useSidebarView } from '@/app/sidebar-view';
-import { LanguageProvider } from '@/lib/i18n-client';
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -30,9 +29,9 @@ function Filter() {
  return <>{choices.map(choice => <button key={choice.key} type="button" aria-pressed={choice.checked} onClick={choice.run}>{choice.label}</button>)}
   <output>{view.conversations.agents.join(',')}</output></>;
 }
-const drawn = (failed: boolean) => render(<LanguageProvider language="en">
+const drawn = (failed: boolean) => render(<>
  <SidebarViewProvider company={company} person={person} initial={failed ? { known: false, view: null, revision: 0 } : { known: true, view: null, revision: 0 }} agents={agents} drawn={['agents', 'conversations']}><Filter/></SidebarViewProvider>
-</LanguageProvider>);
+</>);
 
 test('after a failed read, an Agent ticked is added to the Agents the kept view filters by, which stay', async () => {
  const { reads, saves } = server(async () => new Response(JSON.stringify({ view: { conversations: { agents: ['lead'], sort: 'name' } } })));
@@ -88,11 +87,11 @@ test('a working section hidden and shown again is the same part, and keeps what 
   const { view, change } = useSidebarView(); const hidden = view.sections.hidden.includes('addons');
   return <button type="button" onClick={() => change(was => ({ ...was, sections: { ...was.sections, hidden: hidden ? was.sections.hidden.filter(key => key !== 'addons') : [...was.sections.hidden, 'addons'] } }))}>{hidden ? 'Show' : 'Hide'}</button>;
  }
- const screen = await render(<LanguageProvider language="en">
+ const screen = await render(<>
   <SidebarViewProvider company={company} person={person} initial={{ known: true, view: null, revision: 0 }} agents={agents} drawn={['agents', 'conversations']}>
    <Hide/><SidebarSections parts={{ addons: <Held/>, projects: <p>Projects</p> }} working={['addons']}/>
   </SidebarViewProvider>
- </LanguageProvider>);
+ </>);
  await screen.getByRole('button', { name: 'not told' }).click();
  await screen.getByRole('button', { name: 'Hide' }).click();
  await screen.getByRole('button', { name: 'Show' }).click();

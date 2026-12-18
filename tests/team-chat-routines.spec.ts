@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
@@ -10,8 +9,8 @@ import { signIn } from './sign-in';
 // as the probe of #969 measured (tests/fake-hermes.mjs): under the Engine's wrapper, answered by the Agent; nothing for a
 // silent run; a diagnostic notice for a failed one. RS Learning: Owner, Manager, Contributor (reviewer@) and Viewer.
 // Mona is every Member's Agent; Quiet is not shown to the Contributor.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
+const query=(sql:string)=>laneRunAsync(sql);
+const rows=async(sql:string)=>await laneRowsAsync(sql);
 const company='10000000-0000-0000-0000-000000000001';
 const manager='20000000-0000-0000-0000-000000000002';
 const people=['20000000-0000-0000-0000-000000000001',manager,'20000000-0000-0000-0000-000000000003','20000000-0000-0000-0000-000000000004'];
@@ -37,11 +36,11 @@ test.beforeAll(async({browser},testInfo)=>{
  fake.settings.cron.set(profileOf(quiet),[job('dd00000000d1','Quiet check')]);
  // The Agent answers a Routine's result as the Engine hands it over, and anything else plainly.
  fake.settings.reply=(input:string)=>input.startsWith('[Cronjob "')?'Noted: I will call the three leads today.':'Got it.';
- query(`update public.people set language='en' where id in (${people.map(id=>`'${id}'`).join(',')})`);
+ await query(`update public.people set language='en' where id in (${people.map(id=>`'${id}'`).join(',')})`);
  const page=await browser.newPage();
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/home');
-  query(`do $$ begin
+  await query(`do $$ begin
    set local session_replication_role=replica;
    update public.hermes_agents set is_default=false where company_id='${company}' and is_default;
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
@@ -80,14 +79,7 @@ test('a Manager turns the switch on: the team chat is made, the job delivers to 
  await page.reload();
  await expect(chatSwitch(page)).toHaveAttribute('aria-checked','true');
  // Logged as a Routine change is, as the Manager's.
- expect(rows(`select actor_id,details->>'routine' as routine from public.company_log where company_id='${company}' and action='routine_team_chat_on'`)).toEqual([{actor_id:manager,routine:'Leads brief'}]);
- // Both languages: the switch and the line under it.
- query(`update public.people set language='ar' where id='${manager}'`);
- await page.goto('/c/rs-learning/settings?section=routines');
- // The Settings dialog is named in Arabic here, so the row is found on the page.
- await expect(page.getByRole('switch',{name:'ابعت نتيجة «Leads brief» لشات الفريق'})).toHaveAttribute('aria-checked','true');
- await expect(page.locator('.rt-row').filter({hasText:'Leads brief'}).locator('.rt-chat__d')).toHaveText('Mona بيرد على كل نتيجة في الشات، يعني رد زيادة في كل مرة يشتغل فيها.');
- query(`update public.people set language='en' where id='${manager}'`);
+ expect(await rows(`select actor_id,details->>'routine' as routine from public.company_log where company_id='${company}' and action='routine_team_chat_on'`)).toEqual([{actor_id:manager,routine:'Leads brief'}]);
 
  // A Contributor reads that it sends its result and has no switch; the route refuses the change and the job keeps it.
  await page.context().clearCookies();
@@ -137,7 +129,7 @@ test('with the switch off a run leaves nothing in the team chat',async({page})=>
  await chatSwitch(page).click();
  await expect(chatSwitch(page)).toHaveAttribute('aria-checked','false');
  expect(briefJob().deliver).toBe('local');
- expect(rows(`select count(*)::int as n from public.company_log where company_id='${company}' and action='routine_team_chat_off'`)).toEqual([{n:1}]);
+ expect(await rows(`select count(*)::int as n from public.company_log where company_id='${company}' and action='routine_team_chat_off'`)).toEqual([{n:1}]);
  const held=chatMessages().length;
  fake.settings.cronReply='Two more leads.';
  await run(page);
@@ -179,12 +171,12 @@ test('a Routine\'s row opens its last result for anyone shown the Agent; a silen
 });
 
 // Since #1030 no table is left out: the Good morning worker that copied every result line into routine_results is gone.
-test('the database holds no delivery setting and no result',()=>{
- for(const marker of ['Three new leads came in overnight','Spend 806 EGP','bot-chat']) expect(()=>query(`do $$ declare r record; n bigint; bad text[]:='{}'; begin
+test('the database holds no delivery setting and no result',async()=>{
+ for(const marker of ['Three new leads came in overnight','Spend 806 EGP','bot-chat']) await expect(query(`do $$ declare r record; n bigint; bad text[]:='{}'; begin
   for r in select table_name,column_name from information_schema.columns where table_schema='public' and data_type in ('text','character varying','jsonb') loop
    execute format('select count(*) from public.%I where %I::text like %L',r.table_name,r.column_name,'%${marker}%') into n;
    if n>0 then bad:=bad||(r.table_name||'.'||r.column_name); end if;
   end loop;
   if cardinality(bad)>0 then raise exception '% kept in %','${marker}',bad; end if;
- end $$`),marker).not.toThrow();
+ end $$`),marker).resolves.toBeDefined();
 });

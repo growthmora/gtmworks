@@ -14,12 +14,12 @@ import { signIn } from './sign-in';
 //   read the reports inside gtmworks and mark one handled, under their name; no one else reads or closes them.
 // - #2451: the top bar's Create board with AI (the main Agent proposes, the person makes it), What's new, the apps
 //   switcher, the information menu's tips and pages, the account menu's entries and Log out, and Recent cards in Search.
-// First through gtmworks's gate, then as a person sees it, in English and in Arabic, light and dark, wide and narrow.
+// First through gtmworks's gate, then as a person sees it, in English on the dark page, wide and narrow.
 const people={omar:'20000000-0000-0000-0000-000000000001',manager:'20000000-0000-0000-0000-000000000002',reviewer:'20000000-0000-0000-0000-000000000003',
  viewer:'20000000-0000-0000-0000-000000000004',multi:'20000000-0000-0000-0000-000000000005'};
 const company='10000000-0000-0000-0000-000000000001';
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon', home='/c/rs-learning/home';
-const {en,ar}=cataloguesOf('addons/plan-board/messages');
+const {en}=cataloguesOf('addons/plan-board/messages');
 const fill=(said:string,...values:Array<string|number>)=>said.replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)]??''));
 
 let fake:Awaited<ReturnType<typeof laneHermes>>;
@@ -37,8 +37,8 @@ test.beforeAll(async({},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
-async function signedIn(browser:Browser,email:string,path=frame,options:{width?:number,colorScheme?:'light'|'dark'}={}) {
- const context=await browser.newContext({viewport:{width:options.width??1440,height:900},colorScheme:options.colorScheme??'light'});
+async function signedIn(browser:Browser,email:string,path=frame,options:{width?:number}={}) {
+ const context=await browser.newContext({viewport:{width:options.width??1440,height:900}});
  const page=await context.newPage();
  await signIn(page,email,path);
  return {context,page,request:page.request};
@@ -218,192 +218,187 @@ test('through the gate: reports reach the Administrators alone, List Limits and 
  }
 });
 
-for(const language of ['en','ar'] as const) {
- const t=language==='en'?en:ar;
- test(`a person uses the board menu's Stickers, Report abuse and Power-Ups and the top bar's menus, in ${language==='en'?'English':'Arabic'}`,async({browser})=>{
-  test.setTimeout(240000);
-  await query(`update public.people set language='${language}' where id in ('${people.manager}','${people.omar}','${people.viewer}')`);
-  const admin=await signedIn(browser,'reviewer@example.com',home);
-  const board=(await call(admin.request,'POST','boards',{name:`Stickers ${language}`,visibility:'company'})).body.id as string;
-  expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.manager,role:'member'})).status).toBe(201);
-  expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.viewer,role:'observer'})).status).toBe(201);
-  const list=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
-  const card=(await call(admin.request,'POST',`lists/${list}/cards`,{name:'Launch post'})).body.id as string;
-  const other=(await call(admin.request,'POST',`lists/${list}/cards`,{name:'Second'})).body.id as string;
-  const member=await signedIn(browser,'manager@example.com',`${frame}/b/${board}`);
-  const viewer=await signedIn(browser,'viewer@example.com',`${frame}/b/${board}`);
-  const owner=await signedIn(browser,'omar@example.com',home);
-  try {
-   const inner=inside(member.page);
-   const front=(id:string)=>inner.locator(`[data-card="${id}"]`).first();
-   await expect(front(card)).toBeVisible();
+const t=en;
+test(`a person uses the board menu's Stickers, Report abuse and Power-Ups and the top bar's menus`,async({browser})=>{
+ test.setTimeout(240000);
+ const admin=await signedIn(browser,'reviewer@example.com',home);
+ const board=(await call(admin.request,'POST','boards',{name:`Stickers en`,visibility:'company'})).body.id as string;
+ expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.manager,role:'member'})).status).toBe(201);
+ expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.viewer,role:'observer'})).status).toBe(201);
+ const list=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+ const card=(await call(admin.request,'POST',`lists/${list}/cards`,{name:'Launch post'})).body.id as string;
+ const other=(await call(admin.request,'POST',`lists/${list}/cards`,{name:'Second'})).body.id as string;
+ const member=await signedIn(browser,'manager@example.com',`${frame}/b/${board}`);
+ const viewer=await signedIn(browser,'viewer@example.com',`${frame}/b/${board}`);
+ const owner=await signedIn(browser,'omar@example.com',home);
+ try {
+  const inner=inside(member.page);
+  const front=(id:string)=>inner.locator(`[data-card="${id}"]`).first();
+  await expect(front(card)).toBeVisible();
 
-   // #2448: the Stickers row opens the panel; a sticker dragged onto a card's front lands where it was dropped.
-   await openPanel(inner,t,'stickers');
-   // The panel is drawn again once the person's own uploads are read: dragged before, the sticker would be redrawn mid-drag.
-   await expect(inner.locator('.board-stickers .empty').filter({hasText:/^…$/})).toHaveCount(0);
-   await inner.locator('#board-sticker-star').dragTo(front(card));
-   await expect(front(card).locator('.stickers img')).toHaveCount(1);
-   // The front shows the sticker as it is placed, before its write is saved: the row is waited for.
-   await expect.poll(async ()=>((await laneRowsAsync(`select sticker from plan_board.card_stickers where card_id='${card}'`)) as Array<{sticker:string}>).map(one=>one.sticker)).toEqual(['star']);
-   const placed=(await laneRowsAsync(`select sticker,x,y from plan_board.card_stickers where card_id='${card}'`)) as Array<{sticker:string,x:number,y:number}>;
-   expect(placed[0].x).toBeGreaterThan(0);
-   // With the keyboard: the sticker held, then the card chosen with Enter.
-   await inner.locator('#board-sticker-heart').focus();
-   await inner.locator('#board-sticker-heart').press('Enter');
-   await expect(inner.locator('#board-sticker-held')).toBeVisible();
-   await front(other).focus();
-   await front(other).press('Enter');
-   await expect(front(other).locator('.stickers img')).toHaveCount(1);
-   await expect.poll(async ()=>(await laneRowsAsync(`select sticker from plan_board.card_stickers where card_id='${other}'`))).toEqual([{sticker:'heart'}]);
-   // The same record the card's own popover places: the card reads it.
-   expect(((await call(member.request,'GET',`cards/${other}`)).body.stickers as Array<{sticker:string}>).map(one=>one.sticker)).toEqual(['heart']);
-   if(language==='en') await member.page.screenshot({path:test.info().outputPath('plan-board-stickers-panel-en.png')});
+  // #2448: the Stickers row opens the panel; a sticker dragged onto a card's front lands where it was dropped.
+  await openPanel(inner,t,'stickers');
+  // The panel is drawn again once the person's own uploads are read: dragged before, the sticker would be redrawn mid-drag.
+  await expect(inner.locator('.board-stickers .empty').filter({hasText:/^…$/})).toHaveCount(0);
+  await inner.locator('#board-sticker-star').dragTo(front(card));
+  await expect(front(card).locator('.stickers img')).toHaveCount(1);
+  // The front shows the sticker as it is placed, before its write is saved: the row is waited for.
+  await expect.poll(async ()=>((await laneRowsAsync(`select sticker from plan_board.card_stickers where card_id='${card}'`)) as Array<{sticker:string}>).map(one=>one.sticker)).toEqual(['star']);
+  const placed=(await laneRowsAsync(`select sticker,x,y from plan_board.card_stickers where card_id='${card}'`)) as Array<{sticker:string,x:number,y:number}>;
+  expect(placed[0].x).toBeGreaterThan(0);
+  // With the keyboard: the sticker held, then the card chosen with Enter.
+  await inner.locator('#board-sticker-heart').focus();
+  await inner.locator('#board-sticker-heart').press('Enter');
+  await expect(inner.locator('#board-sticker-held')).toBeVisible();
+  await front(other).focus();
+  await front(other).press('Enter');
+  await expect(front(other).locator('.stickers img')).toHaveCount(1);
+  await expect.poll(async ()=>(await laneRowsAsync(`select sticker from plan_board.card_stickers where card_id='${other}'`))).toEqual([{sticker:'heart'}]);
+  // The same record the card's own popover places: the card reads it.
+  expect(((await call(member.request,'GET',`cards/${other}`)).body.stickers as Array<{sticker:string}>).map(one=>one.sticker)).toEqual(['heart']);
+  await member.page.screenshot({path:test.info().outputPath('plan-board-stickers-panel-en.png')});
 
-   // A Viewer sees the stickers and places none.
-   const seen=inside(viewer.page);
-   await openPanel(seen,t,'stickers');
-   await expect(seen.getByText(t.boardStickersViewer)).toBeVisible();
-   await expect(seen.locator('#board-sticker-star')).toBeDisabled();
+  // A Viewer sees the stickers and places none.
+  const seen=inside(viewer.page);
+  await openPanel(seen,t,'stickers');
+  await expect(seen.getByText(t.boardStickersViewer)).toBeVisible();
+  await expect(seen.locator('#board-sticker-star')).toBeDisabled();
 
-   // #2450: Report abuse, from the board menu: a reason and what is wrong; sent, it says so.
-   await openPanel(inner,t,'report');
-   await inner.locator('#abuse-report-send').click();
-   await expect(inner.locator('#abuse-report-problem')).toHaveText(t.reportMissing);
-   await inner.locator('#abuse-report-inappropriate').check();
-   await inner.locator('#abuse-report-text').fill(`A card with an offensive picture (${language}).`);
-   await inner.locator('#abuse-report-send').click();
-   await expect(inner.locator('#abuse-report-sent')).toHaveText(t.reportSent);
-   // The Company's Administrator reads it inside gtmworks and marks it handled.
-   await owner.page.goto(`${frame}/abuse-reports`);
-   const reports=inside(owner.page);
-   const report=reports.locator('li.abuse-report').filter({hasText:`A card with an offensive picture (${language}).`});
-   await expect(report).toBeVisible();
-   await report.getByRole('button').click();
-   await expect(reports.getByText(t.reportMarkedHandled)).toBeVisible();
-   expect((await query(`select handled_by from plan_board.abuse_reports where body='A card with an offensive picture (${language}).'`))).toBe(people.omar);
-   // A Member is not shown the page.
-   expect((await member.request.get(`${addon}/abuse-reports`)).status()).toBe(404);
+  // #2450: Report abuse, from the board menu: a reason and what is wrong; sent, it says so.
+  await openPanel(inner,t,'report');
+  await inner.locator('#abuse-report-send').click();
+  await expect(inner.locator('#abuse-report-problem')).toHaveText(t.reportMissing);
+  await inner.locator('#abuse-report-inappropriate').check();
+  await inner.locator('#abuse-report-text').fill(`A card with an offensive picture.`);
+  await inner.locator('#abuse-report-send').click();
+  await expect(inner.locator('#abuse-report-sent')).toHaveText(t.reportSent);
+  // The Company's Administrator reads it inside gtmworks and marks it handled.
+  await owner.page.goto(`${frame}/abuse-reports`);
+  const reports=inside(owner.page);
+  const report=reports.locator('li.abuse-report').filter({hasText:`A card with an offensive picture.`});
+  await expect(report).toBeVisible();
+  await report.getByRole('button').click();
+  await expect(reports.getByText(t.reportMarkedHandled)).toBeVisible();
+  expect((await query(`select handled_by from plan_board.abuse_reports where body='A card with an offensive picture.'`))).toBe(people.omar);
+  // A Member is not shown the page.
+  expect((await member.request.get(`${addon}/abuse-reports`)).status()).toBe(404);
 
-   // #2449: Power-Ups: List Limits added from the directory, then the list's menu offers a card limit; outside services link to Connect apps.
-   await inner.getByRole('button',{name:t.close,exact:true}).first().click();
-   await expect(inner.locator('#board-menu')).toBeHidden();
-   await inner.locator('#power-ups-button').click();
-   await inner.locator('#power-ups-add').click();
-   await expect(inner.locator('#outside-slack')).toHaveAttribute('href',/\/settings\?section=apps$/);
-   await expect(inner.locator('#outside-slack')).toHaveAttribute('target','_top');
-   expect(await admin.request.get(`${addon}/b/${board}`).then(answer=>answer.status())).toBe(200);
-   await inner.locator('#power-ups-close').click();
-   expect((await call(admin.request,'PATCH',`boards/${board}/features`,{feature:'listLimits',on:true})).status).toBe(200);
-   expect((await call(admin.request,'PATCH',`lists/${list}`,{cardLimit:1})).status).toBe(200);
-   await member.page.reload();
-   await expect(inner.locator('.list').first().getByText(t.overLimit)).toBeVisible();
-   expect((await call(admin.request,'PATCH',`boards/${board}/features`,{feature:'listLimits',on:false})).status).toBe(200);
-   await member.page.reload();
-   await expect(front(card)).toBeVisible();
-   await expect(inner.getByText(t.overLimit)).toHaveCount(0);
+  // #2449: Power-Ups: List Limits added from the directory, then the list's menu offers a card limit; outside services link to Connect apps.
+  await inner.getByRole('button',{name:t.close,exact:true}).first().click();
+  await expect(inner.locator('#board-menu')).toBeHidden();
+  await inner.locator('#power-ups-button').click();
+  await inner.locator('#power-ups-add').click();
+  await expect(inner.locator('#outside-slack')).toHaveAttribute('href',/\/settings\?section=apps$/);
+  await expect(inner.locator('#outside-slack')).toHaveAttribute('target','_top');
+  expect(await admin.request.get(`${addon}/b/${board}`).then(answer=>answer.status())).toBe(200);
+  await inner.locator('#power-ups-close').click();
+  expect((await call(admin.request,'PATCH',`boards/${board}/features`,{feature:'listLimits',on:true})).status).toBe(200);
+  expect((await call(admin.request,'PATCH',`lists/${list}`,{cardLimit:1})).status).toBe(200);
+  await member.page.reload();
+  await expect(inner.locator('.list').first().getByText(t.overLimit)).toBeVisible();
+  expect((await call(admin.request,'PATCH',`boards/${board}/features`,{feature:'listLimits',on:false})).status).toBe(200);
+  await member.page.reload();
+  await expect(front(card)).toBeVisible();
+  await expect(inner.getByText(t.overLimit)).toHaveCount(0);
 
-   // #2451: the top bar. The apps switcher names the Plan board as where the person is.
-   await inner.locator('#tb-apps').click();
-   await expect(inner.locator('#menu-pop')).toBeVisible();
-   await expect(inner.locator('#apps-here')).toHaveAttribute('aria-current','page');
-   await expect(inner.locator('#menu-pop a[href="views"]')).toHaveText(t.appWorkspace);
-   await inner.locator('#apps-power-ups').click();
-   await expect(inner.locator('#power-ups-popover')).toBeVisible();
-   await inner.locator('#power-ups-popover-backdrop').click({position:{x:5,y:5}});
-   await expect(inner.locator('#power-ups-popover')).toHaveCount(0);
-   // What's new: gtmworks's own entries, in the person's language.
-   await inner.locator('#tb-news').click();
-   await expect(inner.locator('#news-list li').first()).toBeVisible();
-   const entries=await member.request.get('/api/whats-new').then(answer=>answer.json()) as {entries:Array<{date:string,issue:number,en:{title:string},ar:{title:string}}>};
-   const newest=[...entries.entries].sort((a,b)=>b.date.localeCompare(a.date)||b.issue-a.issue)[0];
-   await expect(inner.locator('#news-list .menu-news-title').first()).toHaveText(newest[language].title);
-   // The information menu: a tip, another one, and its More page; its Help and Privacy pages left the Plan board (#3420).
-   await inner.locator('#tb-info').click();
-   await expect(inner.locator('#menu-tip')).toHaveText(t.tip1);
-   await inner.locator('#menu-new-tip').click();
-   await expect(inner.locator('#menu-tip')).toHaveText(t.tip2);
-   await expect(inner.locator('#menu-more')).toHaveAttribute('href','/support');
-   await expect(inner.locator('#menu-help, #menu-privacy')).toHaveCount(0);
-   if(language==='en') await member.page.screenshot({path:test.info().outputPath('plan-board-info-menu-en.png')});
-   // The account menu: the person's name, their own pages, and gtmworks's Settings (#3420): Your profile and Your account,
-   // in the whole window; no Personal Settings page of the Plan board's.
-   await inner.locator('#tb-account').click();
-   await expect(inner.locator('#menu-person-name')).toHaveText((await query(`select name from public.people where id='${people.manager}'`)));
-   for(const [href,word] of [['cards','myCards'],['activity','myActivity']] as const) await expect(inner.locator(`#menu-pop a[href="${href}"]`)).toHaveText(t[word]);
-   await expect(inner.locator('#menu-pop a[target="_top"]').filter({hasText:t.yourProfile})).toHaveAttribute('href',/\/c\/rs-learning\/settings\?section=profile$/);
-   await expect(inner.locator('#menu-pop a[target="_top"]').filter({hasText:t.yourAccount})).toHaveAttribute('href',/\/c\/rs-learning\/settings\?section=account$/);
-   await expect(inner.locator('#menu-pop a[href="switch"], #menu-pop a[href="profile"], #menu-pop a[href="help"], #menu-pop a[href="settings"]')).toHaveCount(0);
-   await expect(inner.locator('#menu-pop').getByText(/Create Workspace|اعمل مساحة عمل/)).toHaveCount(0);
-   await inner.locator('#menu-pop a[target="_top"]').filter({hasText:t.yourAccount}).click();
-   await expect(member.page).toHaveURL(/\/c\/rs-learning\/settings\?section=account$/);
-   await member.page.goto(`${frame}/b/${board}`);
+  // #2451: the top bar. The apps switcher names the Plan board as where the person is.
+  await inner.locator('#tb-apps').click();
+  await expect(inner.locator('#menu-pop')).toBeVisible();
+  await expect(inner.locator('#apps-here')).toHaveAttribute('aria-current','page');
+  await expect(inner.locator('#menu-pop a[href="views"]')).toHaveText(t.appWorkspace);
+  await inner.locator('#apps-power-ups').click();
+  await expect(inner.locator('#power-ups-popover')).toBeVisible();
+  await inner.locator('#power-ups-popover-backdrop').click({position:{x:5,y:5}});
+  await expect(inner.locator('#power-ups-popover')).toHaveCount(0);
+  // What's new: gtmworks's own entries.
+  await inner.locator('#tb-news').click();
+  await expect(inner.locator('#news-list li').first()).toBeVisible();
+  const entries=await member.request.get('/api/whats-new').then(answer=>answer.json()) as {entries:Array<{date:string,issue:number,en:{title:string}}>};
+  const newest=[...entries.entries].sort((a,b)=>b.date.localeCompare(a.date)||b.issue-a.issue)[0];
+  await expect(inner.locator('#news-list .menu-news-title').first()).toHaveText(newest.en.title);
+  // The information menu: a tip, another one, and its More page; its Help and Privacy pages left the Plan board (#3420).
+  await inner.locator('#tb-info').click();
+  await expect(inner.locator('#menu-tip')).toHaveText(t.tip1);
+  await inner.locator('#menu-new-tip').click();
+  await expect(inner.locator('#menu-tip')).toHaveText(t.tip2);
+  await expect(inner.locator('#menu-more')).toHaveAttribute('href','/support');
+  await expect(inner.locator('#menu-help, #menu-privacy')).toHaveCount(0);
+  await member.page.screenshot({path:test.info().outputPath('plan-board-info-menu-en.png')});
+  // The account menu: the person's name, their own pages, and gtmworks's Settings (#3420): Your profile and Your account,
+  // in the whole window; no Personal Settings page of the Plan board's.
+  await inner.locator('#tb-account').click();
+  await expect(inner.locator('#menu-person-name')).toHaveText((await query(`select name from public.people where id='${people.manager}'`)));
+  for(const [href,word] of [['cards','myCards'],['activity','myActivity']] as const) await expect(inner.locator(`#menu-pop a[href="${href}"]`)).toHaveText(t[word]);
+  await expect(inner.locator('#menu-pop a[target="_top"]').filter({hasText:t.yourProfile})).toHaveAttribute('href',/\/c\/rs-learning\/settings\?section=profile$/);
+  await expect(inner.locator('#menu-pop a[target="_top"]').filter({hasText:t.yourAccount})).toHaveAttribute('href',/\/c\/rs-learning\/settings\?section=account$/);
+  await expect(inner.locator('#menu-pop a[href="switch"], #menu-pop a[href="profile"], #menu-pop a[href="help"], #menu-pop a[href="settings"]')).toHaveCount(0);
+  await expect(inner.locator('#menu-pop').getByText(/Create Workspace|اعمل مساحة عمل/)).toHaveCount(0);
+  await inner.locator('#menu-pop a[target="_top"]').filter({hasText:t.yourAccount}).click();
+  await expect(member.page).toHaveURL(/\/c\/rs-learning\/settings\?section=account$/);
+  await member.page.goto(`${frame}/b/${board}`);
 
-   // Search: the cards the person opened lately, newest first.
-   await front(other).click();
-   await expect(inner.locator('.card-window')).toHaveAttribute('data-open-card',other);
-   await expect.poll(async ()=>(await query(`select count(*) from plan_board.card_views where person_id='${people.manager}' and card_id='${other}'`))).toBe('1');
-   await member.page.goto(`${frame}/b/${board}`);
-   await inner.locator('#search-q').click();
-   await expect(inner.locator('#search-recent-cards li').first()).toContainText('Second');
+  // Search: the cards the person opened lately, newest first.
+  await front(other).click();
+  await expect(inner.locator('.card-window')).toHaveAttribute('data-open-card',other);
+  await expect.poll(async ()=>(await query(`select count(*) from plan_board.card_views where person_id='${people.manager}' and card_id='${other}'`))).toBe('1');
+  await member.page.goto(`${frame}/b/${board}`);
+  await inner.locator('#search-q').click();
+  await expect(inner.locator('#search-recent-cards li').first()).toContainText('Second');
 
-   // Create board with AI: described, proposed by the main Agent, made by the person; a Viewer is not offered it.
-   await inner.locator('#tb-create').click();
-   await inner.locator('#menu-create-ai').click();
-   await inner.locator('#ai-text').fill('A content calendar for our December campaigns');
-   await inner.locator('#ai-generate').click();
-   await expect(inner.locator('#ai-proposal')).toBeVisible({timeout:45000});
-   await expect(inner.locator('#ai-name')).toHaveText('December campaigns');
-   await expect(inner.locator('#ai-lists > li')).toHaveCount(3);
-   if(language==='en') await member.page.screenshot({path:test.info().outputPath('plan-board-create-ai-en.png')});
-   await inner.locator('#ai-make').click();
-   // Made, the new board opens as a new page. The board left has an Ideas list too, so the new one is known by its name:
-   // a press made before the new page shows lands on the one about to go, and its menu goes with it (#3091).
-   await expect(inner.locator('#board-name')).toHaveText('December campaigns',{timeout:15000});
-   await expect(inner.locator('.list .list-name').first()).toHaveText('Ideas',{timeout:15000});
-   expect((await query(`select made_by from plan_board.boards where name='December campaigns' order by made_at desc limit 1`))).toBe(people.manager);
-   // The Viewer's Create menu, once open, offers no Create board with AI (#3074): the press waits for page/menus.js to wire
-   // the button (tests/wired.ts), and the menu is seen open before the missing item is read, so its absence proves it.
-   await seen.locator('#tb-create').click();
-   await expect(seen.locator('#menu-pop')).toBeVisible();
-   await expect(seen.locator('#menu-create-ai')).toHaveCount(0);
+  // Create board with AI: described, proposed by the main Agent, made by the person; a Viewer is not offered it.
+  await inner.locator('#tb-create').click();
+  await inner.locator('#menu-create-ai').click();
+  await inner.locator('#ai-text').fill('A content calendar for our December campaigns');
+  await inner.locator('#ai-generate').click();
+  await expect(inner.locator('#ai-proposal')).toBeVisible({timeout:45000});
+  await expect(inner.locator('#ai-name')).toHaveText('December campaigns');
+  await expect(inner.locator('#ai-lists > li')).toHaveCount(3);
+  await member.page.screenshot({path:test.info().outputPath('plan-board-create-ai-en.png')});
+  await inner.locator('#ai-make').click();
+  // Made, the new board opens as a new page. The board left has an Ideas list too, so the new one is known by its name:
+  // a press made before the new page shows lands on the one about to go, and its menu goes with it (#3091).
+  await expect(inner.locator('#board-name')).toHaveText('December campaigns',{timeout:15000});
+  await expect(inner.locator('.list .list-name').first()).toHaveText('Ideas',{timeout:15000});
+  expect((await query(`select made_by from plan_board.boards where name='December campaigns' order by made_at desc limit 1`))).toBe(people.manager);
+  // The Viewer's Create menu, once open, offers no Create board with AI (#3074): the press waits for page/menus.js to wire
+  // the button (tests/wired.ts), and the menu is seen open before the missing item is read, so its absence proves it.
+  await seen.locator('#tb-create').click();
+  await expect(seen.locator('#menu-pop')).toBeVisible();
+  await expect(seen.locator('#menu-create-ai')).toHaveCount(0);
 
-   // Log out: gtmworks's sign-in, in the whole window.
-   await inner.locator('#tb-account').click();
-   await inner.locator('#menu-log-out').click();
-   await expect(member.page).toHaveURL(/\/sign-in/);
-  } finally {
-   for(const one of [admin,member,viewer,owner]) await one.context.close();
-   await query(`update public.people set language='en' where id in ('${people.manager}','${people.omar}','${people.viewer}')`);
-  }
- });
-}
+  // Log out: gtmworks's sign-in, in the whole window.
+  await inner.locator('#tb-account').click();
+  await inner.locator('#menu-log-out').click();
+  await expect(member.page).toHaveURL(/\/sign-in/);
+ } finally {
+  for(const one of [admin,member,viewer,owner]) await one.context.close();
+ }
+});
 
-test('the new menus and panels in light and dark, wide and narrow, in English and in Arabic',async({browser})=>{
+test('the new menus and panels on the dark page, wide and narrow',async({browser})=>{
  test.setTimeout(180000);
  const admin=await signedIn(browser,'reviewer@example.com',home);
  const board=(await call(admin.request,'POST','boards',{name:'Looks',visibility:'company'})).body.id as string;
  await call(admin.request,'POST',`boards/${board}/lists`,{name:'Ideas'});
  await admin.context.close();
  try {
-  for(const language of ['en','ar'] as const) for(const colorScheme of ['light','dark'] as const) for(const width of [1440,390]) {
-   const t=language==='en'?en:ar;
-   await query(`update public.people set language='${language}',theme='${colorScheme}' where id='${people.reviewer}'`);
-   const at=await signedIn(browser,'reviewer@example.com',`${frame}/b/${board}`,{width,colorScheme});
+  for(const width of [1440,390]) {
+   const t=en;
+   const at=await signedIn(browser,'reviewer@example.com',`${frame}/b/${board}`,{width});
    const inner=inside(at.page);
    try {
     await openPanel(inner,t,'stickers');
-    await at.page.screenshot({path:test.info().outputPath(`plan-board-stickers-${language}-${colorScheme}-${width}.png`)});
+    await at.page.screenshot({path:test.info().outputPath(`plan-board-stickers-${width}.png`)});
     await openPanel(inner,t,'report');
-    await at.page.screenshot({path:test.info().outputPath(`plan-board-report-${language}-${colorScheme}-${width}.png`)});
+    await at.page.screenshot({path:test.info().outputPath(`plan-board-report-${width}.png`)});
     await inner.getByRole('button',{name:t.close,exact:true}).first().click();
     // #2449: the board's Power-Ups, its own features and the outside services' links.
     await inner.getByRole('button',{name:t.boardMenu,exact:true}).click();
     await expect(inner.locator('#menu-features')).toBeVisible();
-    await at.page.screenshot({path:test.info().outputPath(`plan-board-power-ups-row-${language}-${colorScheme}-${width}.png`)});
+    await at.page.screenshot({path:test.info().outputPath(`plan-board-power-ups-row-${width}.png`)});
     await inner.locator('#menu-features').click();
     await expect(inner.locator('#power-ups-directory')).toBeVisible();
-    await at.page.screenshot({path:test.info().outputPath(`plan-board-power-ups-${language}-${colorScheme}-${width}.png`)});
+    await at.page.screenshot({path:test.info().outputPath(`plan-board-power-ups-${width}.png`)});
     await inner.locator('#power-ups-close').click();
     for(const button of ['tb-apps','tb-news','tb-info','tb-account']) {
      if(!await inner.locator(`#${button}`).isVisible()) continue;
@@ -415,11 +410,11 @@ test('the new menus and panels in light and dark, wide and narrow, in English an
      expect(pop!.y+pop!.height).toBeLessThanOrEqual(at.page.viewportSize()!.height);
      expect(pop!.x).toBeGreaterThanOrEqual(0);
      expect(pop!.x+pop!.width).toBeLessThanOrEqual(width);
-     await at.page.screenshot({path:test.info().outputPath(`plan-board-${button}-${language}-${colorScheme}-${width}.png`)});
+     await at.page.screenshot({path:test.info().outputPath(`plan-board-${button}-${width}.png`)});
      await inner.locator('#menu-pop .menu-close').click();
     }
    } finally { await at.context.close(); }
   }
- } finally { await query(`update public.people set language='en',theme='device' where id='${people.reviewer}'`); }
+ } finally { }
  expect(fill(en.boardProposedCount,4,3)).toBe('4 lists, 3 cards');
 });

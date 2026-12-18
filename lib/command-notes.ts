@@ -5,7 +5,7 @@ import { useSyncExternalStore } from 'react';
 // command that ran is "one quiet centred line in the thread", never the person's message): its name and the words the
 // Engine answered, drawn after the message that was last when it ran. Kept in this page only, as Hermes Desktop keeps a
 // command's output: the Engine stores none of it, and neither does gtmworks.
-// Hermes's own commands of #1502 answer in a shape the line words in the reader's language (`said`): the person's Role
+// Hermes's own commands of #1502 answer in a shape the line words (`said`): the person's Role
 // for /whoami, the Conversation a /bg runs in, a /btw's question and its answer (null: none came before the
 // wait ended, and none will show), what runs beside the Conversation for /agents, and the words a /bg or /btw needs after it.
 // The typed session commands of #1509 say what they did as their buttons' notices: a steer sent into the running Turn

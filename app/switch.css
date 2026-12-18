@@ -13,9 +13,7 @@
   transition: transform var(--gw-switch-dur) var(--gw-ease-spring), background-color var(--gw-dur) var(--gw-ease-out);
 }
 .gw .switch[role="switch"][aria-checked="true"] { background: var(--gw-primary); }
-.gw .switch[role="switch"][aria-checked="true"]::after { transform: translateX(var(--gw-switch-travel)); background: var(--gw-bg-pane); }
-[dir="rtl"] .gw .switch[role="switch"][aria-checked="true"]::after { transform: translateX(calc(var(--gw-switch-travel) * -1)); }
-:root[data-theme="dark"] .gw .switch[role="switch"][aria-checked="true"]::after { background: var(--gw-on-primary); }
+.gw .switch[role="switch"][aria-checked="true"]::after { transform: translateX(var(--gw-switch-travel)); background: var(--gw-on-primary); }
 .gw .switch[role="switch"]:is([aria-disabled="true"], :disabled) { opacity: .55; cursor: default; }
 .gw .switch[role="switch"][aria-busy="true"] { opacity: .6; }
 @media (prefers-reduced-motion: reduce) { .gw .switch[role="switch"], .gw .switch[role="switch"]::after { transition: none; } }

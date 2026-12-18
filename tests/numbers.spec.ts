@@ -1,4 +1,4 @@
-import { test, expect, type Locator, type Page } from './fresh-seed';
+import { test, expect, type Locator } from './fresh-seed';
 import { signIn } from './sign-in';
 import { asAdmin, holdReads, unprefetched, watchPlaceholders, wholePages } from './slow-reads';
 import { i18n } from '../lib/i18n.mjs';
@@ -6,7 +6,7 @@ import { i18n } from '../lib/i18n.mjs';
 // The Numbers page (#35). No app is connected in the seed, so the page shows the empty state and no numbers; the
 // waiting list's rows and the agents' week's log lines are gtmworks's own records, and their Cards are the Engine board's,
 // which no Engine in this lane answers (#3284).
-const t=(page:Page)=>page.evaluate(()=>document.documentElement.lang).then(lang=>i18n(lang==='ar'?'ar':'en').t);
+const {t}=i18n();
 
 const numbersPath='/c/rs-learning/numbers';
 
@@ -14,20 +14,19 @@ test('the Numbers page lists what waits on its reader from their own list',async
  const placeholders=await watchPlaceholders(page);
  await wholePages(page,url=>url.pathname===numbersPath);
  await signIn(page,'omar@example.com',numbersPath);
- const tr=await t(page);
  // The page's own panel: a part of the page still on its way waits, hidden, outside <main> until React puts it in
  // place, and a count read there would be read twice.
  const panel=page.getByRole('main').locator('.panel--wait');
- await expect(panel.getByRole('heading',{name:tr('numbersWaitingYou')})).toBeVisible();
+ await expect(panel.getByRole('heading',{name:t('numbersWaitingYou')})).toBeVisible();
  // Its Cards are the Engine board's (#3284), and no Engine answers in this lane, so the board is never read: the panel
  // says so and counts nothing it does not know, over the reader's own rows the server drew (none in the seed). A read
  // board's count, the sidebar pill's sum, is numbers-board.spec.ts's.
  const unread=panel.locator('.wait-empty[role="status"]');
  await expect(unread).toBeVisible();
- await expect(unread).toHaveText(tr('numbersBoardUnread'));
+ await expect(unread).toHaveText(t('numbersBoardUnread'));
  await expect(panel.locator('.panel__h .muted')).toHaveText('');
  await expect(panel.locator('.panel-row')).toHaveCount(0);
- await expect(panel.getByText(tr('numbersNothingWaiting'))).toHaveCount(0);
+ await expect(panel.getByText(t('numbersNothingWaiting'))).toHaveCount(0);
 
  // A page that arrives whole shows no placeholder (#172): opened, reached from the sidebar, or for another period.
  const tiles=page.locator('.kpis .kpi');
@@ -37,7 +36,7 @@ test('the Numbers page lists what waits on its reader from their own list',async
  await page.locator(`.nav a[href="${numbersPath}"]`).click();
  await expect(page).toHaveURL(/\/c\/rs-learning\/numbers$/);
  await expect(tiles).toHaveCount(4);
- const last30=page.getByRole('link',{name:tr('numbersLast30')});
+ const last30=page.getByRole('link',{name:t('numbersLast30')});
  await last30.click();
  await expect(page).toHaveURL(/\/c\/rs-learning\/numbers\?period=30$/);
  await expect(last30).toHaveAttribute('aria-current','true');
@@ -73,10 +72,9 @@ test('while its figures are slow Numbers keeps its title and period switch over 
  let figures:Awaited<ReturnType<typeof holdReads>>|undefined;
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/home');
-  const tr=await t(page);
   const placeholder=page.locator('.numbers-page [aria-busy="true"]');
   const tiles=page.locator('.kpis .kpi');
-  const switcher=page.getByRole('group',{name:tr('numbersPeriod')});
+  const switcher=page.getByRole('group',{name:t('numbersPeriod')});
   figures=await holdReads('company_log');
   // The activation opens the page through the router, so the frame this case guards is the one the router streams, not
   // a document the browser loaded.
@@ -84,11 +82,11 @@ test('while its figures are slow Numbers keeps its title and period switch over 
   await page.locator(`.nav a[href="${numbersPath}"]`).focus(); await page.keyboard.press('Enter');
   await expect(placeholder).toBeVisible();
   expect(await page.evaluate(()=>(window as unknown as {routerOpened?:number}).routerOpened),'the page came through the router').toBe(1);
-  await expect(placeholder).toHaveText(tr('numbersLoading'));
+  await expect(placeholder).toHaveText(t('numbersLoading'));
   await expect(placeholder.locator('.kpis > .sk')).toHaveCount(4);
   await expect(page).toHaveURL(/\/c\/rs-learning\/numbers$/);
   await expect(page.locator('.sidebar')).toBeVisible();
-  await expect(page.getByRole('heading',{level:1,name:tr('numbers')})).toBeVisible();
+  await expect(page.getByRole('heading',{level:1,name:t('numbers')})).toBeVisible();
   await expect(switcher).toBeVisible();
   const tile=await where(placeholder.locator('.kpis > .sk').first());
   figures.letGo();
@@ -97,17 +95,17 @@ test('while its figures are slow Numbers keeps its title and period switch over 
   expect(await where(tiles.first()),'the first tile keeps its place').toEqual(tile);
   // A period change reads the figures again: the log waits on the test once more, until the placeholder is seen.
   await figures.hold();
-  const last30=switcher.getByRole('link',{name:tr('numbersLast30')});
+  const last30=switcher.getByRole('link',{name:t('numbersLast30')});
   await last30.focus(); await page.keyboard.press('Enter');
   await expect(placeholder).toBeVisible();
   await expect(page).toHaveURL(/\/c\/rs-learning\/numbers\?period=30$/);
-  await expect(page.getByRole('heading',{level:1,name:tr('numbers')})).toBeVisible();
+  await expect(page.getByRole('heading',{level:1,name:t('numbers')})).toBeVisible();
   await expect(last30).toHaveAttribute('aria-current','true');
   await expect(last30).toBeFocused();
   figures.letGo();
   await expect(tiles).toHaveCount(4);
   await expect(placeholder).toHaveCount(0);
   await expect(last30).toBeFocused();
-  expect(placeholders.seen()).toEqual([tr('numbersLoading'),tr('numbersLoading')]);
+  expect(placeholders.seen()).toEqual([t('numbersLoading'),t('numbersLoading')]);
  } finally { await figures?.stop(); await asAdmin(agentWeek.unset); }
 });

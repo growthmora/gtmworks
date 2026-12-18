@@ -1,6 +1,6 @@
 /* Automation (#1392, the Trello look #2361): the panel over the board with its side menu, the rules list and the rule
    editor, from design-reference-plan-board/d/automation.html. Values are DESIGN.md's `pb-` tokens, written into
-   tokens.css; logical properties keep the page mirrored in Arabic. */
+   tokens.css; logical properties throughout. */
 .au-overlay { position: absolute; inset: 68px 12px 72px; z-index: 12; }
 .au-panel { height: 100%; display: grid; grid-template-columns: 272px minmax(0, 1fr); background: var(--pb-surface-overlay); color: var(--pb-list-fg);
   border-radius: var(--pb-r-8); box-shadow: var(--pb-shadow-overlay); overflow: hidden; position: relative; }
@@ -29,7 +29,6 @@
 .au-steps .n.is-on { background: var(--pb-primary-bg); color: var(--pb-primary-fg); }
 .au-steps .n.is-done { background: var(--pb-due-done-bg); color: var(--pb-due-done-fg); }
 .au-steps .chev { display: inline-flex; color: var(--pb-list-fg-subtle); }
-[dir="rtl"] .au-steps .chev .auto-icon { transform: scaleX(-1); }
 .au-step-h { margin: 8px 0 12px; font-size: 20px; line-height: 24px; font-weight: 600; }
 .au-step-h:not(:first-child) { margin-top: 24px; }
 .au-add { width: 100%; height: 32px; padding: 0; border: 0; border-radius: 3px; background: var(--pb-primary-bg); color: var(--pb-primary-fg); font-weight: 653; display: flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; }

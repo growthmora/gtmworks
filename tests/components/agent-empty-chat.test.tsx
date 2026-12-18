@@ -7,9 +7,7 @@ import { CallableAgentsProvider } from '@/app/conversation-composer';
 import { ShellPlace, useShellPlace } from '@/app/shell-place';
 import type { EmptyChat } from '@/app/agent-empty-chat';
 import type { AgentDetailsView } from '@/app/agent-details-server';
-import type { Language } from '@/lib/i18n.mjs';
 import { AgentAboutsValue } from '@/app/agent-abouts';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { readyRoles } from '@/lib/ready-roles';
 import '@/app/globals.css';
 import '@/app/shell.css';
@@ -37,10 +35,10 @@ const metaRole: EmptyChat = { state: 'new', works: 'team', made, line: metaLine,
 
 // What the Engine's profile list holds as each Agent's description, the one About every screen reads (#2104).
 const engineAbouts = { 'ag-1': 'General', 'ag-2': 'Runs the Meta ads', 'ag-3': 'Writes the blog' };
-const chat = ({ agent = lead, empty, writer = true, width = 1440, language = 'en', agents, details = null, abouts = engineAbouts }: { abouts?: Record<string, string>, agent?: typeof lead, empty: EmptyChat, writer?: boolean, width?: number, language?: Language, agents?: ComponentProps<typeof AgentChat>['agents'], details?: ComponentProps<typeof AgentChat>['details'] }) =>
- page.viewport(width, 900).then(() => render(<div className="gw" dir={language === 'ar' ? 'rtl' : 'ltr'}><LanguageProvider language={language}><AgentAboutsValue abouts={abouts}>
+const chat = ({ agent = lead, empty, writer = true, width = 1440, agents, details = null, abouts = engineAbouts }: { abouts?: Record<string, string>, agent?: typeof lead, empty: EmptyChat, writer?: boolean, width?: number, agents?: ComponentProps<typeof AgentChat>['agents'], details?: ComponentProps<typeof AgentChat>['details'] }) =>
+ page.viewport(width, 900).then(() => render(<div className="gw"><><AgentAboutsValue abouts={abouts}>
   <AgentChat slug="rs-learning" company="co-1" agent={agent} details={details} writer={writer} team empty={empty} agents={agents}/>
- </AgentAboutsValue></LanguageProvider></div>));
+ </AgentAboutsValue></></div>));
 const suggestions = (screen: Awaited<ReturnType<typeof chat>>) => [...screen.container.querySelectorAll<HTMLButtonElement>('.suggest button')];
 const chips = (screen: Awaited<ReturnType<typeof chat>>) => [...screen.container.querySelectorAll<HTMLButtonElement>('.agent-picker .chip')];
 const box = (button: Element) => button.getBoundingClientRect();
@@ -98,9 +96,9 @@ for (const reader of ['owner', 'member'] as const) test(`pressing each suggestio
 // A Manager or a Contributor is never opened Lead's chat for a new Agent (#1012): the first-run line tells them whom to ask,
 // and no sentence to try asks Lead for an Agent, which it makes for an Administrator only (decision 0074, point 8; #1317).
 // `askOf` null: the reader is an Administrator, who asks no one.
-const freshChatFor = (askOf: string[] | null) => page.viewport(1440, 900).then(() => render(<div className="gw"><LanguageProvider language="en">
+const freshChatFor = (askOf: string[] | null) => page.viewport(1440, 900).then(() => render(<div className="gw"><>
  <AgentChat slug="rs-learning" company="co-1" agent={lead} details={null} writer team empty={{ state: 'fresh' }} askOf={askOf}/>
-</LanguageProvider></div>));
+</></div>));
 test('with no Owner to name, the first-run line says to tell an Administrator, and offers no sentence asking Lead for an Agent', async () => {
  const welcome = await freshChatFor([]);
  await expect.element(welcome.getByText('I’m Lead and I run your marketing work with you. Need a new agent? Tell an Administrator, who adds agents to the team.', { exact: true })).toBeVisible();
@@ -214,26 +212,11 @@ for (const [agent, empty] of viewed) test(`a Viewer reads the ${empty.state === 
  await expect.element(screen.getByRole('note').filter({ hasText: 'view-only' })).toBeVisible();
 });
 
-// #1455: an Agent some of the team sees, not all of it, says so in both languages.
-test('a new Agent shown to part of the team says so, in English and in Arabic', async () => {
+// #1455: an Agent some of the team sees, not all of it, says so.
+test('a new Agent shown to part of the team says so', async () => {
  const part: EmptyChat = { state: 'new', works: 'part', line: null, handoff: null, made: null, example: 'Tell me how you’ll help me, and which tools you need' };
  const english = await chat({ agent: metaAds, empty: part });
  await expect.element(english.getByText('Runs the Meta ads · Works with part of the team', { exact: true })).toBeVisible();
- english.unmount();
- const arabic = await chat({ agent: metaAds, empty: part, language: 'ar' });
- await expect.element(arabic.getByText('Runs the Meta ads · شغال مع جزء من الفريق', { exact: true })).toBeVisible();
-});
-
-test('in Arabic the main Agent speaks Egyptian Arabic, its suggestions read right to left, and a new Agent works with the whole team', async () => {
- const main = await chat({ empty: { state: 'main', reader: 'member', owners: ['عمر'] }, language: 'ar' });
- await expect.element(main.getByText('نقطة التواصل الأساسية للفريق. ولو محتاج وكيل جديد، قول لـعمر.', { exact: true })).toBeVisible();
- const [first, second] = suggestions(main);
- expect(suggestions(main).map(button => button.textContent)).toEqual(['مقال SEO جديدعن اللي عملاءك بيدوّروا عليه', 'مين مستني إيه؟ملخص اللي واقف النهارده']);
- expect(box(first).left).toBeGreaterThan(box(second).left);
- main.unmount();
- const fresh = await chat({ agent: metaAds, empty: { ...metaRole, line: null, handoff: null, made: null, example: 'قولي هتساعدني في إيه، وإيه الأدوات اللي محتاجها' }, language: 'ar' });
- await expect.element(fresh.getByText('Runs the Meta ads · شغال مع الفريق كله', { exact: true })).toBeVisible();
- await expect.element(fresh.getByText('جرّب تبدأ بالجملة دي', { exact: true })).toBeVisible();
 });
 
 // The known empty chat (#171): the faces of every Agent this Member sees, the heading, the line, a chip for each Agent
@@ -418,24 +401,13 @@ test('no Agent can be picked while a send is on its way, so the pending send sti
  expect(String(push.mock.calls[0][0])).toMatch(/^\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
 });
 
-test('in Arabic the known empty chat speaks Egyptian Arabic, its picker and its two suggestions read right to left', async () => {
- const screen = await chat({ agent: metaAds, empty: { state: 'known', example: 'خطط حملة ميتا للعرض الجاي، بميزانية تقترحها' }, agents: seen, details: detailsOf('Meta Ads'), language: 'ar' });
- await expect.element(screen.getByRole('heading', { level: 2 })).toHaveTextContent('تحب نشتغل على إيه النهارده؟');
- expect(screen.container.querySelector('.empty-chat p')?.textContent).toBe('اختار الوكيل اللي هتكلمه، أو اكتب @ في الرسالة عشان تنادي أي حد فيهم.');
- expect(screen.container.querySelector('.agent-picker')?.getAttribute('aria-label')).toBe('اختار الوكيل');
- expect(suggestions(screen).map(button => button.textContent)).toEqual(['قولي بتعرف تعمل إيهوالأدوات اللي محتاجها', 'ابدأ بأول شغلانةخطط حملة ميتا للعرض الجاي، بميزانية تقترحها']);
- expect(box(chips(screen)[0]).left).toBeGreaterThan(box(chips(screen)[1]).left);
- await screen.getByRole('button', { name: 'قولي بتعرف تعمل إيه', exact: false }).click();
- await expect.element(screen.getByRole('textbox')).toHaveValue('قولي بتعرف تعمل إيه: والأدوات اللي محتاجها');
-});
-
 // #3238: a new chat's words that call another Agent say so before Send, in the private line and the box, and Lead's
 // words come back once the mention is gone. The first message goes to the Agent it calls (ROADMAP area 8).
 test('a new chat that calls another Agent names it before Send, and Lead again once the mention is gone', async () => {
  await page.viewport(1440, 900);
- const screen = await render(<div className="gw"><LanguageProvider language="en"><AgentAboutsValue abouts={engineAbouts}>
+ const screen = await render(<div className="gw"><><AgentAboutsValue abouts={engineAbouts}>
   <CallableAgentsProvider agents={[lead, metaAds]}><AgentChat slug="rs-learning" company="co-1" agent={lead} details={null} writer team empty={{ state: 'known', example: null }} agents={seenKnown}/></CallableAgentsProvider>
- </AgentAboutsValue></LanguageProvider></div>);
+ </AgentAboutsValue></></div>);
  const field = screen.getByRole('textbox', { name: 'Message' });
  const line = () => screen.container.querySelector('.priv-line')?.textContent;
  await expect.poll(line).toBe('This chat is just between you and Lead');
@@ -455,9 +427,9 @@ test('a new chat that calls another Agent names it before Send, and Lead again o
 // #3238: a new chat's "@" that names no Agent says so, and a word the ready-made gallery answers to opens that card.
 test('a word no Agent answers to says so, and a ready-made role it names opens its card', async () => {
  await page.viewport(1440, 900);
- const screen = await render(<div className="gw"><LanguageProvider language="en"><AgentAboutsValue abouts={engineAbouts}>
+ const screen = await render(<div className="gw"><><AgentAboutsValue abouts={engineAbouts}>
   <CallableAgentsProvider agents={[lead]}><AgentChat slug="rs-learning" company="co-1" agent={lead} details={null} writer team empty={{ state: 'known', example: null }} roles={[{ id: 'meta', name: 'Meta ads manager', words: 'Meta ads manager Reach' }]}/></CallableAgentsProvider>
- </AgentAboutsValue></LanguageProvider></div>);
+ </AgentAboutsValue></></div>);
  const field = screen.getByRole('textbox', { name: 'Message' });
  await userEvent.type(field, '@ads');
  const menu = screen.getByRole('listbox', { name: 'Suggestions' });
@@ -472,10 +444,10 @@ test('a word no Agent answers to says so, and a ready-made role it names opens i
 test('a ready-made card opened from a new chat keeps the box’s words through the gallery and back', async () => {
  fetches.mockImplementation(async (url: unknown) => String(url).startsWith('/api/company-apps') ? new Response('', { status: 404 }) : new Response('{}', { status: 200 }));
  await page.viewport(1440, 900);
- const roles = readyRoles('en', false);
- const tree = (gallery: ComponentProps<typeof AgentChat>['gallery'], newAgent = false) => <div className="gw"><LanguageProvider language="en"><AgentAboutsValue abouts={engineAbouts}>
+ const roles = readyRoles(false);
+ const tree = (gallery: ComponentProps<typeof AgentChat>['gallery'], newAgent = false) => <div className="gw"><><AgentAboutsValue abouts={engineAbouts}>
   <CallableAgentsProvider agents={[lead]}><AgentChat slug="rs-learning" company="co-1" agent={lead} details={null} writer team empty={{ state: 'known', example: null }} roles={[{ id: 'meta', name: 'Meta ads manager' }]} agents={seenKnown} newAgent={newAgent} gallery={gallery}/></CallableAgentsProvider>
- </AgentAboutsValue></LanguageProvider></div>;
+ </AgentAboutsValue></></div>;
  const screen = await render(tree(null));
  const field = screen.getByRole('textbox', { name: 'Message' });
  await userEvent.type(field, 'Plan launch with @ads');
@@ -490,9 +462,9 @@ test('a ready-made card opened from a new chat keeps the box’s words through t
 // #3238 review: the new-agent box names the Agent a mention calls too, and its own example comes back once the mention is gone.
 test('the new-agent box names the Agent a mention calls', async () => {
  await page.viewport(1440, 900);
- const screen = await render(<div className="gw"><LanguageProvider language="en"><AgentAboutsValue abouts={engineAbouts}>
+ const screen = await render(<div className="gw"><><AgentAboutsValue abouts={engineAbouts}>
   <CallableAgentsProvider agents={[lead, metaAds]}><AgentChat slug="rs-learning" company="co-1" agent={lead} details={null} writer team empty={{ state: 'known', example: null }} agents={seenKnown} newAgent/></CallableAgentsProvider>
- </AgentAboutsValue></LanguageProvider></div>);
+ </AgentAboutsValue></></div>);
  const field = screen.getByRole('textbox', { name: 'Message' });
  await expect.element(field).toHaveAttribute('placeholder', 'e.g. I want someone to follow up on WhatsApp leads');
  await userEvent.type(field, '@Meta');
@@ -508,9 +480,9 @@ test('the new-agent box names the Agent a mention calls', async () => {
 test('a mention added after a send that may have gone keeps naming the Agent the Conversation holds', async () => {
  fetches.mockRejectedValueOnce(new TypeError('offline'));
  await page.viewport(1440, 900);
- const screen = await render(<div className="gw"><LanguageProvider language="en"><AgentAboutsValue abouts={engineAbouts}>
+ const screen = await render(<div className="gw"><><AgentAboutsValue abouts={engineAbouts}>
   <CallableAgentsProvider agents={[lead, metaAds]}><AgentChat slug="rs-learning" company="co-1" agent={lead} details={null} writer team empty={{ state: 'known', example: null }} agents={seenKnown}/></CallableAgentsProvider>
- </AgentAboutsValue></LanguageProvider></div>);
+ </AgentAboutsValue></></div>);
  const field = screen.getByRole('textbox', { name: 'Message' });
  await userEvent.type(field, 'Plan the launch');
  await userEvent.keyboard('{Enter}');
@@ -527,9 +499,9 @@ test('a mention added after a send that may have gone keeps naming the Agent the
 // hands its words to, the Agent the composer writes to, not the one the address opened.
 test('picking another Agent from the chips makes it the Agent the Shell marks for this page', async () => {
  const Probe = () => <output data-testid="place-agent">{useShellPlace().agent}</output>;
- const screen = await render(<LanguageProvider language="en"><ShellPlace lead="ag-1" chatAgents={{}}>
+ const screen = await render(<><ShellPlace lead="ag-1" chatAgents={{}}>
   <AgentChat slug="rs-learning" company="co-1" agent={metaAds} details={detailsOf('Meta Ads')} writer team empty={knownMeta} agents={seen}/><Probe/>
- </ShellPlace></LanguageProvider>);
+ </ShellPlace></>);
  await expect.element(screen.getByTestId('place-agent')).toHaveTextContent('ag-2');
  await screen.getByRole('button', { name: 'Lead', exact: true }).click();
  await expect.element(screen.getByTestId('place-agent')).toHaveTextContent('ag-1');
@@ -540,14 +512,14 @@ test('picking another Agent from the chips makes it the Agent the Shell marks fo
 test('a role opened over the chat after another Agent was picked is still asked of Lead', async () => {
  fetches.mockImplementation(async (url: unknown) => String(url).startsWith('/api/company-apps') ? new Response('', { status: 404 }) : new Response('{}', { status: 200 }));
  const known = [{ agent: lead, empty: knownMeta, details: detailsOf('Lead') }, { agent: seo, empty: knownSeo, details: detailsOf('SEO') }, { agent: metaAds, empty: knownMeta, details: detailsOf('Meta Ads') }];
- const shell = (gallery: ComponentProps<typeof AgentChat>['gallery']) => <div className="gw"><LanguageProvider language="en"><AgentAboutsValue abouts={engineAbouts}>
+ const shell = (gallery: ComponentProps<typeof AgentChat>['gallery']) => <div className="gw"><><AgentAboutsValue abouts={engineAbouts}>
   <AgentChat slug="rs-learning" company="co-1" agent={lead} details={detailsOf('Lead')} writer team empty={knownMeta} agents={known} newAgent gallery={gallery}/>
- </AgentAboutsValue></LanguageProvider></div>;
+ </AgentAboutsValue></></div>;
  await page.viewport(1440, 900);
  const screen = await render(shell(null));
  await screen.getByRole('button', { name: 'Meta Ads', exact: true }).click();
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveAttribute('placeholder', 'Write to Meta Ads…');
- await screen.rerender(shell({ company: 'RS Learning', person: 'p-1', alone: false, roles: readyRoles('en', false), marks: {}, picked: 'writer' }));
+ await screen.rerender(shell({ company: 'RS Learning', person: 'p-1', alone: false, roles: readyRoles(false), marks: {}, picked: 'writer' }));
  await screen.getByRole('button', { name: 'Add SEO content writer' }).click();
  const asks = () => fetches.mock.calls.filter(([url]) => !String(url).startsWith('/api/company-apps'));
  await expect.poll(() => asks().length).toBe(1);

@@ -13,7 +13,7 @@ function placeCreate() {
   const tile = createButton.getBoundingClientRect();
   const width = createPop.getBoundingClientRect().width || 304;
   const height = createPop.getBoundingClientRect().height || 0;
-  const wanted = document.documentElement.dir === 'rtl' ? tile.left - 8 - width : tile.right + 8;
+  const wanted = tile.right + 8;
   const left = Math.max(8, Math.min(wanted, window.innerWidth - width - 8));
   const top = Math.max(8, Math.min(tile.top, window.innerHeight - height - 8));
   createPop.style.left = `${Math.round(left)}px`;

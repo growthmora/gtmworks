@@ -3,12 +3,10 @@ import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
 import type { ComponentProps, ReactNode } from 'react';
 import { LooksProvider } from '@/lib/agent-looks-client';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { ToastHost } from '@/app/toast';
 import { MadeCard } from '@/app/agent-card';
 import { ComposerPlaceProvider } from '@/app/conversation-composer';
 import type { MadeAgent } from '@/lib/conversations';
-import type { Language } from '@/lib/i18n.mjs';
 import '@/app/globals.css';
 import '@/app/tokens.css';
 import '@/app/shell.css';
@@ -40,9 +38,9 @@ function engine(held: Record<string, string>, { removal = true }: { removal?: bo
  }));
  return { posts, reads };
 }
-function Page({ language = 'en', owner = true, children }: { language?: Language, owner?: boolean, children: ReactNode }) {
- return <div className="gw" dir={language === 'ar' ? 'rtl' : 'ltr'}><LanguageProvider language={language}><ToastHost/>
-  <LooksProvider looks={{ agents: {}, removed: {} }} change={null}><ComposerPlaceProvider place={{ company: 'co-1', owner }}>{children}</ComposerPlaceProvider></LooksProvider></LanguageProvider></div>;
+function Page({ owner = true, children }: { owner?: boolean, children: ReactNode }) {
+ return <div className="gw"><><ToastHost/>
+  <LooksProvider looks={{ agents: {}, removed: {} }} change={null}><ComposerPlaceProvider place={{ company: 'co-1', owner }}>{children}</ComposerPlaceProvider></LooksProvider></></div>;
 }
 const card = () => page.getByRole('group', { name: 'Agent made: Reels Ideas' });
 
@@ -110,21 +108,9 @@ test('an Agent made with no App says nothing about Apps and reads nothing', asyn
 
 test('a card drawn under no place gives the tool\'s own answer, with no read and no Undo', async () => {
  const { reads } = engine({});
- await render(<div className="gw"><LanguageProvider language="en"><LooksProvider looks={{ agents: {}, removed: {} }} change={null}><MadeCard slug="agents-test" agent={made(both)}/></LooksProvider></LanguageProvider></div>);
+ await render(<div className="gw"><><LooksProvider looks={{ agents: {}, removed: {} }} change={null}><MadeCard slug="agents-test" agent={made(both)}/></LooksProvider></></div>);
  await expect.element(card().getByText('Meta Ads')).toBeVisible();
  await expect.element(card().getByText('Waits for a sign-in')).toBeVisible();
  expect(reads).toEqual([]);
  expect(card().getByRole('button', { name: /Take .* away/ }).elements()).toEqual([]);
-});
-
-test('in Arabic the Apps, their states and Undo are worded as the Arabic catalogue words them', async () => {
- const held = { 'meta-ads': 'waiting', klaviyo: 'connected' };
- const { posts } = engine(held);
- await render(<Page language="ar"><MadeCard slug="agents-test" agent={made(both)}/></Page>);
- const arCard = page.getByRole('group', { name: 'وكيل اتعمل: Reels Ideas' });
- await expect.element(arCard.getByText('التطبيقات اللي بيبدأ بيها')).toBeVisible();
- await expect.element(arCard.getByText('مستني الدخول')).toBeVisible();
- await arCard.getByRole('button', { name: 'شيل Meta Ads من Reels Ideas' }).click();
- expect(posts).toHaveLength(1);
- await expect.element(arCard.getByText('اتشال', { exact: true })).toBeVisible();
 });

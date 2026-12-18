@@ -320,7 +320,7 @@ test('a Routine asked for in chat is made in the Agent\'s own profile with the s
 });
 
 test('the three schedules Settings writes are read back, in the person\'s words and their zone', () => {
- const en=i18n('en').t, ar=i18n('ar').t;
+ const en=i18n('en').t;
  assert.equal(cronOf({kind:'daily',h:9,m:0}),'0 9 * * *');
  assert.equal(cronOf({kind:'weekly',dow:4,h:16,m:30}),'30 16 * * 4');
  assert.equal(cronOf({kind:'hourly'}),'0 * * * *');
@@ -329,14 +329,12 @@ test('the three schedules Settings writes are read back, in the person\'s words 
  assert.deepEqual(formOf('0 9 * * 7'),{kind:'weekly',dow:0,h:9,m:0});
  assert.equal(formOf('*/15 * * * *'),null);
  assert.equal(scheduleLabel(en,{expr:'0 9 * * *',display:null}),'Every day · 9:00 AM');
- assert.equal(scheduleLabel(ar,{expr:'0 9 * * *',display:null}),'كل يوم 9:00 الصبح');
  assert.equal(scheduleLabel(en,{expr:'0 16 * * 4',display:null}),'Every Thursday · 4:00 PM');
- assert.equal(scheduleLabel(ar,{expr:'0 16 * * 4',display:null}),'كل خميس 4:00 العصر');
  assert.equal(scheduleLabel(en,{expr:'0 * * * *',display:null}),'Every hour');
  assert.equal(scheduleLabel(en,{expr:null,display:'every 30m'}),'every 30m','a schedule made in chat keeps the Engine\'s words');
  const now=new Date('2026-11-21T10:00:00Z');
  assert.equal(whenOf(en,'en-US','2026-11-22T07:00:00Z','Africa/Cairo',now),'Tomorrow 9:00 AM');
- assert.equal(whenOf(ar,'ar-EG','2026-11-21T14:00:00Z','Africa/Cairo',now),'النهارده 4:00 العصر');
+ assert.equal(whenOf(en,'en-US','2026-11-21T14:00:00Z','Africa/Cairo',now),'Today 4:00 PM');
  assert.equal(whenOf(en,'en-US','2026-11-24T07:00:00Z','Africa/Cairo',now),'Tuesday 9:00 AM');
 });
 

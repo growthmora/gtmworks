@@ -8,7 +8,7 @@ import { useAppsBusy, useCompanyApps } from './company-apps-read';
 
 // Settings, Apps (#30): the apps the Company's Agents can use, and at ?app=<key> one app's page. Every Member who sees the
 // section reads it; only the Owner gets the buttons, and the route checks the Owner again. The strings live in their own
-// catalogue (apps.en.json and apps.ar.json). The list is read by the browser after the section is drawn, through the same
+// catalogue (apps.en.json). The list is read by the browser after the section is drawn, through the same
 // store as the Connect apps sheet (#898, ADR 0030): it shows at once, and each app that is on reads "checking…" until its
 // own test answers.
 export default function AppsSection({slug,company,owner,app,failed}:{slug:string,company:string,owner:boolean,app?:string,failed:boolean}) {

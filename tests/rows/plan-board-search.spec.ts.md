@@ -12,5 +12,5 @@ decision: new (#1865)
 
 ## Cases
 | `plan-board-search.spec.ts` "through the gate, a person's saved searches are their own: kept once each, at most 50, and another's refused (#1865)" | stays | Whose saved search it is, and the Company's policy on its row, are the Add-on's schema on the real database, read through the gate's person and Role, a Guest's included. |
-| `plan-board-search.spec.ts` "a Member saves a search with its filters, opens it and deletes it, in English (#1865)" | stays | The search page's address, its form and what is drawn are the browser's, through the gate. |
-| `plan-board-search.spec.ts` "a Member saves a search with its filters, opens it and deletes it, in Arabic (#1865)" | stays | As above, right to left. |
+| `plan-board-search.spec.ts` "a Member saves a search with its filters, opens it and deletes it (#1865)" | stays | The search page's address, its form and what is drawn are the browser's, through the gate. Since #3700 one English, dark test (ADR 0070). |
+| `plan-board-search.spec.ts` "a Member saves a search with its filters, opens it and deletes it, in Arabic (#1865)" | removed | #3700: one interface language, English, and one theme, dark (ADR 0070); `plan-board-search.spec.ts` "a Member saves a search with its filters, opens it and deletes it (#1865)" keeps the proof. |

@@ -109,17 +109,10 @@ test('a Member who is not an Administrator has no "Add your own tool" in the hea
 
 // #3042: the line under the sheet's title says what is true. No hand step exists (#1088); the Agents' rule
 // (lib/agent-toolsets.mjs publishingRule) is that they publish or spend only when a member in the conversation asks for
-// that exact thing. Read in English, then in Egyptian Arabic.
-test('the sheet\'s line under its title says an Agent publishes or spends only when a member asks, in English and in Arabic',async({page})=>{
+// that exact thing.
+test('the sheet\'s line under its title says an Agent publishes or spends only when a member asks',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  await page.locator('#btn-apps').click();
  const sub=sheetOf(page).locator('.apps-sub');
  await expect(sub).toHaveText('For each app, you choose which agents use it. An agent publishes or spends, with any app, only when a member asks for that exact thing in its conversation.');
- await laneRunAsync(`update public.people set language='ar' where id='${omar}'`);
- try {
-  await page.goto('/c/rs-learning/home');
-  await page.locator('#btn-apps').click();
-  await expect(sub).toHaveText('كل تطبيق بتختار مين من الوكلاء يستخدمه. والوكيل مش بينشر ولا بيصرف بأي تطبيق غير لما عضو يطلب منه الحاجة دي بالظبط في المحادثة.');
-  await expect(sub).not.toContainText('بيتسلّملك');
- } finally { await laneRunAsync(`update public.people set language='en' where id='${omar}'`); }
 });

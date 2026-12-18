@@ -1,7 +1,6 @@
 import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { ConnectedTools, type AgentToolItem } from '@/app/connected-tools';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { appsChanged, readApps, retestApp, useHeldApps } from '@/app/company-apps-read';
 import { AppsContext } from '@/app/apps-sheet-open';
 import type { AppItem } from '@/app/settings-apps-client';
@@ -16,11 +15,11 @@ const tools: AgentToolItem[] = [
  { key: 'canva', name: 'Canva', mark: 'Ca', state: 'connected', use: 'Agents find your designs and templates and read what’s in them.' },
  { key: 'notion', name: 'Notion', mark: 'N', state: 'turnedOff', use: 'Agents search and read your pages, databases and meeting notes.' },
  { key: 'klaviyo', name: 'Klaviyo', mark: 'K', state: 'attention', use: 'Agents read your email campaigns, flows and segments, and how each one did.' },
- { key: 'mixpanel', name: 'Mixpanel', mark: 'MP', state: 'missing', use: 'Agents query your events, funnels and cohorts to explain the numbers.' },
+ { key: 'mixpanel', name: 'Mixpanel', mark: 'MP', state: 'missing', use: 'Agents query your events, funnels and cohorts to explain the numbers.' }
 ];
-const drawn = (props: Partial<Parameters<typeof ConnectedTools>[0]>, language: 'en' | 'ar' = 'en') => render(<LanguageProvider language={language}>
- <div className="gw"><div className="details is-open" dir={language === 'ar' ? 'rtl' : 'ltr'}><ConnectedTools company="co-1" agent="ag-1" name="Mona" owner={false} tools={tools} {...props}/></div></div>
-</LanguageProvider>);
+const drawn = (props: Partial<Parameters<typeof ConnectedTools>[0]>) => render(<>
+ <div className="gw"><div className="details is-open"><ConnectedTools company="co-1" agent="ag-1" name="Mona" owner={false} tools={tools} {...props}/></div></div>
+</>);
 const rows = (screen: Awaited<ReturnType<typeof drawn>>) => [...screen.container.querySelectorAll('.panel-card > .panel-row')].map(row => [
  row.querySelector('.panel-row__t')?.textContent, row.querySelector('.panel-row__d')?.textContent, row.querySelector('.panel-row__meta, :scope > button')?.textContent,
  !!row.querySelector('.tool-tile'), !!row.querySelector('.panel-row__meta .gw-icon')]);
@@ -32,33 +31,24 @@ test('a reader sees each row\'s tile, name and use, ending in Connected with a c
   ['Canva', tools[0].use, 'Connected', true, true],
   ['Notion', tools[1].use, 'Turned off for it', true, false],
   ['Klaviyo', tools[2].use, 'Needs attention', true, false],
-  ['Mixpanel', `Not connected · ${tools[3].use}`, 'Not connected', true, false],
+  ['Mixpanel', `Not connected · ${tools[3].use}`, 'Not connected', true, false]
  ]);
  expect(screen.container.querySelectorAll('button')).toHaveLength(0);
 });
 
-test('in Arabic the rows read as the reference words them', async () => {
- const screen = await drawn({ tools: tools.map(tool => ({ ...tool, use: 'x' })) }, 'ar');
- await expect.element(screen.getByRole('heading', { name: 'الأدوات المتوصلة' })).toBeVisible();
- expect(rows(screen).map(row => [row[1], row[2]])).toEqual([['x', 'متوصل'], ['x', 'مقفول عليه'], ['x', 'محتاج يتوصل تاني'], ['مش متوصل · x', 'مش متوصل']]);
-});
-
 // #1362: an app on this Agent that nobody signed in to yet waits for its sign-in; it is never said to need attention.
-test('an app nobody signed in to yet reads Waits for a sign-in, in either language', async () => {
+test('an app nobody signed in to yet reads Waits for a sign-in', async () => {
  const waiting: AgentToolItem[] = [{ key: 'meta-ads', name: 'Meta Ads', mark: 'M', state: 'waiting', use: 'x' }];
  const screen = await drawn({ tools: waiting });
  await expect.element(screen.getByText('Waits for a sign-in')).toBeVisible();
  expect(rows(screen).map(row => row[2])).toEqual(['Waits for a sign-in']);
  expect(screen.container.textContent).not.toMatch(/Needs attention|hermes/);
- const arabic = await drawn({ tools: waiting }, 'ar');
- await expect.element(arabic.getByText('مستني الدخول')).toBeVisible();
- expect(rows(arabic).map(row => row[2])).toContain('مستني الدخول');
 });
 test('the Owner signs in to a waiting app from its row, on its page in the sheet for this Agent', async () => {
  const open = vi.fn();
- const screen = await render(<AppsContext.Provider value={{ company: 'co-1', person: 'p-1', open }}><LanguageProvider language="en">
+ const screen = await render(<AppsContext.Provider value={{ company: 'co-1', person: 'p-1', open }}><>
   <div className="gw"><div className="details is-open"><ConnectedTools company="co-1" agent="ag-1" name="Mona" owner tools={[{ key: 'meta-ads', name: 'Meta Ads', mark: 'M', state: 'waiting', use: 'x' }]}/></div></div>
- </LanguageProvider></AppsContext.Provider>);
+ </></AppsContext.Provider>);
  await expect.element(screen.getByText('Waits for a sign-in')).toBeVisible();
  await screen.getByRole('button', { name: 'Sign in to Meta Ads' }).click();
  expect(open).toHaveBeenCalledWith(expect.any(HTMLElement), 'meta-ads', 'ag-1');
@@ -82,10 +72,6 @@ test('an Agent with no app reads the empty line with its own name, with no Manag
  const none = await drawn({ tools: [], owner: true });
  expect(none.container.querySelector('.panel-empty')?.textContent).toBe('Mona only works on what you send it and doesn’t need outside tools.');
  expect(none.container.querySelectorAll('button, .panel-row')).toHaveLength(0);
-});
-test('in Arabic the empty line names the Agent as the reference words it', async () => {
- const ar = await drawn({ tools: [] }, 'ar');
- expect(ar.container.querySelector('.panel-empty')?.textContent).toBe('Mona بيشتغل على اللي بتبعتهوله بس، مش محتاج أدوات خارجية.');
 });
 test('an Engine that cannot be read shows the apps\' line, with no rows and no Manage', async () => {
  const unread = await drawn({ tools: null, owner: true });
@@ -123,16 +109,16 @@ test('a read of the tools that fails, with no good read before it, shows the app
 // it says the App is connected (#1592), so its own test never runs again.
 test('after the Owner signs in on the sheet from a waiting row, the row reads Connected', async () => {
  let signedIn = false;
- const reader = { company: 'co-waiting', person: '', language: 'en' };
+ const reader = { company: 'co-waiting', person: '' };
  vi.stubGlobal('fetch', (url: string) => Promise.resolve(Response.json(url.includes('&test=') ? { state: signedIn ? 'connected' : 'waiting' }
   : url.includes('agent=') ? { tools: [{ key: 'meta-ads', name: 'Meta Ads', mark: 'M', state: 'checking', use: 'x' }] }
   : { apps: [{ key: 'meta-ads', name: 'Meta Ads', mark: 'M', state: signedIn ? 'connected' : 'waiting',
    agents: [{ id: 'ag-1', name: 'Mona', connection: 'cn-1', main: true, own: true, state: signedIn ? 'connected' : 'waiting' }] }] })));
  const open = vi.fn(() => { void appsChanged(reader); });
  try {
-  const screen = await render(<AppsContext.Provider value={{ company: 'co-waiting', person: '', open }}><LanguageProvider language="en">
+  const screen = await render(<AppsContext.Provider value={{ company: 'co-waiting', person: '', open }}><>
    <div className="gw"><div className="details is-open"><ConnectedTools company="co-waiting" agent="ag-1" name="Mona" owner/></div></div>
-  </LanguageProvider></AppsContext.Provider>);
+  </></AppsContext.Provider>);
   await screen.getByRole('button', { name: 'Sign in to Meta Ads' }).click();
   await expect.poll(() => open.mock.calls.length).toBe(1);
   await expect.element(screen.getByText('Waits for a sign-in')).toBeVisible();
@@ -145,7 +131,7 @@ test('after the Owner signs in on the sheet from a waiting row, the row reads Co
 // #1592: the sheet tests every App itself, one after another; after a hand-off the row takes the signed-in App's state
 // from the sheet, and the sheet's other results cost the Agent neither a read nor a test.
 test('after a sign-in from a waiting row, the row reads the sheet\'s answer and runs no test again', async () => {
- const reader = { company: 'co-sheet', person: '', language: 'en' };
+ const reader = { company: 'co-sheet', person: '' };
  const sheet: Record<string, AppItem['state']> = { 'meta-ads': 'waiting', canva: 'connected', notion: 'attention' };
  let listedUntested = true;
  const asked: string[] = [];
@@ -169,10 +155,10 @@ test('after a sign-in from a waiting row, the row reads the sheet\'s answer and 
  const rowTests = () => asked.filter(one => one.includes('agent=') && one.includes('&test=')).length;
  const reads = () => asked.filter(one => one.includes('agent=') && !one.includes('&test=')).length;
  try {
-  const screen = await render(<AppsContext.Provider value={{ company: 'co-sheet', person: '', open }}><LanguageProvider language="en">
+  const screen = await render(<AppsContext.Provider value={{ company: 'co-sheet', person: '', open }}><>
    <div className="gw"><div className="details is-open"><ConnectedTools company="co-sheet" agent="ag-1" name="Mona" owner/>
     {['meta-ads', 'canva', 'notion'].map(app => <SheetState key={app} app={app}/>)}</div></div>
-  </LanguageProvider></AppsContext.Provider>);
+  </></AppsContext.Provider>);
   await screen.getByRole('button', { name: 'Sign in to Meta Ads' }).click();
   expect(open).toHaveBeenCalledWith(expect.any(HTMLElement), 'meta-ads', 'ag-1');
   listedUntested = false;
@@ -195,7 +181,7 @@ test('after a sign-in from a waiting row, the row reads the sheet\'s answer and 
 });
 // #1592: an App the Owner removes on the sheet leaves its loaded list; the handed-off App's row is read once and goes.
 test('after a hand-off, a custom App removed on the sheet leaves the row', async () => {
- const reader = { company: 'co-removed', person: '', language: 'en' };
+ const reader = { company: 'co-removed', person: '' };
  const tool = { key: 'my-server', name: 'My server', mark: 'MS', state: 'waiting', use: 'x' };
  const card = (state: string) => ({ key: 'my-server', name: 'My server', mark: 'MS', state,
   agents: [{ id: 'ag-1', name: 'Mona', connection: 'c-1', main: true, own: true, state }] });
@@ -209,9 +195,9 @@ test('after a hand-off, a custom App removed on the sheet leaves the row', async
  });
  const open = vi.fn(() => { void readApps(reader); });
  try {
-  const screen = await render(<AppsContext.Provider value={{ company: 'co-removed', person: '', open }}><LanguageProvider language="en">
+  const screen = await render(<AppsContext.Provider value={{ company: 'co-removed', person: '', open }}><>
    <div className="gw"><div className="details is-open"><ConnectedTools company="co-removed" agent="ag-1" name="Mona" owner/></div></div>
-  </LanguageProvider></AppsContext.Provider>);
+  </></AppsContext.Provider>);
   await screen.getByRole('button', { name: 'Sign in to My server' }).click();
   await expect.element(screen.getByText('Waits for a sign-in')).toBeVisible();
   // The sheet's own read of the App changes its state from nothing to waiting: one read, which settles first.
@@ -235,14 +221,14 @@ test('an App added on the sheet while the details are open shows in its Connecte
    agents: [{ id: 'ag-1', name: 'Mona', connection: 'c-1', main: true, own: true, state: 'connected' }] })) });
  });
  try {
-  const screen = await render(<AppsContext.Provider value={{ company: 'co-2697', person: '', open: vi.fn() }}><LanguageProvider language="en">
+  const screen = await render(<AppsContext.Provider value={{ company: 'co-2697', person: '', open: vi.fn() }}><>
    <div className="gw"><div className="details is-open"><ConnectedTools company="co-2697" agent="ag-1" name="Mona" owner/></div></div>
-  </LanguageProvider></AppsContext.Provider>);
+  </></AppsContext.Provider>);
   await expect.poll(() => rows(screen).map(row => row[0])).toEqual(['Canva']);
   // The sheet has read the Company's Apps, as it has once opened.
-  await readApps({ company: 'co-2697', person: '', language: 'en' });
+  await readApps({ company: 'co-2697', person: '' });
   listed = [tools[0], { ...tools[2], key: 'own-docs', name: 'own-docs', state: 'connected' }];
-  void appsChanged({ company: 'co-2697', person: '', language: 'en' });
+  void appsChanged({ company: 'co-2697', person: '' });
   await expect.poll(() => rows(screen).map(row => row[0]), { timeout: 4000 }).toEqual(['Canva', 'own-docs']);
  } finally { fetch.mockRestore(); }
 });
@@ -258,10 +244,10 @@ test('an App the Agent\'s list still lacks is asked for again on the next App ch
    agents: [{ id: 'ag-1', name: 'Mona', connection: 'c-1', main: true, own: true, state: 'connected' }] })) });
  });
  try {
-  const reader = { company: 'co-2697b', person: '', language: 'en' as const };
-  const screen = await render(<AppsContext.Provider value={{ company: 'co-2697b', person: '', open: vi.fn() }}><LanguageProvider language="en">
+  const reader = { company: 'co-2697b', person: '' };
+  const screen = await render(<AppsContext.Provider value={{ company: 'co-2697b', person: '', open: vi.fn() }}><>
    <div className="gw"><div className="details is-open"><ConnectedTools company="co-2697b" agent="ag-1" name="Mona" owner/></div></div>
-  </LanguageProvider></AppsContext.Provider>);
+  </></AppsContext.Provider>);
   await expect.poll(() => rows(screen).map(row => row[0])).toEqual(['Canva']);
   await readApps(reader);
   listed = [tools[0], { ...tools[2], key: 'own-docs', name: 'own-docs', state: 'connected' }];
@@ -296,10 +282,10 @@ test('after a handoff to the sheet, a connect there is read back into the row', 
   await screen.getByRole('button', { name: 'Connect' }).click();
   await expect.poll(() => signInToApp.mock.calls.length).toBe(1);
   // The sheet says the App is off for this Agent until the sign-in there ends: the row stays Connect, as it should.
-  await appsChanged({ company: 'co-handoff', person: '', language: 'en' });
+  await appsChanged({ company: 'co-handoff', person: '' });
   await expect.element(screen.getByRole('button', { name: 'Connect' })).toBeVisible();
   connected = true;
-  await appsChanged({ company: 'co-handoff', person: '', language: 'en' });
+  await appsChanged({ company: 'co-handoff', person: '' });
   await expect.element(screen.getByText('Connected')).toBeVisible();
   await expect.element(screen.getByRole('button', { name: 'Connect' })).not.toBeInTheDocument();
  } finally { vi.unstubAllGlobals(); }
@@ -309,7 +295,7 @@ test('after a handoff to the sheet, a connect there is read back into the row', 
 // when the line is long and a button (Sign in) is at the row's end; at the panel's narrowest no word is broken. The
 // section sits in `.dp-sections`, as in the details, so its side padding narrows the column as it does there, and the
 // fixture sets Tailwind's `box-sizing: border-box` reset, which the app has and a bare component does not.
-const n8n = { en: 'Connect your n8n instance’s official server with browser OAuth.', ar: 'وصّل سيرفر n8n الرسمي بتاعك بـ OAuth من المتصفح.' };
+const n8n = 'Connect your n8n instance’s official server with browser OAuth.';
 // Each word of an element's text laid out on one line only: a word split across lines has two or more boxes.
 const brokenWords = (element: Element) => {
  const words: string[] = []; const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
@@ -319,13 +305,13 @@ const brokenWords = (element: Element) => {
  }
  return words;
 };
-for (const [language, width] of [['en', 280], ['ar', 280], ['en', 340], ['ar', 340]] as const) test(`${language}: at ${width}px a waiting row draws its state line under a description of at most 3 lines, with no word broken`, async () => {
- const screen = await render(<AppsContext.Provider value={{ company: 'co-1', person: 'p-1', open: vi.fn() }}><LanguageProvider language={language}>
+for (const [width] of [[280], [340]] as const) test(`at ${width}px a waiting row draws its state line under a description of at most 3 lines, with no word broken`, async () => {
+ const screen = await render(<AppsContext.Provider value={{ company: 'co-1', person: 'p-1', open: vi.fn() }}><>
   <style>{'*, ::before, ::after { box-sizing: border-box; }'}</style>
-  <div className="gw"><div className="details is-open" dir={language === 'ar' ? 'rtl' : 'ltr'} style={{ width }}><div className="dp-sections"><ConnectedTools company="co-1" agent="ag-1" name="Mona" owner
-   tools={[{ key: 'n8n-official', name: 'n8n official', mark: 'n8', state: 'waiting', use: n8n[language] }]}/></div></div></div>
- </LanguageProvider></AppsContext.Provider>);
- await expect.element(screen.getByRole('button', { name: language === 'en' ? 'Sign in to n8n official' : 'ادخل على n8n official' })).toBeVisible();
+  <div className="gw"><div className="details is-open" style={{ width }}><div className="dp-sections"><ConnectedTools company="co-1" agent="ag-1" name="Mona" owner
+   tools={[{ key: 'n8n-official', name: 'n8n official', mark: 'n8', state: 'waiting', use: n8n }]}/></div></div></div>
+ </></AppsContext.Provider>);
+ await expect.element(screen.getByRole('button', { name: 'Sign in to n8n official' })).toBeVisible();
  const row = screen.container.querySelector('.panel-card > .panel-row')!;
  const text = row.querySelector('.panel-row__text')!; const description = row.querySelector('.panel-row__d')!.getBoundingClientRect();
  const line = row.querySelector('.panel-row__meta--wait')!; const lineBox = line.getBoundingClientRect(); const button = row.querySelector('button')!;

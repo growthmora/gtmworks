@@ -8,7 +8,7 @@ import { signIn } from './sign-in';
 // dashboard's own page changes and its reads write nothing more), one line for each change request, naming the person,
 // the page and the kind of change, and saying when the Engine did not take it, and one for each refused action, with
 // its page. No line holds a key, a value or any part of
-// a request's body. Every line reads in English and in Arabic.
+// a request's body. Every line reads in words.
 const owner='20000000-0000-0000-0000-000000000001';
 const company='10000000-0000-0000-0000-000000000001';
 let fake:Awaited<ReturnType<typeof fakeHermes>>;
@@ -68,7 +68,7 @@ test('each change is one line with the page and the kind, one the Engine did not
  for(const value of ['sk-or-logged-nowhere','OPENROUTER_API_KEY','hermes-plugin-calendar','mono','telegram','123:telegram-token','Not A Name!']) expect(all).not.toContain(value);
 });
 
-test('the lines read in English and in Arabic in the Activity log',async({page})=>{
+test('the lines read in words in the Activity log',async({page})=>{
  await signIn(page,'omar@example.com',`/c/rs-learning/log?who=p:${owner}`);
  const acts=page.locator('.lgp-body .lg-row .lg-act');
  const english=['tried to add something new on the Webhooks page of the Engine dashboard, and it was not taken',
@@ -77,16 +77,6 @@ test('the lines read in English and in Arabic in the Activity log',async({page})
   'saved a key on the Keys page of the Engine dashboard','opened the Engine dashboard'];
  await expect(acts.first()).toBeVisible();
  expect((await acts.allInnerTexts()).slice(0,english.length)).toEqual(english);
- await laneRunAsync(`update public.people set language='ar' where id='${owner}'`);
- try {
-  await page.reload();
-  await expect(page.locator('html')).toHaveAttribute('dir','rtl');
-  const arabic=['حاول يضيف حاجة جديدة في صفحة الويب هوكس في لوحة تحكم المحرك، وماتاخدش','حاول يحدّث المحرك في صفحة النظام في لوحة تحكم المحرك واترفض','ظبط منصة رسايل في صفحة القنوات في لوحة تحكم المحرك',
-   'حفظ إعداد في صفحة الإعدادات في لوحة تحكم المحرك','نزّل إضافة في صفحة المكوِّنات الإضافية في لوحة تحكم المحرك',
-   'حفظ مفتاح في صفحة المفاتيح في لوحة تحكم المحرك','فتح لوحة تحكم المحرك'];
-  await expect(acts.first()).toHaveText(arabic[0]);
-  expect((await acts.allInnerTexts()).slice(0,arabic.length)).toEqual(arabic);
- } finally { await laneRunAsync(`update public.people set language='en' where id='${owner}'`); }
 });
 
 test('a Manager reads none of the dashboard\'s lines',async({page})=>{

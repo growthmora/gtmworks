@@ -27,7 +27,6 @@ test('each figure is read from the fake app source, with its source and period',
  assert.equal(formatFigure(byName.spend, locale), '1,200');
  assert.equal(formatFigure(byName.costPerLead, locale), '30.0');
  assert.equal(t('numbersSource', byName.spend.sources.join(', '), t('numbersLast7')), 'From Fake Ads · Last 7 days');
- assert.equal(i18n('ar').t('numbersSource', 'Fake Sheet', i18n('ar').t('numbersLast7')), 'من Fake Sheet · آخر 7 أيام');
  // The other period reads only its own readings.
  const month = Object.fromEntries(numbersTiles(fakeApps, '30').tiles.map(tile => [tile.name, tile]));
  assert.deepEqual([month.spend.value, month.costPerLead.value, month.revenue.value], [5000, 50, null]);

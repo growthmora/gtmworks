@@ -6,7 +6,6 @@ import { renderToString } from 'react-dom/server';
 import { hydrateRoot } from 'react-dom/client';
 import { engineKey, useEnginePage } from '@/app/conversation/engine-page';
 import { FirstPreview } from '@/app/conversation/first-preview';
-import { LanguageProvider } from '@/lib/i18n-client';
 import type { EngineRead } from '@/app/conversation/conversation-store';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 
@@ -81,9 +80,9 @@ function Opened({ conversation, first }: { conversation: string, first: Promise<
  const engine = useEnginePage('co-1', conversation, undefined, undefined, first);
  return <p data-page>{engine.page?.messages.map(message => message.body).join(' | ') ?? 'none'}</p>;
 }
-const opened = (conversation: string, first: Promise<EngineRead>) => <LanguageProvider language="en"><Suspense fallback={<p data-page>waiting</p>}>
+const opened = (conversation: string, first: Promise<EngineRead>) => <><Suspense fallback={<p data-page>waiting</p>}>
  <FirstPreview first={first}><Opened conversation={conversation} first={first}/></FirstPreview>
-</Suspense></LanguageProvider>;
+</Suspense></>;
 const kept = (conversation: string) => sessionStorage.setItem(engineKey('co-1', conversation), JSON.stringify(page([person])));
 
 test('a reload draws the server\'s page in place of its HTML, not the older read this tab kept', async () => {

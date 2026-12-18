@@ -1,5 +1,5 @@
 'use client';
-// The strings only a Conversation shows live in conversation.en.json and conversation.ar.json, in the chunk of the
+// The strings only a Conversation shows live in conversation.en.json, in the chunk of the
 // routes that draw one (its own page, and a Card's sheet on the board), not in the catalogue every company route loads
 // (page weight, #55).
 import conversationEn from '@/lib/messages/conversation.en.json';

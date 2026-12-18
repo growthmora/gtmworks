@@ -1,11 +1,10 @@
-import { test, expect, freshSeed, type BrowserContext } from './fresh-seed';
+import { test, expect, freshSeed, laneRunAsync as query, type BrowserContext } from './fresh-seed';
 import type { Page } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { request as httpRequest } from 'node:http';
 import { createServerClient } from '@supabase/ssr';
 import WebSocket from 'ws';
-import { dbContainerOf, planBoardHostOf } from './lane.mjs';
+import { planBoardHostOf } from './lane.mjs';
 import { signIn } from './sign-in';
 import { tabUntil } from './keyboard';
 
@@ -18,7 +17,6 @@ const viewer='20000000-0000-0000-0000-000000000004';
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 // The line (spec #1365, story 11): every live connection closed within five seconds of the change.
 const line=5000;
-const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
 
 test.describe.configure({mode:'serial'});
 // A board of RS Learning with three lists (#1367, #1368), in the Add-on's own schema, where the Add-on made its tables
@@ -26,7 +24,7 @@ test.describe.configure({mode:'serial'});
 const board='70000000-0000-4000-8000-000000000001';
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
- query(`insert into plan_board.boards(id,company_id,name,made_by) values('${board}','${company}','Content plan','20000000-0000-0000-0000-000000000001');
+ await query(`insert into plan_board.boards(id,company_id,name,made_by) values('${board}','${company}','Content plan','20000000-0000-0000-0000-000000000001');
   insert into plan_board.lists(company_id,board_id,name,position,created_by) values ('${company}','${board}','Ideas',2^47,'${viewer}'),('${company}','${board}','Doing',2^47+16384,'${viewer}'),('${company}','${board}','Done',2^47+32768,'${viewer}');
   insert into plan_board.members(company_id,board_id,person_id,role,added_by) values ('${company}','${board}','${viewer}','member','20000000-0000-0000-0000-000000000001'),
    ('${company}','${board}','20000000-0000-0000-0000-000000000002','member','20000000-0000-0000-0000-000000000001');`);
@@ -150,7 +148,7 @@ test('a Member of another Company, a signed-out person and a request that skips 
  } finally { await signedOut.close(); }
  // Straight to the Add-on's own address, skipping the gate, with a cookie or with the gate's own headers of a client's making.
  const direct=`http://${planBoardHostOf()}:8644`;
- const forged={'x-gtmworks-gate':'1'.repeat(64),'x-gtmworks-person':viewer,'x-gtmworks-company':company,'x-gtmworks-role':'owner','x-gtmworks-language':'en','x-gtmworks-theme':'device','x-forwarded-prefix':addon};
+ const forged={'x-gtmworks-gate':'1'.repeat(64),'x-gtmworks-person':viewer,'x-gtmworks-company':company,'x-gtmworks-role':'owner','x-forwarded-prefix':addon};
  for(const path of ['/',`/b/${board}`,'/api/me',`/api/boards/${board}`]) for(const headers of [{},forged]) {
   const answer=await request.get(`${direct}${path}`,{headers});
   expect([answer.status(),await answer.text()],path).toEqual([404,'Not found']);
@@ -163,7 +161,7 @@ test('an open socket closes within five seconds of the person\'s Role changing, 
  try {
   await expect(inside(page).locator('#live')).toHaveText('Live');
   const changed=Date.now();
-  query(`update public.members set role='contributor' where company_id='${company}' and person_id='${viewer}'`);
+  await query(`update public.members set role='contributor' where company_id='${company}' and person_id='${viewer}'`);
   await expect(inside(page).locator('#live')).toHaveText('Disconnected',{timeout:line+2000});
   expect(Date.now()-changed).toBeLessThan(line+500);
   // Nothing reopens it: for three seconds after it closed the page asks for no other socket, and shows it closed.
@@ -174,7 +172,7 @@ test('an open socket closes within five seconds of the person\'s Role changing, 
   await page.reload();
   await expect(inside(page).getByText('Your role on this board: Member')).toBeVisible();
  } finally {
-  query(`update public.members set role='viewer' where company_id='${company}' and person_id='${viewer}'`);
+  await query(`update public.members set role='viewer' where company_id='${company}' and person_id='${viewer}'`);
   await context.close();
  }
 });
@@ -205,10 +203,10 @@ test('an open socket closes within five seconds of the person\'s membership endi
  try {
   const live=await openSockets(context);
   const changed=Date.now();
-  query(`update public.members set removed_at=now() where company_id='${company}' and person_id='${viewer}'`);
+  await query(`update public.members set removed_at=now() where company_id='${company}' and person_id='${viewer}'`);
   await closedWithin(context,live,changed);
  } finally {
-  query(`update public.members set removed_at=null where company_id='${company}' and person_id='${viewer}'`);
+  await query(`update public.members set removed_at=null where company_id='${company}' and person_id='${viewer}'`);
   await context.close();
  }
 });
@@ -226,36 +224,37 @@ test('an open socket closes within five seconds of the person\'s session ending,
  } finally { await context.close(); }
 });
 
-test('in Arabic the frame and the Add-on\'s page read right to left in Egyptian Arabic',async({browser})=>{
- query(`update public.people set language='ar' where id='${viewer}'`);
+test('the frame and the Add-on\'s page read left to right in English, on the dark page (ADR 0070)',async({browser})=>{
  const {context,page}=await signedIn(browser,'viewer@example.com',`${frame}/b/${board}`);
  try {
-  await expect(page.locator('html')).toHaveAttribute('dir','rtl');
-  await expect(page.locator('header.topbar h1')).toHaveText('بورد الخطة');
-  await expect(inside(page).locator('html')).toHaveAttribute('dir','rtl');
+  await expect(page.locator('html')).toHaveAttribute('lang','en');
+  await expect(page.locator('header.topbar h1')).toHaveText('Plan board');
+  // The Add-on's page is English and dark, with no direction or theme of its own to choose.
+  const html=inside(page).locator('html');
+  await expect(html).toHaveAttribute('lang','en');
+  expect(await html.getAttribute('dir')).toBeNull();
+  expect(await html.getAttribute('data-theme')).toBeNull();
+  expect(await html.evaluate(element=>[getComputedStyle(element).direction,getComputedStyle(element).colorScheme])).toEqual(['ltr','dark']);
   await expect(inside(page).getByRole('heading',{name:'Content plan'})).toBeVisible();
-  await expect(inside(page).getByText('دورك في البورد ده: مراقب')).toBeVisible();
-  await expect(inside(page).locator('#live')).toHaveText('متصل');
-  // The page starts from the right: the link back to every board, which is as wide as its words, stands at the right of
-  // its page, and its left edge is past the middle.
-  const back=inside(page).getByRole('link',{name:'كل بوردات الخطة'});
+  await expect(inside(page).getByText('Your role on this board: Observer')).toBeVisible();
+  await expect(inside(page).locator('#live')).toHaveText('Live');
+  // The page starts from the left: the link back to every board, which is as wide as its words, stands at the left of
+  // its page, and its right edge is short of the middle.
+  const back=inside(page).getByRole('link',{name:'All Plan boards'});
   const [link,body]=await Promise.all([back.boundingBox(),inside(page).locator('body').boundingBox()]);
-  expect(link!.x+link!.width).toBeGreaterThan(body!.x+body!.width*0.75);
-  expect(link!.x).toBeGreaterThan(body!.x+body!.width/2);
-  // The lists run from the right too: the first list is right of the second (#1368).
+  expect(link!.x).toBeLessThan(body!.x+body!.width*0.25);
+  expect(link!.x+link!.width).toBeLessThan(body!.x+body!.width/2);
+  // The lists run from the left too: the first list is left of the second (#1368).
   const [first,second]=await Promise.all([0,1].map(index=>inside(page).locator('.list').nth(index).boundingBox()));
-  expect(first!.x).toBeGreaterThan(second!.x);
+  expect(first!.x).toBeLessThan(second!.x);
   await page.keyboard.press('?');
-  await expect(inside(page).getByRole('dialog',{name:'اختصارات الكيبورد'})).toBeVisible();
-  await page.screenshot({path:test.info().outputPath('plan-board-ar.png')});
+  await expect(inside(page).getByRole('dialog',{name:'Keyboard shortcuts'})).toBeVisible();
+  await page.screenshot({path:test.info().outputPath('plan-board-dark.png')});
   // The dialog is modal now, with a blanket over the page (#2362): Escape closes it, and the page is reachable again.
   await page.keyboard.press('Escape');
-  await expect(inside(page).getByRole('dialog',{name:'اختصارات الكيبورد'})).toBeHidden();
-  await inside(page).getByRole('link',{name:'كل بوردات الخطة'}).click();
+  await expect(inside(page).getByRole('dialog',{name:'Keyboard shortcuts'})).toBeHidden();
+  await inside(page).getByRole('link',{name:'All Plan boards'}).click();
   await expect(page).toHaveURL(frame);
-  await expect(inside(page).getByRole('heading',{name:'بوردات الخطة'})).toBeVisible();
- } finally {
-  query(`update public.people set language='en' where id='${viewer}'`);
-  await context.close();
- }
+  await expect(inside(page).getByRole('heading',{name:'Plan boards'})).toBeVisible();
+ } finally { await context.close(); }
 });

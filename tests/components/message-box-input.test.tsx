@@ -5,8 +5,6 @@ import { cdp, userEvent } from 'vitest/browser';
 // Gives cdp() Playwright's session type (its send), as the config's provider does at run time.
 import type {} from '@vitest/browser-playwright';
 import { CallableAgentsProvider, MessageBox } from '@/app/conversation-composer';
-import { LanguageProvider } from '@/lib/i18n-client';
-import type { Language } from '@/lib/i18n.mjs';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 // The composer's settings link is the app's Link, which needs Next's router; a plain link stands in.
@@ -16,10 +14,10 @@ vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...p
 // composer has them (composer-input-history.ts, undo-history.ts, use-emoji-completions.ts).
 afterEach(() => { vi.useRealTimers(); document.querySelectorAll('[data-copy-source]').forEach(node => node.remove()); });
 type Send = (text: string, sendKey: string, files: File[]) => Promise<string | null>;
-const drawn = (history: string[], language: Language, send: Send) =>
- <LanguageProvider language={language}><CallableAgentsProvider agents={[{ id: 'a1', connection_id: 'c1', name: 'Lead' }]}><MessageBox placeholder="Write" history={history} send={send}/></CallableAgentsProvider></LanguageProvider>;
-const box = ({ history = [], language = 'en', send = async () => null }: { history?: string[], language?: Language, send?: Send } = {}) =>
- render(drawn(history, language, send));
+const drawn = (history: string[], send: Send) =>
+ <><CallableAgentsProvider agents={[{ id: 'a1', connection_id: 'c1', name: 'Lead' }]}><MessageBox placeholder="Write" history={history} send={send}/></CallableAgentsProvider></>;
+const box = ({ history = [], send = async () => null }: { history?: string[], send?: Send } = {}) =>
+ render(drawn(history, send));
 const fieldOf = (screen: Awaited<ReturnType<typeof box>>, name = 'Message') => screen.getByRole('textbox', { name });
 // The clipboard holds `words` once copied from a field of the page, as a person's copy elsewhere would leave it.
 async function copied(words: string) {
@@ -65,10 +63,10 @@ test('a message sent while walking does not move the walk, and a refused send en
  await field.click();
  await userEvent.keyboard('{ArrowUp}'); await expect.element(field).toHaveValue('B');
  // A message of the person's arrives in the Conversation (from another tab): the walk goes on through what it started with.
- await screen.rerender(drawn(['C', 'B', 'A'], 'en', async () => null));
+ await screen.rerender(drawn(['C', 'B', 'A'], async () => null));
  await userEvent.keyboard('{ArrowUp}'); await expect.element(field).toHaveValue('A');
  const refused = vi.fn<Send>(async () => 'conversationFailed');
- await screen.rerender(drawn(['C', 'B', 'A'], 'en', refused));
+ await screen.rerender(drawn(['C', 'B', 'A'], refused));
  await userEvent.keyboard('{Enter}');
  await expect.poll(() => refused.mock.calls.length).toBe(1);
  await expect.element(field).toHaveValue('A');
@@ -79,9 +77,9 @@ test('a message sent while walking does not move the walk, and a refused send en
  await expect.poll(() => area.selectionStart).toBe(0);
 });
 
-test('Up brings back an Arabic message in an Arabic box, its text keeping its own direction', async () => {
- const screen = await box({ history: ['مرحبا يا فريق'], language: 'ar' });
- const field = fieldOf(screen, 'الرسالة');
+test('Up brings back an Arabic message, its text keeping its own direction', async () => {
+ const screen = await box({ history: ['مرحبا يا فريق'] });
+ const field = fieldOf(screen);
  await field.click();
  await userEvent.keyboard('{ArrowUp}');
  await expect.element(field).toHaveValue('مرحبا يا فريق');
@@ -116,8 +114,8 @@ test('Ctrl+Z steps back through typing, a paste and a picked chip, and its redo 
 });
 
 test('with an Arabic keyboard Ctrl and the Z key undo Arabic typing, and Ctrl+Shift and it redo', async () => {
- const screen = await box({ language: 'ar' });
- const field = fieldOf(screen, 'الرسالة');
+ const screen = await box();
+ const field = fieldOf(screen);
  await userEvent.type(field, 'مرحبا');
  const press = async (modifiers: number) => {
   await cdp().send('Input.dispatchKeyEvent', { type: 'rawKeyDown', modifiers, key: 'ئ', code: 'KeyZ', windowsVirtualKeyCode: 90 });

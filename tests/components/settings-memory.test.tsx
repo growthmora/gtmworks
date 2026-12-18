@@ -7,8 +7,7 @@ import { AgentMemory } from '@/app/agent-memory';
 import { detailsTabs } from '@/app/agent-details-tabs';
 import { agentTabFocus } from '@/lib/settings-overlay.mjs';
 import { OverlayFrame } from '@/app/settings-overlay-frame';
-import { LanguageProvider } from '@/lib/i18n-client';
-import { i18n, type Language } from '@/lib/i18n.mjs';
+import { i18n } from '@/lib/i18n.mjs';
 import '@/app/shell.css';
 
 // The Memory tab of an Agent's Settings page (#193): a real tab beside Settings with its own address, moved between by
@@ -24,9 +23,9 @@ const notes = [
  { id: 'memory:profile:1:7a1b2c3d4e5f', text: 'Omar works in Cairo.' },
 ];
 const agent = { id: 'ag-1', name: 'Ads' };
-const tabs = (tab: 'settings' | 'memory' = 'settings', language: Language = 'en') => render(<LanguageProvider language={language}>
+const tabs = (tab: 'settings' | 'memory' = 'settings') => render(<>
  <div className="gw"><AgentTabs slug="rs-learning" agent={agent.id} tab={tab} label={agent.name}/></div>
-</LanguageProvider>);
+</>);
 
 test('both tabs are drawn, each with its own address, and the open tab is the only one in the tab stop', async () => {
  const screen = await tabs();
@@ -40,37 +39,37 @@ test('both tabs are drawn, each with its own address, and the open tab is the on
 });
 
 test('the arrow keys move to the other tab, in the reader’s direction, and leave the focus on it', async () => {
- for (const [language, key] of [['en', 'ArrowRight'], ['en', 'ArrowLeft'], ['ar', 'ArrowLeft'], ['ar', 'ArrowRight']] as const) {
+ for (const [key] of [['ArrowRight'], ['ArrowLeft']] as const) {
   replace.mockReset();
-  const screen = await tabs('settings', language);
-  const settings = screen.getByRole('tab', { name: language === 'en' ? 'Settings' : 'الإعدادات', exact: true });
+  const screen = await tabs('settings');
+  const settings = screen.getByRole('tab', { name: 'Settings', exact: true });
   settings.element().focus();
   await userEvent.keyboard(`{${key}}`);
   expect(replace).toHaveBeenCalledWith('/c/rs-learning/settings?agent=ag-1&tab=memory');
-  await expect.element(screen.getByRole('tab', { name: language === 'en' ? 'Memory' : 'الذاكرة', exact: true })).toHaveFocus();
+  await expect.element(screen.getByRole('tab', { name: 'Memory', exact: true })).toHaveFocus();
   await screen.unmount();
  }
 });
 
 test('the Settings memory body draws the same rows as the details panel, and a Viewer is offered no buttons', async () => {
  const memory = <AgentMemory company="co-1" agent={agent} notes={notes} main={false} canReset={false} canEdit={false} canForget={false}/>;
- const settings = await render(<LanguageProvider language="en"><div className="gw"><div className="sov-page sov-page--agents"><div className="dp-sections">{memory}</div></div></div></LanguageProvider>);
+ const settings = await render(<><div className="gw"><div className="sov-page sov-page--agents"><div className="dp-sections">{memory}</div></div></div></>);
  const rows = (screen: Awaited<ReturnType<typeof render>>) => [...screen.container.querySelectorAll('.mem-note__t')].map(row => row.textContent);
  expect(rows(settings)).toEqual(notes.map(note => note.text));
  expect(settings.container.querySelectorAll('button')).toHaveLength(0);
  await settings.unmount();
- const panel = await render(<LanguageProvider language="en"><div className="gw"><div className="dp-sections">{detailsTabs({ t: i18n('en').t, slug: 'rs-learning', agent: agent.id, agentName: 'SEO', logCount: 0, memory }).memory}</div></div></LanguageProvider>);
+ const panel = await render(<><div className="gw"><div className="dp-sections">{detailsTabs({ t: i18n().t, slug: 'rs-learning', agent: agent.id, agentName: 'SEO', logCount: 0, memory }).memory}</div></div></>);
  expect(rows(panel)).toEqual(notes.map(note => note.text));
 });
 
 test('an address for the Memory tab opens it with the focus on that tab', async () => {
- const screen = await render(<LanguageProvider language="en"><OverlayFrame slug="rs-learning" initialFocus={agentTabFocus('memory')}>
+ const screen = await render(<><OverlayFrame slug="rs-learning" initialFocus={agentTabFocus('memory')}>
   <AgentTabs slug="rs-learning" agent={agent.id} tab="memory" label={agent.name}/>
- </OverlayFrame></LanguageProvider>);
+ </OverlayFrame></>);
  await expect.element(screen.getByRole('tab', { name: 'Memory', exact: true })).toHaveFocus();
  // The effect names the same tab the page draws, so nothing is focused before the address is drawn.
- await act(async () => { screen.rerender(<LanguageProvider language="en"><OverlayFrame slug="rs-learning" initialFocus={agentTabFocus('settings')}>
+ await act(async () => { screen.rerender(<><OverlayFrame slug="rs-learning" initialFocus={agentTabFocus('settings')}>
   <AgentTabs slug="rs-learning" agent={agent.id} tab="settings" label={agent.name}/>
- </OverlayFrame></LanguageProvider>); });
+ </OverlayFrame></>); });
  await expect.element(screen.getByRole('tab', { name: 'Settings', exact: true })).toHaveFocus();
 });

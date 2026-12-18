@@ -8,9 +8,7 @@ import { cdp, page, userEvent } from 'vitest/browser';
 import type {} from '@vitest/browser-playwright';
 import { CallableAgentsProvider, ComposerPlaceProvider, MessageBox, postMessage, type CallableAgent, type MessageBoxHandle } from '@/app/conversation-composer';
 import { AgentAboutsValue } from '@/app/agent-abouts';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { askComposerFocus } from '@/lib/composer-focus';
-import type { Language } from '@/lib/i18n.mjs';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 // The composer's settings link is the app's Link, which needs Next's router; a plain link stands in.
@@ -21,8 +19,8 @@ type Send = (text: string, sendKey: string, files: File[]) => Promise<string | n
 // What the Engine's profile list holds as each Agent's description, the About the list shows under a name (#2104).
 const engineAbouts = { a1: 'General', a2: 'Runs Meta ads', a3: 'الكتابة' };
 // `administrator`: the composer is in a Company whose Administrator writes, the only one offered Commands (#1202).
-const box = ({ administrator, ...props }: { send: Send, stop?: { label: string, run: () => Promise<string | null> }, ref?: Ref<MessageBoxHandle>, seen?: CallableAgent[], administrator?: boolean, mention?: ComponentProps<typeof MessageBox>['mention'] }, language: Language = 'en') =>
- render(<LanguageProvider language={language}><AgentAboutsValue abouts={engineAbouts}><CallableAgentsProvider agents={props.seen ?? []}><ComposerPlaceProvider place={administrator === undefined ? null : { company: 'co-1', owner: administrator }}><MessageBox placeholder="Write" {...props}/></ComposerPlaceProvider></CallableAgentsProvider></AgentAboutsValue></LanguageProvider>);
+const box = ({ administrator, ...props }: { send: Send, stop?: { label: string, run: () => Promise<string | null> }, ref?: Ref<MessageBoxHandle>, seen?: CallableAgent[], administrator?: boolean, mention?: ComponentProps<typeof MessageBox>['mention'] }) =>
+ render(<><AgentAboutsValue abouts={engineAbouts}><CallableAgentsProvider agents={props.seen ?? []}><ComposerPlaceProvider place={administrator === undefined ? null : { company: 'co-1', owner: administrator }}><MessageBox placeholder="Write" {...props}/></ComposerPlaceProvider></CallableAgentsProvider></AgentAboutsValue></>);
 
 // #154, the "@" and "/" suggestion list (design-reference: tokenAtCaret, updatePop, mentionMenu, the composer's keys).
 const agents: CallableAgent[] = [{ id: 'a1', connection_id: 'c1', name: 'Lead' }, { id: 'a2', connection_id: 'c2', name: 'Reach', status: 'working' }];
@@ -116,17 +114,9 @@ test('a sentence put in the box shows there, focused; dictation says Soon', asyn
  await expect.element(screen.getByRole('button', { name: 'Voice dictation · Soon' })).toHaveAttribute('aria-disabled', 'true');
 });
 
-test('in Arabic the box speaks Arabic and its text keeps its own direction', async () => {
- const screen = await box({ send: async () => null }, 'ar');
- const message = screen.getByRole('textbox', { name: 'الرسالة' });
- await expect.element(message).toHaveAttribute('dir', 'auto');
- await expect.element(screen.getByRole('button', { name: 'ابعت' })).toBeDisabled();
- await expect.element(screen.getByRole('button', { name: 'إملاء بالصوت · قريبًا' })).toBeVisible();
-});
-
 test('text typed into the server-drawn box before the page hydrates is kept, and Send sends it', async () => {
  const send = vi.fn<Send>(async () => null);
- const page = <LanguageProvider language="en"><MessageBox placeholder="Write" send={send}/></LanguageProvider>;
+ const page = <><MessageBox placeholder="Write" send={send}/></>;
  const host = document.body.appendChild(document.createElement('div'));
  host.innerHTML = renderToString(page);
  host.querySelector('textarea')!.value = 'typed early';
@@ -146,7 +136,7 @@ test('text typed into the server-drawn box before the page hydrates is kept, and
 // before the request's. The host is not drawn, so the browser lays out no 10 MB line.
 test('an early Enter on text too large to send says why and keeps the text in the box', async () => {
  const send = vi.fn<Send>(async () => null);
- const page = <LanguageProvider language="en"><MessageBox placeholder="Write" send={send}/></LanguageProvider>;
+ const page = <><MessageBox placeholder="Write" send={send}/></>;
  const host = document.body.appendChild(document.createElement('div'));
  host.style.display = 'none';
  host.innerHTML = renderToString(page);
@@ -164,7 +154,7 @@ test('an early Enter on text too large to send says why and keeps the text in th
 // #1417: words changed after an early Enter leave it nothing to send; the box keeps what it holds, and nothing is sent.
 test('an early Enter whose words were changed before the page hydrates sends nothing and keeps the box', async () => {
  const send = vi.fn<Send>(async () => null);
- const page = <LanguageProvider language="en"><MessageBox placeholder="Write" send={send}/></LanguageProvider>;
+ const page = <><MessageBox placeholder="Write" send={send}/></>;
  const host = document.body.appendChild(document.createElement('div'));
  host.innerHTML = renderToString(page);
  const field = host.querySelector('textarea')!;
@@ -227,7 +217,7 @@ test('a double press sends one message', async () => {
 
 test('on a phone the send arrow is the reference\'s 28px circle, and a tap anywhere in the 44px square around it lands on it', async () => {
  await page.viewport(390, 900);
- const screen = await render(<div className="gw"><div className="composer-area"><LanguageProvider language="en"><MessageBox placeholder="Write" send={async () => null}/></LanguageProvider></div></div>);
+ const screen = await render(<div className="gw"><div className="composer-area"><><MessageBox placeholder="Write" send={async () => null}/></></div></div>);
  const arrow = screen.getByRole('button', { name: 'Send' }).element();
  const circle = arrow.getBoundingClientRect();
  expect([circle.width, circle.height]).toEqual([28, 28]);
@@ -247,7 +237,7 @@ const held = async (button: Element) => {
  } finally { await cdp().send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...at }); }
 };
 const fades = 'background-color 0.15s cubic-bezier(0.2, 0, 0, 1), transform 0.15s cubic-bezier(0.2, 0, 0, 1)';
-const gwBox = (props: Parameters<typeof box>[0]) => render(<div className="gw"><div className="composer-area"><LanguageProvider language="en"><MessageBox placeholder="Write" {...props}/></LanguageProvider></div></div>);
+const gwBox = (props: Parameters<typeof box>[0]) => render(<div className="gw"><div className="composer-area"><><MessageBox placeholder="Write" {...props}/></></div></div>);
 
 test('the send arrow fades its colour and size over 150ms and gives to 94% while held, but not while the box is empty', async () => {
  const screen = await gwBox({ send: vi.fn<Send>(async () => null) });
@@ -360,12 +350,6 @@ test('an attached image is a thumbnail of itself that opens large, and closing i
  expect(revoking).toHaveBeenCalled();
 });
 
-test('in Arabic the thumbnail is named for the file in Arabic', async () => {
- const screen = await box({ send: async () => null }, 'ar');
- await picked([image('غلاف.png')]);
- await expect.element(screen.getByRole('button', { name: 'اعرض غلاف.png' })).toBeVisible();
-});
-
 test('a file the Agent cannot read is refused before anything is added, and the line says why', async () => {
  const send = vi.fn<Send>(async () => null);
  const screen = await box({ send });
@@ -385,14 +369,6 @@ test('an empty image is refused as empty, not as too large: no chip is added and
  await expect.element(screen.getByRole('alert')).toHaveTextContent('A file is empty. If it is still downloading, wait for it to finish, then pick it again.');
  await expect.element(screen.getByText('empty.png')).not.toBeInTheDocument();
  await expect.element(field).toHaveValue('دي صورة الحجوزات');
-});
-
-test('in Arabic the chips’ crosses are labelled in Arabic, and a refused pick speaks Arabic', async () => {
- const screen = await box({ send: async () => null }, 'ar');
- await picked([image('غلاف.png')]);
- await expect.element(screen.getByRole('button', { name: 'شيل غلاف.png' })).toBeVisible();
- await picked([new File(['a page'], 'brief.pdf', { type: 'application/pdf' })]);
- await expect.element(screen.getByRole('alert')).toHaveTextContent('الوكيل لسه مابيعرفش يقرا النوع ده من الملفات. ارفق صورة PNG أو JPEG أو GIF أو WebP.');
 });
 
 test('"@" at the start or after a space offers the Agents this Member sees, with each face, name and the line under it, and narrows with every letter', async () => {
@@ -447,12 +423,6 @@ test('"/" offers an Administrator /agent alone, whatever Agents they see, and pi
  expect(commandsOf(screen)).toEqual(['Make a new agent/agent']);
  await userEvent.keyboard('{Enter}');
  await expect.element(field).toHaveValue('/agent ');
-});
-
-test('in Arabic "/" offers an Administrator /agent in the reference\'s words', async () => {
- const screen = await box({ send: async () => null, seen: [{ id: 'r1', connection_id: 'd1', name: 'محتوى' }], administrator: true }, 'ar');
- await userEvent.type(screen.getByRole('textbox', { name: 'الرسالة' }), '/');
- expect(commandsOf(screen)).toEqual(['اعمل وكيل جديد/agent']);
 });
 
 // Only an Administrator adds an Agent (decision 0074, point 8): Lead makes none for a Manager or a Contributor and keeps
@@ -518,16 +488,6 @@ test('opening the list closes the "+" menu, and opening the "+" menu closes the 
  await expect.element(plus).toHaveAttribute('aria-expanded', 'false');
 });
 
-test('in Arabic the list speaks the reference\'s words', async () => {
- const screen = await box({ send: async () => null, seen: [agents[1]] }, 'ar');
- const field = screen.getByRole('textbox', { name: 'الرسالة' });
- await userEvent.type(field, '@');
- await expect.element(screen.getByRole('listbox', { name: 'اقتراحات' })).toBeVisible();
- const menu = screen.getByRole('listbox').element();
- expect([...menu.querySelectorAll('.menu__label')].map(label => label.textContent)).toEqual(['نادي وكيل']);
- expect(screen.getByRole('option').elements().map(option => option.textContent)).toEqual(['Reachشغال · Runs Meta ads']);
-});
-
 // #3238: a new chat's "@" says the word names no Agent, and a word a ready-made role answers to offers that role's card
 // in the gallery's own words (`@meta`, `@ads` for "Meta ads manager"), which a pick opens.
 test('"@" that names no Agent says so, and a ready-made role it names is offered and opens its card', async () => {
@@ -551,12 +511,6 @@ test('"@" that names no Agent says so, and a ready-made role it names is offered
  await expect.element(field).toHaveValue('@ads');
 });
 
-test('in Arabic the word after "@" that names no Agent says so', async () => {
- const screen = await box({ send: async () => null, seen: agents, mention: {} }, 'ar');
- const field = screen.getByRole('textbox', { name: 'الرسالة' });
- await userEvent.type(field, '@زز');
- await expect.element(screen.getByRole('listbox', { name: 'اقتراحات' }).getByText('مفيش وكيل اسمه «زز»')).toBeVisible();
-});
 // #160: voice dictation. The browser records, the Engine turns one recording into text for the Agent's own profile, and
 // the words go in where the caret was (design-reference: the mic press and click, Escape, the cross, 60 seconds, send,
 // the waveform, the dot and clock, insertAtCaret). A fake microphone and a fake recorder stand in for the device, and the
@@ -608,7 +562,7 @@ const heldRead = () => {
  vi.spyOn(Blob.prototype, 'arrayBuffer').mockImplementation(async function (this: Blob) { await held; return read.call(this); });
  return { release: () => act(async () => { unblock(); }) };
 };
-const voiced = (props: Parameters<typeof box>[0], language: Language = 'en') => render(<LanguageProvider language={language}><MessageBox placeholder="Write" voice={voice} {...props} /></LanguageProvider>);
+const voiced = (props: Parameters<typeof box>[0]) => render(<><MessageBox placeholder="Write" voice={voice} {...props} /></>);
 const pointer = (element: Element, type: string) => act(async () => { element.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, pointerId: 1 })); });
 const flush = () => act(async () => { await vi.advanceTimersByTimeAsync(0); });
 // A hold: pressed, longer than 400 ms, then released, which finishes the recording and keeps its words.
@@ -715,7 +669,7 @@ test('a recording is sent for the Agent it started on, and an answer that arrive
  function Switcher() {
   const [target, setTarget] = useState(voice);
   switchTarget = () => setTarget({ company: 'co-1', agent: 'ag-2' });
-  return <LanguageProvider language="en"><MessageBox placeholder="Write" voice={target} send={async () => null}/></LanguageProvider>;
+  return <><MessageBox placeholder="Write" voice={target} send={async () => null}/></>;
  }
  const screen = await render(<Switcher/>);
  await hold(boxOf(screen));
@@ -737,7 +691,7 @@ test('an answer that arrives after the Agent changed and changed back inserts no
  function Switcher() {
   const [target, setTarget] = useState(voice);
   switchTarget = (agent: string) => setTarget({ company: 'co-1', agent });
-  return <LanguageProvider language="en"><MessageBox placeholder="Write" voice={target} send={async () => null}/></LanguageProvider>;
+  return <><MessageBox placeholder="Write" voice={target} send={async () => null}/></>;
  }
  const screen = await render(<Switcher/>);
  await hold(boxOf(screen));
@@ -790,7 +744,7 @@ test('changing the Agent while recording cancels it, sending nothing and inserti
  function Switcher() {
   const [target, setTarget] = useState(voice);
   switchTarget = () => setTarget({ company: 'co-1', agent: 'ag-2' });
-  return <LanguageProvider language="en"><MessageBox placeholder="Write" voice={target} send={async () => null}/></LanguageProvider>;
+  return <><MessageBox placeholder="Write" voice={target} send={async () => null}/></>;
  }
  const screen = await render(<Switcher/>); const button = boxOf(screen);
  await pointer(button, 'pointerdown'); await flush();
@@ -805,19 +759,11 @@ test('changing the Agent while recording cancels it, sending nothing and inserti
 
 test('under React Strict Mode the microphone still records and puts its words in, after the effect runs twice', async () => {
  vi.useFakeTimers(); mic(); const engine = dictate({ text: 'strict mode words' });
- const screen = await render(<StrictMode><LanguageProvider language="en"><MessageBox placeholder="Write" voice={voice} send={async () => null}/></LanguageProvider></StrictMode>);
+ const screen = await render(<StrictMode><><MessageBox placeholder="Write" voice={voice} send={async () => null}/></></StrictMode>);
  await hold(boxOf(screen));
  await act(async () => { await vi.advanceTimersByTimeAsync(0); await Promise.resolve(); });
  await expect.poll(() => engine.calls.length).toBe(1);
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('strict mode words');
-});
-
-test('in Arabic the dictation hint names the listening language in Arabic (#160)', async () => {
- vi.useFakeTimers(); mic(); dictate({ language: 'ar-EG' });
- const screen = await voiced({ send: async () => null }, 'ar'); const button = boxOf(screen);
- await pointer(button, 'pointerdown'); await flush(); await pointer(button, 'pointerup'); await flush();
- const spoken = new Intl.DisplayNames(['ar'], { type: 'language' }).of('ar-EG');
- await expect.element(screen.getByText(`بسمعك · ${spoken} · دوس تاني لما تخلّص، أو Esc للإلغاء`)).toBeVisible();
 });
 
 test('with no listening language read the dictation hint leaves it and its separator out (#160)', async () => {
@@ -882,7 +828,7 @@ test('the shortcut starts dictation in the focused box and stops it; the words l
 
 test('the shortcut leaves a box without the focus alone, and Escape cancels what it started (#1481)', async () => {
  vi.useFakeTimers(); mic(); const engine = dictate({ text: 'never used' });
- const screen = await render(<LanguageProvider language="en"><MessageBox placeholder="Write" voice={voice} send={async () => null} /><MessageBox placeholder="Other" voice={voice} send={async () => null} /><input aria-label="Elsewhere" /></LanguageProvider>);
+ const screen = await render(<><MessageBox placeholder="Write" voice={voice} send={async () => null} /><MessageBox placeholder="Other" voice={voice} send={async () => null} /><input aria-label="Elsewhere" /></>);
  const [first, second] = Array.from(screen.container.querySelectorAll('textarea'));
  // Focus on something that is no box: two boxes are on the page, so neither is picked.
  screen.container.querySelector<HTMLInputElement>('input[aria-label="Elsewhere"]')!.focus();
@@ -913,7 +859,7 @@ test('the last ten seconds count down in amber and are spoken once (#1481)', asy
 
 test('the shortcut pressed outside the one box starts it, and pressed in another box while one records only finishes that one (#1481)', async () => {
  vi.useFakeTimers(); mic(); const engine = dictate({ text: 'from the thread' });
- const alone = await render(<LanguageProvider language="en"><button type="button">In the thread</button><MessageBox placeholder="Write" voice={voice} send={async () => null} /></LanguageProvider>);
+ const alone = await render(<><button type="button">In the thread</button><MessageBox placeholder="Write" voice={voice} send={async () => null} /></>);
  alone.container.querySelector<HTMLButtonElement>('button')!.focus();
  await shortcut(); await flush();
  expect(alone.container.querySelector('.composer.is-rec')).not.toBeNull();
@@ -922,7 +868,7 @@ test('the shortcut pressed outside the one box starts it, and pressed in another
  await shortcut(); await act(async () => { await vi.advanceTimersByTimeAsync(0); await Promise.resolve(); });
  await expect.poll(() => engine.calls.length).toBe(1);
  await alone.unmount();
- const two = await render(<LanguageProvider language="en"><MessageBox placeholder="Write" voice={voice} send={async () => null} /><MessageBox placeholder="Other" voice={voice} send={async () => null} /></LanguageProvider>);
+ const two = await render(<><MessageBox placeholder="Write" voice={voice} send={async () => null} /><MessageBox placeholder="Other" voice={voice} send={async () => null} /></>);
  const [first, second] = Array.from(two.container.querySelectorAll('textarea'));
  second.focus(); await shortcut(second); await flush();
  expect(two.container.querySelectorAll('.composer')[1].classList.contains('is-rec')).toBe(true);
@@ -935,7 +881,7 @@ test('the shortcut pressed outside the one box starts it, and pressed in another
 // #1481 (review): Settings drawn over the Conversation marks it inert; its box is then no box the shortcut starts from outside.
 test('the shortcut pressed in a dialog never starts the box the dialog covers (#1481)', async () => {
  vi.useFakeTimers(); mic(); dictate({ text: 'never inserted' });
- const screen = await render(<LanguageProvider language="en"><div data-workspace="" inert><MessageBox placeholder="Write" voice={voice} send={async () => null} /></div><div role="dialog"><button type="button">In Settings</button></div></LanguageProvider>);
+ const screen = await render(<><div data-workspace="" inert><MessageBox placeholder="Write" voice={voice} send={async () => null} /></div><div role="dialog"><button type="button">In Settings</button></div></>);
  screen.container.querySelector<HTMLButtonElement>('[role="dialog"] button')!.focus();
  await shortcut(); await flush();
  expect(FakeRecorder.made, 'the box behind the dialog does not record').toHaveLength(0);
@@ -975,9 +921,9 @@ test('a mic that cannot be used draws no shortcut tip (#1481)', async () => {
 });
 
 test('the mic\'s tip names the shortcut, tied to the mic for a screen reader, in English and in Arabic (#1481)', async () => {
- for (const [language, words, keys] of [['en', 'Hold and talk, or click once to start', 'starts and stops it · Esc cancels'], ['ar', 'اضغط واتكلم، أو دوس مرة تبدأ', 'يبدأه ويوقفه · Esc يلغي']] as const) {
+ for (const [words, keys] of [['Hold and talk, or click once to start', 'starts and stops it · Esc cancels']] as const) {
   mic(); dictate();
-  const screen = await voiced({ send: async () => null }, language);
+  const screen = await voiced({ send: async () => null });
   const button = boxOf(screen);
   const tip = screen.container.querySelector<HTMLElement>(`#${CSS.escape(button.getAttribute('aria-describedby')!)}`)!;
   expect(tip.getAttribute('role')).toBe('tooltip');
@@ -1090,16 +1036,14 @@ test('an Engine with no speech-to-text provider leaves the text untouched, says 
 });
 
 // #430: with no provider set, an Owner is linked to the Company's speech-to-text setting and anyone else is told the
-// Owner chooses it, in both languages.
-for (const [owner, language, line, link] of [
- [true, 'en', 'Voice dictation is unavailable: the Engine has no speech-to-text provider. Choose a speech-to-text provider in Settings.', 'Choose a speech-to-text provider in Settings.'],
- [false, 'en', 'Voice dictation is unavailable: the Engine has no speech-to-text provider. An Administrator can choose one in Settings.', null],
- [true, 'ar', 'الإملاء بالصوت مش متاح: مفيش مزوّد تحويل الكلام لنص على المحرك. اختار مزوّد تحويل الكلام لنص من الإعدادات.', 'اختار مزوّد تحويل الكلام لنص من الإعدادات.'],
- [false, 'ar', 'الإملاء بالصوت مش متاح: مفيش مزوّد تحويل الكلام لنص على المحرك. الأدمن يقدر يختار واحد من الإعدادات.', null],
+// Owner chooses it.
+for (const [owner, line, link] of [
+ [true, 'Voice dictation is unavailable: the Engine has no speech-to-text provider. Choose a speech-to-text provider in Settings.', 'Choose a speech-to-text provider in Settings.'],
+ [false, 'Voice dictation is unavailable: the Engine has no speech-to-text provider. An Administrator can choose one in Settings.', null],
 ] as const) {
- test(`with no provider the line ${link ? 'links an Owner to the setting' : 'tells a Member the Owner sets it'} (${language})`, async () => {
+ test(`with no provider the line ${link ? 'links an Owner to the setting' : 'tells a Member the Owner sets it'}`, async () => {
   vi.useFakeTimers(); mic(); dictate({ state: 'unavailable', owner, slug: 'acme' });
-  const screen = await voiced({ send: async () => null }, language);
+  const screen = await voiced({ send: async () => null });
   await hold(boxOf(screen));
   await act(async () => { await vi.advanceTimersByTimeAsync(0); await Promise.resolve(); });
   await expect.element(screen.getByRole('alert')).toHaveTextContent(line);
@@ -1312,7 +1256,7 @@ test('with reduced motion no copy of the arrow is ever added', async () => {
 test('the button\'s new icon pops in once when it turns between send and stop, not on the first draw or on typing', async () => {
  const stop = { label: 'Stop', run: vi.fn(async () => null) };
  const send = vi.fn<Send>(async () => null);
- const view = (working: boolean) => <div className="gw"><div className="composer-area"><LanguageProvider language="en"><MessageBox placeholder="Write" send={send} stop={working ? stop : undefined}/></LanguageProvider></div></div>;
+ const view = (working: boolean) => <div className="gw"><div className="composer-area"><><MessageBox placeholder="Write" send={send} stop={working ? stop : undefined}/></></div></div>;
  const screen = await render(view(false));
  const icon = () => document.querySelector<SVGElement>('.composer__send .gw-icon')!;
  const motion = () => { const style = getComputedStyle(icon()); return [style.animationName, style.animationDuration, style.animationTimingFunction, style.animationIterationCount]; };
@@ -1340,7 +1284,7 @@ test('the button\'s new icon pops in once when it turns between send and stop, n
 test('a reference picked with "@" goes after a command typed in the box, so the command is still run as one (#1501)', async () => {
  const send = vi.fn<Send>(async () => null);
  const references = { read: async () => ({ entries: [{ kind: 'file' as const, path: 'brief.md', name: 'brief.md', size: 9, time: null }], tools: [] }) };
- const screen = await render(<LanguageProvider language="en"><MessageBox placeholder="Write" send={send} references={references}/></LanguageProvider>);
+ const screen = await render(<><MessageBox placeholder="Write" send={send} references={references}/></>);
  const message = screen.getByRole('textbox', { name: 'Message' });
  await userEvent.type(message, '@bri');
  await expect.element(screen.getByRole('listbox', { name: 'Files, folders, links, images and tools' }).getByRole('option', { name: /brief\.md/ })).toBeVisible();
@@ -1363,7 +1307,7 @@ test('a reference picked with "@" goes after a command typed in the box, so the 
 test('an undo of a reference picked with "@" takes its chip back with it, and a redo puts both back (#1501)', async () => {
  const send = vi.fn<Send>(async () => null);
  const references = { read: async () => ({ entries: [{ kind: 'file' as const, path: 'brief.md', name: 'brief.md', size: 9, time: null }], tools: [] }) };
- const screen = await render(<LanguageProvider language="en"><MessageBox placeholder="Write" send={send} references={references}/></LanguageProvider>);
+ const screen = await render(<><MessageBox placeholder="Write" send={send} references={references}/></>);
  const message = screen.getByRole('textbox', { name: 'Message' });
  await userEvent.type(message, '@bri');
  await expect.element(screen.getByRole('listbox', { name: 'Files, folders, links, images and tools' }).getByRole('option', { name: /brief\.md/ })).toBeVisible();
@@ -1380,7 +1324,7 @@ test('an undo of a reference picked with "@" takes its chip back with it, and a 
 test('taking a chip off with its cross or Backspace is one undo step: the undo gives the chip back and keeps the words (#1501)', async () => {
  const send = vi.fn<Send>(async () => null);
  const references = { read: async () => ({ entries: [{ kind: 'file' as const, path: 'brief.md', name: 'brief.md', size: 9, time: null }], tools: [] }) };
- const screen = await render(<LanguageProvider language="en"><MessageBox placeholder="Write" send={send} references={references}/></LanguageProvider>);
+ const screen = await render(<><MessageBox placeholder="Write" send={send} references={references}/></>);
  const message = screen.getByRole('textbox', { name: 'Message' });
  const chip = screen.getByLabelText('File brief.md', { exact: true });
  await userEvent.type(message, '@bri');

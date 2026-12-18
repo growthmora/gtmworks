@@ -3,8 +3,6 @@ import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import { QueuePanel, type QueuePanelActs } from '@/app/conversation/queue';
 import { changeQueue, nextUp, queueActs, readQueue, useQueue } from '@/app/conversation/queue-store';
-import { LanguageProvider } from '@/lib/i18n-client';
-import type { Language } from '@/lib/i18n.mjs';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 
@@ -20,8 +18,8 @@ function Harness({ person, conversation, busy, held, acts }: { person: string, c
 // The panel sits above the box with the thread above it, and a row's menu opens upward: the harness leaves it room.
 type Mocked = ReturnType<typeof vi.fn<(...args: any[]) => void>>; // eslint-disable-line @typescript-eslint/no-explicit-any
 type Acts = { edit: Mocked, sendNow: Mocked, resume: Mocked, steer?: Mocked };
-const panel = async ({ person = 'p1', conversation = 'c1', busy = true, held = false, language = 'en' as Language, acts = { edit: vi.fn(), sendNow: vi.fn(), resume: vi.fn() } as Acts }: { person?: string, conversation?: string, busy?: boolean, held?: boolean, language?: Language, acts?: Acts } = {}) => {
- const screen = await render(<div className="gw" style={{ paddingTop: 320 }}><LanguageProvider language={language}><Harness person={person} conversation={conversation} busy={busy} held={held} acts={acts}/></LanguageProvider></div>);
+const panel = async ({ person = 'p1', conversation = 'c1', busy = true, held = false, acts = { edit: vi.fn(), sendNow: vi.fn(), resume: vi.fn() } as Acts }: { person?: string, conversation?: string, busy?: boolean, held?: boolean, acts?: Acts } = {}) => {
+ const screen = await render(<div className="gw" style={{ paddingTop: 320 }}><><Harness person={person} conversation={conversation} busy={busy} held={held} acts={acts}/></></div>);
  return { screen, acts };
 };
 const queued = (...texts: string[]) => { for (const text of texts) changeQueue('p1', 'c1', queue => queueActs.add(queue, text)); };
@@ -196,13 +194,13 @@ test('held, it says when the messages go and marks each Held', async () => {
  await expect.poll(() => text(held.screen.container.querySelector('.qrow'))).toMatch(/Held/);
 });
 
-test('Edit hands the row to the box; the row is drawn in Egyptian Arabic too', async () => {
+test('Edit hands the row to the box', async () => {
  queued('one', 'two');
- const { screen, acts } = await panel({ language: 'ar' });
- await expect.poll(() => screen.container.querySelector('.queue')?.getAttribute('aria-label')).toBe('رسايل في الطابور');
- await expect.poll(() => text(screen.container.querySelector('.queue__count'))).toBe('رسالتين في الطابور');
- await screen.getByRole('button', { name: /رسالتين في الطابور/ }).click();
- await userEvent.click(screen.getByRole('button', { name: 'عدّل الرسالة 2 في الطابور' }));
+ const { screen, acts } = await panel();
+ await expect.poll(() => screen.container.querySelector('.queue')?.getAttribute('aria-label')).toBe('Queued messages');
+ await expect.poll(() => text(screen.container.querySelector('.queue__count'))).toBe('2 queued');
+ await screen.getByRole('button', { name: /2 queued/ }).click();
+ await userEvent.click(screen.getByRole('button', { name: 'Edit queued message 2' }));
  expect(acts.edit).toHaveBeenCalledWith(expect.objectContaining({ text: 'two' }));
 });
 

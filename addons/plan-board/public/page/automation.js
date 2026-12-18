@@ -61,13 +61,13 @@ export const fieldEvents = ['fieldSet', 'fieldCleared'];
 /** What each of those that name one thing names: a label, a person or a Custom Field. */
 export const eventOnly = { labelAdded: 'label', labelRemoved: 'label', memberJoined: 'person', memberLeft: 'person', fieldSet: 'field', fieldCleared: 'field' };
 export const ordinals = { 1: 'ruleNth1', 2: 'ruleNth2', 3: 'ruleNth3', 4: 'ruleNth4', last: 'ruleNthLast' };
-/** An amount of a unit in the person's language: "3 days", «٣ أيام». */
+/** An amount of a unit: "3 days". */
 const amountSaid = (amount, unit) => unit === 'workdays'
   ? t({ one: 'ruleWorkdaysOne', two: 'ruleWorkdaysTwo', few: 'ruleWorkdaysFew' }[new Intl.PluralRules(locale).select(amount)] ?? 'ruleWorkdaysN', new Intl.NumberFormat(locale).format(amount))
   : new Intl.NumberFormat(locale, { style: 'unit', unit: unit.replace(/s$/, ''), unitDisplay: 'long' }).format(amount);
 /** The working days a zone counts, said: "Working days: Sunday to Thursday" (../workdays.mjs). */
 export const workdaysSaid = (zoneOf) => { const days = workdays(zoneOf); return t('ruleWorkdaysAre', weekday(days[0]), weekday(days.at(-1)), zoneOf); };
-/** A month and day of the year in the person's language. */
+/** A month and day of the year. */
 const dayOfYear = (month, day) => new Intl.DateTimeFormat(locale, { month: 'long', day: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(2024, month - 1, day)));
 const reasons = { cardGone: 'ruleCardGone', listGone: 'ruleListGone', notFound: 'ruleCardGone', readOnly: 'ruleReadOnly', startAfterDue: 'startAfterDue', leftBoard: 'ruleLeftBoard',
   leftCompany: 'ruleLeftCompany', agentInvalid: 'ruleAgentInvalid', triggerInvalid: 'ruleIncomplete', actionInvalid: 'ruleIncomplete', actionsInvalid: 'ruleIncomplete',
@@ -78,7 +78,7 @@ const reasons = { cardGone: 'ruleCardGone', listGone: 'ruleListGone', notFound: 
 export { reasons };
 export const reasonSaid = reason => reasons[reason] ? t(reasons[reason]) : failedWith({ reason });
 export const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-/** A weekday's name in the person's language, 0 Sunday to 6 Saturday. */
+/** A weekday's name, 0 Sunday to 6 Saturday. */
 export const weekday = (day) => new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2023, 0, 1 + day)));
 export const listName = id => held.board?.lists.find(list => list.id === id)?.name ?? '…';
 /** The list a move or copy names: on another board, with that board's name. */

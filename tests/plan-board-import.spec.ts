@@ -15,12 +15,11 @@ import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 // and a token used once and kept nowhere, from a fake source on the lane's own address (tests/lane.mjs photosHostOf, as
 // the browser suite's playwright.config.ts names it). A report says what came in and what did not, and why. A Guest
 // invited by the import who joins takes over what they wrote and the cards they were on. Through gtmworks's gate, in
-// English and in Arabic right to left.
+// English.
 const people={ owner:'20000000-0000-0000-0000-000000000001', manager:'20000000-0000-0000-0000-000000000002' };
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const catalogues=cataloguesOf('addons/plan-board/messages');
 const en=catalogues.en;
-const ar=catalogues.ar;
 const fill=(said:string,...values:Array<string|number>)=>said.replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)]??''));
 const fixture='tests/fixtures/plan-board-import/lab-board.json';
 const exported=JSON.parse(readFileSync(fixture,'utf8'));
@@ -265,66 +264,62 @@ test('on the import page, a board of a host the install does not list for keys h
  }
 });
 
-for(const [language,t] of [['en',en],['ar',ar]] as const) {
- test(`the Company's Administrator imports a board on its page, matching its people, and reads what came in, in ${language==='en'?'English':'Arabic'} (#1398)`,async({browser})=>{
-  // The journey is 20 s on a quiet runner; the board's cold load at its end may take 45 s of its own on a loaded one.
-  test.setTimeout(120_000);
-  await query(`update public.people set language='${language}' where id='${people.owner}'`);
-  const owner=await signedIn(browser,'omar@example.com');
-  try {
-   const inner=owner.page.frameLocator('iframe');
-   await expect(inner.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
-   await inner.getByRole('link',{name:t.importBoard}).click();
-   await inner.locator('#import-file').setInputFiles(fixture);
-   await inner.getByRole('button',{name:t.importRead}).click();
-   // Every person of the export is offered a match before anything is written.
-   for(const one of sourcePeople) await expect(inner.locator(`#match-${one.id}`)).toBeVisible();
-   await expect(inner.locator(`#match-${personNamed('Nour Adel')}`)).toHaveValue('name');
-   await inner.locator(`#match-${personNamed('Nour Adel')}`).selectOption(`person:${people.manager}`);
-   // A Guest's email is asked only of someone invited as one.
-   await expect(inner.locator(`#guest-${personNamed('Karim Fawzy')}`)).toBeDisabled();
-   await inner.locator(`#match-${personNamed('Karim Fawzy')}`).selectOption('guest');
-   await expect(inner.locator('#import-key-host')).toContainText('boards.example');
-   await expect(inner.locator('#import-key')).toBeEnabled();
-   await expect(inner.locator('#import-key-off')).toHaveCount(0);
-   await inner.locator(`#guest-${personNamed('Karim Fawzy')}`).fill(`karim.${language}@example.com`);
-   await inner.locator('#import-name').fill(`Lab ${language}`);
-   await owner.page.screenshot({path:test.info().outputPath(`import-matching-${language}.png`),fullPage:true});
-   // No key: the files wait, each attachment a link until a key brings them in.
-   await inner.getByRole('button',{name:t.importStart,exact:true}).click();
-   await expect(inner.locator('#import-counts')).toBeVisible();
-   await expect(inner.locator('#import-counts tr[data-part="cards"] td').first()).toHaveText('7');
-   await expect(inner.locator('#import-guests input')).toHaveValue(/\/join#code=[a-f0-9]{64}$/);
-   await expect(inner.getByText(fill(t.importWaiting,2))).toBeVisible();
-   await expect(inner.locator('body')).not.toContainText('null');
-   await expect(inner.getByRole('heading',{name:t.importMissedTitle})).toBeVisible();
-   await expect(inner.getByText(t.importWhyNoCard,{exact:false})).toBeVisible();
-   // The files brought in later with the key, which the page forgets once they are in. The report read after them is
-   // lost once: the Guest's link stays on the page, shown once, with a way to read the report again.
-   let reads=0;
-   await owner.page.route(/\/api\/imports\/[0-9a-f-]{36}$/,route=>route.request().method()==='GET'&&++reads===2?route.abort():route.fallback());
-   await inner.locator('#import-key').fill(key);
-   await inner.locator('#import-token').fill(token);
-   await inner.getByRole('button',{name:t.importBringFiles}).click();
-   await expect(inner.getByText(t.importReportFailed)).toBeVisible();
-   await expect(inner.locator('#import-guests input')).toHaveValue(/\/join#code=[a-f0-9]{64}$/);
-   await expect(inner.locator('#import-key')).toHaveCount(0);
-   await inner.getByRole('button',{name:t.importRetry}).click();
-   await expect(inner.locator('#import-counts tr[data-part="files"] td').first()).toHaveText('2');
-   await expect(inner.locator('#import-guests input')).toHaveValue(/\/join#code=[a-f0-9]{64}$/);
-   await expect(inner.locator('#import-key')).toHaveCount(0);
-   await owner.page.screenshot({path:test.info().outputPath(`import-report-${language}.png`),fullPage:true});
-   await inner.locator('#import-open').click();
-   // The board's page is read from nothing: its 137 files each go through the gate, and the board is read once the last
-   // module is in. That took 9.3 to 9.8 s from this click on a shard whose four lanes ran this file together (#2686, traces
-   // of run 48844935182), where every wait gets 10 s, so the first draw is given the time its own load needs.
-   await expect(inner.locator('.list-name',{hasText:'Ideas'})).toBeVisible({timeout:45_000});
-   for(const name of ['Doing','Review']) await expect(inner.locator('.list-name',{hasText:name})).toBeVisible();
-   await expect(inner.getByText('Ramadan series')).toBeVisible();
-   await owner.page.screenshot({path:test.info().outputPath(`import-board-${language}.png`)});
-  } finally {
-   await owner.context.close();
-   await query(`update public.people set language='en' where id='${people.owner}'`);
-  }
- });
-}
+test(`the Company's Administrator imports a board on its page, matching its people, and reads what came in (#1398)`,async({browser})=>{
+ // The journey is 20 s on a quiet runner; the board's cold load at its end may take 45 s of its own on a loaded one.
+ test.setTimeout(120_000);
+ const owner=await signedIn(browser,'omar@example.com');
+ try {
+  const inner=owner.page.frameLocator('iframe');
+  await expect(inner.locator('html')).toHaveAttribute('lang','en');
+  await inner.getByRole('link',{name:en.importBoard}).click();
+  await inner.locator('#import-file').setInputFiles(fixture);
+  await inner.getByRole('button',{name:en.importRead}).click();
+  // Every person of the export is offered a match before anything is written.
+  for(const one of sourcePeople) await expect(inner.locator(`#match-${one.id}`)).toBeVisible();
+  await expect(inner.locator(`#match-${personNamed('Nour Adel')}`)).toHaveValue('name');
+  await inner.locator(`#match-${personNamed('Nour Adel')}`).selectOption(`person:${people.manager}`);
+  // A Guest's email is asked only of someone invited as one.
+  await expect(inner.locator(`#guest-${personNamed('Karim Fawzy')}`)).toBeDisabled();
+  await inner.locator(`#match-${personNamed('Karim Fawzy')}`).selectOption('guest');
+  await expect(inner.locator('#import-key-host')).toContainText('boards.example');
+  await expect(inner.locator('#import-key')).toBeEnabled();
+  await expect(inner.locator('#import-key-off')).toHaveCount(0);
+  await inner.locator(`#guest-${personNamed('Karim Fawzy')}`).fill(`karim.en@example.com`);
+  await inner.locator('#import-name').fill(`Lab en`);
+  await owner.page.screenshot({path:test.info().outputPath(`import-matching-en.png`),fullPage:true});
+  // No key: the files wait, each attachment a link until a key brings them in.
+  await inner.getByRole('button',{name:en.importStart,exact:true}).click();
+  await expect(inner.locator('#import-counts')).toBeVisible();
+  await expect(inner.locator('#import-counts tr[data-part="cards"] td').first()).toHaveText('7');
+  await expect(inner.locator('#import-guests input')).toHaveValue(/\/join#code=[a-f0-9]{64}$/);
+  await expect(inner.getByText(fill(en.importWaiting,2))).toBeVisible();
+  await expect(inner.locator('body')).not.toContainText('null');
+  await expect(inner.getByRole('heading',{name:en.importMissedTitle})).toBeVisible();
+  await expect(inner.getByText(en.importWhyNoCard,{exact:false})).toBeVisible();
+  // The files brought in later with the key, which the page forgets once they are in. The report read after them is
+  // lost once: the Guest's link stays on the page, shown once, with a way to read the report again.
+  let reads=0;
+  await owner.page.route(/\/api\/imports\/[0-9a-f-]{36}$/,route=>route.request().method()==='GET'&&++reads===2?route.abort():route.fallback());
+  await inner.locator('#import-key').fill(key);
+  await inner.locator('#import-token').fill(token);
+  await inner.getByRole('button',{name:en.importBringFiles}).click();
+  await expect(inner.getByText(en.importReportFailed)).toBeVisible();
+  await expect(inner.locator('#import-guests input')).toHaveValue(/\/join#code=[a-f0-9]{64}$/);
+  await expect(inner.locator('#import-key')).toHaveCount(0);
+  await inner.getByRole('button',{name:en.importRetry}).click();
+  await expect(inner.locator('#import-counts tr[data-part="files"] td').first()).toHaveText('2');
+  await expect(inner.locator('#import-guests input')).toHaveValue(/\/join#code=[a-f0-9]{64}$/);
+  await expect(inner.locator('#import-key')).toHaveCount(0);
+  await owner.page.screenshot({path:test.info().outputPath(`import-report-en.png`),fullPage:true});
+  await inner.locator('#import-open').click();
+  // The board's page is read from nothing: its 137 files each go through the gate, and the board is read once the last
+  // module is in. That took 9.3 to 9.8 s from this click on a shard whose four lanes ran this file together (#2686, traces
+  // of run 48844935182), where every wait gets 10 s, so the first draw is given the time its own load needs.
+  await expect(inner.locator('.list-name',{hasText:'Ideas'})).toBeVisible({timeout:45_000});
+  for(const name of ['Doing','Review']) await expect(inner.locator('.list-name',{hasText:name})).toBeVisible();
+  await expect(inner.getByText('Ramadan series')).toBeVisible();
+  await owner.page.screenshot({path:test.info().outputPath(`import-board-en.png`)});
+ } finally {
+  await owner.context.close();
+ }
+});

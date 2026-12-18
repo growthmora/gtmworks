@@ -4,14 +4,12 @@ import { cdp, page, userEvent } from 'vitest/browser';
 import type { ComponentProps, ReactNode } from 'react';
 import { AgentFace } from '@/components/agent-face';
 import { LooksProvider } from '@/lib/agent-looks-client';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { ToastHost } from '@/app/toast';
 import { MadeCard } from '@/app/agent-card';
 import { AgentDetails, useDetailsPanel } from '@/app/agent-details';
 import { LookRow } from '@/app/agent-look-window';
 import type { CompanyLooks } from '@/lib/agent-looks';
 import type { KeptLook } from '@/lib/agent-look-saves';
-import type { Language } from '@/lib/i18n.mjs';
 import '@/app/globals.css';
 import '@/app/tokens.css';
 import '@/app/shell.css';
@@ -28,11 +26,11 @@ const company = (agent: string, picked: KeptLook['picked'] = {}): CompanyLooks =
 // The database's answer to a save: the look as it now stands.
 const answer = (picked: KeptLook['picked'], at = '2026-11-24T11:00:00Z'): KeptLook => ({ automatic: given, picked, changedAt: at });
 const deferred = <T,>() => { let resolve!: (value: T) => void; const promise = new Promise<T>(done => { resolve = done; }); return { promise, resolve }; };
-function Page({ agent, owner = true, language = 'en', picked, children }: { agent: string, owner?: boolean, language?: Language, picked?: KeptLook['picked'], children: ReactNode }) {
- return <div className="gw" dir={language === 'ar' ? 'rtl' : 'ltr'}><LanguageProvider language={language}><ToastHost/>
+function Page({ agent, owner = true, picked, children }: { agent: string, owner?: boolean, picked?: KeptLook['picked'], children: ReactNode }) {
+ return <div className="gw"><><ToastHost/>
   <LooksProvider looks={company(agent, picked)} change={owner ? { company: 'co-1', slug: 'rs-learning', save: change, reset } : null}>
    <div className="sidebar-face"><AgentFace agent={agent} size={56}/></div>{children}
-  </LooksProvider></LanguageProvider></div>;
+  </LooksProvider></></div>;
 }
 const made = (id: string) => ({ id, connection_id: 'c-1', name: 'Reach', job: 'Runs the ads.', apps: [], fresh: false, created_at: '2026-11-24T09:00:00Z' });
 const behind = (agent: string) => [...document.querySelectorAll<HTMLElement>('.face')].filter(face => face.dataset.agent === agent && !face.closest('.lk-tile, .lk-sw'));
@@ -153,26 +151,6 @@ test('the Owner opens it from the pencil on the details\' face and from the Look
  await expect.element(row).toHaveFocus();
 });
 
-test('in Arabic the arrows walk the other way, chosen is never shown by colour alone, and on a phone it is a sheet from the bottom whose glow is not cut off', async () => {
- await page.viewport(390, 844);
- change.mockResolvedValue(answer({ shape: 'squircle' }));
- await render(<Page agent="ag-ar" language="ar"><MadeCard slug="rs-learning" agent={made('ag-ar')}/></Page>);
- await page.getByRole('button', { name: 'غيّر شكل Reach' }).click();
- const sheet = page.getByRole('dialog', { name: 'غيّر شكل Reach' });
- await expect.element(sheet).toBeVisible();
- await expect.element(sheet.getByRole('radio', { name: 'دايرة' })).toHaveFocus();
- await userEvent.keyboard('{ArrowLeft}');
- await expect.element(sheet.getByRole('radio', { name: 'مربع مدوّر' })).toBeChecked();
- const tile = sheet.getByRole('radio', { name: 'مربع مدوّر' }).element().closest('.lk-tile')!;
- await expect.poll(() => getComputedStyle(tile.querySelector('.lk-ck')!).opacity).toBe('1');
- expect(getComputedStyle(tile.querySelector('.lk-tile__t')!).fontWeight).toBe('600');
- // Once it has risen, it sits on the bottom edge, as wide as the phone.
- await expect.poll(() => { const box = sheet.element().getBoundingClientRect(); return [Math.round(box.left), Math.round(box.width), Math.round(box.bottom)]; }).toEqual([0, 390, 844]);
- expect(getComputedStyle(sheet.element()).overflow).toBe('visible');
- await expect.element(sheet.getByRole('button', { name: 'اقفل' })).toBeVisible();
- expect(sheet.getByRole('button', { name: 'اقفل' }).element().getBoundingClientRect().height).toBe(44);
-});
-
 // The faces' outlines and rim light are drawn once on a page (#2554): the outermost provider draws them, a provider inside
 // it does not, and Settings, drawn beside the Shell, is given `outlines={false}` where the Shell's provider holds them.
 test('the outlines every face draws from are drawn once, by the outermost provider, and a provider that says it is beside one draws none', async () => {
@@ -185,4 +163,24 @@ test('the outlines every face draws from are drawn once, by the outermost provid
   await expect.element(page.getByText('beside')).toBeInTheDocument();
   expect(count('gw-rim-light')).toBe(1);
   expect(count('gw-shape-circle')).toBe(1);
+});
+
+test('chosen is never shown by colour alone, and on a phone it is a sheet from the bottom whose glow is not cut off', async () => {
+ await page.viewport(390, 844);
+ change.mockResolvedValue(answer({ shape: 'squircle' }));
+ await render(<Page agent="ag-phone"><MadeCard slug="rs-learning" agent={made('ag-phone')}/></Page>);
+ await page.getByRole('button', { name: 'Change Reach’s look' }).click();
+ const sheet = dialog();
+ await expect.element(sheet).toBeVisible();
+ await expect.element(sheet.getByRole('radio', { name: 'Circle' })).toHaveFocus();
+ await userEvent.keyboard('{ArrowRight}');
+ await expect.element(sheet.getByRole('radio', { name: 'Squircle' })).toBeChecked();
+ const tile = sheet.getByRole('radio', { name: 'Squircle' }).element().closest('.lk-tile')!;
+ await expect.poll(() => getComputedStyle(tile.querySelector('.lk-ck')!).opacity).toBe('1');
+ expect(getComputedStyle(tile.querySelector('.lk-tile__t')!).fontWeight).toBe('600');
+ // Once it has risen, it sits on the bottom edge, as wide as the phone.
+ await expect.poll(() => { const box = sheet.element().getBoundingClientRect(); return [Math.round(box.left), Math.round(box.width), Math.round(box.bottom)]; }).toEqual([0, 390, 844]);
+ expect(getComputedStyle(sheet.element()).overflow).toBe('visible');
+ await expect.element(sheet.getByRole('button', { name: 'Close' })).toBeVisible();
+ expect(sheet.getByRole('button', { name: 'Close' }).element().getBoundingClientRect().height).toBe(44);
 });

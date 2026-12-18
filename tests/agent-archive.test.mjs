@@ -49,7 +49,7 @@ const writes=fake=>fake.settings.managementRequests.filter(request=>request.meth
 const saved=fake=>fake.settings.profiles.get(companyProfile(company))?.config||{};
 const run=(fake,fn)=>withDriver(DRIVER,driverAt(fake),fn);
 
-test('the two keys are the Engine\'s own, listed with their type, default and source, and named in both catalogues', () => {
+test('the two keys are the Engine\'s own, listed with their type, default and source, and named in the catalogue', () => {
  assert.deepEqual(archiveKeys,{on:'sessions.auto_archive',days:'sessions.auto_archive_days'});
  const on=engineSettings.find(entry=>entry.key==='sessions.auto_archive');
  const days=engineSettings.find(entry=>entry.key==='sessions.auto_archive_days');
@@ -58,12 +58,10 @@ test('the two keys are the Engine\'s own, listed with their type, default and so
  // The pinned release's own schema and defaults carry both, with the types and defaults the list names.
  const pinned=JSON.parse(readFileSync(new URL('./engine-schema.json',import.meta.url),'utf8'));
  assert.deepEqual(settingsSchemaProblems([on,days],{fields:pinned.schema},pinned.defaults),[]);
- const en=appMessages.en;
- const ar=appMessages.ar;
+ const en=appMessages;
  for(const key of [settingLabels['sessions.auto_archive'],settingLabels['sessions.auto_archive_days'],'logFieldArchive','logArchiveAfter',
   'settingsGroupConversations','settingsArchiveIdle','settingsArchiveIdleHint','settingsArchiveDays','settingsArchiveDaysUnit','settingsArchiveOff']) {
   assert.ok(typeof en[key]==='string'&&en[key],`${key} has English words`);
-  assert.ok(typeof ar[key]==='string'&&ar[key],`${key} has Egyptian Arabic words`);
  }
 });
 

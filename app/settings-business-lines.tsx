@@ -147,7 +147,7 @@ function RemoveLine({company,line,id,onCancel,onChanged}:{company:string,line:Bu
 }
 
 // The Administrator's form: a name and a short description, each on one line. Their limits are the server's to say
-// (check_business_line): a refusal stays under the form, in the interface's language, with the text kept to put right.
+// (check_business_line): a refusal stays under the form, with the text kept to put right.
 function NewLine({company,onMade}:{company:string,onMade:()=>void}) {
  const {t}=useI18n();
  const [name,setName]=useState(''); const [description,setDescription]=useState('');

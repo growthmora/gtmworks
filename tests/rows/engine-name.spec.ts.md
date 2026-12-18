@@ -7,4 +7,4 @@ decision, extended (#218, case by case above)
 
 ## Cases
 
-| `engine-name.spec.ts` "page titles, the sidebar, Agent pages and the settings overlay never name the Engine, in English or Arabic, and the overlay shows no file path" | stays | What the server draws and returns: every listed page in both languages, read whole, and the Conversation routes' answers, with a connection and a shared space in the database. `engine-name.test.mjs` checks the catalogues and What's new entries only. |
+| `engine-name.spec.ts` "page titles, the sidebar, Agent pages and the settings overlay never name the Engine, and the overlay shows no file path" | stays | What the server draws and returns: every listed page in both languages, read whole, and the Conversation routes' answers, with a connection and a shared space in the database. `engine-name.test.mjs` checks the catalogues and What's new entries only. Since #3700 one English, dark test (ADR 0070). |

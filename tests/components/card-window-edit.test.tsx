@@ -3,7 +3,6 @@ import { act, useState } from 'react';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import { DescriptionEdit, TitleEdit, nextMoment } from '@/app/card-window-edit';
-import { LanguageProvider } from '@/lib/i18n-client';
 import en from '@/lib/messages/card-window.en.json';
 import '@/app/tokens.css';
 import '@/app/shell.css';
@@ -38,11 +37,11 @@ function harness() {
    const askedAt = nextMoment();
    reads.answer = () => act(() => setRead({ card: { ...route.card }, at: askedAt }));
   };
-  return <div className="gw"><LanguageProvider language="en"><div className="cw">
+  return <div className="gw"><><div className="cw">
    {kind === 'title'
     ? <TitleEdit company="co-1" card="t_1" person="p1" title={read.card.title} readAt={read.at} editable c={c} onSaved={reread}/>
-    : <DescriptionEdit company="co-1" card="t_1" person="p1" body={read.card.description} readAt={read.at} ui="ltr" c={c} onSaved={reread}/>}
-  </div></LanguageProvider></div>;
+    : <DescriptionEdit company="co-1" card="t_1" person="p1" body={read.card.description} readAt={read.at} c={c} onSaved={reread}/>}
+  </div></></div>;
  }
  return { reads, Window };
 }

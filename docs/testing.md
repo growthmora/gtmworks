@@ -6,7 +6,7 @@ rows as two tables, sorted by path, and `./ci.sh static` fails when a test file 
 file keeps two rows for its own file, a row is one long table line, or an extension of a row is not its ticket's own new evidence (below). A test is removed or merged only when another test
 already proves its promise, when it checks only implementation detail or wording nobody depends on, or when it re-proves a
 step every other test walks through. The first-run setup link (#50), the release install and update (vault decision 0015),
-contrast, and the English/Arabic direction checks are never removed.
+and contrast checks are never removed.
 
 ## What runs when: how CI runs them
 
@@ -256,12 +256,12 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   `design-reference/`. Text contrast is still measured, from the drawn styles and not from a picture
   (`tests/contrast.spec.ts`, in the functional project).
 - The design system's values are checked as values (#808). `tests/design-values.test.mjs`, a node test in `./ci.sh
-  fast`, holds `DESIGN.md`'s front matter and `app/tokens.css` to the same values in light and dark, the Paperclip
+  fast`, holds `DESIGN.md`'s front matter and `app/tokens.css` to the same values in the one dark theme (ADR 0070), the Paperclip
   values it names to the stylesheet, Tailwind and `lib/agent-look.ts`, and every stylesheet under `app/` to tokens for
   its colours, shadows, radii and fonts, past a list of exceptions that only shrinks; it also holds each part of the
   design (`DESIGN.md` and a screen's own file, `lib/design-parts.mjs`, ADR 0054) to its own names. `tests/design-components.spec.ts`,
   in the functional project, reads every component `DESIGN.md` and its parts name from the computed styles where a screen draws it,
-  in light and dark, in Arabic and English (`docs/agents/checks.md`, "The design system's values").
+  (`docs/agents/checks.md`, "The design system's values").
 - Design parity is checked once, at delivery, outside CI (Omar, 2026-11-17, #257). The worker that delivers a screen
   compares it with its design in `design/` in T3's preview, motions included, at the widths and in the languages the
   design shows, and attaches the evidence (side-by-side images, and a recording for each motion) to the pull request
@@ -601,7 +601,7 @@ the parts are timed from run 43642299138.
 | Suite | Layer | What it guards | Before | After | Decision |
 |---|---|---|---|---|---|
 | changes | classification | which suites a change needs | 0.1 min, every run (decided only docs-only and install) | 0.1 min, every run; decides database, browser and install | keep; one area script replaces `docs-only.mjs` and `install-related.mjs` |
-| components: Vitest in headless Chromium (tests/components/) | screen components | the composer's sending, retry and stop rules in both languages; an Agent's face | none | `app/`, `components/`, `lib/` or its tests; every `main` push | new (#81); with them, screens alone run only the compared screens from the browser suite (#213) |
+| components: Vitest in headless Chromium (tests/components/) | screen components | the composer's sending, retry and stop rules; an Agent's face | none | `app/`, `components/`, `lib/` or its tests; every `main` push | new (#81); with them, screens alone run only the compared screens from the browser suite (#213) |
 | static: lint, types, knip, catalogues, OpenAPI, node --test | fast, unit | rules in `lib/`, routes and permissions tables, wording, workflow and release files; no unused file, export or dependency (knip, #81) | 1.6 min, every run | 1.6 min, every run | keep |
 | database: *.verify.sql, check-rls.sql, tests/db.sh (pgTAP, migration replays) | database | row-level security, grants, company isolation, migrations on legacy data | 1.5 min inside `integration` (plus the stack start), every non-document PR | own `database` job, when `supabase/` or a database test changes; every `main` push | moved to its own job; never removed (isolation and permissions) |
 | proxy suite (tests/proxy/) | whole-app browser | sign-in, settings and invitations behind an https proxy | 0.7 min inside `integration`, every non-document PR | inside `integration`: the journeys' area, `main`, or `e2e` input; not for screens alone (#213) | gated |

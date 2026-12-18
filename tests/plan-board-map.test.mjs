@@ -9,7 +9,7 @@ import { locationOf } from '../addons/plan-board/store/map.mjs';
 // The same through the gate and in the browser is tests/plan-board-map.spec.ts.
 const key='a'.repeat(64);
 const gate=(more={})=>({'x-gtmworks-gate':key,'x-gtmworks-person':'20000000-0000-0000-0000-000000000001','x-gtmworks-company':'10000000-0000-0000-0000-000000000001',
- 'x-gtmworks-role':'contributor','x-gtmworks-language':'en','x-gtmworks-theme':'device','x-forwarded-prefix':'/c/rs-learning/plan/addon',...more});
+ 'x-gtmworks-role':'contributor','x-forwarded-prefix':'/c/rs-learning/plan/addon',...more});
 
 test('the install\'s map is OpenStreetMap\'s street tiles, with their attribution, until the install names others; satellite only where it has one (#1389)',()=>{
  assert.deepEqual(mapLayers({}),{street:{tiles:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',attribution:'© OpenStreetMap contributors',link:'https://www.openstreetmap.org/copyright',maxZoom:19},satellite:null});

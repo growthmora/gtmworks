@@ -2,7 +2,6 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import BoardOrchestration from '@/app/board-orchestration';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { LooksProvider } from '@/lib/agent-looks-client';
 import '@/app/globals.css';
 import '@/app/tokens.css';
@@ -22,7 +21,7 @@ beforeEach(()=>{
   answer:(status,body={})=>done(new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json'}}))}); }));
 });
 afterEach(()=>{ vi.unstubAllGlobals(); });
-const show=()=>render(<LanguageProvider language="en"><LooksProvider looks={{agents:{},removed:{}}}><BoardOrchestration company={company} onClose={()=>{}}/></LooksProvider></LanguageProvider>);
+const show=()=>render(<><LooksProvider looks={{agents:{},removed:{}}}><BoardOrchestration company={company} onClose={()=>{}}/></LooksProvider></>);
 // The n-th request of a kind, once the page has asked it (1 is the first).
 const nth=async(method:string,n:number)=>{ await expect.poll(()=>asked.filter(one=>one.method===method).length).toBeGreaterThanOrEqual(n); return asked.filter(one=>one.method===method)[n-1]; };
 const frames=()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));

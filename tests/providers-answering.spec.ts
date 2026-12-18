@@ -193,15 +193,14 @@ test('a key out in Lead\'s own pool alone: Lead stopped until its reset, the Cri
  }
 });
 
-// The delivery record's screenshots: 390 and 1440, English and Arabic, light and dark, with ChatGPT out of usage so the
+// The delivery record's screenshots: 390 and 1440, dark on a light or a dark device, with ChatGPT out of usage so the
 // status, the accounts and the rows all show.
 // Defined only when asked for (DELIVERY_SHOTS=1), as no test is skipped from inside it.
 if(process.env.DELIVERY_SHOTS) test('the delivery screenshots', async({page})=>{
  outOfUsage(back());
  mkdirSync('design/compare/2705',{recursive:true});
  await signIn(page,'omar@example.com',models);
- for(const language of ['en','ar'] as const) {
-  await laneRunAsync(`update public.people set language='${language}' where id='${omar}'`);
+ {
   for(const theme of ['light','dark'] as const) for(const width of [390,1440]) {
    await page.emulateMedia({colorScheme:theme});
    await page.setViewportSize({width,height:width===390?844:900});
@@ -214,9 +213,8 @@ if(process.env.DELIVERY_SHOTS) test('the delivery screenshots', async({page})=>{
    // Drawn in its own fonts, with every logo loaded.
    await page.evaluate(()=>document.fonts.ready.then(()=>undefined));
    await expect.poll(()=>page.locator('.sov img.tool-logo').evaluateAll(images=>images.every(image=>(image as HTMLImageElement).complete))).toBe(true);
-   await page.screenshot({path:`design/compare/2705/after-${language}-${theme}-${width}.png`});
+   await page.screenshot({path:`design/compare/2705/after-${theme}-device-${width}.png`});
   }
  }
- await laneRunAsync(`update public.people set language='en' where id='${omar}'`);
  outOfUsage(null);
 });

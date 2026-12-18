@@ -6,7 +6,6 @@ import ConversationView, { EngineLoaded } from '@/app/c/[slug]/conversations/[id
 import { ConversationTurns } from '@/app/conversation-thread';
 import { ReplyCard } from '@/app/reply-card';
 import { ShellIcon } from '@/components/shell-icon';
-import { LanguageProvider } from '@/lib/i18n-client';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import type { LiveAskingLine } from '@/lib/conversation-live.mjs';
 import type { ReplyCard as Card } from '@/lib/conversations';
@@ -21,24 +20,23 @@ type Question = Extract<Card, { kind: 'question' }>;
 const angles = ['من خريج لمحاسب شغال', 'Excel وOdoo في كورس واحد', 'شهادة معتمدة وتدريب عملي', 'فيديو قصير من طالب اتوظف'];
 const asked = (choices: string[], more: Partial<Question> = {}): Question => ({ id: 42, kind: 'question', title: 'اختار زاوية الإعلان', question: 'اختار زاوية الإعلان', choices, multiple: false, state: 'open', ...more } as Question);
 const words = {
- en: { letters: ['A', 'B', 'C', 'D'], hint: 'Pick one, or write your answer in the message', answered: 'Answered', closed: 'This question can no longer be answered', inWords: 'Write your answer in the message', orType: 'or type the answer below' },
- ar: { letters: ['أ', 'ب', 'ج', 'د'], hint: 'اختار واحدة، أو اكتب رأيك في الرسالة', answered: 'اتجاوب', closed: 'السؤال ده مبقاش ينفع يتجاوب', inWords: 'اكتب ردك في الرسالة', orType: 'أو اكتب الإجابة تحت' },
+ en: { letters: ['A', 'B', 'C', 'D'], hint: 'Pick one, or write your answer in the message', answered: 'Answered', closed: 'This question can no longer be answered', inWords: 'Write your answer in the message', orType: 'or type the answer below' }
 };
-const drawn = (card: Card, language: 'en' | 'ar', answer?: (card: number, choice: number | number[], key: string) => Promise<string | null>, chips = false) =>
- render(<LanguageProvider language={language}><div dir={language === 'ar' ? 'rtl' : 'ltr'}><ReplyCard card={card} fresh={false} answer={answer} chips={chips}/>
-  <div data-testid="icons"><ShellIcon name="check"/></div></div></LanguageProvider>);
+const drawn = (card: Card, answer?: (card: number, choice: number | number[], key: string) => Promise<string | null>, chips = false) =>
+ render(<><div><ReplyCard card={card} fresh={false} answer={answer} chips={chips}/>
+  <div data-testid="icons"><ShellIcon name="check"/></div></div></>);
 const keys = (group: Element) => [...group.querySelectorAll('.opt__key')].map(key => key.textContent);
 
-test.each([['en', 2], ['en', 4], ['ar', 2], ['ar', 4]] as const)('in the %s interface, an open question with %i choices shows the question, the hint and one lettered button per choice, reached in order by keyboard', async (language, count) => {
+test.each([['en', 2], ['en', 4]] as const)('in the %s interface, an open question with %i choices shows the question, the hint and one lettered button per choice, reached in order by keyboard', async (language, count) => {
  const card = asked(angles.slice(0, count));
- const screen = await drawn(card, language, async () => null);
+ const screen = await drawn(card, async () => null);
  const group = screen.getByRole('group', { name: card.question });
  await expect.element(group).toBeVisible();
  await expect.element(group.getByText(card.question, { exact: true })).toBeVisible();
- await expect.element(group.getByText(words[language].hint, { exact: true })).toBeVisible();
+ await expect.element(group.getByText(words.en.hint, { exact: true })).toBeVisible();
  const buttons = group.getByRole('button').elements();
  expect(buttons.map(button => button.querySelector('.opt__t')?.textContent)).toEqual(card.choices);
- expect(keys(group.element())).toEqual(words[language].letters.slice(0, count));
+ expect(keys(group.element())).toEqual(words.en.letters.slice(0, count));
  for (const button of buttons) {
   await userEvent.keyboard('{Tab}');
   expect(document.activeElement, button.textContent ?? '').toBe(button);
@@ -48,13 +46,13 @@ test.each([['en', 2], ['en', 4], ['ar', 2], ['ar', 4]] as const)('in the %s inte
 
 // design-reference: cardHTML sets dir="rtl" on its Arabic card, so in the English interface too the question, the hint
 // and each choice keep the card's right edge, and each letter stands to the right of its choice.
-test.each(['en', 'ar'] as const)('in the %s interface, an Arabic question is laid out right to left, its question and its choices against the right edge', async language => {
+test('an Arabic question is laid out right to left, its question and its choices against the right edge', async () => {
  const sheets = await Promise.all(['app/tokens.css', 'app/shell.css'].map(async file => (await import(/* @vite-ignore */ `/${file}?inline`)).default as string));
  const styles = sheets.map(css => Object.assign(document.createElement('style'), { textContent: css }));
  document.head.append(...styles);
  onTestFinished(() => styles.forEach(style => style.remove()));
- const screen = await render(<LanguageProvider language={language}><div dir={language === 'ar' ? 'rtl' : 'ltr'}><div className="gw" style={{ width: 640 }}>
-  <ReplyCard card={asked(angles.slice(0, 3))} fresh={false} answer={async () => null}/></div></div></LanguageProvider>);
+ const screen = await render(<><div><div className="gw" style={{ width: 640 }}>
+  <ReplyCard card={asked(angles.slice(0, 3))} fresh={false} answer={async () => null}/></div></div></>);
  const group = screen.getByRole('group', { name: 'اختار زاوية الإعلان' }).element();
  expect(getComputedStyle(group).direction).toBe('rtl');
  const right = group.getBoundingClientRect().right;
@@ -71,19 +69,19 @@ test.each(['en', 'ar'] as const)('in the %s interface, an Arabic question is lai
  }
 });
 
-test.each(['en', 'ar'] as const)('in the %s interface, a pick sends its card, the choice\'s index and the card\'s key once, reads answered at once and settles only once', async language => {
+test('a pick sends its card, the choice\'s index and the card\'s key once, reads answered at once and settles only once', async () => {
  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
  const card = asked(angles.slice(0, 3));
  const answer = vi.fn(async () => null);
- const screen = await drawn(card, language, answer);
+ const screen = await drawn(card, answer);
  const group = screen.getByRole('group', { name: card.question });
  await group.getByRole('button', { name: angles[1] }).click();
- const resolved = screen.getByRole('group', { name: `${card.question}: ${words[language].answered}` });
+ const resolved = screen.getByRole('group', { name: `${card.question}: ${words.en.answered}` });
  await expect.element(resolved).toBeVisible();
  expect(answer).toHaveBeenCalledExactlyOnceWith(42, 1, expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/));
  expect(resolved.getByRole('button').elements(), 'nothing left to click').toEqual([]);
  expect([...resolved.element().querySelectorAll('.opt__t')].map(text => text.textContent)).toEqual([angles[1]]);
- expect(keys(resolved.element())).toEqual([words[language].letters[1]]);
+ expect(keys(resolved.element())).toEqual([words.en.letters[1]]);
  expect(resolved.element().classList.contains('is-just'), 'it settles where it was answered').toBe(true);
  await vi.advanceTimersByTimeAsync(900);
  await expect.element(resolved).not.toHaveClass('is-just');
@@ -92,7 +90,7 @@ test.each(['en', 'ar'] as const)('in the %s interface, a pick sends its card, th
 test('a pick the server refuses gives the choices back with the refusal, and the same key is sent again', async () => {
  const card = asked(angles.slice(0, 2));
  const answer = vi.fn().mockResolvedValueOnce('conversationNotAllowed').mockResolvedValueOnce(null);
- const screen = await drawn(card, 'en', answer);
+ const screen = await drawn(card, answer);
  await screen.getByRole('button', { name: angles[0] }).click();
  await expect.element(screen.getByRole('alert')).toBeVisible();
  await screen.getByRole('button', { name: angles[0] }).click();
@@ -103,10 +101,10 @@ test('a pick the server refuses gives the choices back with the refusal, and the
 test.each([
  ['a pick', angles[1], ['B'], angles[1]],
  ['typed words equal to a choice', ` ${angles[2]}\n`, ['C'], angles[2]],
- ['typed words that are no choice', 'الاتنين مع بعض\nبس الأولى الأول', [], 'الاتنين مع بعض\nبس الأولى الأول'],
+ ['typed words that are no choice', 'الاتنين مع بعض\nبس الأولى الأول', [], 'الاتنين مع بعض\nبس الأولى الأول']
 ] as const)('answered with %s, the card reads Answered and keeps only the answer, with its letter when it is a choice, and the check', async (_, answer, letters, shown) => {
  const card = asked(angles.slice(0, 3), { state: 'answered', answer } as Partial<Question>);
- const screen = await drawn(card, 'en');
+ const screen = await drawn(card);
  const group = screen.getByRole('group', { name: `${card.question}: Answered` });
  await expect.element(group).toBeVisible();
  await expect.element(group.getByText('Answered', { exact: true })).toBeVisible();
@@ -118,18 +116,18 @@ test.each([
  expect(group.element().classList.contains('is-just'), 'a card answered before the page was drawn does not settle').toBe(false);
 });
 
-test.each(['en', 'ar'] as const)('in the %s interface, a question the Engine no longer waits for says so in one line and offers nothing', async language => {
+test('a question the Engine no longer waits for says so in one line and offers nothing', async () => {
  const card = asked(angles.slice(0, 3), { state: 'closed' });
- const screen = await drawn(card, language, async () => null);
+ const screen = await drawn(card, async () => null);
  const group = screen.getByRole('group', { name: card.question });
- await expect.element(group.getByText(words[language].closed, { exact: true })).toBeVisible();
+ await expect.element(group.getByText(words.en.closed, { exact: true })).toBeVisible();
  expect(group.getByRole('button').elements()).toEqual([]);
  expect(group.element().querySelectorAll('.opt')).toHaveLength(0);
 });
 
 test('an open-ended question is answered in words: no lettered buttons and the hint says to write', async () => {
  const card = asked([]);
- const screen = await drawn(card, 'en', async () => null);
+ const screen = await drawn(card, async () => null);
  const group = screen.getByRole('group', { name: card.question });
  await expect.element(group.getByText(words.en.inWords, { exact: true })).toBeVisible();
  expect(group.getByRole('button').elements()).toEqual([]);
@@ -138,24 +136,24 @@ test('an open-ended question is answered in words: no lettered buttons and the h
 // #648: a question where several may be picked draws every choice on the lettered card (design-reference: cardHTML's
 // choice branch), each a toggle, and a Send that sends the picks as one answer; it can still be answered in words. The
 // main Agent's asks it on the same card, since a chip is one pick.
-const picks = { en: { hint: 'Pick one or more, then send, or write your answer in the message', send: 'Send picks' }, ar: { hint: 'اختار واحدة أو أكتر وابعت، أو اكتب ردك في الرسالة', send: 'ابعت اختياراتك' } };
-test.each([['en', false], ['ar', false], ['en', true], ['ar', true]] as const)('in the %s interface (main Agent: %s), a several-pick question draws every choice as a lettered toggle and a Send that waits for a pick', async (language, chips) => {
+const picks = { en: { hint: 'Pick one or more, then send, or write your answer in the message', send: 'Send picks' } };
+test.each([['en', false], ['en', true]] as const)('in the %s interface (main Agent: %s), a several-pick question draws every choice as a lettered toggle and a Send that waits for a pick', async (language, chips) => {
  const card = asked(angles, { multiple: true });
- const screen = await drawn(card, language, async () => null, chips);
+ const screen = await drawn(card, async () => null, chips);
  const group = screen.getByRole('group', { name: card.question });
- await expect.element(group.getByText(picks[language].hint, { exact: true })).toBeVisible();
+ await expect.element(group.getByText(picks.en.hint, { exact: true })).toBeVisible();
  const toggles = [...group.element().querySelectorAll('.qcard__opts button.opt')] as HTMLButtonElement[];
  expect(toggles.map(toggle => toggle.querySelector('.opt__t')?.textContent)).toEqual(angles);
  expect(toggles.map(toggle => toggle.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'false', 'false']);
- expect(keys(group.element())).toEqual(words[language].letters);
- await expect.element(group.getByRole('button', { name: picks[language].send, exact: true })).toBeDisabled();
+ expect(keys(group.element())).toEqual(words.en.letters);
+ await expect.element(group.getByRole('button', { name: picks.en.send, exact: true })).toBeDisabled();
  expect(group.element().querySelectorAll('.chip'), 'no chips: a chip is one pick').toHaveLength(0);
 });
 
-test.each(['en', 'ar'] as const)('in the %s interface, two of four picked and sent close the card with both picks, each with its check, sending them once', async language => {
+test('two of four picked and sent close the card with both picks, each with its check, sending them once', async () => {
  const card = asked(angles, { multiple: true });
  const answer = vi.fn(async () => null);
- const screen = await drawn(card, language, answer);
+ const screen = await drawn(card, answer);
  const group = screen.getByRole('group', { name: card.question });
  await group.getByRole('button', { name: angles[3] }).click();
  await group.getByRole('button', { name: angles[1] }).click();
@@ -163,25 +161,25 @@ test.each(['en', 'ar'] as const)('in the %s interface, two of four picked and se
  await group.getByRole('button', { name: angles[1] }).click();
  await expect.element(group.getByRole('button', { name: angles[2] })).toHaveAttribute('aria-pressed', 'true');
  await expect.element(group.getByRole('button', { name: angles[1] })).toHaveAttribute('aria-pressed', 'false');
- await group.getByRole('button', { name: picks[language].send, exact: true }).click();
- const resolved = screen.getByRole('group', { name: `${card.question}: ${words[language].answered}` });
+ await group.getByRole('button', { name: picks.en.send, exact: true }).click();
+ const resolved = screen.getByRole('group', { name: `${card.question}: ${words.en.answered}` });
  await expect.element(resolved).toBeVisible();
  expect(answer).toHaveBeenCalledExactlyOnceWith(42, [2, 3], expect.stringMatching(/^[0-9a-f-]{36}$/));
  expect(resolved.getByRole('button').elements(), 'nothing left to click').toEqual([]);
  const rows = [...resolved.element().querySelectorAll('.opt.is-chosen')];
  expect(rows.map(row => row.querySelector('.opt__t')?.textContent)).toEqual([angles[2], angles[3]]);
- expect(rows.map(row => row.querySelector('.opt__key')?.textContent)).toEqual(words[language].letters.slice(2, 4));
+ expect(rows.map(row => row.querySelector('.opt__key')?.textContent)).toEqual(words.en.letters.slice(2, 4));
  expect(rows.every(row => row.querySelector('.opt__check'))).toBe(true);
 });
 
 // A several-pick question the reader may not answer shows its choices under the team's wait line, and nothing to
 // press. A Channel's card, which took no typed words (#651), left with Channels (#923).
 const waitTeam = { en: 'Waiting for someone on the team to pick', ar: 'مستني حد من الفريق يختار' };
-test.each([['en', false], ['ar', false], ['en', true], ['ar', true]] as const)('in the %s interface (main Agent: %s), a several-pick question for someone else shows its choices under the wait line', async (language, chips) => {
+test.each([['en', false], ['en', true]] as const)('in the %s interface (main Agent: %s), a several-pick question for someone else shows its choices under the wait line', async (language, chips) => {
  const card = asked(angles, { multiple: true });
- const screen = await render(<LanguageProvider language={language}><div dir={language === 'ar' ? 'rtl' : 'ltr'}><ReplyCard card={card} fresh={false} chips={chips}/></div></LanguageProvider>);
+ const screen = await render(<><div><ReplyCard card={card} fresh={false} chips={chips}/></div></>);
  const group = screen.getByRole('group', { name: card.question });
- await expect.element(group.getByText(waitTeam[language], { exact: true })).toBeVisible();
+ await expect.element(group.getByText(waitTeam.en, { exact: true })).toBeVisible();
  expect([...group.element().querySelectorAll('.opt--static .opt__t')].map(row => row.textContent)).toEqual(angles);
  expect(group.element().querySelectorAll('button'), 'nothing to press').toHaveLength(0);
 });
@@ -189,7 +187,7 @@ test.each([['en', false], ['ar', false], ['en', true], ['ar', true]] as const)('
 test('a refused send leaves the picks to send again, and says why', async () => {
  const card = asked(angles, { multiple: true });
  const answer = vi.fn(async () => 'questionTaken');
- const screen = await drawn(card, 'en', answer);
+ const screen = await drawn(card, answer);
  const group = screen.getByRole('group', { name: card.question });
  await group.getByRole('button', { name: angles[0] }).click();
  await group.getByRole('button', { name: picks.en.send, exact: true }).click();
@@ -198,16 +196,16 @@ test('a refused send leaves the picks to send again, and says why', async () => 
  await expect.element(group.getByRole('button', { name: picks.en.send, exact: true })).toBeEnabled();
 });
 
-test.each(['en', 'ar'] as const)('in the %s interface, a several-pick question answered before the page was drawn shows its picks, each with its check', async language => {
- const picked = await drawn(asked(angles, { multiple: true, state: 'answered', answer: [angles[0], angles[3]] } as Partial<Question>), language);
- const rows = [...picked.getByRole('group', { name: `اختار زاوية الإعلان: ${words[language].answered}` }).element().querySelectorAll('.opt.is-chosen')];
+test('a several-pick question answered before the page was drawn shows its picks, each with its check', async () => {
+ const picked = await drawn(asked(angles, { multiple: true, state: 'answered', answer: [angles[0], angles[3]] } as Partial<Question>));
+ const rows = [...picked.getByRole('group', { name: `اختار زاوية الإعلان: ${words.en.answered}` }).element().querySelectorAll('.opt.is-chosen')];
  expect(rows.map(row => [row.querySelector('.opt__key')?.textContent, row.querySelector('.opt__t')?.textContent, !!row.querySelector('.opt__check')]))
-  .toEqual([[words[language].letters[0], angles[0], true], [words[language].letters[3], angles[3], true]]);
+  .toEqual([[words.en.letters[0], angles[0], true], [words.en.letters[3], angles[3], true]]);
 });
 
-test.each(['en', 'ar'] as const)('in the %s interface, a several-pick question answered in words before the page was drawn shows the typed words with no letter', async language => {
- const typed = await drawn(asked(angles, { multiple: true, state: 'answered', answer: 'Only the video, this week' } as Partial<Question>), language);
- const row = typed.getByRole('group', { name: `اختار زاوية الإعلان: ${words[language].answered}` }).element().querySelector('.opt.is-chosen');
+test('a several-pick question answered in words before the page was drawn shows the typed words with no letter', async () => {
+ const typed = await drawn(asked(angles, { multiple: true, state: 'answered', answer: 'Only the video, this week' } as Partial<Question>));
+ const row = typed.getByRole('group', { name: `اختار زاوية الإعلان: ${words.en.answered}` }).element().querySelector('.opt.is-chosen');
  expect(row?.classList.contains('opt--typed')).toBe(true);
  expect(row?.querySelector('.opt__key')).toBeNull();
  expect(row?.querySelector('.opt__t')?.textContent).toBe('Only the video, this week');
@@ -215,13 +213,13 @@ test.each(['en', 'ar'] as const)('in the %s interface, a several-pick question a
 
 // #143: the main Agent's question is the same Engine question drawn in the reference's chip form (ask1HTML): the
 // question, one chip per choice and "or type the answer below"; no letters. Any other Agent's keeps the lettered card.
-test.each([['en', 2], ['en', 4], ['ar', 2], ['ar', 4]] as const)('in the %s interface, the main Agent\'s open question with %i choices draws the chip card: the question, one chip per choice and the line to type', async (language, count) => {
+test.each([['en', 2], ['en', 4]] as const)('in the %s interface, the main Agent\'s open question with %i choices draws the chip card: the question, one chip per choice and the line to type', async (language, count) => {
  const card = asked(angles.slice(0, count));
- const screen = await drawn(card, language, async () => null, true);
+ const screen = await drawn(card, async () => null, true);
  const group = screen.getByRole('group', { name: card.question });
  await expect.element(group).toBeVisible();
  expect(group.element().querySelector('.ask1__q')?.textContent).toBe(card.question);
- expect(group.element().querySelector('.ask1__or')?.textContent).toBe(words[language].orType);
+ expect(group.element().querySelector('.ask1__or')?.textContent).toBe(words.en.orType);
  const chips = group.getByRole('button').elements();
  expect(chips.map(chip => chip.textContent)).toEqual(card.choices);
  expect(chips.every(chip => chip.classList.contains('chip'))).toBe(true);
@@ -233,14 +231,14 @@ test.each([['en', 2], ['en', 4], ['ar', 2], ['ar', 4]] as const)('in the %s inte
  }
 });
 
-test.each(['en', 'ar'] as const)('in the %s interface, a chip closes the main Agent\'s card with that answer and a check, sending its card and key once', async language => {
+test('a chip closes the main Agent\'s card with that answer and a check, sending its card and key once', async () => {
  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
  const card = asked(angles.slice(0, 3));
  const answer = vi.fn(async () => null);
- const screen = await drawn(card, language, answer, true);
+ const screen = await drawn(card, answer, true);
  const group = screen.getByRole('group', { name: card.question });
  await group.getByRole('button', { name: angles[1] }).click();
- const resolved = screen.getByRole('group', { name: `${card.question}: ${words[language].answered}` });
+ const resolved = screen.getByRole('group', { name: `${card.question}: ${words.en.answered}` });
  await expect.element(resolved).toBeVisible();
  expect(answer).toHaveBeenCalledExactlyOnceWith(42, 1, expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/));
  expect(resolved.getByRole('button').elements(), 'nothing left to click').toEqual([]);
@@ -253,28 +251,28 @@ test.each(['en', 'ar'] as const)('in the %s interface, a chip closes the main Ag
  await expect.element(resolved).not.toHaveClass('is-just');
 });
 
-test.each(['en', 'ar'] as const)('in the %s interface, the main Agent\'s card answered before the page was drawn shows the answer with its check and offers nothing', async language => {
+test('the main Agent\'s card answered before the page was drawn shows the answer with its check and offers nothing', async () => {
  const card = asked(angles.slice(0, 3), { state: 'answered', answer: angles[2] } as Partial<Question>);
- const screen = await drawn(card, language, undefined, true);
- const group = screen.getByRole('group', { name: `${card.question}: ${words[language].answered}` });
+ const screen = await drawn(card, undefined, true);
+ const group = screen.getByRole('group', { name: `${card.question}: ${words.en.answered}` });
  await expect.element(group).toBeVisible();
  expect(group.getByRole('button').elements()).toEqual([]);
  expect(group.element().querySelector('.card__outcome')?.textContent).toContain(angles[2]);
  expect(group.element().classList.contains('is-just'), 'a card answered before the page was drawn does not settle').toBe(false);
 });
 
-test.each(['en', 'ar'] as const)('in the %s interface, a question the main Agent asked that the Engine no longer waits for says so in one line', async language => {
+test('a question the main Agent asked that the Engine no longer waits for says so in one line', async () => {
  const card = asked(angles.slice(0, 3), { state: 'closed' });
- const screen = await drawn(card, language, async () => null, true);
+ const screen = await drawn(card, async () => null, true);
  const group = screen.getByRole('group', { name: card.question });
- await expect.element(group.getByText(words[language].closed, { exact: true })).toBeVisible();
+ await expect.element(group.getByText(words.en.closed, { exact: true })).toBeVisible();
  expect(group.getByRole('button').elements()).toEqual([]);
  expect(group.element().querySelector('.ask1__opts')).toBeNull();
 });
 
 test('the main Agent\'s question with no choice to pick is answered in words: no chips, and the hint says to write', async () => {
  for (const card of [asked([], { question: 'What should it do?' } as Partial<Question>)]) {
-  const screen = await drawn(card, 'en', async () => null, true);
+  const screen = await drawn(card, async () => null, true);
   const group = screen.getByRole('group', { name: card.question });
   await expect.element(group.getByText(words.en.inWords, { exact: true })).toBeVisible();
   expect(group.getByRole('button').elements()).toEqual([]);
@@ -294,12 +292,12 @@ const record = (card: Question, answer?: string): ConversationRecord => ({
  messages: [
   first,
   { id: 42, author: 'agent', author_name: 'Ads', body: '', created_at: at, kind: 'asked', cards: [{ kind: 'reply', card }] },
-  ...answer ? [{ id: 42, author: 'person' as const, author_name: 'Omar', body: answer, created_at: at, kind: 'answer' as const }] : [],
+  ...answer ? [{ id: 42, author: 'person' as const, author_name: 'Omar', body: answer, created_at: at, kind: 'answer' as const }] : []
  ],
- usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false,
+ usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false
 });
-const chat = (initial: ConversationRecord, language: 'en' | 'ar' = 'en') => render(<LanguageProvider language={language}><div className="gw">
- <ConversationTurns slug="rs-learning" company="co-1" record={initial} writer asked={() => {}} live={{ view: null, reply: '', working: false }}/></div></LanguageProvider>);
+const chat = (initial: ConversationRecord) => render(<><div className="gw">
+ <ConversationTurns slug="rs-learning" company="co-1" record={initial} writer asked={() => {}} live={{ view: null, reply: '', working: false }}/></div></>);
 
 test.each([[true, '.ask1__opts .chip', '.ask1__or'], [false, '.opt__key', '.qcard__hint']] as const)('in the chat, the main Agent\'s question the Run waits on draws the reference\'s chip card and any other Agent\'s the lettered card (main Agent: %s)', async (lead, selector, line) => {
  const question = 'اختار زاوية الإعلان';
@@ -312,8 +310,8 @@ test.each([[true, '.ask1__opts .chip', '.ask1__or'], [false, '.opt__key', '.qcar
  });
  // A Conversation of its own for each: the page keeps the last read of a Conversation in this browser.
  const frame: ConversationRecord = { conversation: { ...conversation, id: `${conversation.id}-${lead}` }, messages: [], usage: null, pending: false, failed: false, working: null, canStop: false };
- const screen = await render(<LanguageProvider language="en"><div className="gw"><ConversationView slug="rs-learning" agent={{ id: 'ag-1', connection_id: 'c-1', name: 'Ads', main: lead }} details={null} company="co-1" conversation={frame.conversation} title="" writer>
-  <EngineLoaded initial={frame} team={false} open/></ConversationView></div></LanguageProvider>);
+ const screen = await render(<><div className="gw"><ConversationView slug="rs-learning" agent={{ id: 'ag-1', connection_id: 'c-1', name: 'Ads', main: lead }} details={null} company="co-1" conversation={frame.conversation} title="" writer>
+  <EngineLoaded initial={frame} team={false} open/></ConversationView></div></>);
  const group = screen.getByRole('group', { name: question });
  await expect.element(group).toBeVisible();
  expect(group.element().querySelectorAll(selector)).toHaveLength(3);
@@ -321,11 +319,11 @@ test.each([[true, '.ask1__opts .chip', '.ask1__or'], [false, '.opt__key', '.qcar
  expect(group.element().querySelector(lead ? '.opt__key' : '.ask1__opts')).toBeNull();
 });
 
-test.each([['en', 'Not delivered: the agent had stopped waiting for this answer. Send it again as a new message.'], ['ar', 'موصلتش: الوكيل كان بطّل يستنى الإجابة دي. ابعتها تاني في رسالة جديدة.']] as const)('in the %s interface, an answer the Engine no longer waited for is the person\'s turn with a note that it was not delivered', async (language, note) => {
+test.each([['en', 'Not delivered: the agent had stopped waiting for this answer. Send it again as a new message.']] as const)('in the %s interface, an answer the Engine no longer waited for is the person\'s turn with a note that it was not delivered', async (language, note) => {
  const closed = asked(angles.slice(0, 3), { state: 'closed' });
  const base = record(closed, angles[0]);
  const failed = { ...base, messages: base.messages.map(message => message.kind === 'answer' ? { ...message, failed: true } : message) };
- await chat(failed, language);
+ await chat(failed);
  const answer = document.querySelector<HTMLElement>('.turns > li[data-kind="answer"]')!;
  expect(answer.textContent).toContain(angles[0]);
  expect(answer.querySelector('[role="status"]')?.textContent, 'announced only when it changes, not again on every load').toBe(note);
@@ -340,10 +338,10 @@ test.each<[string, Partial<Question>, boolean]>([
  ['open, in words', { choices: [] }, false],
  ['open, the main Agent\'s chips', { choices: ['نعم', 'لأ'] }, true],
  ['answered', { choices: ['نعم', 'لأ'], state: 'answered', answer: 'نعم' } as Partial<Question>, false],
- ['closed', { choices: [], state: 'closed' } as Partial<Question>, false],
+ ['closed', { choices: [], state: 'closed' } as Partial<Question>, false]
 ])('an Arabic question that starts with an English word is laid out right to left (%s)', async (_, more, chips) => {
  const card = asked([], { question: startsInEnglish, title: startsInEnglish, ...more } as Partial<Question>);
- await drawn(card, 'en', async () => null, chips);
+ await drawn(card, async () => null, chips);
  const group = document.querySelector<HTMLElement>('.reply-card--question')!;
  expect(group.getAttribute('dir')).toBe('rtl');
  const question = group.querySelector<HTMLElement>('.qcard__q, .ask1__q')!;
@@ -353,7 +351,7 @@ test.each<[string, Partial<Question>, boolean]>([
 
 // #1042: each choice is the Engine's own words too, laid out in its own main language inside the question's card.
 test('an English choice on an Arabic question is laid out left to right inside the right-to-left card', async () => {
- await drawn(asked(['Excel وOdoo في كورس واحد', 'Post the reel on Instagram first']), 'ar', async () => null);
+ await drawn(asked(['Excel وOdoo في كورس واحد', 'Post the reel on Instagram first']), async () => null);
  const group = document.querySelector<HTMLElement>('.reply-card--question')!;
  expect(group.getAttribute('dir')).toBe('rtl');
  expect([...group.querySelectorAll('.opt__t')].map(choice => choice.getAttribute('dir'))).toEqual(['rtl', 'ltr']);
@@ -362,13 +360,12 @@ test('an English choice on an Arabic question is laid out left to right inside t
 // #1638: a choice longer than the card wraps inside its chip, which is at most the options row's width and grows in
 // height; a short choice keeps the 34px chip on one line. The card's widths are those seen at 390 (366) and 1440 (620).
 const choicesInSentences = {
- en: ['People who finished an accounting degree in the last two years and are still looking for their first job in a company', 'Accountants already working in small companies who want to move their books from paper and Excel sheets to Odoo without leaving their jobs', 'Business owners who keep their own books every month and want to read their numbers and their balance sheet without hiring an accountant', 'Short'],
- ar: ['ناس خلصوا كلية تجارة في آخر سنتين ولسه بيدوروا على أول شغل ليهم في شركة محاسبة أو في قسم حسابات', 'محاسبين شغالين في شركات صغيرة وعايزين ينقلوا من الورق وشيتات الإكسل لأودو ويتعلموا يشتغلوا عليه في أسرع وقت ومن غير ما يسيبوا شغلهم', 'أصحاب بيزنس صغير بيمسكوا حساباتهم بنفسهم كل شهر وعايزين يفهموا أرقامهم ويقروا الميزانية من غير ما يجيبوا محاسب من برة', 'قصيرة'],
+ en: ['People who finished an accounting degree in the last two years and are still looking for their first job in a company', 'Accountants already working in small companies who want to move their books from paper and Excel sheets to Odoo without leaving their jobs', 'Business owners who keep their own books every month and want to read their numbers and their balance sheet without hiring an accountant', 'Short']
 };
-const asLaidOut = async (card: Card, language: 'en' | 'ar', width: number, answer: (card: number, choice: number | number[], key: string) => Promise<string | null>) => {
+const asLaidOut = async (card: Card, width: number, answer: (card: number, choice: number | number[], key: string) => Promise<string | null>) => {
  await withAppStyles();
- return render(<LanguageProvider language={language}><div dir={language === 'ar' ? 'rtl' : 'ltr'}><div className="gw" style={{ width }}>
-  <ReplyCard card={card} fresh={false} answer={answer} chips/></div></div></LanguageProvider>);
+ return render(<><div><div className="gw" style={{ width }}>
+  <ReplyCard card={card} fresh={false} answer={answer} chips/></div></div></>);
 };
 const withAppStyles = async () => {
  const sheets = await Promise.all(['app/globals.css', 'app/tokens.css', 'app/shell.css'].map(async file => (await import(/* @vite-ignore */ `/${file}?inline`)).default as string));
@@ -376,9 +373,9 @@ const withAppStyles = async () => {
  document.head.append(...styles);
  onTestFinished(() => styles.forEach(style => style.remove()));
 };
-test.each([['en', 366], ['ar', 366], ['en', 620], ['ar', 620]] as const)('in the %s interface, at a card %ipx wide, every chip of the main Agent\'s question is inside the card with its whole text, and a short one stays one 34px line', async (language, width) => {
- const card = asked(choicesInSentences[language]);
- const screen = await asLaidOut(card, language, width, async () => null);
+test.each([['en', 366], ['en', 620]] as const)('in the %s interface, at a card %ipx wide, every chip of the main Agent\'s question is inside the card with its whole text, and a short one stays one 34px line', async (language, width) => {
+ const card = asked(choicesInSentences.en);
+ const screen = await asLaidOut(card, width, async () => null);
  const group = screen.getByRole('group', { name: card.question }).element();
  const frame = group.getBoundingClientRect();
  const chips = [...group.querySelectorAll<HTMLElement>('.ask1__opts .chip')];
@@ -400,11 +397,11 @@ test.each([['en', 366], ['ar', 366], ['en', 620], ['ar', 620]] as const)('in the
  expect(short.querySelector('span')!.getClientRects(), 'one line').toHaveLength(1);
 });
 
-test.each(['en', 'ar'] as const)('in the %s interface, a long chip of the main Agent\'s question is the chip at every point of it and sends its choice', async language => {
- const card = asked(choicesInSentences[language]);
+test('a long chip of the main Agent\'s question is the chip at every point of it and sends its choice', async () => {
+ const card = asked(choicesInSentences.en);
  const answer = vi.fn(async () => null);
- const screen = await asLaidOut(card, language, 366, answer);
- const chip = screen.getByRole('group', { name: card.question }).getByRole('button', { name: choicesInSentences[language][0] });
+ const screen = await asLaidOut(card, 366, answer);
+ const chip = screen.getByRole('group', { name: card.question }).getByRole('button', { name: choicesInSentences.en[0] });
  const box = chip.element().getBoundingClientRect();
  expect(box.height, 'it wraps onto more lines').toBeGreaterThan(34);
  // Every point of the chip, its rounded corners aside, is the chip: a tap anywhere on it lands on it.
@@ -416,9 +413,9 @@ test.each(['en', 'ar'] as const)('in the %s interface, a long chip of the main A
 });
 
 // #1638 review: a short chip on the same row as a taller one keeps its 34px; the row does not stretch it.
-test.each(['en', 'ar'] as const)('in the %s interface, a short chip beside a two-line chip on the same row stays 34px', async language => {
- const card = asked(language === 'ar' ? ['أيوه\nلو سمحت', 'لأ'] : ['Yes\nplease', 'No']);
- const screen = await asLaidOut(card, language, 620, async () => null);
+test('a short chip beside a two-line chip on the same row stays 34px', async () => {
+ const card = asked(['Yes\nplease', 'No']);
+ const screen = await asLaidOut(card, 620, async () => null);
  const [tall, short] = [...screen.getByRole('group', { name: card.question }).element().querySelectorAll<HTMLElement>('.ask1__opts .chip')];
  expect(tall!.getBoundingClientRect().top, 'both on one row').toBe(short!.getBoundingClientRect().top);
  expect(tall!.getBoundingClientRect().height).toBeGreaterThan(34);

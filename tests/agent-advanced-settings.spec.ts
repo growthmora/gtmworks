@@ -17,7 +17,7 @@ const lead='e9110000-0000-0000-0000-000000000001';
 const writer='e9110000-0000-0000-0000-000000000002';
 const writerProfile=`ag-${writer.replaceAll('-','')}`;
 const owner='20000000-0000-0000-0000-000000000001';
-const en=i18n('en').t; const ar=i18n('ar').t;
+const en=i18n().t;
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 
 // A description as the pinned Engine serves one (docs/engine-probes/settings-schema.md), with one setting no gtmworks
@@ -56,7 +56,7 @@ test.beforeAll(async({},testInfo)=>{
   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','20000000-0000-0000-0000-000000000002','${writer}');
  end $$;`);
 });
-test.afterEach(async()=>{ fake.settings.managedDelay=null; fake.settings.staleConfig=false; await laneRunAsync(`update public.people set language='en' where id='${owner}'`); });
+test.afterEach(async()=>{ fake.settings.managedDelay=null; fake.settings.staleConfig=false; });
 test.afterAll(async()=>{ await fake?.close(); });
 
 const advanced=`/c/rs-learning/settings?agent=${writer}&tab=advanced`;
@@ -114,11 +114,10 @@ test('a search by a word of a name or a description leaves only the matching set
  await expect(page.locator('#adv-none')).toHaveText(en('advancedNone'));
 });
 
-test('in Arabic the screen\'s words are Arabic and a setting\'s name and description stay as Hermes writes them, left to right', async({page})=>{
- await laneRunAsync(`update public.people set language='ar' where id='${owner}'`);
+test('a setting\'s name and description stay as Hermes writes them, left to right', async({page})=>{
  await openAdvanced(page,'omar@example.com');
- await expect(page.locator('#sov-tab-advanced')).toHaveText(ar('settingsTabAdvanced'));
- await expect(page.locator('#adv-left-out')).toHaveText(ar('advancedLeftOut'));
+ await expect(page.locator('#sov-tab-advanced')).toHaveText(en('settingsTabAdvanced'));
+ await expect(page.locator('#adv-left-out')).toHaveText(en('advancedLeftOut'));
  const service=row(page,'agent.service_tier');
  await expect(service.locator('.adv-key')).toHaveText('agent.service_tier',{timeout:30000});
  await expect(service.locator('.adv-key')).toHaveAttribute('dir','ltr');

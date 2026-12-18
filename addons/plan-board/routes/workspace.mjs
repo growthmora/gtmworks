@@ -54,11 +54,10 @@ export const workspaceRoutes=[
  }],
  ['GET',/^\/api\/workspace\/export\.csv$/,async(store,by,_,request)=>{
   const boards=await eachBoard(store,by,async board=>({read:await exportedRead(store,by,board),comments:await store.commentCounts(by,board)}));
-  const language=request.headers[gateHeaders.language]==='ar'?'ar':'en';
   // A card's link is its own address in gtmworks's frame, as a board's CSV writes it.
   const prefix=String(request.headers[gateHeaders.prefix]??'').replace(/\/addon$/,'');
   const origin=String(request.headers[gateHeaders.origin]??'');
-  const csv=workspaceCsv(boards,{words:wordsOf(language),link:card=>`${origin}${prefix}/c/${card}`});
+  const csv=workspaceCsv(boards,{words:wordsOf(),link:card=>`${origin}${prefix}/c/${card}`});
   await store.workspaceExported(by,{format:'csv',boards:boards.length});
   return [200,Buffer.from(csv,'utf8'),saved(fileOf(request,'csv'),'text/csv; charset=utf-8')];
  }],

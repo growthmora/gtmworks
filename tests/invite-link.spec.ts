@@ -126,7 +126,7 @@ test('the Administrator makes an Invite link, a preview leaves it unused, and th
  await late.goto(link);
  await expect(late.getByRole('main').getByRole('alert')).toHaveText('This invite link can’t be used any more. Ask your Administrator for a new one.');
  await expect(late.getByLabel('Your name')).toHaveCount(0);
- const again=await late.request.post('/join/submit',{form:{code:secret,language:'en',name:'Late',email:'late-950@example.test',password:'late-person-password',confirm:'late-person-password'},maxRedirects:0});
+ const again=await late.request.post('/join/submit',{form:{code:secret,name:'Late',email:'late-950@example.test',password:'late-person-password',confirm:'late-person-password'},maxRedirects:0});
  expect(again.status()).toBe(410);
  expect((await laneRowsAsync(`select count(*)::int n from auth.users where email='late-950@example.test'`))).toEqual([{n:0}]);
  await fresh.close();
@@ -173,7 +173,7 @@ test('an existing Member who opens a link keeps their Role and Agents, and the l
   await person.getByLabel('Email',{exact:true}).fill('manager@example.com');
   await person.getByLabel('Password',{exact:true}).fill(seededPassword);
   await person.getByRole('button',{name:'Sign in and join'}).click();
-  await expect(person).toHaveURL(/\/join\?language=en#code=/);
+  await expect(person).toHaveURL(/\/join#code=/);
   await expect(person.getByText('You’re already a member of this company, so your role and agents stay as they are.')).toBeVisible();
   expect((await laneRowsAsync(`select role from public.members where company_id='${company}' and person_id='${manager}'`))).toEqual([{role:'manager'}]);
   expect((await laneRowsAsync(`select agent_id from public.member_agent_access where company_id='${company}' and person_id='${manager}'`))).toEqual([{agent_id:ads}]);
@@ -189,7 +189,7 @@ test('an existing Member who opens a link keeps their Role and Agents, and the l
 test('two sends of one link at the same moment: one Person joins and the other is refused with no account left behind',async({page})=>{
  const secret=randomBytes(32).toString('hex');
  await query(`insert into public.company_links(company_id,kind,secret_hash,made_by,label,role,ends_at) values ('${company}','invite','${hash(secret)}','${omar}','Race','contributor',now()+interval '7 days')`);
- const send=(n:number)=>page.request.post('/join/submit',{form:{code:secret,language:'en',name:`Racer ${n}`,email:`racer-${n}-950@example.test`,password:'racer-person-password',confirm:'racer-person-password'},maxRedirects:0});
+ const send=(n:number)=>page.request.post('/join/submit',{form:{code:secret,name:`Racer ${n}`,email:`racer-${n}-950@example.test`,password:'racer-person-password',confirm:'racer-person-password'},maxRedirects:0});
  const answers=await Promise.all([send(1),send(2)]);
  expect(answers.map(answer=>answer.status()).sort()).toEqual([303,410]);
  expect((await laneRowsAsync(`select count(*)::int n from auth.users where email like 'racer-%-950@example.test'`))).toEqual([{n:1}]);
@@ -228,7 +228,7 @@ test('pending links list their label, Role, maker and end; Cancel stops one at o
  await dead.goto(first);
  await expect(dead.getByRole('main').getByRole('alert')).toHaveText(refusedPage);
  await expect(dead.getByLabel('Your name')).toHaveCount(0);
- const refused=await dead.request.post('/join/submit',{form:{code:secret,language:'en',name:'Mona',email:`late-${mona.email}`,password:mona.password,confirm:mona.password},maxRedirects:0});
+ const refused=await dead.request.post('/join/submit',{form:{code:secret,name:'Mona',email:`late-${mona.email}`,password:mona.password,confirm:mona.password},maxRedirects:0});
  expect(refused.status()).toBe(410);
  expect((await laneRowsAsync(`select count(*)::int n from auth.users where email='late-${mona.email}'`))).toEqual([{n:0}]);
  // A link past its 7 days is refused the same way, its page saying so too.
@@ -237,7 +237,7 @@ test('pending links list their label, Role, maker and end; Cancel stops one at o
  await dead.goto(`${new URL(first).origin}/join#code=${ended}`);
  await expect(dead.getByRole('main').getByRole('alert')).toHaveText(refusedPage);
  await expect(dead.getByLabel('Your name')).toHaveCount(0);
- const late=await dead.request.post('/join/submit',{form:{code:ended,language:'en',name:'Mona',email:`late-${mona.email}`,password:mona.password,confirm:mona.password},maxRedirects:0});
+ const late=await dead.request.post('/join/submit',{form:{code:ended,name:'Mona',email:`late-${mona.email}`,password:mona.password,confirm:mona.password},maxRedirects:0});
  expect(late.status()).toBe(410);
  expect((await laneRowsAsync(`select count(*)::int n from auth.users where email='late-${mona.email}'`))).toEqual([{n:0}]);
  // The Administrator makes a new link for the same Person after the cancelled one, and it works.
@@ -355,7 +355,7 @@ test('an ended email invitee joins with the same email through an Invite link, t
   return secret;
  };
  const row=async (person:string)=>(await laneRowsAsync(`select row_to_json(u)::jsonb row from auth.users u where id='${person}'`))[0];
- const send=(secret:string,email:string)=>page.request.post('/join/submit',{form:{code:secret,language:'en',name:'Someone',email,password:shell.password,confirm:shell.password},maxRedirects:0});
+ const send=(secret:string,email:string)=>page.request.post('/join/submit',{form:{code:secret,name:'Someone',email,password:shell.password,confirm:shell.password},maxRedirects:0});
 
  // An account someone has used, or that belongs to a Company, keeps today's refusal and is left exactly as it was.
  const open=await link('Used accounts');

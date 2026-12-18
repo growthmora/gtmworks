@@ -43,13 +43,13 @@ async function openTeam(page:Page) {
 test('Forgot password sends no email and says whom to ask',async({page})=>{
  await page.goto('/sign-in');
  await page.getByRole('link',{name:'Forgot password?'}).click();
- await expect(page).toHaveURL(/\/forgot-password\?language=en$/);
+ await expect(page).toHaveURL(/\/forgot-password$/);
  await expect(page.getByRole('status').filter({hasText:'Ask an'})).toHaveText('Ask an Administrator or a Manager of your Company for a password link. They make one from the Team page; it works once, for 24 hours.');
  // Nothing to send: no email field and no button.
  await expect(page.getByLabel('Email')).toHaveCount(0);
  await expect(page.getByRole('button')).toHaveCount(0);
  await page.getByRole('link',{name:'Back to sign in'}).click();
- await expect(page).toHaveURL(/\/sign-in\?language=en$/);
+ await expect(page).toHaveURL(/\/sign-in$/);
 });
 
 test('a Manager makes a password link for a Viewer; a preview leaves it unused; the Viewer sets a new password once, is signed in, and their other session ends',async({page,browser,context})=>{
@@ -127,10 +127,10 @@ test('a Manager makes a password link for a Viewer; a preview leaves it unused; 
  await person.goto(link);
  await expect(alertWith(person,refusedPage)).toHaveText(refusedPage);
  await expect(person.getByLabel('New password')).toHaveCount(0);
- const again=await person.request.post('/password/submit',{form:{code:secret,language:'en',password:'another-password-954',confirm:'another-password-954'}});
+ const again=await person.request.post('/password/submit',{form:{code:secret,password:'another-password-954',confirm:'another-password-954'}});
  // A sent form for a spent link opens the page's clear refusal, with no secret in its address.
  expect(again.status()).toBe(200);
- expect(new URL(again.url()).pathname+new URL(again.url()).search).toBe('/password?language=en');
+ expect(new URL(again.url()).pathname+new URL(again.url()).search).toBe('/password');
  await person.goto(again.url());
  await expect(alertWith(person,refusedPage)).toHaveText(refusedPage);
  await fresh.close();
@@ -158,7 +158,7 @@ test('an Administrator makes a password link for a Manager; an ended link and on
  await person.goto('about:blank');
  await person.goto(second);
  await expect(alertWith(person,refusedPage)).toHaveText(refusedPage);
- const ended=await person.request.post('/password/submit',{form:{code:second.split('#code=')[1],language:'en',password:'manager-new-password',confirm:'manager-new-password'}});
+ const ended=await person.request.post('/password/submit',{form:{code:second.split('#code=')[1],password:'manager-new-password',confirm:'manager-new-password'}});
  expect(new URL(ended.url()).pathname).toBe('/password');
  await fresh.close();
  // The Manager's password never changed.
@@ -201,7 +201,7 @@ test('a password link for an account with a verified authenticator sets the pass
  await person.goto(link);
  await expect(person.getByLabel('Verification code')).toBeVisible();
  // Without a code, and with a wrong one, nothing is set and the link stays unused.
- await person.request.post('/password/submit',{form:{code:secret,language:'en',password:'new-password-954',confirm:'new-password-954'}});
+ await person.request.post('/password/submit',{form:{code:secret,password:'new-password-954',confirm:'new-password-954'}});
  expect(await signsIn('new-password-954')).toBe(false);
  expect(await unused()).toBeNull();
  await person.getByLabel('New password').fill('new-password-954');

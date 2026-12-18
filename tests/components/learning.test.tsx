@@ -1,7 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import type { ComponentProps } from 'react';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { i18n } from '@/lib/i18n.mjs';
 import { LearningSection } from '@/app/settings-learning';
 import type { CompanyLearning } from '@/lib/company-learning.mjs';
@@ -25,11 +24,11 @@ const data: CompanyLearning = {
   { id: writer, name: 'Writer', learned: null },
  ],
 };
-const screen = (language:'en'|'ar' = 'en', { canManage = true, value = data, reading = false }: { canManage?: boolean, value?: CompanyLearning, reading?: boolean } = {}) => {
+const screen = ({ canManage = true, value = data, reading = false }: { canManage?: boolean, value?: CompanyLearning, reading?: boolean } = {}) => {
  vi.stubGlobal('fetch', fetchMock);
- return render(<LanguageProvider language={language}>
-  <LearningSection t={i18n(language).t} slug="rs-learning" canManage={canManage} data={value} reading={reading}/>
- </LanguageProvider>);
+ return render(<>
+  <LearningSection t={i18n().t} slug="rs-learning" canManage={canManage} data={value} reading={reading}/>
+ </>);
 };
 
 test('a Skill an Agent learned shows no restore and no forget: the pinned Engine has no route for either', async () => {
@@ -46,22 +45,20 @@ test('a Skill an Agent learned shows no restore and no forget: the pinned Engine
 });
 
 // #929: the rule record is gone, and #1483: every Agent learns by itself. The section draws no mode to choose, no
-// "Learning suggestions" and no rule or shared lesson, in either language, whatever the reader's Role; its opening line
+// "Learning suggestions" and no rule or shared lesson, whatever the reader's Role; its opening line
 // says Agents learn by themselves and every save is in the Activity log, and it sends nothing.
 test('the Learning section shows no mode choice, no Learning suggestions and nothing about rules or lessons', async () => {
- for(const language of ['en','ar'] as const) for(const canManage of [true,false]) {
-  const view = await screen(language, { canManage });
-  const t = i18n(language).t;
+ for(const canManage of [true,false]) {
+  const view = await screen({ canManage });
+  const t = i18n().t;
   await expect.element(view.getByText('weekly-recap', { exact: true })).toBeVisible();
   const text = document.body.textContent ?? '';
-  for(const gone of language==='en'
-   ?['Learning suggestions','For the whole company','Per agent','Learns on its own','Asks first','Apply to every agent','A rule it was told','Lessons for the whole company','Forget this','Bring it back']
-   :['اقتراحات التعلّم','للشركة كلها','لكل وكيل','يتعلّم لوحده','يستأذن الأول','قاعدة'])
-   expect(text, `${language} ${gone}`).not.toContain(gone);
+  for(const gone of ['Learning suggestions','For the whole company','Per agent','Learns on its own','Asks first','Apply to every agent','A rule it was told','Lessons for the whole company','Forget this','Bring it back'])
+   expect(text, gone).not.toContain(gone);
   expect(document.querySelectorAll('[role="radiogroup"], [role="radio"], #ln-h-sug, #ln-h-co, #ln-h-per, #ln-h-lessons, .ln-rule-act')).toHaveLength(0);
   // The opening line, behind the heading's "i".
   expect(document.getElementById('sov-h-info')?.textContent).toBe(t('settingsLearningSub'));
-  expect(t('settingsLearningSub')).toContain(language==='en'?'Every save is in the Activity log':'سجل النشاط');
+  expect(t('settingsLearningSub')).toContain('Every save is in the Activity log');
   // What they learned lately and what an Agent may change in itself stay.
   expect(document.getElementById('ln-h-rec')?.textContent).toBe(`${t('settingsLearnRecent')} 1`);
   expect(document.getElementById('ln-h-rules')?.textContent).toBe(t('settingsLearnRules'));
@@ -74,21 +71,21 @@ test('the Learning section shows no mode choice, no Learning suggestions and not
 // the Engine could not be read, never "Nothing here yet".
 test('Agents whose learned Skills are not known yet read as on their way, or unread, never as nothing learned', async () => {
  const unknown: CompanyLearning = { state: 'found', agents: data.agents!.map(agent => ({ ...agent, learned: null })) };
- const reading = await screen('en', { value: unknown, reading: true });
- await expect.element(reading.getByText(i18n('en').t('settingsPartReading'))).toBeVisible();
- expect(document.body.textContent).not.toContain(i18n('en').t('settingsLearnNone'));
+ const reading = await screen({ value: unknown, reading: true });
+ await expect.element(reading.getByText(i18n().t('settingsPartReading'))).toBeVisible();
+ expect(document.body.textContent).not.toContain(i18n().t('settingsLearnNone'));
  await reading.unmount();
- const unread = await screen('ar', { value: unknown });
- await expect.element(unread.getByText('مش قادرين نقرا الوكلاء اتعلّموا إيه دلوقتي.')).toBeVisible();
+ const unread = await screen({ value: unknown });
+ await expect.element(unread.getByText('What the agents learned can’t be read right now.')).toBeVisible();
  await unread.unmount();
- const none = await screen('en', { value: { state: 'found', agents: data.agents!.map(agent => ({ ...agent, learned: [] })) } });
- await expect.element(none.getByText(i18n('en').t('settingsLearnNone'))).toBeVisible();
+ const none = await screen({ value: { state: 'found', agents: data.agents!.map(agent => ({ ...agent, learned: [] })) } });
+ await expect.element(none.getByText(i18n().t('settingsLearnNone'))).toBeVisible();
 });
 
 test('what the Agents learned says when it cannot be read, or is still on its way', async () => {
- const unread = await screen('ar', { value: { state: 'failed', agents: null } });
- await expect.element(unread.getByText('مش قادرين نقرا الوكلاء اتعلّموا إيه دلوقتي.')).toBeVisible();
+ const unread = await screen({ value: { state: 'failed', agents: null } });
+ await expect.element(unread.getByText('What the agents learned can’t be read right now.')).toBeVisible();
  await unread.unmount();
- const reading = await screen('en', { value: { state: 'failed', agents: null }, reading: true });
- await expect.element(reading.getByText(i18n('en').t('settingsPartReading'))).toBeVisible();
+ const reading = await screen({ value: { state: 'failed', agents: null }, reading: true });
+ await expect.element(reading.getByText(i18n().t('settingsPartReading'))).toBeVisible();
 });

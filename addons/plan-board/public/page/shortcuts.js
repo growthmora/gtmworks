@@ -1,4 +1,4 @@
-import { api, boardPage, canChange, canvas, colourOf, el, failedWith, moveOf, placedAmong, putBack, rtl, say, shortcutsOn, t, visitor } from './shared.js';
+import { api, boardPage, canChange, canvas, colourOf, el, failedWith, moveOf, placedAmong, putBack, say, shortcutsOn, t, visitor } from './shared.js';
 import { boardId, current, currentList, listOf, write } from './board.js';
 import { draw, warnPast } from './lists.js';
 import { archiveCard, cardOf, cardWindow, closeCard, hovered, openCard, openPopover, saveCard, toggleLabel, vote } from './card.js';
@@ -143,7 +143,7 @@ export function cardShortcut(event, card, list, { open = false } = {}) {
     case ',': case '.': case 'shift+,': case 'shift+.':
       if (open) return false;
       // To the top for `<` and `>`, by what the key types, not by Shift: on AZERTY `.` itself is typed with Shift.
-      moveBeside(card, list, (key === '.') !== rtl ? 1 : -1, event.key === '<' || event.key === '>');
+      moveBeside(card, list, key === '.' ? 1 : -1, event.key === '<' || event.key === '>');
       return true;
     default: {
       if (!(key in hueOfKey) || event.shiftKey || mirror) return false;

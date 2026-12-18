@@ -359,7 +359,7 @@ export function planBoardServer({key,store}) {
   if(path==='/guests'&&reading&&store.guests) {
    if(at.role!=='owner') return missing(response);
    const removed=new URL(request.url??'/','http://plan-board').searchParams.get('removed');
-   return send(guestsPage(at,await store.guests(by),removed?wordsOf(at.language)('guestRemoved',removed.slice(0,120)):'',(await settingsOf(at)).shortcuts));
+   return send(guestsPage(at,await store.guests(by),removed?wordsOf()('guestRemoved',removed.slice(0,120)):'',(await settingsOf(at)).shortcuts));
   }
   // The Company's report queue (#2450), for a Company Administrator alone, as the Guests page is: anyone else gets the
   // missing page. A report marked handled comes back to the queue, which says so.
@@ -379,7 +379,7 @@ export function planBoardServer({key,store}) {
     console.error(error); feedbackFailed=true; return [];
    }):[];
    if(!reports||!feedback) return missing(response);
-   return send(abuseReportsPage(at,{reports,feedback,feedbackFailed,before,feedbackBefore},asked.has('handled')?wordsOf(at.language)('reportMarkedHandled'):'',(await settingsOf(at)).shortcuts));
+   return send(abuseReportsPage(at,{reports,feedback,feedbackFailed,before,feedbackBefore},asked.has('handled')?wordsOf()('reportMarkedHandled'):'',(await settingsOf(at)).shortcuts));
   }
   const handling=request.method==='POST'&&/^\/abuse-reports\/([^/]+)\/handled$/.exec(path);
   if(handling&&store.handleAbuseReport) {
@@ -405,13 +405,13 @@ export function planBoardServer({key,store}) {
    if(!makesBoards(at.role)) return missing(response);
    const form=await formOf(request);
    const name=boardName(form?.get('name'));
-   const t=wordsOf(at.language);
+   const t=wordsOf();
    if(!name) return home(400,t('boardNameNeeded'));
    const template=form?.get('template');
    // A background picked in Trello's Create board popover (#2360): the colour the form named, painted as a change of its own.
    const ground=form?.get('background');
    const paint=async(/** @type {string} */ id)=>{ if(typeof ground==='string'&&backgroundColours.includes(ground)) await store.setBackground(by,id,{colour:ground}); return id; };
-   // A built-in template (#3074): its lists named in the maker's language.
+   // A built-in template (#3074): its lists named in its words.
    const builtIn=builtInTemplate(template);
    // Who sees it is one of the three the form offers: any other, only a changed request's, is said, never a 503.
    const visibility=form?.get('visibility')??undefined;
@@ -440,11 +440,11 @@ export function planBoardServer({key,store}) {
    } catch(error) {
     if(!(error instanceof Refused)) throw error;
     if(error.status===404) return missing(response);
-    return home(400,wordsOf(at.language)(error.reason==='nameTooLong'?'collectionNameTooLong':'collectionNameNeeded'));
+    return home(400,wordsOf()(error.reason==='nameTooLong'?'collectionNameTooLong':'collectionNameNeeded'));
    }
   }
   // Who the gate said the person is, and the Company's boards: the API every later route of the board reads people from.
-  if(reading&&path==='/api/me') return response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify({person:at.person,company:at.company,role:at.role,language:at.language,version}));
+  if(reading&&path==='/api/me') return response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify({person:at.person,company:at.company,role:at.role,version}));
   if(reading&&path==='/api/push'&&at.person) return json(response,200,{key:pushKey});
   if(reading&&path==='/api/boards') {
    const asked=new URL(request.url??'/','http://plan-board').searchParams;

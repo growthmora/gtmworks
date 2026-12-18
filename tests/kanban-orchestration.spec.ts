@@ -207,25 +207,6 @@ test('a Manager, a Contributor and a Viewer are offered no settings, and the ser
  expect((await page.goto('/c/aleem/work/kanban'))!.status()).toBe(404);
 });
 
-test('the settings read right to left in Arabic',async({page})=>{
- await laneRunAsync(`update public.people set language='ar' where id='${omar}'`);
- try {
-  await page.setViewportSize({width:1440,height:900});
-  await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
-  await expect(page.locator('html')).toHaveAttribute('dir','rtl');
-  await page.getByRole('button',{name:'إعدادات تنظيم الشغل'}).click();
-  const box=dialog(page);
-  await expect(box.getByRole('heading',{name:'إعدادات تنظيم الشغل'})).toBeVisible();
-  await expect(box).toHaveCSS('direction','rtl');
-  await expect(box.getByRole('group',{name:'الوكيل اللي بينظّم',exact:true})).toBeVisible();
-  await expect(box.getByRole('group',{name:'الوكيل الافتراضي',exact:true})).toBeVisible();
-  await expect(box.getByRole('checkbox',{name:'يفكّك مهام الترياج الجديدة لوحده'})).not.toBeChecked();
-  await expect(box.getByText('الوكلاء اللي المنظّم بيقراهم')).toBeVisible();
- } finally {
-  await laneRunAsync(`update public.people set language='en' where id='${omar}'`);
- }
-});
-
 // #2984: a change whose write fails and whose read after it fails too is not drawn as saved. The Engine may hold it or not,
 // so the switch is mixed and says it cannot be trusted, neither the refused value nor the old one, until a read succeeds.
 test('a change whose save and whose read after it both fail is drawn as not confirmed until the settings are read again',async({page})=>{

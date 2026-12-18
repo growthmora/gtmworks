@@ -1,10 +1,9 @@
-import { test, expect, type Locator, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, laneRunAsync, type Locator, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const query=(sql:string)=>laneRunAsync(sql);
 const company='10000000-0000-0000-0000-000000000001';
 const owner='20000000-0000-0000-0000-000000000001';
 const manager='20000000-0000-0000-0000-000000000002';
@@ -25,18 +24,18 @@ async function sixtyConversations() {
  const made=randomUUID().slice(0,8);
  // The seed's general channel stays in the database (spec #921) and is no row of the list (#923): made 20 hours ago,
  // between the oldest's answer and Conversation 60, it would sort between them were it listed.
- query(`update public.channels set created_at=now()-interval '20 hours' where company_id='${company}' and kind='general'`);
- query(`do $$ begin
+ await query(`update public.channels set created_at=now()-interval '20 hours' where company_id='${company}' and kind='general'`);
+ await query(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','f6730000-0000-0000-0000-000000000001','Lead',true,'${profile}')
    on conflict (id) do update set company_id=excluded.company_id,connection_id=excluded.connection_id,name=excluded.name,is_default=true,profile=excluded.profile;
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
   delete from public.conversations where company_id='${company}' and id::text like 'c6730000-%';
  end $$;`);
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id,created_at)
+ await query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id,created_at)
   select ('c6730000-0000-0000-0000-'||lpad(g::text,12,'0'))::uuid,'${company}','${owner}','${lead}','Lead','session-${made}-c6730000-0000-0000-0000-'||lpad(g::text,12,'0'),now()-interval '100 hours'+make_interval(hours=>g) from generate_series(1,60) g`);
  const id=(g:number|string)=>`c6730000-0000-0000-0000-${String(g).padStart(12,'0')}`;
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${id('ff')}','${company}','${manager}','${lead}','Lead','session-${made}-${id('ff')}')`);
+ await query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${id('ff')}','${company}','${manager}','${lead}','Lead','session-${made}-${id('ff')}')`);
  await leadsEngine();
  const now=Math.floor(Date.now()/1000);
  for(let g=1;g<=60;g++) {
@@ -49,7 +48,7 @@ async function sixtyConversations() {
 // The Owner reads in English, and Lead's profile is on the fake Engine, started only once every row is written: it
 // answers from this worker's process, which a blocking query holds (#1229, #2436).
 async function leadsEngine() {
- query(`update public.people set language='en' where id='${owner}'`);
+ await query(`update public.people set language='en' where id='${owner}'`);
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
 }
@@ -108,14 +107,14 @@ test('A person filters their Conversations by status and archived, and orders th
  const chats=[['Launch-week emails',48000,200],['Stockist outreach list',1000,200],['Shelf photos',8900,100],['Old spring plan',90000,0]] as const;
  // The file's first test leaves Lead and its sixty Conversations: this one starts from Lead alone. Its rows are written
  // before the fake Engine starts (`leadsEngine`).
- query(`do $$ begin
+ await query(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','f6730000-0000-0000-0000-000000000001','Lead',true,'${profile}')
    on conflict (id) do nothing;
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
   delete from public.conversations where company_id='${company}' and person_id='${owner}';
  end $$;`);
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values
+ await query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values
   ${chats.map((_,index)=>`('${id(index+1)}','${company}','${owner}','${lead}','Lead','session-${made}-${id(index+1)}')`).join(',')}`);
  await leadsEngine();
  const now=Math.floor(Date.now()/1000);
@@ -186,19 +185,18 @@ test('A person filters their Conversations by status and archived, and orders th
 // outside it that row's own menu, with the selection kept. Three of the Owner's Conversations with Lead, none of them at work.
 const chatId=(n:number)=>`c2533000-0000-0000-0000-${String(n).padStart(12,'0')}`;
 const planNames=['Alpha plan','Bravo plan','Charlie plan'];
-async function threeConversations(language:'en'|'ar') {
+async function threeConversations() {
  const made=randomUUID().slice(0,8);
- query(`do $$ begin
+ await query(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','f6730000-0000-0000-0000-000000000001','Lead',true,'${profile}')
    on conflict (id) do update set company_id=excluded.company_id,connection_id=excluded.connection_id,name=excluded.name,is_default=true,profile=excluded.profile;
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
   delete from public.conversations where company_id='${company}' and person_id='${owner}';
  end $$;`);
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values
+ await query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values
   ${planNames.map((_,index)=>`('${chatId(index+1)}','${company}','${owner}','${lead}','Lead','session-${made}-${chatId(index+1)}')`).join(',')}`);
  await leadsEngine();
- query(`update public.people set language='${language}' where id='${owner}'`);
  const now=Math.floor(Date.now()/1000);
  planNames.forEach((words,index)=>fake.settings.sessions.set(`session-${made}-${chatId(index+1)}`,{profile,messages:[{role:'user',content:words,timestamp:now-600*(index+1)}]}));
 }
@@ -216,7 +214,7 @@ async function dotsItems(page:Page,row:Locator) {
 
 test('a right-click on a Conversation opens its menu at the pointer, and on a selected one the acts on the selection, which keep their Undo',async({page})=>{
  test.setTimeout(120000);
- await threeConversations('en');
+ await threeConversations();
  await signIn(page,'omar@example.com','/c/rs-learning/conversations');
  const rows=page.locator('.cv-list .cv-row');
  await expect(rows).toHaveCount(3,{timeout:20000});
@@ -278,52 +276,11 @@ test('a right-click on a Conversation opens its menu at the pointer, and on a se
  await expect(bar).toContainText('1 selected');
 });
 
-test('in Arabic the right-click menus of a row and of the selection are the ⋯ menu\'s and the bar\'s, right to left',async({page})=>{
- test.setTimeout(120000);
- await threeConversations('ar');
- try {
-  await signIn(page,'omar@example.com','/c/rs-learning/conversations');
-  const rows=page.locator('.cv-list .cv-row');
-  await expect(rows).toHaveCount(3,{timeout:20000});
-  expect(await page.locator('html').getAttribute('dir')).toBe('rtl');
-  const menu=page.getByRole('menu');
-  const row=listedRow(page,'Alpha plan');
-  const own=await dotsItems(page,row);
-  expect(own).toHaveLength(4);
-  await row.click({button:'right'});
-  await expect(menu).toBeVisible();
-  expect(await menu.evaluate(element=>getComputedStyle(element).direction)).toBe('rtl');
-  expect(await itemsOf(menu)).toEqual(own);
-  expect(own).toEqual(expect.arrayContaining(['افتح في تبويب جديد','انسخ الرابط']));
-  await page.keyboard.press('Escape');
-  await expect(menu).toHaveCount(0);
-  await page.getByRole('button',{name:'اختار كذا محادثة'}).click();
-  await page.getByRole('checkbox',{name:'اختار Alpha plan'}).click();
-  await page.getByRole('checkbox',{name:'اختار Bravo plan'}).click();
-  // A row outside the selection: its own menu, and the selection as it was.
-  await listedRow(page,'Charlie plan').click({button:'right'});
-  await expect(menu).toBeVisible();
-  expect(await itemsOf(menu)).toEqual(own);
-  await expect(page.getByRole('checkbox',{name:'اختار Alpha plan'})).toHaveAttribute('aria-checked','true');
-  await expect(page.getByRole('checkbox',{name:'اختار Bravo plan'})).toHaveAttribute('aria-checked','true');
-  await expect(page.getByRole('checkbox',{name:'اختار Charlie plan'})).toHaveAttribute('aria-checked','false');
-  await page.keyboard.press('Escape');
-  // A selected row: the bar's act over both chosen, by Shift+F10 on its link.
-  await row.getByRole('link').focus();
-  await page.keyboard.press('Shift+F10');
-  await expect(menu).toBeVisible();
-  expect(await itemsOf(menu)).toEqual(['أرشفهم']);
-  await menu.getByRole('menuitem',{name:/^أرشفهم/}).click();
-  await expect(rows).toHaveCount(1);
-  await expect(listedRow(page,'Charlie plan')).toHaveCount(1);
- } finally { query(`update public.people set language='en' where id='${owner}'`); }
-});
-
 test.describe('on a phone',()=>{
  test.use({hasTouch:true,viewport:{width:390,height:844},isMobile:true});
  test('a finger that rests for half a second on a row opens its menu, or the selection\'s on a selected row',async({page})=>{
   test.setTimeout(120000);
-  await threeConversations('en');
+  await threeConversations();
   await signIn(page,'omar@example.com','/c/rs-learning/conversations');
   const rows=page.locator('.cv-list .cv-row');
   await expect(rows).toHaveCount(3,{timeout:20000});

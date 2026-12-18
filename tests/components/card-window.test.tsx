@@ -2,7 +2,6 @@ import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { CardWindow } from '@/app/card-window';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { LooksProvider } from '@/lib/agent-looks-client';
 import type { CompanyCard } from '@/lib/company-card.mjs';
 import '@/app/globals.css';
@@ -24,25 +23,26 @@ const cardOf = (id: string, comments: CompanyCard['comments'], activity: Company
  createdAt: null, completedAt: null, description: '', summary: null, result: null, fieldsRead: true, priority: 0, workspaceKind: null, workspacePath: null, skills: [], goalMode: false, goalMaxTurns: null,
  modelOverride: null, providerOverride: null, waitsFor: [], waitedBy: [], childResults: [], diagnostics: [], comments, review: null, activity, runs: [], files: [],
 });
-const openCard = async (more: Partial<CompanyCard>, language: 'en' | 'ar' = 'en') => {
+const openCard = async (more: Partial<CompanyCard>) => {
  const id = `t_${String(++made).padStart(8, '0')}`;
  const card: CompanyCard = { ...cardOf(id, [], []), ...more };
  vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url.startsWith('/api/board/card?') ? { card } : {}), { status: url.startsWith('/api/board/card?') ? 200 : 404, headers: { 'Content-Type': 'application/json' } }));
- const screen = await render(<LanguageProvider language={language}><LooksProvider looks={{ agents: {}, removed: {} }}><div className="gw">
+ const screen = await render(<><LooksProvider looks={{ agents: {}, removed: {} }}><div className="gw">
   <CardWindow company={company} id={id} me="p1" seen={null} writer={true} cardHref={id => `/c/rs-learning/work/kanban/${id}`} fileHref={() => '#'} showCard={() => {}} onBoard={() => {}} onClose={() => {}}/>
- </div></LooksProvider></LanguageProvider>);
+ </div></LooksProvider></>);
  return { screen, id };
 };
-const open = async (comments: CompanyCard['comments'], language: 'en' | 'ar' = 'en', activity: CompanyCard['activity'] = []) => {
- const { screen } = await openCard({ comments, activity }, language);
+const open = async (comments: CompanyCard['comments'], activity: CompanyCard['activity'] = []) => {
+ const { screen } = await openCard({ comments, activity });
  const panel = () => screen.getByRole('tabpanel').element();
  await expect.poll(() => panel().querySelector('.lg-note')).not.toBeNull();
  return { screen, panel, note: () => panel().querySelector('.lg-note') as HTMLElement };
 };
 
-// #1357: an archive and its restore are two lines of the Card's Activity, in either language.
-test.each([['en', ['Archived', 'Restored']], ['ar', ['اتأرشفت', 'رجعت من الأرشيف']]] as const)('in the %s interface an archive and its restore read as two lines', async (language, words) => {
- const { screen, panel } = await open([{ id: 1, author: { person: 'Omar Abdo' }, body: 'Hi.', at: null }], language,
+// #1357: an archive and its restore are two lines of the Card's Activity.
+test('an archive and its restore read as two lines', async () => {
+ const words = ['Archived', 'Restored'] as const;
+ const { screen, panel } = await open([{ id: 1, author: { person: 'Omar Abdo' }, body: 'Hi.', at: null }],
   [{ id: 5, kind: 'archived', at: null, agent: null }, { id: 7, kind: 'restored', at: null, agent: null }]);
  const tab = screen.container.querySelectorAll<HTMLElement>('[role="tab"]')[1];
  tab.click();
@@ -67,8 +67,8 @@ test('a to-do line in a comment is drawn as a mark nobody can tick there', async
  expect(panel().querySelector('button[role="checkbox"]')).toBeNull();
 });
 
-test.each(['en', 'ar'] as const)('in the %s interface each block of a comment keeps its own direction: an Arabic line with English names reads right to left beside an English one', async language => {
- const { note } = await open([{ id: 1, author: { agent: ads }, body: '**المطلوب من الأدمن**: ربط `Meta Pixel`\n\nThe `Pixel` is fine.', at: null }], language);
+test('each block of a comment keeps its own direction: an Arabic line with English names reads right to left beside an English one', async () => {
+ const { note } = await open([{ id: 1, author: { agent: ads }, body: '**المطلوب من الأدمن**: ربط `Meta Pixel`\n\nThe `Pixel` is fine.', at: null }]);
  const [arabic, english] = [...note().querySelectorAll('.de-b')] as HTMLElement[];
  expect(arabic.matches(':dir(rtl)')).toBe(true);
  expect(english.matches(':dir(ltr)')).toBe(true);
@@ -164,7 +164,7 @@ test('at 390 wide a long inline-code file name wraps inside the window with no s
 // #1883: a Card whose Agent asked the same again is handed by the Engine to a person (`block_loop_detected`, in triage):
 // the board read names it a question in Waiting on you, and its window asks the latest blocked Run's question with the
 // answer box, which sends an answer, and its Activity says in words that it was asked again and waits for a person.
-test.each([['en', 'Stopped on the same question again: it waits for a person'], ['ar', 'وقف عند نفس السؤال تاني: مستني حد يرد']] as const)('in the %s interface a Card asked again shows its question, the answer box, and the hand-over in its Activity', async (language, line) => {
+test.each([['en', 'Stopped on the same question again: it waits for a person']] as const)('in the %s interface a Card asked again shows its question, the answer box, and the hand-over in its Activity', async (language, line) => {
  const id = `t_${String(++made).padStart(8, '0')}`;
  const posted: unknown[] = [];
  const card: CompanyCard = { ...cardOf(id, [], [{ id: 3, kind: 'blocked', at: null, agent: ads }, { id: 9, kind: 'block_loop_detected', at: null, agent: ads }]),
@@ -174,9 +174,9 @@ test.each([['en', 'Stopped on the same question again: it waits for a person'], 
   if (url.startsWith('/api/board/card/comments')) { posted.push(JSON.parse(String(init?.body))); return new Response(JSON.stringify({}), { status: 200, headers: { 'Content-Type': 'application/json' } }); }
   return new Response('{}', { status: 404, headers: { 'Content-Type': 'application/json' } });
  });
- const screen = await render(<LanguageProvider language={language}><LooksProvider looks={{ agents: {}, removed: {} }}><div className="gw">
+ const screen = await render(<><LooksProvider looks={{ agents: {}, removed: {} }}><div className="gw">
   <CardWindow company={company} id={id} me="p1" seen={null} writer={true} cardHref={id => `/c/rs-learning/work/kanban/${id}`} fileHref={() => '#'} showCard={() => {}} onBoard={() => {}} onClose={() => {}}/>
- </div></LooksProvider></LanguageProvider>);
+ </div></LooksProvider></>);
  await expect.poll(() => screen.container.querySelector('.cw-call__q')?.textContent).toBe('Here is the draft with your two hooks. OK?');
  const box = screen.container.querySelector<HTMLTextAreaElement>('#cw-ans');
  expect(box).not.toBeNull();
@@ -224,9 +224,9 @@ test('a Card opened on another board is read and commented on that board', async
   asked.push(url);
   return new Response(JSON.stringify(url.startsWith('/api/board/card?') ? { card: cardOf('t_3338aaaa', [], []) } : {}), { status: 200, headers: { 'Content-Type': 'application/json' } });
  });
- const screen = await render(<LanguageProvider language="en"><LooksProvider looks={{ agents: {}, removed: {} }}><div className="gw">
+ const screen = await render(<><LooksProvider looks={{ agents: {}, removed: {} }}><div className="gw">
   <CardWindow company={company} cardBoard="nile" id="t_3338aaaa" me="p1" seen={null} writer cardHref={id => `/c/rs-learning/work/kanban?card=${id}`} fileHref={() => '#'} showCard={() => {}} onBoard={() => {}} onClose={() => {}}/>
- </div></LooksProvider></LanguageProvider>);
+ </div></LooksProvider></>);
  await expect.poll(() => asked.some(url => url.startsWith('/api/board/card?') && url.includes('board=nile'))).toBe(true);
  await screen.getByLabelText('Write a comment').fill('October, the whole month.');
  await screen.getByRole('button', { name: 'Post the comment' }).click();

@@ -1,4 +1,4 @@
-import { api, between, canvas, el, moveOf, placedAmong, rtl, say, t } from './shared.js';
+import { api, between, canvas, el, moveOf, placedAmong, say, t } from './shared.js';
 import { actsOffered, askCardFromImage } from './acts.js';
 import { boardId, currentList, load, moving, refresh, write } from './board.js';
 import { saved } from './changes.js';
@@ -77,7 +77,7 @@ export function drawMenu(list) {
   const body = el('div', { class: 'pop-body panel-body' });
   const box = el('div', { class: 'list-menu pop panel', role: 'dialog', 'aria-label': title, tabindex: '-1', onkeydown },
     el('div', { class: 'pop-head' },
-      el('button', { type: 'button', class: 'back', 'aria-label': t('back'), text: rtl ? '›' : '‹', onclick: () => openPanel(list, 'menu') }),
+      el('button', { type: 'button', class: 'back', 'aria-label': t('back'), text: '‹', onclick: () => openPanel(list, 'menu') }),
       el('h2', { text: title }),
       el('button', { type: 'button', class: 'close', 'aria-label': t('close'), text: '×', onclick: () => closeMenu(list) })),
     body);
@@ -134,7 +134,7 @@ export function placeMenu() {
   const width = box.getBoundingClientRect().width, at = button.getBoundingClientRect();
   // Opened by a right-click on the list's head (right-click.js, #2536): its start corner at the pointer.
   const pointer = held.menuAt;
-  const left = Math.min(Math.max(4, pointer ? (rtl ? pointer.x - width : pointer.x) : rtl ? at.right - width : at.left), innerWidth - width - 4);
+  const left = Math.min(Math.max(4, pointer ? pointer.x : at.left), innerWidth - width - 4);
   let top = pointer ? pointer.y : at.bottom + 8;
   const height = box.getBoundingClientRect().height;
   if (top + height > innerHeight - 4) top = Math.max(4, innerHeight - 4 - height);

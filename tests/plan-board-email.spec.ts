@@ -13,14 +13,14 @@ import { signIn } from './sign-in';
 // (playwright.config.ts). A person chooses how often they are emailed their notifications, and of which events; an
 // email goes only to someone who may still see the card. Each person's own address for a board takes a Plan card in
 // the list and position they chose; their own address for a card takes a comment by them. A message from anyone else
-// is dropped, and nothing is written. First at the HTTP interface, then as people see it, in English and in Arabic.
+// is dropped, and nothing is written. First at the HTTP interface, then as people see it, in English.
 const people={
  omar:'20000000-0000-0000-0000-000000000001', manager:'20000000-0000-0000-0000-000000000002', reviewer:'20000000-0000-0000-0000-000000000003',
  viewer:'20000000-0000-0000-0000-000000000004', multi:'20000000-0000-0000-0000-000000000005',
 };
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const company='10000000-0000-0000-0000-000000000001';
-const {en,ar}=cataloguesOf('addons/plan-board/messages');
+const {en}=cataloguesOf('addons/plan-board/messages');
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 const allEvents=['mentions','comments','dueDates','removedFromCard','attachments','cardsCreated','cardsMoved','cardsArchived'];
 
@@ -105,7 +105,7 @@ test('through the gate, notifications are emailed as each person chose and only 
   expect(await call(member.request,'PUT','email',{frequency:'instantly',events:allEvents.filter(event=>event!=='cardsMoved')}))
    .toEqual({status:200,body:{sending:true,frequency:'instantly',events:allEvents.filter(event=>event!=='cardsMoved')}});
 
-  // Instantly: put on the card, then a comment on it, are emailed to the Member within moments, in their language,
+  // Instantly: put on the card, then a comment on it, are emailed to the Member within moments, in English,
   // each with a link to the card on the install. A move, an event they turned off, is not.
   expect((await call(admin.request,'POST',`cards/${brief}/members`,{person:people.manager})).status).toBeLessThan(300);
   expect((await call(admin.request,'POST',`cards/${brief}/comments`,{body:'Draft by Friday'})).status).toBe(201);
@@ -203,7 +203,7 @@ test('through the gate, notifications are emailed as each person chose and only 
    expect(moved.status).toBe(200);
    expect((await laneRowsAsync(`select board_id from plan_board.activity where kind='card.created' and after->>'name'='Race ${round}'`))).toEqual([{board_id:board}]);
   }
-  // Email me this address: sent to the Member's own email, in their language.
+  // Email me this address: sent to the Member's own email.
   expect(await call(member.request,'POST',`boards/${board}/email/send`)).toEqual({status:200,body:{sent:true}});
   await expect.poll(()=>mailsTo('manager@example.com').filter(mail=>mail.subject===en.boardEmailSubject).length,{timeout:20000}).toBe(1);
   expect(mailsTo('manager@example.com').find(mail=>mail.subject===en.boardEmailSubject)?.text).toContain(renewed.address);
@@ -402,92 +402,89 @@ async function openPanel(inner:FrameLocator,t:Record<string,string>,item:string)
  await inner.locator(`#menu-${item}`).click();
 }
 
-for(const language of ['en','ar'] as const) {
- const t=language==='ar'?ar:en;
- test(`a Member chooses their email notifications in the bell and reads their board's email address, in ${language==='en'?'English':'Arabic'}`,async({browser,request})=>{
-  await query(`update public.people set language='${language}' where id in ('${people.reviewer}','${people.manager}','${people.multi}')`);
-  await query(`delete from plan_board.email_settings where person_id='${people.manager}'`);
-  const admin=await signedIn(browser,'reviewer@example.com');
-  const member=await signedIn(browser,'manager@example.com');
-  const observer=await signedIn(browser,'multi@example.com');
-  try {
-   const board=(await call(admin.request,'POST','boards',{name:`Mail ${language}`})).body.id as string;
-   expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.manager,role:'member'})).status).toBe(201);
-   expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.multi,role:'observer'})).status).toBe(201);
-   const ideas=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
-   const doing=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Doing'})).body.id as string;
+const t=en;
+test(`a Member chooses their email notifications in the bell and reads their board's email address`,async({browser,request})=>{
+ await query(`delete from plan_board.email_settings where person_id='${people.manager}'`);
+ const admin=await signedIn(browser,'reviewer@example.com');
+ const member=await signedIn(browser,'manager@example.com');
+ const observer=await signedIn(browser,'multi@example.com');
+ try {
+  const board=(await call(admin.request,'POST','boards',{name:`Mail en`})).body.id as string;
+  expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.manager,role:'member'})).status).toBe(201);
+  expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.multi,role:'observer'})).status).toBe(201);
+  const ideas=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const doing=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Doing'})).body.id as string;
 
-   // The bell: Email notifications, as the reading words them; Periodically at first, with every event.
-   await member.page.goto(frame);
-   const inner=inside(member.page);
-   await expect(inner.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
-   await inner.locator('#bell').click();
-   const panel=inner.getByRole('dialog',{name:t.notificationsTitle});
-   const section=panel.getByRole('region',{name:t.emailTitle});
-   await expect(section).toBeVisible();
-   const frequency=section.getByRole('combobox',{name:t.emailFrequency});
-   await expect(frequency).toHaveValue('periodically');
-   await expect(section.getByText(t.emailFrequencySaid)).toBeVisible();
-   await expect(section.getByRole('group',{name:t.emailEvents})).toBeVisible();
-   for(const event of allEvents) await expect(section.locator(`#email-event-${event}`)).toBeChecked();
-   await expect(section.getByRole('checkbox',{name:t.emailEventComments})).toBeChecked();
-   await member.page.screenshot({path:test.info().outputPath(`bell-email-${language}.png`)});
-   // Instantly, without Cards moved; then Never, which turns the events off.
-   await frequency.selectOption('instantly');
-   await expect(section.locator('#bell-email-said')).toHaveText(t.emailSaved);
-   await section.getByRole('checkbox',{name:t.emailEventCardsMoved}).uncheck();
-   await expect(section.getByRole('checkbox',{name:t.emailEventCardsMoved})).not.toBeChecked();
-   await expect.poll(async()=>(await call(member.request,'GET','email')).body).toEqual({sending:true,frequency:'instantly',events:allEvents.filter(event=>event!=='cardsMoved')});
-   await frequency.selectOption('never');
-   await expect(section.getByText(t.emailNeverSaid)).toBeVisible();
-   await expect(section.getByText(t.emailEventsOff)).toBeVisible();
-   await expect(section.getByRole('checkbox',{name:t.emailEventComments})).toBeDisabled();
-   await frequency.selectOption('instantly');
-   await expect(section.getByRole('checkbox',{name:t.emailEventComments})).toBeEnabled();
+  // The bell: Email notifications, as the reading words them; Periodically at first, with every event.
+  await member.page.goto(frame);
+  const inner=inside(member.page);
+  await expect(inner.locator('html')).toHaveAttribute('lang','en');
+  await inner.locator('#bell').click();
+  const panel=inner.getByRole('dialog',{name:t.notificationsTitle});
+  const section=panel.getByRole('region',{name:t.emailTitle});
+  await expect(section).toBeVisible();
+  const frequency=section.getByRole('combobox',{name:t.emailFrequency});
+  await expect(frequency).toHaveValue('periodically');
+  await expect(section.getByText(t.emailFrequencySaid)).toBeVisible();
+  await expect(section.getByRole('group',{name:t.emailEvents})).toBeVisible();
+  for(const event of allEvents) await expect(section.locator(`#email-event-${event}`)).toBeChecked();
+  await expect(section.getByRole('checkbox',{name:t.emailEventComments})).toBeChecked();
+  await member.page.screenshot({path:test.info().outputPath(`bell-email-en.png`)});
+  // Instantly, without Cards moved; then Never, which turns the events off.
+  await frequency.selectOption('instantly');
+  await expect(section.locator('#bell-email-said')).toHaveText(t.emailSaved);
+  await section.getByRole('checkbox',{name:t.emailEventCardsMoved}).uncheck();
+  await expect(section.getByRole('checkbox',{name:t.emailEventCardsMoved})).not.toBeChecked();
+  await expect.poll(async()=>(await call(member.request,'GET','email')).body).toEqual({sending:true,frequency:'instantly',events:allEvents.filter(event=>event!=='cardsMoved')});
+  await frequency.selectOption('never');
+  await expect(section.getByText(t.emailNeverSaid)).toBeVisible();
+  await expect(section.getByText(t.emailEventsOff)).toBeVisible();
+  await expect(section.getByRole('checkbox',{name:t.emailEventComments})).toBeDisabled();
+  await frequency.selectOption('instantly');
+  await expect(section.getByRole('checkbox',{name:t.emailEventComments})).toBeEnabled();
 
-   // Email-to-board, from the board's menu: the Member's address, the list and position their cards land in.
-   await member.page.goto(`${frame}/b/${board}`);
-   await expect(inner.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
-   await openPanel(inner,t,'email');
-   const address=inner.locator('#board-email-address');
-   await expect(address).toHaveValue(new RegExp(`^[a-z2-7]{24}@${receivingDomain.replaceAll('.','\\.')}$`));
-   await expect(address).toHaveAttribute('dir','ltr');
-   await expect(inner.getByLabel(t.boardEmailAddress)).toBeVisible();
-   await expect(inner.getByText(t.boardEmailSaid)).toBeVisible();
-   await expect(inner.getByText(t.boardEmailList)).toBeVisible();
-   await expect(inner.locator('#board-email-list')).toHaveValue(ideas);
-   await expect(inner.locator('#board-email-position')).toHaveValue('bottom');
-   await inner.locator('#board-email-list').selectOption(doing);
-   await inner.locator('#board-email-position').selectOption('top');
-   await expect.poll(async()=>(await call(member.request,'GET',`boards/${board}/email`)).body).toMatchObject({list:doing,position:'top'});
-   await member.page.screenshot({path:test.info().outputPath(`board-email-${language}.png`)});
-   const was=await address.inputValue();
-   await inner.getByRole('button',{name:t.boardEmailRenew}).click();
-   await expect(inner.getByText(t.boardEmailRenewed)).toBeVisible();
-   await expect(address).not.toHaveValue(was);
-   await inner.getByRole('button',{name:t.boardEmailSend}).click();
-   await expect(inner.getByText(t.boardEmailSent)).toBeVisible();
-   await expect.poll(()=>mailsTo('manager@example.com').filter(mail=>mail.subject===t.boardEmailSubject&&mail.text?.includes(`Mail ${language}`)).length,{timeout:20000}).toBe(1);
-   const sentAddress=mailsTo('manager@example.com').find(mail=>mail.subject===t.boardEmailSubject&&mail.text?.includes(`Mail ${language}`));
-   expect(sentAddress?.raw).toMatch(new RegExp(`^Content-Language: ${language}$`,'m'));
+  // Email-to-board, from the board's menu: the Member's address, the list and position their cards land in.
+  await member.page.goto(`${frame}/b/${board}`);
+  await expect(inner.locator('html')).toHaveAttribute('lang','en');
+  await openPanel(inner,t,'email');
+  const address=inner.locator('#board-email-address');
+  await expect(address).toHaveValue(new RegExp(`^[a-z2-7]{24}@${receivingDomain.replaceAll('.','\\.')}$`));
+  await expect(address).toHaveAttribute('lang','en');
+  await expect(inner.getByLabel(t.boardEmailAddress)).toBeVisible();
+  await expect(inner.getByText(t.boardEmailSaid)).toBeVisible();
+  await expect(inner.getByText(t.boardEmailList)).toBeVisible();
+  await expect(inner.locator('#board-email-list')).toHaveValue(ideas);
+  await expect(inner.locator('#board-email-position')).toHaveValue('bottom');
+  await inner.locator('#board-email-list').selectOption(doing);
+  await inner.locator('#board-email-position').selectOption('top');
+  await expect.poll(async()=>(await call(member.request,'GET',`boards/${board}/email`)).body).toMatchObject({list:doing,position:'top'});
+  await member.page.screenshot({path:test.info().outputPath(`board-email-en.png`)});
+  const was=await address.inputValue();
+  await inner.getByRole('button',{name:t.boardEmailRenew}).click();
+  await expect(inner.getByText(t.boardEmailRenewed)).toBeVisible();
+  await expect(address).not.toHaveValue(was);
+  await inner.getByRole('button',{name:t.boardEmailSend}).click();
+  await expect(inner.getByText(t.boardEmailSent)).toBeVisible();
+  await expect.poll(()=>mailsTo('manager@example.com').filter(mail=>mail.subject===t.boardEmailSubject&&mail.text?.includes(`Mail en`)).length,{timeout:20000}).toBe(1);
+  const sentAddress=mailsTo('manager@example.com').find(mail=>mail.subject===t.boardEmailSubject&&mail.text?.includes(`Mail en`));
+  expect(sentAddress?.raw).toMatch(new RegExp(`^Content-Language: en$`,'m'));
 
-   // A card emailed in lands at the top of Doing, live on the page, and its activity says it was emailed.
-   expect((await deliver(request,await address.inputValue(),{from:'manager@example.com',subject:`Emailed ${language}`,text:'From the inbox'})).status).toBe(201);
-   const doingList=inner.locator('.list').filter({has:inner.locator('.list-name',{hasText:'Doing'})});
-   await expect(doingList.locator('.card').first()).toContainText(`Emailed ${language}`);
-   await inner.locator('#board-menu-back').click();
-   await inner.locator('#menu-activity').click();
-   await expect(inner.getByText(fill(t.didCardEmailed,'مدير',`Emailed ${language}`,'Doing'))).toBeVisible();
+  // A card emailed in lands at the top of Doing, live on the page, and its activity says it was emailed.
+  expect((await deliver(request,await address.inputValue(),{from:'manager@example.com',subject:`Emailed en`,text:'From the inbox'})).status).toBe(201);
+  const doingList=inner.locator('.list').filter({has:inner.locator('.list-name',{hasText:'Doing'})});
+  await expect(doingList.locator('.card').first()).toContainText(`Emailed en`);
+  await inner.locator('#board-menu-back').click();
+  await inner.locator('#menu-activity').click();
+  await expect(inner.getByText(fill(t.didCardEmailed,'مدير',`Emailed en`,'Doing'))).toBeVisible();
 
-   // An Observer, who may not comment, sees the feature as disabled, and is given no address.
-   await observer.page.goto(`${frame}/b/${board}`);
-   const seen=inside(observer.page);
-   await openPanel(seen,t,'email');
-   await expect(seen.locator('#board-email-disabled')).toHaveText(t.boardEmailNoComment);
-   await expect(seen.locator('#board-email-address')).toHaveCount(0);
-   await observer.page.screenshot({path:test.info().outputPath(`board-email-observer-${language}.png`)});
-  } finally {
-   await Promise.all([admin.context.close(),member.context.close(),observer.context.close()]);
-  }
- });
-}
+  // An Observer, who may not comment, sees the feature as disabled, and is given no address.
+  await observer.page.goto(`${frame}/b/${board}`);
+  const seen=inside(observer.page);
+  await openPanel(seen,t,'email');
+  await expect(seen.locator('#board-email-disabled')).toHaveText(t.boardEmailNoComment);
+  await expect(seen.locator('#board-email-address')).toHaveCount(0);
+  await observer.page.screenshot({path:test.info().outputPath(`board-email-observer-en.png`)});
+ } finally {
+  await Promise.all([admin.context.close(),member.context.close(),observer.context.close()]);
+ }
+});

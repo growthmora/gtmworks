@@ -11,6 +11,6 @@ decision: new (#805)
 
 ## Cases
 
-| `contrast.spec.ts` "every key screen keeps its text at 4.5:1 in ar, dark and light" | stays | Contrast is never removed (#218): the visual lane measured it beside its pictures, and it is measured here on its own now that the lane is gone (#805). |
-| `contrast.spec.ts` "every key screen keeps its text at 4.5:1 in en, dark and light" | stays | Contrast is never removed (#218), in both languages: the lane measured the quiet labels in English too (#257, #805). |
-| `contrast.spec.ts` "the sign-in page keeps its text at 4.5:1 in the dark theme, in Arabic and English at 1440 and 390" | stays | Contrast is never removed (#218): the page a visitor sees first, signed out, so it has no Member's language (#805). |
+| `contrast.spec.ts` "every key screen keeps its text at 4.5:1 in ar, dark and light" | removed | #3700: the Arabic interface, right-to-left layout and light theme are gone (ADR 0070), so there is nothing of its own left to prove. |
+| `contrast.spec.ts` "every key screen keeps its text at 4.5:1 in the dark theme, and its quiet labels weaker than the body" | stays | Contrast is never removed (#218): the lane measures the quiet labels too (#257, #805), on the one English, dark interface since #3700 (ADR 0070). |
+| `contrast.spec.ts` "the sign-in page keeps its text at 4.5:1 in the dark theme at 1440 and 390" | stays | Contrast is never removed (#218): the page a visitor sees first, signed out, so it has no Member's language (#805). Since #3700 one English, dark test (ADR 0070). |

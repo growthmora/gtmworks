@@ -6,7 +6,7 @@ import { messages as appMessages } from '../lib/i18n.mjs';
 
 // #384, ADR 0018: a Company signs in once on the root profile of its own Engine. The code that told an install with one
 // Company from an install with several, the "shared sign-in" state and the warning that two Companies share an Engine
-// are gone from the sources, the screens, both catalogues and the tests — this file names them so it leaves itself out.
+// are gone from the sources, the screens, the catalogue and the tests — this file names them so it leaves itself out.
 const removed=['oneCompany','one_company','install_has_one_company','bundled_engine_shared','sharedEngine','sharedEngineWarning','signInShared','signInSharedWarning','signInOneCompany','signInOwnSpace'];
 const roots=['app','lib','components','worker','scripts','supabase/tests','tests'];
 const skip=new Set(['tests/company-sign-in.test.mjs','tests/ci-logs']);
@@ -24,10 +24,9 @@ test('the one-Company-or-several sign-in, the shared sign-in state and the share
  }
 });
 
-test('the sign-in page says one account serves one Company, in both languages, and Settings shows the Claude command', () => {
- const en=appMessages.en; const ar=appMessages.ar;
+test('the sign-in page says one account serves one Company, and Settings shows the Claude command', () => {
+ const en=appMessages;
  assert.equal(en.signInOneAccount,'One account serves one Company.');
- assert.match(ar.signInOneAccount,/^[^A-Za-z]+$/,'the Arabic line is Arabic');
  const client=readFileSync('app/settings-providers.tsx','utf8');
  assert.match(client,/t\('signInOneAccount'\)/);
  assert.match(client,/gtmworks sign-in claude --company/);

@@ -5,7 +5,6 @@ import { userEvent } from 'vitest/browser';
 import { AppsList, AppDetail, type AppItem, type AppsPlace } from '@/app/settings-apps-client';
 import { redrawMark } from '@/app/settings-redraw';
 import en from '@/lib/messages/apps.en.json';
-import ar from '@/lib/messages/apps.ar.json';
 import { apps, appSearchWords, mergedState, type AppAgent } from '@/lib/app-catalogue.mjs';
 import { repository } from '../../lib/repository.mjs';
 
@@ -49,7 +48,7 @@ const items: AppItem[] = apps.map(app => {
   const [mine, writers] = states[app.key] ?? ['off', 'off'];
   const agents = [agent(lead, 'Lead', true, mine), agent(writer, 'Writer', true, writers), agent(helper, 'Helper', false, mine)];
   return { key: app.key, name: app.name, mark: app.mark, category: app.category, source: app.source, ...(app.url ? { url: app.url } : {}), ...(app.auth ? { auth: app.auth } : {}), ...(app.care ? { care: app.care } : {}), ...(app.preset ? { preset: app.preset } : {}), ...(app.docs ? { docs: app.docs } : {}), state: mergedState(agents), agents,
-    use: text[`use.${app.key}`], can: text[`can.${app.key}`], words: [app.name, ...[en, ar].flatMap(words => [`use.${app.key}`, `alias.${app.key}`].map(key => (words as Record<string, string>)[key]))].join(' ') };
+    use: text[`use.${app.key}`], can: text[`can.${app.key}`], words: [app.name, ...[en].flatMap(words => [`use.${app.key}`, `alias.${app.key}`].map(key => (words as Record<string, string>)[key]))].join(' ') };
 });
 const item = (key: string) => items.find(entry => entry.key === key)!;
 const settings: AppsPlace = { kind: 'address', slug: 'rs-learning' };
@@ -70,7 +69,7 @@ function answers(...bodies: [number, object][]) {
   return sent;
 }
 
-test('the list groups connected apps, apps waiting for the Owner and the rest apart, and searches in either language', async () => {
+test('the list groups connected apps, apps waiting for the Owner and the rest apart, and searches by an app\'s use line', async () => {
   const screen = await render(<AppsList company={company} place={settings} owner items={items} text={text}/>);
   // #1362: the count is the connected apps only; the one needing attention is told beside it.
   await expect.element(screen.getByText('1 connected')).toBeVisible();
@@ -83,7 +82,7 @@ test('the list groups connected apps, apps waiting for the Owner and the rest ap
   await expect.element(screen.getByRole('link', { name: 'Manage Klaviyo' })).toHaveAttribute('href', '/c/rs-learning/settings?section=apps&app=klaviyo');
   await expect.element(screen.getByRole('link', { name: 'Reconnect Notion' })).toBeVisible();
   await expect.element(screen.getByRole('link', { name: 'Connect Canva' })).toBeVisible();
-  await screen.getByRole('searchbox', { name: 'Search apps' }).fill('نوشن');
+  await screen.getByRole('searchbox', { name: 'Search apps' }).fill('pages and databases');
   expect(screen.getByRole('heading', { level: 5 }).elements().map(element => element.textContent)).toEqual(['Notion']);
   await screen.getByRole('searchbox', { name: 'Search apps' }).fill('zzz');
   await expect.element(screen.getByText('No app matches “zzz”')).toBeVisible();
@@ -187,7 +186,7 @@ test('a Member who is not the Owner is told an Administrator adds it, with no bu
 });
 
 test('"ads" finds the two ad apps, and each warns that it spends money (#3236)', async () => {
-  const screen = await render(<AppsList company={company} place={settings} owner items={items.map(entry => ({ ...entry, words: appSearchWords({ name: entry.name, style: entry.key, category: entry.category }, [en, ar]) }))} text={text}/>);
+  const screen = await render(<AppsList company={company} place={settings} owner items={items.map(entry => ({ ...entry, words: appSearchWords({ name: entry.name, style: entry.key, category: entry.category }, [en]) }))} text={text}/>);
   await screen.getByRole('searchbox', { name: 'Search apps' }).fill('ads');
   expect(screen.getByRole('heading', { level: 5 }).elements().map(element => element.textContent)).toEqual(['Meta Ads', 'TikTok Ads']);
   await screen.getByRole('searchbox', { name: 'Search apps' }).fill('tiktok');
@@ -226,19 +225,6 @@ test('a read that failed after a good one says the Skills cannot be read, not th
   await expect.element(screen.getByText('Your Agents’ Skills can’t be read right now, so one may reach it. Try again in a minute.')).toBeVisible();
 });
 
-test('the empty search says the same in Egyptian Arabic', async () => {
-  skillsRead([{ id: lead, name: 'Lead', skills: googleSkill }]);
-  const arabic: Record<string, string> = ar;
-  const arItems = items.map(entry => ({ ...entry, name: entry.key === 'own' ? arabic.ownName : entry.name }));
-  const screen = await render(<AppsList company="10000000-0000-0000-0000-0000000000a4" place={settings} owner items={arItems} text={arabic}/>);
-  await screen.getByRole('searchbox', { name: arabic.search }).fill('sheets');
-  await expect.element(screen.getByText(arabic.reachSkills)).toBeVisible();
-  await expect.element(screen.getByText('google-workspace')).toBeVisible();
-  await expect.element(screen.getByText(arabic.reachOwn.replace('{0}', arabic.ownName), { exact: false })).toBeVisible();
-  await screen.getByRole('searchbox', { name: arabic.search }).fill('zzz');
-  await expect.element(screen.getByText(arabic.reachNothing.replace('{0}', 'zzz'))).toBeVisible();
-});
-
 test('a Member who is not the Owner reads the states with no button', async () => {
   const screen = await render(<AppsList company={company} place={settings} owner={false} items={items} text={text}/>);
   // In Settings the line is the title's help (#614), behind its "i".
@@ -255,7 +241,7 @@ test('Connect opens the vendor\'s window at the click, points it at the sign-in 
   const open = vi.fn(() => opened);
   vi.stubGlobal('open', open);
   const sent = answers([200, { url: 'https://auth.canva.example/authorize?state=s' }], [200, { status: 'waiting' }], [200, { status: 'connected' }]);
-  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={item('canva')} text={text} failed={false}/>);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('canva')} text={text} failed={false}/>);
   await expect.element(screen.getByRole('heading', { name: 'Connect Canva' })).toBeVisible();
   await screen.getByRole('button', { name: 'Connect', exact: true }).click();
   expect(open).toHaveBeenCalledWith('about:blank', '_blank');
@@ -274,7 +260,7 @@ test('a refused connect closes the window it opened and says why, in the reader\
   const opened = { opener: {}, location: { href: 'about:blank' }, close: vi.fn() };
   vi.stubGlobal('open', vi.fn(() => opened));
   answers([409, { error: 'appsBusy' }]);
-  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={item('canva')} text={text} failed={false}/>);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('canva')} text={text} failed={false}/>);
   await screen.getByRole('button', { name: 'Connect', exact: true }).click();
   await expect.element(screen.getByRole('alert')).toHaveTextContent(text['error.appsBusy']);
   expect((opened.close as Mock).mock.calls.length).toBe(1);
@@ -282,7 +268,7 @@ test('a refused connect closes the window it opened and says why, in the reader\
 
 test('Disconnect asks first, naming the Agents that lose it, then turns the app off for every one and returns to the list', async () => {
   const sent = answers([200, { status: 'off' }]);
-  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={item('klaviyo')} text={text} failed={false}/>);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('klaviyo')} text={text} failed={false}/>);
   await screen.getByRole('button', { name: 'Disconnect Klaviyo' }).click();
   await expect.element(screen.getByText('Disconnect Klaviyo? Lead won’t be able to reach it until you connect it again.')).toBeVisible();
   expect(sent).toEqual([]);
@@ -302,14 +288,14 @@ test('a connected app\'s card shows the faces of the Agents that use it', async 
 });
 
 test('who uses it: one row per Agent with its own state, and a switch only where the Owner can turn it on or off for that Agent alone', async () => {
-  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={item('klaviyo')} text={text} failed={false}/>);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('klaviyo')} text={text} failed={false}/>);
   const rows = screen.getByRole('region', { name: 'Who uses it' }).getByRole('listitem');
   expect(rows.elements().map(row => row.querySelector('.panel-row__text')?.textContent)).toEqual(['LeadCan use it', 'WriterTurned off for it', 'HelperUses Lead’s apps until it has its own space']);
   await expect.element(screen.getByRole('switch', { name: 'Lead' })).toHaveAttribute('aria-checked', 'true');
   await expect.element(screen.getByRole('switch', { name: 'Writer' })).toHaveAttribute('aria-checked', 'false');
   expect(screen.getByRole('switch').elements()).toHaveLength(2);
   await expect.element(screen.getByRole('link', { name: 'Done' })).toBeVisible();
-  const member = await render(<AppDetail place={settings} company="c-1" owner={false} rtl={false} item={item('notion')} text={text} failed={false}/>);
+  const member = await render(<AppDetail place={settings} company="c-1" owner={false} item={item('notion')} text={text} failed={false}/>);
   expect(member.container.querySelectorAll('.panel-row').length).toBe(3);
   expect(member.container.querySelectorAll('[role="switch"], .panel-row button')).toHaveLength(0);
 });
@@ -318,7 +304,7 @@ test('turning an Agent on signs in for that Agent alone, and off turns it off fo
   const opened = { opener: {} as unknown, location: { href: 'about:blank' }, close: vi.fn() };
   vi.stubGlobal('open', vi.fn(() => opened));
   const sent = answers([200, { url: 'https://auth.klaviyo.example/authorize?state=s' }], [200, { status: 'connected' }], [200, { status: 'off' }]);
-  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={item('klaviyo')} text={text} failed={false}/>);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('klaviyo')} text={text} failed={false}/>);
   await screen.getByRole('switch', { name: 'Writer' }).click();
   await expect.element(screen.getByRole('status')).toHaveTextContent('Finish signing in to Klaviyo in its window.');
   await expect.element(screen.getByRole('switch', { name: 'Lead' })).toHaveAttribute('aria-disabled', 'true');
@@ -337,7 +323,7 @@ test('an Agent whose sign-in needs attention gets its own Reconnect', async () =
   const opened = { opener: {} as unknown, location: { href: 'about:blank' }, close: vi.fn() };
   vi.stubGlobal('open', vi.fn(() => opened));
   const sent = answers([409, { error: 'appsAgentNotOwn' }]);
-  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={item('notion')} text={text} failed={false}/>);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('notion')} text={text} failed={false}/>);
   expect(screen.getByRole('listitem').elements()[0].querySelector('.panel-row__d')?.textContent).toBe('Needs attention');
   await screen.getByRole('button', { name: 'Reconnect for Lead' }).click();
   await expect.element(screen.getByRole('alert')).toHaveTextContent(text['error.appsAgentNotOwn']);
@@ -379,7 +365,7 @@ test('the page of an App nobody signed in to says it waits, with Sign in for eac
   const opened = { opener: {} as unknown, location: { href: 'about:blank' }, close: vi.fn() };
   vi.stubGlobal('open', vi.fn(() => opened));
   const sent = answers([409, { error: 'appsAgentNotOwn' }]);
-  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={waitingMeta()} text={text} failed={false}/>);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={waitingMeta()} text={text} failed={false}/>);
   expect(screen.container.querySelector('.sheet__meta .badge')?.textContent).toBe('Waits for a sign-in');
   await expect.element(screen.getByText(text.waitingNote)).toBeVisible();
   expect(screen.getByRole('listitem').elements()[0].querySelector('.panel-row__d')?.textContent).toBe('Waits for a sign-in');
@@ -393,7 +379,7 @@ test('the page of an App nobody signed in to says it waits, with Sign in for eac
 // #947, #1025: the Engine's own short reason a server refused a test stands beside the Agent it refused.
 test('a refused test shows the Engine’s own short reason beside the affected Agent', async () => {
   const refused = { ...item('notion'), agents: item('notion').agents.map((agent, index) => index === 0 ? { ...agent, reason: 'Invalid key' } : agent) };
-  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={refused} text={text} failed={false}/>);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={refused} text={text} failed={false}/>);
   await expect.element(screen.getByText('Invalid key')).toBeVisible();
 });
 
@@ -401,7 +387,7 @@ test('a refused test shows the Engine’s own short reason beside the affected A
 test('an unchecked app whose install has no OAuth client still offers its retry, never Reconnect', async () => {
   const meta = item('meta-ads');
   const unchecked = { ...meta, state: 'unchecked' as const, clientNeeded: { guide: 'https://example.test/meta' }, agents: meta.agents.map(agent => ({ ...agent, state: 'unchecked' as const })) };
-  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={unchecked} text={text} failed={false}/>);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={unchecked} text={text} failed={false}/>);
   await expect.element(screen.getByRole('button', { name: 'Try again', exact: true })).toBeVisible();
   await expect.element(screen.getByRole('button', { name: 'Reconnect', exact: true })).not.toBeInTheDocument();
 });
@@ -410,7 +396,7 @@ test('who gets access: none picked is said and nothing is sent; each picked Agen
   const opened = { opener: {} as unknown, location: { href: 'about:blank' }, close: vi.fn() };
   vi.stubGlobal('open', vi.fn(() => opened));
   const sent = answers([200, { url: 'https://auth.gamma.example/a' }], [200, { status: 'connected' }], [200, { url: 'https://auth.gamma.example/b' }], [200, { status: 'connected' }]);
-  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={item('gamma')} text={text} failed={false}/>);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('gamma')} text={text} failed={false}/>);
   const lead_ = screen.getByRole('checkbox', { name: 'Lead' }), writer_ = screen.getByRole('checkbox', { name: 'Writer' });
   await expect.element(lead_).toHaveAttribute('aria-checked', 'true');
   await expect.element(writer_).toHaveAttribute('aria-checked', 'false');
@@ -433,9 +419,9 @@ test('who gets access: none picked is said and nothing is sent; each picked Agen
   expect(toast.mock.calls).toEqual([['Gamma connected · Lead, Writer']]);
 });
 
-test('no page of an app names the engine or shows a path, in either language', async () => {
-  for (const words of [en, ar] as Record<string, string>[]) for (const key of ['klaviyo', 'notion', 'canva']) for (const owner of [true, false]) {
-    const screen = await render(<AppDetail place={settings} company="c-1" owner={owner} rtl={words === ar} item={item(key)} text={words} failed={false}/>);
+test('no page of an app names the engine or shows a path', async () => {
+  for (const words of [en] as Record<string, string>[]) for (const key of ['klaviyo', 'notion', 'canva']) for (const owner of [true, false]) {
+    const screen = await render(<AppDetail place={settings} company="c-1" owner={owner} item={item(key)} text={words} failed={false}/>);
     expect(screen.container.textContent).not.toMatch(/hermes|هيرمس|هرمس|\b(co|ag)-[0-9a-f]|\/(opt|data|home|root|tmp)\/|config\.yaml|mcp_servers|profile/i);
     await screen.unmount();
   }
@@ -455,7 +441,7 @@ test('an Engine that cannot be read shows only that it cannot, and one that offe
 test('while a sign-in is followed, back is marked unavailable and has no address to leave by', async () => {
   vi.stubGlobal('open', vi.fn(() => ({ opener: {}, location: { href: 'about:blank' }, close: vi.fn() })));
   answers([200, { url: 'https://auth.notion.example/authorize?state=s' }]);
-  const attention = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={item('notion')} text={text} failed={false}/>);
+  const attention = await render(<AppDetail place={settings} company="c-1" owner item={item('notion')} text={text} failed={false}/>);
   const back = attention.getByRole('link', { name: 'Back to all apps' });
   await expect.element(back).toHaveAttribute('href', '/c/rs-learning/settings?section=apps');
   await expect.element(back).not.toHaveAttribute('aria-disabled');
@@ -473,7 +459,7 @@ test('while a sign-in is followed, back is marked unavailable and has no address
 test('a blocked sign-in window starts no sign-in, stays on the page and says how to allow it', async () => {
   vi.stubGlobal('open', vi.fn(() => null));
   const sent = answers();
-  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={item('canva')} text={text} failed={false}/>);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('canva')} text={text} failed={false}/>);
   await screen.getByRole('button', { name: 'Connect', exact: true }).click();
   await expect.element(screen.getByRole('alert')).toHaveTextContent('Your browser blocked the sign-in window. Allow pop-ups for this site and try again.');
   expect(sent, 'no sign-in was started').toEqual([]);
@@ -514,7 +500,7 @@ test('the own-tool card tests a server and adds it with no sign-in', async () =>
     }
     reads++; return Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 }));
   });
-  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={item('own')} text={text} failed={false}/>);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('own')} text={text} failed={false}/>);
   await expect.element(screen.getByRole('heading', { name: 'Your own tool (MCP)' })).toBeVisible();
   await screen.getByRole('textbox', { name: /Name/ }).fill('My CRM');
   await screen.getByRole('textbox', { name: /Address/ }).fill('https://crm.example/mcp');
@@ -541,7 +527,7 @@ test('the own-tool card adds a command that runs in the work sandbox, with its a
     }
     reads++; return Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 }));
   });
-  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={item('own')} text={text} failed={false}/>);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('own')} text={text} failed={false}/>);
   await screen.getByRole('textbox', { name: /Name/ }).fill('Design tool');
   await userEvent.selectOptions(screen.getByRole('combobox', { name: 'How it connects' }).element() as HTMLSelectElement, 'command');
   await expect.element(screen.getByRole('textbox', { name: /Address/ })).not.toBeInTheDocument();
@@ -561,22 +547,22 @@ test('the own-tool card adds a command that runs in the work sandbox, with its a
   await screen.unmount();
   const made: AppItem = { key: 'design-tool', name: 'design-tool', mark: 'DE', category: 'more', source: 'custom', auth: 'command', command: 'od', args: ['mcp', '--daemon-url', 'http://127.0.0.1:7456'], state: 'connected',
     use: text['use.command'], can: text['can.command'], words: 'design-tool', agents: [agent(lead, 'Lead', true, 'connected'), agent(writer, 'Writer', true, 'off')] };
-  const page = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={made} text={text} failed={false}/>);
+  const page = await render(<AppDetail place={settings} company="c-1" owner item={made} text={text} failed={false}/>);
   await expect.element(page.getByText(text.kindCommand)).toBeVisible();
   await expect.element(page.getByText('od mcp --daemon-url http://127.0.0.1:7456')).toBeVisible();
   await page.unmount();
   // A word with a space, or an empty one, is shown quoted, so two different commands never read the same.
-  const spaced = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={{ ...made, args: ['--name', 'my tool', ''] }} text={text} failed={false}/>);
+  const spaced = await render(<AppDetail place={settings} company="c-1" owner item={{ ...made, args: ['--name', 'my tool', ''] }} text={text} failed={false}/>);
   await expect.element(spaced.getByText("od --name 'my tool' ''")).toBeVisible();
   await spaced.unmount();
   // A Member's view carries no command (lib/company-app-items.ts keeps it for the Owner): no row is drawn.
-  const member = await render(<AppDetail place={settings} company="c-1" owner={false} rtl={false} item={{ ...made, command: undefined, args: undefined }} text={text} failed={false}/>);
+  const member = await render(<AppDetail place={settings} company="c-1" owner={false} item={{ ...made, command: undefined, args: undefined }} text={text} failed={false}/>);
   await expect.element(member.getByText(text.kindCommand)).toBeVisible();
   await expect.element(member.getByText('od mcp')).not.toBeInTheDocument();
 });
 
 // #1021: a command server's keys are typed as rows, name and a hidden value; Test and Add send them, and the card of an
-// added server lists their names only, in both languages.
+// added server lists their names only.
 test('the command card takes key rows with hidden values, and an added server\'s card lists their names only', async () => {
   const sent: Record<string, unknown>[] = [];
   vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
@@ -586,7 +572,7 @@ test('the command card takes key rows with hidden values, and an added server\'s
     }
     reads++; return Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 }));
   });
-  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={item('own')} text={text} failed={false}/>);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('own')} text={text} failed={false}/>);
   await screen.getByRole('textbox', { name: /Name/ }).fill('Odoo');
   await userEvent.selectOptions(screen.getByRole('combobox', { name: 'How it connects' }).element() as HTMLSelectElement, 'command');
   await screen.getByRole('textbox', { name: /^Command/ }).fill('uvx');
@@ -613,23 +599,21 @@ test('the command card takes key rows with hidden values, and an added server\'s
   // The card of the server that has it: the key's name, never its value.
   const made: AppItem = { key: 'odoo', name: 'odoo', mark: 'OD', category: 'more', source: 'custom', auth: 'command', command: 'uvx', args: ['odoo-mcp'], keys: ['ODOO_API_KEY'], state: 'connected',
     use: text['use.command'], can: text['can.command'], words: 'odoo', agents: [agent(lead, 'Lead', true, 'connected')] };
-  const page = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={made} text={text} failed={false}/>);
+  const page = await render(<AppDetail place={settings} company="c-1" owner item={made} text={text} failed={false}/>);
   await expect.element(page.getByRole('heading', { name: 'Keys' })).toBeVisible();
   expect(page.container.querySelector('#app-keys')?.textContent).toBe('ODOO_API_KEY');
   expect(page.container.querySelector('#app-key-ODOO_API_KEY')?.tagName).toBe('TEXTAREA');
   expect(page.container.textContent).not.toContain('odoo-secret-value');
   await page.unmount();
-  // The same rows in Egyptian Arabic.
-  const arabic = await render(<AppDetail place={settings} company="c-1" owner rtl item={item('own')} text={ar as Record<string, string>} failed={false}/>);
-  await userEvent.selectOptions(arabic.getByRole('combobox', { name: String(ar['kind']) }).element() as HTMLSelectElement, 'command');
-  await arabic.getByRole('button', { name: String(ar['addKey']) }).click();
-  await expect.element(arabic.getByRole('textbox', { name: `${ar['keyName']} 1` })).toBeVisible();
-  expect(arabic.getByRole('textbox', { name: `${ar['keyValue']} 1` }).element().tagName).toBe('TEXTAREA');
-  await expect.element(arabic.getByText(String(ar['keysNote']))).toBeVisible();
+  // The rows' note says how the keys are kept.
+  const form = await render(<AppDetail place={settings} company="c-1" owner item={item('own')} text={text} failed={false}/>);
+  await userEvent.selectOptions(form.getByRole('combobox', { name: 'How it connects' }).element() as HTMLSelectElement, 'command');
+  await form.getByRole('button', { name: 'Add a key' }).click();
+  await expect.element(form.getByText(text['keysNote'])).toBeVisible();
 });
 
 // #1022: each key row has an "as a file" switch; Test and Add send it, and the card of an added server marks which keys
-// are files, in both languages.
+// are files.
 test('a key row can be given as a file, and the card marks which keys are files', async () => {
   const sent: Record<string, unknown>[] = [];
   vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
@@ -639,7 +623,7 @@ test('a key row can be given as a file, and the card marks which keys are files'
     }
     reads++; return Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 }));
   });
-  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={item('own')} text={text} failed={false}/>);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('own')} text={text} failed={false}/>);
   await screen.getByRole('textbox', { name: /Name/ }).fill('GA4');
   await userEvent.selectOptions(screen.getByRole('combobox', { name: 'How it connects' }).element() as HTMLSelectElement, 'command');
   await screen.getByRole('textbox', { name: /^Command/ }).fill('uvx');
@@ -660,17 +644,9 @@ test('a key row can be given as a file, and the card marks which keys are files'
   await screen.unmount();
   const made: AppItem = { key: 'ga4', name: 'ga4', mark: 'GA', category: 'more', source: 'custom', auth: 'command', command: 'uvx', args: [], keys: ['GOOGLE_APPLICATION_CREDENTIALS', 'GA4_PROPERTY'], files: ['GOOGLE_APPLICATION_CREDENTIALS'], state: 'connected',
     use: text['use.command'], can: text['can.command'], words: 'ga4', agents: [agent(lead, 'Lead', true, 'connected')] };
-  const page = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={made} text={text} failed={false}/>);
+  const page = await render(<AppDetail place={settings} company="c-1" owner item={made} text={text} failed={false}/>);
   expect(page.container.querySelector('#app-keys')?.textContent).toBe('GOOGLE_APPLICATION_CREDENTIALS (as a file) GA4_PROPERTY');
   await page.unmount();
-  const arabic = await render(<AppDetail place={settings} company="c-1" owner rtl item={made} text={ar as Record<string, string>} failed={false}/>);
-  expect(arabic.container.querySelector('#app-keys')?.textContent).toBe(`GOOGLE_APPLICATION_CREDENTIALS (${ar['keyFileTag']}) GA4_PROPERTY`);
-  await arabic.unmount();
-  const form = await render(<AppDetail place={settings} company="c-1" owner rtl item={item('own')} text={ar as Record<string, string>} failed={false}/>);
-  await userEvent.selectOptions(form.getByRole('combobox', { name: String(ar['kind']) }).element() as HTMLSelectElement, 'command');
-  await form.getByRole('button', { name: String(ar['addKey']) }).click();
-  await expect.element(form.getByRole('switch', { name: `${ar['keyAsFile']} 1` })).toBeVisible();
-  await expect.element(form.getByText(String(ar['keyFileNote']))).toBeVisible();
 });
 
 // #1022: a value input is marked "as a file" by the picked Agents' own servers only: one Agent's file key never marks
@@ -679,7 +655,7 @@ test('a key value input is marked as a file by the picked agents\' own servers',
   vi.stubGlobal('fetch', () => { reads++; return Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 })); });
   const made: AppItem = { key: 'ga4', name: 'GA4', mark: 'GA', category: 'more', source: 'custom', auth: 'command', command: 'uvx', args: [], keys: ['TOKEN'], state: 'off',
     use: text['use.command'], can: text['can.command'], words: 'ga4', agents: [{ ...agent(lead, 'Lead', true, 'off'), keys: ['TOKEN'] }, { ...agent(writer, 'Writer', true, 'off'), keys: ['TOKEN'], files: ['TOKEN'] }] };
-  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={made} text={text} failed={false}/>);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={made} text={text} failed={false}/>);
   const label = () => screen.container.querySelector('#app-key-TOKEN')?.closest('label')?.textContent;
   expect(label()).toBe('TOKEN');
   await screen.container.querySelector<HTMLButtonElement>(`#app-pick-${writer}`)!.click();
@@ -701,7 +677,7 @@ test('a keyed command server asks for its key values when it is turned on for an
   });
   const made: AppItem = { key: 'odoo', name: 'Odoo', mark: 'OD', category: 'more', source: 'custom', auth: 'command', command: 'uvx', args: ['odoo-mcp'], keys: ['ODOO_API_KEY', 'GA4_TOKEN'], state: 'off',
     use: text['use.command'], can: text['can.command'], words: 'odoo', agents: [agent(lead, 'Lead', true, 'off'), agent(writer, 'Writer', true, 'off')] };
-  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={made} text={text} failed={false}/>);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={made} text={text} failed={false}/>);
   await expect.element(screen.getByText(text['keysAgain'])).toBeVisible();
   await screen.getByRole('button', { name: 'Connect', exact: true }).click();
   await expect.element(screen.getByText(text['keysNeeded'])).toBeVisible();
@@ -716,7 +692,7 @@ test('a keyed command server asks for its key values when it is turned on for an
   await screen.unmount();
   // An installed server's switch asks for the values too, for the one Agent whose switch is turned on.
   const installed: AppItem = { ...made, state: 'connected', agents: [agent(lead, 'Lead', true, 'connected'), agent(writer, 'Writer', true, 'off')] };
-  const again = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={installed} text={text} failed={false}/>);
+  const again = await render(<AppDetail place={settings} company="c-1" owner item={installed} text={text} failed={false}/>);
   await again.getByRole('switch', { name: 'Writer' }).click();
   await expect.element(again.getByText(text['keysNeeded'])).toBeVisible();
   expect(sent).toHaveLength(1);
@@ -728,14 +704,14 @@ test('a keyed command server asks for its key values when it is turned on for an
   await again.unmount();
   // #1037: two Agents' servers of one name read different keys; Writer's switch asks for and sends Writer's own names.
   const apart: AppItem = { ...made, keys: ['LEAD_TOKEN'], state: 'connected', agents: [{ ...agent(lead, 'Lead', true, 'connected'), keys: ['LEAD_TOKEN'] }, { ...agent(writer, 'Writer', true, 'off'), keys: ['WRITER_TOKEN'] }] };
-  const each = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={apart} text={text} failed={false}/>);
+  const each = await render(<AppDetail place={settings} company="c-1" owner item={apart} text={text} failed={false}/>);
   await each.getByRole('textbox', { name: 'Value WRITER_TOKEN' }).fill('writer-value');
   await each.getByRole('switch', { name: 'Writer' }).click();
   await expect.poll(() => sent.at(-1)).toMatchObject({ agent: writer, app: 'odoo', action: 'connect', keys: [{ name: 'WRITER_TOKEN', value: 'writer-value' }] });
   await each.unmount();
   // An Agent whose own server reads no key is asked for none and sends none, whatever another Agent's reads.
   const bare: AppItem = { ...apart, agents: [{ ...agent(lead, 'Lead', true, 'connected'), keys: ['LEAD_TOKEN'] }, { ...agent(writer, 'Writer', true, 'off'), keys: [] }] };
-  const none = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={bare} text={text} failed={false}/>);
+  const none = await render(<AppDetail place={settings} company="c-1" owner item={bare} text={text} failed={false}/>);
   const before = sent.length;
   await none.getByRole('switch', { name: 'Writer' }).click();
   await expect.poll(() => sent.length).toBe(before + 1);
@@ -755,7 +731,7 @@ test('a rotated key is sent by name to every Agent that has the server on, and t
   const made: AppItem = { key: 'odoo', name: 'Odoo', mark: 'OD', category: 'more', source: 'custom', auth: 'command', command: 'uvx', args: ['odoo-mcp'], keys: ['ODOO_API_KEY', 'GA4_TOKEN'], state: 'connected',
     use: text['use.command'], can: text['can.command'], words: 'odoo',
     agents: [{ ...agent(lead, 'Lead', true, 'connected'), keys: ['ODOO_API_KEY', 'GA4_TOKEN'] }, { ...agent(writer, 'Writer', true, 'connected'), keys: ['ODOO_API_KEY', 'GA4_TOKEN'] }, { ...agent(analyst, 'Analyst', true, 'off'), keys: ['ODOO_API_KEY', 'GA4_TOKEN'] }] };
-  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={made} text={text} failed={false}/>);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={made} text={text} failed={false}/>);
   await expect.element(screen.getByText(text['keysAgain'])).toBeVisible();
   await expect.element(screen.getByText(text['keysReplaceHint'])).toBeVisible();
   await screen.getByRole('button', { name: text['keysReplace'] }).click();
@@ -769,10 +745,6 @@ test('a rotated key is sent by name to every Agent that has the server on, and t
   await expect.poll(() => toast.mock.calls.at(-1)).toEqual(['New values for ODOO_API_KEY · Lead, Writer: used from each agent’s next run']);
   await expect.poll(() => (screen.getByRole('textbox', { name: 'Value ODOO_API_KEY' }).element() as HTMLTextAreaElement).value).toBe('');
   await screen.unmount();
-  const arabic = await render(<AppDetail place={settings} company="c-1" owner rtl item={made} text={ar} failed={false}/>);
-  await expect.element(arabic.getByText(String(ar['keysAgain']))).toBeVisible();
-  await expect.element(arabic.getByText(String(ar['keysReplaceHint']))).toBeVisible();
-  await expect.element(arabic.getByRole('button', { name: String(ar['keysReplace']) })).toBeVisible();
 });
 
 // #458: a server added but not reached (an address that does not answer, a refused token) keeps the form, with the reason.
@@ -788,7 +760,7 @@ test('Open Design opens the command card filled in, with its guide, and sends wh
     reads++; return Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 }));
   });
   const args = ['/home/pn/open-design/apps/daemon/dist/cli.js', 'mcp', '--daemon-url', 'http://127.0.0.1:7456'];
-  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={item('open-design')} text={text} failed={false}/>);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('open-design')} text={text} failed={false}/>);
   await expect.element(screen.getByRole('heading', { name: 'Connect Open Design' })).toBeVisible();
   await expect.element(screen.getByRole('textbox', { name: /Name/ })).toHaveValue('open-design');
   await expect.element(screen.getByRole('combobox', { name: 'How it connects' })).toHaveValue('command');
@@ -830,7 +802,7 @@ test('Odoo, Google Analytics and Meta Page open the command card filled in, and 
       }
       reads++; return Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 }));
     });
-    const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={item(one.key)} text={text} failed={false}/>);
+    const screen = await render(<AppDetail place={settings} company="c-1" owner item={item(one.key)} text={text} failed={false}/>);
     await expect.element(screen.getByRole('heading', { name: `Connect ${one.name}` })).toBeVisible();
     await expect.element(screen.getByRole('textbox', { name: /Name/ })).toHaveValue(one.key);
     await expect.element(screen.getByRole('combobox', { name: 'How it connects' })).toHaveValue('command');
@@ -849,10 +821,6 @@ test('Odoo, Google Analytics and Meta Page open the command card filled in, and 
     await screen.unmount();
     vi.unstubAllGlobals();
   }
-  // One of them in Egyptian Arabic: the same card, with its heading and guide in Arabic.
-  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl item={item('meta-page')} text={ar as Record<string, string>} failed={false}/>);
-  await expect.element(screen.getByRole('heading', { name: 'وصّل Meta Page' })).toBeVisible();
-  await expect.element(screen.getByRole('link', { name: 'إزاي تحط Meta Page في صندوق الشغل وتشغّله' })).toHaveAttribute('href', `https://github.com/${repository}/blob/main/docs/meta-page.md`);
 });
 
 test('the own-tool card keeps its form when the engine cannot reach the server it added', async () => {
@@ -860,7 +828,7 @@ test('the own-tool card keeps its form when the engine cannot reach the server i
     if (url === '/api/company-servers') return Promise.resolve(new Response(JSON.stringify({ key: 'my-crm', state: 'attention' }), { status: 200 }));
     reads++; return Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 }));
   });
-  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={item('own')} text={text} failed={false}/>);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('own')} text={text} failed={false}/>);
   await screen.getByRole('textbox', { name: /Name/ }).fill('My CRM');
   await screen.getByRole('textbox', { name: /Address/ }).fill('https://crm.example/mcp');
   await userEvent.selectOptions(screen.getByRole('combobox', { name: 'How it connects' }).element() as HTMLSelectElement, 'none');
@@ -883,7 +851,7 @@ test('the own-tool card shows the Engine’s own reason under the line when the 
     }
     reads++; return Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 }));
   });
-  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={item('own')} text={text} failed={false}/>);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('own')} text={text} failed={false}/>);
   await screen.getByRole('textbox', { name: /Name/ }).fill('My CRM');
   await screen.getByRole('textbox', { name: /Address/ }).fill('https://crm.example/mcp');
   await userEvent.selectOptions(screen.getByRole('combobox', { name: 'How it connects' }).element() as HTMLSelectElement, 'none');
@@ -908,7 +876,7 @@ test('a Test with mixed answers keeps the tools and shows the failed Agent’s r
     }
     reads++; return Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 }));
   });
-  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={item('own')} text={text} failed={false}/>);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('own')} text={text} failed={false}/>);
   await screen.getByRole('textbox', { name: /Name/ }).fill('My CRM');
   await screen.getByRole('textbox', { name: /Address/ }).fill('https://crm.example/mcp');
   await userEvent.selectOptions(screen.getByRole('combobox', { name: 'How it connects' }).element() as HTMLSelectElement, 'none');
@@ -924,7 +892,7 @@ test('a Test with mixed answers keeps the tools and shows the failed Agent’s r
 test('a catalogue app turned on but not answered shows the Engine’s own reason under the line', async () => {
   const reason = 'Unsupported MCP-Protocol-Version: 2025-11-25';
   const sent = answers([200, { status: 'attention', reason }]);
-  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={item('deepwiki')} text={text} failed={false}/>);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('deepwiki')} text={text} failed={false}/>);
   await screen.getByRole('button', { name: 'Connect', exact: true }).click();
   const alert = screen.getByRole('alert');
   await expect.poll(() => alert.element().querySelector('[dir="auto"]')?.textContent).toBe(reason);
@@ -939,7 +907,7 @@ test('a made server has the per-Agent switches and turns on for another Agent', 
     use: text['use.custom'], can: text['can.custom'], words: 'my-crm',
     agents: [agent(lead, 'Lead', true, 'connected'), agent(writer, 'Writer', true, 'off'), agent(helper, 'Helper', false, 'connected')] };
   const sent = answers([200, { status: 'connected' }]);
-  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={custom} text={text} failed={false}/>);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={custom} text={text} failed={false}/>);
   await expect.element(screen.getByRole('switch', { name: 'Writer' })).toHaveAttribute('aria-checked', 'false');
   await expect.element(screen.getByRole('link', { name: 'Done' })).toBeVisible();
   await screen.getByRole('switch', { name: 'Writer' }).click();
@@ -947,7 +915,7 @@ test('a made server has the per-Agent switches and turns on for another Agent', 
   await expect.poll(() => redrawn()).toBe(1);
   await screen.unmount();
   const attention: AppItem = { ...custom, state: 'attention', agents: [agent(lead, 'Lead', true, 'connected'), agent(writer, 'Writer', true, 'attention'), agent(helper, 'Helper', false, 'connected')] };
-  const again = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={attention} text={text} failed={false}/>);
+  const again = await render(<AppDetail place={settings} company="c-1" owner item={attention} text={text} failed={false}/>);
   await expect.element(again.getByRole('button', { name: 'Reconnect for Writer' })).toBeVisible();
 });
 
@@ -955,7 +923,7 @@ test('a made server has the per-Agent switches and turns on for another Agent', 
 test('a made server off for every Agent still offers Remove', async () => {
   const off: AppItem = { key: 'my-crm', name: 'my-crm', mark: 'MY', category: 'more', source: 'custom', auth: 'none', state: 'off',
     use: text['use.custom'], can: text['can.custom'], words: 'my-crm', agents: [agent(lead, 'Lead', true, 'off')] };
-  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={off} text={text} failed={false}/>);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={off} text={text} failed={false}/>);
   await expect.element(screen.getByRole('button', { name: `${text.remove} my-crm` })).toBeVisible();
 });
 
@@ -978,7 +946,7 @@ test('the own-tool OAuth queue retries a failed Agent first and finishes after e
     reads++; return Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 }));
   });
   vi.stubGlobal('open', vi.fn(() => ({ opener: {}, location: { href: 'about:blank' }, close: vi.fn() })));
-  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={item('own')} text={text} failed={false}/>);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('own')} text={text} failed={false}/>);
   await screen.getByRole('textbox', { name: /Name/ }).fill('My OAuth');
   await screen.getByRole('textbox', { name: /Address/ }).fill('https://oauth.example/mcp');
   await screen.getByRole('checkbox', { name: 'Writer' }).click();
@@ -999,7 +967,7 @@ test('an app whose install has no client of its own opens no window and says wha
   const sent = answers();
   const guide = `https://github.com/${repository}/blob/main/docs/connect-meta-ads.md`;
   const meta = { ...item('meta-ads'), clientNeeded: { guide } };
-  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={meta} text={text} failed={false}/>);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={meta} text={text} failed={false}/>);
   await expect.poll(() => document.getElementById('app-client-needed')?.textContent).toBe('Meta Ads doesn’t let a new app sign in on its own, so it needs this install’s own Meta Ads app. The install owner adds that app’s ID first. See the steps');
   await expect.element(screen.getByRole('link', { name: 'See the steps' })).toHaveAttribute('href', guide);
   expect(screen.getByRole('button', { name: 'Connect', exact: true }).elements(), 'nothing to press that could only fail').toHaveLength(0);
@@ -1011,7 +979,7 @@ test('a sign-in the vendor refused says its reason, naming the app, and closes t
   const opened = { opener: {}, location: { href: 'about:blank' }, close: vi.fn() };
   vi.stubGlobal('open', vi.fn(() => opened));
   answers([502, { error: 'appsRegistrationRefused' }]);
-  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={item('meta-ads')} text={text} failed={false}/>);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('meta-ads')} text={text} failed={false}/>);
   await screen.getByRole('button', { name: 'Connect', exact: true }).click();
   await expect.element(screen.getByRole('alert')).toHaveTextContent('Meta Ads refused the sign-in: it doesn’t let a new app register on its own. The install owner adds this install’s own Meta Ads app ID.');
   expect(screen.getByRole('alert').element().textContent).not.toMatch(/engine/i);
@@ -1085,7 +1053,7 @@ test('an App\'s history lines are its own, and a failed read again leaves them o
    : Response.json({ error: 'appsFailed' }, { status: 503 }));
   return Promise.resolve(Response.json({ apps: items }));
  });
- const page = (key: string, agents = item(key).agents) => <AppDetail place={settings} company="c-1" owner rtl={false} item={{ ...item(key), agents }} text={text} failed={false}/>;
+ const page = (key: string, agents = item(key).agents) => <AppDetail place={settings} company="c-1" owner item={{ ...item(key), agents }} text={text} failed={false}/>;
  const screen = await render(page('klaviyo'));
  await expect.element(screen.getByText('Adder of klaviyo', { exact: false })).toBeVisible();
  answer.notion = 503;
@@ -1106,7 +1074,7 @@ test('while a Test runs only Test says so, and Add keeps its own word', async ()
     if (url === '/api/company-servers') return new Promise<Response>(resolve => { answer = resolve; });
     return Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 }));
   });
-  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={item('own')} text={text} failed={false}/>);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('own')} text={text} failed={false}/>);
   await screen.getByRole('textbox', { name: /Name/ }).fill('My CRM');
   await screen.getByRole('textbox', { name: /Address/ }).fill('https://crm.example/mcp');
   await screen.getByRole('button', { name: 'Test' }).click();
@@ -1125,7 +1093,7 @@ for (const [key, custom, running] of [['client-docs', true, 'Removing…'], ['kl
     return Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 }));
   });
   const shown: AppItem = custom ? { key, name: key, mark: 'CD', category: 'more', source: 'custom', auth: 'none', state: 'connected', use: '', can: '', words: key, agents: [{ ...agent(lead, 'Lead', true, 'connected'), url: 'https://docs.example/mcp' }] } : item(key);
-  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={shown} text={text} failed={false}/>);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={shown} text={text} failed={false}/>);
   await screen.getByRole('button', { name: new RegExp(`^${custom ? 'Remove' : 'Disconnect'} `) }).click();
   await document.getElementById('app-off-go')!.click();
   await expect.poll(() => document.getElementById('app-off-go')?.textContent).toBe(running);
@@ -1144,7 +1112,7 @@ test('an Add for several Agents goes on past a failing one and says what happene
     }
     return Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 }));
   });
-  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={item('own')} text={text} failed={false}/>);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('own')} text={text} failed={false}/>);
   await screen.getByRole('textbox', { name: /Name/ }).fill('My CRM');
   await screen.getByRole('textbox', { name: /Address/ }).fill('https://crm.example/mcp');
   await userEvent.selectOptions(screen.getByRole('combobox', { name: 'How it connects' }).element() as HTMLSelectElement, 'none');
@@ -1169,7 +1137,7 @@ test('an Add whose Activity line was not written says added with its line missin
   vi.stubGlobal('fetch', (url: string) => url === '/api/company-servers'
     ? Promise.resolve(new Response(JSON.stringify(replies.shift()), { status: 200 }))
     : Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 })));
-  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={item('own')} text={text} failed={false}/>);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('own')} text={text} failed={false}/>);
   await screen.getByRole('textbox', { name: /Name/ }).fill('My CRM');
   await screen.getByRole('textbox', { name: /Address/ }).fill('https://crm.example/mcp');
   await userEvent.selectOptions(screen.getByRole('combobox', { name: 'How it connects' }).element() as HTMLSelectElement, 'none');
@@ -1193,7 +1161,7 @@ test('a preset\'s per-Agent Add results stay when its card becomes the added ser
     if (url.includes('&history=')) return Promise.resolve(new Response(JSON.stringify({ history: { added: null, connected: null } }), { status: 200 }));
     return Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 }));
   });
-  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={item('odoo')} text={text} failed={false}/>);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('odoo')} text={text} failed={false}/>);
   await screen.getByRole('textbox', { name: 'Value 1' }).fill('odoo-api-key');
   await screen.getByRole('checkbox', { name: 'Writer' }).click();
   await screen.getByRole('button', { name: 'Add' }).click();
@@ -1201,7 +1169,7 @@ test('a preset\'s per-Agent Add results stay when its card becomes the added ser
   // The list read after the Add holds the server under Odoo's name: the card is the server's own now.
   const made: AppItem = { key: 'odoo', name: 'odoo', mark: 'OD', category: 'more', source: 'custom', auth: 'command', command: 'env', args: [], keys: ['ODOO_API_KEY'], state: 'connected',
     use: text['use.command'], can: text['can.command'], words: 'odoo', agents: [agent(lead, 'Lead', true, 'connected'), agent(writer, 'Writer', true, 'off')] };
-  await screen.rerender(<AppDetail place={settings} company="c-1" owner rtl={false} item={made} text={text} failed={false}/>);
+  await screen.rerender(<AppDetail place={settings} company="c-1" owner item={made} text={text} failed={false}/>);
   await expect.element(screen.getByRole('heading', { name: 'Who uses it' })).toBeVisible();
   expect(document.getElementById(`own-result-${writer}`)?.textContent).toBe('Writer: not added');
   expect(document.getElementById(`own-result-${lead}`)?.textContent).toBe('Lead: added, and it answered');
@@ -1216,7 +1184,7 @@ test('an Add under a name in use is refused and opens that App\'s page', async (
   vi.stubGlobal('fetch', (url: string) => url === '/api/company-servers'
     ? Promise.resolve(new Response(JSON.stringify({ error: 'appsNameTaken', key: 'client-docs' }), { status: 409 }))
     : Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 })));
-  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={item('own')} text={text} failed={false}/>);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('own')} text={text} failed={false}/>);
   await screen.getByRole('textbox', { name: /Name/ }).fill('Client Docs');
   await screen.getByRole('textbox', { name: /Address/ }).fill('https://learn.example/mcp');
   await userEvent.selectOptions(screen.getByRole('combobox', { name: 'How it connects' }).element() as HTMLSelectElement, 'none');
@@ -1229,11 +1197,11 @@ test('an Add under a name in use is refused and opens that App\'s page', async (
 
 // #2613: the name's key is shown as it is typed; a name with no English letter or digit is refused on the form, with
 // words that say what a name may hold, and nothing is sent.
-for (const [language, words, calls, none] of [['en', en, 'The engine calls it docs.', en['error.appsNameInvalid']], ['ar', ar, 'المحرك هيسمّيه docs.', ar['error.appsNameInvalid']]] as const) test(`in ${language} the form shows the key a name becomes and refuses a name with none`, async () => {
+for (const [calls, none] of [['The engine calls it docs.', en['error.appsNameInvalid']]] as const) test(`the form shows the key a name becomes and refuses a name with none`, async () => {
   const sent: unknown[] = [];
   vi.stubGlobal('fetch', (url: string, init?: RequestInit) => { if (url === '/api/company-servers') sent.push(init?.body); return Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 })); });
-  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={language === 'ar'} item={item('own')} text={words as Record<string, string>} failed={false}/>);
-  const name = screen.getByRole('textbox', { name: language === 'en' ? /^Name/ : new RegExp(`^${(words as Record<string, string>).name}`) });
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('own')} text={text} failed={false}/>);
+  const name = screen.getByRole('textbox', { name: /^Name/ });
   await name.fill('مستندات العميل docs');
   await expect.poll(() => document.getElementById('own-key-hint')?.textContent).toBe(calls);
   await name.fill('مستندات العميل');
@@ -1252,7 +1220,7 @@ test('a refused field is focused and the tools a Test lists are focused', async 
   vi.stubGlobal('fetch', (url: string) => url === '/api/company-servers'
     ? Promise.resolve(new Response(JSON.stringify({ key: 'my-crm', state: 'connected', tools: ['a', 'b'] }), { status: 200 }))
     : Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 })));
-  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={item('own')} text={text} failed={false}/>);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('own')} text={text} failed={false}/>);
   await screen.getByRole('button', { name: 'Add' }).click();
   await expect.poll(() => document.activeElement?.id).toBe('own-name');
   await screen.getByRole('textbox', { name: /^Name/ }).fill('My CRM');
@@ -1269,7 +1237,7 @@ test('a Token App\'s new token is sent to every Agent that has it on', async () 
   const sent = answers([200, { status: 'connected' }], [200, { status: 'connected' }]);
   const token: AppItem = { key: 'client-kb', name: 'client-kb', mark: 'CK', category: 'more', source: 'custom', auth: 'header', state: 'connected', use: '', can: '', words: 'client-kb',
     agents: [{ ...agent(lead, 'Lead', true, 'connected'), url: 'https://kb.example/mcp' }, { ...agent(writer, 'Writer', true, 'connected'), url: 'https://kb.example/mcp' }] };
-  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={token} text={text} failed={false}/>);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={token} text={text} failed={false}/>);
   await expect.element(screen.getByText('https://kb.example/mcp')).toBeVisible();
   await screen.getByRole('button', { name: 'Replace for every agent' }).click();
   await expect.element(screen.getByRole('alert')).toHaveTextContent(text.tokenReplaceNone);
@@ -1288,7 +1256,7 @@ test('a Token App\'s replacement goes on past an untested Agent and stops at a r
   const sent = answers([200, { status: 'unchecked' }], [200, { status: 'attention', reason: 'token refused' }], [200, { status: 'connected' }]);
   const token: AppItem = { key: 'client-kb', name: 'client-kb', mark: 'CK', category: 'more', source: 'custom', auth: 'header', state: 'connected', use: '', can: '', words: 'client-kb',
     agents: [{ ...agent(lead, 'Lead', true, 'connected'), url: 'https://kb.example/mcp' }, { ...agent(writer, 'Writer', true, 'connected'), url: 'https://kb.example/mcp' }, { ...agent(analyst, 'Analyst', true, 'connected'), url: 'https://kb.example/mcp' }] };
-  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={token} text={text} failed={false}/>);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={token} text={text} failed={false}/>);
   document.getElementById('app-token')!.focus();
   await userEvent.keyboard('new-token-thu');
   await screen.getByRole('button', { name: 'Replace for every agent' }).click();
@@ -1302,7 +1270,7 @@ test('an App whose Agents hold two servers under its name shows each address', a
   answers();
   const split: AppItem = { key: 'rep3-docs', name: 'rep3-docs', mark: 'RD', category: 'more', source: 'custom', auth: 'none', state: 'connected', use: '', can: '', words: 'rep3-docs',
     agents: [{ ...agent(lead, 'Lead', true, 'connected'), url: 'https://learn.example/mcp' }, { ...agent(writer, 'Writer', true, 'connected'), url: 'https://wiki.example/mcp' }] };
-  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={split} text={text} failed={false}/>);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={split} text={text} failed={false}/>);
   await expect.element(screen.getByText(text.addressSplit)).toBeVisible();
   expect([...document.querySelectorAll('#app-address li')].map(row => row.textContent)).toEqual(['https://learn.example/mcp · Lead', 'https://wiki.example/mcp · Writer']);
 });
@@ -1319,13 +1287,13 @@ test('a preset\'s missing Activity line is written from the App page it became, 
     if (url.includes('&history=')) return Promise.resolve(new Response(JSON.stringify({ history: { added: null, connected: null } }), { status: 200 }));
     return Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 }));
   });
-  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={item('odoo')} text={text} failed={false}/>);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('odoo')} text={text} failed={false}/>);
   await screen.getByRole('textbox', { name: 'Value 1' }).fill('odoo-api-key');
   await screen.getByRole('button', { name: 'Add' }).click();
   await expect.poll(() => document.getElementById(`own-result-log-${lead}`)?.textContent).toBe('Its line in the Activity log wasn’t written. Press Write the line to write it for Lead.');
   const made: AppItem = { key: 'odoo', name: 'odoo', mark: 'OD', category: 'more', source: 'custom', auth: 'command', command: 'env', args: [], keys: ['ODOO_API_KEY'], state: 'connected',
     use: text['use.command'], can: text['can.command'], words: 'odoo', agents: [agent(lead, 'Lead', true, 'connected')] };
-  await screen.rerender(<AppDetail place={settings} company="c-1" owner rtl={false} item={made} text={text} failed={false}/>);
+  await screen.rerender(<AppDetail place={settings} company="c-1" owner item={made} text={text} failed={false}/>);
   await expect.element(screen.getByRole('heading', { name: 'Who uses it' })).toBeVisible();
   await screen.getByRole('button', { name: 'Write the line' }).click();
   await expect.poll(() => document.getElementById(`own-result-write-err-${lead}`)?.textContent).toBe('Lead doesn’t have it on anymore, so there’s no line to write.');
@@ -1346,7 +1314,7 @@ test('a late Write the line answer leaves outcomes a later step dismissed dismis
     if (url === '/api/company-apps' && init?.method === 'POST') return new Promise<Response>(resolve => { answer = resolve; });
     return Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 }));
   });
-  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={item('own')} text={text} failed={false}/>);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('own')} text={text} failed={false}/>);
   await screen.getByRole('textbox', { name: /Name/ }).fill('My CRM');
   await screen.getByRole('textbox', { name: /Address/ }).fill('https://crm.example/mcp');
   await userEvent.selectOptions(screen.getByRole('combobox', { name: 'How it connects' }).element() as HTMLSelectElement, 'none');

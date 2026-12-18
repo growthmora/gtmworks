@@ -1,6 +1,6 @@
 /* The Plan board's map (#1389, spec #1365 stories 49 and 73): the map a card's location and the board's Map view are
    drawn on, its pins, buttons and attribution, the location on a card's front and on the open card, and the Location
-   popover. gtmworks's values only (tokens.css), with logical properties so the page reads right to left in Arabic; the
+   popover. gtmworks's values only (tokens.css), with logical properties; the
    ground itself is never mirrored (map-tiles.js). */
 
 .tile-map { position: relative; display: grid; border-radius: var(--pb-radius-lg); overflow: hidden; background: var(--pb-column); }

@@ -67,7 +67,7 @@ const boxedAgain:Record<string,string>={conversationRerunFailed:'againFailEngine
 // Leaving returns to ?new=agent, where the composer takes the focus, or to the chat a card was opened from (`back`, #3238),
 // whose box still holds its words. Every way out plays the dialog's leave first and moves the
 // page after it (#130; design-reference: closeModal, tpl-open); the scrim stays until the leave ends. It loads in its
-// own chunk with its strings (ready-made.en.json and ready-made.ar.json).
+// own chunk with its strings (ready-made.en.json).
 // A role's ask outlives the gallery (#2878): its Conversation and send key are kept in this browser (ready-made-asks.ts),
 // so a role asked for opens its chat instead of asking again, and a send still on its way when the person leaves is told
 // where they land, as a toast, however it ends. What the Engine holds says the rest, in any browser and on any day

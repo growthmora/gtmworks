@@ -255,11 +255,11 @@ test('a key or a token is letters, digits and ._~- alone, so nothing else is eve
  for(const bad of ['short','has space in it','quote"inside12','comma,inside12',null,'x'.repeat(513)]) assert.equal(credentialOf(bad),null);
 });
 
-test('every part the report counts, every reason it gives and every failure of a file has its words in both catalogues',()=>{
+test('every part the report counts, every reason it gives and every failure of a file has its words in the catalogue',()=>{
  const capital=(/** @type {string} */ word)=>`${word[0].toUpperCase()}${word.slice(1)}`;
  const catalogues=cataloguesOf('addons/plan-board/messages');
  const keys=[...parts.map(part=>`importPart${capital(part)}`),...whys.map(why=>`importWhy${capital(why)}`),...importFailures.map(failure=>`importFail${capital(failure)}`)];
- for(const language of /** @type {const} */ (['en','ar'])) assert.deepEqual(keys.filter(key=>!catalogues[language][key]),[],language);
+ assert.deepEqual(keys.filter(key=>!catalogues.en[key]),[]);
 });
 
 test('a source whose name resolves inside the install\'s own network is refused at the moment of connecting',async()=>{

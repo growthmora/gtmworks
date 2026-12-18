@@ -1,14 +1,12 @@
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
-import type { ComponentProps } from 'react';
+import { Fragment, type ComponentProps } from 'react';
 import { OverlayChrome } from '@/app/settings-overlay-chrome';
 import { BackLink, CloseButton, FocusReturn, OverlayFrame } from '@/app/settings-overlay-frame';
-import AccountChoicesView from '@/app/account-choices-view';
 import { AboutSection } from '@/app/settings-about';
 import { whatsNew } from './whats-new';
-import { LanguageProvider } from '@/lib/i18n-client';
-import { i18n, type Language } from '@/lib/i18n.mjs';
+import { i18n } from '@/lib/i18n.mjs';
 import { untilDrawn, fakeClock } from './fake-clock';
 import { twoFrames } from './two-frames';
 import '@/app/globals.css';
@@ -20,16 +18,14 @@ const push = vi.hoisted(() => vi.fn());
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }) }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'> & { replace?: boolean }) => <a {...Object.fromEntries(Object.entries(props).filter(([name]) => name !== 'replace'))}/> }));
 
-const saveLanguage = vi.fn<(state: string, form: FormData) => Promise<string>>();
-const saveTheme = vi.fn<(state: string, form: FormData) => Promise<string>>(async () => '');
-afterEach(() => { vi.useRealTimers(); saveLanguage.mockReset(); saveTheme.mockClear(); push.mockReset(); sessionStorage.clear(); });
+afterEach(() => { vi.useRealTimers(); push.mockReset(); sessionStorage.clear(); });
 
-// The Owner's Settings open on Your account, as the server draws them.
-const account = (language: Language, theme = 'light') => render(<LanguageProvider language={language}>
- <OverlayChrome t={i18n(language).t} slug="rs-learning" companyName="RS Learning" role="owner" installOwner readOnly={false} section="account">
-  <AccountChoicesView theme={theme} saveTheme={saveTheme} saveLanguage={saveLanguage}/>
+// The Owner's Settings open on Your account, as the server draws them (its own parts are proved where they are drawn).
+const account = () => render(<>
+ <OverlayChrome t={i18n().t} slug="rs-learning" companyName="RS Learning" role="owner" installOwner readOnly={false} section="account">
+  <p>Your account</p>
  </OverlayChrome>
-</LanguageProvider>);
+</>);
 
 // What a finger can reach: the control's box, grown by an invisible ring untilDrawn around it.
 const tapArea = (node: Element) => {
@@ -40,40 +36,23 @@ const tapArea = (node: Element) => {
 
 test('on a phone the sections become a row and every control has a 44px tap area', async () => {
  await page.viewport(390, 900);
- const screen = await account('en');
+ const screen = await account();
  const sections = screen.getByRole('navigation', { name: 'Settings sections' });
  await expect.element(sections).toBeVisible();
  expect(getComputedStyle(sections.element()).flexDirection).toBe('row');
  // The overlay is a fixed layer over the window: what could scroll sideways is the open section's own area.
  const open = document.getElementById('sov-main')!;
  expect(open.scrollWidth).toBe(open.clientWidth);
- const controls = [...sections.getByRole('link').elements(), screen.getByRole('button', { name: 'Close settings and go back' }).element(), ...screen.getByRole('radio').elements()];
- // Nineteen rows (#612, Voice #863, the Hermes row of #869, Tools' keys #1132, Business lines #1157, Add-ons #1367, Your voice #1481, Your profile #3418), the close button and the five account choices (#616).
- expect(controls).toHaveLength(25);
+ const controls = [...sections.getByRole('link').elements(), screen.getByRole('button', { name: 'Close settings and go back' }).element()];
+ // Nineteen rows (#612, Voice #863, the Hermes row of #869, Tools' keys #1132, Business lines #1157, Add-ons #1367, Your voice #1481, Your profile #3418) and the close button.
+ expect(controls).toHaveLength(20);
  expect(controls.map(control => [control.textContent, ...tapArea(control)]).filter(([, width, height]) => Number(width) < 44 || Number(height) < 44)).toEqual([]);
 });
 
-test('while the chosen language is being saved the other choice waits, so the choice made is the one saved', async () => {
- let finish!: (failure: string) => void;
- saveLanguage.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
- const screen = await account('ar');
- const english = screen.getByRole('radio', { name: /^English/ }), arabic = screen.getByRole('radio', { name: /^العربية/ });
- await expect.element(arabic).toHaveAttribute('aria-checked', 'true');
- await english.click();
- await expect.element(arabic).toHaveAttribute('aria-disabled', 'true');
- (english.element() as HTMLElement).click();
- expect(saveLanguage.mock.calls.map(([, form]) => form.get('language'))).toEqual(['en']);
- finish('');
- await expect.element(english).not.toHaveAttribute('aria-disabled');
- await expect.element(arabic).not.toHaveAttribute('aria-disabled');
- expect(saveLanguage).toHaveBeenCalledOnce();
- await expect.element(screen.getByRole('alert')).not.toBeInTheDocument();
-});
-
 // #612: the sidebar's groups, each under its name, and the breadcrumb naming the open page's group and the page itself.
-test('the sections sit in their groups, and the breadcrumb names the group and the open page, in English and Arabic', async () => {
+test('the sections sit in their groups, and the breadcrumb names the group and the open page', async () => {
  await page.viewport(1440, 900);
- const screen = await account('en');
+ const screen = await account();
  const sections = screen.getByRole('navigation', { name: 'Settings sections' });
  expect(sections.getByRole('group').elements().map(group => group.getAttribute('aria-labelledby') && document.getElementById(group.getAttribute('aria-labelledby')!)?.textContent)).toEqual(['Company', 'Agents', 'Engine']);
  expect(sections.getByRole('group', { name: 'Engine' }).getByRole('link').elements().map(link => link.textContent)).toEqual(['Providers', 'Voice', "Tools' keys", 'Usage', 'Engine logs and system (advanced)']);
@@ -83,18 +62,9 @@ test('the sections sit in their groups, and the breadcrumb names the group and t
  await expect.element(crumbs.last()).toHaveAttribute('aria-current', 'page');
 });
 
-test('in Arabic the breadcrumb reads Settings, the group, then the page', async () => {
- await page.viewport(1440, 900);
- const arabic = render(<LanguageProvider language="ar">
-  <OverlayChrome t={i18n('ar').t} slug="rs-learning" companyName="RS Learning" role="owner" readOnly={false} section="members"><p>Members</p></OverlayChrome>
- </LanguageProvider>);
- const trail = (await arabic).getByRole('navigation', { name: 'مسار التنقل' }).getByRole('listitem');
- expect(trail.elements().map(crumb => crumb.textContent)).toEqual(['الإعدادات', 'الشركة', 'الأعضاء']);
-});
-
 test('on a wide screen Settings float over the page; on a phone they cover it', async () => {
  await page.viewport(1440, 900);
- const screen = await account('en');
+ const screen = await account();
  const dialog = screen.getByRole('dialog').element().getBoundingClientRect();
  expect(dialog.left).toBeGreaterThan(0); expect(dialog.top).toBeGreaterThan(0); expect(dialog.right).toBeLessThan(1440);
  await page.viewport(390, 900);
@@ -102,11 +72,11 @@ test('on a wide screen Settings float over the page; on a phone they cover it', 
 });
 
 // An Agent's page as the server draws its focus targets: the Settings tab and "All agents".
-const agentFrame = (key = 0) => <LanguageProvider key={key} language="en"><OverlayFrame slug="rs-learning" initialFocus="sov-tab-settings">
+const agentFrame = (key = 0) => <Fragment key={key}><OverlayFrame slug="rs-learning" initialFocus="sov-tab-settings">
  <CloseButton/>
  <BackLink className="link-btn sov-back" id="sov-back" slug="rs-learning" agent="ag-2">All agents</BackLink>
  <div role="tablist"><button type="button" role="tab" id="sov-tab-settings" aria-selected="true">Settings</button></div>
-</OverlayFrame></LanguageProvider>;
+</OverlayFrame></Fragment>;
 const agentPage = () => render(agentFrame());
 
 test('an Agent\'s page opens with the focus on its Settings tab', async () => {
@@ -120,23 +90,23 @@ test('an address at a fragment keeps the fragment\'s focus over the page\'s Sett
  const start = location.href;
  onTestFinished(() => history.replaceState(history.state, '', start));
  history.replaceState(history.state, '', '#set-h-tools');
- const screen = await render(<LanguageProvider language="en"><OverlayFrame slug="rs-learning" initialFocus="sov-tab-settings">
+ const screen = await render(<><OverlayFrame slug="rs-learning" initialFocus="sov-tab-settings">
   <CloseButton/>
   <div role="tablist"><button type="button" role="tab" id="sov-tab-settings" aria-selected="true">Settings</button></div>
   <h4 id="set-h-tools" tabIndex={-1}>Tools and skills</h4>
- </OverlayFrame></LanguageProvider>);
+ </OverlayFrame></>);
  await expect.element(screen.getByRole('heading', { name: 'Tools and skills' })).toHaveFocus();
 });
 
 test('a row of the Agents list opens that Agent\'s page with the focus on its Settings tab, in the overlay already open', async () => {
  const list = <a href="#ag-2" id="sov-ag-ag-2">SEO</a>;
  const agent = <div role="tablist"><button type="button" role="tab" id="sov-tab-settings" aria-selected="true">Settings</button></div>;
- const screen = await render(<LanguageProvider language="en"><OverlayFrame slug="rs-learning">{list}</OverlayFrame></LanguageProvider>);
+ const screen = await render(<><OverlayFrame slug="rs-learning">{list}</OverlayFrame></>);
  const row = screen.getByRole('link', { name: 'SEO' });
  row.element().addEventListener('click', event => event.preventDefault());
  await row.click();
  await expect.element(row).toHaveFocus();
- await screen.rerender(<LanguageProvider language="en"><OverlayFrame slug="rs-learning" initialFocus="sov-tab-settings">{agent}</OverlayFrame></LanguageProvider>);
+ await screen.rerender(<><OverlayFrame slug="rs-learning" initialFocus="sov-tab-settings">{agent}</OverlayFrame></>);
  await expect.element(screen.getByRole('tab', { name: 'Settings' })).toHaveFocus();
 });
 
@@ -265,76 +235,16 @@ test('"All agents" goes to the Agents list, where that Agent\'s row takes the fo
  await expect.element(list.getByRole('link', { name: 'SEO' })).not.toHaveFocus();
 });
 
-// #616: Appearance is Light, Dark or System, the saved choice checked as it is; System is saved as the account's
-// "device", which follows the device's own light or dark setting.
-test('Appearance offers Light, Dark and System, checks the saved one and saves the one chosen', async () => {
- const screen = await account('en', 'device');
- const group = screen.getByRole('radiogroup', { name: 'Appearance' });
- expect(group.getByRole('radio').elements().map(radio => radio.textContent)).toEqual(['Light', 'Dark', 'System']);
- await expect.element(group.getByRole('radio', { name: 'System' })).toHaveAttribute('aria-checked', 'true');
- await expect.element(group.getByRole('radio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'false');
- await group.getByRole('radio', { name: 'System' }).click();
- expect(saveTheme).not.toHaveBeenCalled();
- await group.getByRole('radio', { name: 'Dark' }).click();
- await expect.poll(() => saveTheme.mock.calls.map(([, form]) => form.get('theme'))).toEqual(['dark']);
- await screen.rerender(<LanguageProvider language="ar"><AccountChoicesView theme="light" saveTheme={saveTheme} saveLanguage={saveLanguage}/></LanguageProvider>);
- const arabic = screen.getByRole('radiogroup', { name: 'الشكل' });
- expect(arabic.getByRole('radio').elements().map(radio => radio.textContent)).toEqual(['فاتح', 'غامق', 'حسب الجهاز']);
- await expect.element(arabic.getByRole('radio', { name: 'فاتح' })).toHaveAttribute('aria-checked', 'true');
- await arabic.getByRole('radio', { name: 'حسب الجهاز' }).click();
- await expect.poll(() => saveTheme.mock.calls.map(([, form]) => form.get('theme'))).toEqual(['dark', 'device']);
-});
-
-test('the arrow keys move between the three Appearance choices in the reading direction', async () => {
- const screen = await account('en', 'light');
- const light = screen.getByRole('radio', { name: 'Light' });
- (light.element() as HTMLElement).focus();
- await userEvent.keyboard('{ArrowRight}');
- await expect.element(screen.getByRole('radio', { name: 'Dark' })).toHaveFocus();
- await userEvent.keyboard('{ArrowRight}');
- await expect.element(screen.getByRole('radio', { name: 'System' })).toHaveFocus();
- await userEvent.keyboard('{ArrowRight}');
- await expect.element(light).toHaveFocus();
-});
-
-// #720: a choice made from the keyboard keeps the focus while it is saved; the choices say they wait (aria-disabled) and a
-// second choice is not sent, but the arrow keys still move between them.
-test('a choice made with the keyboard keeps the focus while it is saved, and the other choices wait', async () => {
- let finish!: (failure: string) => void;
- saveTheme.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
- const screen = await account('en', 'light');
- const dark = screen.getByRole('radio', { name: 'Dark' }), system = screen.getByRole('radio', { name: 'System' });
- (screen.getByRole('radio', { name: 'Light' }).element() as HTMLElement).focus();
- await userEvent.keyboard('{ArrowRight}');
- await expect.element(dark).toHaveFocus();
- await userEvent.keyboard('{Enter}');
- await expect.poll(() => saveTheme.mock.calls.map(([, form]) => form.get('theme'))).toEqual(['dark']);
- await twoFrames();
- await expect.element(dark).toHaveFocus();
- await expect.element(dark).toHaveAttribute('aria-disabled', 'true');
- await expect.element(screen.getByRole('radio', { name: /^English/ })).toHaveAttribute('aria-disabled', 'true');
- await userEvent.keyboard('{ArrowRight}');
- await expect.element(system).toHaveFocus();
- await userEvent.keyboard(' ');
- await twoFrames();
- expect(saveTheme).toHaveBeenCalledOnce();
- await expect.element(system).toHaveFocus();
- finish('');
- await expect.element(dark).not.toHaveAttribute('aria-disabled');
- await expect.element(system).toHaveFocus();
- expect(saveTheme).toHaveBeenCalledOnce();
-});
-
-// #616: About names the installed version, lists What's new from the shipped release notes in the interface language,
+// #616: About names the installed version, lists What's new from the shipped release notes,
 // newest first, and opens the licenses.
-const about = (language: Language, version?: string) => render(<LanguageProvider language={language}>
- <OverlayChrome t={i18n(language).t} slug="rs-learning" companyName="RS Learning" role="viewer" readOnly section="about">
-  <AboutSection t={i18n(language).t} language={language} locale={i18n(language).locale} version={version} entries={whatsNew}/>
+const about = (version?: string) => render(<>
+ <OverlayChrome t={i18n().t} slug="rs-learning" companyName="RS Learning" role="viewer" readOnly section="about">
+  <AboutSection t={i18n().t} locale={i18n().locale} version={version} entries={whatsNew}/>
  </OverlayChrome>
-</LanguageProvider>);
+</>);
 
-test('About shows the installed version, What\'s new from the release notes and the licenses, in English', async () => {
- const screen = await about('en', '0.4.2');
+test('About shows the installed version, What\'s new from the release notes and the licenses', async () => {
+ const screen = await about('0.4.2');
  await expect.element(screen.getByRole('heading', { name: 'About', exact: true, level: 3 })).toBeVisible();
  await expect.element(screen.getByRole('link', { name: 'About' })).toHaveAttribute('aria-current', 'page');
  await expect.element(screen.getByRole('region', { name: 'Version' })).toHaveTextContent('Versiongtmworksv0.4.2');
@@ -359,14 +269,9 @@ test('About shows the installed version, What\'s new from the release notes and 
  for (const link of licenses.getByRole('link').elements()) expect(link.getAttribute('target')).toBe('_blank');
 });
 
-test('About in Arabic reads the Arabic release notes and names a main build and a source build', async () => {
- const screen = await about('ar', 'main');
- await expect.element(screen.getByRole('heading', { name: 'عن gtmworks', level: 3 })).toBeVisible();
- await expect.element(screen.getByRole('region', { name: 'الإصدار' })).toHaveTextContent('الإصدارgtmworksmain');
- const items = screen.getByRole('region', { name: 'الجديد' }).getByRole('listitem').elements();
- expect(items[0].textContent).toContain(whatsNew[0].ar.title);
- expect(items[0].textContent).not.toContain(whatsNew[0].en.title);
- await expect.element(screen.getByRole('region', { name: 'التراخيص' }).getByRole('link', { name: /^ملاحظات الأطراف التانية/ })).toBeVisible();
- await screen.rerender(<LanguageProvider language="en"><AboutSection t={i18n('en').t} language="en" locale="en-US" entries={whatsNew}/></LanguageProvider>);
+test('About names a main build and a source build', async () => {
+ const screen = await about('main');
+ await expect.element(screen.getByRole('region', { name: 'Version' })).toHaveTextContent('Versiongtmworksmain');
+ await screen.rerender(<><AboutSection t={i18n().t} locale="en-US" entries={whatsNew}/></>);
  await expect.element(screen.getByRole('region', { name: 'Version' })).toHaveTextContent('VersiongtmworksBuilt from source');
 });

@@ -1,4 +1,4 @@
-import { canChange, canvas, colourOf, el, locale, rtl, say, t, visitor } from './shared.js';
+import { canChange, canvas, colourOf, el, locale, say, t, visitor } from './shared.js';
 import { current, idle, write } from './board.js';
 import { draw, drawShownView, toggleComplete, warnPast } from './lists.js';
 import { showPanel } from './board-menu.js';
@@ -227,7 +227,7 @@ function drawEntry({ card, item }) {
         onkeydown: event => {
           if (!canChange || !event.altKey || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
           event.preventDefault();
-          const days = { ArrowUp: -7, ArrowDown: 7, ArrowLeft: rtl ? 1 : -1, ArrowRight: rtl ? -1 : 1 }[event.key];
+          const days = { ArrowUp: -7, ArrowDown: 7, ArrowLeft: -1, ArrowRight: 1 }[event.key];
           const seen = { start: card.start, due: card.due };
           moveDue(card, localDate(addDays(new Date(seen.due), days)), seen);
         } }),

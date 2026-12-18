@@ -8,5 +8,5 @@ also guarded by: plan-board-board.spec.ts (a board's labels at the HTTP interfac
 decision: new (#1646)
 
 ## Cases
-| `plan-board-board-labels.spec.ts` "a Member makes, edits and deletes the board's labels from the board menu, and the change reaches a card open elsewhere, in English (#1646)" | stays | The drawer, its forms, focus and Escape are the browser's, and the change reaches another person's open card through the live stream. |
-| `plan-board-board-labels.spec.ts` "a Member makes, edits and deletes the board's labels from the board menu, and the change reaches a card open elsewhere, in Arabic (#1646)" | stays | As above, right to left: which side the drawer opens on is the browser's layout. |
+| `plan-board-board-labels.spec.ts` "a Member makes, edits and deletes the board's labels from the board menu, and the change reaches a card open elsewhere (#1646)" | stays | The drawer, its forms, focus and Escape are the browser's, and the change reaches another person's open card through the live stream. Since #3700 one English, dark test (ADR 0070). |
+| `plan-board-board-labels.spec.ts` "a Member makes, edits and deletes the board's labels from the board menu, and the change reaches a card open elsewhere, in Arabic (#1646)" | removed | #3700: one interface language, English, and one theme, dark (ADR 0070); `plan-board-board-labels.spec.ts` "a Member makes, edits and deletes the board's labels from the board menu, and the change reaches a card open elsewhere (#1646)" keeps the proof. |

@@ -2,13 +2,11 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import { CompanyProviders, type ProviderKeysData, type ProviderModelsData } from '@/app/settings-providers';
-import { LanguageProvider } from '@/lib/i18n-client';
 import type { CompanySignIns, SubscriptionAccount, SubscriptionState } from '@/lib/company-sign-in.mjs';
 import type { AnsweringAgent } from '@/lib/agents-answering.mjs';
 import type { Placed } from '@/lib/provider-order.mjs';
 import { messages as appMessages } from '@/lib/i18n.mjs';
-const en = appMessages.en;
-const ar = appMessages.ar;
+const en = appMessages;
 import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/settings.css';
@@ -37,15 +35,15 @@ const keys = (extra: Partial<ProviderKeysData> = {}): ProviderKeysData => ({
 });
 type Props = { owner?: boolean, signIns?: CompanySignIns['signIns'], available?: boolean, noEngine?: boolean, keys?: ProviderKeysData | null, models?: ProviderModelsData | null,
   accounts?: SubscriptionAccount[] | null, keysOut?: string[] | null, names?: Record<string, string>, order?: Record<string, Placed> | null, agents?: AnsweringAgent[], agentsKnown?: boolean, limits?: Record<string, string> | null };
-const tree = ({ owner = true, signIns: signed = signIns('connected', 'notConnected'), available = true, noEngine = false, keys: held = keys(), models = null, accounts = [], keysOut = [], names, order, agents = [], agentsKnown, limits = {} }: Props = {}, language: 'en' | 'ar' = 'en') =>
-  <div className="gw" dir={language === 'ar' ? 'rtl' : 'ltr'}><div className="sov"><div className="sov-page sov-page--models"><LanguageProvider language={language}>
+const tree = ({ owner = true, signIns: signed = signIns('connected', 'notConnected'), available = true, noEngine = false, keys: held = keys(), models = null, accounts = [], keysOut = [], names, order, agents = [], agentsKnown, limits = {} }: Props = {}) =>
+  <div className="gw"><div className="sov"><div className="sov-page sov-page--models"><>
     <CompanyProviders company={company} companyName={companyName} owner={owner} keys={held} models={models} names={names} order={order} agents={agents} agentsKnown={agentsKnown} limits={limits}
       subscriptions={{ available, signIns: signed, accounts, keysOut, noEngine }}/>
     <section className="dp-sec" id="md-below">Below</section>
-  </LanguageProvider></div></div></div>;
-const providers = async (props: Props = {}, language: 'en' | 'ar' = 'en', width = 1440) => {
+  </></div></div></div>;
+const providers = async (props: Props = {}, width = 1440) => {
   await page.viewport(width, 900);
-  return render(tree(props, language));
+  return render(tree(props));
 };
 const rows = () => [...document.querySelectorAll<HTMLElement>('#md-providers .pv-row')].map(row => row.innerText.replace(/\s+/g, ' ').trim());
 const shown = () => [...document.querySelectorAll<HTMLElement>('.pv-detail')].filter(detail => !detail.hidden).map(detail => detail.id);
@@ -53,21 +51,21 @@ const buttons = (detail: string) => [...document.querySelectorAll(`#${detail} bu
 const open = (id: string) => document.querySelector<HTMLButtonElement>(`#pv-row-${id}`)!.click();
 // A time as Settings says it: the hour alone when it is today, with the day otherwise (a run near midnight, or on another
 // day than the fixtures', crosses it).
-const clock = (iso: string, language: 'en' | 'ar' = 'en') => {
+const clock = (iso: string) => {
   const date = new Date(iso); const today = new Date().toDateString() === date.toDateString();
-  return new Intl.DateTimeFormat(language === 'ar' ? 'ar-EG' : 'en', { ...(today ? {} : { weekday: 'short' as const }), hour: 'numeric', minute: '2-digit' }).format(date);
+  return new Intl.DateTimeFormat('en', { ...(today ? {} : { weekday: 'short' as const }), hour: 'numeric', minute: '2-digit' }).format(date);
 };
 
 // #2702, #2705: a key whose usage ran out says it hit its limit, in its row and its details, as a subscription's does.
-test('a key the Engine\'s pool found out of usage hit its limit, in its row and its details, in both languages', async () => {
+test('a key the Engine\'s pool found out of usage hit its limit, in its row and its details', async () => {
   const screen = await providers({ signIns: signIns('notConnected', 'notConnected'), keysOut: ['anthropic'] });
   expect(rows()).toEqual([`Anthropic ${en.providersLimit}`, en.providersAdd]);
   expect(document.querySelector('#pv-row-key-anthropic .pv-dot')?.classList.contains('pv-dot--out')).toBe(true);
   expect(document.querySelector('#mdl-key-anthropic-state')?.textContent).toBe(en.providersKeyOut);
   await screen.unmount();
-  await providers({ signIns: signIns('notConnected', 'notConnected'), keysOut: ['anthropic'] }, 'ar');
-  expect(rows()).toEqual([`Anthropic ${ar.providersLimit}`, ar.providersAdd]);
-  expect(document.querySelector('#mdl-key-anthropic-state')?.textContent).toBe(ar.providersKeyOut);
+  await providers({ signIns: signIns('notConnected', 'notConnected'), keysOut: ['anthropic'] });
+  expect(rows()).toEqual([`Anthropic ${en.providersLimit}`, en.providersAdd]);
+  expect(document.querySelector('#mdl-key-anthropic-state')?.textContent).toBe(en.providersKeyOut);
 });
 
 // #2705: an account that hit its limit says when it is back, in its row and, opened, with how long until then; the
@@ -122,11 +120,11 @@ test('a sign-in a stopped Disconnect left in an Agent\'s own profile reads partl
   open('sub-openai-codex');
   expect(document.querySelector('#sub-openai-codex-state')?.textContent).toBe(en.signInSomeAgentsOnly);
   expect(buttons('pv-d-sub-openai-codex')).toEqual(['Connect ChatGPT', 'Remove ChatGPT']);
-  // Its Advanced says what a subscription is, and that one account serves one Company, in both languages.
+  // Its Advanced says what a subscription is, and that one account serves one Company.
   expect(document.querySelector('#pv-d-sub-openai-codex-adv .set-hint')?.textContent).toBe(`${en.signInWhat} ${en.signInHint} ${en.signInOneAccount}`);
   document.body.innerHTML = '';
-  await providers({ signIns: signIns('connected', 'notConnected') }, 'ar');
-  expect(document.querySelector('#pv-d-sub-openai-codex-adv .set-hint')?.textContent).toBe(`${ar.signInWhat} ${ar.signInHint} ${ar.signInOneAccount}`);
+  await providers({ signIns: signIns('connected', 'notConnected') });
+  expect(document.querySelector('#pv-d-sub-openai-codex-adv .set-hint')?.textContent).toBe(`${en.signInWhat} ${en.signInHint} ${en.signInOneAccount}`);
 });
 
 test('a held key\'s row says it is a key; the Owner changes it, the value typed is sent once and never drawn, and Remove asks first', async () => {
@@ -287,8 +285,8 @@ test('a redraw that mounts the list anew keeps the open row, and the account jus
   await screen.unmount();
 });
 
-test('on a phone a row opens in place under itself, and nothing runs off the side, in Arabic too', async () => {
-  await providers({}, 'ar', 390);
+test('on a phone a row opens in place under itself, and nothing runs off the side', async () => {
+  await providers({}, 390);
   open('sub-openai-codex');
   await expect.poll(shown).toEqual(['pv-d-sub-openai-codex']);
   const row = document.querySelector<HTMLElement>('#pv-row-sub-openai-codex')!.getBoundingClientRect();
@@ -301,9 +299,9 @@ test('on a phone a row opens in place under itself, and nothing runs off the sid
 });
 
 test('a member who is not the Owner reads every account\'s state, with no control, no row to add and no command', async () => {
-  for (const language of ['en', 'ar'] as const) {
-    const messages = language === 'en' ? en : ar;
-    const screen = await providers({ owner: false, signIns: signIns('connected', 'mainAgentOnly'), keys: keys({ waiting: null }) }, language);
+  {
+    const messages = en;
+    const screen = await providers({ owner: false, signIns: signIns('connected', 'mainAgentOnly'), keys: keys({ waiting: null }) });
     expect(document.querySelector('#pv-row-add')).toBeNull();
     for (const detail of ['pv-d-sub-openai-codex', 'pv-d-sub-anthropic', 'pv-d-key-anthropic'])
       expect(buttons(detail)).toEqual([]);
@@ -315,9 +313,9 @@ test('a member who is not the Owner reads every account\'s state, with no contro
   }
 });
 
-test('when the company\'s engine is not running, one notice says so in both languages and no Provider or control is drawn', async () => {
-  for (const [language, text] of [['en', en.noEngine], ['ar', ar.noEngine]] as const) {
-    const screen = await providers({ available: false, signIns: null, noEngine: true, keys: null }, language);
+test('when the company\'s engine is not running, one notice says so and no Provider or control is drawn', async () => {
+  { const text = en.noEngine;
+    const screen = await providers({ available: false, signIns: null, noEngine: true, keys: null });
     await expect.element(screen.getByRole('note')).toHaveTextContent(text);
     expect(document.querySelectorAll('#md-providers button').length).toBe(0);
     expect(document.querySelector('#md-providers code')).toBeNull();
@@ -347,9 +345,9 @@ test('a sign-in or key read that failed is said under the list for every Role, n
   expect(rows()).toEqual([`Anthropic ${en.providersWorking}`]);
 });
 
-test('a Claude subscription with an Anthropic key says the subscription is used first and the key is the paid fallback, in both languages (#438)', async () => {
-  for (const [language, messages] of [['en', en], ['ar', ar]] as const) {
-    const screen = await providers({ signIns: signIns('connected', 'connected') }, language);
+test('a Claude subscription with an Anthropic key says the subscription is used first and the key is the paid fallback (#438)', async () => {
+  { const messages = en;
+    const screen = await providers({ signIns: signIns('connected', 'connected') });
     expect(document.querySelector('#pv-d-sub-anthropic #sub-anthropic-order')?.textContent).toBe(messages.signInKeyFallback);
     expect(document.querySelector('#sub-openai-codex-order')).toBeNull();
     await screen.unmount();
@@ -382,7 +380,7 @@ const claudeModels: ProviderModelsData = {
 };
 const modelRows = (detail: string) => [...document.querySelectorAll<HTMLElement>(`#${detail}-models li`)].map(row => row.textContent!.replace(/\s+/g, ' ').trim());
 
-test('each account lists its own models, closed until opened, with no switch beside one, for the Owner and a Manager, in both languages', async () => {
+test('each account lists its own models, closed until opened, with no switch beside one, for the Owner and a Manager', async () => {
   const sent = vi.fn(); vi.stubGlobal('fetch', sent);
   const screen = await providers({ signIns: signIns('notConnected', 'connected'), models: claudeModels });
   open('sub-anthropic');
@@ -396,10 +394,10 @@ test('each account lists its own models, closed until opened, with no switch bes
   expect(document.querySelector('#pv-d-sub-anthropic')?.textContent).toContain(en.providersModelsHint);
   expect(modelRows('pv-d-key-anthropic')).toEqual(['claude-opus-4-6']);
   await screen.unmount();
-  await providers({ owner: false, signIns: signIns('notConnected', 'connected'), models: claudeModels }, 'ar');
+  await providers({ owner: false, signIns: signIns('notConnected', 'connected'), models: claudeModels });
   expect(modelRows('pv-d-sub-anthropic')).toEqual(['claude-opus-4-6', 'claude-sonnet-4-6']);
   expect(document.querySelectorAll('#pv-d-sub-anthropic-models [role="switch"]').length).toBe(0);
-  expect(document.querySelector('#pv-d-sub-anthropic')?.textContent).toContain(ar.providersModelsHint);
+  expect(document.querySelector('#pv-d-sub-anthropic')?.textContent).toContain(en.providersModelsHint);
   expect(sent).not.toHaveBeenCalled();
 });
 
@@ -412,11 +410,11 @@ test('an account whose models could not be read says so, and one listing none sa
 });
 
 // #643: an OpenCode Go key's models are the ones OpenCode serves it, and its details say the list is OpenCode's own.
-test('an OpenCode Go key whose list OpenCode gave says its models come from OpenCode itself, in both languages; another key, or a list it did not give, does not', async () => {
+test('an OpenCode Go key whose list OpenCode gave says its models come from OpenCode itself,; another key, or a list it did not give, does not', async () => {
   const held = keys({ keys: [{ provider: 'opencode-go', label: 'OpenCode Go', set: true }, { provider: 'anthropic', label: 'Anthropic', set: true }] });
   const models: ProviderModelsData = { 'key-opencode-go': [{ model: 'glm-5.3', served: true }], 'key-anthropic': [{ model: 'claude-opus-4-6' }] };
-  for (const [language, words] of [['en', en], ['ar', ar]] as const) {
-    const screen = await providers({ signIns: signIns('notConnected', 'notConnected'), keys: held, models }, language);
+  { const words = en;
+    const screen = await providers({ signIns: signIns('notConnected', 'notConnected'), keys: held, models });
     expect(document.querySelector('#pv-d-key-opencode-go-models-served')?.textContent).toBe(words.providersModelsServed.replace('{0}', 'OpenCode Go'));
     expect(document.querySelector('#pv-d-key-anthropic-models-served')).toBeNull();
     await screen.unmount();
@@ -503,22 +501,22 @@ test('the Owner names an account in its row, or gives back its own name with an 
   expect(sent[1].body).toEqual({ company, provider: 'openai-codex', account: '86c091', name: '' });
   expect(document.querySelector<HTMLInputElement>('#pv-name-sub-openai-codex-86c091')?.maxLength).toBe(60);
   await screen.unmount();
-  for (const language of ['en', 'ar'] as const) {
-    const member = await providers({ owner: false, signIns: signIns('connected', 'notConnected'), accounts: accounts.slice(0, 2), names: { 'openai-codex:86c091': 'ChatGPT · Said' } }, language);
+  {
+    const member = await providers({ owner: false, signIns: signIns('connected', 'notConnected'), accounts: accounts.slice(0, 2), names: { 'openai-codex:86c091': 'ChatGPT · Said' } });
     expect(document.querySelector('#md-providers input')).toBeNull();
     expect([...document.querySelectorAll('#pv-d-sub-openai-codex-86c091 .pv-fact__v')].map(found => found.textContent)).toContain('ChatGPT · Said');
     await member.unmount();
   }
 });
 
-test('a name the database refuses says why, in Arabic too', async () => {
+test('a name the database refuses says why', async () => {
   vi.stubGlobal('fetch', () => Promise.resolve(new Response('{"error":"providerNotAllowed"}', { status: 403 })));
-  const screen = await providers({ signIns: signIns('connected', 'notConnected'), accounts: accounts.slice(0, 1) }, 'ar');
+  const screen = await providers({ signIns: signIns('connected', 'notConnected'), accounts: accounts.slice(0, 1) });
   open('sub-openai-codex-86c091');
   const detail = screen.getByRole('region', { name: /^ChatGPT/ });
-  await detail.getByLabelText(ar.providersName).fill('اسم جديد');
-  await detail.getByRole('button', { name: ar.providersNameSave }).click();
-  await expect.element(screen.getByRole('alert')).toHaveTextContent(ar.providersNotAllowed);
+  await detail.getByLabelText(en.providersName).fill('اسم جديد');
+  await detail.getByRole('button', { name: en.providersNameSave }).click();
+  await expect.element(screen.getByRole('alert')).toHaveTextContent(en.providersNotAllowed);
   expect(refresh).not.toHaveBeenCalled();
 });
 
@@ -602,13 +600,13 @@ test('the last account cannot move down, and a move to either end leaves the foc
   await expect.poll(() => document.activeElement?.getAttribute('aria-label')).toBe('Move ChatGPT 2 down');
 });
 
-test('a switch the server refuses goes back and says why, in Arabic; a Manager reads the place and the switch with no control', async () => {
+test('a switch the server refuses goes back and says why; a Manager reads the place and the switch with no control', async () => {
   vi.stubGlobal('fetch', () => Promise.resolve(new Response('{"error":"providerNotAllowed"}', { status: 403 })));
-  const screen = await providers({ signIns: signIns('connected', 'notConnected'), accounts: accounts.slice(0, 1) }, 'ar');
+  const screen = await providers({ signIns: signIns('connected', 'notConnected'), accounts: accounts.slice(0, 1) });
   open('sub-openai-codex-86c091');
-  const use = screen.getByRole('switch', { name: `استخدم ChatGPT` });
+  const use = screen.getByRole('switch', { name: en.providersUseLabel.replace('{0}', 'ChatGPT') });
   await use.click();
-  await expect.element(screen.getByRole('alert')).toHaveTextContent(ar.providersOrderNotAllowed);
+  await expect.element(screen.getByRole('alert')).toHaveTextContent(en.providersOrderNotAllowed);
   await expect.element(use).toHaveAttribute('aria-checked', 'true');
   expect(refresh).not.toHaveBeenCalled();
   await screen.unmount();

@@ -1,7 +1,6 @@
 import { expect, test } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { ArchiveConfirm } from '@/app/archive-confirm';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { LooksProvider } from '@/lib/agent-looks-client';
 import type { CompanyLooks } from '@/lib/agent-looks';
 import type { ArchiveStop } from '@/lib/archive-stops';
@@ -20,9 +19,9 @@ const stops: ArchiveStop[] = [
 ];
 
 test('each line of the confirmation shows its Agent as history does: its look, a removed one\'s kept look, a kept name\'s letter, or none', async () => {
- await render(<LanguageProvider language="en"><LooksProvider looks={looks}>
+ await render(<><LooksProvider looks={looks}>
   <ArchiveConfirm stops={stops} heading="Archive it?" confirm={() => {}} cancel={() => {}}/>
- </LooksProvider></LanguageProvider>);
+ </LooksProvider></>);
  const faces = () => [...document.querySelectorAll('.cf-face')];
  await expect.poll(() => faces().length).toBe(4);
  const [living, removed, named, hidden] = faces();

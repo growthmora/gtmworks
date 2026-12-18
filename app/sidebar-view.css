@@ -11,7 +11,6 @@
 .gw :is(.sb-fold, .sb-viewbtn) .gw-icon { width: 14px; height: 14px; }
 .gw .sb-fold .gw-icon { transition: transform var(--gw-dur-fast) var(--gw-ease-out); }
 .gw .sb-fold[aria-expanded="false"] .gw-icon { transform: rotate(-90deg); }
-[dir="rtl"] .gw .sb-fold[aria-expanded="false"] .gw-icon { transform: rotate(90deg); }
 .gw .sb-viewbtn.is-on { color: var(--gw-text-1); background: var(--gw-bg-tertiary); }
 .gw .sb-viewbtn[aria-expanded="true"] { background: var(--gw-bg-active); color: var(--gw-text-1); }
 .gw .sb-viewmenu { position: relative; flex: none; display: flex; }

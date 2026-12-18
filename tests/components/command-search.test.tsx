@@ -2,7 +2,6 @@ import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import { CommandSearch, SearchBoxButton } from '@/app/command-search';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { ShellPlace } from '@/app/shell-place';
 import { takeComposerFocus } from '@/lib/composer-focus';
 import { registerSave, restoreDraft, seedDraft, setDraftValue } from '@/app/settings-draft';
@@ -24,10 +23,10 @@ const conversations = async () => [
 const messages = async () => ({ items: [], failed: false });
 
 const agents = [{ id: 'lead', name: 'Lead', main: true }, { id: 'mira', name: 'Mira', main: false }];
-const drawn = (role: string, writer: boolean, installOwner = false) => render(<LanguageProvider language="en">
+const drawn = (role: string, writer: boolean, installOwner = false) => render(<>
  <button type="button">Before</button><SearchBoxButton/>
  <CommandSearch slug="rs" company="co-1" person={`p-${role}`} role={role} writer={writer} installOwner={installOwner} agents={agents} conversations={conversations} messages={messages}/>
-</LanguageProvider>);
+</>);
 // Each row's name and line; a Conversation's time at the row's end follows the reader's clock and is left out.
 const names = (screen: Awaited<ReturnType<typeof drawn>>) => screen.getByRole('option').elements().map(option => option.querySelector('.pal__t')?.textContent);
 
@@ -72,9 +71,9 @@ test('a word inside a message is listed under "In messages", but a Conversation 
  const hits = async (_company: string, words: string) => ({ items: words === 'weekly'
   ? [{ id: 'cv-2', snippet: 'in its own Conversation' }, { id: 'cv-1', snippet: 'another Conversation' }]
   : [{ id: 'cv-2', snippet: 'the Reels Ideas for next week' }], failed: false });
- const screen = await render(<LanguageProvider language="en">
+ const screen = await render(<>
   <CommandSearch slug="rs" company="co-1" person="p-hits" role="contributor" writer agents={agents} conversations={conversations} messages={hits}/>
- </LanguageProvider>);
+ </>);
  await userEvent.keyboard('{Control>}k{/Control}');
  const field = screen.getByRole('combobox');
  await userEvent.type(field, 'weekly');
@@ -96,9 +95,9 @@ test('four names cannot hide the hit inside a message', async () => {
  const only = { id: 'cv-5', title: 'Weekly plan', agent: 'lead', agentName: 'Lead', at: '2026-12-02T10:00:00Z' };
  const all = async () => [...named, only];
  const hits = async () => ({ items: [...named.map((chat, at) => ({ id: chat.id, snippet: `named ${at}` })), { id: only.id, snippet: 'the one Reels idea' }], failed: false });
- const screen = await render(<LanguageProvider language="en">
+ const screen = await render(<>
   <CommandSearch slug="rs" company="co-1" person="p-named" role="contributor" writer agents={agents} conversations={all} messages={hits}/>
- </LanguageProvider>);
+ </>);
  await userEvent.keyboard('{Control>}k{/Control}');
  await userEvent.type(screen.getByRole('combobox'), 'reels');
  const group = screen.getByRole('group', { name: 'In messages' });
@@ -194,11 +193,11 @@ test('with nothing found, a writer asks the main Agent in a new Conversation, or
 // Settings for that Conversation, whose Message box then takes the words.
 test('over Settings opened on a Conversation, Ask goes back to that Conversation with the words for its Agent', async () => {
  segments.now = ['conversations', 'cv-1'];
- const screen = await render(<LanguageProvider language="en"><ShellPlace lead="lead" chatAgents={{ 'cv-1': 'mira' }}>
+ const screen = await render(<><ShellPlace lead="lead" chatAgents={{ 'cv-1': 'mira' }}>
   <div data-workspace="" inert><p>Launch-week report</p></div>
   <button type="button">Before</button>
   <CommandSearch slug="rs" company="co-1" person="p-owner" role="owner" writer agents={agents} conversations={conversations} messages={messages}/>
- </ShellPlace></LanguageProvider>);
+ </ShellPlace></>);
  await screen.getByRole('button', { name: 'Before' }).click();
  await userEvent.keyboard('{Control>}k{/Control}');
  await userEvent.type(screen.getByRole('combobox'), 'brunch menu');
@@ -210,11 +209,11 @@ test('over Settings opened on a Conversation, Ask goes back to that Conversation
 // Every way out of Settings asks the draft first (app/settings-draft.ts): an Agent's unsaved change keeps the page, and
 // Save takes the focus, whatever was chosen in the box.
 test('over Settings with an Agent\'s unsaved change, choosing a place keeps the page and puts the focus on Save', async () => {
- const screen = await render(<LanguageProvider language="en">
+ const screen = await render(<>
   <div data-workspace="" inert><p>Home</p></div>
   <button type="button" ref={registerSave}>Save</button>
   <CommandSearch slug="rs" company="co-1" person="p-owner" role="owner" writer agents={agents} conversations={conversations} messages={messages}/>
- </LanguageProvider>);
+ </>);
  seedDraft('mira', { name: 'Mira' }); setDraftValue('mira','name', 'Mira two');
  onTestFinished(() => { restoreDraft(); registerSave(null); });
  await userEvent.keyboard('{Control>}k{/Control}');
@@ -234,10 +233,10 @@ test('over Settings opened on a Conversation, opening another Settings page from
  history.replaceState(history.state, '', '/c/rs/conversations/cv-1');
  rememberOpener();
  history.replaceState(history.state, '', '/c/rs/settings?section=profile');
- const screen = await render(<LanguageProvider language="en">
+ const screen = await render(<>
   <div data-workspace="" inert><p>Launch-week report</p></div>
   <CommandSearch slug="rs" company="co-1" person="p-owner" role="owner" writer agents={agents} conversations={conversations} messages={messages}/>
- </LanguageProvider>);
+ </>);
  await userEvent.keyboard('{Control>}k{/Control}');
  await userEvent.type(screen.getByRole('combobox'), 'members');
  await screen.getByRole('option', { name: /^Members/ }).click();
@@ -251,9 +250,9 @@ test('while the Conversations are still being read, nothing found says so and of
  type Read = Awaited<ReturnType<typeof conversations>> | null;
  const reads: ((found: Read) => void)[] = [];
  const slow = () => new Promise<Read>(done => { reads.push(done); });
- const screen = await render(<LanguageProvider language="en">
+ const screen = await render(<>
   <CommandSearch slug="rs" company="co-1" person="p-reads" role="contributor" writer agents={agents} conversations={slow} messages={messages}/>
- </LanguageProvider>);
+ </>);
  await userEvent.keyboard('{Control>}k{/Control}');
  await userEvent.type(screen.getByRole('combobox'), 'weekly');
  await expect.element(screen.getByRole('status').filter({ hasText: 'Looking through your Conversations…' })).toBeVisible();
@@ -326,10 +325,10 @@ test('Ctrl K opens nothing over a Radix dialog, and opens over the Settings over
 // its own page; the role opens the ready-made gallery on it.
 test('"meta" offers the Meta Ads App, which opens Connect apps on it, and the Meta ads manager role, which opens the gallery on it', async () => {
  const open = vi.fn();
- const screen = await render(<LanguageProvider language="en"><AppsContext.Provider value={{ company: 'co-1', person: 'p-owner', open }}>
+ const screen = await render(<><AppsContext.Provider value={{ company: 'co-1', person: 'p-owner', open }}>
   <SearchBoxButton/>
-  <CommandSearch slug="rs" company="co-1" person="p-owner" role="owner" writer={true} agents={agents} roles={readyRoleNames('en')} conversations={conversations} messages={messages}/>
- </AppsContext.Provider></LanguageProvider>);
+  <CommandSearch slug="rs" company="co-1" person="p-owner" role="owner" writer={true} agents={agents} roles={readyRoleNames()} conversations={conversations} messages={messages}/>
+ </AppsContext.Provider></>);
  await userEvent.keyboard('{Control>}k{/Control}');
  await userEvent.type(screen.getByRole('combobox', { name: 'Search' }), 'meta');
  await expect.element(screen.getByRole('group', { name: 'Apps' }).getByRole('option', { name: /^Meta Ads/ })).toBeVisible();
@@ -355,10 +354,10 @@ test('an App an Owner added is found by its name once the box is open, and opens
  });
  onTestFinished(() => { vi.unstubAllGlobals(); });
  const open = vi.fn();
- const screen = await render(<LanguageProvider language="en"><AppsContext.Provider value={{ company: 'co-added', person: 'p-added', open }}>
+ const screen = await render(<><AppsContext.Provider value={{ company: 'co-added', person: 'p-added', open }}>
   <SignedIn person="p-added"/><SearchBoxButton/>
   <CommandSearch slug="rs" company="co-added" person="p-added" role="manager" writer={true} agents={agents} conversations={conversations} messages={messages}/>
- </AppsContext.Provider></LanguageProvider>);
+ </AppsContext.Provider></>);
  expect(asked.filter(url => url.startsWith('/api/company-apps')), 'nothing read while the box is closed').toEqual([]);
  await userEvent.keyboard('{Control>}k{/Control}');
  await userEvent.type(screen.getByRole('combobox', { name: 'Search' }), 'crm');

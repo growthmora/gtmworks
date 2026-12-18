@@ -2,15 +2,13 @@ import { test, expect, laneRowsAsync, type Page } from './fresh-seed';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createClient } from '@supabase/supabase-js';
-import { chooseLanguageInSettings } from './choose-language';
 import { signIn, chooseCompany } from './sign-in';
 import { appOrigin } from './lane.mjs';
-// Every page here is read in both languages at 1440, and the List and the Agents page also at 390. At 390 the next
-// case reads the English faces (#257); Arabic at 390 is held to the design system (#805).
-test('Paperclip Inter and Arabic-only Vazirmatn load locally',async({page,context})=>{
- // Twenty whole pages, each read in two languages, is the longest sweep in the suite; the browser shard runs four lanes
- // on four cores, where it once passed the minute before the last page (and finished in 42 s on its retry). The budget
- // is the time this test may take; every face, page and width is still read as below.
+// Every page here is read at 1440, and the List and the Agents page also at 390; the next case reads every page at 390
+// (#257). The interface is English only (ADR 0070), so there is no Arabic-only face.
+test('Paperclip Inter and IBM Plex Sans load locally',async({page,context})=>{
+ // Whole pages, one after another, on a shard of four lanes on four cores: the budget is the time this test may take;
+ // every face, page and width is still read as below.
  test.setTimeout(120000);
  const fontRequests:string[]=[];
  const externalFonts:string[]=[];
@@ -21,37 +19,35 @@ test('Paperclip Inter and Arabic-only Vazirmatn load locally',async({page,contex
  });
  await page.setViewportSize({width:1440,height:900});
  await signIn(page,'manager@example.com','/c/rs-learning/home');
- for(const language of ['en','ar']) {
-  await chooseLanguageInSettings(page,language);
-  await expect(page.locator('html')).toHaveAttribute('lang',language);
+ await expect(page.locator('html')).toHaveAttribute('lang','en');
+ {
   for(const [path,width] of [...['home','work/kanban','approvals','agents','settings'].map(path=>[path,1440] as const),['work/kanban',390] as const,['agents',390] as const]) {
    await page.setViewportSize({width,height:900});
    await page.goto(`/c/rs-learning/${path}`);
    await page.evaluate(()=>document.fonts.ready);
    const family=await page.locator('body').evaluate(el=>getComputedStyle(el).fontFamily.split(',')[0].trim().replaceAll(/["']/g,''));
-   expect(family).toMatch(language==='en'?/^InterVariable$/:/^(?:__)?Vazirmatn(?:_|$)/);
+   expect(family).toMatch(/^InterVariable$/);
    // Every face that draws text on the page has loaded. The board views (ADR 0013) draw every word in the approved
-   // reference's IBM Plex Sans Arabic, so the body face draws nothing there and is rightly never fetched; every other page
+   // reference's IBM Plex Sans, so the body face draws nothing there and is rightly never fetched; every other page
    // draws its own text in the body face.
    const drawn=await page.evaluate(()=>[...new Set([...document.querySelectorAll('body *')].filter(el=>el.getClientRects().length&&[...el.childNodes].some(node=>node.nodeType===Node.TEXT_NODE&&node.textContent!.trim())).map(el=>getComputedStyle(el).fontFamily.split(',')[0].trim().replaceAll(/["']/g,'')))]);
-   const plex=drawn.find(font=>/^(?:__)?IBM[_ ]Plex[_ ]Sans[_ ]Arabic(?:_|$)/.test(font));
-   expect(plex,'the shell draws in IBM Plex Sans Arabic').toBeTruthy();
+   const plex=drawn.find(font=>/^(?:__)?IBM[_ ]Plex[_ ]Sans(?:_|$)/.test(font));
+   expect(plex,'the shell draws in IBM Plex Sans').toBeTruthy();
    expect(drawn.filter(font=>font!==family&&font!==plex),'no other face draws text').toEqual([]);
    if(!['work/kanban','approvals'].includes(path)) expect(drawn).toContain(family);
    for(const font of drawn) expect(await page.evaluate(font=>Array.from(document.fonts).some(face=>face.family.replaceAll(/["']/g,'')===font&&face.status==='loaded'),font),`${font} loaded`).toBe(true);
    for(const el of await page.locator(':is(.content h1,.content h2,.content h3,.modal h2):not(.board-view *)').all()) expect(await el.evaluate(el=>getComputedStyle(el).fontFamily.split(',')[0].trim().replaceAll(/["']/g,''))).toBe(family);
-   // The shell and the board (ADR 0013) take the approved reference's face (IBM Plex Sans Arabic) in both languages.
-   if(width===1440) for(const heading of await page.locator('.sidebar .sb-label, .board-view h1, .board-view h2').all()) expect(await heading.evaluate(el=>getComputedStyle(el).fontFamily.split(',')[0].trim().replaceAll(/["']/g,''))).toMatch(/^(?:__)?IBM[_ ]Plex[_ ]Sans[_ ]Arabic(?:_|$)/);
+   // The shell and the board (ADR 0013) take the approved reference's face (IBM Plex Sans).
+   if(width===1440) for(const heading of await page.locator('.sidebar .sb-label, .board-view h1, .board-view h2').all()) expect(await heading.evaluate(el=>getComputedStyle(el).fontFamily.split(',')[0].trim().replaceAll(/["']/g,''))).toMatch(/^(?:__)?IBM[_ ]Plex[_ ]Sans(?:_|$)/);
    if(path==='home') for(const metric of await page.locator('.stats .stat').all()) {
     // "Waiting on you" is read in the browser after the page has drawn, and says nothing until it has (home-board.tsx):
-    // its empty box sits at 0,0, which reads as an overlap in Arabic and as no overlap in English (#1952). Each figure
-    // is measured once it is written.
+    // its empty box sits at 0,0, which would read as no overlap (#1952). Each figure is measured once it is written.
     await expect(metric.locator('strong')).not.toBeEmpty();
     const geometry=await metric.evaluate(node=>{
      const value=node.querySelector('strong')!,icon=node.querySelector('svg')!;
      const range=document.createRange();range.selectNodeContents(value);
      const text=range.getBoundingClientRect(),graphic=icon.getBoundingClientRect();
-     return {width:text.width,gap:getComputedStyle(node).direction==='rtl'?text.left-graphic.right:graphic.left-text.right};
+     return {width:text.width,gap:graphic.left-text.right};
     });
     expect(geometry.width,'work figure is drawn').toBeGreaterThan(0);
     expect(geometry.gap,'work figure must not overlap its icon').toBeGreaterThanOrEqual(0);
@@ -59,8 +55,6 @@ test('Paperclip Inter and Arabic-only Vazirmatn load locally',async({page,contex
    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
   }
  }
- await chooseLanguageInSettings(page,'en');
- await expect(page.locator('html')).toHaveAttribute('lang','en');
  expect(fontRequests.length).toBeGreaterThan(0);
  for(const request of fontRequests) {
   const url=new URL(request);
@@ -75,7 +69,6 @@ test('Paperclip Inter and Arabic-only Vazirmatn load locally',async({page,contex
 test('every page in English at 390 draws in faces that loaded, Inter for its own text',async({page})=>{
  await page.setViewportSize({width:390,height:900});
  await signIn(page,'manager@example.com','/c/rs-learning/home');
- await chooseLanguageInSettings(page,'en');
  await expect(page.locator('html')).toHaveAttribute('lang','en');
  for(const path of ['home','work/kanban','approvals','agents','settings']) {
   await page.goto(`/c/rs-learning/${path}`);

@@ -5,18 +5,17 @@ import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { settled } from './settled';
 import { signIn } from './sign-in';
 
-// #1395 (spec #1365): a person's Home, their cards, their activity, the theme and the accessibility settings of the
+// #1395 (spec #1365): a person's Home, their cards, their activity and the accessibility settings of the
 // reading. Home shows the boards they viewed lately and those they starred above the Company's boards, each a tile on its
 // background; their cards are every open Plan card they are a member of, sorted by due date or by board and filtered by a
 // keyword, a board, Card status, Dates and Activity; their activity is what they did across the boards. Each shows only
-// what the person may see now. The Plan board follows gtmworks's own theme, and colour-blind friendly mode, set in
+// what the person may see now. The Plan board is dark, as gtmworks is (ADR 0070), and colour-blind friendly mode, set in
 // Accessibility, marks every label with its pattern. First at the Add-on's HTTP interface through gtmworks's gate, then
-// as a person sees it, in English and in Arabic.
+// as a person sees it, in English.
 const people={owner:'20000000-0000-0000-0000-000000000001',manager:'20000000-0000-0000-0000-000000000002',reviewer:'20000000-0000-0000-0000-000000000003',multi:'20000000-0000-0000-0000-000000000005'};
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const catalogues=cataloguesOf('addons/plan-board/messages');
 const en=catalogues.en;
-const ar=catalogues.ar;
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 
 test.describe.configure({mode:'serial'});
@@ -184,151 +183,146 @@ test('a visitor has no pages of their own, and a Member has theirs (#1395)',asyn
 });
 
 const inside=(page:Page)=>page.frameLocator('iframe');
-for(const language of ['en','ar'] as const) {
- const t=language==='en'?en:ar;
- // A person of their own for each language, so each journey's cards and activity are its own.
- const [email,person]=language==='en'?['manager@example.com',people.manager]:['multi@example.com',people.multi];
- test(`a Member finds their boards on Home, their cards with their filters and their activity, in gtmworks's theme and colour-blind friendly mode, in ${language==='en'?'English':'Arabic'} (#1395)`,async({browser})=>{
-  await query(`update public.people set language='${language}',theme='dark' where id='${person}'`);
-  await query(`update plan_board.person_settings set colour_blind=false where person_id='${person}'`);
-  const {context,page,request}=await signedIn(browser,email,frame,{colorScheme:'light'});
-  try {
-   const board=(await call(request,'POST','boards',{name:`Launch ${language}`})).body.id as string;
-   const other=(await call(request,'POST','boards',{name:`Events ${language}`})).body.id as string;
-   expect((await call(request,'PUT',`boards/${other}/star`,{starred:true})).status).toBe(200);
-   expect((await call(request,'PUT',`boards/${board}/background`,{colour:'ocean'})).status).toBe(200);
-   const list=(await call(request,'POST',`boards/${board}/lists`,{name:`Doing ${language}`})).body.id as string;
-   const make=async(name:string,at?:string)=>{
-    const id=(await call(request,'POST',`lists/${list}/cards`,{name})).body.id as string;
-    if(at) await call(request,'PATCH',`cards/${id}`,due(at));
-    await call(request,'POST',`cards/${id}/members`,{person});
-    return id;
-   };
-   const late=await make(`Late post ${language}`,inHours(-5));
-   await make(`Reel ${language}`,inHours(24*3));
-   await make(`Podcast ${language}`);
-   // The board's first label, green and unnamed, as every board starts with.
-   const label=((await call(request,'GET',`boards/${board}`)).body.labels as Array<{id:string,colour:string}>).find(one=>one.colour==='green')!.id;
-   expect((await call(request,'POST',`cards/${late}/labels`,{label})).status).toBe(200);
+const t=en;
+const [email,person]=['manager@example.com',people.manager];
+test(`a Member finds their boards on Home, their cards with their filters and their activity, on the dark page even where the device is light, and in colour-blind friendly mode (#1395)`,async({browser})=>{
+ await query(`update plan_board.person_settings set colour_blind=false where person_id='${person}'`);
+ const {context,page,request}=await signedIn(browser,email,frame,{colorScheme:'light'});
+ try {
+  const board=(await call(request,'POST','boards',{name:`Launch en`})).body.id as string;
+  const other=(await call(request,'POST','boards',{name:`Events en`})).body.id as string;
+  expect((await call(request,'PUT',`boards/${other}/star`,{starred:true})).status).toBe(200);
+  expect((await call(request,'PUT',`boards/${board}/background`,{colour:'ocean'})).status).toBe(200);
+  const list=(await call(request,'POST',`boards/${board}/lists`,{name:`Doing en`})).body.id as string;
+  const make=async(name:string,at?:string)=>{
+   const id=(await call(request,'POST',`lists/${list}/cards`,{name})).body.id as string;
+   if(at) await call(request,'PATCH',`cards/${id}`,due(at));
+   await call(request,'POST',`cards/${id}/members`,{person});
+   return id;
+  };
+  const late=await make(`Late post en`,inHours(-5));
+  await make(`Reel en`,inHours(24*3));
+  await make(`Podcast en`);
+  // The board's first label, green and unnamed, as every board starts with.
+  const label=((await call(request,'GET',`boards/${board}`)).body.labels as Array<{id:string,colour:string}>).find(one=>one.colour==='green')!.id;
+  expect((await call(request,'POST',`cards/${late}/labels`,{label})).status).toBe(200);
 
-   // Home (the boards home, #2360): its left navigation, the starred and recently viewed boards, and the Company's boards
-   // among its tiles. The theme is gtmworks's: dark, though the browser asks for light.
-   await page.goto(`${frame}/b/${board}`);
-   const inner=inside(page);
-   await expect(inner.locator('#canvas .card',{hasText:`Reel ${language}`})).toBeVisible();
-   await page.setViewportSize({width:1440,height:741});
-   await page.goto(frame);
-   await expect(inner.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
-   const pagesNav=inner.getByRole('navigation',{name:t.yourPages});
-   await expect(pagesNav.getByRole('link')).toHaveText([t.myCards,t.myActivity,t.yourAccount]);
-   // The person's settings are gtmworks's (#3420): Your account opens its section of Settings in the whole window.
-   await expect(pagesNav.getByRole('link',{name:t.yourAccount})).toHaveAttribute('href','/c/rs-learning/settings?section=account');
-   await expect(pagesNav.getByRole('link',{name:t.yourAccount})).toHaveAttribute('target','_top');
-   const boardsNav=inner.getByRole('navigation',{name:t.navBoards});
-   await expect(boardsNav.getByRole('link',{name:t.navBoards,exact:true})).toHaveAttribute('aria-current','page');
-   await expect(boardsNav.getByRole('link',{name:t.templates,exact:true})).toBeVisible();
-   await expect(inner.locator('.hm-ws summary')).toContainText('RS Learning');
-   // The boards page says in one line what the Plan board is for, in the person's language (#2940).
-   await expect(inner.locator('#boards-purpose')).toHaveText(t.planBoardsPurpose);
-   await expect(inner.locator('#boards-purpose')).toBeVisible();
-   const recent=inner.getByRole('region',{name:t.recentlyViewed});
-   await expect(recent.getByRole('link',{name:fill(t.openBoard,`Launch ${language}`)}).locator('.bg')).toHaveAttribute('data-ground','ocean');
-   await expect(inner.getByRole('region',{name:t.starredBoards}).getByRole('link',{name:fill(t.openStarredBoard,`Events ${language}`)})).toBeVisible();
-   await expect(inner.getByRole('region',{name:t.companyBoards}).getByRole('heading',{name:'RS Learning'})).toBeVisible();
-   await expect(inner.locator('ul.boards').getByRole('link',{name:fill(t.openBoard,`Launch ${language}`)})).toBeVisible();
-   await expect(inner.locator('html')).toHaveAttribute('style',/color-scheme:\s*dark/);
-   await expect(inner.locator('body')).toHaveCSS('background-color','rgb(31, 31, 33)');
-   // No billing entry appears (#2360).
-   expect(await inner.locator('body').innerText()).not.toMatch(/billing|premium|upgrade|فاتورة|ترقية/i);
-   // Trello's measured sizes (#19-boards-home): the top bar 48, the left navigation 288 with its 256 × 36 items, a board's
-   // tile 220 × 108 and Create new board's the same, each within 2 px.
-   const measure=async(selector:string)=>(await inner.locator(selector).first().boundingBox())!;
-   expect(Math.abs((await measure('.top-bar')).height-48)).toBeLessThanOrEqual(2);
-   expect(Math.abs((await measure('.hm-side')).width-288)).toBeLessThanOrEqual(2);
-   const navItem=await measure(`nav[aria-label="${t.navBoards}"] li a`);
-   expect(Math.abs(navItem.width-256)).toBeLessThanOrEqual(2);
-   expect(Math.abs(navItem.height-36)).toBeLessThanOrEqual(2);
-   const tile=await measure('.btile'); expect(Math.abs(tile.width-220)).toBeLessThanOrEqual(2); expect(Math.abs(tile.height-108)).toBeLessThanOrEqual(2);
-   const create=await measure('.btile-create'); expect(Math.abs(create.width-220)).toBeLessThanOrEqual(2); expect(Math.abs(create.height-108)).toBeLessThanOrEqual(2);
-   // The Create new board popover, opened beside its tile, its title its own; Escape closes it.
-   await inner.locator('.btile-create').click();
-   const createPop=inner.getByRole('dialog',{name:t.copyBoardButton});
-   await expect(createPop).toBeVisible();
-   await expect(createPop.getByLabel(t.boardTitle)).toBeVisible();
-   await expect(createPop.getByLabel(t.workspaceLabel)).toHaveValue('RS Learning');
-   await page.keyboard.press('Escape');
-   await expect(createPop).toBeHidden();
-   await page.screenshot({path:test.info().outputPath(`home-${language}.png`)});
+  // Home (the boards home, #2360): its left navigation, the starred and recently viewed boards, and the Company's boards
+  // among its tiles. The page is dark, as gtmworks is, though the browser asks for light.
+  await page.goto(`${frame}/b/${board}`);
+  const inner=inside(page);
+  await expect(inner.locator('#canvas .card',{hasText:`Reel en`})).toBeVisible();
+  await page.setViewportSize({width:1440,height:741});
+  await page.goto(frame);
+  await expect(inner.locator('html')).toHaveAttribute('lang','en');
+  const pagesNav=inner.getByRole('navigation',{name:t.yourPages});
+  await expect(pagesNav.getByRole('link')).toHaveText([t.myCards,t.myActivity,t.yourAccount]);
+  // The person's settings are gtmworks's (#3420): Your account opens its section of Settings in the whole window.
+  await expect(pagesNav.getByRole('link',{name:t.yourAccount})).toHaveAttribute('href','/c/rs-learning/settings?section=account');
+  await expect(pagesNav.getByRole('link',{name:t.yourAccount})).toHaveAttribute('target','_top');
+  const boardsNav=inner.getByRole('navigation',{name:t.navBoards});
+  await expect(boardsNav.getByRole('link',{name:t.navBoards,exact:true})).toHaveAttribute('aria-current','page');
+  await expect(boardsNav.getByRole('link',{name:t.templates,exact:true})).toBeVisible();
+  await expect(inner.locator('.hm-ws summary')).toContainText('RS Learning');
+  // The boards page says in one line what the Plan board is for (#2940).
+  await expect(inner.locator('#boards-purpose')).toHaveText(t.planBoardsPurpose);
+  await expect(inner.locator('#boards-purpose')).toBeVisible();
+  const recent=inner.getByRole('region',{name:t.recentlyViewed});
+  await expect(recent.getByRole('link',{name:fill(t.openBoard,`Launch en`)}).locator('.bg')).toHaveAttribute('data-ground','ocean');
+  await expect(inner.getByRole('region',{name:t.starredBoards}).getByRole('link',{name:fill(t.openStarredBoard,`Events en`)})).toBeVisible();
+  await expect(inner.getByRole('region',{name:t.companyBoards}).getByRole('heading',{name:'RS Learning'})).toBeVisible();
+  await expect(inner.locator('ul.boards').getByRole('link',{name:fill(t.openBoard,`Launch en`)})).toBeVisible();
+  await expect(inner.locator('html')).toHaveAttribute('style',/color-scheme:\s*dark/);
+  await expect(inner.locator('body')).toHaveCSS('background-color','rgb(31, 31, 33)');
+  // No billing entry appears (#2360).
+  expect(await inner.locator('body').innerText()).not.toMatch(/billing|premium|upgrade|فاتورة|ترقية/i);
+  // Trello's measured sizes (#19-boards-home): the top bar 48, the left navigation 288 with its 256 × 36 items, a board's
+  // tile 220 × 108 and Create new board's the same, each within 2 px.
+  const measure=async(selector:string)=>(await inner.locator(selector).first().boundingBox())!;
+  expect(Math.abs((await measure('.top-bar')).height-48)).toBeLessThanOrEqual(2);
+  expect(Math.abs((await measure('.hm-side')).width-288)).toBeLessThanOrEqual(2);
+  const navItem=await measure(`nav[aria-label="${t.navBoards}"] li a`);
+  expect(Math.abs(navItem.width-256)).toBeLessThanOrEqual(2);
+  expect(Math.abs(navItem.height-36)).toBeLessThanOrEqual(2);
+  const tile=await measure('.btile'); expect(Math.abs(tile.width-220)).toBeLessThanOrEqual(2); expect(Math.abs(tile.height-108)).toBeLessThanOrEqual(2);
+  const create=await measure('.btile-create'); expect(Math.abs(create.width-220)).toBeLessThanOrEqual(2); expect(Math.abs(create.height-108)).toBeLessThanOrEqual(2);
+  // The Create new board popover, opened beside its tile, its title its own; Escape closes it.
+  await inner.locator('.btile-create').click();
+  const createPop=inner.getByRole('dialog',{name:t.copyBoardButton});
+  await expect(createPop).toBeVisible();
+  await expect(createPop.getByLabel(t.boardTitle)).toBeVisible();
+  await expect(createPop.getByLabel(t.workspaceLabel)).toHaveValue('RS Learning');
+  await page.keyboard.press('Escape');
+  await expect(createPop).toBeHidden();
+  await page.screenshot({path:test.info().outputPath(`home-en.png`)});
 
-   // Their cards: a table with the reading's columns, the soonest due first and the undated last.
-   await pagesNav.getByRole('link',{name:t.myCards}).click();
-   await expect(inner.getByRole('heading',{level:1,name:t.myCards})).toBeVisible();
-   // Read and drawn before they are checked (#2890).
-   await settled(inner.locator('#mine-body'),'their cards');
-   // A person's own pages are drawn in Trello's settings frame (#2362): its sidebar of their own pages, with the page
-   // they are on marked, beside the page.
-   const personal=inner.getByRole('navigation',{name:t.yourPages});
-   await expect(personal.getByRole('link')).toHaveText([t.myActivity,t.myCards,t.searchTitle]);
-   await expect(personal.getByRole('link',{name:t.myCards})).toHaveAttribute('aria-current','page');
-   const table=inner.locator('#my-cards');
-   await expect(table.locator('thead th')).toHaveText([t.columnCard,t.list,t.columnBoard,t.labels,t.dueDate]);
-   await expect(table.locator('tbody th')).toHaveText([`Late post ${language}`,`Reel ${language}`,`Podcast ${language}`]);
-   await expect(table.locator('tbody tr').first().locator('.dates-badge')).toHaveAttribute('data-state','overdue');
-   await expect(table.locator('tbody tr').last().getByRole('link',{name:t.addDueDate})).toBeVisible();
-   await expect(table.locator('tbody tr').first().locator('td').nth(1)).toHaveText(`Launch ${language}`);
-   // Filtered by a keyword, by Dates and by Card status, kept in the address, and cleared.
-   await inner.getByLabel(t.keywordLabel).fill('reel');
-   await expect(table.locator('tbody th')).toHaveText([`Reel ${language}`]);
-   // Kept in the page's own address, so a reload keeps it.
-   await expect.poll(()=>page.frames().some(one=>/\/cards\?q=reel$/.test(one.url()))).toBe(true);
-   await inner.getByLabel(t.keywordLabel).fill('');
-   await inner.getByLabel(t.filterDates).selectOption({label:t.datesNone});
-   await expect(table.locator('tbody th')).toHaveText([`Podcast ${language}`]);
-   await inner.getByLabel(t.filterStatus).selectOption({label:t.statusComplete});
-   await expect(inner.locator('#cards-empty')).toHaveText(t.noResults);
-   await inner.getByRole('button',{name:t.clearFilters}).click();
-   await expect(table.locator('tbody th')).toHaveCount(3);
-   await expect(inner.getByLabel(t.sortCards).locator('option')).toHaveText([t.sortByDue,t.sortByBoard]);
-   await expect(inner.getByLabel(t.filterActive).locator('option')).toHaveText([t.activeAny,t.activeDay,t.activeWeek,t.activeMonth,t.activeYear]);
-   await expect(inner.getByLabel(t.filterDates).locator('option')).toHaveText([t.datesAny,t.overdue,t.dueNextDay,t.dueNextWeek,t.dueNextMonth,t.datesNone]);
-   // The label is drawn by its colour alone until colour-blind friendly mode is on.
-   const chip=table.locator('.chip.label').first();
-   await expect(chip).toHaveCSS('background-image','none');
-   await page.screenshot({path:test.info().outputPath(`cards-${language}.png`)});
+  // Their cards: a table with the reading's columns, the soonest due first and the undated last.
+  await pagesNav.getByRole('link',{name:t.myCards}).click();
+  await expect(inner.getByRole('heading',{level:1,name:t.myCards})).toBeVisible();
+  // Read and drawn before they are checked (#2890).
+  await settled(inner.locator('#mine-body'),'their cards');
+  // A person's own pages are drawn in Trello's settings frame (#2362): its sidebar of their own pages, with the page
+  // they are on marked, beside the page.
+  const personal=inner.getByRole('navigation',{name:t.yourPages});
+  await expect(personal.getByRole('link')).toHaveText([t.myActivity,t.myCards,t.searchTitle]);
+  await expect(personal.getByRole('link',{name:t.myCards})).toHaveAttribute('aria-current','page');
+  const table=inner.locator('#my-cards');
+  await expect(table.locator('thead th')).toHaveText([t.columnCard,t.list,t.columnBoard,t.labels,t.dueDate]);
+  await expect(table.locator('tbody th')).toHaveText([`Late post en`,`Reel en`,`Podcast en`]);
+  await expect(table.locator('tbody tr').first().locator('.dates-badge')).toHaveAttribute('data-state','overdue');
+  await expect(table.locator('tbody tr').last().getByRole('link',{name:t.addDueDate})).toBeVisible();
+  await expect(table.locator('tbody tr').first().locator('td').nth(1)).toHaveText(`Launch en`);
+  // Filtered by a keyword, by Dates and by Card status, kept in the address, and cleared.
+  await inner.getByLabel(t.keywordLabel).fill('reel');
+  await expect(table.locator('tbody th')).toHaveText([`Reel en`]);
+  // Kept in the page's own address, so a reload keeps it.
+  await expect.poll(()=>page.frames().some(one=>/\/cards\?q=reel$/.test(one.url()))).toBe(true);
+  await inner.getByLabel(t.keywordLabel).fill('');
+  await inner.getByLabel(t.filterDates).selectOption({label:t.datesNone});
+  await expect(table.locator('tbody th')).toHaveText([`Podcast en`]);
+  await inner.getByLabel(t.filterStatus).selectOption({label:t.statusComplete});
+  await expect(inner.locator('#cards-empty')).toHaveText(t.noResults);
+  await inner.getByRole('button',{name:t.clearFilters}).click();
+  await expect(table.locator('tbody th')).toHaveCount(3);
+  await expect(inner.getByLabel(t.sortCards).locator('option')).toHaveText([t.sortByDue,t.sortByBoard]);
+  await expect(inner.getByLabel(t.filterActive).locator('option')).toHaveText([t.activeAny,t.activeDay,t.activeWeek,t.activeMonth,t.activeYear]);
+  await expect(inner.getByLabel(t.filterDates).locator('option')).toHaveText([t.datesAny,t.overdue,t.dueNextDay,t.dueNextWeek,t.dueNextMonth,t.datesNone]);
+  // The label is drawn by its colour alone until colour-blind friendly mode is on.
+  const chip=table.locator('.chip.label').first();
+  await expect(chip).toHaveCSS('background-image','none');
+  await page.screenshot({path:test.info().outputPath(`cards-en.png`)});
 
-   // Colour-blind friendly mode is turned on in gtmworks's Settings › Your account (#3420), for every board.
-   const accountWords=JSON.parse(readFileSync(`lib/messages/areas/settings-account.${language}.json`,'utf8')) as Record<string,string>;
-   await page.goto('/c/rs-learning/settings?section=account');
-   const blind=page.getByRole('switch',{name:accountWords.accountColourBlind});
-   await expect(blind).toHaveAttribute('aria-checked','false');
-   await blind.click();
-   await expect(blind).toHaveAttribute('aria-checked','true');
-   expect((await laneRowsAsync(`select colour_blind as on from plan_board.person_settings where person_id='${person}'`))).toEqual([{on:true}]);
-   await page.goto(`${frame}/cards`);
-   await expect(table.locator('.chip.label').first()).toHaveClass(/pattern-green/);
-   await expect(table.locator('.chip.label').first()).toHaveCSS('background-image',/gradient/);
-   await page.goto(`${frame}/b/${board}`);
-   await expect(inner.locator('main.board')).toHaveClass(/colour-blind/);
+  // Colour-blind friendly mode is turned on in gtmworks's Settings › Your account (#3420), for every board.
+  const accountWords=JSON.parse(readFileSync(`lib/messages/areas/settings-account.en.json`,'utf8')) as Record<string,string>;
+  await page.goto('/c/rs-learning/settings?section=account');
+  const blind=page.getByRole('switch',{name:accountWords.accountColourBlind});
+  await expect(blind).toHaveAttribute('aria-checked','false');
+  await blind.click();
+  await expect(blind).toHaveAttribute('aria-checked','true');
+  expect((await laneRowsAsync(`select colour_blind as on from plan_board.person_settings where person_id='${person}'`))).toEqual([{on:true}]);
+  await page.goto(`${frame}/cards`);
+  await expect(table.locator('.chip.label').first()).toHaveClass(/pattern-green/);
+  await expect(table.locator('.chip.label').first()).toHaveCSS('background-image',/gradient/);
+  await page.goto(`${frame}/b/${board}`);
+  await expect(inner.locator('main.board')).toHaveClass(/colour-blind/);
 
-   // Their activity: what they did, the newest first, each ending with its board, under the day it happened; Load more
-   // activity is offered past 50.
-   await page.goto(`${frame}/activity`);
-   await expect(inner.getByRole('heading',{level:1,name:t.myActivity})).toBeVisible();
-   await settled(inner.locator('#mine-body'),'their activity');
-   const entries=inner.locator('#my-activity > li[data-kind]');
-   await expect(inner.locator('#my-activity > li.acc-day').first()).toHaveText(t.today);
-   await expect(entries.first()).toHaveAttribute('data-kind','card.label_added');
-   await expect(entries.first()).toContainText(`Late post ${language}`);
-   await expect(entries.first().getByRole('link',{name:`Launch ${language}`})).toHaveAttribute('href',`b/${board}`);
-   await expect(entries.first()).toContainText(fill(t.onBoard,`Launch ${language}`));
-   await expect(inner.getByRole('button',{name:t.loadMoreActivity})).toHaveCount(0);
-   await page.screenshot({path:test.info().outputPath(`activity-${language}.png`)});
-  } finally {
-   await query(`update public.people set theme='device' where id='${person}'`);
-   await context.close();
-  }
- });
-}
+  // Their activity: what they did, the newest first, each ending with its board, under the day it happened; Load more
+  // activity is offered past 50.
+  await page.goto(`${frame}/activity`);
+  await expect(inner.getByRole('heading',{level:1,name:t.myActivity})).toBeVisible();
+  await settled(inner.locator('#mine-body'),'their activity');
+  const entries=inner.locator('#my-activity > li[data-kind]');
+  await expect(inner.locator('#my-activity > li.acc-day').first()).toHaveText(t.today);
+  await expect(entries.first()).toHaveAttribute('data-kind','card.label_added');
+  await expect(entries.first()).toContainText(`Late post en`);
+  await expect(entries.first().getByRole('link',{name:`Launch en`})).toHaveAttribute('href',`b/${board}`);
+  await expect(entries.first()).toContainText(fill(t.onBoard,`Launch en`));
+  await expect(inner.getByRole('button',{name:t.loadMoreActivity})).toHaveCount(0);
+  await page.screenshot({path:test.info().outputPath(`activity-en.png`)});
+ } finally {
+  await context.close();
+ }
+});
 
 // #2458 (spec #2350): the boards home's and the workspace's own states. Home's feed is the cards due next the person reads
 // (theirs or watched first) beside their recent boards; a template has a category, the gallery filters by it, and a
@@ -424,102 +418,99 @@ test('through the gate, Home\'s feed, template categories and dismissal, the wor
  } finally { await Promise.all([owner,member,viewer].map(one=>one.context.close())); }
 });
 
-for(const [language,t,scheme] of [['en',en,'light'],['ar',ar,'dark']] as const) {
- test(`an Administrator reads Home's feed, files and filters templates, puts Most popular templates away and back, exports the workspace and reads Create Workspace, in ${language==='en'?'English':'Arabic'} (#2458)`,async({browser},testInfo)=>{
-  await query(`update public.people set language='${language}',theme='device' where id='${people.owner}'`);
-  const {context,page,request}=await signedIn(browser,'omar@example.com',frame,{colorScheme:scheme});
-  try {
-   const board=(await call(request,'POST','boards',{name:`Weekly ${language}`})).body.id as string;
-   const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Doing'})).body.id as string;
-   const card=(await call(request,'POST',`lists/${list}/cards`,{name:`Due soon ${language}`})).body.id as string;
-   await call(request,'PATCH',`cards/${card}`,due(inHours(20)));
-   await call(request,'POST',`cards/${card}/members`,{person:people.owner});
-   // The template is a board of its own: Up next leaves a template's cards out.
-   const template=(await call(request,'POST','boards',{name:`Template ${language}`})).body.id as string;
-   expect((await call(request,'PUT',`boards/${template}/template`,{template:true})).status).toBe(200);
-   const inner=page.frameLocator('iframe');
-   const nav=inner.locator('.hm-side');
+test(`an Administrator reads Home's feed, files and filters templates, puts Most popular templates away and back, exports the workspace and reads Create Workspace (#2458)`,async({browser},testInfo)=>{
+ const {context,page,request}=await signedIn(browser,'omar@example.com',frame);
+ try {
+  const board=(await call(request,'POST','boards',{name:`Weekly en`})).body.id as string;
+  const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Doing'})).body.id as string;
+  const card=(await call(request,'POST',`lists/${list}/cards`,{name:`Due soon en`})).body.id as string;
+  await call(request,'PATCH',`cards/${card}`,due(inHours(20)));
+  await call(request,'POST',`cards/${card}/members`,{person:people.owner});
+  // The template is a board of its own: Up next leaves a template's cards out.
+  const template=(await call(request,'POST','boards',{name:`Template en`})).body.id as string;
+  expect((await call(request,'PUT',`boards/${template}/template`,{template:true})).status).toBe(200);
+  const inner=page.frameLocator('iframe');
+  const nav=inner.locator('.hm-side');
 
-   // Home's feed: the card due next, opened from there.
-   await nav.getByRole('link',{name:t.homeTab,exact:true}).click();
-   await expect(inner.getByRole('heading',{name:t.upNext})).toBeVisible();
-   const next=inner.locator('.hm-upnext a').filter({hasText:`Due soon ${language}`});
-   await expect(next.locator('.due-pill')).toHaveClass(/soon/);
-   await testInfo.attach(`home-feed-${language}-${scheme}`,{body:await page.screenshot(),contentType:'image/png'});
-   await next.click();
-   await expect(inner.getByRole('dialog',{name:`Due soon ${language}`})).toBeVisible();
+  // Home's feed: the card due next, opened from there.
+  await nav.getByRole('link',{name:en.homeTab,exact:true}).click();
+  await expect(inner.getByRole('heading',{name:en.upNext})).toBeVisible();
+  const next=inner.locator('.hm-upnext a').filter({hasText:`Due soon en`});
+  await expect(next.locator('.due-pill')).toHaveClass(/soon/);
+  await testInfo.attach(`home-feed-en-dark`,{body:await page.screenshot(),contentType:'image/png'});
+  await next.click();
+  await expect(inner.getByRole('dialog',{name:`Due soon en`})).toBeVisible();
 
-   // The template filed under a category from its banner, then the gallery filtered by it.
-   await page.keyboard.press('Escape');
-   await page.goto(`${frame}/b/${template}`);
-   await expect(inner.locator('#template-category')).toBeVisible();
-   await inner.locator('#template-category').selectOption('marketing');
-   await expect.poll(async()=>(await laneRowsAsync(`select template_category from plan_board.boards where id='${template}'`))[0].template_category).toBe('marketing');
-   await page.goto(frame);
-   await nav.getByRole('link',{name:t.templates,exact:true}).click();
-   const chip=inner.getByRole('link',{name:t.templateCategoryMarketing,exact:true});
-   await chip.click();
-   await expect(inner.getByRole('link',{name:t.templateCategoryMarketing,exact:true})).toHaveAttribute('aria-pressed','true');
-   await expect(inner.locator(`[data-template="${template}"]`)).toBeVisible();
-   await inner.getByRole('link',{name:t.templateCategoryDesign,exact:true}).click();
-   await expect(inner.locator(`[data-template="${template}"]`)).toHaveCount(0);
-   await expect(inner.getByText(t.noTemplatesInCategory)).toBeVisible();
+  // The template filed under a category from its banner, then the gallery filtered by it.
+  await page.keyboard.press('Escape');
+  await page.goto(`${frame}/b/${template}`);
+  await expect(inner.locator('#template-category')).toBeVisible();
+  await inner.locator('#template-category').selectOption('marketing');
+  await expect.poll(async()=>(await laneRowsAsync(`select template_category from plan_board.boards where id='${template}'`))[0].template_category).toBe('marketing');
+  await page.goto(frame);
+  await nav.getByRole('link',{name:en.templates,exact:true}).click();
+  const chip=inner.getByRole('link',{name:en.templateCategoryMarketing,exact:true});
+  await chip.click();
+  await expect(inner.getByRole('link',{name:en.templateCategoryMarketing,exact:true})).toHaveAttribute('aria-pressed','true');
+  await expect(inner.locator(`[data-template="${template}"]`)).toBeVisible();
+  await inner.getByRole('link',{name:en.templateCategoryDesign,exact:true}).click();
+  await expect(inner.locator(`[data-template="${template}"]`)).toHaveCount(0);
+  await expect(inner.getByText(en.noTemplatesInCategory)).toBeVisible();
 
-   // Most popular templates: a category chosen, then put away and undone at once, then put away and shown from the gallery.
-   await nav.getByRole('link',{name:t.navBoards,exact:true}).first().click();
-   const popular=inner.locator('#templates');
-   await popular.getByLabel(t.templatesLede).selectOption('marketing');
-   await expect(popular.locator(`[data-template="${template}"]`)).toBeVisible();
-   await testInfo.attach(`popular-templates-${language}-${scheme}`,{body:await page.screenshot(),contentType:'image/png'});
-   await inner.getByRole('button',{name:t.dismissTemplates}).click();
-   await expect(inner.locator('#templates')).toHaveCount(0);
-   await inner.getByRole('button',{name:t.undo,exact:true}).click();
-   await expect(inner.locator('#templates')).toBeVisible();
-   await inner.getByRole('button',{name:t.dismissTemplates}).click();
-   await expect(inner.locator('#templates-hidden')).toBeVisible();
-   await page.reload();
-   await expect(inner.locator('#templates')).toHaveCount(0);
-   await nav.getByRole('link',{name:t.templates,exact:true}).click();
-   await inner.getByRole('button',{name:t.showTemplatesOnHome}).click();
-   // Shown again once saved: the gallery reloads without its button, and the boards then have the templates.
-   await expect(inner.getByRole('button',{name:t.showTemplatesOnHome})).toHaveCount(0);
-   await nav.getByRole('link',{name:t.navBoards,exact:true}).first().click();
-   await expect(inner.locator('#templates')).toBeVisible();
+  // Most popular templates: a category chosen, then put away and undone at once, then put away and shown from the gallery.
+  await nav.getByRole('link',{name:en.navBoards,exact:true}).first().click();
+  const popular=inner.locator('#templates');
+  await popular.getByLabel(en.templatesLede).selectOption('marketing');
+  await expect(popular.locator(`[data-template="${template}"]`)).toBeVisible();
+  await testInfo.attach(`popular-templates-en-dark`,{body:await page.screenshot(),contentType:'image/png'});
+  await inner.getByRole('button',{name:en.dismissTemplates}).click();
+  await expect(inner.locator('#templates')).toHaveCount(0);
+  await inner.getByRole('button',{name:en.undo,exact:true}).click();
+  await expect(inner.locator('#templates')).toBeVisible();
+  await inner.getByRole('button',{name:en.dismissTemplates}).click();
+  await expect(inner.locator('#templates-hidden')).toBeVisible();
+  await page.reload();
+  await expect(inner.locator('#templates')).toHaveCount(0);
+  await nav.getByRole('link',{name:en.templates,exact:true}).click();
+  await inner.getByRole('button',{name:en.showTemplatesOnHome}).click();
+  // Shown again once saved: the gallery reloads without its button, and the boards then have the templates.
+  await expect(inner.getByRole('button',{name:en.showTemplatesOnHome})).toHaveCount(0);
+  await nav.getByRole('link',{name:en.navBoards,exact:true}).first().click();
+  await expect(inner.locator('#templates')).toBeVisible();
 
-   // The workspace's Export: a CSV saved, then listed with who made it.
-   await inner.locator('.hm-ws summary').click();
-   await nav.getByRole('link',{name:t.exportNav,exact:true}).click();
-   await expect(inner.getByRole('heading',{name:t.exportWorkspace})).toBeVisible();
-   const before=await inner.locator('#exports li').count();
-   const saved=page.waitForEvent('download');
-   await inner.getByRole('button',{name:t.exportAsCsv}).click();
-   expect((await saved).suggestedFilename()).toMatch(/\.csv$/);
-   await expect(inner.locator('#exports li')).toHaveCount(before+1);
-   await expect(inner.locator('#exports li').first()).toContainText('CSV');
-   await testInfo.attach(`export-${language}-${scheme}`,{body:await page.screenshot(),contentType:'image/png'});
+  // The workspace's Export: a CSV saved, then listed with who made it.
+  await inner.locator('.hm-ws summary').click();
+  await nav.getByRole('link',{name:en.exportNav,exact:true}).click();
+  await expect(inner.getByRole('heading',{name:en.exportWorkspace})).toBeVisible();
+  const before=await inner.locator('#exports li').count();
+  const saved=page.waitForEvent('download');
+  await inner.getByRole('button',{name:en.exportAsCsv}).click();
+  expect((await saved).suggestedFilename()).toMatch(/\.csv$/);
+  await expect(inner.locator('#exports li')).toHaveCount(before+1);
+  await expect(inner.locator('#exports li').first()).toContainText('CSV');
+  await testInfo.attach(`export-en-dark`,{body:await page.screenshot(),contentType:'image/png'});
 
-   // Create Workspace: the install owner's popover says how gtmworks makes a Company.
-   await inner.getByRole('button',{name:t.createWorkspace}).click();
-   const how=inner.getByRole('dialog',{name:t.createWorkspace});
-   await expect(how).toContainText('gtmworks company add');
-   await testInfo.attach(`create-workspace-${language}-${scheme}`,{body:await page.screenshot(),contentType:'image/png'});
-   await page.keyboard.press('Escape');
-   await expect(how).toBeHidden();
+  // Create Workspace: the install owner's popover says how gtmworks makes a Company.
+  await inner.getByRole('button',{name:en.createWorkspace}).click();
+  const how=inner.getByRole('dialog',{name:en.createWorkspace});
+  await expect(how).toContainText('gtmworks company add');
+  await testInfo.attach(`create-workspace-en-dark`,{body:await page.screenshot(),contentType:'image/png'});
+  await page.keyboard.press('Escape');
+  await expect(how).toBeHidden();
 
-   // Company views' Due and Show completed filters.
-   await page.goto(`${frame}/views`);
-   await settled(inner.locator('#company-views-body'),'Company views');
-   await inner.locator('#company-views-filter').click();
-   await inner.locator('#due-week').check();
-   // The box is drawn by its label, which takes the click as a person's would; the Due choice's answer redraws the
-   // filters, so a click on the label it replaced is pressed again, and only while the box is still ticked.
-   const completedBox=inner.locator('#company-completed');
-   await expect(async()=>{
-    if(await completedBox.isChecked()) await inner.locator('label.company-completed').click();
-    await expect(completedBox).not.toBeChecked({timeout:1000});
-   }).toPass();
-   await expect.poll(async()=>(await call(request,'GET','company-views')).body).toMatchObject({due:'week',completed:false});
-   await testInfo.attach(`company-filters-${language}-${scheme}`,{body:await page.screenshot(),contentType:'image/png'});
-  } finally { await context.close(); }
- });
-}
+  // Company views' Due and Show completed filters.
+  await page.goto(`${frame}/views`);
+  await settled(inner.locator('#company-views-body'),'Company views');
+  await inner.locator('#company-views-filter').click();
+  await inner.locator('#due-week').check();
+  // The box is drawn by its label, which takes the click as a person's would; the Due choice's answer redraws the
+  // filters, so a click on the label it replaced is pressed again, and only while the box is still ticked.
+  const completedBox=inner.locator('#company-completed');
+  await expect(async()=>{
+   if(await completedBox.isChecked()) await inner.locator('label.company-completed').click();
+   await expect(completedBox).not.toBeChecked({timeout:1000});
+  }).toPass();
+  await expect.poll(async()=>(await call(request,'GET','company-views')).body).toMatchObject({due:'week',completed:false});
+  await testInfo.attach(`company-filters-en-dark`,{body:await page.screenshot(),contentType:'image/png'});
+ } finally { await context.close(); }
+});

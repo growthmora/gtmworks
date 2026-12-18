@@ -1,4 +1,4 @@
-import { canvas, moveOf, placedAmong, putBack, rtl } from './shared.js';
+import { canvas, moveOf, placedAmong, putBack } from './shared.js';
 import { current, currentList, idle, listOf, write } from './board.js';
 
 import { draw, warnPast } from './lists.js';
@@ -71,7 +71,7 @@ function carry(event, source, kind, touch) {
     const next = group.find(list => {
       if (list === source) return false;
       const box = list.getBoundingClientRect(), middle = box.left + box.width / 2;
-      return rtl ? x > middle : x < middle;
+      return x < middle;
     });
     const end = pinned ? lists.querySelector(':scope > .list:not(.pinned), :scope > .add-list') : lists.querySelector(':scope > .add-list');
     lists.insertBefore(source, next ?? end);
@@ -174,7 +174,7 @@ export function start() {
     const amount = event.deltaY || event.deltaX;
     if (!amount) return;
     event.preventDefault();
-    canvas.scrollBy({ left: rtl ? -amount : amount });
+    canvas.scrollBy({ left: amount });
   }, { passive: false });
   // Dragging the board's background (not a list or a card) moves it the way the pointer goes.
   canvas.addEventListener('pointerdown', event => {

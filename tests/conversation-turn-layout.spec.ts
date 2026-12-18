@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { laneHermes } from './lane-hermes';
@@ -9,13 +8,13 @@ import { signIn } from './sign-in';
 // (390 px, 360 px), in English and in Arabic. Each step's status reads in full, the list keeps to the Conversation's column,
 // a long error wraps inside it, nothing in the turn scrolls sideways, and the pinned question (the prompt kept under the
 // head, `.kept`) never covers a message: the place under it holds no text.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const query=(sql:string)=>laneRunAsync(sql);
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
 const lead=randomUUID();
 let fake:Awaited<ReturnType<typeof laneHermes>>;
-const words={en:JSON.parse(readFileSync('lib/messages/conversation.en.json','utf8')),ar:JSON.parse(readFileSync('lib/messages/conversation.ar.json','utf8'))};
+const words=JSON.parse(readFileSync('lib/messages/conversation.en.json','utf8'));
 
 const spillover=`/opt/data/profiles/${profile}/cache/spillover/toolu_01TXjEbFkQ2m8vYpL3cN9RzA.txt`;
 const missing=`FileNotFoundError: [Errno 2] No such file or directory: '${spillover}'`;
@@ -28,7 +27,7 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- query(`do $$ begin
+ await query(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',false,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
@@ -60,16 +59,15 @@ async function drawn(page:Page,box:{x:number,y:number,width:number,height:number
  },image);
 }
 
-for(const language of ['en','ar'] as const) for(const width of [1920,390,360]) {
- test(`a turn of 19 tools in ${language} at ${width} px keeps its steps in the column with each status in full, wraps its errors, and the pinned question covers no message`,async({page})=>{
+for(const width of [1920,390,360]) {
+ test(`a turn of 19 tools at ${width} px keeps its steps in the column with each status in full, wraps its errors, and the pinned question covers no message`,async({page})=>{
   const conversation=randomUUID(); const session=`session-${conversation.slice(0,8)}`;
   const sent=Date.parse('2026-12-11T10:12:00Z')/1000;
   const names=['execute_code','read_file','web_search','terminal','search_files','skills_list'];
   const calls=Array.from({length:19},(_,n)=>call(`call_${n}`,names[n%names.length],{path:`/tmp/lines-${n}.csv`}));
   // Every sixth call fails with the long error path; the others answer.
   const failed=(n:number)=>n%6===0;
-  query(`update public.people set language='${language}' where id='${omar}'`);
-  query(`do $$ begin
+  await query(`do $$ begin
    insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}');
   end $$;`);
   fake.settings.sessions.set(session,{profile,messages:[
@@ -88,13 +86,13 @@ for(const language of ['en','ar'] as const) for(const width of [1920,390,360]) {
   const rows=page.locator('.steps__list').first().locator('.step');
   await expect(rows).toHaveCount(19);
 
-  // Each step's status reads in full: "Done" or "Failed" (its Arabic words in Arabic), cut by nothing.
+  // Each step's status reads in full: "Done" or "Failed", cut by nothing.
   const edge=(await page.locator('.transcript__col').boundingBox())!;
   const states=await page.locator('.steps__list').first().locator('.step__state').evaluateAll((elements,edge)=>elements.map(element=>{
    const box=element.getBoundingClientRect();
    return {text:element.textContent?.trim(),clipped:element.scrollWidth>element.clientWidth||box.right>edge.right+0.5||box.left<edge.left-0.5};
   }),{left:edge.x,right:edge.x+edge.width});
-  expect(states.map(state=>state.text)).toEqual(calls.map((_,n)=>failed(n)?words[language].stepFailed:words[language].stepDone));
+  expect(states.map(state=>state.text)).toEqual(calls.map((_,n)=>failed(n)?words.stepFailed:words.stepDone));
   expect(states.filter(state=>state.clipped),'a status clipped').toEqual([]);
 
   // The list keeps to the Conversation's column, and an error line wraps inside it, whole.

@@ -1,47 +1,27 @@
 ---
 name: gtmworks Look
-description: Paperclip's neutral, monochrome control-room UI at a pinned commit, ported to gtmworks' existing screens in English and Arabic.
+description: Paperclip's neutral, monochrome control-room UI at a pinned commit, ported to gtmworks' existing screens, in English and dark only (ADR 0070).
 colors:
-  canvas: '#fafafa'
-  canvas-dark: oklch(0.185 0 0)
-  ink: '#262626'
-  ink-dark: oklch(0.96 0 0)
-  surface: '#ffffff'
-  surface-dark: oklch(0.235 0 0)
-  sidebar-grey: '#f1f1f1'
-  sidebar-grey-dark: oklch(0.215 0 0)
-  sidebar-hover: '#e3e3e3'
-  sidebar-hover-dark: oklch(0.32 0 0)
-  sidebar-hover-ink: '#202020'
-  sidebar-hover-ink-dark: oklch(0.985 0 0)
-  hairline: '#dedede'
-  hairline-dark: oklch(1 0 0 / 11%)
-  muted-fill: '#eeeeee'
-  muted-fill-dark: oklch(0.29 0 0)
-  muted-ink: '#5c5c5c'
-  muted-ink-dark: oklch(0.74 0 0)
-  hover-fill: '#ebebeb'
-  hover-fill-dark: oklch(0.29 0 0)
-  primary: oklch(0.205 0 0)
-  primary-dark: oklch(0.922 0 0)
-  primary-foreground: oklch(0.985 0 0)
-  primary-foreground-dark: oklch(0.205 0 0)
-  portal-surface: oklch(1 0 0)
-  portal-surface-dark: oklch(0.235 0 0)
-  portal-ink: oklch(0.145 0 0)
-  portal-ink-dark: oklch(0.985 0 0)
-  portal-muted-ink: oklch(0.47 0 0)
-  portal-muted-ink-dark: oklch(0.74 0 0)
-  portal-muted-fill: oklch(0.97 0 0)
-  portal-muted-fill-dark: oklch(0.29 0 0)
-  portal-hairline: oklch(0.922 0 0)
-  portal-hairline-dark: oklch(1 0 0 / 12%)
-  focus-ring: oklch(0.708 0 0)
-  focus-ring-dark: oklch(0.556 0 0)
-  destructive: oklch(0.577 0.245 27.325)
-  destructive-dark: oklch(0.704 0.191 22.216)
-  scrollbar-thumb: oklch(0.7 0 0)
-  scrollbar-thumb-dark: oklch(0.4 0 0)
+  canvas: oklch(0.185 0 0)
+  ink: oklch(0.96 0 0)
+  surface: oklch(0.235 0 0)
+  sidebar-grey: oklch(0.215 0 0)
+  sidebar-hover: oklch(0.32 0 0)
+  sidebar-hover-ink: oklch(0.985 0 0)
+  hairline: oklch(1 0 0 / 11%)
+  muted-fill: oklch(0.29 0 0)
+  muted-ink: oklch(0.74 0 0)
+  hover-fill: oklch(0.29 0 0)
+  primary: oklch(0.922 0 0)
+  primary-foreground: oklch(0.205 0 0)
+  portal-surface: oklch(0.235 0 0)
+  portal-ink: oklch(0.985 0 0)
+  portal-muted-ink: oklch(0.74 0 0)
+  portal-muted-fill: oklch(0.29 0 0)
+  portal-hairline: oklch(1 0 0 / 12%)
+  focus-ring: oklch(0.556 0 0)
+  destructive: oklch(0.704 0.191 22.216)
+  scrollbar-thumb: oklch(0.4 0 0)
   agent-indigo: '#5A58DE'
   agent-violet: '#8443D0'
   agent-sky: '#2A6AD8'
@@ -54,119 +34,84 @@ colors:
   stage-blue: oklch(48.8% 0.243 264.376)
   stage-violet: oklch(49.1% 0.27 292.581)
   stage-green: oklch(52.7% 0.154 150.069)
-  gw-bg-chrome: '#FCFCFC'
-  gw-bg-chrome-dark: '#121212'
-  gw-bg-sidebar: '#F5F5F5'
-  gw-bg-sidebar-dark: '#0E0E0E'
-  gw-bg-pane: '#FFFFFF'
-  gw-bg-pane-dark: '#161616'
-  gw-bg-hover: '#1C1C1C0F'
-  gw-bg-hover-dark: '#F5F5F50F'
-  gw-bg-active: '#1C1C1C14'
-  gw-bg-active-dark: '#F5F5F514'
-  gw-bg-tertiary: '#1C1C1C0F'
-  gw-bg-tertiary-dark: '#F5F5F50F'
-  gw-bg-secondary-hover: '#1C1C1C1A'
-  gw-bg-secondary-hover-dark: '#F5F5F51A'
-  gw-bg-subtle: '#1C1C1C08'
-  gw-bg-subtle-dark: '#F5F5F505'
-  gw-bg-elevated-hover: '#F1F1F1'
-  gw-bg-elevated-hover-dark: '#2C2C2C'
-  gw-bg-active-solid: '#E9E9E9'
-  gw-bg-active-solid-dark: '#262626'
-  gw-bg-scrim: '#00000066'
-  gw-bg-scrim-dark: '#000000B2'
-  gw-text-1: '#1C1C1C'
-  gw-text-1-dark: '#F5F5F5'
-  gw-text-2: '#1C1C1CB8'
-  gw-text-2-dark: '#F5F5F5B8'
-  gw-text-3: '#1C1C1CA3'
-  gw-text-3-dark: '#F5F5F599'
-  gw-text-4: '#1C1C1C80'
-  gw-text-4-dark: '#F5F5F58A'
-  gw-border-1: '#1C1C1C3D'
-  gw-border-1-dark: '#F5F5F538'
-  gw-border-2: '#1C1C1C1F'
-  gw-border-2-dark: '#F5F5F51A'
-  gw-border-3: '#1C1C1C14'
-  gw-border-3-dark: '#F5F5F50F'
-  gw-primary: '#1C1C1C'
-  gw-primary-dark: '#F5F5F5'
-  gw-primary-hover: '#363636'
-  gw-primary-hover-dark: '#DBDBDB'
-  gw-on-primary: '#FCFCFC'
-  gw-on-primary-dark: '#121212'
-  gw-primary-disabled: '#1C1C1C26'
-  gw-primary-disabled-dark: '#F5F5F521'
-  gw-btn2-bg: '#1C1C1C0F'
-  gw-btn2-bg-dark: '#F5F5F524'
-  gw-btn2-ring: 'transparent'
-  gw-btn2-ring-dark: '#F5F5F55C'
-  gw-btn2-hover: '#1C1C1C1A'
-  gw-btn2-hover-dark: '#F5F5F533'
-  gw-bubble-agent: '#1C1C1C0F'
-  gw-bubble-agent-dark: '#F5F5F50F'
-  gw-bubble-user: '#1C1C1C'
-  gw-bubble-user-dark: '#F5F5F52E'
+  gw-bg-chrome: '#121212'
+  gw-bg-sidebar: '#0E0E0E'
+  gw-bg-pane: '#161616'
+  gw-bg-hover: '#F5F5F50F'
+  gw-bg-active: '#F5F5F514'
+  gw-bg-tertiary: '#F5F5F50F'
+  gw-bg-secondary-hover: '#F5F5F51A'
+  gw-bg-subtle: '#F5F5F505'
+  gw-bg-elevated-hover: '#2C2C2C'
+  gw-bg-active-solid: '#262626'
+  gw-bg-scrim: '#000000B2'
+  gw-text-1: '#F5F5F5'
+  gw-text-2: '#F5F5F5B8'
+  gw-text-3: '#F5F5F599'
+  gw-text-4: '#F5F5F58A'
+  gw-border-1: '#F5F5F538'
+  gw-border-2: '#F5F5F51A'
+  gw-border-3: '#F5F5F50F'
+  gw-primary: '#F5F5F5'
+  gw-primary-hover: '#DBDBDB'
+  gw-on-primary: '#121212'
+  gw-primary-disabled: '#F5F5F521'
+  gw-btn2-bg: '#F5F5F524'
+  gw-btn2-ring: '#F5F5F55C'
+  gw-btn2-hover: '#F5F5F533'
+  gw-bubble-agent: '#F5F5F50F'
+  gw-bubble-user: '#F5F5F52E'
   gw-on-bubble-user: '#FFFFFF'
-  gw-on-bubble-user-dark: '#FFFFFF'
-  gw-accent: '#0F766E'
-  gw-accent-dark: '#2CC3AE'
-  gw-focus: '#0F766E'
-  gw-focus-dark: '#5EE0CC'
-  gw-wait-text: '#985500'
-  gw-wait-text-dark: '#F0A443'
-  gw-wait-bg: '#F5931217'
-  gw-wait-bg-dark: '#F694121F'
-  gw-danger-text: '#CD2834'
-  gw-danger-text-dark: '#FF6463'
-  gw-idle-dot: '#B5B5B5'
-  gw-idle-dot-dark: '#5C5C5C'
-  gw-wait: '#DA830E'
-  gw-wait-dark: '#E8962A'
+  gw-accent: '#2CC3AE'
+  gw-focus: '#5EE0CC'
+  gw-wait-text: '#F0A443'
+  gw-wait-bg: '#F694121F'
+  gw-danger-text: '#FF6463'
+  gw-idle-dot: '#5C5C5C'
+  gw-wait: '#E8962A'
 typography:
   body:
-    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
     fontSize: 14px
     fontWeight: 400
     lineHeight: 1.5
   page-title:
-    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
     fontSize: 24px
     fontWeight: 600
     lineHeight: 32px
     letterSpacing: -0.025em
   section-title:
-    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
     fontSize: 16px
     fontWeight: 600
     lineHeight: 24px
   subsection-title:
-    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
     fontSize: 14px
     fontWeight: 500
     lineHeight: 1.5
   nav-item:
-    fontFamily: 'var(--font-plex-arabic), "IBM Plex Sans Arabic", "Noto Sans Arabic", Tahoma, system-ui, sans-serif'
+    fontFamily: 'var(--font-plex), "IBM Plex Sans", "Noto Sans Arabic", Tahoma, system-ui, sans-serif'
     fontSize: 14px
     fontWeight: 400
     lineHeight: 1.6
   nav-group-label:
-    fontFamily: 'var(--font-plex-arabic), "IBM Plex Sans Arabic", "Noto Sans Arabic", Tahoma, system-ui, sans-serif'
+    fontFamily: 'var(--font-plex), "IBM Plex Sans", "Noto Sans Arabic", Tahoma, system-ui, sans-serif'
     fontSize: 13px
     fontWeight: 400
     lineHeight: 1.6
   column-title:
-    fontFamily: 'var(--font-plex-arabic), "IBM Plex Sans Arabic", "Noto Sans Arabic", Tahoma, system-ui, sans-serif'
+    fontFamily: 'var(--font-plex), "IBM Plex Sans", "Noto Sans Arabic", Tahoma, system-ui, sans-serif'
     fontSize: 14px
     fontWeight: 600
     lineHeight: 14px
   toolbar-action:
-    fontFamily: 'var(--font-plex-arabic), "IBM Plex Sans Arabic", "Noto Sans Arabic", Tahoma, system-ui, sans-serif'
+    fontFamily: 'var(--font-plex), "IBM Plex Sans", "Noto Sans Arabic", Tahoma, system-ui, sans-serif'
     fontSize: 13px
     fontWeight: 600
   caption:
-    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
     fontSize: 12px
     fontWeight: 400
     lineHeight: 1.5
@@ -176,50 +121,50 @@ typography:
     fontWeight: 400
     lineHeight: 16px
   stat-figure:
-    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
     fontSize: 30px
     fontWeight: 600
     lineHeight: 36px
     letterSpacing: -0.025em
   brand:
-    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
     fontSize: 20px
     fontWeight: 600
     letterSpacing: -1px
   page-title-mobile:
-    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
     fontSize: 20px
     fontWeight: 600
     lineHeight: 28px
     letterSpacing: -0.025em
   stat-figure-mobile:
-    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
     fontSize: 24px
     fontWeight: 600
     lineHeight: 36px
     letterSpacing: -0.025em
   stat-figure-unavailable:
-    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
     fontSize: 20px
     fontWeight: 600
     lineHeight: 36px
     letterSpacing: -0.025em
   stat-figure-unavailable-mobile:
-    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
     fontSize: 18px
     fontWeight: 600
     lineHeight: 36px
     letterSpacing: -0.025em
   acceptance-figure:
-    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
     fontSize: 36px
     fontWeight: 600
   micro:
-    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
     fontSize: 11px
     fontWeight: 400
   gw-font:
-    fontFamily: 'var(--font-plex-arabic), "IBM Plex Sans Arabic", "Noto Sans Arabic", Tahoma, system-ui, sans-serif'
+    fontFamily: 'var(--font-plex), "IBM Plex Sans", "Noto Sans Arabic", Tahoma, system-ui, sans-serif'
   gw-font-mono:
     fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
   gw-fs-xs:
@@ -282,28 +227,17 @@ shadows:
   card-hover: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)
   lift: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)
   overlay: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)
-  gw-shadow-pill: '#1C1C1C14 0 4px 12px -1px, #1C1C1C0A 0 1px 2px'
-  gw-shadow-pill-dark: '#F5F5F51A 0 0 0 0.5px'
-  gw-shadow-composer: '#0000000D 0 2px 8px -1px, #00000008 0 1px 2px'
-  gw-shadow-composer-dark: '#F5F5F51A 0 0 0 0.5px'
-  gw-shadow-popover: '#1C1C1C1A 0 10px 20px -3px, #1C1C1C14 0 4px 6px -4px'
-  gw-shadow-popover-dark: '#000000 0 10px 20px -3px, #F5F5F51A 0 0 0 0.5px'
-  gw-shadow-modal: '#1C1C1C1A 0 20px 32px -5px, #1C1C1C1A 0 8px 12px -6px'
-  gw-shadow-modal-dark: '#000000 0 20px 32px -5px, #F5F5F51A 0 0 0 0.5px'
-  gw-bubble-ring: '#1C1C1C0F 0 0 0 0.5px inset'
-  gw-bubble-ring-dark: '#F5F5F50F 0 0 0 0.5px inset'
-  gw-block-ring: '#1C1C1C1F 0 0 0 0.5px inset'
-  gw-block-ring-dark: '#F5F5F51A 0 0 0 0.5px inset'
-  gw-ring-control: '#1C1C1C1F 0 0 0 1px inset'
-  gw-ring-control-dark: '#F5F5F51A 0 0 0 1px inset'
-  gw-btn2-shadow: 'transparent 0 0 0 1px inset'
-  gw-btn2-shadow-dark: '#F5F5F55C 0 0 0 1px inset'
-  gw-ring-hairline: '#1C1C1C14 0 0 0 0.5px inset'
-  gw-ring-hairline-dark: '#F5F5F50F 0 0 0 0.5px inset'
-  gw-ring-strong: '#1C1C1C3D 0 0 0 1px inset'
-  gw-ring-strong-dark: '#F5F5F538 0 0 0 1px inset'
-  gw-shadow-card: '#1C1C1C1F 0 0 0 0.5px, #1C1C1C09 0 2px 8px'
-  gw-shadow-card-dark: '#F5F5F51A 0 0 0 0.5px'
+  gw-shadow-pill: '#F5F5F51A 0 0 0 0.5px'
+  gw-shadow-composer: '#F5F5F51A 0 0 0 0.5px'
+  gw-shadow-popover: '#000000 0 10px 20px -3px, #F5F5F51A 0 0 0 0.5px'
+  gw-shadow-modal: '#000000 0 20px 32px -5px, #F5F5F51A 0 0 0 0.5px'
+  gw-bubble-ring: '#F5F5F50F 0 0 0 0.5px inset'
+  gw-block-ring: '#F5F5F51A 0 0 0 0.5px inset'
+  gw-ring-control: '#F5F5F51A 0 0 0 1px inset'
+  gw-btn2-shadow: '#F5F5F55C 0 0 0 1px inset'
+  gw-ring-hairline: '#F5F5F50F 0 0 0 0.5px inset'
+  gw-ring-strong: '#F5F5F538 0 0 0 1px inset'
+  gw-shadow-card: '#F5F5F51A 0 0 0 0.5px'
 motion:
   gw-dur-fast: 150ms
   gw-dur: 200ms
@@ -386,7 +320,7 @@ Only existing screens are ported: sign-in, company shell, Home, Work board/list/
 - Paperclip at the pinned commit is the stated source of the look: its code, colours, spacing, radius, fonts, Tailwind stack, Radix/shadcn primitives, shell, controls, menus, dialogs and motion are copied, not re-drawn.
 - Neutral greys carry the whole interface; the only hues are the four board-stage tones, the eight colours of Agents' faces, the user-chosen label colours and the destructive red.
 - One radius knob (8px) sets the corner ladder; Tailwind's 4px unit underlies the spacing, with a few product gaps between its steps (see Layout).
-- English-first with a complete Egyptian Arabic mirror: the layout flips at the inline axis, authored content keeps its own direction.
+- English and dark only (ADR 0070): one interface language, left to right, and one theme; authored content keeps its own direction, Arabic included.
 - Every interactive target is at least 44px on mobile, contrast meets WCAG AA, and reduced motion is respected.
 - Every departure from Paperclip is listed with its reason in "Deviations and their reasons" below.
 
@@ -402,7 +336,7 @@ A new screen's part is a file beside the screen (an Add-on's folder, or `design/
 
 A neutral palette with no brand accent. The shell (the signed-in app layout) runs in Paperclip's Coordinator workspace scope; dialogs, drawers, menus and the standalone panels render in portals and keep the root scope. Token values are in the frontmatter above and are normative; this section says where each is used.
 
-**Where the values live (#808).** The front matter is the one source of the design system's values. A name that starts with `gw-` is the custom property of the same name in `app/tokens.css`, its dark value the same name with `-dark`: colours and shadows as values, `rounded` and `spacing` steps as lengths, and `typography` entries `gw-font`, `gw-font-mono` (code, paths and terminal output in a reply, #1474, PROPOSALS 19 of `design-reference-conversation/`), `gw-fs-*` and `gw-fw-*` each naming one property; `motion` entries are the durations and curves as values. The sizes, weights and radii sit on `:root`, the rest on `.gw`. An Agent face's four light factors are named under the Device-First Theme Rule below. Every other name is Paperclip's: the shell's colours are the `.app-layout` scope of `components/paperclip/theme.css`, the portal colours its `:root`, each with its dark half as `-dark`; the stage tones and the four Paperclip shadows are Tailwind's; an Agent face's colour is the second stop in `lib/agent-look.ts`. `tests/design-values.test.mjs` fails when any of them differs, and when a stylesheet under `app/` writes a colour, shadow, radius, font size, family or weight that is not a token; `tests/design-components.spec.ts` reads each component below from the drawn page. HTML the server writes itself, outside the app's stylesheets (the Engine dashboard's refusal page and its way back), reads these values from `lib/design-tokens.mjs` through `lib/design-css.mjs`; after a change to this front matter, `node scripts/design-tokens.mjs write` writes that file again, and `tests/design-values.test.mjs` fails until it does. That file holds this front matter only: a screen's part (see Parts) is read from its own file, and a change to it never rewrites this one.
+**Where the values live (#808).** The front matter is the one source of the design system's values. A name that starts with `gw-` is the custom property of the same name in `app/tokens.css`, with its one value (there is one theme, dark: ADR 0070): colours and shadows as values, `rounded` and `spacing` steps as lengths, and `typography` entries `gw-font`, `gw-font-mono` (code, paths and terminal output in a reply, #1474, PROPOSALS 19 of `design-reference-conversation/`), `gw-fs-*` and `gw-fw-*` each naming one property; `motion` entries are the durations and curves as values. The sizes, weights and radii sit on `:root`, the rest on `.gw`. An Agent face's four light factors are named under the Dark Theme Rule below. Every other name is Paperclip's: the shell's colours are the `.app-layout` scope of `components/paperclip/theme.css`, the portal colours its `:root`; the stage tones and the four Paperclip shadows are Tailwind's; an Agent face's colour is the second stop in `lib/agent-look.ts`. `tests/design-values.test.mjs` fails when any of them differs, and when a stylesheet under `app/` writes a colour, shadow, radius, font size, family or weight that is not a token; `tests/design-components.spec.ts` reads each component below from the drawn page. HTML the server writes itself, outside the app's stylesheets (the Engine dashboard's refusal page and its way back), reads these values from `lib/design-tokens.mjs` through `lib/design-css.mjs`; after a change to this front matter, `node scripts/design-tokens.mjs write` writes that file again, and `tests/design-values.test.mjs` fails until it does. That file holds this front matter only: a screen's part (see Parts) is read from its own file, and a change to it never rewrites this one.
 
 ### Primary
 
@@ -428,11 +362,11 @@ A neutral palette with no brand accent. The shell (the signed-in app layout) run
 
 **The Two Scopes Rule.** Shell surfaces use the Coordinator tokens; anything rendered in a portal uses the root tokens, exactly as upstream does. Do not copy a shell colour into a portal or the reverse.
 
-**The Device-First Theme Rule (#186).** The server renders `data-theme="device"` unless the person saved Light or Dark (or explicitly Device). CSS `color-scheme` and `light-dark()` choose tokens before first paint, including portals, without hydration or local storage. The approved #185 prototype supplies the dark shell: canvas `oklch(0.185 0 0)`, ink `oklch(0.96 0 0)`, cards `oklch(0.235 0 0)`, sidebar `oklch(0.215 0 0)`, muted/accent `oklch(0.29 0 0)` and muted ink `oklch(0.74 0 0)`. Portals use the prototype's `0.235` surface and `0.985` ink. Light values stay unchanged. The profile opens an account menu with Light, Dark and Device radio choices; the choice is saved on the person like language. Anonymous sign-in follows the device. An Agent's face keeps its colours in both themes; the dark theme gives its glow more light, a bright hairline rim and a coloured pool under it instead of a shadow (`--gw-glow-k`, `--gw-rim-k`, `--gw-sh-l`, `--gw-sh-d` in `app/tokens.css`). The chart tokens remain unassigned; bars use foreground.
+**The Dark Theme Rule (#186, ADR 0070).** gtmworks has one theme, dark, for everyone and every page, signed in or not; there is no light theme and no switch, and `color-scheme: dark` is set on `:root`. The approved #185 prototype supplies the shell: canvas `oklch(0.185 0 0)`, ink `oklch(0.96 0 0)`, cards `oklch(0.235 0 0)`, sidebar `oklch(0.215 0 0)`, muted/accent `oklch(0.29 0 0)` and muted ink `oklch(0.74 0 0)`. Portals use the prototype's `0.235` surface and `0.985` ink. A copied Paperclip component's `dark:` utilities always apply. An Agent's face keeps its colours; its glow carries the light, its rim is a bright hairline and a coloured pool sits under it instead of a shadow (`--gw-glow-k`, `--gw-rim-k`, `--gw-sh-l`, `--gw-sh-d` in `app/tokens.css`). The chart tokens remain unassigned; bars use foreground.
 
 ## Typography
 
-**Sans Font:** Inter (variable, bundled; `InterVariable`), then `var(--font-arabic)` (Vazirmatn, supplied by `next/font` in `app/layout.tsx`), then system sans. In Arabic the whole sans stack is replaced by `var(--font-arabic), sans-serif` (`app/globals.css`, `html[lang=ar]`), so the frontmatter stack is the English one.
+**Sans Font:** Inter (variable, bundled; `InterVariable`), then system sans. The shell and the Conversation use IBM Plex Sans (`--gw-font`, supplied by `next/font` in `app/layout.tsx` as `--font-plex`). No Arabic font is loaded: Arabic a person writes is drawn in the machine's own Arabic face, `"Noto Sans Arabic"` or Tahoma, named after the sans stack's first face (ADR 0070).
 **Mono Font:** Paper Mono (variable, bundled) for identifiers and English navigation group labels.
 
 **Character:** a quiet, dense product voice: small sizes (12 to 14px), a single semibold weight for emphasis and tight tracking only on the big numbers and the page title. Both font licences ship beside the copied fonts.
@@ -443,7 +377,7 @@ A neutral palette with no brand accent. The shell (the signed-in app layout) run
 - **Section title** (600, 16px / 24px): panel and group headings, `h2`.
 - **Subsection title** (500, 14px): `h3`, including card-detail section headings.
 - **Body** (400, 14px / 1.5): all running text and form fields.
-- **Navigation item** (`nav-item`: the reference's face, 400, 14px / 1.6): sidebar links (`.sb-item`). **Navigation group label** (`nav-group-label`: the same face, 400, 13px / 1.6, `gw-text-3`): the sidebar's group names (`.sb-label`), in both languages. The copied `SidebarSection` and its mono, uppercase heading are no longer drawn.
+- **Navigation item** (`nav-item`: the reference's face, 400, 14px / 1.6): sidebar links (`.sb-item`). **Navigation group label** (`nav-group-label`: the same face, 400, 13px / 1.6, `gw-text-3`): the sidebar's group names (`.sb-label`). The copied `SidebarSection` and its mono, uppercase heading are no longer drawn.
 - **Column title** (`column-title`: the reference's face, 600, 14px / 14px, `gw-text-1`; "Waiting on you" in `gw-wait-text`): board column headers (`.col__name`).
 - **Caption** (400, 12px): dates, channels, helper lines and chips. **Identifier** (Paper Mono, 12px / 16px): card ids.
 - **Stat figure** (600, 30px / 36px, tracking -0.025em; 24px below 768px): the four Home work figures. A figure that is unavailable drops to 20px (18px below 768px) in muted ink; the acceptance meter's figure is 36px.
@@ -451,7 +385,7 @@ A neutral palette with no brand accent. The shell (the signed-in app layout) run
 
 ### Named Rules
 
-**The Language Font Rule.** Vazirmatn is used for Arabic only; English stays on Inter. Digits keep Western order in both languages.
+**The Digits Rule.** The interface writes Western digits.
 
 **The Mono Is For Identifiers Rule.** Paper Mono marks ids and navigation group labels, never body copy.
 
@@ -461,11 +395,11 @@ A fixed shell: a 240px sidebar (a slide-in sheet below 768px, on the inline-star
 
 Work screens use fixed-width board columns (260px) that scroll sideways, a 7-column calendar grid (700px minimum), and a card detail page split into a main column and a 320px properties column that stacks on phones. Home is a grid of four role tiles, four stat tiles and three charts: the role tiles are four columns on desktop, two at 1100px and below and one below 768px; the stat tiles stay four until 767px and then two; the charts are three columns, one at 1100px and below. Tables keep a 650px minimum width on phones and scroll inside their panel, except Settings › Usage's, whose few figures stand beside each Agent's name on a narrow panel with its Company under the name, so none needs a sideways scroll (#3284). The Team table's names column and its header corner stay at the table's starting edge while it scrolls, opaque on the panel's surface, with a hairline at their edge only while scrolled; the column takes at most a third of the panel and cuts a long name with an ellipsis (#1457).
 
-Direction follows the language: the layout mirrors at the inline axis (sidebar, drawer side, board flow, menus, controls) through logical properties, while authored titles and names keep automatic direction. Touch targets are at least 44px on mobile (`spacing.touch-target`).
+The layout reads left to right (ADR 0070), while authored titles and names keep automatic direction. Touch targets are at least 44px on mobile (`spacing.touch-target`).
 
 ### Named Rules
 
-**The Logical Axis Rule.** Prefer inline-start and inline-end properties to left and right, so one stylesheet serves both languages. Physical coordinates stay only where they are already a mirrored pair or a centring idiom: the copied dialog centres with `left: 50%` and a -50% translate (`components/paperclip/ui/dialog.tsx`), and the native select places its caret from the left or the right according to `:dir(rtl)` (`components/paperclip/theme.css`). A screen's own part keeps the exceptions of that screen (the Plan board's map is in `addons/plan-board/DESIGN.md`).
+**The Logical Axis Rule.** Prefer inline-start and inline-end properties to left and right: the page is left to right, but a block of authored content may be right to left, and logical properties keep it right. Physical coordinates stay only where they are a centring idiom or the page's own edge: the copied dialog centres with `left: 50%` and a -50% translate (`components/paperclip/ui/dialog.tsx`), and the native select places its caret on the right (`components/paperclip/theme.css`). No rule is written for a right-to-left page. A screen's own part keeps the exceptions of that screen (the Plan board's map is in `addons/plan-board/DESIGN.md`).
 
 ## Elevation & Depth
 
@@ -486,7 +420,7 @@ The front matter's `shadows` section holds every shadow token, each a value the 
 - **Modal** (`gw-shadow-modal`): the reference's dialogs (`.gw.modal`, the file preview, the look window), the narrow-screen drawer and a board card while it is dragged.
 - **Bubble ring** (`gw-bubble-ring`): the hairline inside an Agent's message bubble and a log note.
 - **Block ring** (`gw-block-ring`): the hairline inside a reply's table, code or terminal frame (#1474; `design-reference-conversation/5-reading-a-reply.html`, `.mdblock`).
-- **Secondary button ring** (`gw-btn2-shadow`): the ring of a secondary pill beside a solid one, Steer beside Send (#1499); none in the light theme.
+- **Secondary button ring** (`gw-btn2-shadow`): the ring of a secondary pill beside a solid one, Steer beside Send (#1499).
 - **Control ring** (`gw-ring-control`): the 1px ring of a list tool, Filter and the order on All conversations (#1495).
 - **Hairline ring** (`gw-ring-hairline`): the 0.5px ring of a filter chip and of a filter's empty result on All conversations (#1495).
 - **Strong ring** (`gw-ring-strong`): the 1px ring, in the strongest border, of the person's own reaction and of the reaction pressed in the picker (#1492).
@@ -539,7 +473,7 @@ One radius knob, `--radius: 0.5rem` (8px), drives a multiplicative ladder: `sm` 
 
 The product's one on/off switch (#3160), drawn once by `app/switch.css` and used by Settings (the overlay and the Team dialog), an Agent's details and its card, the Apps sheet and the Skills page. A page may widen the tap area around it; it never restyles the track or the thumb.
 
-- **Track:** 32 by 20px, `gw-r-full` radius, 2px padding, `gw-border-1` fill; 16px round thumb, white with the small shadow beside it. Checked fills `gw-primary`, the thumb follows `gw-bg-pane` (and `gw-on-primary` in the dark theme).
+- **Track:** 32 by 20px, `gw-r-full` radius, 2px padding, `gw-border-1` fill; 16px round thumb, white with the small shadow beside it. Checked fills `gw-primary`, the thumb follows `gw-on-primary`.
 - **Travel:** the thumb moves the way the language reads, `gw-switch-travel` (12px) to the inline end, on `gw-ease-spring` in `gw-switch-dur` (320ms); the track's colour fades on `gw-dur-fast`. A switch that cannot be used is at 55% and does not take the pointer; one that waits is at 60%. Under reduced motion neither moves.
 
 ### Settings copy
@@ -587,7 +521,7 @@ Under `prefers-reduced-motion` every transition and animation is cut to zero and
 
 - **Do** read a value from `components/paperclip/theme.css` or the copied component before inventing one; the pinned Paperclip commit is the source.
 - **Do** keep chrome grey and use a hue only for stage, role, label or error meaning.
-- **Do** use logical properties and check every new screen mirrored in Arabic as well as in English; add every interface string to both languages, in its area's pair of files (`lib/messages/areas/<area>.en.json`, `<area>.ar.json`).
+- **Do** use logical properties, so authored content in either direction reads right; add every interface string in English, in its area's file (`lib/messages/areas/<area>.en.json`). **Don't** add another interface language, a right-to-left rule or a light theme (ADR 0070).
 - **Do** keep targets at 44px or more on mobile and text at WCAG AA contrast.
 - **Do** put a new Paperclip-less screen (conversation, agent face, agent page) on the same tokens and radius ladder, with design freedom inside them (`PRODUCT.md`).
 - **Do** record any new departure from Paperclip under "Deviations and their reasons" with its reason.
@@ -605,15 +539,15 @@ Under `prefers-reduced-motion` every transition and animation is cut to zero and
 ## Deviations and their reasons
 
 - **Agent faces (#188, #697):** every Company Agent wears the approved orb (`design-reference-orb/`) in the sidebar, Home, work, threads, pickers, Settings and activity, in place of Paperclip's glyphs; the generated faces of #188 and the role colours are gone, and people show their initials (the four legacy role agents went with spec #695; what they wrote shows its writer's initial, as a person's does). Pickers use the copied Paperclip menu so each option can show a face; native select options cannot render one.
-- **Arabic/RTL:** the same layout mirrors at the inline axis, including sidebar placement, drawer side, board flow, menus and controls. Authored titles, company/person names and other content keep automatic direction; digits retain Western order. The full Arabic catalogue (Egyptian, as in the approved reference) ships alongside English. Interface strings come from both catalogues.
+- **English and dark only (ADR 0070):** the interface is English, left to right, in Paperclip's dark values; Paperclip's light values and any Arabic catalogue are not shipped. Authored titles, company/person names and other content keep automatic direction; digits retain Western order.
 - **Nine stages:** retain the company's existing stage names and order. Paperclip's neutral, amber, blue, violet and green column recipes map onto these stages; no Paperclip status is added to the database.
 - **Sidebar items:** retain gtmworks navigation groups, item order, the Company's Agents and recent cards. Agents' faces and member avatars identify the same Agents and people across navigation, Home and cards. The mobile bar uses Home, Work, New card (when permitted), Agents and Inbox. The company chooser uses existing memberships and routes. Search is the sidebar's own chat search. An old section's address with a newer place leads there (Activity log, Settings › Apps, Settings › Recurring tasks), and one with no place is not found (#1335); no route draws a placeholder screen, Paperclip's route-specific illustrations, search or create controls whose operations are unavailable here. No out-of-scope navigation is added.
-- **Vazirmatn:** used for Arabic only, including Arabic navigation headings. English uses Paperclip's bundled Inter, with Paper Mono for identifiers and English navigation group labels. Both font licences ship beside the copied fonts.
-- **Product identity and authentication:** gtmworks wordmark and catalogue copy replace Paperclip's identity. Supabase email-link sign-in replaces its email/password inputs; its split form/animation layout remains. A public language selector replaces the theme-toggle slot so anonymous sign-in and confirmation messages can be inspected in both languages; this preview does not replace the saved account preference. Existing invitations and MFA stay functional.
+- **Fonts:** Paperclip's bundled Inter, with Paper Mono for identifiers and navigation group labels; both font licences ship beside the copied fonts.
+- **Product identity and authentication:** gtmworks wordmark and catalogue copy replace Paperclip's identity. Supabase email-link sign-in replaces its email/password inputs; its split form/animation layout remains. Its theme-toggle slot is left empty: the page is English and dark only (ADR 0070). Existing invitations and MFA stay functional.
 - **Home content:** each Agent's tile with the Card it works on now, the figures (what waits on you, then Unavailable for the figures gtmworks no longer counts) and Recent cards, read from the Engine's board after the page has drawn (ADR 0030); the old board's charts left with it (#846). They use the copied neutral card and metric surfaces.
 - **Work controls:** the Kanban board's own tools: search by id, title or description, the Assignee and Business line filters, Show archived, Lanes by profile, Refresh, Nudge dispatcher, Select several tasks, New task and the column pager, with the attention strip above the columns (#2156). A Task's face carries its id, warning badge, priority, Business line, children's progress, Agent, counts and age, with an amber or red outline when it sat too long (`app/board.css`, `.kt-*`, `data-stale`). These replace column, page-size and task-filter controls whose data and operations are outside this ticket; the Board/Calendar/List switch, the month filter and the publishing date left with #2155 (ADR 0050 items 4 and 5). Card dragging uses Paperclip's pointer sensor and overlay with localized announcements.
 - **Card content:** a Card opens in its window on the Engine's board (`app/board-card.tsx`, spec #831): its summary and files, and the tabs Comments, Activity and Runs. The old board's Card page, labels, checklist, approvals and versions left with it (#846).
-- **Palette and motion follow the running upstream shell.** Paperclip's shell at the pinned commit applies its Coordinator workspace tokens (`ui/src/index.css`, `.coordinator-workspace`): off-white `#fafafa` canvas, white cards, `#f1f1f1` sidebar and the neutral greys. `components/paperclip/theme.css` copies that scope onto `.app-layout`; portal surfaces (dialogs, drawers, menus) keep the root tokens, as upstream does. Dialog, drawer and menu classes such as `animate-in` and `zoom-in-[0.97]` are copied with their files but are inert upstream too, because the `tw-animate-css` plugin is not installed there (the pinned `ui/src/index.css` records this next to its dialog and alert-dialog allowances), so those surfaces appear without entrance motion in both products. On the screens the reference does not have, the motion we ship is Paperclip's own transitions and tokens (see Motion).
+- **Palette and motion follow the running upstream shell.** Paperclip's shell at the pinned commit applies its Coordinator workspace tokens (`ui/src/index.css`, `.coordinator-workspace`); gtmworks keeps their dark values only (ADR 0070): the `oklch(0.185 0 0)` canvas, `oklch(0.235 0 0)` cards, `oklch(0.215 0 0)` sidebar and the neutral greys. `components/paperclip/theme.css` copies that scope onto `.app-layout`; portal surfaces (dialogs, drawers, menus) keep the root tokens, as upstream does. Dialog, drawer and menu classes such as `animate-in` and `zoom-in-[0.97]` are copied with their files but are inert upstream too, because the `tw-animate-css` plugin is not installed there (the pinned `ui/src/index.css` records this next to its dialog and alert-dialog allowances), so those surfaces appear without entrance motion in both products. On the screens the reference does not have, the motion we ship is Paperclip's own transitions and tokens (see Motion).
 - **Breadcrumbs:** card detail shows Work › card title and the settings pages show company › Settings › page, as Paperclip's top bar does. The company name keeps its own spelling instead of Paperclip's uppercase, and card detail starts from the Work stage instead of Paperclip's "TASKS" because our sections are named by the sidebar catalogue.
 - **Touch access:** retain the existing minimum 44px targets for member/invitation controls, stage selectors and checklist boxes on mobile. These preserve existing accessibility contracts.
 - **Settings and other existing content:** language, memberships, agent API keys/webhooks, approval steps and the calendar retain their data and operations inside the copied controls and neutral surfaces. Settings keeps the existing General/Members/Work/Agents tabs instead of Paperclip's organization-settings sidebar because only those settings exist here. Inbox keeps its approval queue and review actions; Paperclip's search and unread/filter toolbar are omitted because this product has no corresponding operations. No-company and not-found retain standalone neutral panels instead of a company shell, since a person without membership or access cannot enter that company. Language remains an account preference across sessions and devices. No Paperclip settings or integrations are added.
@@ -625,8 +559,8 @@ Route JS budget removed by Omar's decision (vault gtmworks decision 0024); page 
 
 ## Visual evidence and review
 
-Capture the local Paperclip UI from the pinned checkout and gtmworks from the committed implementation at 1440×900 and 390×900, in English and Arabic. Include sign-in, Home/shell, board, list, card detail, Agents and language settings, plus other existing routes. Record fixture setup, source commits, viewport, language and capture hashes with the side-by-side pairs. Reference screenshots must come from the local upstream run, never a redrawn reference.
+Capture the local Paperclip UI from the pinned checkout and gtmworks from the committed implementation at 1440×900 and 390×900, in English and in the dark theme. Include sign-in, Home/shell, board, list, card detail, Agents and Settings, plus other existing routes. Record fixture setup, source commits, viewport and capture hashes with the side-by-side pairs. Reference screenshots must come from the local upstream run, never a redrawn reference.
 
-Label every pair with its actual upstream route and whether it is a corresponding screen or a nearest surface for a product-only state. Exercise the pinned upstream Arabic catalogue where available and disclose English fallback text and any direction applied by the capture harness; a requested Arabic locale is not proof of a complete upstream Arabic translation. Record redirects, errors and unavailable states as limitations instead of presenting their captures as settled corresponding screens.
+Label every pair with its actual upstream route and whether it is a corresponding screen or a nearest surface for a product-only state. Record redirects, errors and unavailable states as limitations instead of presenting their captures as settled corresponding screens.
 
 The merge reviewer must inspect every pair against the deviations above. An unexplained difference is a failed visual review and must be fixed or explicitly approved as a deviation before merge. Passing functional CI alone does not establish visual parity. PR publication and the remote merge gate are separate delivery steps; local evidence is prepared before publication.

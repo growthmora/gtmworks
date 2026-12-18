@@ -1,0 +1,6 @@
+{
+ "issue": 3700,
+ "date": "2026-12-18",
+ "en": { "title": "gtmworks is now English and dark only", "body": "The interface now has one language, English, and one theme, dark, so the Language and Theme choices are gone from Your account; your agents still answer in the language you write to them in." },
+ "ar": { "title": "gtmworks بقى بالإنجليزي والوضع الداكن بس", "body": "الواجهة بقى ليها لغة واحدة، الإنجليزي، وشكل واحد، الداكن، فاختيارات اللغة والشكل اتشالت من حسابك؛ وكلاءك لسه بيردوا باللغة اللي بتكلمهم بيها." }
+}

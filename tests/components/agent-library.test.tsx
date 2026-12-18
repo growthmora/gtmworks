@@ -3,7 +3,6 @@ import { render } from 'vitest-browser-react';
 import { renderToString } from 'react-dom/server';
 import { AgentLibrary } from '@/app/agent-library';
 import { detailsTabs } from '@/app/agent-details-tabs';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { i18n } from '@/lib/i18n.mjs';
 import '@/app/shell.css';
 
@@ -43,11 +42,11 @@ const folders = (read: Record<string, Row[] | null>, images: Row[] | null = [], 
 };
 afterEach(() => { vi.unstubAllGlobals(); toast.mockClear(); });
 
-const drawn = (language: 'en' | 'ar' = 'en') => render(<LanguageProvider language={language}>
- <div className="gw" dir={language === 'ar' ? 'rtl' : 'ltr'}><div className="details is-open">
+const drawn = () => render(<>
+ <div className="gw"><div className="details is-open">
   <AgentLibrary company="co-1" slug="rs-learning" agent="ag-1" name="Lead"/>
  </div></div>
-</LanguageProvider>);
+</>);
 
 test('the Library counts every file of the Agent, and each folder row says how many it holds and when the newest was saved, or Empty', async () => {
  const asked = folders(work);
@@ -218,25 +217,6 @@ test('an empty Library and a Library that cannot be read each say so', async () 
  await expect.element((await drawn()).getByText('The Library can’t be read right now. Try again in a minute.')).toBeVisible();
 });
 
-test('in Arabic the Library reads as the reference words it, and the folder chevron points the way on', async () => {
- folders(work);
- const screen = await drawn('ar');
- await expect.element(screen.getByRole('region', { name: 'مكتبة Lead 4' })).toBeVisible();
- expect(screen.container.textContent).toContain('ملفات Lead اللي في فولدره جوّه فولدر شغل الشركة، والصور والفيديوهات اللي عملها، بتظهر هنا.');
- expect(screen.container.textContent).toContain('كل وكيل في الشركة يقدر يقرا الملفات دي ويغيّرها.');
- await expect.element(screen.getByRole('button', { name: /^reports/ })).toHaveAccessibleName(/^reports ملفين · آخر واحد/);
- await expect.element(screen.getByRole('button', { name: /^الصور اللي عملها/ })).toHaveAccessibleName(/^الصور اللي عملها فاضي$/);
- await expect.element(screen.getByRole('button', { name: /^الفيديوهات اللي عملها/ })).toHaveAccessibleName(/^الفيديوهات اللي عملها فاضي$/);
- await expect.element(screen.getByRole('link', { name: 'نزّل brief.md' })).toBeVisible();
- // The chevrons are drawn pointing left, the way on in a right-to-left page, and stay so (FLIP, #1639).
- expect(getComputedStyle(screen.container.querySelector('.lib-chev')!).transform).toBe('none');
- await screen.getByRole('button', { name: /^reports/ }).click();
- await expect.element(screen.getByRole('heading', { name: 'reports 1' })).toBeVisible();
- const arrow = screen.container.querySelector<SVGElement>('.lib-crumbs .gw-icon');
- expect(arrow).not.toBeNull();
- expect(getComputedStyle(arrow!).transform).toBe('none');
-});
-
 // #1639: in English a folder row's chevron and the breadcrumb's point right, the way on, as the reference's FLIP turns them.
 test('in English the folder chevron and the breadcrumb point right', async () => {
  folders(work);
@@ -251,7 +231,7 @@ test('in English the folder chevron and the breadcrumb point right', async () =>
 // The server draws the Library above the Files list for the Owner and Managers, and draws none for anyone below them
 // (GET /api/agent-files refuses a Contributor and a Viewer, #194).
 test('the Library is above the Files list when the server draws it, and the files tab is the same without it', () => {
- const { t } = i18n('en');
+ const { t } = i18n();
  const html = renderToString(detailsTabs({ t, slug: 'rs-learning', agent: 'ag-1', library: <p className="dp-library">The Library</p>, agentName: 'SEO', logCount: 0 }).files);
  expect(html.indexOf('The Library')).toBeGreaterThan(-1);
  expect(html.indexOf('The Library')).toBeLessThan(html.indexOf('id="dp-files-h"'));

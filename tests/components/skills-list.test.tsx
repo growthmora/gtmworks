@@ -3,12 +3,10 @@ import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import type { ReactNode } from 'react';
 import { LooksProvider } from '@/lib/agent-looks-client';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { ToastHost } from '@/app/toast';
 import SkillsList from '@/app/c/[slug]/[[...section]]/skills-list';
 import { listWordKeys, skillsModel, type AgentSkills } from '@/lib/skills-page.mjs';
 import en from '@/lib/messages/skills.en.json';
-import ar from '@/lib/messages/skills.ar.json';
 import '@/app/globals.css';
 import '@/app/tokens.css';
 import '@/app/shell.css';
@@ -36,9 +34,9 @@ function saves(ok = true, answer = '{"saved":{}}') {
  vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => { posts.push(JSON.parse(String(init?.body))); return new Response(ok ? answer : '{"error":"agentPageFailed"}', { status: ok ? 200 : 502 }); }));
  return posts;
 }
-function Shown({ manage = true, language = 'en', children }: { manage?: boolean, language?: 'en' | 'ar', children?: ReactNode }) {
- return <div className="gw" dir={language === 'ar' ? 'rtl' : 'ltr'}><LanguageProvider language={language}><ToastHost/><LooksProvider looks={{ agents: {}, removed: {} }} change={null}>
-  <SkillsList company="co-1" model={skillsModel(agents)} manage={manage} words={listWords(language === 'ar' ? ar : en)}/>{children}</LooksProvider></LanguageProvider></div>;
+function Shown({ manage = true, children }: { manage?: boolean, children?: ReactNode }) {
+ return <div className="gw"><><ToastHost/><LooksProvider looks={{ agents: {}, removed: {} }} change={null}>
+  <SkillsList company="co-1" model={skillsModel(agents)} manage={manage} words={listWords(en)}/>{children}</LooksProvider></></div>;
 }
 const chips = () => page.getByRole('group', { name: 'Show the skills of' });
 const group = (name: string) => page.getByRole('region', { name: new RegExp(`^${name}`) });
@@ -199,18 +197,4 @@ test('Karim\'s case: humanizer is switched off for Lead from this page in at mos
  await press(toggle);
  expect(posts).toEqual([{ company: 'co-1', agent: 'a-lead', changes: { 'skill:humanizer': 'off' } }]);
  expect(presses).toBeLessThanOrEqual(3);
-});
-
-test('the list reads in Arabic', async () => {
- saves();
- await render(<Shown language="ar"/>);
- await expect.element(page.getByRole('button', { name: 'كل الوكلاء' })).toHaveAttribute('aria-pressed', 'true');
- await expect.element(page.getByRole('heading', { name: 'معرفة الشركة 1' })).toBeVisible();
- await expect.element(page.getByRole('searchbox', { name: 'دوّر على مهارة' })).toBeVisible();
- // A Skill's English title stands at the start of an Arabic row, the right, as its other words do (the approved
- // design): the text keeps its own direction inside, the line the page's.
- const title = document.querySelector('.sk-title');
- expect(title?.textContent).toBe('Brand voice');
- expect(getComputedStyle(title!).direction).toBe('rtl');
- expect(title!.querySelector('bdi')).not.toBeNull();
 });

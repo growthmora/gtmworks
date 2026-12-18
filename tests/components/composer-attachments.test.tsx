@@ -3,8 +3,6 @@ import { act, type ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import { MessageBox } from '@/app/conversation-composer';
-import { LanguageProvider } from '@/lib/i18n-client';
-import type { Language } from '@/lib/i18n.mjs';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 
@@ -16,10 +14,10 @@ vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...p
 type Send = (text: string, sendKey: string, files: File[], after: string, links: string[]) => Promise<string | null>;
 const drawn: { unmount: () => void }[] = [];
 afterEach(() => { drawn.splice(0).forEach(screen => screen.unmount()); vi.restoreAllMocks(); });
-const box = async ({ send = async () => null, language = 'en' }: { send?: Send, language?: Language } = {}) => {
- const screen = await render(<div className="gw"><LanguageProvider language={language}><div className="chat" style={{ paddingTop: 420 }}><div className="composer-area">
+const box = async ({ send = async () => null }: { send?: Send } = {}) => {
+ const screen = await render(<div className="gw"><><div className="chat" style={{ paddingTop: 420 }}><div className="composer-area">
   <MessageBox placeholder="Write" anyFile agent="Mira" send={send}/>
- </div></div></LanguageProvider></div>);
+ </div></div></></div>);
  drawn.push(screen);
  return screen;
 };
@@ -202,14 +200,4 @@ test('an image\'s preview draws the picture itself, though it appears only once 
  await screen.getByRole('button', { name: /^Preview shot\.png/ }).click();
  const preview = screen.getByRole('region', { name: 'Preview of shot.png' });
  await vi.waitFor(() => expect(preview.element().querySelector('img')?.getAttribute('src')).toMatch(/^blob:/));
-});
-
-test('the tiles and their lines are in Egyptian Arabic', async () => {
- const screen = await box({ language: 'ar' });
- await picked([file('week1.csv', csv, 'text/csv'), file('brief.pdf', 'x', 'application/pdf')]);
- await vi.waitFor(() => expect(tiles()).toEqual(['week1.csvجدول بيانات · 1 كيلوبايت', 'brief.pdfمقدرناش نعرضه']));
- await screen.getByRole('button', { name: /^اعرض week1\.csv/ }).click();
- const preview = screen.getByRole('region', { name: 'معاينة week1.csv' });
- await expect.element(preview).toBeVisible();
- expect(preview.element().querySelector('.apv__more')?.textContent).toBe('أول 4 من 6 صفوف.');
 });

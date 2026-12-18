@@ -6,11 +6,9 @@ import { Frame, PageFrame } from '@/app/frame';
 import { ShellPlace } from '@/app/shell-place';
 import { SidebarEntry } from '@/app/sidebar-entry';
 import { knowledgePath, routinesPath, shellNav } from '@/lib/navigation';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { messages as appMessages } from '@/lib/i18n.mjs';
-const en = appMessages.en;
-const ar = appMessages.ar;
+const en = appMessages;
 import '@/app/tokens.css';
 import '@/app/shell.css';
 
@@ -25,14 +23,14 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('@/lib/link', () => ({ default: ({ onClick, ...props }: ComponentProps<'a'>) => <a {...props} onClick={(event: MouseEvent<HTMLAnchorElement>) => { onClick?.(event); event.preventDefault(); }}/> }));
 
-const t = (key: string, language: 'en' | 'ar' = 'en') => ((language === 'ar' ? ar : en) as Record<string, string>)[key] ?? key;
-const sidebar = (role: string, language: 'en' | 'ar' = 'en') => <LanguageProvider language={language}><ShellPlace lead="lead" chatAgents={{}}>
- <Frame sidebar={<nav className="nav" aria-label={t('navigation', language)}><div className="sb-nav">{shellNav(role).map(([path, label, icon]) => <div key={path} className="sb-row">
-  <SidebarEntry className="sb-item" href={`/c/rs-learning/${path}`} entry={path}><ShellIcon name={icon}/><span className="od-fill">{t(label, language)}</span></SidebarEntry>
+const t = (key: string) => ((en) as Record<string, string>)[key] ?? key;
+const sidebar = (role: string) => <><ShellPlace lead="lead" chatAgents={{}}>
+ <Frame sidebar={<nav className="nav" aria-label={t('navigation')}><div className="sb-nav">{shellNav(role).map(([path, label, icon]) => <div key={path} className="sb-row">
+  <SidebarEntry className="sb-item" href={`/c/rs-learning/${path}`} entry={path}><ShellIcon name={icon}/><span className="od-fill">{t(label)}</span></SidebarEntry>
  </div>)}</div></nav>}>
   <PageFrame title="Home"><main className="page">Home</main></PageFrame>
  </Frame>
-</ShellPlace></LanguageProvider>;
+</ShellPlace></>;
 const names = () => [...document.querySelectorAll('.sb-nav .sb-item')].map(link => link.textContent);
 const entries = ['Chats', 'Kanban board', 'Routines', 'Numbers', 'Activity log', 'Company knowledge'];
 
@@ -54,7 +52,7 @@ test('Routines and Company knowledge sit in the sidebar, at 1440 and in the 390 
  await expect.element(narrow.getByRole('link', { name: 'Company knowledge' })).toBeVisible();
 });
 
-test('only a Role that may open the Settings pages is shown the entries, and their words are in both languages', async () => {
+test('only a Role that may open the Settings pages is shown the entries, and their words are', async () => {
  await page.viewport(1440, 900);
  for (const role of ['owner', 'manager', 'contributor']) {
   route.pathname = '/c/rs-learning/home';
@@ -67,17 +65,12 @@ test('only a Role that may open the Settings pages is shown the entries, and the
  await expect.element(viewer.getByRole('link', { name: 'Routines' })).not.toBeInTheDocument();
  await expect.element(viewer.getByRole('link', { name: 'Company knowledge' })).not.toBeInTheDocument();
  await viewer.unmount();
- for (const [path, english, arabic] of [[routinesPath, 'Routines', 'الروتينات'], [knowledgePath, 'Company knowledge', 'معرفة الشركة']] as const) {
+ for (const [path, english] of [[routinesPath, 'Routines'], [knowledgePath, 'Company knowledge']] as const) {
   const label = shellNav('owner').find(([entry]) => entry === path)![1];
   expect((en as Record<string, string>)[label]).toBe(english);
-  expect((ar as Record<string, string>)[label]).toBe(arabic);
  }
  // Company knowledge draws the book icon Settings already uses for it.
  expect(shellNav('owner').find(([entry]) => entry === knowledgePath)![2]).toBe('book');
- // Arabic: the entry is drawn with its catalogue words, as its neighbours are.
- const arabic = await render(sidebar('owner', 'ar'));
- await expect.element(arabic.getByRole('link', { name: 'معرفة الشركة' })).toBeVisible();
- await expect.element(arabic.getByRole('link', { name: 'الروتينات' })).toBeVisible();
 });
 
 test('the entries remember the page they were opened from, so closing Settings returns there', async () => {

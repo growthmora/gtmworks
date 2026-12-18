@@ -56,7 +56,7 @@ export function popularTemplates(t,templates,{makes,visibilityChoice,icon,dismis
  * @param {{category:string|null,makes:boolean,visibilityChoice:(name:string)=>string,icon:(name:string)=>string,dismissed:boolean}} options
  */
 export function templatesGallery(t,templates,{category,makes,visibilityChoice,icon,dismissed}) {
- // The built-in templates every Company has (#3074) come first, in the person's language.
+ // The built-in templates every Company has (#3074) come first.
  const all=[...builtInTemplates.map(one=>/** @type {Template} */(/** @type {unknown} */({id:one.id,name:t(one.name),templateCategory:one.category,builtIn:true}))),...templates];
  const shown=category?all.filter(one=>one.templateCategory===category):all;
  return `<section class="hm-sec templates-gallery" aria-labelledby="gallery-title"><div class="hm-sec-h">${icon('template')}<h1 id="gallery-title">${escape(t('featuredCategories'))}</h1></div>`
@@ -73,11 +73,11 @@ export function templatesGallery(t,templates,{category,makes,visibilityChoice,ic
  * each with its board and list and its due date, written in the person's time by page/home.js; the boards they viewed
  * lately beside it; and, with nothing due, the reference's empty state.
  * @param {Words} t @param {Awaited<ReturnType<ReturnType<typeof import('./store/workspace.mjs').workspaceStore>['upNext']>>} upNext
- * @param {Array<Pick<import('./db.mjs').Board,'id'|'name'|'background'>>} recent @param {{icon:(name:string)=>string,language:'en'|'ar',now?:Date}} options
+ * @param {Array<Pick<import('./db.mjs').Board,'id'|'name'|'background'>>} recent @param {{icon:(name:string)=>string,now?:Date}} options
  */
-export function homeFeed(t,upNext,recent,{icon,language,now=new Date()}) {
+export function homeFeed(t,upNext,recent,{icon,now=new Date()}) {
  const day=24*60*60*1000;
- const dueText=(/** @type {string} */ due)=>new Intl.DateTimeFormat(language==='ar'?'ar-EG':'en-GB',{day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(due));
+ const dueText=(/** @type {string} */ due)=>new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(due));
  const state=(/** @type {string} */ due)=>{ const left=new Date(due).getTime()-now.getTime(); return left<0?' over':left<day?' soon':''; };
  const where=(/** @type {(typeof upNext)[number]} */ card)=>`${card.board.name}: ${card.list.name}`;
  const cards=upNext.length?`<ul class="hm-upnext">${upNext.map(card=>`<li><a href="c/${escape(card.id)}"><span class="od-field"><bdi>${escape(card.name)}</bdi>`

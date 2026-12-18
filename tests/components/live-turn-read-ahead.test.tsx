@@ -3,7 +3,6 @@ import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import ConversationView, { EngineLoaded } from '@/app/c/[slug]/conversations/[id]/conversation';
 import { SidebarLive } from '@/app/sidebar-live';
-import { LanguageProvider } from '@/lib/i18n-client';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import '@/app/tokens.css';
 import '@/app/shell.css';
@@ -43,8 +42,8 @@ test('a session read that holds the open Turn\'s reply draws it once, and the li
  const id = 'cv-ahead-1';
  const fake = engine(id);
  const frame = { ...record, conversation: { ...record.conversation, id } };
- await render(<SidebarLive company="co-1" person="p-1" agents={[]} states={{}}><LanguageProvider language="en"><ConversationView slug="rs" agent={null} details={null} company="co-1" conversation={frame.conversation} title="" writer>
-  <EngineLoaded initial={frame} team={false} open/></ConversationView></LanguageProvider></SidebarLive>);
+ await render(<SidebarLive company="co-1" person="p-1" agents={[]} states={{}}><><ConversationView slug="rs" agent={null} details={null} company="co-1" conversation={frame.conversation} title="" writer>
+  <EngineLoaded initial={frame} team={false} open/></ConversationView></></SidebarLive>);
  // The page found the Turn open: the person's message (row 1) and the Agent at work on it.
  fake.pushLine({ run: 't-1', steps: [], now: null });
  fake.pushLine({ sent: { turn: 't-1', text: asked.body, row: 1 } });
@@ -66,8 +65,8 @@ test('a session read that holds only an earlier Turn\'s reply keeps the live tur
  const newer = { id: 4, row: 4, turn: '4', author: 'person' as const, author_name: 'Omar', body: 'Count again', created_at: '2026-12-11T10:01:00Z' };
  fake.state.messages = [asked, reply, newer];
  const frame = { ...record, conversation: { ...record.conversation, id } };
- await render(<SidebarLive company="co-1" person="p-1" agents={[]} states={{}}><LanguageProvider language="en"><ConversationView slug="rs" agent={null} details={null} company="co-1" conversation={frame.conversation} title="" writer>
-  <EngineLoaded initial={frame} team={false} open/></ConversationView></LanguageProvider></SidebarLive>);
+ await render(<SidebarLive company="co-1" person="p-1" agents={[]} states={{}}><><ConversationView slug="rs" agent={null} details={null} company="co-1" conversation={frame.conversation} title="" writer>
+  <EngineLoaded initial={frame} team={false} open/></ConversationView></></SidebarLive>);
  fake.pushLine({ run: 't-1', steps: [], now: null });
  fake.pushLine({ sent: { turn: 't-1', text: newer.body, row: 4 } });
  fake.state.at = '2026-12-11T10:01:02Z';

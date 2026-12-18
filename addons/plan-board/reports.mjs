@@ -2,7 +2,7 @@
 // top of a list (store/rule-runs.mjs). Four, as the reading names and describes them: the board's snapshot (each open list
 // and how many cards it holds), its cards due within the next 7 days, "my cards" (the cards the rule's maker was added to),
 // and its overdue cards; each card a line with its list and due date, a link to it when the install's
-// address is known. Written in the maker's language and on the clock of the rule's zone. This file reads no database: the
+// address is known. Written in English (ADR 0070) and on the clock of the rule's zone. This file reads no database: the
 // store passes the board's open lists and cards, each card open, no template, separator or link.
 
 import { later } from './dates.mjs';
@@ -23,12 +23,12 @@ const plain=text=>text.replace(/[\\`*_{}[\]()#+\-.!|<>~]/g,'\\$&');
 
 /**
  * The card a report makes: its name (the report and the day) and its description (what it reports, a line each).
- * @param {{report:Report,lists:List[],cards:Card[],at:Date,zone:string,language:'en'|'ar',words:(name:string,...values:string[])=>string,
+ * @param {{report:Report,lists:List[],cards:Card[],at:Date,zone:string,words:(name:string,...values:string[])=>string,
  *  link:(card:string)=>string,personName?:string}} asked
  * @returns {{name:string,description:string}}
  */
-export function reportOf({report,lists,cards,at,zone,language,words,link,personName}) {
- const locale=language==='ar'?'ar-EG':'en';
+export function reportOf({report,lists,cards,at,zone,words,link,personName}) {
+ const locale='en';
  const day=new Intl.DateTimeFormat(locale,{dateStyle:'medium',timeZone:zone}).format(at);
  const moment=(/** @type {string} */ iso)=>new Intl.DateTimeFormat(locale,{dateStyle:'medium',timeStyle:'short',timeZone:zone}).format(new Date(iso));
  const count=(/** @type {number} */ value)=>new Intl.NumberFormat(locale).format(value);

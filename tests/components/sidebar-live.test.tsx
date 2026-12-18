@@ -2,7 +2,6 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { act, useState, type ComponentProps, type ComponentType } from 'react';
 import { render } from 'vitest-browser-react';
 import { SidebarLive, AgentTile } from '@/app/sidebar-live';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { useReportRun, type WatchedRun } from '@/lib/live-runs';
 import '@/app/globals.css';
 import '@/app/tokens.css';
@@ -17,11 +16,11 @@ const visibility = (state: 'visible' | 'hidden') => Object.defineProperty(docume
 afterEach(() => visibility('visible'));
 
 // The sidebar: one Agent the reader sees, idle when the page was drawn.
-const sidebar = (language: 'en' | 'ar' = 'en') => render(<LanguageProvider language={language}>
+const sidebar = () => render(<>
  <SidebarLive person="p-1" company="co-1" agents={['reach']} states={{ reach: 'idle' }}>
   <ul><li><AgentTile agent="reach" href="/c/rs/chat/reach" named={['Reach', 'Runs the ads.']} title="Reach"><bdi>Reach</bdi></AgentTile></li></ul>
  </SidebarLive>
-</LanguageProvider>);
+</>);
 const answer = (agents: Record<string, string>) => new Response(JSON.stringify({ agents }));
 
 test('an Agent that fails while the page shows looks stuck in the sidebar within 5 seconds, with no page move', async () => {
@@ -35,19 +34,6 @@ test('an Agent that fails while the page shows looks stuck in the sidebar within
  expect(asked.mock.calls[0][0]).toBe('/api/sidebar?company=co-1&person=p-1');
  await expect.element(screen.getByRole('link', { name: 'Reach · Runs the ads. · Stuck' })).toBeVisible();
  expect(screen.container.querySelector('.agent-tile .dot')?.className).toBe('dot dot--stuck');
-});
-
-test('asleep and stuck have their own words in Arabic', async () => {
- vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
- let next = 'asleep';
- vi.stubGlobal('fetch', async () => answer({ reach: next }));
- const screen = await sidebar('ar');
- await vi.advanceTimersByTimeAsync(5000);
- await expect.element(screen.getByRole('link', { name: 'Reach · Runs the ads. · نايم' })).toBeVisible();
- expect(screen.container.querySelector('.agent-tile .dot')?.className).toBe('dot dot--asleep');
- next = 'stuck';
- await vi.advanceTimersByTimeAsync(5000);
- await expect.element(screen.getByRole('link', { name: 'Reach · Runs the ads. · وقف' })).toBeVisible();
 });
 
 test('a hidden tab asks nothing, and asks again once it shows', async () => {
@@ -68,7 +54,7 @@ test('one poll carries the Agents\' states', async () => {
  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
  const asked = vi.fn();
  vi.stubGlobal('fetch', async () => { asked(); return answer({ reach: 'waiting' }); });
- const screen = await sidebar('en');
+ const screen = await sidebar();
  await vi.advanceTimersByTimeAsync(5000);
  expect(asked).toHaveBeenCalledTimes(1);
  await expect.element(screen.getByRole('link', { name: 'Reach · Runs the ads. · Waiting on you' })).toBeVisible();
@@ -129,11 +115,11 @@ test('a draw that lists other Agents than the ones asked for asks again for them
  // The page drawn again after the first ask lists Reach and Ads (the switch moved twice meanwhile); the poll then answers
  // Reach and SEO again, which that draw does not show.
  vi.stubGlobal('fetch', async () => answer({ reach: 'idle', seo: 'idle' }));
- const drawn = (agents: string[]) => <LanguageProvider language="en">
+ const drawn = (agents: string[]) => <>
   <SidebarLive person="p-1" company="co-1" agents={agents} states={Object.fromEntries(agents.map(agent => [agent, 'idle' as const]))}>
    <ul><li><AgentTile agent="reach" href="/c/rs/chat/reach" named={['Reach', 'Runs the ads.']} title="Reach"><bdi>Reach</bdi></AgentTile></li></ul>
   </SidebarLive>
- </LanguageProvider>;
+ </>;
  const screen = await render(drawn(['reach']));
  await vi.advanceTimersByTimeAsync(5000);
  await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
@@ -171,11 +157,11 @@ test('a part streamed in late is put together with the state the server drew, th
  const State = () => <p data-testid="state">{useAgentState('reach')}</p>;
  let release = () => {};
  const Late = lazy(() => new Promise<{ default: typeof State }>(done => { release = () => done({ default: State }); }));
- const page = (Part: ComponentType) => <LanguageProvider language="en">
+ const page = (Part: ComponentType) => <>
   <SidebarLive person="p-1" company="co-1" agents={['reach']} states={{ reach: 'working' }}>
    <Suspense fallback={<p>Loading</p>}><Part/></Suspense>
   </SidebarLive>
- </LanguageProvider>;
+ </>;
  const stream = await renderToReadableStream(page(State));
  await stream.allReady;
  const container = document.createElement('div'); document.body.append(container);
@@ -201,12 +187,12 @@ test('a read that still holds a watched Run that ended draws the tile idle after
  vi.stubGlobal('fetch', async () => { asked(); return answer({ reach: server }); });
  let watch: (run: WatchedRun) => void = () => {};
  function Chat() { const [run, setRun] = useState<WatchedRun>('working'); watch = next => setRun(next); useReportRun('reach', run); return null; }
- const screen = await render(<LanguageProvider language="en">
+ const screen = await render(<>
   <SidebarLive person="p-1" company="co-1" agents={['reach']} states={{ reach: 'working' }}>
    <ul><li><AgentTile agent="reach" href="/c/rs/chat/reach" named={['Reach', 'Runs the ads.']} title="Reach"><bdi>Reach</bdi></AgentTile></li></ul>
    <Chat/>
   </SidebarLive>
- </LanguageProvider>);
+ </>);
  await expect.element(screen.getByRole('link', { name: 'Reach · Runs the ads. · Working' })).toBeVisible();
  // The Run ends well; the read asked at once still answers it working, as the server has not heard yet.
  await act(async () => { watch('well'); });

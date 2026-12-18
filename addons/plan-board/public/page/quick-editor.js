@@ -1,4 +1,4 @@
-import { canvas, el, rtl, say, t } from './shared.js';
+import { canvas, el, say, t } from './shared.js';
 import { archiveCard, cardWindow, closeCard, drawCard, foundOf, openCard, openPopover, redrawFront, saveCard } from './card.js';
 import { drawPopover } from './card-popovers.js';
 import { keepFocusIn } from './card-keys.js';
@@ -109,7 +109,7 @@ function place(box, id) {
   box.style.insetBlockStart = `${top}px`;
   // Its popovers end at the window's foot, and scroll inside it (fronts.css).
   box.style.setProperty('--quick-top', `${top}px`);
-  box.style.insetInlineStart = `${Math.max(8, rtl ? innerWidth - front.right : front.left)}px`;
+  box.style.insetInlineStart = `${Math.max(8, front.left)}px`;
   box.style.setProperty('--front-width', `${Math.max(front.width, 256)}px`);
   requestAnimationFrame(() => fit(box));
 }
@@ -123,7 +123,7 @@ function placePopover(box) {
   const trigger = box.querySelector('.quick-actions [data-focus$="-action"][aria-expanded="true"]');
   if (!shown || !trigger) return;
   const width = Math.min(304, innerWidth - 8), at = trigger.getBoundingClientRect();
-  const left = Math.min(Math.max(4, rtl ? at.right - width : at.left), innerWidth - width - 4);
+  const left = Math.min(Math.max(4, at.left), innerWidth - width - 4);
   let top = at.bottom + 8;
   const height = shown.getBoundingClientRect().height;
   if (top + height > innerHeight - 4) top = Math.max(4, innerHeight - 4 - height);
@@ -152,10 +152,10 @@ function fit(box) {
     box.style.insetBlockStart = `${top}px`;
     box.style.setProperty('--quick-top', `${top}px`);
   }
-  const over = rtl ? edge - drawn.left : drawn.right - (innerWidth - edge);
+  const over = drawn.right - (innerWidth - edge);
   if (over > 0) box.style.insetInlineStart = `${Math.max(edge, parseFloat(box.style.insetInlineStart) - over)}px`;
   const now = box.getBoundingClientRect();
-  const beyond = rtl ? now.left : innerWidth - now.right, near = rtl ? innerWidth - now.right : now.left;
+  const beyond = innerWidth - now.right, near = now.left;
   box.dataset.popovers = beyond >= popoverRoom ? 'beyond' : near >= popoverRoom ? 'near' : 'over';
   // Its acts on the side with room for them, as Trello turns them round (#2352); under 750 px they are already under the card.
   if (innerWidth > 749) box.classList.toggle('flip', beyond < 200);

@@ -5,7 +5,6 @@ import { laneTaskWindowHermes } from './lane-task-window-hermes';
 import { isEngineRead } from './fake-hermes.mjs';
 import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
-import { chooseLanguageInSettings } from './choose-language';
 import { lockedSkills } from '../lib/shared-skills.mjs';
 import { businessLinesSkill } from '../lib/business-lines-skill.mjs';
 
@@ -242,25 +241,4 @@ test('a model set without a provider is selected from the Engine catalog, not sh
  await details(page).getByRole('button',{name:'Model: fake-model'}).click();
  const models=details(page).getByRole('group',{name:'Model'});
  await expect(models.getByRole('combobox')).toHaveValue('openrouter::fake-model');
-});
-
-test('the window reads right to left in Arabic, with every new word in Egyptian Arabic', async ({page})=>{
- const id=kanban().task({title:'حملة الدبلومة',status:'done',assignee:adsProfile,priority:2,workspace_kind:'worktree',workspace_path:'/work/ads',
-  skills:['كتابة'],goal_mode:true,goal_max_turns:3,body:'التفاصيل.',result:'خلصت.'}).id;
- kanban().setLog(id,'سطر من السجل');
- await signIn(page,'omar@example.com',board);
- await chooseLanguageInSettings(page,'ar');
- await page.goto(`${board}?card=${id}`);
- const sheet=windowOf(page);
- const inArabic=details(page,'تفاصيل المهمة');
- await expect(inArabic.getByRole('button',{name:'الأولوية: 2'})).toBeVisible();
- await expect(inArabic.getByRole('button',{name:'الموديل: موديل الوكيل'})).toBeVisible();
- await expect(inArabic).toContainText('مساحة الشغل');
- await expect(inArabic).toContainText('المهارات');
- await expect(inArabic).toContainText('وضع الهدف');
- await expect(sheet.getByRole('group',{name:'أوامر المهمة'})).toBeVisible();
- await sheet.getByRole('tab',{name:'سجل الشغل'}).click();
- await expect(sheet.getByRole('tabpanel')).toContainText('سطر من السجل');
- expect(await sheet.evaluate(element=>getComputedStyle(element).direction)).toBe('rtl');
- await chooseLanguageInSettings(page,'en');
 });

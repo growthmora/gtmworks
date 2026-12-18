@@ -19,8 +19,8 @@ an area is found by its name in every folder and this file gains no line for it.
   routes (`tests/plan-board-areas.test.mjs`), so the order areas are found in changes nothing.
 - **Its store:** `store/<area>.mjs` exports `<area>Store`, which takes the store's frame (`store/frame.mjs`) and gives
   its methods; `db.mjs` puts every `…Store` of `store/` together. No two areas name one method.
-- **Its words:** `messages/<area>.en.json` and `messages/<area>.ar.json`, both. A word is said once in the whole
-  Add-on and in both languages; the Add-on does not start otherwise (`tests/plan-board-messages.test.mjs`).
+- **Its words:** `messages/<area>.en.json`, in English only (ADR 0070). A word is said once in the whole Add-on; the
+  Add-on does not start otherwise (`tests/plan-board-messages.test.mjs`).
 - **Its page:** `public/page/<area>.js`, served as it is added. A board's page area says when it starts, on a line of
   its own: `export const starts = { when: '<moment>', after: ['<area>'] };`, the moment one of `areas.mjs`'s
   `startMoments` (the board's own parts, a board-menu panel before the menu is first drawn, the menu, what comes once
@@ -114,5 +114,5 @@ new area named by the rule adds no row.
   again while one is open, and `current`/`currentList` in `page/board.js` the card or list the board holds now, by id
   (#2546, #3082, ADR 0064).
 
-Its words are in `messages/`, a catalogue per area in both languages (`messages.mjs`, #1821); its look is one part per area under
+Its words are in `messages/`, a catalogue per area in English (`messages.mjs`, #1821; ADR 0070: one language, dark and left to right); its look is one part per area under
 `public/styles/` (#2402) (a board's background and its printing in `public/backgrounds.css`, #1382), gtmworks's values in `public/tokens.css` (`scripts/plan-board-tokens.mjs`, written from the shared `DESIGN.md` and this folder's own `DESIGN.md` and `design/`, the Plan board's parts of the design system, ADR 0054).

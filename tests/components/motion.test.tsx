@@ -4,7 +4,6 @@ import { cdp, page } from 'vitest/browser';
 // Gives cdp() Playwright's session type (its send), as the config's provider does at run time.
 import type {} from '@vitest/browser-playwright';
 import { BoardPager } from '@/components/paperclip/KanbanBoard';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { later, prefersReducedMotion, useLeave } from '@/lib/motion';
 import { languages, motionTable, widths, type MotionRow } from '../motion-table.mjs';
 
@@ -12,10 +11,10 @@ const reducedMotion = (on: boolean) => cdp().send('Emulation.setEmulatedMedia', 
 afterEach(async () => { vi.useRealTimers(); await reducedMotion(false); });
 
 // Six columns wider than their scroller, as the board draws them, so the pager offers its arrows.
-const board = () => render(<LanguageProvider language="en">
+const board = () => render(<>
  <div id="board-cols" style={{ display: 'flex', width: 600, overflowX: 'auto' }}>{Array.from({ length: 6 }, (_, index) => <section key={index} className="col" style={{ flex: 'none', width: 272, height: 40 }}/>)}</div>
  <BoardPager/>
-</LanguageProvider>);
+</>);
 
 test.each([['on', true, 'auto'], ['off', false, 'smooth']] as const)('with reduced motion %s the helper says %s and the pager scrolls the columns with behavior %s', async (_, on, behavior) => {
  await reducedMotion(on);
@@ -127,7 +126,7 @@ async function mount(row: MotionRow): Promise<Element> {
 }
 
 // As app/layout.tsx sets them.
-const speak = (language: string) => Object.assign(document.documentElement, { lang: language, dir: language === 'ar' ? 'rtl' : 'ltr' });
+const speak = (language: string) => Object.assign(document.documentElement, { lang: language, dir: 'ltr' });
 
 // What still moves under .gw: a transition or an animation longer than 1ms, an animation that repeats, a smooth scroll.
 const moving = () => [...document.querySelectorAll('.gw, .gw *')].flatMap(element => [null, '::before', '::after'].flatMap(pseudo => {
@@ -166,7 +165,7 @@ for (const row of motionTable) test(`${row.built} (${row.file}) moves, and stops
   await page.viewport(width, 900);
   for (const language of languages) {
    speak(language);
-   expect.soft(moving(), `what still moves with reduced motion in ${language} at ${width}px`).toEqual([]);
+   expect.soft(moving(), `what still moves with reduced motion at ${width}px`).toEqual([]);
   }
  }
 });

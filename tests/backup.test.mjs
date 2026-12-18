@@ -38,24 +38,21 @@ test('the Backup section holds exactly what scripts/install.sh archives', () => 
   assert.deepEqual(archivedPaths(), backupIncludes.flatMap(item => item.paths).sort());
 });
 
-test('every archive path belongs to one item the section names, and every item names a message in both catalogues', () => {
-  const en = appMessages.en;
-  const ar = appMessages.ar;
+test('every archive path belongs to one item the section names, and every item names a message in the catalogue', () => {
+  const en = appMessages;
   const paths = backupIncludes.flatMap(item => item.paths);
   assert.equal(new Set(paths).size, paths.length, 'no path is listed twice');
   for (const item of [...backupIncludes, ...backupExcludes]) {
     assert.ok(en[item.title], `en: ${item.title}`);
-    assert.ok(ar[item.title], `ar: ${item.title}`);
     if (item.detail) {
       assert.ok(en[item.detail], `en: ${item.detail}`);
-      assert.ok(ar[item.detail], `ar: ${item.detail}`);
     }
   }
   for (const { title } of backupCommands.install) {
-    assert.ok(en[title] && ar[title], `both catalogues: ${title}`);
+    assert.ok(en[title], `the catalogue: ${title}`);
   }
   for (const command of backupCommands.source) {
-    assert.ok(en[command] === undefined && ar[command] === undefined, `${command} is a command, not a message key`);
+    assert.ok(en[command] === undefined, `${command} is a command, not a message key`);
   }
 });
 

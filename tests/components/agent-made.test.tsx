@@ -8,7 +8,6 @@ import { cdp } from 'vitest/browser';
 import type {} from '@vitest/browser-playwright';
 import { AgentMadeToast, ReaderDateTime, ReaderTime } from '@/app/agent-made';
 import { ToastHost } from '@/app/toast';
-import { LanguageProvider } from '@/lib/i18n-client';
 import '@/app/globals.css';
 
 const { push } = vi.hoisted(() => ({ push: vi.fn() }));
@@ -21,12 +20,12 @@ vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...p
 type Reply = (response: { ok: boolean, json: () => Promise<{ shown?: boolean }> }) => void;
 const answers: Reply[] = [];
 const holdFetch = () => { answers.length = 0; vi.stubGlobal('fetch', vi.fn(() => new Promise(resolve => { answers.push(resolve as Reply); }))); };
-const asked = (agent: { id: string, name: string }) => <LanguageProvider language="en"><AgentMadeToast company="co-1" slug="rs-learning" agent={agent}/></LanguageProvider>;
+const asked = (agent: { id: string, name: string }) => <><AgentMadeToast company="co-1" slug="rs-learning" agent={agent}/></>;
 afterEach(() => { vi.unstubAllGlobals(); push.mockReset(); answers.length = 0; });
 
 test('an answer that says the toast is due raises it even when it arrives after the effect was cleaned up, and a later ask adds no second one', async () => {
  holdFetch();
- await render(<LanguageProvider language="en"><ToastHost/></LanguageProvider>);
+ await render(<><ToastHost/></>);
  const first = await render(asked({ id: 'a-1', name: 'Meta Ads' }));
  await expect.poll(() => answers.length).toBe(1);
  // The first effect is cleaned up before its answer arrives: the record is already marked shown with this answer.
@@ -51,7 +50,7 @@ test('an answer that says the toast is due raises it even when it arrives after 
 test('a time the server drew in UTC shows in the reader\'s own zone once it hydrates, another day its day and a numeric hour when asked', async () => {
  const zone = (timezoneId: string) => cdp().send('Emulation.setTimezoneOverride', { timezoneId });
  onTestFinished(async () => { await zone(''); });
- const view = <LanguageProvider language="en"><p><ReaderTime at="2026-11-12T22:30:00Z" className="sender__time"/><ReaderTime at="2025-06-10T22:30:00Z" orDay/><ReaderTime at="2026-11-12T06:05:00Z" hour="numeric"/></p></LanguageProvider>;
+ const view = <><p><ReaderTime at="2026-11-12T22:30:00Z" className="sender__time"/><ReaderTime at="2025-06-10T22:30:00Z" orDay/><ReaderTime at="2026-11-12T06:05:00Z" hour="numeric"/></p></>;
  await zone('UTC');
  const host = document.body.appendChild(document.createElement('div'));
  host.innerHTML = renderToString(view);
@@ -73,7 +72,7 @@ test('a time the server drew in UTC shows in the reader\'s own zone once it hydr
 test('a change log\'s day and time the server drew in UTC show in the reader\'s own zone once it hydrates', async () => {
  const zone = (timezoneId: string) => cdp().send('Emulation.setTimezoneOverride', { timezoneId });
  onTestFinished(async () => { await zone(''); });
- const view = <LanguageProvider language="en"><p><ReaderDateTime at="2026-11-12T22:30:00Z"/></p></LanguageProvider>;
+ const view = <><p><ReaderDateTime at="2026-11-12T22:30:00Z"/></p></>;
  await zone('UTC');
  const host = document.body.appendChild(document.createElement('div'));
  host.innerHTML = renderToString(view);

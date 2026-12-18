@@ -125,7 +125,7 @@ export const emailStore=({inCompany,pool,mailing,mail})=>({
 
   /**
    * Sends one email to a person, while the install sends email. @param {string} to
-   * @param {{subject:string,text:string,language:'en'|'ar'}} message
+   * @param {{subject:string,text:string}} message
    */
   mailPerson:async(to,message)=>{
    if(!mail) throw new Refused(404,'noEmail');
@@ -295,16 +295,16 @@ export const emailStore=({inCompany,pool,mailing,mail})=>({
   /**
    * The emails due now (../mail-out.mjs), for each Company the Plan board is on for (#1798): each person's notifications
    * still to be sent, unread, of a board they still read and of an event they are still emailed, that are due — instantly,
-   * or periodically once the first of them is `period` old — with the person's address and language and the Company's
+   * or periodically once the first of them is `period` old — with the person's address and the Company's
    * address. A notification read, of a board no longer theirs to read, of a person with no address, of an event they are
    * no longer emailed, or a day old is not sent, and is no longer to be.
    * @param {{period:number}} options milliseconds
-   * @returns {Promise<Array<{company:string,slug:string,person:string,email:string,language:'en'|'ar',notes:Note[]}>>}
+   * @returns {Promise<Array<{company:string,slug:string,person:string,email:string,notes:Note[]}>>}
    */
   async mailDue({period}) {
    if(!mailing) return [];
    const companies=(await pool.query('select c.company_id from plan_board.companies c where public.plan_board_on(c.company_id,null)')).rows.map(row=>/** @type {string} */(row.company_id));
-   /** @type {Array<{company:string,slug:string,person:string,email:string,language:'en'|'ar',notes:Note[]}>} */
+   /** @type {Array<{company:string,slug:string,person:string,email:string,notes:Note[]}>} */
    const due=[];
    for(const company of companies) {
     try {
@@ -312,7 +312,7 @@ export const emailStore=({inCompany,pool,mailing,mail})=>({
       await db.query(`update plan_board.notifications n set mail_pending=false where n.company_id=$1 and n.mail_pending
        and (n.read_at is not null or n.made_at<now()-interval '1 day' or not ${stillReads} or not ${emailsKind}
         or not exists(select 1 from plan_board.people p where p.company_id=n.company_id and p.person_id=n.person_id and p.email is not null))`,[company]);
-      const rows=await db.query(`select ${noteColumns},p.email,p.language as "personLanguage" from ${noteFrom}
+      const rows=await db.query(`select ${noteColumns},p.email from ${noteFrom}
        join plan_board.people p on p.company_id=n.company_id and p.person_id=n.person_id
        left join plan_board.email_settings s on s.company_id=n.company_id and s.person_id=n.person_id
        where n.company_id=$1 and n.mail_pending and (coalesce(s.frequency,'periodically')='instantly'
@@ -320,10 +320,10 @@ export const emailStore=({inCompany,pool,mailing,mail})=>({
        order by n.person_id,n.id`,[company,period]);
       if(!rows.length) return [];
       const [address]=await db.query('select slug from plan_board.company_address');
-      /** @type {Map<string,{company:string,slug:string,person:string,email:string,language:'en'|'ar',notes:Note[]}>} */
+      /** @type {Map<string,{company:string,slug:string,person:string,email:string,notes:Note[]}>} */
       const byPerson=new Map();
-      for(const {email,personLanguage,...row} of rows) {
-       const one=byPerson.get(row.person)??{company,slug:address?.slug??'',person:row.person,email,language:personLanguage==='ar'?'ar':'en',notes:[]};
+      for(const {email,...row} of rows) {
+       const one=byPerson.get(row.person)??{company,slug:address?.slug??'',person:row.person,email,notes:[]};
        one.notes.push(noteOf(row));
        byPerson.set(row.person,one);
       }
@@ -351,8 +351,8 @@ export const emailStore=({inCompany,pool,mailing,mail})=>({
   ownEmail:(by,boardId)=>inCompany(by,async db=>{
    if(!by.person) throw notFound();
    const board=await readBoard(db,by,idOf(boardId));
-   const [row]=await db.query('select email,language from plan_board.people where company_id=$1 and person_id=$2',[by.company,by.person]);
+   const [row]=await db.query('select email from plan_board.people where company_id=$1 and person_id=$2',[by.company,by.person]);
    if(!row?.email) throw new Refused(409,'noOwnEmail');
-   return {email:/** @type {string} */(row.email),language:/** @type {'en'|'ar'} */(row.language==='ar'?'ar':'en'),board:board.name};
+   return {email:/** @type {string} */(row.email),board:board.name};
   },{snapshot:true}),
 });

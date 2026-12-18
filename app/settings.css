@@ -50,7 +50,6 @@
 .gw .sov-crumbs li:only-child .sov__title { color: var(--gw-text-1); font-weight: var(--gw-fw-semibold); }
 .gw .sov-crumbs li[aria-current="page"] { color: var(--gw-text-1); font-weight: var(--gw-fw-semibold); }
 .gw .sov-crumbs__cur { overflow: hidden; text-overflow: ellipsis; }
-[dir="rtl"] .gw .sov-crumbs .sov-icon, .gw[dir="rtl"] .sov-crumbs .sov-icon { transform: scaleX(-1); }
 .gw .sov__co { font-size: var(--gw-fs-sm); color: var(--gw-text-3); }
 .gw .sov .circle-btn {
   display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; flex: none; border-radius: var(--gw-r-full);
@@ -353,7 +352,6 @@
 .gw .sov .set-input.set-textarea.know-ta { min-height: 300px; font-size: var(--gw-fs-msg); }
 
 /* your account */
-.gw .sov .lang-native { display: block; }
 .gw .sov .sov-password .password-form { margin: 0; display: grid; gap: var(--s4); }
 .gw .sov .sov-password .password-form > * { margin: 0; }
 .gw .sov .sov-password label { display: grid; gap: 6px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); }
@@ -530,7 +528,6 @@
 .gw .sov .pv-adv__s::-webkit-details-marker { display: none; }
 .gw .sov .pv-adv__s .sov-icon { transition: transform var(--gw-dur) var(--gw-ease-out); }
 .gw .sov .pv-adv[open] > .pv-adv__s .sov-icon { transform: rotate(90deg); }
-.gw .sov .pv-adv[open] > .pv-adv__s:dir(rtl) .sov-icon { transform: rotate(-90deg); }
 /* Add an account (#2705): a search box over a grid of providers, each with its logo; choosing one shows its step. */
 .gw .sov .pv-add .modal__head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
 .gw .sov .pv-add .modal__body { display: flex; flex-direction: column; gap: var(--s3); }
@@ -621,7 +618,6 @@
 .gw .sov .set-advanced__s::-webkit-details-marker { display: none; }
 .gw .sov .set-advanced__s .sov-icon { color: var(--gw-text-3); transition: transform var(--gw-dur-fast) ease; }
 .gw .sov .set-advanced[open] > .set-advanced__s .sov-icon { transform: rotate(90deg); }
-.gw .sov .set-advanced[open] > .set-advanced__s .sov-icon:dir(rtl) { transform: rotate(-90deg); }
 .gw .sov .set-advanced__body { display: flex; flex-direction: column; gap: var(--s6); padding-top: var(--s3); }
 @media (prefers-reduced-motion: reduce) { .gw .sov .set-advanced__s .sov-icon { transition: none; } }
 
@@ -640,7 +636,6 @@
 .gw .sov .ab-older__chev { flex: none; color: var(--gw-text-3); transition: transform var(--gw-dur-fast) ease; }
 @media (prefers-reduced-motion: reduce) { .gw .sov .ab-older__chev { transition: none; } }
 .gw .sov .ab-older[open] .ab-older__chev { transform: rotate(90deg); }
-[dir="rtl"] .gw .sov .ab-older[open] .ab-older__chev { transform: rotate(-90deg); }
 .gw .sov .ab-version { font-size: var(--gw-fs-sm); color: var(--gw-text-2); font-variant-numeric: tabular-nums; }
 
 /* Optional help (#614; DESIGN.md "Settings copy"): a small "i" after a heading, a section label or a field's name, and
@@ -673,7 +668,6 @@
 .gw .sov .set-adv__sum::-webkit-details-marker { display: none; }
 .gw .sov .set-adv__sum .sov-icon { width: 14px; height: 14px; flex: none; }
 .gw .sov .set-adv[open] > .set-adv__sum .sov-icon { rotate: 90deg; }
-.gw[dir="rtl"] .sov .set-adv[open] > .set-adv__sum .sov-icon, [dir="rtl"] .gw .sov .set-adv[open] > .set-adv__sum .sov-icon { rotate: -90deg; }
 @media (hover: hover) { .gw .sov .set-adv__sum:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
 @media (max-width: 767px) { .gw .sov .set-adv__sum { min-height: 44px; } }
 .gw .sov .set-adv__body { display: grid; gap: var(--s3); padding-top: var(--s2); }

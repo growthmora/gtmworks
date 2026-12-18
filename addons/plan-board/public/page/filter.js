@@ -243,7 +243,7 @@ function syncPanel() {
 function placePanel() {
   const at = button.getBoundingClientRect();
   const width = panel.offsetWidth, vw = document.documentElement.clientWidth, vh = innerHeight;
-  let left = document.documentElement.dir === 'rtl' ? at.right - width : at.left;
+  let left = at.left;
   left = Math.min(Math.max(4, left), vw - width - 4);
   // Trello's stick: the panel hangs 8 px under its button and gives the rest of the window to its scrolling body.
   const top = at.bottom + 8, avail = vh - top - 4;

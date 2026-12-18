@@ -12,14 +12,13 @@ import { messages as appMessages } from '../lib/i18n.mjs';
 // the card shows the Agent working, then its comment with its file under its name and face, or a plain line when it
 // failed, and the comment opens the Run. The grant reaches only its board and card, only while the Run lasts, and no
 // route lets it move, change, archive or join a card. First through the gate and the route, then in the browser, in
-// English and in Arabic.
+// English.
 const people={omar:'20000000-0000-0000-0000-000000000001',manager:'20000000-0000-0000-0000-000000000002',reviewer:'20000000-0000-0000-0000-000000000003'};
 const company='10000000-0000-0000-0000-000000000001';
 const nour='a1384000-0000-4000-8000-000000000001', profile=`ag-${nour.replaceAll('-','')}`;
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
-const {en,ar}=cataloguesOf('addons/plan-board/messages');
-const appEn=appMessages.en;
-const appAr=appMessages.ar;
+const {en}=cataloguesOf('addons/plan-board/messages');
+const appEn=appMessages;
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 const password='guest-password-1384';
 
@@ -242,97 +241,93 @@ test('a comment, Plan card or board deleted while its mention is open withdraws 
  } finally { fake.settings.planHold=false; fake.settings.planRelease?.(); await admin.context.close(); }
 });
 
-for(const language of ['en','ar'] as const) {
- test(`in the browser (${language}): @ offers the Agent beside the board's people, the card shows it working, then its comment under its face with its file, which opens the Run, or a plain line when it failed`,async({browser})=>{
-  test.setTimeout(120000);
-  const t=language==='ar'?ar:en, app=language==='ar'?appAr:appEn;
-  await query(`update public.people set language='${language}' where id in ('${people.reviewer}','${people.manager}')`);
-  const author=await signedIn(browser,'reviewer@example.com');
-  const follower=await signedIn(browser,'manager@example.com');
-  try {
-   const board=(await call(author.request,'POST','boards',{name:`Agents ${language}`})).body.id as string;
-   expect((await call(author.request,'POST',`boards/${board}/members`,{person:people.manager,role:'member'})).status).toBe(201);
-   const list=(await call(author.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
-   const card=(await call(author.request,'POST',`lists/${list}/cards`,{name:'Launch post'})).body.id as string;
-   expect((await call(follower.request,'PUT',`cards/${card}/watch`,{watching:true})).status).toBe(200);
-   await author.page.goto(`${frame}/c/${card}`);
-   const page=inside(author.page);
-   await expect(page.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
-   const open=page.getByRole('dialog',{name:'Launch post'});
-   await expect(open.getByRole('heading',{name:t.commentsActivity})).toBeVisible();
+test(`in the browser: @ offers the Agent beside the board's people, the card shows it working, then its comment under its face with its file, which opens the Run, or a plain line when it failed`,async({browser})=>{
+ test.setTimeout(120000);
+ const t=en, app=appEn;
+ const author=await signedIn(browser,'reviewer@example.com');
+ const follower=await signedIn(browser,'manager@example.com');
+ try {
+  const board=(await call(author.request,'POST','boards',{name:`Agents en`})).body.id as string;
+  expect((await call(author.request,'POST',`boards/${board}/members`,{person:people.manager,role:'member'})).status).toBe(201);
+  const list=(await call(author.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(author.request,'POST',`lists/${list}/cards`,{name:'Launch post'})).body.id as string;
+  expect((await call(follower.request,'PUT',`cards/${card}/watch`,{watching:true})).status).toBe(200);
+  await author.page.goto(`${frame}/c/${card}`);
+  const page=inside(author.page);
+  await expect(page.locator('html')).toHaveAttribute('lang','en');
+  const open=page.getByRole('dialog',{name:'Launch post'});
+  await expect(open.getByRole('heading',{name:t.commentsActivity})).toBeVisible();
 
-   // @ offers the board's people and Nour, with her face; she is picked like a person.
-   fake.settings.planHold=true;
-   await open.getByRole('button',{name:t.writeComment}).click();
-   const box=open.getByRole('textbox',{name:t.writeComment});
-   await box.click();
-   await author.page.keyboard.type(language==='ar'?'شوف ده يا @No':'Have a look @No');
-   const offered=open.getByRole('listbox',{name:t.mentionSomeone});
-   const option=offered.getByRole('option',{name:new RegExp(`Nour.*${t.agentLabel}`)});
-   await expect(option).toBeVisible();
-   await expect(option.locator('.face.agent')).toBeVisible();
-   await author.page.keyboard.type('u');
-   await box.press('Enter');
-   await expect(box).toHaveValue(language==='ar'?'شوف ده يا @Nour ':'Have a look @Nour ');
-   await box.press('Control+Enter');
-   await expect(box).toHaveValue('');
-   const asking=open.locator('.history-item.comment').first();
-   await expect(asking.locator('.mention.agent')).toHaveText('@Nour');
+  // @ offers the board's people and Nour, with her face; she is picked like a person.
+  fake.settings.planHold=true;
+  await open.getByRole('button',{name:t.writeComment}).click();
+  const box=open.getByRole('textbox',{name:t.writeComment});
+  await box.click();
+  await author.page.keyboard.type('Have a look @No');
+  const offered=open.getByRole('listbox',{name:t.mentionSomeone});
+  const option=offered.getByRole('option',{name:new RegExp(`Nour.*${t.agentLabel}`)});
+  await expect(option).toBeVisible();
+  await expect(option.locator('.face.agent')).toBeVisible();
+  await author.page.keyboard.type('u');
+  await box.press('Enter');
+  await expect(box).toHaveValue('Have a look @Nour ');
+  await box.press('Control+Enter');
+  await expect(box).toHaveValue('');
+  const asking=open.locator('.history-item.comment').first();
+  await expect(asking.locator('.mention.agent')).toHaveText('@Nour');
 
-   // The card shows her working, then her comment under her name and face, with her file, which opens the Run.
-   const working=open.locator('.history-item.run.working');
-   await expect(working).toContainText(`Nour ${t.agentWorking}`,{timeout:45000});
-   await expect(working.locator('.face.agent')).toBeVisible();
-   fake.settings.planHold=false; fake.settings.planRelease?.();
-   const answer=open.locator('.history-item.comment').filter({has:page.locator('.face.agent')}).first();
-   await expect(answer).toContainText('Read “Launch post” in Ideas. My notes are attached.',{timeout:45000});
-   await expect(answer.locator('.who')).toHaveText('Nour');
-   await expect(answer).toContainText(fill(t.agentFor,'مراجع'));
-   await expect(answer.getByRole('link',{name:'notes.md'})).toBeVisible();
-   await expect(answer.getByRole('button',{name:t.edit,exact:true})).toHaveCount(0);
-   await expect(working).toHaveCount(0);
-   const run=answer.getByRole('link',{name:t.openRun});
-   await expect(run).toHaveAttribute('target','_top');
-   // Her comment can show before the worker wrote that her Run completed: the page is opened once it has.
-   const ran=/\/runs\/([0-9a-f-]{36})$/.exec(await run.getAttribute('href')??'')?.[1]??'';
-   await expect.poll(async ()=>(await laneRowsAsync(`select outcome from public.plan_board_mentions where id='${ran}'`))[0]?.outcome??null,{timeout:45000}).toBe('completed');
-   await run.click();
-   await expect(author.page).toHaveURL(/\/c\/rs-learning\/plan\/runs\/[0-9a-f-]{36}$/);
-   await expect(author.page.getByRole('main').getByRole('heading',{name:fill(app.planRunTitle,'Nour')})).toBeVisible();
-   await expect(author.page.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
-   await expect(author.page.getByText(app.planRunState_completed)).toBeVisible();
-   await expect(author.page.getByRole('main').locator('code',{hasText:/^gtmworks_plan_comment$/})).toBeVisible();
-   await author.page.getByRole('link',{name:app.planRunBack}).click();
-   await expect(author.page).toHaveURL(new RegExp(`/c/rs-learning/plan/c/${card}#comment-`));
+  // The card shows her working, then her comment under her name and face, with her file, which opens the Run.
+  const working=open.locator('.history-item.run.working');
+  await expect(working).toContainText(`Nour ${t.agentWorking}`,{timeout:45000});
+  await expect(working.locator('.face.agent')).toBeVisible();
+  fake.settings.planHold=false; fake.settings.planRelease?.();
+  const answer=open.locator('.history-item.comment').filter({has:page.locator('.face.agent')}).first();
+  await expect(answer).toContainText('Read “Launch post” in Ideas. My notes are attached.',{timeout:45000});
+  await expect(answer.locator('.who')).toHaveText('Nour');
+  await expect(answer).toContainText(fill(t.agentFor,'مراجع'));
+  await expect(answer.getByRole('link',{name:'notes.md'})).toBeVisible();
+  await expect(answer.getByRole('button',{name:t.edit,exact:true})).toHaveCount(0);
+  await expect(working).toHaveCount(0);
+  const run=answer.getByRole('link',{name:t.openRun});
+  await expect(run).toHaveAttribute('target','_top');
+  // Her comment can show before the worker wrote that her Run completed: the page is opened once it has.
+  const ran=/\/runs\/([0-9a-f-]{36})$/.exec(await run.getAttribute('href')??'')?.[1]??'';
+  await expect.poll(async ()=>(await laneRowsAsync(`select outcome from public.plan_board_mentions where id='${ran}'`))[0]?.outcome??null,{timeout:45000}).toBe('completed');
+  await run.click();
+  await expect(author.page).toHaveURL(/\/c\/rs-learning\/plan\/runs\/[0-9a-f-]{36}$/);
+  await expect(author.page.getByRole('main').getByRole('heading',{name:fill(app.planRunTitle,'Nour')})).toBeVisible();
+  await expect(author.page.locator('html')).toHaveAttribute('lang','en');
+  await expect(author.page.getByText(app.planRunState_completed)).toBeVisible();
+  await expect(author.page.getByRole('main').locator('code',{hasText:/^gtmworks_plan_comment$/})).toBeVisible();
+  await author.page.getByRole('link',{name:app.planRunBack}).click();
+  await expect(author.page).toHaveURL(new RegExp(`/c/rs-learning/plan/c/${card}#comment-`));
 
-   // A Run that fails says so plainly, and opens the Run too.
-   const again=inside(author.page).getByRole('dialog',{name:'Launch post'});
-   await again.getByRole('button',{name:t.writeComment}).click();
-   const box2=again.getByRole('textbox',{name:t.writeComment});
-   await box2.click();
-   await author.page.keyboard.type('please fail @Nou');
-   await box2.press('Enter');
-   await box2.press('Control+Enter');
-   const failed=again.locator('.history-item.run.ended');
-   await expect(failed).toContainText(`Nour ${t.agentFailed}`,{timeout:45000});
-   await expect(failed.getByRole('link',{name:t.openRun})).toBeVisible();
+  // A Run that fails says so plainly, and opens the Run too.
+  const again=inside(author.page).getByRole('dialog',{name:'Launch post'});
+  await again.getByRole('button',{name:t.writeComment}).click();
+  const box2=again.getByRole('textbox',{name:t.writeComment});
+  await box2.click();
+  await author.page.keyboard.type('please fail @Nou');
+  await box2.press('Enter');
+  await box2.press('Control+Enter');
+  const failed=again.locator('.history-item.run.ended');
+  await expect(failed).toContainText(`Nour ${t.agentFailed}`,{timeout:45000});
+  await expect(failed.getByRole('link',{name:t.openRun})).toBeVisible();
 
-   // The bell names Nour (#1846): to the Contributor, that she answered them; to who follows the card, that she
-   // commented, for the Contributor.
-   const bellOf=async(page:Page)=>{
-    await page.goto(frame);
-    const inner=inside(page);
-    await inner.locator('#bell').click();
-    return inner.getByRole('dialog',{name:t.notificationsTitle}).locator(`.bell-group[data-group="${card}"]`);
-   };
-   const mine=await bellOf(author.page);
-   await expect(mine.locator('.bell-note-text')).toHaveText([fill(t.noteAgentAnswered,'Nour','Launch post')]);
-   const theirs=await bellOf(follower.page);
-   await expect(theirs.locator('.bell-note-text',{hasText:'Nour'})).toHaveText([fill(t.noteCommented,fill(t.noteAgentFor,'Nour','مراجع'),'Launch post')]);
-  } finally {
-   fake.settings.planHold=false; fake.settings.planRelease?.();
-   await query(`update public.people set language='en' where id in ('${people.reviewer}','${people.manager}')`);
-   await author.context.close(); await follower.context.close();
-  }
- });
-}
+  // The bell names Nour (#1846): to the Contributor, that she answered them; to who follows the card, that she
+  // commented, for the Contributor.
+  const bellOf=async(page:Page)=>{
+   await page.goto(frame);
+   const inner=inside(page);
+   await inner.locator('#bell').click();
+   return inner.getByRole('dialog',{name:t.notificationsTitle}).locator(`.bell-group[data-group="${card}"]`);
+  };
+  const mine=await bellOf(author.page);
+  await expect(mine.locator('.bell-note-text')).toHaveText([fill(t.noteAgentAnswered,'Nour','Launch post')]);
+  const theirs=await bellOf(follower.page);
+  await expect(theirs.locator('.bell-note-text',{hasText:'Nour'})).toHaveText([fill(t.noteCommented,fill(t.noteAgentFor,'Nour','مراجع'),'Launch post')]);
+ } finally {
+  fake.settings.planHold=false; fake.settings.planRelease?.();
+  await author.context.close(); await follower.context.close();
+ }
+});

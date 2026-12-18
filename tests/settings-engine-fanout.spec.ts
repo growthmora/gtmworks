@@ -1,6 +1,5 @@
-import { test, expect, freshSeed } from './fresh-seed';
+import { test, expect, freshSeed, laneRunAsync } from './fresh-seed';
 import type { Request } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
 import { createServer, type Server } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
@@ -22,13 +21,13 @@ import { i18n } from '../lib/i18n.mjs';
 // The Engine holds what production's does (#2478, the reading after the one call, 23 s on Providers): every profile holds
 // the Company's OpenCode Go key, whose served list is read from the provider with the key the Engine reveals, and the
 // Engine's reveal route admits five reveals per 30 seconds, as v0.23.0's does.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const query=(sql:string)=>laneRunAsync(sql);
 const company='10000000-0000-0000-0000-000000000001';
 const co=`co-${company.replaceAll('-','')}`;
 // The provider's own list of the models it serves the Company's key (lib/served-models.mjs).
 let openCode:Server; let openCodeBase='';
 const AGENTS=20;
-const en=i18n('en').t;
+const en=i18n().t;
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 let lead='';
 
@@ -55,7 +54,7 @@ test.beforeAll(async({},testInfo)=>{
  // call wherever they are held (#3274, ADR 0065); the Providers test's last visit takes ChatGPT's off the root (#3264).
  fake.settings.defaultCredentials['openai-codex']='test-only-codex-oauth';
  fake.settings.subscriptionModels.anthropic=['claude-opus-4-6','claude-sonnet-4-6'];
- query(`do $$ begin
+ await query(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ${rows.map(row=>`('${row.id}','${company}','${randomUUID()}','${row.name}',${row.main},'${row.profile}')`).join(',')};
   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${co}',true)
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;

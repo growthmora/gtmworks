@@ -35,7 +35,6 @@
 .gw .lib-page .lib-text { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .gw .lib-page .lib-t { font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); line-height: 1.5; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* In Arabic an English name keeps its own direction, so a long one is cut at its end, and stands at the row's start, the right. */
-[dir="rtl"] .gw .lib-page .lib-t, .gw[dir="rtl"] .lib-page .lib-t { text-align: right; }
 .gw .lib-page .lib-meta, .gw .lib-page .lib-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s3); font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); }
 .gw .lib-page .lib-line { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s3); }
 .gw .lib-page .lib-line time { white-space: nowrap; }

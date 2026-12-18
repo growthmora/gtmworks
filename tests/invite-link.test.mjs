@@ -35,7 +35,7 @@ test('only the hash reaches the database: the action sends it with the Administr
  assert.doesNotMatch(action,/link_hash:secret\b/);
  assert.match(route,/hash=linkSecretHash\(secret\)/);
  assert.match(route,/rpc\('invite_link_open',\{link_hash:hash\}\)/);
- assert.match(route,/rpc\('claim_invite_link',\{link_hash:hash,person,person_name:input\.name,language:input\.language\}\)/);
+ assert.match(route,/rpc\('claim_invite_link',\{link_hash:hash,person,person_name:input\.name,language:'en'\}\)/);
  assert.doesNotMatch(route,/link_hash:secret\b/);
 });
 
@@ -48,7 +48,7 @@ test('a Person with an account signs in on the join page and the signed-in sessi
  assert.doesNotMatch(form,/ref=\{signedInForm\}[\s\S]{0,300}name="password"/);
  assert.match(route,/form\.get\('mode'\)==='signin'/);
  assert.match(route,/auth\.getUser\(\)/);
- assert.match(route,/rpc\('claim_invite_link',\{link_hash:hash,person:user\.id,person_name:null,language\}\)/);
+ assert.match(route,/rpc\('claim_invite_link',\{link_hash:hash,person:user\.id,person_name:null,language:'en'\}\)/);
  // An active Member is told so by the page's own check of the still-unused link (#775).
  assert.match(route,/alreadyMember/);
  assert.match(route,/#code=\$\{secret\}/);
@@ -62,12 +62,12 @@ test('a Person with an account signs in on the join page and the signed-in sessi
 });
 
 test('the join page asks for a name, email and password, and nothing about the Company or the Role', () => {
- const values={name:' نور ',email:' Nour@Example.com ',language:'ar',password:'long-enough-1',confirm:'long-enough-1'};
+ const values={name:' نور ',email:' Nour@Example.com ',password:'long-enough-1',confirm:'long-enough-1'};
  const read=entries=>({get:name=>Object.hasOwn(entries,name)?entries[name]:null});
- assert.deepEqual(inviteLinkInput(read(values)),{name:'نور',email:'nour@example.com',language:'ar',password:'long-enough-1'});
- for(const change of [{name:''},{email:'bad'},{language:'fr'},{password:'short'},{confirm:'another-password'}])
+ assert.deepEqual(inviteLinkInput(read(values)),{name:'نور',email:'nour@example.com',password:'long-enough-1'});
+ for(const change of [{name:''},{email:'bad'},{password:'short'},{confirm:'another-password'}])
   assert.equal(inviteLinkInput(read({...values,...change})),null,JSON.stringify(change));
- assert.deepEqual(inviteLinkInput(read({...values,role:'owner',company:'Other'})),{name:'نور',email:'nour@example.com',language:'ar',password:'long-enough-1'});
+ assert.deepEqual(inviteLinkInput(read({...values,role:'owner',company:'Other'})),{name:'نور',email:'nour@example.com',password:'long-enough-1'});
 });
 
 test('an email taken by an account an ended invitation left unused is taken over on the server, never deleted (#966)', () => {
@@ -84,7 +84,7 @@ test('an email taken by an account an ended invitation left unused is taken over
 test('a refused join sends the typed name and email back after #, never the password (#3466)', () => {
  assert.match(route,/const typed=new URLSearchParams\(\{code:secret,name:[^}]*email:[^}]*\}\)/);
  assert.doesNotMatch(route.match(/const typed=[^\n]*/)[0],/password/);
- assert.match(route,/const again=\(problem:string\)=>appUrl\(`\/join\?invalid=\$\{problem\}&language=\$\{language\}#\$\{typed\}`\)/);
+ assert.match(route,/const again=\(problem:string\)=>appUrl\(`\/join\?invalid=\$\{problem\}#\$\{typed\}`\)/);
  assert.match(form,/defaultValue=\{typed\.name\}/);
  assert.match(form,/defaultValue=\{typed\.email\}/);
 });

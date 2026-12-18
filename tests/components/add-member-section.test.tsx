@@ -3,8 +3,6 @@ import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import { AddMemberSection, type AddMember } from '@/app/add-member-section';
 import { ToastHost } from '@/app/toast';
-import { LanguageProvider } from '@/lib/i18n-client';
-import type { Language } from '@/lib/i18n.mjs';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/settings.css';
@@ -17,9 +15,9 @@ const add = vi.fn<AddMember>();
 afterEach(() => { add.mockReset(); });
 const people = [{ person_id: 'p-1', name: 'Nour Salah', company: 'Aleem' }, { person_id: 'p-2', name: 'Mona', company: 'R&S Consultations' }];
 const agents = [{ id: 'a-2', name: 'Meta Ads' }, { id: 'a-3', name: 'SEO' }];
-const show = (language: Language = 'en') => render(<LanguageProvider language={language}>
+const show = () => render(<>
  <div className="gw"><div className="sov"><AddMemberSection people={people} agents={agents} add={add}/></div></div><ToastHost/>
-</LanguageProvider>);
+</>);
 
 test('the form offers the People with their Company, a Role without Administrator and the Agents, and adds with no link', async () => {
  add.mockResolvedValue({});
@@ -41,11 +39,11 @@ test('the form offers the People with their Company, a Role without Administrato
  await expect.element(screen.getByRole('button', { name: 'Add someone from another company' })).toBeVisible();
 });
 
-test('a refused add shows why and keeps the form; the Arabic form reads as the reference words it', async () => {
+test('a refused add shows why and keeps the form', async () => {
  add.mockResolvedValue({ error: 'addMemberAlready' });
- const screen = await show('ar');
- await screen.getByRole('button', { name: 'ضيف حد من شركة تانية' }).click();
- await screen.getByRole('button', { name: 'ضيف العضو' }).click();
- await expect.element(screen.getByText('هو عضو في الشركة دي بالفعل.')).toBeVisible();
+ const screen = await show();
+ await screen.getByRole('button', { name: 'Add someone from another company' }).click();
+ await screen.getByRole('button', { name: 'Add member' }).click();
+ await expect.element(screen.getByText('They’re already a member of this company.')).toBeVisible();
  expect(document.getElementById('addm-person')).not.toBeNull();
 });

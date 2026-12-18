@@ -18,12 +18,6 @@ on:
       width:
         description: Width in pixels
         default: '1440'
-      lang:
-        description: ar or en
-        default: ar
-      theme:
-        description: light or dark
-        default: dark
       fixture:
         description: Load scripts/design-compare-fixture.sql (real Agents and their access) into this run's fresh database first
         type: boolean
@@ -76,10 +70,8 @@ jobs:
           # A pull_request run has no inputs; it uses the same defaults as a manual run.
           SCREEN: ${{ inputs.screen || 'home' }}
           WIDTH: ${{ inputs.width || '1440' }}
-          LANGUAGE: ${{ inputs.lang || 'ar' }}
-          THEME: ${{ inputs.theme || 'dark' }}
           BUILT_PATH: ${{ inputs.built_path || '' }}
-        run: npm run design:compare -- --screen "$SCREEN" --width "$WIDTH" --lang "$LANGUAGE" --theme "$THEME" --sign-in omar@example.com ${BUILT_PATH:+--built-path "$BUILT_PATH"}
+        run: npm run design:compare -- --screen "$SCREEN" --width "$WIDTH" --sign-in omar@example.com ${BUILT_PATH:+--built-path "$BUILT_PATH"}
       - name: upload the images
         if: always()
         uses: actions/upload-artifact@v4

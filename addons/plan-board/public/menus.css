@@ -12,7 +12,6 @@
 .menu-close { grid-column: 3; }
 .menu-close:hover, .menu-back:hover { background: var(--pb-hover); }
 .menu-chevron-back { width: 8px; height: 8px; border-block-start: 2px solid currentColor; border-inline-start: 2px solid currentColor; transform: rotate(-45deg); }
-[dir="rtl"] .menu-chevron-back { transform: rotate(45deg) scaleX(-1); }
 .menu-body { min-height: 0; overflow-y: auto; overflow-x: hidden; padding-bottom: 8px; scrollbar-width: thin; scrollbar-color: var(--pb-list-scroll-thumb) transparent; }
 .menu-item { width: 100%; min-height: 32px; padding: 6px 12px; border: 0; display: flex; align-items: center; gap: 12px; background: none; color: var(--pb-list-fg);
   font: 400 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); text-align: start; text-decoration: none; cursor: pointer; }

@@ -3,7 +3,6 @@ import { act, type ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import { MessageBox } from '@/app/conversation-composer';
-import { LanguageProvider } from '@/lib/i18n-client';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 
@@ -23,7 +22,7 @@ beforeEach(() => { held.table = null; held.loading = null; });
 afterEach(() => { held.release(); });
 type Send = (text: string, sendKey: string, files: File[]) => Promise<string | null>;
 async function box(send: Send = async () => null) {
- const screen = await render(<LanguageProvider language="en"><MessageBox placeholder="Write" send={send}/></LanguageProvider>);
+ const screen = await render(<><MessageBox placeholder="Write" send={send}/></>);
  return { screen, field: screen.getByRole('textbox', { name: 'Message' }) };
 }
 
@@ -58,7 +57,7 @@ test('a shortcode still waiting when its message is sent is left as typed, and T
  await expect.element(screen.getByRole('alert')).toBeVisible();
  held.release();
  // The table has arrived: a later shortcode turns, so the one sent before it had its chance and stayed.
- const other = await render(<LanguageProvider language="en"><MessageBox placeholder="Other" label="Other" send={async () => null}/></LanguageProvider>);
+ const other = await render(<><MessageBox placeholder="Other" label="Other" send={async () => null}/></>);
  const second = other.getByRole('textbox', { name: 'Other' });
  await userEvent.type(second, ':heart:');
  await expect.element(second).toHaveValue('❤️');

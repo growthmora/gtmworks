@@ -6,13 +6,12 @@ import { shortcuts as shortcutRows } from '../addons/plan-board/shortcuts.mjs';
 
 // #1391 (spec #1365 story 77): the Plan board's keyboard shortcuts, among them undo (Z), redo (Shift+Z) and repeat (R),
 // read from the activity record. First at the Add-on's HTTP interface through gtmworks's gate (each an activity entry,
-// marked as an undo or a redo and naming the act it reverses), then as a person sees it in the browser, in English and in
-// Arabic right to left: every shortcut does what it says, and the shortcuts list opens with ? and names every one.
+// marked as an undo or a redo and naming the act it reverses), then as a person sees it in the browser, in English: every
+// shortcut does what it says, and the shortcuts list opens with ? and names every one.
 const reviewer='20000000-0000-0000-0000-000000000003', manager='20000000-0000-0000-0000-000000000002';
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const catalogues=cataloguesOf('addons/plan-board/messages');
 const en=catalogues.en;
-const ar=catalogues.ar;
 const query=(sql:string)=>laneRunAsync(sql);
 /** One value read from the lane's database. */
 const cell=(sql:string)=>laneRunAsync(sql);
@@ -255,506 +254,506 @@ test('through the gate, Z puts a Plan card back into the slot its own move sprea
 const inside=(page:Page)=>page.frameLocator('iframe');
 const frontOf=(board:FrameLocator,id:string)=>board.locator(`#canvas li.card[data-card="${id}"]`);
 
-for(const [language,t] of [['en',en],['ar',ar]] as const) {
- test(`a Member uses every keyboard shortcut of a board, undoes, makes again and repeats with Z, Shift+Z and R, and opens the shortcuts list with ?, in ${language==='en'?'English':'Arabic'} (#1391)`,async({browser})=>{
-  test.setTimeout(300_000);
-  await query(`update public.people set language='${language}' where id in ('${reviewer}','${manager}')`);
-  const {context,page}=await signedIn(browser,'reviewer@example.com');
-  const request=page.request;
-  try {
-   const board=(await call(request,'POST','boards',{name:`Keys ${language}`})).body.id as string;
-   const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
-   const doing=(await call(request,'POST',`boards/${board}/lists`,{name:'Doing'})).body.id as string;
-   const ids:Record<string,string>={};
-   for(const name of ['One','Two','Three']) ids[name]=(await call(request,'POST',`lists/${ideas}/cards`,{name})).body.id;
-   const [green,yellow]=(await contents(request,board)).labels;
-   const other={name:`Elsewhere ${language} ${Date.now()}`,id:''};
-   other.id=(await call(request,'POST','boards',{name:other.name})).body.id;
-   const read=()=>contents(request,board);
-   const card=async(name:string)=>cardIn(await read(),ids[name]);
-   /** A key pressed on another keyboard: what it writes and where it is, sent to what has the focus. */
-   const azerty=(key:string,code:string,shiftKey=false)=>inner.locator('body').evaluate((_,[key,code,shiftKey])=>(document.activeElement??document).dispatchEvent(new KeyboardEvent('keydown',{key:key as string,code:code as string,shiftKey:Boolean(shiftKey),bubbles:true,cancelable:true})),[key,code,shiftKey] as const);
-   await page.goto(`${frame}/b/${board}`);
-   const inner=inside(page);
-   await expect(inner.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
-   const status=inner.locator('#status');
-   const one=frontOf(inner,ids.One), two=frontOf(inner,ids.Two), three=frontOf(inner,ids.Three);
-   await expect(one).toBeVisible();
+test(`a Member uses every keyboard shortcut of a board, undoes, makes again and repeats with Z, Shift+Z and R, and opens the shortcuts list with ? (#1391)`,async({browser})=>{
+ test.setTimeout(300_000);
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ try {
+  const board=(await call(request,'POST','boards',{name:`Keys en`})).body.id as string;
+  const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const doing=(await call(request,'POST',`boards/${board}/lists`,{name:'Doing'})).body.id as string;
+  const ids:Record<string,string>={};
+  for(const name of ['One','Two','Three']) ids[name]=(await call(request,'POST',`lists/${ideas}/cards`,{name})).body.id;
+  const [green,yellow]=(await contents(request,board)).labels;
+  const other={name:`Elsewhere en ${Date.now()}`,id:''};
+  other.id=(await call(request,'POST','boards',{name:other.name})).body.id;
+  const read=()=>contents(request,board);
+  const card=async(name:string)=>cardIn(await read(),ids[name]);
+  /** A key pressed on another keyboard: what it writes and where it is, sent to what has the focus. */
+  const azerty=(key:string,code:string,shiftKey=false)=>inner.locator('body').evaluate((_,[key,code,shiftKey])=>(document.activeElement??document).dispatchEvent(new KeyboardEvent('keydown',{key:key as string,code:code as string,shiftKey:Boolean(shiftKey),bubbles:true,cancelable:true})),[key,code,shiftKey] as const);
+  await page.goto(`${frame}/b/${board}`);
+  const inner=inside(page);
+  await expect(inner.locator('html')).toHaveAttribute('lang','en');
+  const status=inner.locator('#status');
+  const one=frontOf(inner,ids.One), two=frontOf(inner,ids.Two), three=frontOf(inner,ids.Three);
+  await expect(one).toBeVisible();
 
-   // ? opens the list of every shortcut, in the person's language, and ? or Escape closes it.
-   await one.focus();
-   await page.keyboard.press('?');
-   const list=inner.getByRole('dialog',{name:t.shortcutsTitle});
-   await expect(list).toBeVisible();
-   // The reading's shortcuts, in its order, the board's filter's and search's F, /, Q and X among them (#1877), each
-   // with its keys and what it does, as Trello's dialog lists them (#2362).
-   const rows=shortcutRows.map(row=>({title:t[row.title],keys:row.keys.map(key=>key==='@click'?t.keyClick:key),said:t[row.said]}));
-   await expect(list.locator('.sc-row')).toHaveCount(rows.length);
-   for(const [index,row] of rows.entries()) {
-    const said=list.locator('.sc-row').nth(index);
-    await expect(said.locator('h3')).toHaveText(row.title);
-    await expect(said.locator('kbd')).toHaveText(row.keys);
-    await expect(said.locator('p')).toHaveText(row.said.split('\n'));
-   }
-   // The dialog names every shortcut the old list named, from a list of its own (#2362), so a row lost from the
-   // renderer's data fails here too; the 1-9 label keys keep the help they had.
-   const required=['scBulkTitle','scNavigateCardsTitle','scCardBacksTitle','scCopyCardTitle','scMoveCardTitle','scPasteTextTitle',
-    'scBoardMenuTitle','scBoardsMenuTitle','scSearchTitle','scArchiveTitle','scDueTitle','scChecklistTitle','scQuickEditTitle',
-    'scEscapeTitle','scSaveTextTitle','scOpenCardTitle','scFilterTitle','scLabelTitle','scLabelNamesTitle','scLabelNumberTitle',
-    'scMembersTitle','scNewCardTitle','scMoveBesideTitle','scMyCardsTitle','scWatchTitle','scAssignSelfTitle','scTitleTitle',
-    'scVoteTitle','scClearFiltersTitle','scShortcutsTitle','scMentionTitle','scUndoTitle','scScrollTitle'];
-   for(const key of required) await expect(list.getByRole('heading',{name:t[key],exact:true})).toBeVisible();
-   await page.screenshot({path:test.info().outputPath(`plan-board-shortcuts-${language}.png`)});
-   await page.keyboard.press('Escape');
-   await expect(list).toBeHidden();
+  // ? opens the list of every shortcut, and ? or Escape closes it.
+  await one.focus();
+  await page.keyboard.press('?');
+  const list=inner.getByRole('dialog',{name:en.shortcutsTitle});
+  await expect(list).toBeVisible();
+  // The reading's shortcuts, in its order, the board's filter's and search's F, /, Q and X among them (#1877), each
+  // with its keys and what it does, as Trello's dialog lists them (#2362).
+  const rows=shortcutRows.map(row=>({title:en[row.title],keys:row.keys.map(key=>key==='@click'?en.keyClick:key),said:en[row.said]}));
+  await expect(list.locator('.sc-row')).toHaveCount(rows.length);
+  for(const [index,row] of rows.entries()) {
+   const said=list.locator('.sc-row').nth(index);
+   await expect(said.locator('h3')).toHaveText(row.title);
+   await expect(said.locator('kbd')).toHaveText(row.keys);
+   await expect(said.locator('p')).toHaveText(row.said.split('\n'));
+  }
+  // The dialog names every shortcut the old list named, from a list of its own (#2362), so a row lost from the
+  // renderer's data fails here too; the 1-9 label keys keep the help they had.
+  const required=['scBulkTitle','scNavigateCardsTitle','scCardBacksTitle','scCopyCardTitle','scMoveCardTitle','scPasteTextTitle',
+   'scBoardMenuTitle','scBoardsMenuTitle','scSearchTitle','scArchiveTitle','scDueTitle','scChecklistTitle','scQuickEditTitle',
+   'scEscapeTitle','scSaveTextTitle','scOpenCardTitle','scFilterTitle','scLabelTitle','scLabelNamesTitle','scLabelNumberTitle',
+   'scMembersTitle','scNewCardTitle','scMoveBesideTitle','scMyCardsTitle','scWatchTitle','scAssignSelfTitle','scTitleTitle',
+   'scVoteTitle','scClearFiltersTitle','scShortcutsTitle','scMentionTitle','scUndoTitle','scScrollTitle'];
+  for(const key of required) await expect(list.getByRole('heading',{name:en[key],exact:true})).toBeVisible();
+  await page.screenshot({path:test.info().outputPath(`plan-board-shortcuts-en.png`)});
+  await page.keyboard.press('Escape');
+  await expect(list).toBeHidden();
 
-   // J and K go down and up the list, as the arrows do.
-   await one.focus();
-   await page.keyboard.press('j');
-   await expect(two).toBeFocused();
-   await page.keyboard.press('k');
-   await expect(one).toBeFocused();
-   // 1 and 2 put the board's green and yellow labels on the card; 1 again takes the green off. A change of the person's
-   // own that Z undoes offers to undo it.
-   expect([green.colour,yellow.colour]).toEqual(['green','yellow']);
-   await page.keyboard.press('1');
-   const flag=inner.locator('.undo-flag');
-   await expect(flag).toBeVisible();
-   await expect(flag).toContainText(t.pressZToUndo);
-   await expect(flag.getByRole('button',{name:t.undo})).toBeVisible();
-   await page.keyboard.press('2');
-   await expect.poll(async()=>(await card('One'))?.labels).toEqual([green.id,yellow.id]);
-   await page.keyboard.press('1');
-   await expect.poll(async()=>(await card('One'))?.labels).toEqual([yellow.id]);
-   // Z undoes the last change (the label taken off), Shift+Z makes it again, each said on the page.
-   await page.keyboard.press('z');
-   await expect(status).toHaveText(t.undone);
-   await expect.poll(async()=>(await card('One'))?.labels).toEqual([green.id,yellow.id]);
-   // The undo is never offered to undo, and the notice for the act it undid is gone.
-   await expect(flag).toBeHidden();
-   await expect(one.locator('.label-bar')).toHaveCount(2);
-   await page.keyboard.press('Shift+Z');
-   await expect(status).toHaveText(t.redone);
-   await expect.poll(async()=>(await card('One'))?.labels).toEqual([yellow.id]);
-   await expect(one.locator('.label-bar')).toHaveCount(1);
-   // R does the last change again on another card: the second label taken off One and put back, then R on Two puts it
-   // there too; pressed again, Two has it already and there is nothing to repeat.
-   await one.focus();
-   await page.keyboard.press('2');
-   await expect.poll(async()=>(await card('One'))?.labels).toEqual([]);
-   await page.keyboard.press('2');
-   await expect.poll(async()=>(await card('One'))?.labels).toEqual([yellow.id]);
-   await two.focus();
-   await page.keyboard.press('r');
-   await expect(status).toHaveText(t.repeated);
-   await expect.poll(async()=>(await card('Two'))?.labels).toEqual([yellow.id]);
-   await expect(two.locator('.label-bar')).toHaveCount(1);
-   await page.keyboard.press('r');
-   await expect(status).toHaveText(t.nothingToRepeat);
-   // `.` moves the card to the end of the list on its right and `,` on its left; with Shift, `>` and `<`, to its top. The
-   // list after Ideas is on its right in English and on its left in Arabic, read right to left.
-   const [after,before,afterTop,beforeTop]=language==='en'?['.',',','>','<']:[',','.','<','>'];
-   await page.keyboard.press(after);
-   await expect.poll(async()=>(await card('Two'))?.listName).toBe('Doing');
-   const doingBox=await inner.locator(`[data-list="${doing}"]`).boundingBox(), ideasBox=await inner.locator(`[data-list="${ideas}"]`).boundingBox();
-   if(!doingBox||!ideasBox) throw new Error('A list has no box on the page.');
-   if(language==='en') expect(doingBox.x).toBeGreaterThan(ideasBox.x); else expect(doingBox.x).toBeLessThan(ideasBox.x);
-   await expect(two).toBeFocused();
-   await page.keyboard.press(before);
-   await expect.poll(async()=>(await read()).lists[0].cards.map(one=>one.name)).toEqual(['One','Three','Two']);
+  // J and K go down and up the list, as the arrows do.
+  await one.focus();
+  await page.keyboard.press('j');
+  await expect(two).toBeFocused();
+  await page.keyboard.press('k');
+  await expect(one).toBeFocused();
+  // 1 and 2 put the board's green and yellow labels on the card; 1 again takes the green off. A change of the person's
+  // own that Z undoes offers to undo it.
+  expect([green.colour,yellow.colour]).toEqual(['green','yellow']);
+  await page.keyboard.press('1');
+  const flag=inner.locator('.undo-flag');
+  await expect(flag).toBeVisible();
+  await expect(flag).toContainText(en.pressZToUndo);
+  await expect(flag.getByRole('button',{name:en.undo})).toBeVisible();
+  await page.keyboard.press('2');
+  await expect.poll(async()=>(await card('One'))?.labels).toEqual([green.id,yellow.id]);
+  await page.keyboard.press('1');
+  await expect.poll(async()=>(await card('One'))?.labels).toEqual([yellow.id]);
+  // Z undoes the last change (the label taken off), Shift+Z makes it again, each said on the page.
+  await page.keyboard.press('z');
+  await expect(status).toHaveText(en.undone);
+  await expect.poll(async()=>(await card('One'))?.labels).toEqual([green.id,yellow.id]);
+  // The undo is never offered to undo, and the notice for the act it undid is gone.
+  await expect(flag).toBeHidden();
+  await expect(one.locator('.label-bar')).toHaveCount(2);
+  await page.keyboard.press('Shift+Z');
+  await expect(status).toHaveText(en.redone);
+  await expect.poll(async()=>(await card('One'))?.labels).toEqual([yellow.id]);
+  await expect(one.locator('.label-bar')).toHaveCount(1);
+  // R does the last change again on another card: the second label taken off One and put back, then R on Two puts it
+  // there too; pressed again, Two has it already and there is nothing to repeat.
+  await one.focus();
+  await page.keyboard.press('2');
+  await expect.poll(async()=>(await card('One'))?.labels).toEqual([]);
+  await page.keyboard.press('2');
+  await expect.poll(async()=>(await card('One'))?.labels).toEqual([yellow.id]);
+  await two.focus();
+  await page.keyboard.press('r');
+  await expect(status).toHaveText(en.repeated);
+  await expect.poll(async()=>(await card('Two'))?.labels).toEqual([yellow.id]);
+  await expect(two.locator('.label-bar')).toHaveCount(1);
+  await page.keyboard.press('r');
+  await expect(status).toHaveText(en.nothingToRepeat);
+  // `.` moves the card to the end of the list on its right and `,` on its left; with Shift, `>` and `<`, to its top. The
+  // list after Ideas is on its right.
+  const [after,before,afterTop,beforeTop]=['.',',','>','<'];
+  await page.keyboard.press(after);
+  await expect.poll(async()=>(await card('Two'))?.listName).toBe('Doing');
+  const doingBox=await inner.locator(`[data-list="${doing}"]`).boundingBox(), ideasBox=await inner.locator(`[data-list="${ideas}"]`).boundingBox();
+  if(!doingBox||!ideasBox) throw new Error('A list has no box on the page.');
+  expect(doingBox.x).toBeGreaterThan(ideasBox.x);
+  await expect(two).toBeFocused();
+  await page.keyboard.press(before);
+  await expect.poll(async()=>(await read()).lists[0].cards.map(one=>one.name)).toEqual(['One','Three','Two']);
+  await three.focus();
+  await page.keyboard.press(after);
+  await expect.poll(async()=>(await card('Three'))?.listName).toBe('Doing');
+  await two.focus();
+  await page.keyboard.press(afterTop);
+  await expect.poll(async()=>(await read()).lists[1].cards.map(one=>one.name)).toEqual(['Two','Three']);
+  await page.keyboard.press(beforeTop);
+  await expect.poll(async()=>(await read()).lists[0].cards.map(one=>one.name)).toEqual(['Two','One']);
+  // S watches the card, and again stops.
+  await three.focus();
+  await page.keyboard.press('s');
+  await expect.poll(async()=>(await card('Three'))?.watching).toBe(true);
+  await page.keyboard.press('s');
+  await expect.poll(async()=>(await card('Three'))?.watching).toBe(false);
+  // V votes for the card, and takes the vote back.
+  await three.focus();
+  await page.keyboard.press('v');
+  await expect.poll(async()=>(await card('Three'))?.voters).toEqual([reviewer]);
+  await page.keyboard.press('v');
+  await expect.poll(async()=>(await card('Three'))?.voters).toEqual([]);
+  // D, L and M open the card with its dates, labels and members; T with its title to type over.
+  const opened=inner.locator('.card-window');
+  for(const [key,name] of [['d',en.dates],['l',en.labels],['m',en.members]] as const) {
    await three.focus();
-   await page.keyboard.press(after);
-   await expect.poll(async()=>(await card('Three'))?.listName).toBe('Doing');
-   await two.focus();
-   await page.keyboard.press(afterTop);
-   await expect.poll(async()=>(await read()).lists[1].cards.map(one=>one.name)).toEqual(['Two','Three']);
-   await page.keyboard.press(beforeTop);
-   await expect.poll(async()=>(await read()).lists[0].cards.map(one=>one.name)).toEqual(['Two','One']);
-   // S watches the card, and again stops.
-   await three.focus();
-   await page.keyboard.press('s');
-   await expect.poll(async()=>(await card('Three'))?.watching).toBe(true);
-   await page.keyboard.press('s');
-   await expect.poll(async()=>(await card('Three'))?.watching).toBe(false);
-   // V votes for the card, and takes the vote back.
-   await three.focus();
-   await page.keyboard.press('v');
-   await expect.poll(async()=>(await card('Three'))?.voters).toEqual([reviewer]);
-   await page.keyboard.press('v');
-   await expect.poll(async()=>(await card('Three'))?.voters).toEqual([]);
-   // D, L and M open the card with its dates, labels and members; T with its title to type over.
-   const opened=inner.locator('.card-window');
-   for(const [key,name] of [['d',t.dates],['l',t.labels],['m',t.members]] as const) {
-    await three.focus();
-    await page.keyboard.press(key);
-    await expect(opened.getByRole('dialog',{name})).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(opened.getByRole('dialog',{name})).toBeHidden();
-    await page.keyboard.press('Escape');
-    await expect(opened).toBeHidden();
-   }
-   await three.focus();
-   await page.keyboard.press('t');
-   await expect(opened.getByRole('textbox',{name:t.cardTitle})).toBeFocused();
-   await page.keyboard.type('Third');
-   await page.keyboard.press('Enter');
-   await expect.poll(async()=>(await card('Three'))?.name).toBe('Third');
-   // The keys work on the open card too: M opens its members, and Z undoes the rename from there.
-   await page.keyboard.press('m');
-   await expect(opened.getByRole('dialog',{name:t.members})).toBeVisible();
+   await page.keyboard.press(key);
+   await expect(opened.getByRole('dialog',{name})).toBeVisible();
    await page.keyboard.press('Escape');
-   await page.keyboard.press('z');
-   await expect.poll(async()=>(await card('Three'))?.name).toBe('Three');
-   await expect(opened.getByRole('textbox',{name:t.cardTitle})).toHaveValue('Three');
+   await expect(opened.getByRole('dialog',{name})).toBeHidden();
    await page.keyboard.press('Escape');
    await expect(opened).toBeHidden();
-   // N opens the composer after the card, which adds the next card there.
-   await one.focus();
-   await page.keyboard.press('n');
-   const composer=inner.locator('.composer textarea');
-   await expect(composer).toBeFocused();
-   await composer.fill('After One');
-   // Shift+Enter adds the card and opens it once saved.
-   await composer.press('Shift+Enter');
-   await expect(opened.getByRole('textbox',{name:t.cardTitle})).toHaveValue('After One');
-   await expect.poll(async()=>(await read()).lists[0].cards.map(one=>one.name)).toEqual(['Two','One','After One']);
-   // With a card open, K and J go to the previous and next card of its list.
-   await opened.focus();
-   await page.keyboard.press('k');
-   await expect(opened.getByRole('textbox',{name:t.cardTitle})).toHaveValue('One');
-   await page.keyboard.press('j');
-   await expect(opened.getByRole('textbox',{name:t.cardTitle})).toHaveValue('After One');
-   // `-` opens the open card's checklist popover.
-   await page.keyboard.press('-');
-   await expect(opened.getByRole('dialog',{name:t.addChecklist})).toBeVisible();
-   await page.keyboard.press('Escape');
-   // On AZERTY, M is where `;` is on others and `-` where 6 is: each is the key it writes.
-   await opened.focus();
-   await azerty('m','Semicolon');
-   await expect(opened.getByRole('dialog',{name:t.members})).toBeVisible();
-   await page.keyboard.press('Escape');
-   await opened.focus();
-   await azerty('-','Digit6');
-   await expect(opened.getByRole('dialog',{name:t.addChecklist})).toBeVisible();
-   await expect.poll(async()=>(await read()).lists[0].cards.find(one=>one.name==='After One')?.labels).toEqual([]);
-   await page.keyboard.press('Escape');
-   await page.keyboard.press('Escape');
-   await expect(opened).toBeHidden();
-   // C archives the card; Z sends it back.
-   await one.focus();
-   await page.keyboard.press('c');
-   await expect.poll(async()=>(await read()).archivedCards.map(one=>one.name)).toEqual(['One']);
-   await expect(one).toBeHidden();
-   await page.keyboard.press('z');
-   await expect.poll(async()=>(await card('One'))?.name).toBe('One');
-   await expect(one).toBeVisible();
-   // A letter is the one on the key: on an AZERTY keyboard Z is where W is on others, and still undoes.
-   await one.focus();
-   await page.keyboard.press('c');
-   await expect(one).toBeHidden();
-   await azerty('z','KeyW');
-   await expect(one).toBeVisible();
-   // On AZERTY `,` is where M is on others: it moves the card, and opens no members.
-   await one.focus();
-   await azerty(after,'KeyM');
-   await expect.poll(async()=>(await card('One'))?.listName).toBe('Doing');
-   await expect(inner.getByRole('dialog',{name:t.members})).toHaveCount(0);
-   await page.keyboard.press('z');
-   await expect.poll(async()=>(await card('One'))?.listName).toBe('Ideas');
-   // On AZERTY `.` is typed with Shift: it is still `.`, to the end of the list on its right, not `>` to its top.
-   if(language==='en') {
-    await one.focus();
-    await azerty('.','Comma',true);
-    await expect.poll(async()=>(await read()).lists[1].cards.map(one=>one.name).at(-1)).toBe('One');
-    await page.keyboard.press('z');
-    await expect.poll(async()=>(await card('One'))?.listName).toBe('Ideas');
-   }
-   // ] opens the board menu and closes it, from inside it too.
-   await page.keyboard.press(']');
-   const menu=inner.getByRole('dialog',{name:t.boardMenu});
-   await expect(menu).toBeVisible();
-   await menu.getByRole('button').first().focus();
-   await page.keyboard.press(']');
-   await expect(menu).toBeHidden();
-   // Everyone on the board sees the shortcuts' changes: they are in its activity, the undo and redo marked so.
-   const entries=await activity(request,board);
-   expect(entries.filter(entry=>entry.undo==='undo').length).toBeGreaterThanOrEqual(3);
-   expect(entries.some(entry=>entry.undo==='redo')).toBe(true);
-   // Ctrl+C and Ctrl+V copy the card under the pointer into the list under it; Ctrl+X and Ctrl+V move it there.
-   const blur=()=>inner.locator('body').evaluate(()=>(document.activeElement as HTMLElement|null)?.blur());
-   const doingList=inner.locator(`[data-list="${doing}"] .list-head`), ideasList=inner.locator(`[data-list="${ideas}"] .list-head`);
-   await blur();
-   await two.hover();
-   await page.keyboard.press('Control+c');
-   await expect(status).toHaveText(t.cardCopied);
-   await doingList.hover();
-   await page.keyboard.press('Control+v');
-   await expect(status).toHaveText(t.cardPasted);
-   await expect.poll(async()=>(await read()).lists[1].cards.map(one=>one.name)).toEqual(['Three','Two']);
-   await two.hover();
-   await page.keyboard.press('Control+x');
-   await expect(status).toHaveText(t.cardCut);
-   await doingList.hover();
-   await page.keyboard.press('Control+v');
-   await expect.poll(async()=>(await read()).lists[1].cards.map(one=>one.name)).toEqual(['Three','Two','Two']);
-   await expect.poll(async()=>(await read()).lists[0].cards.map(one=>one.name)).toEqual(['One','After One']);
-   // Text copied elsewhere is pasted as a new card in the list under the pointer.
-   await inner.locator('body').evaluate(()=>navigator.clipboard.writeText('Pasted idea'));
-   await ideasList.hover();
-   await page.keyboard.press('Control+v');
-   await expect.poll(async()=>(await read()).lists[0].cards.map(one=>one.name)).toEqual(['One','After One','Pasted idea']);
-   // A link pasted into the open card is attached to it.
-   await inner.locator('body').evaluate(()=>navigator.clipboard.writeText('https://example.com/brief'));
-   await one.focus();
-   await page.keyboard.press('Enter');
-   await expect(opened.getByRole('textbox',{name:t.cardTitle})).toHaveValue('One');
-   await opened.focus();
-   await page.keyboard.press('Control+v');
-   await expect(status).toHaveText(t.linkAttached);
-   await expect.poll(async()=>(await card('One'))?.attachments?.map(one=>one.url)).toEqual(['https://example.com/brief']);
-   await page.keyboard.press('Escape');
-   await expect(opened).toBeHidden();
-   // Under the board's filter (#1390), J and K go past the cards it hides, on the board and on the open card.
-   const pasted=(await read()).lists[0].cards.find(one=>one.name==='Pasted idea')?.id as string;
-   for(const id of [ids.One,pasted]) await call(request,'PATCH',`cards/${id}`,{description:'Kept in view'});
-   await page.goto(`${frame}/b/${board}?filter=keyword:kept`);
-   await expect(inner.locator('#canvas li.card')).toHaveCount(2);
-   await one.focus();
-   await page.keyboard.press('j');
-   await expect(frontOf(inner,pasted)).toBeFocused();
-   await page.keyboard.press('k');
-   await expect(one).toBeFocused();
-   await page.keyboard.press('Enter');
-   await expect(opened.getByRole('textbox',{name:t.cardTitle})).toHaveValue('One');
-   await opened.focus();
-   await page.keyboard.press('j');
-   await expect(opened.getByRole('textbox',{name:t.cardTitle})).toHaveValue('Pasted idea');
-   await page.keyboard.press('Escape');
-   await expect(opened).toBeHidden();
-   // F, /, Q and X: the board's filter and search (#1877), each on an Arabic keyboard by its place, as it writes another
-   // letter there. While the focus is in an input, a textarea or the description editor, none of them does anything.
-   const key=(latin:string,arabic:string,code:string)=>language==='en'?page.keyboard.press(latin):azerty(arabic,code);
-   /** The key sent to what has the focus as it would come from the person's keyboard, writing nothing there. */
-   const sent=(latin:string,arabic:string,code:string)=>azerty(language==='en'?latin:arabic,code);
-   const filterButton=inner.locator('#filter-button'), filterPanel=inner.locator('#filter-panel'), keyword=inner.locator('#filter-keyword');
-   const searchBox=inner.locator('#search-q'), mine=filterPanel.getByRole('checkbox',{name:t.filterAssignedToMe,exact:true});
-   const fronts=inner.locator('#canvas li.card'), every=(await read()).lists.flatMap(list=>list.cards).length;
-   await expect(filterButton).toHaveAttribute('title',t.filterApplied);
-   // X clears every filter on, and the Filter button's tooltip names F.
-   await blur();
-   await key('x','ء','KeyX');
-   await expect(status).toHaveText(t.filterCleared);
-   await expect(fronts).toHaveCount(every);
-   await expect(filterButton).toHaveAttribute('title',t.boardFilterTitle);
-   expect(t.boardFilterTitle).toContain('(F)');
-   // F opens the filter with its keyword box focused; there the keys are typed, and open, toggle and clear nothing.
-   await key('f','ب','KeyF');
-   await expect(filterPanel).toBeVisible();
-   await expect(keyword).toBeFocused();
-   for(const [latin,arabic,code] of [['x','ء','KeyX'],['q','ض','KeyQ'],['/','ظ','Slash'],['f','ب','KeyF']]) {
-    await sent(latin,arabic,code);
-    await expect(keyword).toBeFocused();
-    await expect(mine).not.toBeChecked();
-   }
+  }
+  await three.focus();
+  await page.keyboard.press('t');
+  await expect(opened.getByRole('textbox',{name:en.cardTitle})).toBeFocused();
+  await page.keyboard.type('Third');
+  await page.keyboard.press('Enter');
+  await expect.poll(async()=>(await card('Three'))?.name).toBe('Third');
+  // The keys work on the open card too: M opens its members, and Z undoes the rename from there.
+  await page.keyboard.press('m');
+  await expect(opened.getByRole('dialog',{name:en.members})).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('z');
+  await expect.poll(async()=>(await card('Three'))?.name).toBe('Three');
+  await expect(opened.getByRole('textbox',{name:en.cardTitle})).toHaveValue('Three');
+  await page.keyboard.press('Escape');
+  await expect(opened).toBeHidden();
+  // N opens the composer after the card, which adds the next card there.
+  await one.focus();
+  await page.keyboard.press('n');
+  const composer=inner.locator('.composer textarea');
+  await expect(composer).toBeFocused();
+  await composer.fill('After One');
+  // Shift+Enter adds the card and opens it once saved.
+  await composer.press('Shift+Enter');
+  await expect(opened.getByRole('textbox',{name:en.cardTitle})).toHaveValue('After One');
+  await expect.poll(async()=>(await read()).lists[0].cards.map(one=>one.name)).toEqual(['Two','One','After One']);
+  // With a card open, K and J go to the previous and next card of its list.
+  await opened.focus();
+  await page.keyboard.press('k');
+  await expect(opened.getByRole('textbox',{name:en.cardTitle})).toHaveValue('One');
+  await page.keyboard.press('j');
+  await expect(opened.getByRole('textbox',{name:en.cardTitle})).toHaveValue('After One');
+  // `-` opens the open card's checklist popover.
+  await page.keyboard.press('-');
+  await expect(opened.getByRole('dialog',{name:en.addChecklist})).toBeVisible();
+  await page.keyboard.press('Escape');
+  // On AZERTY, M is where `;` is on others and `-` where 6 is: each is the key it writes.
+  await opened.focus();
+  await azerty('m','Semicolon');
+  await expect(opened.getByRole('dialog',{name:en.members})).toBeVisible();
+  await page.keyboard.press('Escape');
+  await opened.focus();
+  await azerty('-','Digit6');
+  await expect(opened.getByRole('dialog',{name:en.addChecklist})).toBeVisible();
+  await expect.poll(async()=>(await read()).lists[0].cards.find(one=>one.name==='After One')?.labels).toEqual([]);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(opened).toBeHidden();
+  // C archives the card; Z sends it back.
+  await one.focus();
+  await page.keyboard.press('c');
+  await expect.poll(async()=>(await read()).archivedCards.map(one=>one.name)).toEqual(['One']);
+  await expect(one).toBeHidden();
+  await page.keyboard.press('z');
+  await expect.poll(async()=>(await card('One'))?.name).toBe('One');
+  await expect(one).toBeVisible();
+  // A letter is the one on the key: on an AZERTY keyboard Z is where W is on others, and still undoes.
+  await one.focus();
+  await page.keyboard.press('c');
+  await expect(one).toBeHidden();
+  await azerty('z','KeyW');
+  await expect(one).toBeVisible();
+  // On AZERTY `,` is where M is on others: it moves the card, and opens no members.
+  await one.focus();
+  await azerty(after,'KeyM');
+  await expect.poll(async()=>(await card('One'))?.listName).toBe('Doing');
+  await expect(inner.getByRole('dialog',{name:en.members})).toHaveCount(0);
+  await page.keyboard.press('z');
+  await expect.poll(async()=>(await card('One'))?.listName).toBe('Ideas');
+  // On AZERTY `.` is typed with Shift: it is still `.`, to the end of the list on its right, not `>` to its top.
+  await one.focus();
+  await azerty('.','Comma',true);
+  await expect.poll(async()=>(await read()).lists[1].cards.map(one=>one.name).at(-1)).toBe('One');
+  await page.keyboard.press('z');
+  await expect.poll(async()=>(await card('One'))?.listName).toBe('Ideas');
+  // ] opens the board menu and closes it, from inside it too.
+  await page.keyboard.press(']');
+  const menu=inner.getByRole('dialog',{name:en.boardMenu});
+  await expect(menu).toBeVisible();
+  await menu.getByRole('button').first().focus();
+  await page.keyboard.press(']');
+  await expect(menu).toBeHidden();
+  // Everyone on the board sees the shortcuts' changes: they are in its activity, the undo and redo marked so.
+  const entries=await activity(request,board);
+  expect(entries.filter(entry=>entry.undo==='undo').length).toBeGreaterThanOrEqual(3);
+  expect(entries.some(entry=>entry.undo==='redo')).toBe(true);
+  // Ctrl+C and Ctrl+V copy the card under the pointer into the list under it; Ctrl+X and Ctrl+V move it there.
+  const blur=()=>inner.locator('body').evaluate(()=>(document.activeElement as HTMLElement|null)?.blur());
+  const doingList=inner.locator(`[data-list="${doing}"] .list-head`), ideasList=inner.locator(`[data-list="${ideas}"] .list-head`);
+  await blur();
+  await two.hover();
+  await page.keyboard.press('Control+c');
+  await expect(status).toHaveText(en.cardCopied);
+  await doingList.hover();
+  await page.keyboard.press('Control+v');
+  await expect(status).toHaveText(en.cardPasted);
+  await expect.poll(async()=>(await read()).lists[1].cards.map(one=>one.name)).toEqual(['Three','Two']);
+  await two.hover();
+  await page.keyboard.press('Control+x');
+  await expect(status).toHaveText(en.cardCut);
+  await doingList.hover();
+  await page.keyboard.press('Control+v');
+  await expect.poll(async()=>(await read()).lists[1].cards.map(one=>one.name)).toEqual(['Three','Two','Two']);
+  await expect.poll(async()=>(await read()).lists[0].cards.map(one=>one.name)).toEqual(['One','After One']);
+  // Text copied elsewhere is pasted as a new card in the list under the pointer.
+  await inner.locator('body').evaluate(()=>navigator.clipboard.writeText('Pasted idea'));
+  await ideasList.hover();
+  await page.keyboard.press('Control+v');
+  await expect.poll(async()=>(await read()).lists[0].cards.map(one=>one.name)).toEqual(['One','After One','Pasted idea']);
+  // A link pasted into the open card is attached to it.
+  await inner.locator('body').evaluate(()=>navigator.clipboard.writeText('https://example.com/brief'));
+  await one.focus();
+  await page.keyboard.press('Enter');
+  await expect(opened.getByRole('textbox',{name:en.cardTitle})).toHaveValue('One');
+  await opened.focus();
+  await page.keyboard.press('Control+v');
+  await expect(status).toHaveText(en.linkAttached);
+  await expect.poll(async()=>(await card('One'))?.attachments?.map(one=>one.url)).toEqual(['https://example.com/brief']);
+  await page.keyboard.press('Escape');
+  await expect(opened).toBeHidden();
+  // Under the board's filter (#1390), J and K go past the cards it hides, on the board and on the open card.
+  const pasted=(await read()).lists[0].cards.find(one=>one.name==='Pasted idea')?.id as string;
+  for(const id of [ids.One,pasted]) await call(request,'PATCH',`cards/${id}`,{description:'Kept in view'});
+  await page.goto(`${frame}/b/${board}?filter=keyword:kept`);
+  await expect(inner.locator('#canvas li.card')).toHaveCount(2);
+  await one.focus();
+  await page.keyboard.press('j');
+  await expect(frontOf(inner,pasted)).toBeFocused();
+  await page.keyboard.press('k');
+  await expect(one).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(opened.getByRole('textbox',{name:en.cardTitle})).toHaveValue('One');
+  await opened.focus();
+  await page.keyboard.press('j');
+  await expect(opened.getByRole('textbox',{name:en.cardTitle})).toHaveValue('Pasted idea');
+  await page.keyboard.press('Escape');
+  await expect(opened).toBeHidden();
+  // F, /, Q and X: the board's filter and search (#1877), pressed as an English keyboard sends them; Q is pressed by its
+  // place on an Arabic keyboard too, where it writes ض (the interface is English, the person's keyboard may not be).
+  // While the focus is in an input, a textarea or the description editor, none of them does anything, from either keyboard.
+  // Each call names the Arabic letter and the key's place as well, which `sent` sends in an input.
+  const key=(latin:string,_arabic:string,_code:string)=>page.keyboard.press(latin);
+  /** The key sent to what has the focus as it would come from an English and from an Arabic keyboard, writing nothing there. */
+  const sent=async(latin:string,arabic:string,code:string)=>{ await azerty(latin,code); await azerty(arabic,code); };
+  const filterButton=inner.locator('#filter-button'), filterPanel=inner.locator('#filter-panel'), keyword=inner.locator('#filter-keyword');
+  const searchBox=inner.locator('#search-q'), mine=filterPanel.getByRole('checkbox',{name:en.filterAssignedToMe,exact:true});
+  const fronts=inner.locator('#canvas li.card'), every=(await read()).lists.flatMap(list=>list.cards).length;
+  await expect(filterButton).toHaveAttribute('title',en.filterApplied);
+  // X clears every filter on, and the Filter button's tooltip names F.
+  await blur();
+  await key('x','ء','KeyX');
+  await expect(status).toHaveText(en.filterCleared);
+  await expect(fronts).toHaveCount(every);
+  await expect(filterButton).toHaveAttribute('title',en.boardFilterTitle);
+  expect(en.boardFilterTitle).toContain('(F)');
+  // F opens the filter with its keyword box focused; there the keys are typed, and open, toggle and clear nothing.
+  await key('f','ب','KeyF');
+  await expect(filterPanel).toBeVisible();
+  await expect(keyword).toBeFocused();
+  for(const [latin,arabic,code] of [['x','ء','KeyX'],['q','ض','KeyQ'],['/','ظ','Slash'],['f','ب','KeyF']]) {
+   await sent(latin,arabic,code);
    await expect(keyword).toBeFocused();
    await expect(mine).not.toBeChecked();
-   await page.keyboard.press('Escape');
-   await expect(filterPanel).toBeHidden();
-   // `/` puts the focus in the search box in the header; there F opens no filter.
-   await blur();
-   await key('/','ظ','Slash');
-   await expect(searchBox).toBeFocused();
-   await sent('f','ب','KeyF');
-   await expect(filterPanel).toBeHidden();
-   await expect(searchBox).toBeFocused();
-   // Q shows only the cards the person is a member of, and says so; again, every card.
-   expect((await call(request,'POST',`cards/${ids.Three}/members`,{person:reviewer})).status).toBe(200);
-   await blur();
-   await key('q','ض','KeyQ');
-   await expect(status).toHaveText(t.filterMine);
-   await expect(fronts).toHaveCount(1);
-   await expect(three).toBeVisible();
-   await key('q','ض','KeyQ');
-   await expect(status).toHaveText(t.filterCleared);
-   await expect(fronts).toHaveCount(every);
-   // In the composer's textarea, with no card open, Q, X, F and / do nothing either: Q's filter stays on.
-   await key('q','ض','KeyQ');
-   await expect(fronts).toHaveCount(1);
-   await three.focus();
-   await page.keyboard.press('n');
-   const composing=inner.locator('.composer textarea');
-   await expect(composing).toBeFocused();
-   for(const [latin,arabic,code] of [['x','ء','KeyX'],['q','ض','KeyQ'],['f','ب','KeyF'],['/','ظ','Slash']]) {
-    await sent(latin,arabic,code);
-    // Each key on its own: X and Q pressed both would put the filter back as it was.
-    await expect(fronts).toHaveCount(1);
-    await expect(filterPanel).toBeHidden();
-   }
-   await expect(composing).toBeFocused();
-   await expect(filterPanel).toBeHidden();
-   await expect(fronts).toHaveCount(1);
-   await page.keyboard.press('Escape');
-   await expect(composing).toHaveCount(0);
-   // Nor in the open card's description editor.
-   await three.focus();
-   await page.keyboard.press('Enter');
-   await opened.getByRole('button',{name:t.addDescription}).click();
-   const description=opened.getByRole('textbox',{name:t.description});
-   await expect(description).toBeFocused();
-   for(const [latin,arabic,code] of [['x','ء','KeyX'],['q','ض','KeyQ'],['f','ب','KeyF'],['/','ظ','Slash']]) {
-    await sent(latin,arabic,code);
-    // Each key on its own: X and Q pressed both would put the filter back as it was.
-    await expect(fronts).toHaveCount(1);
-    await expect(filterPanel).toBeHidden();
-   }
-   await expect(description).toBeFocused();
-   await page.keyboard.press('Escape');
-   await page.keyboard.press('Escape');
-   await expect(opened).toBeHidden();
-   await expect(filterPanel).toBeHidden();
-   await expect(fronts).toHaveCount(1);
-   await blur();
-   await key('x','ء','KeyX');
-   await expect(fronts).toHaveCount(every);
-   // B finds a board by its name, and Enter opens it.
-   await blur();
-   await page.keyboard.press('b');
-   const finder=inner.getByRole('dialog',{name:t.findBoard});
-   await expect(finder).toBeVisible();
-   await page.keyboard.type(other.name);
-   await expect(finder.getByRole('option')).toHaveCount(1);
-   await page.screenshot({path:test.info().outputPath(`plan-board-board-finder-${language}.png`)});
-   await page.keyboard.press('Enter');
-   // The board found opens in the frame, and gtmworks's address follows it once the frame's page has loaded (its load
-   // event, plan-frame.tsx).
-   await expect(inner.locator('#board-name')).toHaveText(other.name);
-   await page.frame({url:new RegExp(`/b/${other.id}$`)})?.waitForLoadState('load');
-   await expect(page).toHaveURL(new RegExp(`/b/${other.id}$`));
-  } finally { await context.close(); }
- });
-}
-
-for(const [language,t] of [['en',en],['ar',ar]] as const) {
- test(`a Member turns the board's keyboard shortcuts off and on from the shortcuts list, and the setting follows them to every board, in ${language==='en'?'English':'Arabic'} (#1841)`,async({browser})=>{
-  test.setTimeout(240_000);
-  await query(`update public.people set language='${language}' where id in ('${reviewer}','${manager}')`);
-  const {context,page}=await signedIn(browser,'reviewer@example.com');
-  const request=page.request;
-  const other=await signedIn(browser,'manager@example.com');
-  try {
-   const board=(await call(request,'POST','boards',{name:`Shortcuts ${language} ${Date.now()}`})).body.id as string;
-   const elsewhere=(await call(request,'POST','boards',{name:`Shortcuts elsewhere ${language} ${Date.now()}`})).body.id as string;
-   const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
-   const there=(await call(request,'POST',`boards/${elsewhere}/lists`,{name:'There'})).body.id as string;
-   const one=(await call(request,'POST',`lists/${ideas}/cards`,{name:'One'})).body.id as string;
-   const away=(await call(request,'POST',`lists/${there}/cards`,{name:'Away'})).body.id as string;
-   expect((await call(request,'POST',`boards/${board}/members`,{person:manager,role:'member'})).status).toBe(201);
-   const myInner=inside(page);
-   const myList=myInner.getByRole('dialog',{name:t.shortcutsTitle});
-   const myEnabled=myList.getByRole('checkbox',{name:t.shortcutsEnabled});
-   // The person's own setting: on by default, turned off from the shortcuts list the information menu opens on their
-   // cards (the Plan board's own Settings page left it, #3420), and saved for them alone.
-   await page.goto(`${frame}/cards`);
-   const mine=inside(page);
-   await mine.locator('#tb-info').click();
-   await mine.getByRole('button',{name:t.shortcutsTitle}).click();
-   await expect(myList).toBeVisible();
-   await expect(myEnabled).toBeChecked();
-   await myEnabled.uncheck();
-   await expect(mine.locator('#status')).toHaveText(t.settingSaved);
-   expect(await cell(`select shortcuts from plan_board.person_settings where person_id='${reviewer}'`)).toBe('f');
-   // The first setting of the person's row keeps the other at its own default, colour-blind mode off.
-   expect(await cell(`select colour_blind from plan_board.person_settings where person_id='${reviewer}'`)).toBe('f');
-   await mine.locator('#shortcuts-close').click();
-   await expect(myList).toBeHidden();
-   // On a board, Z, N, E and the other keys answer nothing: no composer, no quick editor, no label, no archive.
-   await page.goto(`${frame}/b/${board}`);
-   const inner=inside(page);
-   await expect(inner.locator('body')).toHaveAttribute('data-shortcuts','off');
-   const front=frontOf(inner,one);
-   await expect(front).toBeVisible();
-   await front.focus();
-   await page.keyboard.press('n');
-   await expect(inner.locator('.composer textarea')).toHaveCount(0);
-   await page.keyboard.press('e');
-   await expect(inner.locator('.quick-editor')).toHaveCount(0);
-   await page.keyboard.press('1');
-   await page.keyboard.press('c');
-   await expect(front).toBeVisible();
-   expect(cardIn(await contents(request,board),one)?.labels).toEqual([]);
-   // Z answers nothing too: its press is not taken, and the rename the person made meanwhile is not undone.
-   await call(request,'PATCH',`cards/${one}`,{name:'One renamed'});
-   const before=(await contents(request,board)).lastChange;
-   const taken=await inner.locator('body').evaluate(() => {
-    const press=new KeyboardEvent('keydown',{key:'z',code:'KeyZ',bubbles:true,cancelable:true});
-    (document.activeElement??document).dispatchEvent(press);
-    return press.defaultPrevented;
-   });
-   expect(taken).toBe(false);
-   expect((await contents(request,board)).lastChange).toBe(before);
-   expect(cardIn(await contents(request,board),one)?.name).toBe('One renamed');
-   // The shortcuts list shows the same setting, off, and turning it on there brings the keys back.
-   await page.keyboard.press('?');
-   const list=inner.getByRole('dialog',{name:t.shortcutsTitle});
-   await expect(list).toBeVisible();
-   const enabled=list.getByRole('checkbox',{name:t.shortcutsEnabled});
-   await expect(enabled).not.toBeChecked();
-   await enabled.check();
-   await expect(inner.locator('#status')).toHaveText(t.settingSaved);
-   expect(await cell(`select shortcuts from plan_board.person_settings where person_id='${reviewer}'`)).toBe('t');
-   await inner.locator('#shortcuts-close').click();
-   await expect(list).toBeHidden();
-   await front.focus();
-   await page.keyboard.press('e');
-   const quick=inner.locator('.quick-editor');
-   await expect(quick).toBeVisible();
-   await page.keyboard.press('Escape');
-   await expect(quick).toHaveCount(0);
-   // Z now undoes the rename made while the shortcuts were off.
-   await front.focus();
-   await page.keyboard.press('z');
-   await expect(inner.locator('#status')).toHaveText(t.undone);
-   await expect.poll(async()=>(await cardIn(await contents(request,board),one))?.name).toBe('One');
-   // Off again from the list, and it follows the person to every board.
-   await page.keyboard.press('?');
-   await expect(list).toBeVisible();
-   await enabled.uncheck();
-   await expect(inner.locator('#status')).toHaveText(t.settingSaved);
-   await inner.locator('#shortcuts-close').click();
-   await expect(list).toBeHidden();
-   await page.goto(`${frame}/b/${elsewhere}`);
-   await expect(inner.locator('body')).toHaveAttribute('data-shortcuts','off');
-   const awayFront=frontOf(inner,away);
-   await awayFront.focus();
-   await page.keyboard.press('e');
-   await expect(inner.locator('.quick-editor')).toHaveCount(0);
-   await page.keyboard.press('n');
-   await expect(inner.locator('.composer textarea')).toHaveCount(0);
-   // Another person on the same board keeps their own shortcuts: their page says on, and E opens the quick editor.
-   await other.page.goto(`${frame}/b/${board}`);
-   const theirs=inside(other.page);
-   await expect(theirs.locator('body')).toHaveAttribute('data-shortcuts','on');
-   const theirFront=frontOf(theirs,one);
-   await theirFront.focus();
-   await other.page.keyboard.press('e');
-   await expect(theirs.locator('.quick-editor')).toBeVisible();
-   await other.page.keyboard.press('Escape');
-   // Kept for the person: their cards open again with the shortcuts still off, in the list the information menu opens.
-   await page.goto(`${frame}/cards`);
-   const again=inside(page);
-   await again.locator('#tb-info').click();
-   await again.getByRole('button',{name:t.shortcutsTitle}).click();
-   await expect(again.getByRole('dialog',{name:t.shortcutsTitle}).getByRole('checkbox',{name:t.shortcutsEnabled})).not.toBeChecked();
-  } finally {
-   await call(request,'PUT','me/settings',{shortcuts:true});
-   await Promise.all([context.close(),other.context.close()]);
   }
- });
-}
+  await expect(keyword).toBeFocused();
+  await expect(mine).not.toBeChecked();
+  await page.keyboard.press('Escape');
+  await expect(filterPanel).toBeHidden();
+  // `/` puts the focus in the search box in the header; there F opens no filter.
+  await blur();
+  await key('/','ظ','Slash');
+  await expect(searchBox).toBeFocused();
+  await sent('f','ب','KeyF');
+  await expect(filterPanel).toBeHidden();
+  await expect(searchBox).toBeFocused();
+  // Q shows only the cards the person is a member of, and says so; again, every card.
+  expect((await call(request,'POST',`cards/${ids.Three}/members`,{person:reviewer})).status).toBe(200);
+  await blur();
+  await key('q','ض','KeyQ');
+  await expect(status).toHaveText(en.filterMine);
+  await expect(fronts).toHaveCount(1);
+  await expect(three).toBeVisible();
+  await key('q','ض','KeyQ');
+  await expect(status).toHaveText(en.filterCleared);
+  await expect(fronts).toHaveCount(every);
+  // The same Q on an Arabic keyboard, where it writes ض, by its place.
+  await azerty('ض','KeyQ');
+  await expect(status).toHaveText(en.filterMine);
+  await expect(fronts).toHaveCount(1);
+  await azerty('ض','KeyQ');
+  await expect(status).toHaveText(en.filterCleared);
+  await expect(fronts).toHaveCount(every);
+  // In the composer's textarea, with no card open, Q, X, F and / do nothing either: Q's filter stays on.
+  await key('q','ض','KeyQ');
+  await expect(fronts).toHaveCount(1);
+  await three.focus();
+  await page.keyboard.press('n');
+  const composing=inner.locator('.composer textarea');
+  await expect(composing).toBeFocused();
+  for(const [latin,arabic,code] of [['x','ء','KeyX'],['q','ض','KeyQ'],['f','ب','KeyF'],['/','ظ','Slash']]) {
+   await sent(latin,arabic,code);
+   // Each key on its own: X and Q pressed both would put the filter back as it was.
+   await expect(fronts).toHaveCount(1);
+   await expect(filterPanel).toBeHidden();
+  }
+  await expect(composing).toBeFocused();
+  await expect(filterPanel).toBeHidden();
+  await expect(fronts).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(composing).toHaveCount(0);
+  // Nor in the open card's description editor.
+  await three.focus();
+  await page.keyboard.press('Enter');
+  await opened.getByRole('button',{name:en.addDescription}).click();
+  const description=opened.getByRole('textbox',{name:en.description});
+  await expect(description).toBeFocused();
+  for(const [latin,arabic,code] of [['x','ء','KeyX'],['q','ض','KeyQ'],['f','ب','KeyF'],['/','ظ','Slash']]) {
+   await sent(latin,arabic,code);
+   // Each key on its own: X and Q pressed both would put the filter back as it was.
+   await expect(fronts).toHaveCount(1);
+   await expect(filterPanel).toBeHidden();
+  }
+  await expect(description).toBeFocused();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(opened).toBeHidden();
+  await expect(filterPanel).toBeHidden();
+  await expect(fronts).toHaveCount(1);
+  await blur();
+  await key('x','ء','KeyX');
+  await expect(fronts).toHaveCount(every);
+  // B finds a board by its name, and Enter opens it.
+  await blur();
+  await page.keyboard.press('b');
+  const finder=inner.getByRole('dialog',{name:en.findBoard});
+  await expect(finder).toBeVisible();
+  await page.keyboard.type(other.name);
+  await expect(finder.getByRole('option')).toHaveCount(1);
+  await page.screenshot({path:test.info().outputPath(`plan-board-board-finder-en.png`)});
+  await page.keyboard.press('Enter');
+  // The board found opens in the frame, and gtmworks's address follows it once the frame's page has loaded (its load
+  // event, plan-frame.tsx).
+  await expect(inner.locator('#board-name')).toHaveText(other.name);
+  await page.frame({url:new RegExp(`/b/${other.id}$`)})?.waitForLoadState('load');
+  await expect(page).toHaveURL(new RegExp(`/b/${other.id}$`));
+ } finally { await context.close(); }
+});
+
+test(`a Member turns the board's keyboard shortcuts off and on from the shortcuts list, and the setting follows them to every board (#1841)`,async({browser})=>{
+ test.setTimeout(240_000);
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ const other=await signedIn(browser,'manager@example.com');
+ try {
+  const board=(await call(request,'POST','boards',{name:`Shortcuts en ${Date.now()}`})).body.id as string;
+  const elsewhere=(await call(request,'POST','boards',{name:`Shortcuts elsewhere en ${Date.now()}`})).body.id as string;
+  const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const there=(await call(request,'POST',`boards/${elsewhere}/lists`,{name:'There'})).body.id as string;
+  const one=(await call(request,'POST',`lists/${ideas}/cards`,{name:'One'})).body.id as string;
+  const away=(await call(request,'POST',`lists/${there}/cards`,{name:'Away'})).body.id as string;
+  expect((await call(request,'POST',`boards/${board}/members`,{person:manager,role:'member'})).status).toBe(201);
+  const myInner=inside(page);
+  const myList=myInner.getByRole('dialog',{name:en.shortcutsTitle});
+  const myEnabled=myList.getByRole('checkbox',{name:en.shortcutsEnabled});
+  // The person's own setting: on by default, turned off from the shortcuts list the information menu opens on their
+  // cards (the Plan board's own Settings page left it, #3420), and saved for them alone.
+  await page.goto(`${frame}/cards`);
+  const mine=inside(page);
+  await mine.locator('#tb-info').click();
+  await mine.getByRole('button',{name:en.shortcutsTitle}).click();
+  await expect(myList).toBeVisible();
+  await expect(myEnabled).toBeChecked();
+  await myEnabled.uncheck();
+  await expect(mine.locator('#status')).toHaveText(en.settingSaved);
+  expect(await cell(`select shortcuts from plan_board.person_settings where person_id='${reviewer}'`)).toBe('f');
+  // The first setting of the person's row keeps the other at its own default, colour-blind mode off.
+  expect(await cell(`select colour_blind from plan_board.person_settings where person_id='${reviewer}'`)).toBe('f');
+  await mine.locator('#shortcuts-close').click();
+  await expect(myList).toBeHidden();
+  // On a board, Z, N, E and the other keys answer nothing: no composer, no quick editor, no label, no archive.
+  await page.goto(`${frame}/b/${board}`);
+  const inner=inside(page);
+  await expect(inner.locator('body')).toHaveAttribute('data-shortcuts','off');
+  const front=frontOf(inner,one);
+  await expect(front).toBeVisible();
+  await front.focus();
+  await page.keyboard.press('n');
+  await expect(inner.locator('.composer textarea')).toHaveCount(0);
+  await page.keyboard.press('e');
+  await expect(inner.locator('.quick-editor')).toHaveCount(0);
+  await page.keyboard.press('1');
+  await page.keyboard.press('c');
+  await expect(front).toBeVisible();
+  expect(cardIn(await contents(request,board),one)?.labels).toEqual([]);
+  // Z answers nothing too: its press is not taken, and the rename the person made meanwhile is not undone.
+  await call(request,'PATCH',`cards/${one}`,{name:'One renamed'});
+  const before=(await contents(request,board)).lastChange;
+  const taken=await inner.locator('body').evaluate(() => {
+   const press=new KeyboardEvent('keydown',{key:'z',code:'KeyZ',bubbles:true,cancelable:true});
+   (document.activeElement??document).dispatchEvent(press);
+   return press.defaultPrevented;
+  });
+  expect(taken).toBe(false);
+  expect((await contents(request,board)).lastChange).toBe(before);
+  expect(cardIn(await contents(request,board),one)?.name).toBe('One renamed');
+  // The shortcuts list shows the same setting, off, and turning it on there brings the keys back.
+  await page.keyboard.press('?');
+  const list=inner.getByRole('dialog',{name:en.shortcutsTitle});
+  await expect(list).toBeVisible();
+  const enabled=list.getByRole('checkbox',{name:en.shortcutsEnabled});
+  await expect(enabled).not.toBeChecked();
+  await enabled.check();
+  await expect(inner.locator('#status')).toHaveText(en.settingSaved);
+  expect(await cell(`select shortcuts from plan_board.person_settings where person_id='${reviewer}'`)).toBe('t');
+  await inner.locator('#shortcuts-close').click();
+  await expect(list).toBeHidden();
+  await front.focus();
+  await page.keyboard.press('e');
+  const quick=inner.locator('.quick-editor');
+  await expect(quick).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(quick).toHaveCount(0);
+  // Z now undoes the rename made while the shortcuts were off.
+  await front.focus();
+  await page.keyboard.press('z');
+  await expect(inner.locator('#status')).toHaveText(en.undone);
+  await expect.poll(async()=>(await cardIn(await contents(request,board),one))?.name).toBe('One');
+  // Off again from the list, and it follows the person to every board.
+  await page.keyboard.press('?');
+  await expect(list).toBeVisible();
+  await enabled.uncheck();
+  await expect(inner.locator('#status')).toHaveText(en.settingSaved);
+  await inner.locator('#shortcuts-close').click();
+  await expect(list).toBeHidden();
+  await page.goto(`${frame}/b/${elsewhere}`);
+  await expect(inner.locator('body')).toHaveAttribute('data-shortcuts','off');
+  const awayFront=frontOf(inner,away);
+  await awayFront.focus();
+  await page.keyboard.press('e');
+  await expect(inner.locator('.quick-editor')).toHaveCount(0);
+  await page.keyboard.press('n');
+  await expect(inner.locator('.composer textarea')).toHaveCount(0);
+  // Another person on the same board keeps their own shortcuts: their page says on, and E opens the quick editor.
+  await other.page.goto(`${frame}/b/${board}`);
+  const theirs=inside(other.page);
+  await expect(theirs.locator('body')).toHaveAttribute('data-shortcuts','on');
+  const theirFront=frontOf(theirs,one);
+  await theirFront.focus();
+  await other.page.keyboard.press('e');
+  await expect(theirs.locator('.quick-editor')).toBeVisible();
+  await other.page.keyboard.press('Escape');
+  // Kept for the person: their cards open again with the shortcuts still off, in the list the information menu opens.
+  await page.goto(`${frame}/cards`);
+  const again=inside(page);
+  await again.locator('#tb-info').click();
+  await again.getByRole('button',{name:en.shortcutsTitle}).click();
+  await expect(again.getByRole('dialog',{name:en.shortcutsTitle}).getByRole('checkbox',{name:en.shortcutsEnabled})).not.toBeChecked();
+ } finally {
+  await call(request,'PUT','me/settings',{shortcuts:true});
+  await Promise.all([context.close(),other.context.close()]);
+ }
+});
 // #1908: `.` moves a card to the end of the list beside it. A card typed in that list's composer is there at once, and
 // the moved card takes it as its neighbour; its add refused, the card stands among the saved cards in the order made.
 test('a card moved by `.` beside a card whose add is then refused is saved among the saved cards, in the order the person made (#1908)',async({browser})=>{
- await query(`update public.people set language='en' where id='${reviewer}'`);
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const request=page.request;
  try {

@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
@@ -7,7 +6,7 @@ import { signIn } from './sign-in';
 // #2518: Settings › Tools' keys is grouped by what the Agents can do, from the tools the Engine's own keys list says each
 // key is used by (lib/tool-key-groups.mjs). Each group says how many of its keys are set; each key reads as what it is
 // for, in the Engine's words (a keyless tier included), its variable name under it; setting and clearing work as before.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const query=(sql:string)=>laneRunAsync(sql);
 const company='10000000-0000-0000-0000-000000000001';
 const owner='20000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
@@ -32,7 +31,7 @@ test.beforeAll(async({},testInfo)=>{
  const profile=()=>({soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{},env:{}});
  await giveSharedSpace(fake,company,profile());
  fake.settings.profiles.set(co,profile());
- query(`do $$ begin
+ await query(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
    ('e9250000-0000-0000-0000-000000000001','${company}','e9250000-0000-0000-0000-000000000011','Lead',true,'${co}');
   insert into public.company_profiles(company_id,profile,tools_confirmed,skills_shared) values ('${company}','${co}',true,true);
@@ -43,9 +42,9 @@ test.afterAll(async()=>{ await fake?.close(); });
 const groupsOf=(page:Page)=>page.locator('#tk-list > section').evaluateAll(sections=>sections.map(section=>[
  section.querySelector('h4')!.textContent,section.querySelector('.set-hint')!.textContent,[...section.querySelectorAll('li')].map(row=>row.querySelector('code')!.textContent)]));
 
-for(const [width,height] of [[390,844],[1440,900]]) test(`at ${width}, the keys are grouped by what the Agents can do, in English and in Arabic`,async({page})=>{
+for(const [width,height] of [[390,844],[1440,900]]) test(`at ${width}, the keys are grouped by what the Agents can do`,async({page})=>{
  await page.setViewportSize({width,height});
- query(`update public.people set language='en' where id='${owner}'`);
+ await query(`update public.people set language='en' where id='${owner}'`);
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=tools');
  await expect(page.locator('#tk-list')).toBeVisible();
  expect(await groupsOf(page)).toEqual([
@@ -63,14 +62,6 @@ for(const [width,height] of [[390,844],[1440,900]]) test(`at ${width}, the keys 
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
  await page.screenshot({path:test.info().outputPath(`tool-keys-en-${width}.png`)});
 
- query(`update public.people set language='ar' where id='${owner}'`);
- await page.reload();
- await expect(page.locator('#tk-list')).toBeVisible();
- expect((await groupsOf(page)).map(([title,set])=>[title,set])).toEqual([
-  ['البحث في النت','0 من 2 متحطوط'],['المتصفح','0 من 1 متحطوط'],['الصور والفيديو','0 من 1 متحطوط'],['الذاكرة','0 من 1 متحطوط'],['حاجات تانية','0 من 2 متحطوط']]);
- expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
- await page.screenshot({path:test.info().outputPath(`tool-keys-ar-${width}.png`)});
- query(`update public.people set language='en' where id='${owner}'`);
 });
 
 test('setting a key and clearing it work as before, and its group counts it',async({page})=>{

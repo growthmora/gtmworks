@@ -5,7 +5,6 @@ import { cdp, page, userEvent } from 'vitest/browser';
 // Gives cdp() Playwright's session type (its send), as the config's provider does at run time.
 import type {} from '@vitest/browser-playwright';
 import ConversationView, { EngineLoaded } from '@/app/c/[slug]/conversations/[id]/conversation';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { keepsEnd, newBelow, placeOf } from '@/lib/conversation-moves';
 import { TranscriptMoves } from '@/app/conversation-moves';
 import type { ConversationRecord } from '@/lib/conversation-frame';
@@ -55,14 +54,14 @@ const talk = (count: number, from = 1): Messages => Array.from({ length: count }
 
 const scrollTo = (view: HTMLElement, top: number) => { view.scrollTop = top; view.dispatchEvent(new Event('scroll')); };
 let opens = 0;
-const open = async (messages: Messages, { language = 'en', width = 1440 }: { language?: 'en' | 'ar', width?: number } = {}) => {
+const open = async (messages: Messages, { width = 1440 }: { width?: number } = {}) => {
  await page.viewport(width, 800);
  session = messages;
  const id = `cv-moves-${++opens}`;
  const frame: ConversationRecord = { conversation: { id, agent_id: null, agent_name: 'Mira', face: 'c-2' }, messages: [], usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false };
- const screen = await render(<div className="gw" dir={language === 'ar' ? 'rtl' : 'ltr'} style={{ height: '800px' }}><LanguageProvider language={language}>
+ const screen = await render(<div className="gw" style={{ height: '800px' }}><>
   <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={frame.conversation} title="Week 2" writer><EngineLoaded initial={frame} team={false}/></ConversationView>
- </LanguageProvider></div>);
+ </></div>);
  const transcript = () => screen.container.querySelector<HTMLElement>('.transcript')!;
  await expect.poll(() => screen.container.querySelectorAll('[data-prompt]').length).toBeGreaterThan(0);
  // A long answer folds (#1474); these are answers being read, so each is expanded, and the reader is put back at the end
@@ -137,11 +136,11 @@ test('a scroll a size change made is not the person scrolling, with no ask of th
  expect(keepsEnd(null, was, seen(3100, 3817, 711), true), 'a few pixels up from the end is still the end').toBe(true);
 });
 
-for (const [language, rail, mark] of [['en', 'Your prompts in this Conversation', /^Prompt 2 of 4, \d\d:\d\d.*: Prompt 2: draft part 2 of the plan$/], ['ar', 'رسايلك في المحادثة دي', /^رسالتك 2 من 4، .+: Prompt 2: draft part 2 of the plan$/]] as const) test(`in ${language} a Conversation of four prompts has a rail with one mark per prompt, named by its number, time and first line; three prompts have none`, async () => {
- const short = await open(talk(3), { language });
+for (const [rail, mark] of [['Your prompts in this Conversation', /^Prompt 2 of 4, \d\d:\d\d.*: Prompt 2: draft part 2 of the plan$/]] as const) test(`a Conversation of four prompts has a rail with one mark per prompt, named by its number, time and first line; three prompts have none`, async () => {
+ const short = await open(talk(3));
  await expect.element(short.screen.getByRole('navigation', { name: rail })).not.toBeInTheDocument();
  short.screen.unmount();
- const { screen } = await open(talk(4), { language });
+ const { screen } = await open(talk(4));
  const nav = screen.getByRole('navigation', { name: rail });
  await expect.element(nav).toBeVisible();
  expect(nav.getByRole('button').all()).toHaveLength(4);
@@ -253,12 +252,12 @@ test('pressing the oldest prompt lands on it when the page before it replaces a 
  const first = [person(99, 'Prompt 3: again'), agent(31), person(40, 'Prompt 4'), agent(41), person(50, 'Prompt 5'), agent(51), person(60, 'Prompt 6'), agent(61)];
  const read = [person(20, 'Prompt 2'), agent(21), person(30, 'Prompt 3: again'), agent(31), ...first.slice(2)];
  let older = async () => false;
- const drawn = (messages: typeof first, hasOlder: boolean) => <LanguageProvider language="en"><div className="gw" style={{ height: '800px', display: 'grid' }}>
+ const drawn = (messages: typeof first, hasOlder: boolean) => <><div className="gw" style={{ height: '800px', display: 'grid' }}>
   <TranscriptMoves box={box} messages={messages} hasOlder={hasOlder} older={() => older()}><div className="transcript" ref={box} style={{ overflowY: 'auto', paddingTop: '20px' }}><div className="transcript__col"><ol className="turns">
    {messages.map(message => message.author === 'person'
     ? <li key={message.id} className="turn" data-author="person" data-prompt={message.id} style={{ height: '60px' }}>{message.body}</li>
     : <li key={message.id} className="turn" data-author="agent" style={{ height: '900px' }}>reply</li>)}
-  </ol></div></div></TranscriptMoves></div></LanguageProvider>;
+  </ol></div></div></TranscriptMoves></div></>;
  const screen = await render(drawn(first, true));
  older = async () => { await screen.rerender(drawn(read, false)); return true; };
  const view = box.current!;
@@ -324,8 +323,8 @@ test('while its long answer is read the prompt stays at the top, goes back up to
  await expect.element(screen.getByRole('button', { name: /^Prompt 2 of 4/ })).toHaveFocus();
 });
 
-for (const [language, bottom, two, named] of [['en', 'Scroll to bottom', '2 new messages', 'Scroll to bottom, 2 new messages'], ['ar', 'انزل لآخر المحادثة', '2 رسايل جديدة', 'انزل لآخر المحادثة، 2 رسايل جديدة']] as const) test(`in ${language} scrolled up, Scroll to bottom shows; messages that land then are counted without moving the thread, and it returns to the end`, async () => {
- const { screen, transcript } = await open(talk(4), { language });
+for (const [bottom, two, named] of [['Scroll to bottom', '2 new messages', 'Scroll to bottom, 2 new messages']] as const) test(`scrolled up, Scroll to bottom shows; messages that land then are counted without moving the thread, and it returns to the end`, async () => {
+ const { screen, transcript } = await open(talk(4));
  const view = transcript();
  const plain = screen.getByRole('button', { name: bottom, exact: true });
  await expect.element(plain).not.toBeInTheDocument();
@@ -355,8 +354,8 @@ test('a Conversation at its end keeps it when the transcript changes size, and a
  session = talk(2);
  const id = `cv-end-${++opens}`;
  const frame: ConversationRecord = { conversation: { id, agent_id: null, agent_name: 'Mira', face: 'c-2' }, messages: [], usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false };
- const tree = (height: number) => <div className="gw" style={{ height: `${height}px` }}><LanguageProvider language="en">
-  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={frame.conversation} title="Week 2" writer><EngineLoaded initial={frame} team={false}/></ConversationView></LanguageProvider></div>;
+ const tree = (height: number) => <div className="gw" style={{ height: `${height}px` }}><>
+  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={frame.conversation} title="Week 2" writer><EngineLoaded initial={frame} team={false}/></ConversationView></></div>;
  const screen = await render(tree(800));
  // The transcript, not the placeholder drawn in its place while the messages are read (both are `.transcript`).
  const view = () => screen.container.querySelector<HTMLElement>('.transcript:not(.sk-hold)')!;
@@ -407,8 +406,8 @@ test('a scroll event a size change made is not the person scrolling, and the end
  session = talk(2);
  const id = `cv-size-${++opens}`;
  const frame: ConversationRecord = { conversation: { id, agent_id: null, agent_name: 'Mira', face: 'c-2' }, messages: [], usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false };
- const screen = await render(<div className="gw" style={{ height: '800px' }}><LanguageProvider language="en">
-  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={frame.conversation} title="Week 2" writer><EngineLoaded initial={frame} team={false}/></ConversationView></LanguageProvider></div>);
+ const screen = await render(<div className="gw" style={{ height: '800px' }}><>
+  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={frame.conversation} title="Week 2" writer><EngineLoaded initial={frame} team={false}/></ConversationView></></div>);
  const transcript = () => screen.container.querySelector<HTMLElement>('.transcript:not(.sk-hold)')!;
  const fromEnd = () => { const each = transcript(); return each.scrollHeight - each.scrollTop - each.clientHeight; };
  await expect.poll(() => transcript().querySelectorAll('.turns > li').length).toBe(4);
@@ -430,8 +429,8 @@ test('a jump to the latest prompt that lands on the end the view is already at k
  session = said;
  const id = `cv-end-mark-${++opens}`;
  const frame: ConversationRecord = { conversation: { id, agent_id: null, agent_name: 'Mira', face: 'c-2' }, messages: [], usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false };
- const screen = await render(<div className="gw" style={{ height: '800px' }}><LanguageProvider language="en">
-  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={frame.conversation} title="Week 2" writer><EngineLoaded initial={frame} team={false}/></ConversationView></LanguageProvider></div>);
+ const screen = await render(<div className="gw" style={{ height: '800px' }}><>
+  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={frame.conversation} title="Week 2" writer><EngineLoaded initial={frame} team={false}/></ConversationView></></div>);
  const view = () => screen.container.querySelector<HTMLElement>('.transcript:not(.sk-hold)')!;
  const fromEnd = () => { const each = view(); return each.scrollHeight - each.scrollTop - each.clientHeight; };
  const turns = () => view().querySelectorAll('.turns > li').length;
@@ -496,10 +495,10 @@ test('scrolled up during a live Turn, the reply being written counts as a new me
  await page.viewport(1440, 800);
  const box = createRef<HTMLDivElement>();
  const turn = (key: string, author: 'person' | 'agent') => <li key={key} className="turn" data-author={author} style={{ height: '900px' }}>{key}</li>;
- const drawn = (live: 'none' | 'live' | 'stored') => <LanguageProvider language="en"><div className="gw" style={{ height: '800px', display: 'grid' }}>
+ const drawn = (live: 'none' | 'live' | 'stored') => <><div className="gw" style={{ height: '800px', display: 'grid' }}>
   <TranscriptMoves box={box} messages={[]} hasOlder={false} older={async () => false}><div className="transcript" ref={box} style={{ overflowY: 'auto' }}><div className="transcript__col"><ol className="turns">
    {turn('p1', 'person')}{turn('a1', 'agent')}{turn('p2', 'person')}{live === 'live' && <li key="live" className="turn" data-author="agent" data-live="" style={{ height: '900px' }}>live</li>}{live === 'stored' && <>{turn('a2', 'agent')}<li key="a2-routine" className="note" data-kind="routine">a routine it made</li>{turn('a3', 'agent')}</>}
-  </ol></div></div></TranscriptMoves></div></LanguageProvider>;
+  </ol></div></div></TranscriptMoves></div></>;
  const screen = await render(drawn('none'));
  const view = box.current!;
  scrollTo(view, 0);

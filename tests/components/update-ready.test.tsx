@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { Fragment } from 'react';
 import { render } from 'vitest-browser-react';
-import { LanguageProvider } from '@/lib/i18n-client';
 import UpdateReady, { hiddenKey, seenKey } from '@/app/update-ready';
 import { whatsNew } from './whats-new';
 
 // Update ready and What's new (#442), at the foot of the sidebar (app/shell.tsx): one item with its dot, and the updates
 // window it opens (#3409). Nothing opens by itself.
 const person = '20000000-0000-0000-0000-000000000001';
-const entry = (issue: number, date = '2026-11-21') => ({ issue, date, en: { title: `Title ${issue}`, body: `Sentence ${issue}.` }, ar: { title: `عنوان ${issue}`, body: `جملة ${issue}.` } });
+const entry = (issue: number, date = '2026-11-21') => ({ issue, date, en: { title: `Title ${issue}`, body: `Sentence ${issue}.` } });
 const update = { version: 'v1.3.0', date: new Date(Date.now() - 3 * 86400000).toISOString(), entries: [1, 2, 3, 4, 5, 6, 7].map(issue => entry(issue)) };
 const seenAll = () => localStorage.setItem(seenKey(person), JSON.stringify(whatsNew.map(item => item.issue)));
 let answer: () => Promise<Response>;
@@ -21,8 +21,8 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 const answering = (body: object) => { answer = async () => new Response(JSON.stringify(body), { status: 200 }); };
-const tree = (installOwner: boolean, language: 'en' | 'ar' = 'en', key = 0) => <LanguageProvider key={key} language={language}><div className="gw"><UpdateReady person={person} installOwner={installOwner}/></div></LanguageProvider>;
-const shown = (installOwner: boolean, language: 'en' | 'ar' = 'en') => render(tree(installOwner, language));
+const tree = (installOwner: boolean, key = 0) => <Fragment key={key}><div className="gw"><UpdateReady person={person} installOwner={installOwner}/></div></Fragment>;
+const shown = (installOwner: boolean) => render(tree(installOwner));
 // The updates window the item opens.
 const opened = async (screen: Awaited<ReturnType<typeof shown>>, name: RegExp) => {
  await screen.getByRole('button', { name }).click();
@@ -32,7 +32,7 @@ const opened = async (screen: Awaited<ReturnType<typeof shown>>, name: RegExp) =
 };
 // Opening gtmworks again: the same place drawn anew, which asks again.
 const reopened = async (screen: Awaited<ReturnType<typeof shown>>, times: number) => {
- await screen.rerender(tree(true, 'en', times));
+ await screen.rerender(tree(true, times));
  await vi.waitFor(() => expect(asked).toHaveBeenCalledTimes(times));
  await new Promise(resolve => setTimeout(resolve, 50));
 };
@@ -54,16 +54,6 @@ test('the install owner on an older version sees Update ready, with its version,
  await expect.element(screen.getByRole('button', { name: 'Copy the command gtmworks update' })).toBeVisible();
  await expect.element(dialog).toMatchTextContent(/If you didn’t install gtmworks, send this command to whoever did\./);
  expect(asked).toHaveBeenCalledWith('/api/update');
-});
-
-test('the notice reads in Arabic too', async () => {
- seenAll(); answering({ joined: '2026-01-01T00:00:00Z', update: { ...update, entries: [entry(1)] }, shipped: whatsNew });
- const screen = await shown(true, 'ar');
- await expect.element(screen.getByRole('button', { name: 'في تحديث جاهز (جديد)', exact: true })).toBeVisible();
- await opened(screen, /^في تحديث جاهز/);
- await expect.element(screen.getByRole('dialog')).toHaveAccessibleName('التحديثات');
- await expect.element(screen.getByRole('dialog')).toMatchTextContent(/عنوان 1 جملة 1\./);
- await expect.element(screen.getByRole('dialog')).toMatchTextContent(/على السيرفر، شغّل:/);
 });
 
 test('anyone but the install owner sees nothing and asks nothing', async () => {

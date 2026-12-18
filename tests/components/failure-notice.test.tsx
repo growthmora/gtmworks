@@ -1,7 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { FailureNotice } from '@/lib/failure-notice';
-import { LanguageProvider } from '@/lib/i18n-client';
 
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
@@ -22,7 +21,7 @@ const nextTask = () => vi.runOnlyPendingTimersAsync();
 test('a server action that cannot be sent shows the failure and is reported', async () => {
  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
  const reports = browserFetch('Failed to fetch (connection)');
- const screen = await render(<LanguageProvider language="en"><FailureNotice/></LanguageProvider>);
+ const screen = await render(<><FailureNotice/></>);
  await expect(action()).rejects.toThrow('Failed to fetch (connection)');
  await nextTask();
  await expect.element(screen.getByRole('alert')).toBeVisible();
@@ -36,7 +35,7 @@ test('a server action that cannot be sent shows the failure and is reported', as
 test('a server action cut off because the page is going is neither shown nor reported', async () => {
  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
  const reports = browserFetch('Failed to fetch (page left)');
- const notice = <LanguageProvider language="en"><FailureNotice/></LanguageProvider>;
+ const notice = <><FailureNotice/></>;
  const screen = await render(notice);
  await expect(action()).rejects.toThrow('Failed to fetch (page left)');
  window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }));
@@ -51,7 +50,7 @@ test('a server action cut off because the page is going is neither shown nor rep
 test('a page shown again from the back-forward cache reports a failure again', async () => {
  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
  const reports = browserFetch('Failed to fetch (back again)');
- const screen = await render(<LanguageProvider language="en"><FailureNotice/></LanguageProvider>);
+ const screen = await render(<><FailureNotice/></>);
  window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
  window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
  await expect(action()).rejects.toThrow('Failed to fetch (back again)');

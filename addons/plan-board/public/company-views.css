@@ -1,6 +1,5 @@
 /* The workspace's Table and Calendar (#2360): Trello's full-width pages under their own head, with the filter popover and
-   the way back. Values are tokens.css's, from DESIGN.md's `pb-` set (#808); logical properties keep them mirrored in
-   Arabic. The boards home's buttons, popover head and tiles are home.css's. */
+   the way back. Values are tokens.css's, from DESIGN.md's `pb-` set (#808); logical properties throughout. The boards home's buttons, popover head and tiles are home.css's. */
 html body:has(#company-views) { padding: 0; background: var(--pb-page-bg); color: var(--pb-page-text); }
 body:has(#company-views) > .status, body:has(#company-views) > .hint { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 body:has(#company-views) > .shortcuts { inset-block-start: calc(var(--pb-topbar-h) + var(--pb-space-lg)); }

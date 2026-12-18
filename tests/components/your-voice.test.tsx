@@ -2,9 +2,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import YourVoice from '@/app/settings-your-voice';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { ToastHost } from '@/app/toast';
-import type { Language } from '@/lib/i18n.mjs';
 import type { VoicePreferences } from '@/lib/voice-preferences.mjs';
 import '@/app/tokens.css';
 import '@/app/shell.css';
@@ -16,10 +14,10 @@ import '@/app/settings.css';
 // come from both catalogues.
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 const none: VoicePreferences = { longestRecording: null, turnEnd: null, thinkingSound: null };
-function draw(preferences: VoicePreferences = none, answer = '', language: Language = 'en', asked = 0) {
+function draw(preferences: VoicePreferences = none, answer = '', asked = 0) {
  const forms: Record<string, string>[] = [];
  const save = vi.fn(async (_state: string, form: FormData) => { forms.push(Object.fromEntries(form) as Record<string, string>); return answer; });
- const screen = render(<LanguageProvider language={language}><div className="gw"><div className="sov"><YourVoice preferences={preferences} asked={asked} save={save} /></div></div><ToastHost /></LanguageProvider>);
+ const screen = render(<><div className="gw"><div className="sov"><YourVoice preferences={preferences} asked={asked} save={save} /></div></div><ToastHost /></>);
  return { screen, forms, save };
 }
 
@@ -105,27 +103,9 @@ test('a refused save puts the choice back and says why', async () => {
  await expect.element(pause).toHaveValue('1.5');
 });
 
-test('in Arabic the page speaks the catalogue\'s words, the pause select included', async () => {
- const { screen, forms } = draw(none, '', 'ar');
- const page = await screen;
- await expect.element(page.getByRole('combobox', { name: 'أطول تسجيل' })).toBeVisible();
- await expect.element(page.getByText('الإملاء بيقف لوحده عند الطول ده، وبيحتفظ باللي قلته.')).toBeVisible();
- const pause = page.getByRole('combobox', { name: 'آخر دورك' });
- await expect.element(pause).toHaveValue('');
- expect(Array.from((pause.element() as HTMLSelectElement).options).map(option => option.textContent)).toEqual(['اللي متظبط لكل وكيل', '0.5s', '1s', '1.5s', '2.5s']);
- await userEvent.selectOptions(pause, '1.5');
- await expect.poll(() => forms.length).toBe(1);
- expect(forms[0].turnEnd).toBe('1.5');
- await expect.element(page.getByText('اتحفظ: دورك بيخلص بعد سكوت 1.5s')).toBeVisible();
- await userEvent.selectOptions(pause, '');
- await expect.poll(() => forms.length).toBe(2);
- expect(forms[1].turnEnd).toBe('');
- await expect.element(page.getByText('اتحفظ: دورك بيخلص بعد السكوت اللي متظبط لكل وكيل')).toBeVisible();
-});
-
 test('the preferences the page is drawn again with are shown, as a section read afresh after the router\'s older copy brings them (#3121)', async () => {
  const save = vi.fn(async () => '');
- const drawn = (preferences: VoicePreferences, asked: number) => <LanguageProvider language="en"><div className="gw"><div className="sov"><YourVoice preferences={preferences} asked={asked} save={save} /></div></div></LanguageProvider>;
+ const drawn = (preferences: VoicePreferences, asked: number) => <><div className="gw"><div className="sov"><YourVoice preferences={preferences} asked={asked} save={save} /></div></div></>;
  const page = await render(drawn(none, 1));
  const limit = page.getByRole('combobox', { name: 'Longest recording' });
  await expect.element(limit).toHaveValue('');
@@ -142,7 +122,7 @@ test('the preferences the page is drawn again with are shown, as a section read 
 
 test('a read from before the last kept save never puts older choices back; a read drawn after it, even one made elsewhere, is shown (#3160)', async () => {
  const save = vi.fn(async () => '');
- const drawn = (preferences: VoicePreferences, asked: number) => <LanguageProvider language="en"><div className="gw"><div className="sov"><YourVoice preferences={preferences} asked={asked} save={save} /></div></div></LanguageProvider>;
+ const drawn = (preferences: VoicePreferences, asked: number) => <><div className="gw"><div className="sov"><YourVoice preferences={preferences} asked={asked} save={save} /></div></div></>;
  const page = await render(drawn({ longestRecording: 120, turnEnd: 1, thinkingSound: null }, 1));
  const limit = page.getByRole('combobox', { name: 'Longest recording' });
  await userEvent.selectOptions(limit, '30');

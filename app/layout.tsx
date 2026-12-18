@@ -20,4 +20,4 @@ export const viewport: Viewport = { themeColor: '#1C1C1C' };
 // The page says it is wired once its first draw committed (lib/wired.tsx, #3226): `data-wired` is `false` as drawn, and
 // `Wired`, last, sets it, so its effect runs after the others of that draw. React keeps the attribute it drew and never
 // writes it again, as it does not change.
-export default function Layout({children}:{children:React.ReactNode}) { return <html lang="en" data-wired="false" className={plex.variable}><body><script dangerouslySetInnerHTML={{__html:earlyErrorsScript}}/><script dangerouslySetInnerHTML={{__html:earlyEnterScript}}/><NavigationFeedback /><FailureNotice /><ClientErrorReporter /><InstallUse /><ToastHost />{children}<Wired /></body></html>; }
+export default function Layout({children}:{children:React.ReactNode}) { return <html lang="en" dir="ltr" data-wired="false" className={plex.variable}><body><script dangerouslySetInnerHTML={{__html:earlyErrorsScript}}/><script dangerouslySetInnerHTML={{__html:earlyEnterScript}}/><NavigationFeedback /><FailureNotice /><ClientErrorReporter /><InstallUse /><ToastHost />{children}<Wired /></body></html>; }

@@ -5,10 +5,8 @@ import { AgentsStatus } from '@/app/settings-providers-status';
 import type { AgentModels } from '@/app/settings-models';
 import { ToastHost } from '@/app/toast';
 import { agentsAnswering, type AnsweringAccount } from '@/lib/agents-answering.mjs';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { messages as appMessages } from '@/lib/i18n.mjs';
-const en = appMessages.en;
-const ar = appMessages.ar;
+const en = appMessages;
 import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/settings.css';
@@ -22,9 +20,9 @@ afterEach(() => { vi.unstubAllGlobals(); });
 const back = '2026-12-13T19:40:00.000Z';
 // A time as Settings says it: the hour alone when it is today, with the day otherwise (a run near midnight, or on another
 // day than the fixtures', crosses it).
-const clock = (iso: string, language: 'en' | 'ar' = 'en') => {
+const clock = (iso: string) => {
   const date = new Date(iso); const today = new Date().toDateString() === date.toDateString();
-  return new Intl.DateTimeFormat(language === 'ar' ? 'ar-EG' : 'en', { ...(today ? {} : { weekday: 'short' as const }), hour: 'numeric', minute: '2-digit' }).format(date);
+  return new Intl.DateTimeFormat('en', { ...(today ? {} : { weekday: 'short' as const }), hour: 'numeric', minute: '2-digit' }).format(date);
 };
 const agent = (id: string, name: string, model: string, fallback: string | null = null): AgentModels =>
   ({ id, name, own: true, choosable: true, model, effort: null, settings: [], fallback: { model: fallback } });
@@ -33,11 +31,11 @@ const names: Record<string, string> = { anthropic: 'Claude', 'openai-codex': 'Ch
 const claude = (out: boolean | null, on = true): AnsweringAccount => ({ provider: 'anthropic', on, out });
 const chatgpt: AnsweringAccount = { provider: 'openai-codex', on: true, out: false };
 type Draw = { company: string, agents: AgentModels[], accounts: AnsweringAccount[] | null, limits?: Record<string, string>, owner?: boolean, checkedAt?: number };
-const draw = ({ company, agents, accounts, limits = {}, owner = true, checkedAt = Date.parse('2026-12-13T18:05:00Z') }: Draw, language: 'en' | 'ar' = 'en', handlers = { check: vi.fn(), openAccount: vi.fn() }) => {
+const draw = ({ company, agents, accounts, limits = {}, owner = true, checkedAt = Date.parse('2026-12-13T18:05:00Z') }: Draw, handlers = { check: vi.fn(), openAccount: vi.fn() }) => {
   const answering = agentsAnswering({ agents: agents.map(({ id, name, model, fallback }) => ({ id, name, model, fallback: fallback ?? null })), accounts, known: ['anthropic', 'openai-codex'], limits, options });
-  return render(<LanguageProvider language={language}><ToastHost/>
+  return render(<><ToastHost/>
     <AgentsStatus company={company} owner={owner} answering={answering} unread={false} agents={agents} readAt={Date.now()} providerName={provider => provider ? names[provider] ?? provider : ''}
-      keyed={() => false} checkedAt={checkedAt} check={handlers.check} openAccount={handlers.openAccount} addAccount={null}/></LanguageProvider>);
+      keyed={() => false} checkedAt={checkedAt} check={handlers.check} openAccount={handlers.openAccount} addAccount={null}/></>);
 };
 const head = () => document.querySelector('#md-status-h')?.textContent;
 const line = () => document.querySelector('#md-status-line')?.textContent;
@@ -45,7 +43,7 @@ const rows = () => [...document.querySelectorAll<HTMLElement>('.pvs-agent')].map
 
 test('all answering: the heading says so with when it was last checked, each Agent answers on its model, and Check now reads again', async () => {
   const handlers = { check: vi.fn(), openAccount: vi.fn() };
-  const screen = await draw({ company: 'c-all', agents: [agent('a1', 'Lead', 'anthropic/claude-opus-4-6'), agent('a2', 'Coder', 'openai-codex/gpt-5')], accounts: [claude(false), chatgpt] }, 'en', handlers);
+  const screen = await draw({ company: 'c-all', agents: [agent('a1', 'Lead', 'anthropic/claude-opus-4-6'), agent('a2', 'Coder', 'openai-codex/gpt-5')], accounts: [claude(false), chatgpt] }, handlers);
   expect(head()).toBe(en.settingsStatusAll);
   expect(document.querySelector('.pvs-mark')?.classList.contains('pvs-mark--all')).toBe(true);
   expect(line()).toBe(en.settingsStatusLastCheck.replace('{0}', clock('2026-12-13T18:05:00Z')));
@@ -77,7 +75,7 @@ test('stopped: how many, why and when the account is back, the stopped Agents fi
   const handlers = { check: vi.fn(), openAccount: vi.fn() };
   const agents = [agent('a3', 'Coder', 'openai-codex/gpt-5'), agent('a1', 'Lead', 'anthropic/claude-opus-4-6'), agent('a2', 'Ads', 'anthropic/claude-opus-4-6')];
   const props = { company: 'c-stopped', agents, accounts: [claude(true), chatgpt], limits: { anthropic: back } };
-  const screen = await draw(props, 'en', handlers);
+  const screen = await draw(props, handlers);
   expect(head()).toBe(en.settingsStatusStoppedTwo);
   expect(document.querySelector('.pvs-mark')?.classList.contains('pvs-mark--stopped')).toBe(true);
   expect(line()).toBe(`${en.settingsStatusLimitUntil.replace('{0}', 'Claude').replace('{1}', clock(back))} ${en.settingsStatusNoFallback}`);
@@ -90,9 +88,9 @@ test('stopped: how many, why and when the account is back, the stopped Agents fi
   await screen.getByRole('button', { name: en.settingsStatusContinue.replace('{0}', 'gpt-5') }).click();
   await expect.poll(() => sent).toEqual([{ company: 'c-stopped', value: 'openai-codex/gpt-5' }]);
   // The status reads the Fallback model each Agent now holds: they answer on it until Claude is back.
-  await screen.rerender(<LanguageProvider language="en"><ToastHost/>
+  await screen.rerender(<><ToastHost/>
     <AgentsStatus company="c-stopped" owner answering={agentsAnswering({ agents: agents.map(({ id, name, model }) => ({ id, name, model, fallback: { model: 'openai-codex/gpt-5' } })), accounts: props.accounts, known: ['anthropic', 'openai-codex'], limits: props.limits, options })}
-      unread={false} agents={agents} readAt={Date.now()} providerName={provider => provider ? names[provider] : ''} keyed={() => false} checkedAt={0} check={handlers.check} openAccount={handlers.openAccount} addAccount={null}/></LanguageProvider>);
+      unread={false} agents={agents} readAt={Date.now()} providerName={provider => provider ? names[provider] : ''} keyed={() => false} checkedAt={0} check={handlers.check} openAccount={handlers.openAccount} addAccount={null}/></>);
   expect(head()).toBe(en.settingsStatusAll);
   // Undo, in the toast, applies what they held before: no Fallback model.
   await page.getByRole('button', { name: en.settingsUndo }).click();
@@ -146,16 +144,16 @@ test('stopped by an account switched off or removed says which, and a member get
   expect(rows()[0]).toEqual(['a1', 'stopped', en.settingsStatusAgentStopped]);
   expect(document.querySelector('#md-status-continue')).toBeNull();
   await off.unmount();
-  await draw({ company: 'c-removed', agents: [lead, agent('a2', 'Coder', 'openai-codex/gpt-5')], accounts: [chatgpt] }, 'ar');
-  expect(head()).toBe(ar.settingsStatusStoppedOne);
-  expect(line()).toBe(`${ar.settingsStatusRemoved.replace('{0}', 'Claude')} ${ar.settingsStatusNoFallback}`);
-  expect(document.querySelector('#md-status-continue')?.textContent).toBe(ar.settingsStatusContinue.replace('{0}', 'gpt-5'));
-  expect(document.querySelector('#md-status-open')?.textContent).toBe(ar.settingsStatusAddAccount.replace('{0}', 'Claude'));
+  await draw({ company: 'c-removed', agents: [lead, agent('a2', 'Coder', 'openai-codex/gpt-5')], accounts: [chatgpt] });
+  expect(head()).toBe(en.settingsStatusStoppedOne);
+  expect(line()).toBe(`${en.settingsStatusRemoved.replace('{0}', 'Claude')} ${en.settingsStatusNoFallback}`);
+  expect(document.querySelector('#md-status-continue')?.textContent).toBe(en.settingsStatusContinue.replace('{0}', 'gpt-5'));
+  expect(document.querySelector('#md-status-open')?.textContent).toBe(en.settingsStatusAddAccount.replace('{0}', 'Claude'));
 });
 
 test('not sure: the heading names who, when the last answer came, and Try again reads again', async () => {
   const handlers = { check: vi.fn(), openAccount: vi.fn() };
-  const screen = await draw({ company: 'c-unsure', agents: [agent('a1', 'Lead', 'anthropic/claude-opus-4-6'), agent('a2', 'Coder', 'openai-codex/gpt-5')], accounts: [claude(null), chatgpt] }, 'en', handlers);
+  const screen = await draw({ company: 'c-unsure', agents: [agent('a1', 'Lead', 'anthropic/claude-opus-4-6'), agent('a2', 'Coder', 'openai-codex/gpt-5')], accounts: [claude(null), chatgpt] }, handlers);
   expect(head()).toBe(en.settingsStatusUnsure.replace('{0}', 'Lead'));
   expect(document.querySelector('.pvs-mark')?.classList.contains('pvs-mark--unknown')).toBe(true);
   expect(line()).toBe(en.settingsStatusLastAnswer.replace('{0}', clock('2026-12-13T18:05:00Z')));
@@ -164,6 +162,6 @@ test('not sure: the heading names who, when the last answer came, and Try again 
   expect(handlers.check).toHaveBeenCalledTimes(1);
   await screen.unmount();
   // Accounts that could not be read leave every Agent not sure.
-  await draw({ company: 'c-unread', agents: [agent('a1', 'Lead', 'anthropic/claude-opus-4-6')], accounts: null }, 'ar');
-  expect(head()).toBe(ar.settingsStatusUnsure.replace('{0}', ar.settingsStatusTheAgents));
+  await draw({ company: 'c-unread', agents: [agent('a1', 'Lead', 'anthropic/claude-opus-4-6')], accounts: null });
+  expect(head()).toBe(en.settingsStatusUnsure.replace('{0}', en.settingsStatusTheAgents));
 });

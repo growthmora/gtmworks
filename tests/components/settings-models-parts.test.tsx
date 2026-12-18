@@ -1,10 +1,8 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { ModelsParts } from '@/app/settings-models-parts';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { messages as appMessages } from '@/lib/i18n.mjs';
-const en = appMessages.en;
-const ar = appMessages.ar;
+const en = appMessages;
 import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/settings.css';
@@ -40,15 +38,15 @@ const stub = (answer: (part: string) => object | Promise<object> | 'fail' | 'nev
   if (given instanceof Promise) return given.then(body => new Response(JSON.stringify({ data: body, readAt: Date.now() }), { status: 200 }));
   return Promise.resolve(new Response(JSON.stringify({ data: given, readAt: Date.now() }), { status: 200 }));
 });
-const draw = (company: string, language: 'en' | 'ar' = 'en', asked = 1) => render(<LanguageProvider language={language}>
+const draw = (company: string, asked = 1) => render(<>
   <ModelsParts company={company} companyName="RS Learning" owner names={{}} order={{}} asked={asked}/>
-</LanguageProvider>);
+</>);
 
-for (const [language, words] of [['en', en], ['ar', ar]] as const) test(`a part on its first read says so while the others fill in (${language})`, async () => {
+test(`a part on its first read says so while the others fill in`, async () => {
   stub(part => part === 'signIns' ? 'never' : read[part] as object);
-  const screen = await draw(`co-first-${language}`, language);
+  const screen = await draw('co-first');
   await expect.poll(() => document.querySelector('#md-default-value')?.textContent).toBe('claude-opus-4-6');
-  await expect.element(screen.getByText(words.settingsPartReading).first()).toBeVisible();
+  await expect.element(screen.getByText(en.settingsPartReading).first()).toBeVisible();
 });
 
 test('a failed read with no good read shows its own line and the other parts stay', async () => {
@@ -103,7 +101,7 @@ test('an account added while the key pool fails shows at once, and only the quot
   const connected = { ...read.signIns as object, signIns: { 'openai-codex': { state: 'notConnected', flow: 'device_code' }, anthropic: { state: 'connected', flow: 'external' } },
     accounts: [{ provider: 'anthropic', account: 'acct-1', exhausted: false }], keysOut: null };
   stub(part => part === 'keysOut' ? { keysOut: null } : part === 'signIns' ? connected : read[part] as object);
-  const again = await draw(company, 'en', 2);
+  const again = await draw(company, 2);
   await expect.poll(() => document.querySelector('#pv-row-sub-anthropic-acct-1'), { timeout: 8000 }).not.toBeNull();
   await expect.element(again.getByRole('status').filter({ hasText: en.settingsPartReadAgain })).toBeVisible();
   // Its quota is still read again behind the list: the tree goes, so it holds no read of the next test's.
@@ -118,7 +116,7 @@ test('a stopped Engine\'s answer replaces a kept list and says the Engine is not
   await expect.poll(() => document.querySelector('#pv-row-key-anthropic-state')?.textContent).toBe(en.providersWorking);
   await first.unmount();
   stub(part => part === 'signIns' ? { profile: null, profiles: null, signIns: null, noEngine: true } : part === 'keysOut' ? { keysOut: null, noEngine: true } : read[part] as object);
-  const again = await draw(company, 'en', 2);
+  const again = await draw(company, 2);
   await expect.poll(() => document.querySelector('#sub-no-engine')?.textContent, { timeout: 8000 }).toBe(en.noEngine);
   expect(document.querySelector('#pv-read-again')).toBeNull();
   // #3109: the open tab asks again on the pause, and once the Engine is back its list replaces "isn't running".
@@ -138,7 +136,7 @@ test('a key quota read that fails after a good one says the list is read again',
   expect(document.querySelector('#pv-read-again')).toBeNull();
   // The next read of the quota alone, asked by a save that draws the section again, fails.
   quota = 'fail';
-  await screen.rerender(<LanguageProvider language="en"><ModelsParts company="co-quota-3109" companyName="RS Learning" owner names={{}} order={{}} asked={2}/></LanguageProvider>);
+  await screen.rerender(<><ModelsParts company="co-quota-3109" companyName="RS Learning" owner names={{}} order={{}} asked={2}/></>);
   await expect.poll(() => document.querySelector('#pv-read-again')?.textContent, { timeout: 8000 }).toBe(en.settingsPartReadAgain);
   quota = 'good';
   await expect.poll(() => document.querySelector('#pv-read-again'), { timeout: 15000 }).toBeNull();
@@ -151,7 +149,7 @@ test('a failed read keeps the last good read and says it is read again', async (
   await expect.poll(() => document.querySelector('#md-default-value')?.textContent).toBe('claude-opus-4-6');
   await first.unmount();
   stub(part => part === 'models' ? 'fail' : read[part] as object);
-  const again = await draw('co-kept', 'en', 2);
+  const again = await draw('co-kept', 2);
   await expect.element(again.getByRole('status').filter({ hasText: en.settingsPartReadAgain })).toBeVisible();
   expect(document.querySelector('#md-default-value')?.textContent).toBe('claude-opus-4-6');
 });
@@ -212,7 +210,7 @@ test('a kept quota read older than the sign-ins is not shown while the quota is 
   const pending = new Promise<object>(done => { answer = () => done({ keysOut: [], agentsOut: { a1: {}, a2: {} } }); });
   stub(part => part === 'models' ? models : part === 'keysOut' ? pending : part === 'signIns'
     ? { ...read.signIns as object, keysOut: [], agentsOut: { a1: { 'anthropic/claude-opus-4-6': reset }, a2: null }, agentsUnread: true } : read[part] as object);
-  const again = await draw(company, 'en', 2);
+  const again = await draw(company, 2);
   await expect.poll(() => document.querySelector('#md-status-a1')?.getAttribute('data-state')).toBe('stopped');
   expect(document.querySelector('#md-status-a2')?.getAttribute('data-state')).toBe('unsure');
   answer();

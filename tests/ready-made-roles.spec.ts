@@ -201,29 +201,6 @@ test('a card\'s App tiles say which App the Company connected, and open Connect 
  } finally { held.config=before; fake.settings.appTokens.delete(`${profile}:meta-ads`); }
 });
 
-test('in Arabic the link and the gallery speak Arabic, and the pick names the role in English too',async({page})=>{
- test.setTimeout(120000);
- await laneRunAsync(`update public.people set language='ar' where id='${omar}'`);
- try {
-  await open(page,'omar@example.com','/c/rs-learning/chat?new=agent');
-  await page.locator('.new-hint').getByRole('link',{name:'أو اختار من الجاهزين'}).click();
-  const arabic=page.getByRole('dialog',{name:'وكلاء جاهزين لـ RS Learning'});
-  await expect(arabic.locator('.tpl__role').first()).toHaveText('مدير إعلانات Meta');
-  // #2983: the writer's card in Arabic says it leaves each article a draft for the person to publish, and shows no tool.
-  const writer=arabic.locator('.tpl').filter({has:page.getByRole('heading',{name:'كاتب محتوى SEO'})});
-  await expect(writer.locator('.tpl__line')).toHaveText('بيكتب مقالات طويلة على كلمات ليها بحث، ويسيب كل مقال مسودة عشان انت تنشره.');
-  await expect(writer.locator('.tpl__hand')).toHaveText('بيسيب كل مقال مسودة، وانت اللي تنشره.');
-  await expect(writer.locator('.tool-tile')).toHaveCount(0);
-  await expect(arabic.locator('.tpl').filter({hasText:'WordPress'})).toHaveCount(0);
-  await expect(arabic.locator('.tpl .tool-tile')).toHaveCount(3);
-  await arabic.getByRole('button',{name:'ضيف مدير إعلانات Meta'}).click();
-  await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
-  const arabicAsk='اعملي وكيل «مدير إعلانات Meta» زي اللي في الجاهزين (Meta ads manager)';
-  await expect(page.locator('.msg[data-author=person]')).toContainText(arabicAsk);
-  await expect.poll(()=>sentIn(conversationOf(page)),{timeout:30000}).toEqual([pickOf(arabicAsk,'meta','واعمله بالتعليمات دي كأول تعليمات ليه، زي ما هي:')]);
- } finally { await laneRunAsync(`update public.people set language='en' where id='${omar}'`); }
-});
-
 test('a Company worked alone hears the alone wording: no team, and the coder hands its merge to the Owner',async({page})=>{
  // R&S Consultations, where Omar is the only Member, worked alone, with a Lead of its own (never called here).
  const [rs,connection,itsLead]=['10000000-0000-0000-0000-000000000002',randomUUID(),randomUUID()];

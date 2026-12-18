@@ -1,7 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { RoutinesSection } from '@/app/settings-routines';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 import type { AgentRoutines } from '@/lib/agent-routines.mjs';
@@ -22,7 +21,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); toast.mockClear()
 const routine = (id: string, on: boolean): Routine => ({ id, name: `Routine ${id}`, prompt: 'Write the weekly recap.', schedule: { kind: 'cron', expr: '0 9 * * 1', minutes: null, display: '0 9 * * 1' }, timezone: null, on,
  state: on ? 'scheduled' : 'paused', nextRunAt: null, lastRunAt: null, lastStatus: null, lastError: null, toTeamChat: false, model: null, skills: [] });
 const agents: AgentRoutines[] = [{ agent: 'a1', name: 'Lead', connection: 'c-a1', main: true, state: 'found', routines: [routine('1', true)] }];
-const view = (canManage: boolean) => render(<LanguageProvider language="en"><RoutinesSection company="co" state="found" agents={agents} canManage={canManage} now={new Date().toISOString()}/></LanguageProvider>);
+const view = (canManage: boolean) => render(<><RoutinesSection company="co" state="found" agents={agents} canManage={canManage} now={new Date().toISOString()}/></>);
 
 // The four Roles as Settings offers Add: the Administrator and the Manager may turn the switch, so they get the choice.
 // A Contributor and a Viewer get no add form at all, and so no choice.
@@ -86,7 +85,7 @@ const grouped = (): AgentRoutines[] => [
  { ...agents[0], routines: Array.from({ length: 12 }, (_, index) => routine(`l${index}`, true)) } as AgentRoutines,
  { agent: 'a2', name: 'Ads', connection: 'c-a2', main: false, state: 'found', routines: [routine('a-1', true)] },
 ];
-const drawn = (list: AgentRoutines[]) => render(<LanguageProvider language="en"><RoutinesSection company="co" state="found" agents={list} canManage now={new Date().toISOString()}/></LanguageProvider>);
+const drawn = (list: AgentRoutines[]) => render(<><RoutinesSection company="co" state="found" agents={list} canManage now={new Date().toISOString()}/></>);
 async function addToAds(screen: Awaited<ReturnType<typeof drawn>>) {
  await screen.getByRole('button', { name: 'Add a routine' }).last().click();
  await screen.getByLabelText('What to do').fill('Check the ads');
@@ -102,7 +101,7 @@ test('a routine added to an Agent far down the list is brought into view, marked
  const screen = await drawn(list);
  await addToAds(screen);
  const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
- await screen.rerender(<LanguageProvider language="en"><RoutinesSection company="co" state="found" agents={withNew(list)} canManage now={new Date().toISOString()}/></LanguageProvider>);
+ await screen.rerender(<><RoutinesSection company="co" state="found" agents={withNew(list)} canManage now={new Date().toISOString()}/></>);
  await expect.poll(() => scroll.mock.calls.length).toBe(1);
  expect(scroll.mock.calls[0][0]).toMatchObject({ block: 'nearest', behavior: 'smooth' });
  const row = document.querySelector<HTMLElement>('.rt-row[data-rt="new"]')!;
@@ -119,7 +118,7 @@ test('with reduced motion the new row is scrolled to at once', async () => {
  const screen = await drawn(list);
  await addToAds(screen);
  const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
- await screen.rerender(<LanguageProvider language="en"><RoutinesSection company="co" state="found" agents={withNew(list)} canManage now={new Date().toISOString()}/></LanguageProvider>);
+ await screen.rerender(<><RoutinesSection company="co" state="found" agents={withNew(list)} canManage now={new Date().toISOString()}/></>);
  await expect.poll(() => scroll.mock.calls.length).toBe(1);
  expect(scroll.mock.calls[0][0]).toMatchObject({ behavior: 'auto' });
 });

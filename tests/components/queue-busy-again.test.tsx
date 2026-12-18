@@ -1,7 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { ConversationComposer } from '@/app/conversation/composer';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { readQueue } from '@/app/conversation/queue-store';
 import { fakeClock, untilDrawn } from './fake-clock';
 
@@ -29,8 +28,8 @@ test('a queued message the server refused because a Turn still ran is handed ove
  });
  fakeClock();
  const record = { conversation: { id: conversation, agent_id: 'a-1', agent_name: 'Lead', face: 'c-1' }, messages: [], usage: null, pending: false, failed: false, working: null, canStop: false };
- await render(<LanguageProvider language="en"><ConversationComposer company="co-1" conversation={record.conversation} record={record} writer asked={() => {}} sending={() => () => false} usage={false}
-  turn={{ busy: false, held: false, person }}/></LanguageProvider>);
+ await render(<><ConversationComposer company="co-1" conversation={record.conversation} record={record} writer asked={() => {}} sending={() => () => false} usage={false}
+  turn={{ busy: false, held: false, person }}/></>);
  await untilDrawn(() => hands.length === 1, 'the first hand-off');
  expect(hands[0]).toMatchObject({ message: 'Finish the list', sendKey: 'k-1', idle: true });
  await untilDrawn(() => readQueue(person, conversation).entries[0]?.handing !== true, 'the refusal');

@@ -4,7 +4,6 @@ import { mkdir } from 'node:fs/promises';
 import { laneHermes } from './lane-hermes';
 import { isEngineRead } from './fake-hermes.mjs';
 import { signIn } from './sign-in';
-import { chooseLanguageInSettings } from './choose-language';
 
 // Spec #831 (#837, #2155): a person changes a Task after it is made, on the Company's fake Engine: its title and
 // description, one to-do ticked in place, the Task it waits for and its column, carried on the board or chosen in the
@@ -110,8 +109,8 @@ test('a Member renames a Task, edits its description and ticks one to-do: each c
 });
 
 // #2977: the Activity names who edited a Task's title or description: the person, from the event gtmworks's plugin wrote,
-// and an Agent, from its Run open when the Engine's edit_task ran; in English and in Egyptian Arabic.
-test('the Activity names who edited the title and the description, a person or an Agent, in both languages',async({page})=>{
+// and an Agent, from its Run open when the Engine's edit_task ran.
+test('the Activity names who edited the title and the description, a person or an Agent',async({page})=>{
  const id=put({title:'Webinar outline',status:'running',assignee:adsProfile,body:'Three parts.'});
  kanban().run(id,{profile:adsProfile});
  await signIn(page,'omar@example.com',`${board}?card=${id}`);
@@ -136,14 +135,6 @@ test('the Activity names who edited the title and the description, a person or a
  await expect(sheet.getByRole('tabpanel')).not.toContainText('Three parts.');
  await mkdir('test-results/screenshots',{recursive:true});
  await page.screenshot({path:'test-results/screenshots/card-edit-activity-en.png'});
- await chooseLanguageInSettings(page,'ar');
- try {
-  await page.goto(`${board}?card=${id}`);
-  await sheet.getByRole('tab',{name:/^النشاط \d+$/}).click();
-  await expect(edits().locator('.lg-line')).toHaveText(['اسم المهمة اتغيّر','الوصف اتعدّل','الوصف اتعدّل']);
-  await expect(edits().locator('.lg-meta')).toContainText([/عمر/,/عمر/,/Ads/]);
-  await page.screenshot({path:'test-results/screenshots/card-edit-activity-ar.png'});
- } finally { await chooseLanguageInSettings(page,'en'); }
 });
 
 test('two people editing one Card: the second save does not undo the first one\'s other field, and a save over a change made since is refused once with the words kept, and the next one lands over the Card as it is now',async({page,browser})=>{

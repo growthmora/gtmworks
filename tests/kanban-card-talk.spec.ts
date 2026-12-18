@@ -3,7 +3,6 @@ import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { isEngineRead } from './fake-hermes.mjs';
 import { signIn } from './sign-in';
-import { chooseLanguageInSettings } from './choose-language';
 
 // Spec #831 (#838): a person talks to the work on a Card in its window (design-reference-card: cwComposerHTML,
 // cwCalloutHTML, cwSideHTML's stop and start) over the Company's fake Engine. A comment shows under the writer's name for
@@ -151,8 +150,8 @@ test('a Card stopped after two failures shows its symbol and a Continue that ask
 });
 
 // #2984: a Card the provider's usage limit stopped says so, when the limit resets as the Engine's error says, and that
-// Continue before then stops the same way; a Card stopped by anything else keeps its words. Both, in both languages.
-test('a Card stopped by the provider\'s usage limit says so and when it resets; one stopped by anything else says what it said, in English and Arabic',async({page})=>{
+// Continue before then stops the same way; a Card stopped by anything else keeps its words. Both.
+test('a Card stopped by the provider\'s usage limit says so and when it resets; one stopped by anything else says what it said',async({page})=>{
  const kanban=fake.settings.kanban;
  const now=Math.floor(Date.now()/1000);
  const stoppedOn=(title:string,error:string)=>{
@@ -163,25 +162,17 @@ test('a Card stopped by the provider\'s usage limit says so and when it resets; 
  };
  const limited=stoppedOn('Facebook post for the Excel course','pid 26214 exited with code 130 Worker\'s last output: \'HTTP 429: usage limit reached (weekly, resets in 1d 14h). See https://console.example/org_123\'');
  const crashed=stoppedOn('Google Ads numbers for November','pid 26215 exited with code 1');
- const words={
-  en:{call:'Stopped after 2 tries',limit:/^The provider’s usage limit stopped it after two tries\. The limit resets around .+\. Continue before then stops the same way\.$/,
-   other:'It failed twice in a row and stopped. Continue asks it to try again.'},
-  ar:{call:'وقف بعد محاولتين',limit:/^وقف بعد محاولتين عشان حد الاستخدام عند المزوّد خلص\. الحد بيتجدّد حوالي .+\. لو دوست «كمّل» قبلها هيقف بنفس الطريقة\.$/,
-   other:'وقع مرتين ورا بعض فوقف. «كمّل» بيخلّيه يحاول تاني.'}};
+ const words={call:'Stopped after 2 tries',limit:/^The provider’s usage limit stopped it after two tries\. The limit resets around .+\. Continue before then stops the same way\.$/,
+  other:'It failed twice in a row and stopped. Continue asks it to try again.'};
  await signIn(page,'omar@example.com',board);
- try {
-  for(const language of ['en','ar'] as const) {
-   await chooseLanguageInSettings(page,language);
-   for(const [card,said] of [[limited,words[language].limit],[crashed,words[language].other]] as const) {
-    await page.goto(`${board}?card=${card}`);
-    const callout=windowOf(page).getByRole('region',{name:words[language].call});
-    await expect(callout.locator('.cw-call__q')).toHaveText(said);
-    await expect(callout.getByRole('button',{name:language==='en'?'Continue':'كمّل'})).toBeVisible();
-    // The Engine's own error is not drawn in the callout: no process, no provider's console.
-    await expect(callout).not.toContainText('org_123');
-   }
-  }
- } finally { await chooseLanguageInSettings(page,'en'); }
+ for(const [card,said] of [[limited,words.limit],[crashed,words.other]] as const) {
+  await page.goto(`${board}?card=${card}`);
+  const callout=windowOf(page).getByRole('region',{name:words.call});
+  await expect(callout.locator('.cw-call__q')).toHaveText(said);
+  await expect(callout.getByRole('button',{name:'Continue'})).toBeVisible();
+  // The Engine's own error is not drawn in the callout: no process, no provider's console.
+  await expect(callout).not.toContainText('org_123');
+ }
 });
 
 test('a Viewer reads the comments and the question and writes nothing; the server refuses them before the Engine',async({page})=>{

@@ -1,10 +1,8 @@
 import { test, expect } from './fresh-seed';
 import type { Locator, Page } from '@playwright/test';
 import { signIn } from './sign-in';
-import { execFileSync } from 'node:child_process';
 import { messages as appMessages } from '../lib/i18n.mjs';
-const en = appMessages.en;
-const ar = appMessages.ar;
+const en = appMessages;
 
 // #614: Settings rows stay short. A page or a section names itself with no paragraph under it, a row carries at most one
 // short grey line, and the longer help waits behind an "i" that a mouse, the keyboard or a tap opens and closes.
@@ -13,16 +11,8 @@ const sections = ['company', 'members', 'agents', 'learning', 'models', 'apps', 
 // The explanations that were paragraphs under a name, by catalogue key; none may show until its "i" is opened.
 const help = ['settingsCompanySub', 'settingsAgentsSub', 'settingsTalkTip', 'settingsUsageSub', 'settingsAccountSub', 'settingsModelsSub',
  'settingsKnowledgeSub', 'settingsLearningSub', 'settingsBackupSub', 'settingsRoutinesSub', 'settingsTeamHint',
- 'settingsModelsDefaultHint', 'settingsModelsEachHint', 'settingsSpeechHint', 'settingsLearnOwnerHint', 'settingsChatsStayArabic'] as const;
+ 'settingsModelsDefaultHint', 'settingsModelsEachHint', 'settingsSpeechHint', 'settingsLearnOwnerHint'] as const;
 const overlayOf = (page: Page) => page.locator('.sov');
-// The Owner's interface language, set on the account as settings-overlay.spec does, then read back from the page.
-const owner = '20000000-0000-0000-0000-000000000001';
-const query = (sql: string) => execFileSync('npx', ['--no-install', 'supabase', 'db', 'query', sql, '-o', 'json', '--agent', 'no'], { encoding: 'utf8' });
-async function speak(page: Page, language: 'en' | 'ar') {
- query(`update public.people set language='${language}' where id='${owner}'`);
- await page.reload();
- await expect(page.locator('html')).toHaveAttribute('lang', language);
-}
 
 
 async function expectConcise(page: Page, catalogue: Record<string, string>) {
@@ -37,17 +27,12 @@ async function expectConcise(page: Page, catalogue: Record<string, string>) {
 }
 const shown = (info: Locator) => info.locator('.info__pop');
 
-test('every Settings page names itself without a paragraph under it, in English and in Arabic', async ({ page }) => {
+test('every Settings page names itself without a paragraph under it', async ({ page }) => {
  await signIn(page, 'omar@example.com', '/c/rs-learning/settings');
- try {
-  for (const [language, catalogue] of [['ar', ar], ['en', en]] as const) {
-   await speak(page, language);
-   for (const section of sections) {
-    await page.goto(`/c/rs-learning/settings?section=${section}`);
-    await expectConcise(page, catalogue);
-   }
-  }
- } finally { query(`update public.people set language='en' where id='${owner}'`); }
+ for (const section of sections) {
+  await page.goto(`/c/rs-learning/settings?section=${section}`);
+  await expectConcise(page, en);
+ }
 });
 
 test('the help opens on a resting mouse and the keyboard, and Escape closes it without closing Settings', async ({ page }) => {
@@ -80,12 +65,11 @@ test('the help opens on a resting mouse and the keyboard, and Escape closes it w
  await expect(overlay).toHaveCount(0);
 });
 
-test('on an Arabic phone a tap opens the help inside the screen and a tap elsewhere closes it', async ({ browser, baseURL }) => {
+test('on a phone a tap opens the help inside the screen and a tap elsewhere closes it', async ({ browser, baseURL }) => {
  const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
  const page = await context.newPage();
  try {
   await signIn(page, 'omar@example.com', '/c/rs-learning/settings?section=account');
-  await speak(page, 'ar');
   for (const section of ['company', 'models', 'learning']) {
    await page.goto(`/c/rs-learning/settings?section=${section}`);
    const info = overlayOf(page).locator('.sov-head .info');
@@ -96,9 +80,9 @@ test('on an Arabic phone a tap opens the help inside the screen and a tap elsewh
    expect(box.x).toBeGreaterThanOrEqual(16);
    expect(box.x + box.width).toBeLessThanOrEqual(390 - 16);
    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-   await page.screenshot({ path: test.info().outputPath(`help-${section}-ar-390.png`) });
+   await page.screenshot({ path: test.info().outputPath(`help-${section}-390.png`) });
    await overlayOf(page).locator('#sov-h').tap();
    await expect(shown(info)).toBeHidden();
   }
- } finally { await context.close(); query(`update public.people set language='en' where id='${owner}'`); }
+ } finally { await context.close(); }
 });

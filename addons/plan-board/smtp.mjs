@@ -47,15 +47,14 @@ const escaped=text=>text.replace(/[&<>"]/g,character=>({'&':'&amp;','<':'&lt;','
 
 /**
  * One email as it is sent (RFC 5322, MIME): from the install's address with its name, to one person, its subject, and its
- * text both plain and as HTML in the person's direction (right to left in Arabic), each line of the HTML its own
- * paragraph and each address in it a link. @param {{from:{address:string,name:string},to:string,subject:string,text:string,
- * language:'en'|'ar',date?:Date}} mail @returns {string}
+ * text both plain and as HTML, in English (ADR 0070), each line of the HTML its own paragraph in its own words' direction
+ * (a comment quoted in Arabic reads right to left) and each address in it a link.
+ * @param {{from:{address:string,name:string},to:string,subject:string,text:string,date?:Date}} mail @returns {string}
  */
-export function composeMail({from,to,subject,text,language,date=new Date()}) {
+export function composeMail({from,to,subject,text,date=new Date()}) {
  const boundary=`plan-board-${randomBytes(12).toString('hex')}`;
- const direction=language==='ar'?'rtl':'ltr';
- const lines=text.split('\n').map(line=>line?`<p style="margin:0 0 8px">${escaped(line).replace(/https?:\/\/[^\s<>"]+/g,address=>`<a href="${address}">${address}</a>`)}</p>`:'');
- const html=`<!doctype html><html lang="${language}" dir="${direction}"><body style="font-family:sans-serif" dir="${direction}">${lines.join('')}</body></html>`;
+ const lines=text.split('\n').map(line=>line?`<p dir="auto" style="margin:0 0 8px">${escaped(line).replace(/https?:\/\/[^\s<>"]+/g,address=>`<a href="${address}">${address}</a>`)}</p>`:'');
+ const html=`<!doctype html><html lang="en"><body style="font-family:sans-serif">${lines.join('')}</body></html>`;
  return [
   `From: ${from.name?`${headerText(from.name)} `:''}<${from.address}>`,
   `To: <${to}>`,
@@ -65,7 +64,7 @@ export function composeMail({from,to,subject,text,language,date=new Date()}) {
   'MIME-Version: 1.0',
   // Told apart from a person's own mail: an automatic message, which a mailbox does not answer with its own.
   'Auto-Submitted: auto-generated',
-  `Content-Language: ${language}`,
+  'Content-Language: en',
   `Content-Type: multipart/alternative; boundary="${boundary}"`,
   '',
   `--${boundary}`,'Content-Type: text/plain; charset=utf-8','Content-Transfer-Encoding: base64','',base64Lines(text),

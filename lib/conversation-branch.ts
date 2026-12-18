@@ -79,7 +79,7 @@ export async function branchConversation(db:Database,service:Service,{company,pe
  const at=messages.findLastIndex((message:SessionMessage)=>message.role==='assistant'&&idOf(message)===reply);
  const count=messages.slice(0,at+1).filter(carried).length;
  if(at<0||!count) return refused('conversationNotFound',404);
- // Named after the original as the lists name it, in its person's language; with no name free, the Engine names it.
+ // Named after the original as the lists name it; with no name free, the Engine names it.
   const listed=(await listedSessions(db,company,found.agent_id,[found.hermes_session_id]).catch(()=>null))?.get(found.hermes_session_id);
  const title=(listed?.title||(listed?.preview&&referenceWords(listed.preview))||conversationTitle({agent:found.agent_name})).slice(0,titleMost-24);
  const name=await freeName(engine,(conversationEn).conversationBranchName.replace('{0}',title)).catch(()=>null);

@@ -1,4 +1,4 @@
-import { el, t } from './shared.js';
+import { el, locale, t } from './shared.js';
 import { cardOf, cardWindow, datesOf, localDate, localTime, reminderWords, repeatWords, saveDates, zone } from './card.js';
 import { held } from './state.js';
 import { icon } from '../card-icons.js';
@@ -8,9 +8,8 @@ import { popoverHead } from './popover-parts.js';
 // dates, each with its box, the due time, how it repeats and when it reminds. A day pressed in the calendar sets the
 // date of the box last in hand (the due date at first); the boxes stay, so a date is typed as it always was.
 const parsed = text => /^\d{4}-\d{2}-\d{2}$/.test(text) && !Number.isNaN(new Date(`${text}T00:00`).getTime()) && localDate(new Date(`${text}T00:00`)) === text ? new Date(`${text}T00:00`) : null;
-const lang = () => document.documentElement.lang || 'en';
-/** The first day of the week: Saturday in Arabic, as Egypt keeps it, and Sunday in English, as Trello draws it. */
-const weekStart = () => document.documentElement.dir === 'rtl' ? 6 : 0;
+/** The first day of the week: Sunday, as Trello draws it. */
+const weekStart = () => 0;
 
 export function drawDatesPopover(card, close) {
   const shownCard = card;
@@ -53,17 +52,17 @@ export function drawDatesPopover(card, close) {
     const from = startOn.checked ? parsed(startDay.value) : null, to = dueOn.checked ? parsed(dueDay.value) : null;
     // A day pressed keeps the focus through the redraw, so the card's keys (Escape) still reach it.
     const kept = grid.contains(document.activeElement) ? document.activeElement.dataset.day : null;
-    title.textContent = new Intl.DateTimeFormat(lang(), { month: 'long', year: 'numeric' }).format(month);
+    title.textContent = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(month);
     const first = (month.getDay() - weekStart() + 7) % 7;
     // The grid has one tab stop: the day the boxes name, or else the month's first when they name none of this month.
     const named = [to, from, now].map(one => one && localDate(one)).find(one => one && one.slice(0, 7) === localDate(month).slice(0, 7)) ?? localDate(month);
-    const days = [...Array(7)].map((_, index) => el('span', { class: 'dp-week', 'aria-hidden': 'true', text: new Intl.DateTimeFormat(lang(), { weekday: lang().startsWith('ar') ? 'narrow' : 'short' }).format(new Date(2023, 0, 1 + ((weekStart() + index) % 7))) }));
+    const days = [...Array(7)].map((_, index) => el('span', { class: 'dp-week', 'aria-hidden': 'true', text: new Intl.DateTimeFormat('en', { weekday: 'short' }).format(new Date(2023, 0, 1 + ((weekStart() + index) % 7))) }));
     const cells = [...Array(42)].map((_, index) => {
       const day = new Date(month.getFullYear(), month.getMonth(), index - first + 1), said = localDate(day);
       const edge = (from && localDate(from) === said) || (to && localDate(to) === said);
       return el('button', { type: 'button', class: `dp-day${day.getMonth() === month.getMonth() ? '' : ' outside'}${said === localDate(now) ? ' today' : ''}${edge ? ' on' : ''}${from && to && day > from && day < to ? ' between' : ''}`,
-        'aria-label': new Intl.DateTimeFormat(lang(), { dateStyle: 'full' }).format(day), 'aria-pressed': String(Boolean(edge)), 'data-day': said, tabindex: said === named ? '0' : '-1',
-        text: new Intl.NumberFormat(lang(), { useGrouping: false }).format(day.getDate()), onclick: () => pick(target, day) });
+        'aria-label': new Intl.DateTimeFormat(locale, { dateStyle: 'full' }).format(day), 'aria-pressed': String(Boolean(edge)), 'data-day': said, tabindex: said === named ? '0' : '-1',
+        text: new Intl.NumberFormat(locale, { useGrouping: false }).format(day.getDate()), onclick: () => pick(target, day) });
     });
     grid.replaceChildren(...days, ...cells);
     if (kept) grid.querySelector(`[data-day="${kept}"]:not(.outside)`)?.focus();
@@ -75,8 +74,8 @@ export function drawDatesPopover(card, close) {
   for (const box of [startDay, dueDay]) box.addEventListener('input', () => { const read = parsed(box.value); if (read) { month = new Date(read.getFullYear(), read.getMonth(), 1); drawGrid(); } });
   // The arrow keys walk the days, a month on when the walk leaves it; a day the walk lands on takes the focus.
   grid.addEventListener('keydown', event => {
-    const day = event.target.closest?.('.dp-day'), rtl = document.documentElement.dir === 'rtl';
-    const by = { ArrowLeft: rtl ? 1 : -1, ArrowRight: rtl ? -1 : 1, ArrowUp: -7, ArrowDown: 7 }[event.key];
+    const day = event.target.closest?.('.dp-day');
+    const by = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[event.key];
     if (!day || !by) return;
     event.preventDefault();
     const next = new Date(`${day.dataset.day}T00:00`);

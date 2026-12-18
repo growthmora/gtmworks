@@ -14,10 +14,10 @@ import { signIn } from './sign-in';
 // gtmworks's route for the tools, with the Run's grant. The suggestion is offered to the person who asked alone; adding it
 // is their own change, recorded under their name, and dismissing it changes nothing. With no model sign-in the act says
 // what is missing and where an Administrator adds it. First through the gate and the route, then in the browser, in
-// English and in Arabic.
+// English.
 const people={omar:'20000000-0000-0000-0000-000000000001',manager:'20000000-0000-0000-0000-000000000002',reviewer:'20000000-0000-0000-0000-000000000003'};
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
-const {en,ar}=cataloguesOf('addons/plan-board/messages');
+const {en}=cataloguesOf('addons/plan-board/messages');
 // A 1×1 PNG: the image a card is made from.
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64');
 
@@ -307,98 +307,95 @@ test('a Plan card deleted, or moved to another board, while its act works withdr
  } finally { fake.settings.planHold=false; fake.settings.planRelease?.(); await admin.context.close(); }
 });
 
-for(const language of ['en','ar'] as const) {
- test(`in the browser (${language}): each act shows the main Agent working, then its suggestion to add or dismiss, and says plainly when no model is signed in`,async({browser})=>{
-  test.setTimeout(180000);
-  const t=language==='ar'?ar:en;
+test(`in the browser: each act shows the main Agent working, then its suggestion to add or dismiss, and says plainly when no model is signed in`,async({browser})=>{
+ test.setTimeout(180000);
+ const t=en;
+ signedInEngine();
+ const author=await signedIn(browser,'reviewer@example.com');
+ try {
+  const board=(await call(author.request,'POST','boards',{name:`Acts en`})).body.id as string;
+  const list=(await call(author.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(author.request,'POST',`lists/${list}/cards`,{name:'Launch post'})).body.id as string;
+  await author.page.goto(`${frame}/c/${card}`);
+  const page=inside(author.page);
+  await expect(page.locator('html')).toHaveAttribute('lang','en');
+  const open=page.getByRole('dialog',{name:'Launch post'});
+  const acts=open.getByRole('region',{name:t.actsHeading});
+  await expect(acts).toBeVisible();
+
+  // Summarise: the main Agent works, then its summary is offered; added, it is the person's comment.
+  fake.settings.planHold=true;
+  await acts.getByRole('button',{name:t.actSummary}).click();
+  await expect(acts.getByText(t.actSummaryWorking)).toBeVisible({timeout:45000});
+  await expect(acts.getByRole('button',{name:t.actSummary})).toBeDisabled();
+  // What the person types for another act meanwhile is kept when the card is drawn again with the summary's answer.
+  await open.locator('[data-focus="cover-action"]').click();
+  const typing=open.getByRole('dialog',{name:t.cover,exact:true});
+  await typing.getByLabel(t.actPromptCover).fill('Kept while it works');
+  fake.settings.planHold=false; fake.settings.planRelease?.();
+  const summary=acts.locator('.act.suggested');
+  await expect(summary.getByText(t.actSummarySuggested)).toBeVisible({timeout:45000});
+  await expect(typing.getByLabel(t.actPromptCover)).toHaveValue('Kept while it works');
+  await author.page.keyboard.press('Escape');
+  await expect(typing).toHaveCount(0);
+  await expect(page.locator('body')).toHaveCSS('direction','ltr');
+  await expect(summary).toContainText('“Launch post” is in Ideas');
+  await summary.getByRole('button',{name:t.actAdd}).click();
+  await expect(acts.locator('.act')).toHaveCount(0);
+  const added=open.locator('.history-item.comment').filter({hasText:'“Launch post” is in Ideas'});
+  await expect(added).toHaveCount(1,{timeout:15000});
+  await expect(added.locator('.meta .who')).toHaveText('مراجع');
+
+  // Suggest a checklist, from Add checklist, with what the person describes; then dismiss it: the card has no checklist.
+  await open.locator('[data-focus="checklist-action"]').click();
+  const checklistPopover=open.getByRole('dialog',{name:t.addChecklist,exact:true});
+  await checklistPopover.getByLabel(t.actPromptChecklist).fill('The steps to publish');
+  await checklistPopover.getByRole('button',{name:t.actChecklist}).click();
+  await expect(checklistPopover).toHaveCount(0);
+  const suggested=acts.locator('.act.suggested');
+  await expect(suggested.getByText(t.actChecklistSuggested)).toBeVisible({timeout:45000});
+  await expect(suggested.getByRole('listitem')).toHaveText(['Write the draft','Review it','Publish it']);
+  await suggested.getByRole('button',{name:t.actDismiss}).click();
+  await expect(acts.locator('.act')).toHaveCount(0);
+  await expect(open.getByText('Steps to finish')).toHaveCount(0);
+
+  // Make a cover image, from Cover: its image is offered, and added as the card's cover.
+  await open.locator('[data-focus="cover-action"]').click();
+  const coverPopover=open.getByRole('dialog',{name:t.cover,exact:true});
+  await coverPopover.getByLabel(t.actPromptCover).fill('A sunrise over the city');
+  await coverPopover.getByRole('button',{name:t.actCover}).click();
+  await expect(coverPopover).toHaveCount(0);
+  const coverAct=acts.locator('.act.suggested');
+  await expect(coverAct.getByRole('img',{name:t.actCoverAlt})).toBeVisible({timeout:45000});
+  await coverAct.getByRole('button',{name:t.actAdd}).click();
+  await expect(open.locator('.card-window-cover.image img')).toBeVisible({timeout:15000});
+
+  // With no model sign-in on the Engine, the act says what is missing and that an Administrator adds it.
+  fake.settings.ending='failed'; fake.settings.failure=noProviderError;
+  await acts.getByRole('button',{name:t.actSummary}).click();
+  const missing=acts.locator('.act.no-model');
+  await expect(missing).toContainText(t.actNoModel,{timeout:45000});
+  await expect(missing).toContainText(t.actNoModelAsk);
   signedInEngine();
-  await query(`update public.people set language='${language}' where id='${people.reviewer}'`);
-  const author=await signedIn(browser,'reviewer@example.com');
-  try {
-   const board=(await call(author.request,'POST','boards',{name:`Acts ${language}`})).body.id as string;
-   const list=(await call(author.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
-   const card=(await call(author.request,'POST',`lists/${list}/cards`,{name:'Launch post'})).body.id as string;
-   await author.page.goto(`${frame}/c/${card}`);
-   const page=inside(author.page);
-   await expect(page.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
-   const open=page.getByRole('dialog',{name:'Launch post'});
-   const acts=open.getByRole('region',{name:t.actsHeading});
-   await expect(acts).toBeVisible();
+  await missing.getByRole('button',{name:t.actDismiss}).click();
+  await expect(acts.locator('.act')).toHaveCount(0);
 
-   // Summarise: the main Agent works, then its summary is offered; added, it is the person's comment.
-   fake.settings.planHold=true;
-   await acts.getByRole('button',{name:t.actSummary}).click();
-   await expect(acts.getByText(t.actSummaryWorking)).toBeVisible({timeout:45000});
-   await expect(acts.getByRole('button',{name:t.actSummary})).toBeDisabled();
-   // What the person types for another act meanwhile is kept when the card is drawn again with the summary's answer.
-   await open.locator('[data-focus="cover-action"]').click();
-   const typing=open.getByRole('dialog',{name:t.cover,exact:true});
-   await typing.getByLabel(t.actPromptCover).fill('Kept while it works');
-   fake.settings.planHold=false; fake.settings.planRelease?.();
-   const summary=acts.locator('.act.suggested');
-   await expect(summary.getByText(t.actSummarySuggested)).toBeVisible({timeout:45000});
-   await expect(typing.getByLabel(t.actPromptCover)).toHaveValue('Kept while it works');
-   await author.page.keyboard.press('Escape');
-   await expect(typing).toHaveCount(0);
-   await expect(page.locator('body')).toHaveCSS('direction',language==='ar'?'rtl':'ltr');
-   await expect(summary).toContainText('“Launch post” is in Ideas');
-   await summary.getByRole('button',{name:t.actAdd}).click();
-   await expect(acts.locator('.act')).toHaveCount(0);
-   const added=open.locator('.history-item.comment').filter({hasText:'“Launch post” is in Ideas'});
-   await expect(added).toHaveCount(1,{timeout:15000});
-   await expect(added.locator('.meta .who')).toHaveText('مراجع');
-
-   // Suggest a checklist, from Add checklist, with what the person describes; then dismiss it: the card has no checklist.
-   await open.locator('[data-focus="checklist-action"]').click();
-   const checklistPopover=open.getByRole('dialog',{name:t.addChecklist,exact:true});
-   await checklistPopover.getByLabel(t.actPromptChecklist).fill('The steps to publish');
-   await checklistPopover.getByRole('button',{name:t.actChecklist}).click();
-   await expect(checklistPopover).toHaveCount(0);
-   const suggested=acts.locator('.act.suggested');
-   await expect(suggested.getByText(t.actChecklistSuggested)).toBeVisible({timeout:45000});
-   await expect(suggested.getByRole('listitem')).toHaveText(['Write the draft','Review it','Publish it']);
-   await suggested.getByRole('button',{name:t.actDismiss}).click();
-   await expect(acts.locator('.act')).toHaveCount(0);
-   await expect(open.getByText('Steps to finish')).toHaveCount(0);
-
-   // Make a cover image, from Cover: its image is offered, and added as the card's cover.
-   await open.locator('[data-focus="cover-action"]').click();
-   const coverPopover=open.getByRole('dialog',{name:t.cover,exact:true});
-   await coverPopover.getByLabel(t.actPromptCover).fill('A sunrise over the city');
-   await coverPopover.getByRole('button',{name:t.actCover}).click();
-   await expect(coverPopover).toHaveCount(0);
-   const coverAct=acts.locator('.act.suggested');
-   await expect(coverAct.getByRole('img',{name:t.actCoverAlt})).toBeVisible({timeout:45000});
-   await coverAct.getByRole('button',{name:t.actAdd}).click();
-   await expect(open.locator('.card-window-cover.image img')).toBeVisible({timeout:15000});
-
-   // With no model sign-in on the Engine, the act says what is missing and that an Administrator adds it.
-   fake.settings.ending='failed'; fake.settings.failure=noProviderError;
-   await acts.getByRole('button',{name:t.actSummary}).click();
-   const missing=acts.locator('.act.no-model');
-   await expect(missing).toContainText(t.actNoModel,{timeout:45000});
-   await expect(missing).toContainText(t.actNoModelAsk);
-   signedInEngine();
-   await missing.getByRole('button',{name:t.actDismiss}).click();
-   await expect(acts.locator('.act')).toHaveCount(0);
-
-   // Make a card from an image, from the list's card composer: the card is offered under the list, and added there.
-   await author.page.goto(`${frame}/b/${board}`);
-   const boardPage=inside(author.page);
-   const listItem=boardPage.locator(`[data-list="${list}"]`);
-   await listItem.getByRole('button',{name:`+ ${t.addCard}`}).click();
-   const chooser=author.page.waitForEvent('filechooser');
-   await listItem.locator('.composer').getByRole('button',{name:t.actCardFromImage}).click();
-   await (await chooser).setFiles({name:'poster.png',mimeType:'image/png',buffer:png});
-   const made=listItem.locator('.list-acts .act.suggested');
-   await expect(made.getByText(t.actCardSuggested)).toBeVisible({timeout:45000});
-   await expect(made).toContainText('Launch poster');
-   await made.getByRole('button',{name:t.actAdd}).click();
-   await expect(listItem.locator('.card').filter({hasText:'Launch poster'})).toBeVisible({timeout:15000});
-   await expect(listItem.locator('.list-acts')).toHaveCount(0);
-  } finally { signedInEngine(); fake.settings.planHold=false; fake.settings.planRelease?.(); await query(`update public.people set language='en' where id='${people.reviewer}'`); await author.context.close(); }
- });
-}
+  // Make a card from an image, from the list's card composer: the card is offered under the list, and added there.
+  await author.page.goto(`${frame}/b/${board}`);
+  const boardPage=inside(author.page);
+  const listItem=boardPage.locator(`[data-list="${list}"]`);
+  await listItem.getByRole('button',{name:`+ ${t.addCard}`}).click();
+  const chooser=author.page.waitForEvent('filechooser');
+  await listItem.locator('.composer').getByRole('button',{name:t.actCardFromImage}).click();
+  await (await chooser).setFiles({name:'poster.png',mimeType:'image/png',buffer:png});
+  const made=listItem.locator('.list-acts .act.suggested');
+  await expect(made.getByText(t.actCardSuggested)).toBeVisible({timeout:45000});
+  await expect(made).toContainText('Launch poster');
+  await made.getByRole('button',{name:t.actAdd}).click();
+  await expect(listItem.locator('.card').filter({hasText:'Launch poster'})).toBeVisible({timeout:15000});
+  await expect(listItem.locator('.list-acts')).toHaveCount(0);
+ } finally { signedInEngine(); fake.settings.planHold=false; fake.settings.planRelease?.(); await author.context.close(); }
+});
 
 // #2326: a card drawn again while a popover is open (an act's answer landing, a live change) must leave the focus on the
 // control in hand. The search box of a popover used to take it back on every redraw, wherever the person was: a control

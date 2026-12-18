@@ -3,7 +3,6 @@ import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
 import SidebarChats, { type SidebarAgent } from '@/app/sidebar-chats';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { AgentAboutsValue } from '@/app/agent-abouts';
 import { agentRenamed } from '@/app/agent-renames';
 import '@/app/tokens.css';
@@ -17,19 +16,18 @@ afterEach(async () => { Object.assign(document.documentElement, { lang: 'en', di
 // pen on the face opens a new private Conversation (/chat/<agent>) and a Viewer has none; the Team chats' own section is
 // gone, and its new-arrival mark is on the face. The menu the Shell draws is app/sidebar-chats.tsx.
 const agents: SidebarAgent[] = [{ id: 'reach', name: 'Reach', is_default: false, fresh: false }, { id: 'lead', name: 'Lead', is_default: true, fresh: false }];
-const menu = async ({ language = 'en', team = {}, writer = true }: { language?: 'en' | 'ar', team?: Record<string, string>, writer?: boolean } = {}) => {
- Object.assign(document.documentElement, { lang: language, dir: language === 'ar' ? 'rtl' : 'ltr' });
- return render(<LanguageProvider language={language}><AgentAboutsValue abouts={{ reach: 'Runs the ads.' }}><div className="gw"><aside className="sidebar is-open">
+const menu = async ({ team = {}, writer = true }: { team?: Record<string, string>, writer?: boolean } = {}) => {
+ return render(<><AgentAboutsValue abouts={{ reach: 'Runs the ads.' }}><div className="gw"><aside className="sidebar is-open">
   <SidebarChats slug="rs" company="co-1" agents={agents} owner={false} writer={writer} team={team}/>
- </aside></div></AgentAboutsValue></LanguageProvider>);
+ </aside></div></AgentAboutsValue></>);
 };
 
-// One list of Agents, headed with the Agents' own word, in both languages, at a phone's width and a desktop's: no second
+// One list of Agents, headed with the Agents' own word, at a phone's width and a desktop's: no second
 // section of Team chats.
-for (const language of ['en', 'ar'] as const) for (const width of [390, 1440]) test(`the menu holds one list of Agents and no Team chat section in ${language} at ${width}`, async () => {
+for (const width of [390, 1440]) test(`the menu holds one list of Agents and no Team chat section at ${width}`, async () => {
  await page.viewport(width, 900);
- const screen = await menu({ language });
- await expect.element(screen.getByRole('heading', { name: language === 'en' ? 'Agents' : 'الوكلاء' })).toBeVisible();
+ const screen = await menu();
+ await expect.element(screen.getByRole('heading', { name: 'Agents' })).toBeVisible();
  expect(document.querySelectorAll('h2.sb-label')).toHaveLength(1);
  expect(document.querySelector('#sb-team')).toBeNull();
  expect(document.querySelectorAll('a[href="/c/rs/team/reach"]')).toHaveLength(1);
@@ -53,9 +51,9 @@ test('a Team chat with news marks its Agent\'s face, and no other', async () => 
 });
 
 // The pen on each face opens a new private Conversation with that Agent.
-for (const language of ['en', 'ar'] as const) test(`each face has a pen to a new private Conversation with its Agent in ${language}`, async () => {
- const screen = await menu({ language });
- const [reach, lead] = language === 'en' ? ['New private conversation with Reach', 'New private conversation with Lead'] : ['محادثة خاصة جديدة مع Reach', 'محادثة خاصة جديدة مع Lead'];
+test(`each face has a pen to a new private Conversation with its Agent`, async () => {
+ const screen = await menu();
+ const [reach, lead] = ['New private conversation with Reach', 'New private conversation with Lead'];
  await expect.element(screen.getByRole('link', { name: reach })).toHaveAttribute('href', '/c/rs/chat/reach');
  await expect.element(screen.getByRole('link', { name: lead })).toHaveAttribute('href', '/c/rs/chat/lead');
  // A pen is a sibling of its tile, never inside the link: one press, one door.
@@ -75,9 +73,9 @@ test('a Viewer\'s menu has the faces and no pen', async () => {
 // layout stands over it, whatever name it carries: a later name, or the old name given back by someone since.
 test('a name saved in this tab is drawn in the menu at once, until the layout is read again', async () => {
  const listed = (name: string): SidebarAgent[] => [{ id: 'renamed', name, is_default: false, fresh: false }];
- const frame = (name: string) => <LanguageProvider language="en"><AgentAboutsValue abouts={{}}><div className="gw"><aside className="sidebar is-open">
+ const frame = (name: string) => <><AgentAboutsValue abouts={{}}><div className="gw"><aside className="sidebar is-open">
   <SidebarChats slug="rs" company="co-1" agents={listed(name)} owner={false} writer team={{}}/>
- </aside></div></AgentAboutsValue></LanguageProvider>;
+ </aside></div></AgentAboutsValue></>;
  const screen = await render(frame('FAQ Tuesday'));
  const name = () => document.querySelector('.agent-tile[data-agent=renamed] .agent-tile__name')?.textContent;
  expect(name()).toBe('FAQ Tuesday');

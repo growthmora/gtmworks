@@ -1,7 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
-import { LanguageProvider } from '@/lib/i18n-client';
 import Link from '@/lib/link';
 
 // A link prepares its page when the person points at it, focuses it or touches it (#771), and never the page already
@@ -15,7 +14,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: 
 const shown = `${location.pathname}${location.search}`;
 afterEach(() => { prefetch.mockReset(); history.replaceState(null, '', shown); });
 
-const links = (...hrefs: string[]) => render(<LanguageProvider language="en">{hrefs.map(href => <Link key={href} href={href}>{href}</Link>)}</LanguageProvider>);
+const links = (...hrefs: string[]) => render(<>{hrefs.map(href => <Link key={href} href={href}>{href}</Link>)}</>);
 
 test('a link to another page is prepared when focused or pointed at, and a link to the page shown is not', async () => {
  history.replaceState(null, '', '/c/rs-learning/settings?agent=ag-1');

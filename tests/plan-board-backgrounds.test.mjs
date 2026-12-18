@@ -17,7 +17,7 @@ const catalogues=cataloguesOf('addons/plan-board/messages');
 const key='a'.repeat(64);
 const board='70000000-0000-4000-8000-000000000001';
 const gate=(more={})=>({'x-gtmworks-gate':key,'x-gtmworks-person':'20000000-0000-0000-0000-000000000001','x-gtmworks-company':'10000000-0000-0000-0000-000000000001',
- 'x-gtmworks-role':'contributor','x-gtmworks-language':'en','x-gtmworks-theme':'device','x-forwarded-prefix':'/c/rs-learning/plan/addon',...more});
+ 'x-gtmworks-role':'contributor','x-forwarded-prefix':'/c/rs-learning/plan/addon',...more});
 
 test('the gate tells the Add-on whether the photo library is set and the install\'s address; a page cannot say either (#1382)',()=>{
  assert.deepEqual([cameThroughGate(gate(),key)?.photos,cameThroughGate(gate(),key)?.origin],[false,'']);
@@ -143,8 +143,8 @@ const read={id:board,name:'Content plan: May',description:'d',you:{role:'admin'}
   start:null,due:'2027-03-01T10:00:00.000Z',complete:true,checklists:[{items:[{checked:true},{checked:false}]}],attachments:[{}],voters:['p1']}]}],
  archivedLists:[{id:'z',name:'Old',cards:[{id:'c3',number:3,name:'Shelved',description:'',list:'z',labels:[],members:[],start:null,due:null,complete:false,checklists:[],attachments:[],voters:[]}]}],archivedCards:[{id:'c2',number:2,name:'Gone',description:'',list:'a',labels:[],members:[],start:null,due:null,complete:false,checklists:[],attachments:[],voters:[]}]};
 
-test('a board\'s CSV export is a row a card, in the person\'s language, safe to open in a spreadsheet (#1382)',()=>{
- const csv=boardCsv(read,{words:wordsOf('en'),link:card=>`https://app.example.com/c/rs/plan/c/${card}`,comments:new Map([['c1',3]])});
+test('a board\'s CSV export is a row a card, in English, safe to open in a spreadsheet (#1382)',()=>{
+ const csv=boardCsv(read,{words:wordsOf(),link:card=>`https://app.example.com/c/rs/plan/c/${card}`,comments:new Map([['c1',3]])});
  assert.ok(csv.startsWith('﻿'));
  const lines=csv.slice(1).trimEnd().split('\r\n');
  assert.equal(lines[0],'Card ID,Card number,Card name,Card link,Description,List,Labels,Members,Start date,Due date,Complete,Archived,Checklist items done,Checklist items,Attachments,Comments,Votes');
@@ -152,12 +152,10 @@ test('a board\'s CSV export is a row a card, in the person\'s language, safe to 
  assert.ok(csv.includes(`c1,1,"'=HYPERLINK(""x"")",https://app.example.com/c/rs/plan/c/c1,"Line one\nline, ""two""",Ideas,"Video, red_bold","Mona, Omar",,2027-03-01T10:00:00.000Z,Yes,No,1,2,1,3,1`));
  assert.ok(csv.includes('c2,2,Gone,https://app.example.com/c/rs/plan/c/c2,,Ideas,,,,,No,Yes,0,0,0,0,0'));
  assert.ok(csv.includes('c3,3,Shelved,https://app.example.com/c/rs/plan/c/c3,,Old,,,,,No,Yes,0,0,0,0,0'));
- const arabic=boardCsv(read,{words:wordsOf('ar'),link:card=>card});
- assert.ok(arabic.includes('اسم الكارت')&&arabic.includes('أيوه'));
  // Hide votes (#2825): a card the exporter has not voted on says no count, not none; one they voted on says its count.
- const hidden=boardCsv({...read,settings:{votesHidden:true}},{words:wordsOf('en'),link:card=>card}).slice(1).trimEnd().split('\r\n');
+ const hidden=boardCsv({...read,settings:{votesHidden:true}},{words:wordsOf(),link:card=>card}).slice(1).trimEnd().split('\r\n');
  assert.deepEqual(hidden.slice(1).map(line=>line.split(',').at(-1)),['1','','']);
- for(const column of csvColumns) for(const language of ['en','ar']) assert.ok(catalogues[language][column],`${column} in ${language}`);
+ for(const column of csvColumns) assert.ok(catalogues.en[column],`${column} has its words`);
  assert.deepEqual(['=1','+1','-1','@x','\tx','plain','a,b'].map(csvCell),["'=1","'+1","'-1","'@x","'\tx",'plain','"a,b"']);
 });
 

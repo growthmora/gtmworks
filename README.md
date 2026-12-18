@@ -1,7 +1,8 @@
 # gtmworks
 
 A multi-company marketing operating system. gtmworks holds the work, approvals
-and results; agents run in Hermes, which the install includes. English and Arabic are included.
+and results; agents run in Hermes, which the install includes. The interface is English and dark; agents
+answer in the language you write to them in.
 
 ## Install
 

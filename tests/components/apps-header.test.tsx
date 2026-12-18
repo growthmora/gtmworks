@@ -3,8 +3,6 @@ import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import { AppsList, AppDetail, type AppItem, type AppsPlace } from '@/app/settings-apps-client';
 import en from '@/lib/messages/apps.en.json';
-import ar from '@/lib/messages/apps.ar.json';
-import { LanguageProvider } from '@/lib/i18n-client';
 import type { AppAgent } from '@/lib/app-catalogue.mjs';
 import '@/app/tokens.css';
 import '@/app/shell.css';
@@ -23,15 +21,15 @@ const app = (key: string, name: string, state: AppItem['state']): AppItem => ({ 
   agents: [{ ...lead, state }] });
 const items = [app('one', 'one', 'connected'), app('two', 'two', 'connected'), app('three', 'three', 'connected'), app('wait', 'wait', 'waiting'), app('fix', 'fix', 'attention')];
 const sheet: AppsPlace = { kind: 'sheet', slug: 'rs', open: vi.fn(), back: vi.fn(), close: vi.fn() };
-const drawn = (language: 'en' | 'ar', body: React.ReactNode) => render(<LanguageProvider language={language}>
-  <div className="gw" dir={language === 'ar' ? 'rtl' : 'ltr'}><div className="apps-sheet" style={{ width: 390, padding: 16, boxSizing: 'border-box' }}>{body}</div></div></LanguageProvider>);
+const drawn = (body: React.ReactNode) => render(<>
+  <div className="gw"><div className="apps-sheet" style={{ width: 390, padding: 16, boxSizing: 'border-box' }}>{body}</div></div></>);
 // One line of the title: its box is no taller than one line, and wider than its longest word.
 const oneLine = (title: HTMLElement) => title.getBoundingClientRect().height <= parseFloat(getComputedStyle(title).lineHeight) * 1.2;
 
-for (const language of ['en', 'ar'] as const) test(`${language}: at 390 px the sheet's title keeps one line, with its badges on a line of their own under it`, async () => {
+test(`at 390 px the sheet's title keeps one line, with its badges on a line of their own under it`, async () => {
   vi.stubGlobal('fetch', () => Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 })));
-  const text = (language === 'en' ? en : ar) as Record<string, string>;
-  await drawn(language, <AppsList company="c-header" place={sheet} owner items={items} text={text}/>);
+  const text = (en) as Record<string, string>;
+  await drawn(<AppsList company="c-header" place={sheet} owner items={items} text={text}/>);
   const title = document.getElementById('apps-title')!;
   const badges = document.querySelector('.apps-tallies')!;
   await expect.poll(() => badges.querySelectorAll('.badge').length).toBe(3);
@@ -44,7 +42,7 @@ for (const language of ['en', 'ar'] as const) test(`${language}: at 390 px the s
 test('at 390 px an App page with a long name and the own-tool form keep their titles whole beside their buttons', async () => {
   vi.stubGlobal('fetch', () => Promise.resolve(new Response(JSON.stringify({ history: { added: null, connected: null } }), { status: 200 })));
   const long = app('mailchimp-transactional', 'Mailchimp Transactional', 'connected');
-  const page = await drawn('en', <AppDetail place={sheet} company="c-header" owner rtl={false} item={long} text={en as Record<string, string>} failed={false}/>);
+  const page = await drawn(<AppDetail place={sheet} company="c-header" owner item={long} text={en as Record<string, string>} failed={false}/>);
   const words = (title: HTMLElement) => { const range = document.createRange(); range.selectNodeContents(title); return [...range.getClientRects()].length; };
   const title = document.getElementById('apps-title')!;
   await expect.poll(() => title.textContent).toBe('Mailchimp Transactional');
@@ -52,7 +50,7 @@ test('at 390 px an App page with a long name and the own-tool form keep their ti
   expect(words(title)).toBeLessThanOrEqual(2);
   await page.unmount();
   const own: AppItem = { key: 'own', name: 'Your own tool (MCP)', mark: 'MC', category: 'more', source: 'own', state: 'off', use: '', can: '', words: '', agents: [{ ...lead, state: 'off' }] };
-  await drawn('en', <AppDetail place={sheet} company="c-header" owner rtl={false} item={own} text={en as Record<string, string>} failed={false}/>);
+  await drawn(<AppDetail place={sheet} company="c-header" owner item={own} text={en as Record<string, string>} failed={false}/>);
   expect(document.getElementById('apps-title')!.getBoundingClientRect().width).toBeGreaterThan(120);
   vi.unstubAllGlobals();
 });

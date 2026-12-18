@@ -39,7 +39,7 @@ function database(company,conversations,{agents=[]}={}) {
   ?{data:[{agent:lead,name:'Lead',profile:profileOf(company,'co'),main:true},...agents],error:null}:{data:null,error:{message:name}}};
 }
 const at=Date.UTC(2026,11,13,5,4,51)/1000;
-const ask=(role,id=7)=>({role:'user',content:readyRoleAsk('en',role,'RS Learning'),id,timestamp:at});
+const ask=(role,id=7)=>({role:'user',content:readyRoleAsk(role,'RS Learning'),id,timestamp:at});
 const failedRow=surface=>({role:'assistant',content:failedText,display_kind:'failed_turn',timestamp:at+2,...(surface?{display_metadata:{error:'429',error_surface:surface}}:{})});
 
 test('an ask the Engine ended on its failed-turn boundary reads failed, with the provider\'s limit and its reset when named',async()=>{

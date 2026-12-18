@@ -1,7 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { CardWindow } from '@/app/card-window';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { LooksProvider } from '@/lib/agent-looks-client';
 import type { CompanyCard } from '@/lib/company-card.mjs';
 import '@/app/globals.css';
@@ -29,9 +28,9 @@ const cardOf = (id: string, change: Partial<CompanyCard> = {}): CompanyCard => (
 const kept = () => JSON.parse(localStorage.getItem('gtmworks:unsent') ?? 'null') as { person: string, drafts: Record<string, { text: string, from?: string }> } | null;
 const draftOf = (place: string) => kept()?.drafts[place];
 // A window over the same Card, as a reload, Back or a new visit draws it; the route answers the Card and each write.
-const windowOf = (card: CompanyCard, person: string) => <LanguageProvider language="en"><LooksProvider looks={{ agents: {}, removed: {} }}><div className="gw">
+const windowOf = (card: CompanyCard, person: string) => <><LooksProvider looks={{ agents: {}, removed: {} }}><div className="gw">
  <CardWindow company={company} id={card.id} me={person} seen={null} writer cardHref={id => `#${id}`} fileHref={() => '#'} showCard={() => {}} onBoard={() => {}} onClose={() => {}}/>
-</div></LooksProvider></LanguageProvider>;
+</div></LooksProvider></>;
 async function open(card: CompanyCard, person = 'p1') {
  vi.stubGlobal('fetch', async (url: string) => url.startsWith('/api/board/card?')
   ? Response.json({ card })

@@ -26,6 +26,5 @@
 .gw .update-bar__fill { position: absolute; inset-block: 0; inset-inline-start: 0; inline-size: 0; border-radius: inherit; background: var(--gw-primary);
   transition: inline-size var(--gw-dur-slow) var(--gw-ease-out); }
 .gw .update-bar.is-unknown .update-bar__fill { inline-size: 30%; animation: gw-update-band 1.6s var(--gw-ease-in) infinite; }
-.gw .update-bar.is-unknown:dir(rtl) { transform: scaleX(-1); }
 @keyframes gw-update-band { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
 @media (prefers-reduced-motion: reduce) { .gw .update-bar.is-unknown .update-bar__fill { animation-name: none; inline-size: 100%; opacity: 0.35; } }

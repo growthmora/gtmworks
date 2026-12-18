@@ -14,10 +14,7 @@ test('each subscription Provider is described once, and the Engine driver reads 
  assert.deepEqual(subscriptionIds, ['openai-codex', 'anthropic']);
  assert.deepEqual(subscriptionNames, { 'openai-codex': 'ChatGPT', anthropic: 'Claude' });
  assert.equal(signInProviders, subscriptionIds);
- for (const language of ['en', 'ar']) {
-  const messages = appMessages[language];
-  for (const provider of subscriptionProviders) assert.equal(typeof messages[provider.message], 'string', `${language}: ${provider.message}`);
- }
+ for (const provider of subscriptionProviders) assert.equal(typeof appMessages[provider.message], 'string', provider.message);
 });
 
 // The database refuses a sign-in of any other Provider (record_subscription_change) and the Company log takes a row of

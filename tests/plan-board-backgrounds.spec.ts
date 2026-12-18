@@ -13,13 +13,12 @@ const catalogues=cataloguesOf('addons/plan-board/messages');
 // credit; the library is found with the install owner's key, which the browser suite's app is given
 // (playwright.config.ts) and which only gtmworks's gate reads, against a fake library on the lane's own address
 // (tests/lane.mjs photosHostOf). A board is printed, exported as JSON and as CSV, and its link shown as a QR code. First at
-// the Add-on's HTTP interface through gtmworks's gate, then as a person sees it in the browser, in English and in Arabic.
+// the Add-on's HTTP interface through gtmworks's gate, then as a person sees it in the browser, in English.
 // Without the key the library is not offered: tests/plan-board-backgrounds.test.mjs (photoLibrary, and the gate's word).
 const reviewer='20000000-0000-0000-0000-000000000003';
 const company='10000000-0000-0000-0000-000000000001';
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const en=catalogues.en;
-const ar=catalogues.ar;
 // Aleem, another Company, with the Add-on on too (#1367): through its own gate, multi@example.com reaches nothing of RS
 // Learning's boards (multi is a Member of both, so RS Learning's gate would let it in).
 const theirs='/c/aleem/plan/addon';
@@ -298,197 +297,189 @@ test('through the gate, a board is exported as JSON and as CSV by whoever reads 
 // ---------- in the browser ----------
 const inside=(page:Page)=>page.frameLocator('iframe');
 
-for(const [language,t] of [['en',en],['ar',ar]] as const) {
- test(`a Member changes a board's background to a colour, a gradient, an upload and a library photo, prints it, exports it and shows its QR code, in ${language==='en'?'English':'Arabic'} (#1382)`,async({browser})=>{
-  await query(`update public.people set language='${language}' where id='${reviewer}'`);
-  const {context,page}=await signedIn(browser,'reviewer@example.com');
-  const watcher=await signedIn(browser,'omar@example.com');
-  const request=page.request;
-  try {
-   const board=(await call(request,'POST','boards',{name:`Grounds ${language}`})).body.id as string;
-   const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
-   await call(request,'POST',`lists/${list}/cards`,{name:'Teaser'});
-   await page.goto(`${frame}/b/${board}`);
-   await watcher.page.goto(`${frame}/b/${board}`);
-   const inner=inside(page), theirs=inside(watcher.page);
-   await expect(inner.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
-   await expect(inner.locator('#live')).toHaveAttribute('data-live','open');
-   await expect(theirs.locator('#live')).toHaveAttribute('data-live','open');
-   const body=inner.locator('body');
+test(`a Member changes a board's background to a colour, a gradient, an upload and a library photo, prints it, exports it and shows its QR code (#1382)`,async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const watcher=await signedIn(browser,'omar@example.com');
+ const request=page.request;
+ try {
+  const board=(await call(request,'POST','boards',{name:`Grounds en`})).body.id as string;
+  const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  await call(request,'POST',`lists/${list}/cards`,{name:'Teaser'});
+  await page.goto(`${frame}/b/${board}`);
+  await watcher.page.goto(`${frame}/b/${board}`);
+  const inner=inside(page), theirs=inside(watcher.page);
+  await expect(inner.locator('html')).toHaveAttribute('lang','en');
+  await expect(inner.locator('#live')).toHaveAttribute('data-live','open');
+  await expect(theirs.locator('#live')).toHaveAttribute('data-live','open');
+  const body=inner.locator('body');
 
-   // Change background: a colour, reaching the other page as it happens, then a gradient.
-   await inner.getByRole('button',{name:t.boardMenu,exact:true}).click();
-   const menu=inner.getByRole('dialog',{name:t.boardMenu,exact:true});
-   await menu.getByRole('button',{name:t.boardBackground}).click();
-   const panel=inner.locator('#board-menu');
-   await panel.getByRole('button',{name:t.backgroundColours}).click();
-   await panel.getByRole('radio',{name:t.colourTeal}).click();
-   await expect(body).toHaveAttribute('data-ground-colour','teal');
-   await expect(panel.getByRole('radio',{name:t.colourTeal})).toHaveAttribute('aria-checked','true');
-   await expect(theirs.locator('body')).toHaveAttribute('data-ground-colour','teal');
-   await panel.getByRole('radio',{name:t.gradientDusk}).click();
-   await expect(body).toHaveAttribute('data-ground-colour','dusk');
-   await expect(theirs.locator('body')).toHaveAttribute('data-ground-colour','dusk');
-   // A background another sets while the Photos panel is open is drawn in it, and a search being typed keeps its words,
-   // its focus and its caret.
-   await inner.locator('#board-menu-back').click();
-   await panel.getByRole('button',{name:t.photos,exact:true}).click();
-   // The newest photos finish loading first, so only the background change's own redraw is left to keep the caret.
-   await expect(panel.getByRole('link',{name:'Laila Fawzy'})).toBeVisible();
-   const typed=panel.getByRole('searchbox',{name:t.searchPhotos});
-   await typed.fill('coast');
-   await typed.evaluate((element:HTMLInputElement)=>element.setSelectionRange(2,2));
-   expect((await call(watcher.page.request,'PUT',`boards/${board}/background`,{colour:'green'})).status).toBe(200);
-   await expect(body).toHaveAttribute('data-ground-colour','green');
-   await expect(typed).toHaveValue('coast');
-   await expect(typed).toBeFocused();
-   expect(await typed.evaluate((element:HTMLInputElement)=>[element.selectionStart,element.selectionEnd])).toEqual([2,2]);
-   await typed.fill('');
+  // Change background: a colour, reaching the other page as it happens, then a gradient.
+  await inner.getByRole('button',{name:en.boardMenu,exact:true}).click();
+  const menu=inner.getByRole('dialog',{name:en.boardMenu,exact:true});
+  await menu.getByRole('button',{name:en.boardBackground}).click();
+  const panel=inner.locator('#board-menu');
+  await panel.getByRole('button',{name:en.backgroundColours}).click();
+  await panel.getByRole('radio',{name:en.colourTeal}).click();
+  await expect(body).toHaveAttribute('data-ground-colour','teal');
+  await expect(panel.getByRole('radio',{name:en.colourTeal})).toHaveAttribute('aria-checked','true');
+  await expect(theirs.locator('body')).toHaveAttribute('data-ground-colour','teal');
+  await panel.getByRole('radio',{name:en.gradientDusk}).click();
+  await expect(body).toHaveAttribute('data-ground-colour','dusk');
+  await expect(theirs.locator('body')).toHaveAttribute('data-ground-colour','dusk');
+  // A background another sets while the Photos panel is open is drawn in it, and a search being typed keeps its words,
+  // its focus and its caret.
+  await inner.locator('#board-menu-back').click();
+  await panel.getByRole('button',{name:en.photos,exact:true}).click();
+  // The newest photos finish loading first, so only the background change's own redraw is left to keep the caret.
+  await expect(panel.getByRole('link',{name:'Laila Fawzy'})).toBeVisible();
+  const typed=panel.getByRole('searchbox',{name:en.searchPhotos});
+  await typed.fill('coast');
+  await typed.evaluate((element:HTMLInputElement)=>element.setSelectionRange(2,2));
+  expect((await call(watcher.page.request,'PUT',`boards/${board}/background`,{colour:'green'})).status).toBe(200);
+  await expect(body).toHaveAttribute('data-ground-colour','green');
+  await expect(typed).toHaveValue('coast');
+  await expect(typed).toBeFocused();
+  expect(await typed.evaluate((element:HTMLInputElement)=>[element.selectionStart,element.selectionEnd])).toEqual([2,2]);
+  await typed.fill('');
 
-   // An image of their own.
-   await inner.locator('#board-menu-back').click();
-   await panel.locator('#background-file').setInputFiles({name:'ground.png',mimeType:'image/png',buffer:png});
-   await expect(inner.locator('#status')).toHaveText(t.backgroundUploaded);
-   await expect(body).toHaveAttribute('data-ground','image');
-   await expect.poll(()=>body.evaluate(element=>getComputedStyle(element).backgroundImage)).toContain('/api/files/');
+  // An image of their own.
+  await inner.locator('#board-menu-back').click();
+  await panel.locator('#background-file').setInputFiles({name:'ground.png',mimeType:'image/png',buffer:png});
+  await expect(inner.locator('#status')).toHaveText(en.backgroundUploaded);
+  await expect(body).toHaveAttribute('data-ground','image');
+  await expect.poll(()=>body.evaluate(element=>getComputedStyle(element).backgroundImage)).toContain('/api/files/');
 
-   // The photo library: its newest at first, then a search; each photo names whom it is by.
-   await panel.getByRole('button',{name:t.photos,exact:true}).click();
-   await expect(panel.getByRole('link',{name:'Laila Fawzy'})).toBeVisible();
-   await panel.getByRole('searchbox',{name:t.searchPhotos}).fill('sea');
-   await panel.getByRole('button',{name:t.search,exact:true}).click();
-   const photos=panel.getByRole('list',{name:t.photos});
-   await expect(photos.getByRole('link')).toHaveText(['Mona Ali','Karim Saad']);
-   await expect(photos.getByRole('link',{name:'Mona Ali'})).toHaveAttribute('href',`${library}/@sea1-by?utm_source=gtmworks&utm_medium=referral`);
-   await expect(panel.getByText(t.photosFrom)).toBeVisible();
-   await photos.getByRole('radio',{name:fill(t.usePhotoBy,'Mona Ali')}).click();
-   await expect(inner.locator('#status')).toHaveText(fill(t.photoChosen,'Mona Ali'));
-   await expect.poll(()=>body.evaluate(element=>getComputedStyle(element).backgroundImage)).toContain(`${library}/i/sea1.png`);
-   // Its credit at the board's foot, for everyone on it.
-   const credit=inner.locator('#board-credit');
-   await expect(credit).toContainText(fill(t.photoBy,'Mona Ali',t.photoLibraryName));
-   await expect(credit.getByRole('link',{name:t.photoLibraryName})).toHaveAttribute('href',`${library}/?utm_source=gtmworks&utm_medium=referral`);
-   await expect(theirs.locator('#board-credit')).toContainText('Mona Ali');
-   await page.screenshot({path:test.info().outputPath(`plan-board-background-photo-${language}.png`)});
-   // After a reload it is still there.
-   await page.reload();
-   await expect(inside(page).locator('#board-credit')).toContainText('Mona Ali');
-   await expect(inside(page).locator('body')).toHaveAttribute('data-ground','image');
+  // The photo library: its newest at first, then a search; each photo names whom it is by.
+  await panel.getByRole('button',{name:en.photos,exact:true}).click();
+  await expect(panel.getByRole('link',{name:'Laila Fawzy'})).toBeVisible();
+  await panel.getByRole('searchbox',{name:en.searchPhotos}).fill('sea');
+  await panel.getByRole('button',{name:en.search,exact:true}).click();
+  const photos=panel.getByRole('list',{name:en.photos});
+  await expect(photos.getByRole('link')).toHaveText(['Mona Ali','Karim Saad']);
+  await expect(photos.getByRole('link',{name:'Mona Ali'})).toHaveAttribute('href',`${library}/@sea1-by?utm_source=gtmworks&utm_medium=referral`);
+  await expect(panel.getByText(en.photosFrom)).toBeVisible();
+  await photos.getByRole('radio',{name:fill(en.usePhotoBy,'Mona Ali')}).click();
+  await expect(inner.locator('#status')).toHaveText(fill(en.photoChosen,'Mona Ali'));
+  await expect.poll(()=>body.evaluate(element=>getComputedStyle(element).backgroundImage)).toContain(`${library}/i/sea1.png`);
+  // Its credit at the board's foot, for everyone on it.
+  const credit=inner.locator('#board-credit');
+  await expect(credit).toContainText(fill(en.photoBy,'Mona Ali',en.photoLibraryName));
+  await expect(credit.getByRole('link',{name:en.photoLibraryName})).toHaveAttribute('href',`${library}/?utm_source=gtmworks&utm_medium=referral`);
+  await expect(theirs.locator('#board-credit')).toContainText('Mona Ali');
+  await page.screenshot({path:test.info().outputPath(`plan-board-background-photo-en.png`)});
+  // After a reload it is still there.
+  await page.reload();
+  await expect(inside(page).locator('#board-credit')).toContainText('Mona Ali');
+  await expect(inside(page).locator('body')).toHaveAttribute('data-ground','image');
 
-   // The Activity panel says each change.
-   const again=inside(page);
-   await again.getByRole('button',{name:t.boardMenu,exact:true}).click();
-   const menuAgain=again.getByRole('dialog',{name:t.boardMenu,exact:true});
-   await menuAgain.getByRole('button',{name:t.activityTitle}).click();
-   const activity=again.getByRole('dialog',{name:t.activityTitle});
-   await expect(activity).toContainText(fill(t.didBoardBackgroundPhoto,'مراجع','','','Mona Ali'));
-   await expect(activity).toContainText(fill(t.didBoardBackgroundImage,'مراجع'));
-   await expect(activity).toContainText(fill(t.didBoardBackground,'مراجع','','',t.gradientDusk));
-   await again.getByRole('button',{name:new RegExp(t.back)}).click();
+  // The Activity panel says each change.
+  const again=inside(page);
+  await again.getByRole('button',{name:en.boardMenu,exact:true}).click();
+  const menuAgain=again.getByRole('dialog',{name:en.boardMenu,exact:true});
+  await menuAgain.getByRole('button',{name:en.activityTitle}).click();
+  const activity=again.getByRole('dialog',{name:en.activityTitle});
+  await expect(activity).toContainText(fill(en.didBoardBackgroundPhoto,'مراجع','','','Mona Ali'));
+  await expect(activity).toContainText(fill(en.didBoardBackgroundImage,'مراجع'));
+  await expect(activity).toContainText(fill(en.didBoardBackground,'مراجع','','',en.gradientDusk));
+  await again.getByRole('button',{name:new RegExp(en.back)}).click();
 
-   // Print, export and share: the board's link and a QR code of it, its JSON and its CSV, and its print.
-   await menuAgain.getByRole('button',{name:t.printExport}).click();
-   const share=again.getByRole('dialog',{name:t.printExport});
-   const link=new URL(`${frame}/b/${board}`,page.url()).href;
-   await expect(share.getByRole('textbox',{name:t.boardLink})).toHaveValue(link);
-   await share.getByRole('button',{name:t.showQr}).click();
-   const qr=again.getByRole('dialog',{name:t.qrCodeTitle});
-   await expect(qr.getByRole('img',{name:t.qrCodeBoard}).locator('svg path.qr-dark')).toHaveCount(1);
-   await expect(qr.getByText(t.qrSaid)).toBeVisible();
-   await expect(qr.getByRole('button',{name:t.download})).toBeVisible();
-   await again.locator('#board-menu-back').click();
-   await expect(share).toBeVisible();
-   let download=page.waitForEvent('download');
-   await share.getByRole('link',{name:t.exportJson}).click();
-   const json=JSON.parse(readFileSync(await (await download).path(),'utf8'));
-   expect(json).toMatchObject({id:board,name:`Grounds ${language}`,background:{photo:{id:'sea1',by:'Mona Ali'}},lists:[{name:'Ideas',cards:[{name:'Teaser'}]}]});
-   download=page.waitForEvent('download');
-   await share.getByRole('link',{name:t.exportCsv}).click();
-   const saved=await download;
-   expect(saved.suggestedFilename()).toBe(`Grounds-${language}.csv`);
-   const csv=readFileSync(await saved.path(),'utf8');
-   expect(csv.split('\r\n')[0]).toBe(`﻿${['csvCard','csvNumber','csvName','csvLink','csvDescription','csvList','csvLabels','csvMembers','csvStart','csvDue','csvComplete','csvArchived','csvChecklistDone','csvChecklistTotal','csvAttachments','csvComments','csvVotes'].map(name=>t[name]).join(',')}`);
-   expect(csv).toContain(`,Teaser,${new URL(page.url()).origin}${frame}/c/`);
-   const pageInside=page.frames().find(one=>one.url().includes('/plan/addon/'))!;
-   await pageInside.evaluate(()=>{ (window as unknown as {printed:number}).printed=0; window.print=()=>{ (window as unknown as {printed:number}).printed++; }; });
-   await share.getByRole('button',{name:t.printBoard}).click();
-   expect(await pageInside.evaluate(()=>(window as unknown as {printed:number}).printed)).toBe(1);
-   await expect(share).toBeHidden();
-   // A list longer than the screen prints whole, through its last card.
-   for(let n=1;n<=30;n++) await call(request,'POST',`lists/${list}/cards`,{name:`Long ${n}`});
-   await expect(again.locator('#canvas .card',{hasText:'Long 30'})).toHaveCount(1);
-   await page.emulateMedia({media:'print'});
-   const cards=again.locator('#canvas .list',{hasText:'Ideas'}).locator('.cards');
-   expect(await cards.evaluate(element=>element.scrollHeight<=element.clientHeight+1)).toBe(true);
-   expect(await again.locator('#canvas .list',{hasText:'Ideas'}).evaluate(element=>element.getBoundingClientRect().height>window.innerHeight)).toBe(true);
-   await expect(again.locator('#board-name')).toBeVisible();
-   await expect(again.locator('#canvas .list-name',{hasText:'Ideas'})).toBeVisible();
-   await expect(again.locator('#canvas .card',{hasText:'Teaser'})).toBeVisible();
-   await expect(again.locator('#board-menu-button')).toBeHidden();
-   await expect(again.locator('#board-credit')).toBeHidden();
-   await expect.poll(()=>again.locator('body').evaluate(element=>getComputedStyle(element).backgroundImage)).toBe('none');
-   await page.emulateMedia({media:'screen'});
+  // Print, export and share: the board's link and a QR code of it, its JSON and its CSV, and its print.
+  await menuAgain.getByRole('button',{name:en.printExport}).click();
+  const share=again.getByRole('dialog',{name:en.printExport});
+  const link=new URL(`${frame}/b/${board}`,page.url()).href;
+  await expect(share.getByRole('textbox',{name:en.boardLink})).toHaveValue(link);
+  await share.getByRole('button',{name:en.showQr}).click();
+  const qr=again.getByRole('dialog',{name:en.qrCodeTitle});
+  await expect(qr.getByRole('img',{name:en.qrCodeBoard}).locator('svg path.qr-dark')).toHaveCount(1);
+  await expect(qr.getByText(en.qrSaid)).toBeVisible();
+  await expect(qr.getByRole('button',{name:en.download})).toBeVisible();
+  await again.locator('#board-menu-back').click();
+  await expect(share).toBeVisible();
+  let download=page.waitForEvent('download');
+  await share.getByRole('link',{name:en.exportJson}).click();
+  const json=JSON.parse(readFileSync(await (await download).path(),'utf8'));
+  expect(json).toMatchObject({id:board,name:`Grounds en`,background:{photo:{id:'sea1',by:'Mona Ali'}},lists:[{name:'Ideas',cards:[{name:'Teaser'}]}]});
+  download=page.waitForEvent('download');
+  await share.getByRole('link',{name:en.exportCsv}).click();
+  const saved=await download;
+  expect(saved.suggestedFilename()).toBe(`Grounds-en.csv`);
+  const csv=readFileSync(await saved.path(),'utf8');
+  expect(csv.split('\r\n')[0]).toBe(`﻿${['csvCard','csvNumber','csvName','csvLink','csvDescription','csvList','csvLabels','csvMembers','csvStart','csvDue','csvComplete','csvArchived','csvChecklistDone','csvChecklistTotal','csvAttachments','csvComments','csvVotes'].map(name=>en[name]).join(',')}`);
+  expect(csv).toContain(`,Teaser,${new URL(page.url()).origin}${frame}/c/`);
+  const pageInside=page.frames().find(one=>one.url().includes('/plan/addon/'))!;
+  await pageInside.evaluate(()=>{ (window as unknown as {printed:number}).printed=0; window.print=()=>{ (window as unknown as {printed:number}).printed++; }; });
+  await share.getByRole('button',{name:en.printBoard}).click();
+  expect(await pageInside.evaluate(()=>(window as unknown as {printed:number}).printed)).toBe(1);
+  await expect(share).toBeHidden();
+  // A list longer than the screen prints whole, through its last card.
+  for(let n=1;n<=30;n++) await call(request,'POST',`lists/${list}/cards`,{name:`Long ${n}`});
+  await expect(again.locator('#canvas .card',{hasText:'Long 30'})).toHaveCount(1);
+  await page.emulateMedia({media:'print'});
+  const cards=again.locator('#canvas .list',{hasText:'Ideas'}).locator('.cards');
+  expect(await cards.evaluate(element=>element.scrollHeight<=element.clientHeight+1)).toBe(true);
+  expect(await again.locator('#canvas .list',{hasText:'Ideas'}).evaluate(element=>element.getBoundingClientRect().height>window.innerHeight)).toBe(true);
+  await expect(again.locator('#board-name')).toBeVisible();
+  await expect(again.locator('#canvas .list-name',{hasText:'Ideas'})).toBeVisible();
+  await expect(again.locator('#canvas .card',{hasText:'Teaser'})).toBeVisible();
+  await expect(again.locator('#board-menu-button')).toBeHidden();
+  await expect(again.locator('#board-credit')).toBeHidden();
+  await expect.poll(()=>again.locator('body').evaluate(element=>getComputedStyle(element).backgroundImage)).toBe('none');
+  await page.emulateMedia({media:'screen'});
 
-   // Taken off again.
-   await again.getByRole('button',{name:t.boardMenu,exact:true}).click();
-   await menuAgain.getByRole('button',{name:t.boardBackground}).click();
-   await again.locator('#board-menu').getByRole('button',{name:t.removeBackground}).click();
-   await expect(again.locator('body')).toHaveAttribute('data-ground','none');
-   await expect(again.locator('#board-credit')).toBeHidden();
-   await expect(theirs.locator('body')).toHaveAttribute('data-ground','none');
-  } finally {
-   await query(`update public.people set language='en' where id='${reviewer}'`);
-   await Promise.all([context.close(),watcher.context.close()]);
-  }
- });
-}
+  // Taken off again.
+  await again.getByRole('button',{name:en.boardMenu,exact:true}).click();
+  await menuAgain.getByRole('button',{name:en.boardBackground}).click();
+  await again.locator('#board-menu').getByRole('button',{name:en.removeBackground}).click();
+  await expect(again.locator('body')).toHaveAttribute('data-ground','none');
+  await expect(again.locator('#board-credit')).toBeHidden();
+  await expect(theirs.locator('body')).toHaveAttribute('data-ground','none');
+ } finally {
+  await Promise.all([context.close(),watcher.context.close()]);
+ }
+});
 
-for(const [language,t] of [['en',en],['ar',ar]] as const) {
- test(`a Member sets a Plan card's cover from the photo library, with its credit on the open card, in ${language==='en'?'English':'Arabic'} (#1775)`,async({browser})=>{
-  await query(`update public.people set language='${language}' where id='${reviewer}'`);
-  const {context,page}=await signedIn(browser,'reviewer@example.com');
-  const request=page.request;
-  try {
-   const board=(await call(request,'POST','boards',{name:`Card covers ${language}`})).body.id as string;
-   const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
-   const card=(await call(request,'POST',`lists/${list}/cards`,{name:'Launch poster'})).body.id as string;
-   await page.goto(`${frame}/c/${card}`);
-   const inner=inside(page);
-   const open=inner.getByRole('dialog',{name:'Launch poster'});
-   await expect(open).toBeVisible();
-   const front=inner.locator(`#canvas [data-card="${card}"]`);
-   await open.getByRole('button',{name:t.cover,exact:true}).first().click();
-   const popover=open.getByRole('dialog',{name:t.cover});
-   // The library's newest is shown as the Cover popover opens, then a search; each photo names whom it is by.
-   await expect(popover.getByRole('link',{name:'Laila Fawzy'})).toBeVisible();
-   await popover.getByRole('searchbox',{name:t.searchPhotos}).fill('sea');
-   await popover.getByRole('button',{name:t.search,exact:true}).click();
-   // The search's redraw keeps the focus on the button pressed, never taking it to the search box.
-   await expect(popover.getByRole('button',{name:t.search,exact:true})).toBeFocused();
-   const photos=popover.getByRole('list',{name:t.photos});
-   await expect(photos.getByRole('link')).toHaveText(['Mona Ali','Karim Saad']);
-   await expect(photos.getByRole('link',{name:'Mona Ali'})).toHaveAttribute('href',`${library}/@sea1-by?utm_source=gtmworks&utm_medium=referral`);
-   await photos.getByRole('radio',{name:fill(t.usePhotoBy,'Mona Ali')}).click();
-   await expect(inner.locator('#status')).toHaveText(fill(t.coverPhotoChosen,'Mona Ali'));
-   // The photo on the card's front, and under it on the open card its credit, linked back to the library.
-   await expect(front.locator('.card-cover img')).toHaveAttribute('src',`${library}/i/sea1.png`);
-   const credit=open.locator('.card-window-cover .photo-credit');
-   await expect(credit).toContainText(fill(t.photoBy,'Mona Ali',t.photoLibraryName));
-   await expect(credit.getByRole('link',{name:t.photoLibraryName})).toHaveAttribute('href',`${library}/?utm_source=gtmworks&utm_medium=referral`);
-   // Made full with the photo kept.
-   await popover.getByRole('radio',{name:t.coverFull}).click();
-   await expect(front).toHaveClass(/cover-full/);
-   await expect(open.locator('.card-window-cover img')).toHaveAttribute('src',`${library}/i/sea1.png`);
-   // Still there after the page is read again.
-   await page.reload();
-   await expect(inside(page).getByRole('dialog',{name:'Launch poster'}).locator('.card-window-cover .photo-credit')).toContainText(fill(t.photoBy,'Mona Ali',t.photoLibraryName));
-   await expect(inside(page).locator(`#canvas [data-card="${card}"]`)).toHaveClass(/cover-full/);
-  } finally {
-   await query(`update public.people set language='en' where id='${reviewer}'`);
-   await context.close();
-  }
- });
-}
+test(`a Member sets a Plan card's cover from the photo library, with its credit on the open card (#1775)`,async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ try {
+  const board=(await call(request,'POST','boards',{name:`Card covers en`})).body.id as string;
+  const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(request,'POST',`lists/${list}/cards`,{name:'Launch poster'})).body.id as string;
+  await page.goto(`${frame}/c/${card}`);
+  const inner=inside(page);
+  const open=inner.getByRole('dialog',{name:'Launch poster'});
+  await expect(open).toBeVisible();
+  const front=inner.locator(`#canvas [data-card="${card}"]`);
+  await open.getByRole('button',{name:en.cover,exact:true}).first().click();
+  const popover=open.getByRole('dialog',{name:en.cover});
+  // The library's newest is shown as the Cover popover opens, then a search; each photo names whom it is by.
+  await expect(popover.getByRole('link',{name:'Laila Fawzy'})).toBeVisible();
+  await popover.getByRole('searchbox',{name:en.searchPhotos}).fill('sea');
+  await popover.getByRole('button',{name:en.search,exact:true}).click();
+  // The search's redraw keeps the focus on the button pressed, never taking it to the search box.
+  await expect(popover.getByRole('button',{name:en.search,exact:true})).toBeFocused();
+  const photos=popover.getByRole('list',{name:en.photos});
+  await expect(photos.getByRole('link')).toHaveText(['Mona Ali','Karim Saad']);
+  await expect(photos.getByRole('link',{name:'Mona Ali'})).toHaveAttribute('href',`${library}/@sea1-by?utm_source=gtmworks&utm_medium=referral`);
+  await photos.getByRole('radio',{name:fill(en.usePhotoBy,'Mona Ali')}).click();
+  await expect(inner.locator('#status')).toHaveText(fill(en.coverPhotoChosen,'Mona Ali'));
+  // The photo on the card's front, and under it on the open card its credit, linked back to the library.
+  await expect(front.locator('.card-cover img')).toHaveAttribute('src',`${library}/i/sea1.png`);
+  const credit=open.locator('.card-window-cover .photo-credit');
+  await expect(credit).toContainText(fill(en.photoBy,'Mona Ali',en.photoLibraryName));
+  await expect(credit.getByRole('link',{name:en.photoLibraryName})).toHaveAttribute('href',`${library}/?utm_source=gtmworks&utm_medium=referral`);
+  // Made full with the photo kept.
+  await popover.getByRole('radio',{name:en.coverFull}).click();
+  await expect(front).toHaveClass(/cover-full/);
+  await expect(open.locator('.card-window-cover img')).toHaveAttribute('src',`${library}/i/sea1.png`);
+  // Still there after the page is read again.
+  await page.reload();
+  await expect(inside(page).getByRole('dialog',{name:'Launch poster'}).locator('.card-window-cover .photo-credit')).toContainText(fill(en.photoBy,'Mona Ali',en.photoLibraryName));
+  await expect(inside(page).locator(`#canvas [data-card="${card}"]`)).toHaveClass(/cover-full/);
+ } finally {
+  await context.close();
+ }
+});
 
 test('a Viewer reads a board\'s background and its credit, prints and exports it, and is offered no change of it (#1382)',async({browser})=>{
  const {context,page}=await signedIn(browser,'reviewer@example.com');
@@ -508,26 +499,23 @@ test('a Viewer reads a board\'s background and its credit, prints and exports it
 
 // #2458: Create new board offers the install's library photos beside its colours and gradients while the photo key is set
 // (as on this lane); the board is made with the photo chosen as its background, read from the library by the gate.
-for(const [language,t] of [['en',en],['ar',ar]] as const) {
- test(`a Member makes a board in Create new board with a library photo as its background, in ${language==='en'?'English':'Arabic'} (#2458)`,async({browser})=>{
-  await query(`update public.people set language='${language}' where id='20000000-0000-0000-0000-000000000003'`);
-  const {context,page}=await signedIn(browser,'reviewer@example.com');
-  try {
-   await page.goto(frame);
-   const home=inside(page);
-   await home.locator('#create-board-button').click();
-   const pop=home.locator('#create-board');
-   await expect(pop.locator('#create-photos')).toBeVisible();
-   await pop.getByRole('radio',{name:fill(t.usePhotoBy,'Laila Fawzy')}).click();
-   await expect(pop.getByRole('radio',{name:fill(t.usePhotoBy,'Laila Fawzy')})).toHaveAttribute('aria-checked','true');
-   await pop.locator('#board-name').fill(`Photo board ${language}`);
-   await pop.screenshot({path:test.info().outputPath(`create-board-photo-${language}.png`)});
-   await pop.getByRole('button',{name:t.create,exact:true}).click();
-   await expect(home.locator('#board-name')).toHaveText(`Photo board ${language}`);
-   const id=/\/b\/([0-9a-f-]{36})/.exec(page.frames().map(one=>one.url()).find(url=>/\/b\//.test(url))??'')?.[1];
-   expect(id).toBeTruthy();
-   const read=(await call(page.request,'GET',`boards/${id}`)).body;
-   expect(read.background.photo).toMatchObject({id:'new1',by:'Laila Fawzy'});
-  } finally { await context.close(); }
- });
-}
+test(`a Member makes a board in Create new board with a library photo as its background (#2458)`,async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ try {
+  await page.goto(frame);
+  const home=inside(page);
+  await home.locator('#create-board-button').click();
+  const pop=home.locator('#create-board');
+  await expect(pop.locator('#create-photos')).toBeVisible();
+  await pop.getByRole('radio',{name:fill(en.usePhotoBy,'Laila Fawzy')}).click();
+  await expect(pop.getByRole('radio',{name:fill(en.usePhotoBy,'Laila Fawzy')})).toHaveAttribute('aria-checked','true');
+  await pop.locator('#board-name').fill(`Photo board en`);
+  await pop.screenshot({path:test.info().outputPath(`create-board-photo-en.png`)});
+  await pop.getByRole('button',{name:en.create,exact:true}).click();
+  await expect(home.locator('#board-name')).toHaveText(`Photo board en`);
+  const id=/\/b\/([0-9a-f-]{36})/.exec(page.frames().map(one=>one.url()).find(url=>/\/b\//.test(url))??'')?.[1];
+  expect(id).toBeTruthy();
+  const read=(await call(page.request,'GET',`boards/${id}`)).body;
+  expect(read.background.photo).toMatchObject({id:'new1',by:'Laila Fawzy'});
+ } finally { await context.close(); }
+});

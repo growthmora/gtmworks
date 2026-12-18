@@ -1,7 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { ConversationFilesPart } from '@/app/agent-details-parts';
-import { LanguageProvider } from '@/lib/i18n-client';
 import '@/app/shell.css';
 
 vi.mock('@/lib/link', () => ({ default: (props: { children?: unknown }) => <a {...props as object}/> }));
@@ -23,11 +22,11 @@ const answer = (files: File[] | null, status = 200) => {
  return asked;
 };
 afterEach(() => { vi.unstubAllGlobals(); });
-const drawn = (language: 'en' | 'ar' = 'en') => render(<LanguageProvider language={language}>
- <div className="gw" dir={language === 'ar' ? 'rtl' : 'ltr'}><div className="details is-open">
+const drawn = () => render(<>
+ <div className="gw"><div className="details is-open">
   <ConversationFilesPart slug="rs-learning" conversation={conversation} agentName="Lead"/>
  </div></div>
-</LanguageProvider>);
+</>);
 
 test('the Conversation\'s files are listed newest first, each opening by the thread\'s own route', async () => {
  const asked = answer([
@@ -77,17 +76,4 @@ test('an Engine that cannot be read says so', async () => {
  answer(null);
  const screen = await drawn();
  await expect.element(screen.getByText('The files can’t be read right now. Try again in a minute.')).toBeVisible();
-});
-
-test('in Arabic a row reads in the catalogue\'s words', async () => {
- answer([{ key: 'i1-0', name: 'image-1', author: 'person', image: true, size: null, at, state: 'found' }]);
- const screen = await drawn('ar');
- await expect.element(screen.getByRole('region', { name: 'الملفات 1' })).toBeVisible();
- await expect.element(screen.getByRole('listitem')).toHaveTextContent('image-1صورة · النهارده');
-});
-
-test('in Arabic the empty line reads in the catalogue\'s words', async () => {
- answer([]);
- const empty = await drawn('ar');
- await expect.element(empty.getByText('مفيش ملفات في المحادثة دي لسه. الملفات اللي انت أو Lead بتبعتوها فيها بتظهر هنا.')).toBeVisible();
 });

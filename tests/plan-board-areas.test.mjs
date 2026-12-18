@@ -61,7 +61,6 @@ test('a new area of the Plan board is added by its own files alone: its route an
   writeFileSync(join(copy,'routes/demo-area.mjs'),"export const demoAreaRoutes=[['GET',/^\\/api\\/demo-area$/,async(store,by)=>[200,await store.demoHello(by)]]];\n");
   writeFileSync(join(copy,'store/demo-area.mjs'),"export const demoAreaStore=()=>({demoHello:async by=>({hello:by.person})});\n");
   writeFileSync(join(copy,'messages/demo-area.en.json'),JSON.stringify({demoAreaTitle:'A demo area'}));
-  writeFileSync(join(copy,'messages/demo-area.ar.json'),JSON.stringify({demoAreaTitle:'مساحة تجريبية'}));
   writeFileSync(join(copy,'public/page/demo-area.js'),"export const starts = { when: 'board' };\nexport const start=()=>{};\n");
   writeFileSync(join(copy,'public/demo-area.css'),'.demo-area { color: inherit; }\n');
 
@@ -80,20 +79,18 @@ test('a new area of the Plan board is added by its own files alone: its route an
   await new Promise(done=>server.listen(0,'127.0.0.1',()=>done(undefined)));
   try {
    const port=/** @type {import('node:net').AddressInfo} */(server.address()).port;
-   const ask=(/** @type {string} */ path,language='en')=>fetch(`http://127.0.0.1:${port}${path}`,{headers:{'x-gtmworks-gate':key,'x-gtmworks-person':person,'x-gtmworks-company':company,
-    'x-gtmworks-role':'contributor','x-gtmworks-language':language,'x-gtmworks-theme':'device','x-forwarded-prefix':'/c/rs-learning/plan/addon'}});
+   const ask=(/** @type {string} */ path)=>fetch(`http://127.0.0.1:${port}${path}`,{headers:{'x-gtmworks-gate':key,'x-gtmworks-person':person,'x-gtmworks-company':company,
+    'x-gtmworks-role':'contributor','x-forwarded-prefix':'/c/rs-learning/plan/addon'}});
    const answered=await ask('/api/demo-area');
    assert.equal(answered.status,200);
    assert.deepEqual(await answered.json(),{hello:person});
-   for(const [language,said] of [['en','A demo area'],['ar','مساحة تجريبية']]) {
-    const home=await (await ask('/',language)).text();
-    assert.ok(home.includes(said),`${language}: the area's words are on the page`);
-    // The page's one stylesheet (#2801) holds the area's look, joined in after the board's own.
-    const sheet=/<link rel="stylesheet" href="([^"]+)">/.exec(home)?.[1]??'';
-    assert.ok(sheet.startsWith(`${assetsPath}/sheets`),`${language}: the page links its one stylesheet`);
-    assert.ok((await (await ask(`/${sheet}`,language)).text()).includes('/* demo-area.css */\n.demo-area { color: inherit; }'),`${language}: the area's look is in the page's stylesheet`);
-    assert.ok(home.includes(`<script type="module" src="${assetsPath}/built/home.js">`),`${language}: the page's one script is linked under the files' name`);
-   }
+   const home=await (await ask('/')).text();
+   assert.ok(home.includes('A demo area'),'the area\'s words are on the page');
+   // The page's one stylesheet (#2801) holds the area's look, joined in after the board's own.
+   const sheet=/<link rel="stylesheet" href="([^"]+)">/.exec(home)?.[1]??'';
+   assert.ok(sheet.startsWith(`${assetsPath}/sheets`),'the page links its one stylesheet');
+   assert.ok((await (await ask(`/${sheet}`)).text()).includes('/* demo-area.css */\n.demo-area { color: inherit; }'),'the area\'s look is in the page\'s stylesheet');
+   assert.ok(home.includes(`<script type="module" src="${assetsPath}/built/home.js">`),'the page\'s one script is linked under the files\' name');
    const script=await ask('/page/demo-area.js');
    assert.equal(script.status,200);
    assert.match(script.headers.get('content-type')??'',/javascript/);

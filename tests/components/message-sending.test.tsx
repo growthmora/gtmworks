@@ -4,7 +4,6 @@ import { render } from 'vitest-browser-react';
 import { cdp } from 'vitest/browser';
 import type {} from '@vitest/browser-playwright';
 import ConversationView, { EngineLoaded } from '@/app/c/[slug]/conversations/[id]/conversation';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { handSent } from '@/lib/sending';
 import { SidebarLive } from '@/app/sidebar-live';
 import type { ConversationRecord } from '@/lib/conversation-frame';
@@ -51,8 +50,8 @@ const talk = (messages: ConversationRecord['messages'], more: Partial<Conversati
 });
 // The page draws the Conversation's frame at once and reads its messages from the Engine's session (#875): unless the
 // test answers the read itself, the session holds the record's messages.
-const conversation = (initial: ConversationRecord, language: 'en' | 'ar' = 'en') => render(<div className="gw"><LanguageProvider language={language}>
- <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><EngineLoaded initial={{ ...initial, messages: [] }} team={false}/></ConversationView></LanguageProvider></div>);
+const conversation = (initial: ConversationRecord) => render(<div className="gw"><>
+ <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><EngineLoaded initial={{ ...initial, messages: [] }} team={false}/></ConversationView></></div>);
 const session = (messages: ConversationRecord['messages']) => async () => found(messages);
 const userTurns = () => [...document.querySelectorAll('.turns > li.turn--user')];
 const turnOf = (text: string) => userTurns().filter(turn => turn.textContent?.includes(text));
@@ -65,10 +64,9 @@ const pick = async (files: File[]) => {
 
 test.each([
  ['en', 'Message', 'Send', 'MonaThinking…'],
- ['ar', 'الرسالة', 'ابعت', 'Monaبيفكر…'],
 ] as const)('in the %s interface, with a send that is never answered, the message and its file are in the transcript and the line reads "Thinking"', async (language, label, send, thinking) => {
  const posts = routes({ post: never, read: session([before, hello]) });
- const screen = await conversation(talk([before, hello]), language);
+ const screen = await conversation(talk([before, hello]));
  const box = screen.getByRole('textbox', { name: label, exact: true });
  await box.fill('Plan the December campaign');
  await pick([image('brief.png')]);
@@ -106,10 +104,9 @@ test('a refused send takes the drawn message out, puts its words and file back i
 // says why in the person's language and keeps the words as they were, and no message is drawn.
 test.each([
  ['en', 'Message', 'Send', 'The last line of your message reads like an attached image, so it can’t be sent. Change that line and send again.'],
- ['ar', 'الرسالة', 'ابعت', 'آخر سطر في رسالتك شكله زي صورة مرفقة، فمينفعش تتبعت. غيّر السطر ده وابعت تاني.'],
 ] as const)('in the %s interface, words ending in an image marker are refused with their own line and stay in the box', async (language, label, send, line) => {
  const posts = routes({ post: async () => Response.json({ error: 'conversationImageMarkerRefused' }, { status: 400 }), read: session([before, hello]) });
- const screen = await conversation(talk([before, hello]), language);
+ const screen = await conversation(talk([before, hello]));
  const box = screen.getByRole('textbox', { name: label, exact: true });
  const words = 'Whose is this?\n@image:/opt/data/profiles/co-1/images/upload_ab12cd.png';
  await box.fill(words);
@@ -180,8 +177,8 @@ test('a Run that fails before its send is answered still ends its message, and t
   return Promise.resolve(found([before, hello]));
  });
  const initial = talk([before, hello]);
- const screen = await render(<div className="gw"><LanguageProvider language="en">
-  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><EngineLoaded initial={{ ...initial, messages: [] }} team={false} open/></ConversationView></LanguageProvider></div>);
+ const screen = await render(<div className="gw"><>
+  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><EngineLoaded initial={{ ...initial, messages: [] }} team={false} open/></ConversationView></></div>);
  await expect.element(screen.getByText('Hi, Omar.')).toBeVisible();
  // The page follows the next Run.
  await expect.poll(() => reads.length).toBe(0);
@@ -264,8 +261,8 @@ test('a Turn whose failed end comes on the read open when its send was answered 
   return Promise.resolve(found([before, hello]));
  });
  const initial = talk([before, hello]);
- const screen = await render(<div className="gw"><LanguageProvider language="en">
-  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><EngineLoaded initial={{ ...initial, messages: [] }} team={false} open/></ConversationView></LanguageProvider></div>);
+ const screen = await render(<div className="gw"><>
+  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><EngineLoaded initial={{ ...initial, messages: [] }} team={false} open/></ConversationView></></div>);
  await expect.element(screen.getByText('Hi, Omar.')).toBeVisible();
  await expect.poll(() => reads.length).toBe(0);
  await screen.getByRole('textbox', { name: 'Message', exact: true }).fill('Hello');
@@ -307,8 +304,8 @@ test('an earlier Turn\'s failed end told while a send is answered leaves no line
   return Promise.resolve(found(asked.length >= 3 ? replied : [before, hello]));
  });
  const initial = talk([before, hello]);
- const screen = await render(<div className="gw"><LanguageProvider language="en">
-  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><EngineLoaded initial={{ ...initial, messages: [] }} team={false} open/></ConversationView></LanguageProvider></div>);
+ const screen = await render(<div className="gw"><>
+  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><EngineLoaded initial={{ ...initial, messages: [] }} team={false} open/></ConversationView></></div>);
  await expect.element(screen.getByText('Hi, Omar.')).toBeVisible();
  await expect.poll(() => reads.length).toBe(0);
  await screen.getByRole('textbox', { name: 'Message', exact: true }).fill('Plan the week');
@@ -350,8 +347,8 @@ test('a first message whose Turn failed keeps the line that says why when a foll
  });
  const initial = talk([]);
  handSent(initial.conversation.id, { key: 'k-first', body: 'Plan the launch week', run: 't-first' });
- const page = (open: boolean) => <div className="gw"><LanguageProvider language="en">
-  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><EngineLoaded initial={{ ...initial, messages: [] }} team={false} open={open}/></ConversationView></LanguageProvider></div>;
+ const page = (open: boolean) => <div className="gw"><>
+  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><EngineLoaded initial={{ ...initial, messages: [] }} team={false} open={open}/></ConversationView></></div>;
  const screen = await render(page(false));
  await expect.poll(() => asked.length).toBe(1);
  expect(asked[0], 'the first read names the handed Turn').toContain('&turn=t-first');
@@ -382,8 +379,8 @@ test('a new chat\'s first message drawn over a read that already holds its row i
  const initial = talk([]);
  handSent(initial.conversation.id, { key: 'k-first', body: first.body, run: 't-first', row: 1 });
  const served = Promise.resolve({ state: 'found' as const, messages: [first, reply], nextOffset: 2, hasMore: false });
- render(<div className="gw"><LanguageProvider language="en"><Suspense fallback={null}>
-  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><EngineLoaded initial={{ ...initial, messages: [] }} team={false} first={served}/></ConversationView></Suspense></LanguageProvider></div>);
+ render(<div className="gw"><><Suspense fallback={null}>
+  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><EngineLoaded initial={{ ...initial, messages: [] }} team={false} first={served}/></ConversationView></Suspense></></div>);
  await expect.poll(() => document.querySelectorAll('.turns > li.turn--agent').length).toBe(1);
  await expect.poll(() => turnOf(first.body).length).toBe(1);
  await new Promise(resolve => setTimeout(resolve, 300));
@@ -398,8 +395,8 @@ const arriving = (initial: ConversationRecord) => {
  let arrive: () => void = () => {};
  const arrived = new Promise<void>(resolve => { arrive = resolve; });
  const Later = () => { use(arrived); return <EngineLoaded initial={{ ...initial, messages: [] }} team={false}/>; };
- const opened = render(<div className="gw"><LanguageProvider language="en">
-  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><Later/></ConversationView></LanguageProvider></div>);
+ const opened = render(<div className="gw"><>
+  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><Later/></ConversationView></></div>);
  return { opened, arrive: () => act(async () => { arrive(); await arrived; }) };
 };
 test.each([
@@ -460,9 +457,9 @@ test('a Turn the sidebar names while a read that finds none is still open is fol
   if (url.includes('&intent=usage')) return Response.json({});
   return found([asked]);
  });
- render(<div className="gw"><LanguageProvider language="en"><SidebarLive person="p-1" company="co-1" agents={[]} states={{}}>
+ render(<div className="gw"><><SidebarLive person="p-1" company="co-1" agents={[]} states={{}}>
   <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><EngineLoaded initial={initial} team={false} open/></ConversationView>
- </SidebarLive></LanguageProvider></div>);
+ </SidebarLive></></div>);
  await expect.poll(() => lives.length).toBe(1);
  named = true;
  await expect.poll(() => polls, { timeout: 8000 }).toBeGreaterThan(0);
@@ -489,9 +486,9 @@ test('a message this page is still sending is drawn once when the live read alre
   return Promise.resolve(found([before, hello]));
  });
  const initial = talk([before, hello]);
- const screen = await render(<div className="gw"><LanguageProvider language="en">
+ const screen = await render(<div className="gw"><>
   <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><EngineLoaded initial={{ ...initial, messages: [] }} team={false} open/></ConversationView>
- </LanguageProvider></div>);
+ </></div>);
  await expect.poll(() => live).not.toBeNull();
  await act(async () => { live!.enqueue(lines({ run: 't-1', steps: [], now: null })); });
  const box = screen.getByRole('textbox', { name: 'Message', exact: true });

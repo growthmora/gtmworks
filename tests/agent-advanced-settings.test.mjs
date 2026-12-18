@@ -10,8 +10,7 @@ import { messages as appMessages } from '../lib/i18n.mjs';
 
 // An Agent's Advanced settings (#1211): every setting the Engine describes for its profile, drawn from the Engine's own
 // description and the profile's values, with nothing listed in gtmworks (docs/engine-probes/settings-schema.md).
-const en=appMessages.en;
-const ar=appMessages.ar;
+const en=appMessages;
 const company='10000000-0000-0000-0000-000000000001';
 const writer='3a000000-0000-0000-0000-000000000021';
 const hidden='3a000000-0000-0000-0000-000000000031';
@@ -72,7 +71,7 @@ test('a key the managed configuration holds is drawn as held, with its reason, f
  const held=read.categories.flatMap(category=>category.settings).filter(setting=>setting.held);
  assert.deepEqual(held.map(setting=>[setting.key,setting.held]),[['bot_desktop.auto_start',managedSettings['bot_desktop.auto_start']]]);
  for(const reason of new Set(Object.values(managedSettings))) {
-  assert.ok(en[reason]&&ar[reason],`${reason} is in both catalogues`);
+  assert.ok(en[reason],`${reason} is in the catalogue`);
  }
 });
 
@@ -143,11 +142,10 @@ test('an Engine that cannot be read answers its state and no settings', async ()
  } finally { await fake.close(); }
 });
 
-test('the tab\'s own words are in both catalogues, and the Settings tab\'s group no longer says Advanced', () => {
+test('the tab\'s own words are in the catalogue, and the Settings tab\'s group no longer says Advanced', () => {
  for(const key of ['settingsTabAdvanced','advancedSearch','advancedSearchPh','advancedLeftOut','advancedHeld','advancedNotEditable','advancedNone','advancedUnread','advancedChoices','advancedReadOnly','settingsGroupMore',
   'advancedSaved','advancedWrongType','advancedNotAChoice','advancedOutOfRange','advancedNotKept','advancedHeldRefused','advancedOwnerOnly','advancedShared','advancedError']) {
   assert.ok(typeof en[key]==='string'&&en[key],`${key} in en`);
-  assert.ok(typeof ar[key]==='string'&&ar[key],`${key} in ar`);
  }
  const overlay=readFileSync(new URL('../app/settings-overlay.tsx',import.meta.url),'utf8');
  assert.doesNotMatch(overlay,/t\('settingsAdvanced'\)/,'the Settings tab\'s last group is renamed');

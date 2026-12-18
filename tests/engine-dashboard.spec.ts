@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page, type APIRequestContext } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync, type Page, type APIRequestContext } from './fresh-seed';
 import WebSocket from 'ws';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
@@ -14,18 +13,19 @@ import { signIn } from './sign-in';
 const company='10000000-0000-0000-0000-000000000001';
 const aleem='10000000-0000-0000-0000-000000000003';
 const multi='20000000-0000-0000-0000-000000000005';
+const owner='20000000-0000-0000-0000-000000000001';
 const key='test-only-key';
 let fake:Awaited<ReturnType<typeof fakeHermes>>;
 // The Settings row that opens it (#915): named as a technical tool, the install owner's alone.
 const row='Engine logs and system (advanced)';
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const query=(sql:string)=>laneRunAsync(sql);
 
 test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  // multi@example.com is a Contributor of RS Learning and, here, the Owner of Aleem only.
- query(`update public.members set role='owner' where company_id='${aleem}' and person_id='${multi}'`);
+ await query(`update public.members set role='owner' where company_id='${aleem}' and person_id='${multi}'`);
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
@@ -94,53 +94,29 @@ test('an Owner opens Hermes from Settings, its inner page and its live socket lo
  await expect(page).toHaveURL(/\/c\/rs-learning\/settings/);
 });
 
-test('the way back is in the person\'s own language',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/settings');
- query(`update public.people set language='ar' where id='20000000-0000-0000-0000-000000000001'`);
- try {
-  await page.goto('/c/rs-learning/hermes/');
-  await expect(page.getByRole('link',{name:'ارجع لـ gtmworks',exact:true})).toBeVisible();
- } finally { query(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000001'`); }
-});
-
-// #872: the dashboard is in gtmworks's colours with no choice made by the person, in their own light or dark (the fake
-// Engine's dashboard applies its active theme, gtmworks's own theme file, as Hermes does), and in their gtmworks language,
-// read again on each load: Arabic right to left. A theme the Owner picks in the dashboard is theirs and stays.
-const owner='20000000-0000-0000-0000-000000000001';
-const canvas={light:'rgb(250, 250, 250)',dark:'oklch(0.185 0 0)'};
+// #872, ADR 0070: the dashboard is in gtmworks's colours with no choice made by the person (the fake Engine's dashboard
+// applies its active theme, gtmworks's own theme file, as Hermes does), dark whatever the device asks, and in English,
+// read again on each load: a locale an Arabic interface once left in the browser is written over. A theme the Owner picks
+// in the dashboard is theirs and stays.
+const canvas='oklch(0.185 0 0)';
 const backgroundOf=(page:Page)=>page.evaluate(()=>getComputedStyle(document.body).backgroundColor);
-test('the dashboard is in gtmworks\'s colours in the person\'s light or dark, and in their language, Arabic right to left, on its next load',async({page})=>{
+test('the dashboard is in gtmworks\'s colours, dark and English whatever the device or an old locale asks, on every load',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/settings');
- try {
-  await page.goto('/c/rs-learning/hermes/');
-  await expect(page.locator('#engine-theme')).toHaveText('gtmworks');
-  // The seeded Owner follows the device; this device is light.
-  expect(await backgroundOf(page)).toBe(canvas.light);
-  await expect(page.locator('html')).toHaveAttribute('lang','en');
-  await expect(page.locator('html')).toHaveAttribute('dir','ltr');
-  await expect(page.locator('#to-sessions')).toHaveText('Sessions');
-  await page.emulateMedia({colorScheme:'dark'});
-  await expect.poll(()=>backgroundOf(page)).toBe(canvas.dark);
-  await page.emulateMedia({colorScheme:'light'});
-  // Their gtmworks theme and language changed: the dashboard's next load follows both.
-  query(`update public.people set theme='dark',language='ar' where id='${owner}'`);
-  await page.reload();
-  await expect(page.locator('#engine-theme')).toHaveText('gtmworks');
-  await expect(page.locator('html')).toHaveAttribute('lang','ar');
-  await expect(page.locator('html')).toHaveAttribute('dir','rtl');
-  // What Hermes translated is in Arabic; what it has not stays in English.
-  await expect(page.locator('#to-sessions')).toHaveText('الجلسات');
-  await expect(page.getByRole('heading',{name:'Hermes dashboard'})).toBeVisible();
-  expect(await backgroundOf(page)).toBe(canvas.dark);
-  query(`update public.people set theme='light',language='en' where id='${owner}'`);
-  await page.emulateMedia({colorScheme:'dark'});
-  await page.reload();
-  await expect(page.locator('html')).toHaveAttribute('dir','ltr');
-  await expect(page.locator('#to-sessions')).toHaveText('Sessions');
-  // The page paints with the theme once the dashboard has read it, which the theme line shows.
-  await expect(page.locator('#engine-theme')).toHaveText('gtmworks');
-  expect(await backgroundOf(page)).toBe(canvas.light);
- } finally { query(`update public.people set theme='device',language='en' where id='${owner}'`); }
+ await page.emulateMedia({colorScheme:'light'});
+ await page.goto('/c/rs-learning/hermes/');
+ await expect(page.locator('#engine-theme')).toHaveText('gtmworks');
+ await expect.poll(()=>backgroundOf(page)).toBe(canvas);
+ await expect(page.locator('html')).toHaveAttribute('lang','en');
+ await expect(page.locator('html')).toHaveAttribute('dir','ltr');
+ await expect(page.locator('#to-sessions')).toHaveText('Sessions');
+ // An Arabic locale the dashboard kept from before: the next load sets English again before the dashboard's code runs.
+ await page.evaluate(()=>localStorage.setItem('hermes-locale','ar'));
+ await page.reload();
+ await expect(page.locator('#engine-theme')).toHaveText('gtmworks');
+ await expect(page.locator('html')).toHaveAttribute('dir','ltr');
+ await expect(page.locator('#to-sessions')).toHaveText('Sessions');
+ expect(await page.evaluate(()=>localStorage.getItem('hermes-locale'))).toBe('en');
+ expect(await backgroundOf(page)).toBe(canvas);
 });
 
 test('a theme the Owner picks in the dashboard is kept for them',async({page})=>{
@@ -179,7 +155,7 @@ for(const [who,email] of [['a Manager','manager@example.com'],['a Contributor','
 
 test('an Owner\'s own Company only: a code file asked for from another Company\'s dashboard page is the missing page',async({page})=>{
  // multi is made the install owner here, so the one thing refused is the Company they are no Administrator of.
- query(`update public.install_owner set person_id='${multi}'`);
+ await query(`update public.install_owner set person_id='${multi}'`);
  try {
   await signIn(page,'multi@example.com','/c/aleem/settings');
   // multi owns Aleem: its dashboard opens for them.
@@ -189,7 +165,7 @@ test('an Owner\'s own Company only: a code file asked for from another Company\'
   expect(await missingAnswer(page.request,'/assets/sessions.js',{referer:new URL('/c/rs-learning/hermes/',page.url()).href})).toEqual(missing);
   expect(await missingAnswer(page.request,'/assets/sessions.js')).toEqual(missing);
   expect(await socketOpens(page,'/c/rs-learning/hermes/api/ws?ticket=any')).toBe(false);
- } finally { query(`update public.install_owner set person_id='${owner}'`); }
+ } finally { await query(`update public.install_owner set person_id='${owner}'`); }
 });
 
 // #915 (decision 0081): every setting is drawn in gtmworks, and the Engine's own dashboard is the install owner's alone.

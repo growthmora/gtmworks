@@ -1,5 +1,5 @@
 /* The Plan board's look (#1366, #1368): gtmworks's own values, from tokens.css (scripts/plan-board-tokens.mjs), with
-   logical properties so the page reads right to left in Arabic. The board's lists and Plan cards are drawn as gtmworks's
+   logical properties. The board's lists and Plan cards are drawn as gtmworks's
    own board draws its columns and Cards (DESIGN.md, "Card"; app/board.css). */
 * { box-sizing: border-box; }
 html, body { margin: 0; min-height: 100%; }

@@ -332,11 +332,10 @@ test('no key reaches an answer, a log line or a database call, when the Engine t
  }
 });
 
-test('a key change reads in the Company log by its provider, in both languages', () => {
+test('a key change reads in the Company log by its provider', () => {
  assert.deepEqual(describeEntry({subject:'company',action:'provider_key_set',details:{provider:'openrouter'}}),{act:['logActProviderKeySet'],obj:'openrouter',from:undefined,to:undefined,note:undefined});
  assert.deepEqual(describeEntry({subject:'company',action:'provider_key_removed',details:{provider:'deepseek'}}).act,['logActProviderKeyRemoved']);
- for(const language of ['en','ar']) for(const key of ['logActProviderKeySet','logActProviderKeyRemoved']) assert.notEqual(i18n(language).t(key),key,`${language}:${key}`);
- assert.match(i18n('ar').t('logActProviderKeySet'),/مفتاح/);
+ for(const key of ['logActProviderKeySet','logActProviderKeyRemoved']) assert.notEqual(i18n().t(key),key,key);
 });
 
 test('the README says a Company\'s API key lives in its own Engine only, never in another Company\'s', () => {

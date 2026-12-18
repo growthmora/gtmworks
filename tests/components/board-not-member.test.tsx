@@ -6,9 +6,8 @@ import Board from '@/app/c/[slug]/[[...section]]/board';
 import { rereadBoard, useBoard } from '@/app/board-read';
 import { AgentWork, HomeFigures, HomeNotMember, RecentCards } from '@/app/c/[slug]/[[...section]]/home-board';
 import { AgentBoardTasks } from '@/app/agent-board-tasks';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { LooksProvider } from '@/lib/agent-looks-client';
-import { i18n, type Language } from '@/lib/i18n.mjs';
+import { i18n } from '@/lib/i18n.mjs';
 import '@/app/globals.css';
 import '@/app/tokens.css';
 
@@ -35,12 +34,12 @@ beforeEach(() => {
  });
 });
 afterEach(() => { vi.unstubAllGlobals(); });
-const showBoard = (language: Language) => render(<LanguageProvider language={language}><LooksProvider looks={{ agents: {}, removed: {} }}>
- <main className="content"><Board company={company} name="Agents Test" slug="agents-test" writer me="p-1"/></main></LooksProvider></LanguageProvider>);
+const showBoard = () => render(<><LooksProvider looks={{ agents: {}, removed: {} }}>
+ <main className="content"><Board company={company} name="Agents Test" slug="agents-test" writer me="p-1"/></main></LooksProvider></>);
 
-test.each(['en', 'ar'] as const)('in the %s interface a read answering 404 after a good one says the person is no longer a member and shows no Task', async language => {
- const { t } = i18n(language);
- await showBoard(language);
+test('a read answering 404 after a good one says the person is no longer a member and shows no Task', async () => {
+ const { t } = i18n();
+ await showBoard();
  await expect.element(page.getByText('Excel course ad')).toBeVisible();
  answer = { status: 404, body: { error: 'boardNotFound' } };
  rereadBoard(company);
@@ -58,8 +57,8 @@ test.each(['en', 'ar'] as const)('in the %s interface a read answering 404 after
 });
 
 test('a read that fails for another reason keeps the last read and says it could not refresh', async () => {
- const { t } = i18n('en');
- await showBoard('en');
+ const { t } = i18n();
+ await showBoard();
  await expect.element(page.getByText('Excel course ad')).toBeVisible();
  answer = { status: 503, body: { error: 'boardUnreachable' } };
  rereadBoard(company);
@@ -116,14 +115,14 @@ test('a write answer landing after the last part showing a removed board has gon
 // #3423: New task open when the read finds the person removed stays as it was left, its title and its create's request key,
 // for a read that then finds them a Member again.
 test('a removed Member\'s open New task keeps its title and its request key when a read draws the board again', async () => {
- const { t } = i18n('en');
+ const { t } = i18n();
  const sent: string[] = [];
  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
   if (url.startsWith('/api/board/cards?') && init?.method === 'POST') { sent.push(JSON.parse(String(init.body)).key); throw new TypeError('the answer was lost'); }
   const read = url.startsWith(`/api/board?company=${company}`);
   return new Response(JSON.stringify(read ? answer.body : {}), { status: read ? answer.status : 404, headers: { 'Content-Type': 'application/json' } });
  });
- await showBoard('en');
+ await showBoard();
  await expect.element(page.getByText('Excel course ad')).toBeVisible();
  await page.getByRole('button', { name: t('newCard') }).first().click();
  const title = page.getByLabelText(t('title'), { exact: true });
@@ -144,23 +143,23 @@ test('a removed Member\'s open New task keeps its title and its request key when
 
 // #3423: Home and an Agent's Tasks read the same board, and say what the board says when the person is removed: one line
 // with the way home, and no figure.
-test.each(['en', 'ar'] as const)('in the %s interface Home says the person is no longer a member and its figures show no number', async language => {
- const { t } = i18n(language);
+test('Home says the person is no longer a member and its figures show no number', async () => {
+ const { t } = i18n();
  const waiting = [{ ...cards[0], id: 't_question', title: 'Which month?', waits: { mine: true, person: null } }];
  vi.stubGlobal('fetch', async (url: string) => {
   const body = url.startsWith('/api/board/every?') ? { cards: waiting, boards: [{ slug: 'default', name: 'Default' }] } : url.startsWith(`/api/board?company=${company}`) ? answer.body : {};
   const status = url.startsWith(`/api/board?company=${company}`) ? answer.status : url.startsWith('/api/board/every?') ? 200 : 404;
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
  });
- await render(<LanguageProvider language={language}><main className="content"><div className="home-dashboard">
+ await render(<><main className="content"><div className="home-dashboard">
   <HomeNotMember company={company} name="Agents Test"/>
   <article className="panel role-agent"><AgentWork company={company} slug="agents-test" agent="a-1"/></article>
   <section className="stats"><HomeFigures company={company} slug="agents-test" rows={0}/></section>
   <RecentCards company={company} slug="agents-test"/>
- </div></main></LanguageProvider>);
+ </div></main></>);
  await expect.element(page.getByText('Excel course ad')).toBeVisible();
  const figure = (label: string) => [...document.querySelectorAll<HTMLElement>('.stats .stat')].find(stat => stat.textContent?.includes(label))!.querySelector('strong')?.textContent;
- await expect.poll(() => figure(t('boardColWaiting'))).toBe(new Intl.NumberFormat(i18n(language).locale).format(1));
+ await expect.poll(() => figure(t('boardColWaiting'))).toBe(new Intl.NumberFormat(i18n().locale).format(1));
  answer = { status: 404, body: { error: 'boardNotFound' } };
  rereadBoard(company);
  await expect.element(page.getByRole('alert')).toHaveTextContent(`${t('boardNotMember', 'Agents Test')} ${t('boardNotMemberHome')}`);
@@ -170,11 +169,11 @@ test.each(['en', 'ar'] as const)('in the %s interface Home says the person is no
  for (const label of [t('boardColWaiting'), t('stoppedCards')]) expect(figure(label), label).toBe(t('unavailable'));
 });
 
-test.each(['en', 'ar'] as const)('in the %s interface an Agent\'s Tasks say the person is no longer a member and list no Task', async language => {
- const { t } = i18n(language);
+test('an Agent\'s Tasks say the person is no longer a member and list no Task', async () => {
+ const { t } = i18n();
  const mine = [{ ...cards[0], agent: { id: 'a-1', name: 'Writer' } }];
  answer = { status: 200, body: { ...good.body, cards: mine } };
- await render(<LanguageProvider language={language}><AgentBoardTasks company={company} companyName="Agents Test" slug="agents-test" agent="a-1"/></LanguageProvider>);
+ await render(<><AgentBoardTasks company={company} companyName="Agents Test" slug="agents-test" agent="a-1"/></>);
  await expect.element(page.getByText('Excel course ad')).toBeVisible();
  answer = { status: 404, body: { error: 'boardNotFound' } };
  rereadBoard(company);
@@ -186,7 +185,7 @@ test.each(['en', 'ar'] as const)('in the %s interface an Agent\'s Tasks say the 
 // CodeRabbit on #3438: New task kept under the removal line sends nothing and shows none of the Agents it read before, and
 // once a read finds the person a Member again it sends with the line and the Agent they chose.
 test('a removed Member\'s New task sends nothing and names no Agent until a read draws the board, then sends the line chosen', async () => {
- const { t } = i18n('en');
+ const { t } = i18n();
  const sent: { line?: string, assignee?: string, key: string }[] = [];
  const lined = { status: 200, body: { ...good.body, lines: [{ slug: 'sales', name: 'Sales' }] } };
  answer = lined;
@@ -196,7 +195,7 @@ test('a removed Member\'s New task sends nothing and names no Agent until a read
   const read = url.startsWith(`/api/board?company=${company}`);
   return new Response(JSON.stringify(read ? answer.body : {}), { status: read ? answer.status : 404, headers: { 'Content-Type': 'application/json' } });
  });
- await showBoard('en');
+ await showBoard();
  await expect.element(page.getByText('Excel course ad')).toBeVisible();
  await page.getByRole('button', { name: t('newCard') }).first().click();
  await page.getByLabelText(t('title'), { exact: true }).fill('Spring sale post');

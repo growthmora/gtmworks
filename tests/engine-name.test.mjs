@@ -17,8 +17,9 @@ const texts=path=>values(JSON.parse(readFileSync(path,'utf8')),path,[]);
 // The check itself, run on a file's texts or on an entry held in memory.
 const named=list=>list.filter(([,text])=>engineName.test(text)).map(([path])=>path);
 
-test('every message catalogue and What\'s new entry is checked, English and Arabic included', () => {
- for(const file of ['lib/messages/areas/common.en.json','lib/messages/areas/common.ar.json','lib/messages/areas/settings.en.json','lib/messages/areas/settings.ar.json']) assert.ok(catalogues.includes(file),file);
+// The catalogues are English only (ADR 0070); What's new entries written before it still carry Arabic, checked too.
+test('every message catalogue and What\'s new entry is checked, the Arabic older entries carry included', () => {
+ for(const file of ['lib/messages/areas/common.en.json','lib/messages/areas/settings.en.json']) assert.ok(catalogues.includes(file),file);
  assert.ok(entries.length>0,'lib/whats-new/ holds at least one entry');
  for(const path of files) assert.ok(texts(path).length>0,path);
 });

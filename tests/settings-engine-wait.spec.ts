@@ -21,7 +21,7 @@ const lead=randomUUID();
 // A page that waited for its Engine read to fail at the deadline would draw after this; one that waited for the read
 // itself would not draw while it is held. No read is held past it either.
 const drawnWithin=engineDeadline-1000;
-const en=i18n('en').t;
+const en=i18n().t;
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 let holding:ReturnType<typeof holdReads>|undefined;
 

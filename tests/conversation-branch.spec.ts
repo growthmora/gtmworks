@@ -265,38 +265,7 @@ test('a right-click on a reply opens its ⋯ menu at the pointer, the browser\'s
  await expect(ask).toBeHidden();
 });
 
-test('a right-click on a reply made in Arabic opens the same menu, right to left, ending at the pointer',async({page})=>{
- test.setTimeout(150000);
- await twoReplies(page);
- await query(`update public.people set language='ar' where id='${omar}'`);
- try {
-  await page.reload();
-  expect(await page.locator('html').getAttribute('dir')).toBe('rtl');
-  const first=replies(page).nth(0);
-  await expect(first).toBeVisible({timeout:20000});
-  const more=first.getByRole('button',{name:/^حاجات تانية لرد/});
-  await first.hover();
-  await more.click();
-  const menu=page.getByRole('menu');
-  await expect(menu).toBeVisible();
-  const expected=await itemsOf(menu);
-  expect(expected).toEqual(['فرّعها في محادثة جديدة تكمّل من الرد ده، في محادثة جديدة']);
-  await page.keyboard.press('Escape');
-  await expect(menu).toHaveCount(0);
-  const place=(await first.boundingBox())!;
-  const at={x:place.x+place.width-60,y:place.y+12};
-  await page.mouse.click(at.x,at.y,{button:'right'});
-  await expect(menu).toBeVisible();
-  expect(await menu.evaluate(element=>getComputedStyle(element).direction)).toBe('rtl');
-  expect(await itemsOf(menu)).toEqual(expected);
-  const box=(await menu.boundingBox())!;
-  expect(Math.abs(box.x+box.width-at.x)).toBeLessThan(3);
-  expect(box.x).toBeGreaterThanOrEqual(0);
-  await page.keyboard.press('Escape');
- } finally { await query(`update public.people set language='en' where id='${omar}'`); }
-});
-
-test('a right-click on a link in a reply keeps the browser\'s own menu, in English and in Arabic, and the rest of the reply still opens its menu',async({page})=>{
+test('a right-click on a link in a reply keeps the browser\'s own menu, and the rest of the reply still opens its menu',async({page})=>{
  test.setTimeout(150000);
  const conversation=await fresh();
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
@@ -335,12 +304,6 @@ test('a right-click on a link in a reply keeps the browser\'s own menu, in Engli
   await expect(menu).toHaveCount(0);
  };
  await check('the guide');
- await query(`update public.people set language='ar' where id='${omar}'`);
- try {
-  await page.reload();
-  expect(await page.locator('html').getAttribute('dir')).toBe('rtl');
-  await check('the guide');
- } finally { await query(`update public.people set language='en' where id='${omar}'`); }
 });
 
 test.describe('on a phone',()=>{

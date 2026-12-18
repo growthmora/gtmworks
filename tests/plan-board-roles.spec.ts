@@ -10,14 +10,13 @@ const catalogues=cataloguesOf('addons/plan-board/messages');
 // invites people of the Company by name or email with a role and by an invite link, answers requests to join, changes a
 // member's role and removes one; a member leaves. A Company Administrator is Admin of every board; a Company Viewer is at
 // most an Observer. First every refusal at the Add-on's HTTP interface through gtmworks's gate, for every role, then as a
-// person sees it in the browser, in English and in Arabic.
+// person sees it in the browser, in English.
 const people={
  omar:'20000000-0000-0000-0000-000000000001', manager:'20000000-0000-0000-0000-000000000002', reviewer:'20000000-0000-0000-0000-000000000003',
  viewer:'20000000-0000-0000-0000-000000000004', multi:'20000000-0000-0000-0000-000000000005', agent1:'30000000-0000-0000-0000-000000000001',
 };
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const en=catalogues.en;
-const ar=catalogues.ar;
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 
 test.describe.configure({mode:'serial'});
@@ -180,46 +179,42 @@ async function openMovePicker(page:Page,board:string,t:Record<string,string>) {
  const picker=inner.getByRole('dialog',{name:t.moveList.replace(/…$/,'')}).getByRole('combobox',{name:t.boardLabel});
  return ()=>picker.locator('option').allTextContents();
 }
-for(const [language,t] of [['en',en],['ar',ar]] as const) {
- test(`the Move list panel offers only the boards the person may change, in ${language==='en'?'English':'Arabic'}`,async({browser})=>{
-  await query(`update public.people set language='${language}' where id='${people.manager}'`);
-  const admin=await signedIn(browser,'reviewer@example.com');
-  const member=await signedIn(browser,'manager@example.com');
-  const owner=await signedIn(browser,'omar@example.com');
-  const viewer=await signedIn(browser,'viewer@example.com');
-  try {
-   const board=async(name:string,visibility:string)=>(await call(admin.request,'POST','boards',{name,visibility})).body.id as string;
-   const from=await board(`Picker from ${language}`,'company'), mine=await board(`Picker mine ${language}`,'private'), led=await board(`Picker led ${language}`,'company');
-   const seen=await board(`Picker seen ${language}`,'company'), observed=await board(`Picker observed ${language}`,'company'), hidden=await board(`Picker hidden ${language}`,'private');
-   for(const [id,role] of [[from,'member'],[mine,'member'],[led,'admin'],[observed,'observer']] as const)
-    expect((await call(admin.request,'POST',`boards/${id}/members`,{person:people.manager,role})).status).toBe(201);
-   // A Company Viewer given Member by a row the API would refuse acts as the Observer they are at most.
-   await query(`insert into plan_board.members(company_id,board_id,person_id,role,added_by) values ('10000000-0000-0000-0000-000000000001','${mine}','${people.viewer}','member','${people.reviewer}')`);
-   await call(admin.request,'POST',`boards/${from}/lists`,{name:'Moving'});
-   // Through the gate, each board the person reads carries their role on it: none on a board they only read.
-   const listed=new Map(((await call(member.request,'GET','boards')).body as Array<{id:string,role:string|null}>).map(one=>[one.id,one.role]));
-   expect([from,mine,led,seen,observed].map(id=>listed.get(id))).toEqual(['member','member','admin',null,'observer']);
-   expect(listed.has(hidden)).toBe(false);
-   const ownerListed=new Map(((await call(owner.request,'GET','boards')).body as Array<{id:string,role:string|null}>).map(one=>[one.id,one.role]));
-   expect([from,mine,led,seen,observed,hidden].map(id=>ownerListed.get(id))).toEqual(Array(6).fill('admin'));
-   const viewerListed=new Map(((await call(viewer.request,'GET','boards')).body as Array<{id:string,role:string|null}>).map(one=>[one.id,one.role]));
-   expect([mine,seen].map(id=>viewerListed.get(id))).toEqual(['observer',null]);
-   // In the browser, the picker offers the board itself and the boards they are a Member or Admin of, and no other.
-   const offered=await openMovePicker(member.page,from,t);
-   await expect(inside(member.page).locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
-   await expect.poll(offered).toEqual(expect.arrayContaining([fill(t.currentBoard,`Picker from ${language}`),`Picker mine ${language}`,`Picker led ${language}`]));
-   const names=await offered();
-   for(const name of [`Picker seen ${language}`,`Picker observed ${language}`,`Picker hidden ${language}`]) expect(names).not.toContain(name);
-   await member.page.screenshot({path:test.info().outputPath(`plan-board-move-picker-${language}.png`)});
-   // A Company Administrator may change every board: each is offered.
-   await expect.poll(await openMovePicker(owner.page,from,en))
-    .toEqual(expect.arrayContaining([`Picker mine ${language}`,`Picker led ${language}`,`Picker seen ${language}`,`Picker observed ${language}`,`Picker hidden ${language}`]));
-  } finally {
-   await query(`update public.people set language='en' where id='${people.manager}'`);
-   await Promise.all([admin,member,owner,viewer].map(one=>one.context.close()));
-  }
- });
-}
+test(`the Move list panel offers only the boards the person may change`,async({browser})=>{
+ const admin=await signedIn(browser,'reviewer@example.com');
+ const member=await signedIn(browser,'manager@example.com');
+ const owner=await signedIn(browser,'omar@example.com');
+ const viewer=await signedIn(browser,'viewer@example.com');
+ try {
+  const board=async(name:string,visibility:string)=>(await call(admin.request,'POST','boards',{name,visibility})).body.id as string;
+  const from=await board(`Picker from en`,'company'), mine=await board(`Picker mine en`,'private'), led=await board(`Picker led en`,'company');
+  const seen=await board(`Picker seen en`,'company'), observed=await board(`Picker observed en`,'company'), hidden=await board(`Picker hidden en`,'private');
+  for(const [id,role] of [[from,'member'],[mine,'member'],[led,'admin'],[observed,'observer']] as const)
+   expect((await call(admin.request,'POST',`boards/${id}/members`,{person:people.manager,role})).status).toBe(201);
+  // A Company Viewer given Member by a row the API would refuse acts as the Observer they are at most.
+  await query(`insert into plan_board.members(company_id,board_id,person_id,role,added_by) values ('10000000-0000-0000-0000-000000000001','${mine}','${people.viewer}','member','${people.reviewer}')`);
+  await call(admin.request,'POST',`boards/${from}/lists`,{name:'Moving'});
+  // Through the gate, each board the person reads carries their role on it: none on a board they only read.
+  const listed=new Map(((await call(member.request,'GET','boards')).body as Array<{id:string,role:string|null}>).map(one=>[one.id,one.role]));
+  expect([from,mine,led,seen,observed].map(id=>listed.get(id))).toEqual(['member','member','admin',null,'observer']);
+  expect(listed.has(hidden)).toBe(false);
+  const ownerListed=new Map(((await call(owner.request,'GET','boards')).body as Array<{id:string,role:string|null}>).map(one=>[one.id,one.role]));
+  expect([from,mine,led,seen,observed,hidden].map(id=>ownerListed.get(id))).toEqual(Array(6).fill('admin'));
+  const viewerListed=new Map(((await call(viewer.request,'GET','boards')).body as Array<{id:string,role:string|null}>).map(one=>[one.id,one.role]));
+  expect([mine,seen].map(id=>viewerListed.get(id))).toEqual(['observer',null]);
+  // In the browser, the picker offers the board itself and the boards they are a Member or Admin of, and no other.
+  const offered=await openMovePicker(member.page,from,en);
+  await expect(inside(member.page).locator('html')).toHaveAttribute('lang','en');
+  await expect.poll(offered).toEqual(expect.arrayContaining([fill(en.currentBoard,`Picker from en`),`Picker mine en`,`Picker led en`]));
+  const names=await offered();
+  for(const name of [`Picker seen en`,`Picker observed en`,`Picker hidden en`]) expect(names).not.toContain(name);
+  await member.page.screenshot({path:test.info().outputPath(`plan-board-move-picker-en.png`)});
+  // A Company Administrator may change every board: each is offered.
+  await expect.poll(await openMovePicker(owner.page,from,en))
+   .toEqual(expect.arrayContaining([`Picker mine en`,`Picker led en`,`Picker seen en`,`Picker observed en`,`Picker hidden en`]));
+ } finally {
+  await Promise.all([admin,member,owner,viewer].map(one=>one.context.close()));
+ }
+});
 
 test('through the gate, an Admin invites by name or email, changes roles, removes, keeps an invite link and answers requests; a member leaves; a board keeps an Admin',async({browser})=>{
  const admin=await signedIn(browser,'reviewer@example.com');
@@ -324,113 +319,109 @@ test('through the gate, an Admin invites by name or email, changes roles, remove
  } finally { await Promise.all([admin,manager,viewer,outsider].map(one=>one.context.close())); }
 });
 
-for(const [language,t] of [['en',en],['ar',ar]] as const) {
- test(`an Admin shares a private board by name, by invite link and by a request, and makes it public, in ${language==='en'?'English':'Arabic'}`,async({browser})=>{
-  test.setTimeout(120000);
-  for(const person of [people.reviewer,people.viewer,people.agent1,people.manager]) await query(`update public.people set language='${language}' where id='${person}'`);
-  const admin=await signedIn(browser,'reviewer@example.com');
-  const viewer=await signedIn(browser,'viewer@example.com');
-  const asker=await signedIn(browser,'agent1@example.com');
-  const stranger=await browser.newContext({viewport:{width:1280,height:800}});
-  try {
-   const board=inside(admin.page);
-   await expect(board.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
-   // Made private from its form.
-   await board.locator('#create-board-button').click();
-   await board.getByLabel(t.boardTitle).fill(`Share ${language}`);
-   await board.getByLabel(t.visibility).selectOption('private');
-   await board.locator('form button.btn-block').click();
-   await expect(board.getByRole('heading',{level:1,name:`Share ${language}`})).toBeVisible();
-   await expect(board.getByText(fill(t.yourRole,t.roleAdmin))).toBeVisible();
-   await expect(board.getByRole('button',{name:fill(t.visibilityIs,t.visibilityPrivate)})).toBeVisible();
-   const boardId=new URL(admin.page.url()).pathname.split('/').at(-1)!;
-   // Shared by name, as a Member.
-   await board.getByRole('button',{name:t.share,exact:true}).first().click();
-   const dialog=board.getByRole('dialog',{name:t.shareTitle});
-   await expect(dialog).toBeVisible();
-   await dialog.getByRole('textbox',{name:t.nameOrEmail}).fill('مدي');
-   await dialog.getByRole('option',{name:'مدير'}).click();
-   await dialog.getByLabel(t.role,{exact:true}).selectOption('member');
-   await dialog.locator('#invite-button').click();
-   await expect(dialog.locator('[data-member]',{hasText:'مدير'})).toBeVisible();
-   // A Viewer of the Company is offered Observer alone.
-   await dialog.getByRole('textbox',{name:t.nameOrEmail}).fill('viewer@example.com');
-   await expect(dialog.getByRole('option',{name:/مشاهد/})).toContainText(t.viewerObserverOnly);
-   await dialog.getByRole('option',{name:/مشاهد/}).click();
-   await expect(dialog.getByLabel(t.role,{exact:true}).locator('option')).toHaveText([t.roleObserver]);
-   await dialog.getByRole('textbox',{name:t.nameOrEmail}).fill('');
-   // An invite link, joining as an Observer.
-   await dialog.locator('#link-role').selectOption('observer');
-   await dialog.getByRole('button',{name:t.makeLink}).click();
-   const address=await dialog.getByRole('textbox',{name:t.inviteLink}).inputValue();
-   expect(address).toMatch(new RegExp(`${frame}/join/[A-Za-z0-9_-]{43}$`));
-   await admin.page.screenshot({path:test.info().outputPath(`plan-board-share-${language}.png`)});
-   // The Viewer opens it, is told the role it gives, joins, and reads the board as an Observer, changing nothing.
-   await viewer.page.goto(address);
-   const invited=inside(viewer.page);
-   await expect(invited.getByText(fill(t.invitedAs,t.roleObserver))).toBeVisible();
-   await invited.getByRole('button',{name:t.joinBoard}).click();
-   await expect(invited.getByRole('heading',{level:1,name:`Share ${language}`})).toBeVisible();
-   await expect(viewer.page).toHaveURL(new RegExp(`${frame}/b/${boardId}$`));
-   await expect(invited.getByText(fill(t.yourRole,t.roleObserver))).toBeVisible();
-   await expect(invited.getByText(t.readOnly)).toBeVisible();
-   await expect(invited.getByRole('button',{name:t.addList})).toHaveCount(0);
-   await expect(invited.getByRole('button',{name:fill(t.visibilityIs,t.visibilityPrivate)})).toHaveCount(0);
-   // Someone of the Company not on the private board sees nothing of it, and asks to join.
-   await asker.page.goto(`${frame}/b/${boardId}`);
-   const closed=inside(asker.page);
-   await expect(closed.getByRole('heading',{level:1,name:t.privateBoard})).toBeVisible();
-   await expect(closed.getByText(`Share ${language}`)).toHaveCount(0);
-   await closed.getByRole('button',{name:t.askToJoin}).click();
-   await expect(closed.getByText(t.askedToJoin)).toBeVisible();
-   // The Admin answers: approved as a Member.
-   await admin.page.reload();
-   await board.getByRole('button',{name:t.share,exact:true}).first().click();
-   await dialog.getByRole('tab',{name:new RegExp(t.joinRequests)}).click();
-   const request=dialog.locator('[data-request]',{hasText:'وكيل المحتوى'});
-   await request.getByLabel(fill(t.approveAs,'وكيل المحتوى')).selectOption('member');
-   await request.getByRole('button',{name:t.approve}).click();
-   await expect(dialog.getByText(t.noJoinRequests)).toBeVisible();
-   await dialog.getByRole('tab',{name:new RegExp(t.boardMembers)}).click();
-   await expect(dialog.locator('[data-member]')).toHaveCount(4);
-   // The Admin changes the Member's role, then makes the board public.
-   await dialog.getByLabel(fill(t.roleOf,'مدير')).selectOption('observer');
-   await expect.poll(async ()=>(await laneRowsAsync(`select role from plan_board.members where board_id='${boardId}' and person_id='${people.manager}'`))).toEqual([{role:'observer'}]);
-   await dialog.getByRole('button',{name:t.close}).click();
-   await expect(dialog).toBeHidden();
-   await board.getByRole('button',{name:fill(t.visibilityIs,t.visibilityPrivate)}).click();
-   await board.getByRole('menuitemradio',{name:new RegExp(t.visibilityPublic)}).click();
-   await expect(board.getByRole('button',{name:fill(t.visibilityIs,t.visibilityPublic)})).toBeVisible();
-   await expect.poll(async ()=>(await laneRowsAsync(`select visibility from plan_board.boards where id='${boardId}'`))).toEqual([{visibility:'public'}]);
-   // Someone signed out opens its address: the board, read only, with nothing of the Company around it.
-   const visitorPage=await stranger.newPage();
-   await visitorPage.goto(`${frame}/b/${boardId}`);
-   await expect(visitorPage).toHaveURL(new RegExp(`${frame}/b/${boardId}$`));
-   const shown=inside(visitorPage);
-   await expect(shown.getByRole('heading',{level:1,name:`Share ${language}`})).toBeVisible();
-   await expect(shown.getByText(en.publicReadOnly)).toBeVisible();
-   await expect(shown.getByRole('button',{name:en.share})).toHaveCount(0);
-   await expect(shown.getByRole('button',{name:en.addList})).toHaveCount(0);
-   // The asker, now a Member, leaves the board from the Share dialog.
-   await asker.page.goto(`${frame}/b/${boardId}`);
-   await expect(closed.getByText(fill(t.yourRole,t.roleMember))).toBeVisible();
-   await closed.getByRole('button',{name:t.share,exact:true}).click();
-   await closed.getByRole('button',{name:t.leaveBoard}).click();
-   await expect(closed.getByText(t.notOnBoard)).toBeVisible();
-   expect((await laneRowsAsync(`select count(*)::int as n from plan_board.members where board_id='${boardId}' and person_id='${people.agent1}'`))).toEqual([{n:0}]);
-   await asker.page.screenshot({path:test.info().outputPath(`plan-board-left-${language}.png`)});
-   // Made private again, the signed-out visitor's address goes to sign-in and back, as any board's does.
-   await board.getByRole('button',{name:fill(t.visibilityIs,t.visibilityPublic)}).click();
-   await board.getByRole('menuitemradio',{name:new RegExp(t.visibilityPrivate)}).click();
-   await expect.poll(async ()=>(await laneRowsAsync(`select visibility from plan_board.boards where id='${boardId}'`))).toEqual([{visibility:'private'}]);
-   await visitorPage.reload();
-   await expect(visitorPage).toHaveURL(new RegExp(`/sign-in\\?next=${encodeURIComponent(`${frame}/b/${boardId}`)}$`));
-  } finally {
-   for(const person of [people.reviewer,people.viewer,people.agent1,people.manager]) await query(`update public.people set language='en' where id='${person}'`);
-   await Promise.all([admin.context.close(),viewer.context.close(),asker.context.close(),stranger.close()]);
-  }
- });
-}
+test(`an Admin shares a private board by name, by invite link and by a request, and makes it public`,async({browser})=>{
+ test.setTimeout(120000);
+ const admin=await signedIn(browser,'reviewer@example.com');
+ const viewer=await signedIn(browser,'viewer@example.com');
+ const asker=await signedIn(browser,'agent1@example.com');
+ const stranger=await browser.newContext({viewport:{width:1280,height:800}});
+ try {
+  const board=inside(admin.page);
+  await expect(board.locator('html')).toHaveAttribute('lang','en');
+  // Made private from its form.
+  await board.locator('#create-board-button').click();
+  await board.getByLabel(en.boardTitle).fill(`Share en`);
+  await board.getByLabel(en.visibility).selectOption('private');
+  await board.locator('form button.btn-block').click();
+  await expect(board.getByRole('heading',{level:1,name:`Share en`})).toBeVisible();
+  await expect(board.getByText(fill(en.yourRole,en.roleAdmin))).toBeVisible();
+  await expect(board.getByRole('button',{name:fill(en.visibilityIs,en.visibilityPrivate)})).toBeVisible();
+  const boardId=new URL(admin.page.url()).pathname.split('/').at(-1)!;
+  // Shared by name, as a Member.
+  await board.getByRole('button',{name:en.share,exact:true}).first().click();
+  const dialog=board.getByRole('dialog',{name:en.shareTitle});
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('textbox',{name:en.nameOrEmail}).fill('مدي');
+  await dialog.getByRole('option',{name:'مدير'}).click();
+  await dialog.getByLabel(en.role,{exact:true}).selectOption('member');
+  await dialog.locator('#invite-button').click();
+  await expect(dialog.locator('[data-member]',{hasText:'مدير'})).toBeVisible();
+  // A Viewer of the Company is offered Observer alone.
+  await dialog.getByRole('textbox',{name:en.nameOrEmail}).fill('viewer@example.com');
+  await expect(dialog.getByRole('option',{name:/مشاهد/})).toContainText(en.viewerObserverOnly);
+  await dialog.getByRole('option',{name:/مشاهد/}).click();
+  await expect(dialog.getByLabel(en.role,{exact:true}).locator('option')).toHaveText([en.roleObserver]);
+  await dialog.getByRole('textbox',{name:en.nameOrEmail}).fill('');
+  // An invite link, joining as an Observer.
+  await dialog.locator('#link-role').selectOption('observer');
+  await dialog.getByRole('button',{name:en.makeLink}).click();
+  const address=await dialog.getByRole('textbox',{name:en.inviteLink}).inputValue();
+  expect(address).toMatch(new RegExp(`${frame}/join/[A-Za-z0-9_-]{43}$`));
+  await admin.page.screenshot({path:test.info().outputPath(`plan-board-share-en.png`)});
+  // The Viewer opens it, is told the role it gives, joins, and reads the board as an Observer, changing nothing.
+  await viewer.page.goto(address);
+  const invited=inside(viewer.page);
+  await expect(invited.getByText(fill(en.invitedAs,en.roleObserver))).toBeVisible();
+  await invited.getByRole('button',{name:en.joinBoard}).click();
+  await expect(invited.getByRole('heading',{level:1,name:`Share en`})).toBeVisible();
+  await expect(viewer.page).toHaveURL(new RegExp(`${frame}/b/${boardId}$`));
+  await expect(invited.getByText(fill(en.yourRole,en.roleObserver))).toBeVisible();
+  await expect(invited.getByText(en.readOnly)).toBeVisible();
+  await expect(invited.getByRole('button',{name:en.addList})).toHaveCount(0);
+  await expect(invited.getByRole('button',{name:fill(en.visibilityIs,en.visibilityPrivate)})).toHaveCount(0);
+  // Someone of the Company not on the private board sees nothing of it, and asks to join.
+  await asker.page.goto(`${frame}/b/${boardId}`);
+  const closed=inside(asker.page);
+  await expect(closed.getByRole('heading',{level:1,name:en.privateBoard})).toBeVisible();
+  await expect(closed.getByText(`Share en`)).toHaveCount(0);
+  await closed.getByRole('button',{name:en.askToJoin}).click();
+  await expect(closed.getByText(en.askedToJoin)).toBeVisible();
+  // The Admin answers: approved as a Member.
+  await admin.page.reload();
+  await board.getByRole('button',{name:en.share,exact:true}).first().click();
+  await dialog.getByRole('tab',{name:new RegExp(en.joinRequests)}).click();
+  const request=dialog.locator('[data-request]',{hasText:'وكيل المحتوى'});
+  await request.getByLabel(fill(en.approveAs,'وكيل المحتوى')).selectOption('member');
+  await request.getByRole('button',{name:en.approve}).click();
+  await expect(dialog.getByText(en.noJoinRequests)).toBeVisible();
+  await dialog.getByRole('tab',{name:new RegExp(en.boardMembers)}).click();
+  await expect(dialog.locator('[data-member]')).toHaveCount(4);
+  // The Admin changes the Member's role, then makes the board public.
+  await dialog.getByLabel(fill(en.roleOf,'مدير')).selectOption('observer');
+  await expect.poll(async ()=>(await laneRowsAsync(`select role from plan_board.members where board_id='${boardId}' and person_id='${people.manager}'`))).toEqual([{role:'observer'}]);
+  await dialog.getByRole('button',{name:en.close}).click();
+  await expect(dialog).toBeHidden();
+  await board.getByRole('button',{name:fill(en.visibilityIs,en.visibilityPrivate)}).click();
+  await board.getByRole('menuitemradio',{name:new RegExp(en.visibilityPublic)}).click();
+  await expect(board.getByRole('button',{name:fill(en.visibilityIs,en.visibilityPublic)})).toBeVisible();
+  await expect.poll(async ()=>(await laneRowsAsync(`select visibility from plan_board.boards where id='${boardId}'`))).toEqual([{visibility:'public'}]);
+  // Someone signed out opens its address: the board, read only, with nothing of the Company around it.
+  const visitorPage=await stranger.newPage();
+  await visitorPage.goto(`${frame}/b/${boardId}`);
+  await expect(visitorPage).toHaveURL(new RegExp(`${frame}/b/${boardId}$`));
+  const shown=inside(visitorPage);
+  await expect(shown.getByRole('heading',{level:1,name:`Share en`})).toBeVisible();
+  await expect(shown.getByText(en.publicReadOnly)).toBeVisible();
+  await expect(shown.getByRole('button',{name:en.share})).toHaveCount(0);
+  await expect(shown.getByRole('button',{name:en.addList})).toHaveCount(0);
+  // The asker, now a Member, leaves the board from the Share dialog.
+  await asker.page.goto(`${frame}/b/${boardId}`);
+  await expect(closed.getByText(fill(en.yourRole,en.roleMember))).toBeVisible();
+  await closed.getByRole('button',{name:en.share,exact:true}).click();
+  await closed.getByRole('button',{name:en.leaveBoard}).click();
+  await expect(closed.getByText(en.notOnBoard)).toBeVisible();
+  expect((await laneRowsAsync(`select count(*)::int as n from plan_board.members where board_id='${boardId}' and person_id='${people.agent1}'`))).toEqual([{n:0}]);
+  await asker.page.screenshot({path:test.info().outputPath(`plan-board-left-en.png`)});
+  // Made private again, the signed-out visitor's address goes to sign-in and back, as any board's does.
+  await board.getByRole('button',{name:fill(en.visibilityIs,en.visibilityPublic)}).click();
+  await board.getByRole('menuitemradio',{name:new RegExp(en.visibilityPrivate)}).click();
+  await expect.poll(async ()=>(await laneRowsAsync(`select visibility from plan_board.boards where id='${boardId}'`))).toEqual([{visibility:'private'}]);
+  await visitorPage.reload();
+  await expect(visitorPage).toHaveURL(new RegExp(`/sign-in\\?next=${encodeURIComponent(`${frame}/b/${boardId}`)}$`));
+ } finally {
+  await Promise.all([admin.context.close(),viewer.context.close(),asker.context.close(),stranger.close()]);
+ }
+});
 
 // #1644: a Plan card has its own address (#1372), and a public board's card is read at it by anyone, as its board is: a
 // visitor signed out opens it alone, read only, while the same address of a card of a board that is not public is the

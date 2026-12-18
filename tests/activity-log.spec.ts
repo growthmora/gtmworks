@@ -1,4 +1,4 @@
-import { test, expect, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
+import { test, expect, laneRowsAsync, laneRunAsync } from './fresh-seed';
 import { signIn } from './sign-in';
 import { asAdmin } from './slow-reads';
 import { laneHermes } from './lane-hermes';
@@ -10,19 +10,18 @@ import { logPageSize } from '../lib/activity-log.mjs';
 // Company's log. The seed's activity is made by five of its Contributors. The old board is switched off (#846): its
 // Card filter and its rows' Card links are gone with it, and a Card of the Engine's board keeps its own Activity.
 const writer='30000000-0000-0000-0000-000000000001';
-const t=(page:Page)=>page.evaluate(()=>document.documentElement.lang).then(lang=>i18n(lang==='ar'?'ar':'en').t);
+const {t}=i18n();
 
 test('the Activity log filters by who, and a filter no row matches offers everything back',async({page})=>{
  await signIn(page,'manager@example.com','/c/rs-learning/log');
  await expect(page).toHaveURL(/\/c\/rs-learning\/log$/);
- const tr=await t(page);
- await expect(page.getByRole('heading',{level:1,name:tr('activityLog')})).toBeVisible();
- await expect(page.locator('.sb-item[aria-current="page"]')).toHaveText(tr('activityLog'));
+ await expect(page.getByRole('heading',{level:1,name:t('activityLog')})).toBeVisible();
+ await expect(page.locator('.sb-item[aria-current="page"]')).toHaveText(t('activityLog'));
  const rows=page.locator('.lgp-body .lg-row');
  await expect(rows.first()).toBeVisible();
  const everyone=await rows.count();
  expect(everyone).toBeGreaterThan(5);
- await expect(page.locator('.lg-forever')).toHaveText(tr('logForever'));
+ await expect(page.locator('.lg-forever')).toHaveText(t('logForever'));
 
  // One person: only their own rows remain, and the address carries the filter.
  await page.locator('#lg-who').selectOption(`p:${writer}`);
@@ -32,14 +31,14 @@ test('the Activity log filters by who, and a filter no row matches offers everyt
  expect(names.length).toBeGreaterThan(0);
  expect(names.length).toBeLessThan(everyone);
  expect(new Set(names).size).toBe(1);
- await expect(page.locator('.lgp-count')).toHaveText(tr(...counted('logEntries',names.length)));
+ await expect(page.locator('.lgp-count')).toHaveText(t(...counted('logEntries',names.length)));
 
  // A filter no row matches, on a log that has rows: the page reads the Company's whole log, so it says nothing
  // matches and its own link offers everything back (review of #279: the page, not the component, picks the note).
  await page.goto('/c/rs-learning/log?who=a:ffffffff-ffff-ffff-ffff-ffffffffffff');
  const empty=page.locator('.lgp-body .lgp-empty');
- await expect(empty).toContainText(tr('logNoMatch'));
- await expect(empty.getByRole('link',{name:tr('logShowAll')})).toHaveAttribute('href','/c/rs-learning/log');
+ await expect(empty).toContainText(t('logNoMatch'));
+ await expect(empty.getByRole('link',{name:t('logShowAll')})).toHaveAttribute('href','/c/rs-learning/log');
 });
 
 // #3384: the Who select is not mounted anew for each filter it picks, so the keyboard keeps its place: each arrow key is
@@ -74,22 +73,21 @@ test('older rows are reached page by page in a stable order, each row once',asyn
   // The page boundary falls between two rows of the same moment.
   expect(expected[logPageSize-1].created_at).toBe(expected[logPageSize].created_at);
   await signIn(page,'viewer@example.com',`/c/${slug}/log?who=p:${viewer}`);
-  const tr=await t(page);
   const entries=page.locator('.lgp-body .lg-row');
-  await expect(page.locator('.lgp-count')).toHaveText(tr(...counted('logEntries',total)));
+  await expect(page.locator('.lgp-count')).toHaveText(t(...counted('logEntries',total)));
   await expect(entries).toHaveCount(logPageSize);
-  await expect(page.locator('.lg-pages .lg-more')).toHaveText(tr('logShowing',logPageSize));
+  await expect(page.locator('.lg-pages .lg-more')).toHaveText(t('logShowing',logPageSize));
   const first=await entries.evaluateAll(list=>list.map(row=>row.getAttribute('data-entry')));
-  await page.getByRole('link',{name:tr('logOlder')}).click();
+  await page.getByRole('link',{name:t('logOlder')}).click();
   await expect(page).toHaveURL(new RegExp(`/c/${slug}/log\\?who=p%3A${viewer}&before=`));
   await expect(entries).toHaveCount(total-logPageSize);
-  await expect(page.locator('.lgp-count')).toHaveText(tr(...counted('logEntries',total)));
-  await expect(page.locator('.lg-pages .lg-more')).toHaveText(tr(...counted('logShowingOlder',total-logPageSize)));
-  await expect(page.getByRole('link',{name:tr('logOlder')})).toHaveCount(0);
+  await expect(page.locator('.lgp-count')).toHaveText(t(...counted('logEntries',total)));
+  await expect(page.locator('.lg-pages .lg-more')).toHaveText(t(...counted('logShowingOlder',total-logPageSize)));
+  await expect(page.getByRole('link',{name:t('logOlder')})).toHaveCount(0);
   const second=await entries.evaluateAll(list=>list.map(row=>row.getAttribute('data-entry')));
   // Both pages together are the Viewer's log in its order (time, then id, newest first), each row once.
   expect([...first,...second]).toEqual(expected.map(row=>String(row.id)));
-  await page.getByRole('link',{name:tr('logNewest')}).click();
+  await page.getByRole('link',{name:t('logNewest')}).click();
   await expect(page).toHaveURL(new RegExp(`/c/${slug}/log\\?who=p%3A${viewer}$`));
   await expect(entries).toHaveCount(logPageSize);
  } finally {
@@ -111,15 +109,14 @@ test('Who set to an Agent counts only its own acts, and About it counts what was
    ('${rs}','${manager}','person','Manager','agent','${agent}','agent_changed','{"agent_name":"Doer"}','hermes_agent_audit',${source+2},now()-interval '1 hour');`);
  try {
   await signIn(page,'omar@example.com',`/c/rs-learning/log?who=a:${agent}`);
-  const tr=await t(page);
   const entries=page.locator('.lgp-body .lg-row');
-  await expect(page.locator('.lgp-count')).toHaveText(tr(...counted('logEntries',1)));
+  await expect(page.locator('.lgp-count')).toHaveText(t(...counted('logEntries',1)));
   await expect(entries).toHaveCount(1);
   await expect(entries.locator('.lg-name')).toHaveText(['Doer']);
   await page.locator('#lg-who').selectOption(`t:${agent}`);
   await expect(page).toHaveURL(new RegExp(`/c/rs-learning/log\\?who=t%3A${agent}$`));
-  await expect(page.locator('#lg-who option:checked')).toHaveText(tr('logAboutAgent','Doer'));
-  await expect(page.locator('.lgp-count')).toHaveText(tr(...counted('logEntries',3)));
+  await expect(page.locator('#lg-who option:checked')).toHaveText(t('logAboutAgent','Doer'));
+  await expect(page.locator('.lgp-count')).toHaveText(t(...counted('logEntries',3)));
   await expect(entries).toHaveCount(3);
  } finally {
   await asAdmin(`delete from public.company_log where source='hermes_agent_audit' and source_id between ${source} and ${source+2};
@@ -144,9 +141,8 @@ test('the log keeps a period and a kind with Who and Older entries, at 390 and 1
  try {
   await page.setViewportSize({width:1440,height:900});
   await signIn(page,'manager@example.com',`/c/${slug}/log?who=p:${manager}`);
-  const tr=await t(page);
   const rows=page.locator('.lgp-body .lg-row');
-  await expect(page.locator('.lgp-count')).toHaveText(tr(...counted('logEntries',58)));
+  await expect(page.locator('.lgp-count')).toHaveText(t(...counted('logEntries',58)));
   await page.locator('#lg-kind').selectOption('apps');
   await expect.poll(()=>new URL(page.url()).searchParams.get('kind')).toBe('apps');
   await expect(rows).toHaveCount(2);
@@ -161,7 +157,7 @@ test('the log keeps a period and a kind with Who and Older entries, at 390 and 1
   await expect(rows).toHaveCount(2);
   await page.locator('#lg-kind').selectOption('tasks');
   await expect(rows).toHaveCount(logPageSize);
-  const older=page.getByRole('link',{name:tr('logOlder')});
+  const older=page.getByRole('link',{name:t('logOlder')});
   const olderParams=new URL(await older.getAttribute('href') as string,'http://x').searchParams;
   expect(Object.fromEntries(olderParams)).toMatchObject({who:`p:${manager}`,kind:'tasks',period:'30'});
   expect(olderParams.get('tz')).toBeTruthy();
@@ -227,7 +223,6 @@ test('an Activity log line opens the App, Routine, Agent setting and Member it i
   const rows=page.locator('.lgp-body');
   await rows.getByRole('link',{name:/Airtable/}).click();
   await expect(page).toHaveURL(new RegExp(`/c/${slug}/settings\\?section=apps&app=airtable$`));
-  const tr=await t(page);
   // The Routines Settings draws, grouped by Agent: a group is the section its Agent's heading names.
   const settings=page.getByRole('dialog',{name:'Settings'});
   const group=(id:string)=>settings.locator(`section[aria-labelledby="rt-h-${id}"]`);
@@ -237,7 +232,7 @@ test('an Activity log line opens the App, Routine, Agent setting and Member it i
    await rows.getByRole('link',{name:/Weekly report/}).click();
    await expect(page).toHaveURL(new RegExp(`/c/${slug}/settings\\?section=routines&agent=${agent}&routine=aa00000000b1$`));
    // The section read the Agents' Routines, so the rows drawn are the Engine's, not the section's "could not read".
-   await expect(settings.getByText(tr('routineNoEngine'))).toHaveCount(0);
+   await expect(settings.getByText(t('routineNoEngine'))).toHaveCount(0);
    await expect(routine(agent,'aa00000000b1')).toHaveClass(/\bis-flash\b/);
    await expect(routine(agent,'aa00000000b1')).toBeInViewport();
   };

@@ -1,7 +1,6 @@
 import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { LibraryRow } from '@/app/c/[slug]/[[...section]]/library';
-import { LanguageProvider } from '@/lib/i18n-client';
 import type { LibraryFile } from '@/lib/library-files.mjs';
 
 vi.mock('@/lib/link', () => ({ default: (props: { children?: unknown }) => <a {...props as object}/> }));
@@ -12,16 +11,16 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: 
 const file=(over:Partial<LibraryFile>={}):LibraryFile=>({key:'s0',name:'weekly-report.md',kind:'report',image:false,at:'2026-12-10T12:00:00.000Z',
  agent:{id:'a1',name:'Lead'},origin:{type:'task',id:'t_1',name:'Weekly report'},waiting:false,archived:true,...over});
 
-const row=(file:LibraryFile,language:'en'|'ar')=>render(<LanguageProvider language={language}>
- <ul className="lib-list"><LibraryRow file={file} language={language} onOpen={()=>{}}/></ul>
-</LanguageProvider>);
+const row=(file:LibraryFile)=>render(<>
+ <ul className="lib-list"><LibraryRow file={file} onOpen={()=>{}}/></ul>
+</>);
 
 test('a file of an archived Task is marked Archived in English and Arabic, and a live Task\'s is not', async () => {
- for(const [language,word] of [['en','Archived'],['ar','مؤرشفة']] as const) {
-  const screen=await row(file(),language);
+ for(const [language,word] of [['en', 'Archived']] as const) {
+  const screen=await row(file());
   await expect.element(screen.getByText(word,{exact:true})).toBeVisible();
   await screen.unmount();
  }
- const live=await row(file({archived:false}),'en');
+ const live=await row(file({archived:false}));
  expect(live.container.querySelector('.lib-archived')).toBeNull();
 });

@@ -1,15 +1,13 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { chooseLanguageInSettings } from './choose-language';
+import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { clickPath, idle, measureClick, measuredCard, median, type Timing } from './navigation-measure';
 import { laneHermes } from './lane-hermes';
 import { signIn, openNavigation, closeNavigation } from './sign-in';
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { tapOverlaps } from './tap-overlaps';
-import { execFileSync } from 'node:child_process';
 
 // Supabase CLI targets the local test database by default; never pass --remote.
-const query = (sql: string) => execFileSync('npx', ['--no-install', 'supabase', 'db', 'query', sql, '-o', 'json', '--agent', 'no'], { encoding: 'utf8' });
+const query=(sql:string)=>laneRunAsync(sql);
 
 // The prepared-navigation test measures a non-empty Inbox: the lane's fake Engine holds a Card that needs review, which
 // waits on Omar, an Administrator (#841: Waiting on you is worked out from the Engine's board). The lane's fake Engine
@@ -22,7 +20,7 @@ test.beforeAll(async ({}, testInfo) => {
   engine.settings.kanban.task({ id: measuredCard, title: 'Measured card', status: 'ready', body: '- [ ] Open it' });
   // A Card made on the board has gtmworks's row beside it; with no Agent and no row only an Administrator would see it
   // (#842, lib/company-board.mjs shownWithoutAgent), and the measured paths read as a Manager.
-  query(`insert into public.kanban_cards(company_id,task_id) values ('10000000-0000-0000-0000-000000000001','${measuredCard}') on conflict do nothing`);
+  await query(`insert into public.kanban_cards(company_id,task_id) values ('10000000-0000-0000-0000-000000000001','${measuredCard}') on conflict do nothing`);
   engine.settings.kanban.task({ title: `مهمة قياس الوارد ${randomUUID()}`, status: 'review' });
 });
 test.afterAll(async () => { await engine?.close(); engine = undefined; });
@@ -183,13 +181,12 @@ test('drawer targets are at least 44px and do not overlap', async ({ page }) => 
   await page.setViewportSize({ width: 390, height: 900 });
   await signIn(page, 'manager@example.com', '/c/rs-learning/home');
   try {
-    for (const language of ['en', 'ar']) {
-      await chooseLanguageInSettings(page,language);
+    for (const language of ['en'] as const) {
       await expect(page.locator('html')).toHaveAttribute('lang', language);
       await page.goto('/c/rs-learning/home');
       await openNavigation(page);
       await expect(page.getByRole('dialog')).toBeVisible();
-      const drawer = page.getByRole('dialog', { name: language === 'ar' ? 'القايمة الرئيسية' : 'Main menu' });
+      const drawer = page.getByRole('dialog', { name: 'Main menu' });
       await expect(drawer).toHaveAttribute('aria-modal', 'true');
       await mkdir('test-results/screenshots', { recursive: true });
       await page.screenshot({ path: `test-results/screenshots/drawer-${language}-390.png` });
@@ -197,7 +194,7 @@ test('drawer targets are at least 44px and do not overlap', async ({ page }) => 
       // and the company picker is a target like the rest.
       await expect(drawer.locator('.sb-count[href$="/approvals"]')).toBeVisible();
       await expect(drawer.locator('.sb-count[href$="/approvals"]')).toHaveAccessibleName(/./);
-      await expect(drawer.getByRole('button', { name: language === 'ar' ? 'اختيار الشركة' : 'Choose company', exact: true })).toBeVisible();
+      await expect(drawer.getByRole('button', { name: 'Choose company', exact: true })).toBeVisible();
       const targets = drawer.locator(':is(.sb-item, .sb-count, .switch, .circle-btn, .me, .agent-tile)');
       const count = await targets.count();
       expect(count, `${language}: drawer has targets`).toBeGreaterThan(0);
@@ -214,7 +211,6 @@ test('drawer targets are at least 44px and do not overlap', async ({ page }) => 
     }
   } finally {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await chooseLanguageInSettings(page,'en');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   }
 });
@@ -226,19 +222,18 @@ test('with many recent chats the drawer list scrolls above a footer that stays p
   const company = '10000000-0000-0000-0000-000000000001', manager = '20000000-0000-0000-0000-000000000002', stamp = Date.now();
   const lead = randomUUID(), profile = `co-${company.replaceAll('-', '')}`;
   const chats = Array.from({ length: 16 }, (_, index) => `63000000-0000-4000-8000-${String(stamp + index).slice(-12).padStart(12, '0')}`);
-  query(`do $$ begin
+  await query(`do $$ begin
     insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${lead}','${company}','Lead',true,'${profile}');
     insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values ${chats.map(id => `('${id}','${company}','${manager}','${lead}','Lead')`).join(',')};
   end $$;`);
   await page.setViewportSize({ width: 390, height: 900 });
   await signIn(page, 'manager@example.com', '/c/rs-learning/home');
   try {
-    for (const language of ['en', 'ar']) {
-      await chooseLanguageInSettings(page, language);
+    for (const language of ['en'] as const) {
       await expect(page.locator('html')).toHaveAttribute('lang', language);
       await page.goto('/c/rs-learning/home');
       await openNavigation(page);
-      const drawer = page.getByRole('dialog', { name: language === 'ar' ? 'القايمة الرئيسية' : 'Main menu' });
+      const drawer = page.getByRole('dialog', { name: 'Main menu' });
       await expect(drawer.locator('#sb-recent .thread-item')).not.toHaveCount(0);
       const list = drawer.locator('.sb-scroll'), foot = drawer.locator('.sb-foot');
       // The list is longer than its place, so it scrolls, and its place ends where the footer begins.
@@ -265,7 +260,6 @@ test('with many recent chats the drawer list scrolls above a footer that stays p
     }
   } finally {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await chooseLanguageInSettings(page, 'en');
-    query(`do $$ begin delete from public.conversations where id in (${chats.map(id => `'${id}'`).join(',')}); delete from public.hermes_agents where id='${lead}'; end $$;`);
+    await query(`do $$ begin delete from public.conversations where id in (${chats.map(id => `'${id}'`).join(',')}); delete from public.hermes_agents where id='${lead}'; end $$;`);
   }
 });

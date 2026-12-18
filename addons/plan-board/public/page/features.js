@@ -1,4 +1,4 @@
-import { el, rtl, t } from './shared.js';
+import { el, t } from './shared.js';
 import { boardId, refresh, write } from './board.js';
 import { draw } from './lists.js';
 import { closeBoardMenu, closed, drawBoardMenu, drawHead, heads, menuGraphic, morePanels, showPanel } from './board-menu.js';
@@ -175,7 +175,7 @@ function drawDirectoryBody() {
   if (held.puDetail) {
     const power = all.find(one => one.feature === held.puDetail);
     body.append(el('button', { type: 'button', class: 'pu-back', 'data-x': 'back', onclick: () => { const was = held.puDetail; held.puDetail = null; drawPowerUps(); document.querySelector(`#power-ups-directory [data-pdetail="${was}"]`)?.focus(); } },
-      icon(rtl ? 'chevRight' : 'chevLeft', 16), el('span', { text: t('powerUpsBack') })),
+      icon('chevLeft', 16), el('span', { text: t('powerUpsBack') })),
     el('div', { class: 'pu-detail-h' }, tile(power, 64), el('span', { class: 'field' }, el('strong', { text: nameOf(power.feature) }), el('span', { text: t('powerUpsBy', 'gtmworks') })), toggleButton(power)),
     el('div', { class: 'pu-detail' }, el('h2', { text: t('powerUpsOverview') }), el('p', { text: saidOf(power.feature) }),
       el('ul', {}, el('li', { text: t(power.category) }), el('li', { text: t('powerUpsBy', 'gtmworks') }))));
@@ -216,7 +216,7 @@ export function drawDirectory() {
 /** A Power-Up's settings in the popover: what the App draws, and its way to be removed. */
 function settingsPanel(power) {
   const box = el('div', { class: 'pu-settings' }, el('div', { class: 'sec-h' }, el('button', { type: 'button', class: 'ibtn', id: 'power-ups-settings-back', 'aria-label': t('back'), title: t('back'),
-    onclick: () => { held.puSettings = null; drawPowerUps(); document.querySelector(`[data-pset="${power.feature}"]`)?.focus(); } }, icon(rtl ? 'chevRight' : 'chevLeft', 16)),
+    onclick: () => { held.puSettings = null; drawPowerUps(); document.querySelector(`[data-pset="${power.feature}"]`)?.focus(); } }, icon('chevLeft', 16)),
   el('strong', { text: nameOf(power.feature) })));
   if (power.feature === 'cardAging') {
     const radios = [['fade', 'agingFade'], ['wear', 'agingWear']].map(([style, said]) => el('label', { class: 'check' },

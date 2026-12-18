@@ -6,7 +6,7 @@ import { generateOwnerSecret, ownerLink, ownerSecretHash } from '../lib/owner-li
 // on the first-run screen with the Company's name preset, becomes that Company's Owner and lands in it signed in. Opening
 // the page never uses the link up; sending the form does, once. An email that already has an account is refused and the
 // link stays open, pointing the install owner at `company add --owner`.
-const input={name:'Second Owner',email:'second-owner@example.test',password:'second-owner-password',confirm:'second-owner-password',language:'en'};
+const input={name:'Second Owner',email:'second-owner@example.test',password:'second-owner-password',confirm:'second-owner-password'};
 const held='Held Company';
 // The command makes the Company's Engine first and holds its name behind a link (#382, #383): this makes that waiting
 // Engine record and the link on it, and returns the secret only the installer's printed link would hold.
@@ -72,12 +72,10 @@ test('a first-owner link makes the Company with its sender as Owner, signed in; 
  expect(localQuery(`select count(*)::int rows from public.company_owner_links where secret_hash='${secret}'`,baseURL)[0]).toEqual({rows:0});
  // The fragment is never sent to the server: no request address holds the secret.
  expect(requests.filter(url=>url.includes(secret))).toEqual([]);
- // Opening the used link again says so in the page's own words, in both languages, and shows no form.
- for(const [language,message] of [['en','This first-Administrator link has been used, or a newer one replaced it. Ask the install owner to print a new one.'],['ar','هذا الرابط الخاص بأول أدمن مستخدم بالفعل، أو حلّ محله رابط أحدث. اطلب من صاحب التثبيت طباعة رابط جديد.']]) {
-  await page.goto(`/first-owner?language=${language}#code=${secret}`);
-  await expect(page.getByRole('main').getByRole('alert')).toHaveText(message);
-  await expect(page.getByLabel('Your name')).toHaveCount(0);
- }
+ // Opening the used link again says so in the page's own words, and shows no form.
+ await page.goto(`/first-owner#code=${secret}`);
+ await expect(page.getByRole('main').getByRole('alert')).toHaveText('This first-Administrator link has been used, or a newer one replaced it. Ask the install owner to print a new one.');
+ await expect(page.getByLabel('Your name')).toHaveCount(0);
  // A second send of the same link is refused and creates no second account, person or Company.
  const again=await page.request.post('/first-owner/submit',{form:{...input,email:'late@example.test',code:secret},maxRedirects:0});
  expect(again.status()).toBe(410);
@@ -94,7 +92,7 @@ test('an email that already has an account is refused, points to naming the Owne
  await fillOwner(page,{...input,email:existing});
  await page.getByRole('button',{name:'Create and sign in'}).click();
  // Back on the form, keeping the link's secret in the fragment, with a message that names the command to use instead.
- await expect(page).toHaveURL(new RegExp(`/first-owner\\?invalid=emailTaken&language=en#code=${secret}$`));
+ await expect(page).toHaveURL(new RegExp(`/first-owner\\?invalid=emailTaken#code=${secret}$`));
  await expect(page.getByRole('main').getByRole('alert')).toHaveText('This email already has an account. Ask the install owner to name it as the Administrator with gtmworks company add --owner <email>.');
  await expect(page.getByLabel('Your name')).toBeVisible();
  // Nothing was made and the link is still open: the same link works once, for someone else.

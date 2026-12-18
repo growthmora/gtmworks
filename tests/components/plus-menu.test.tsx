@@ -3,8 +3,6 @@ import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import { CallableAgentsProvider, MessageBox, type CallableAgent } from '@/app/conversation-composer';
-import { LanguageProvider } from '@/lib/i18n-client';
-import type { Language } from '@/lib/i18n.mjs';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 // The composer's settings link is the app's Link, which needs Next's router; a plain link stands in.
@@ -13,10 +11,10 @@ vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...p
 // #153, the composer's "+" menu (design-reference: plusMenuHTML, togglePlus, insertAtCaret, the menu's keys), in the
 // approved order since #1608: Attach a file and Add a link first, then the Agents and Commands.
 const agents = [{ id: 'a1', connection_id: 'c1', name: 'Lead' }, { id: 'a2', connection_id: 'c2', name: 'Reach' }];
-const composer = (props: { attach?: boolean, seen?: CallableAgent[], language?: Language } = {}) => render(<div className="gw" style={{paddingTop: 480}}><div className="composer-area">
- <LanguageProvider language={props.language ?? 'en'}><CallableAgentsProvider agents={props.seen ?? agents}>
+const composer = (props: { attach?: boolean, seen?: CallableAgent[] } = {}) => render(<div className="gw" style={{paddingTop: 480}}><div className="composer-area">
+ <><CallableAgentsProvider agents={props.seen ?? agents}>
   <MessageBox placeholder="Write" send={async () => null} attach={props.attach}/>
- </CallableAgentsProvider></LanguageProvider>
+ </CallableAgentsProvider></>
 </div><button type="button">Elsewhere</button></div>);
 
 // A composer with no Company, or a Member who is not an Administrator, has no Commands (#1202): what an Administrator's
@@ -48,14 +46,6 @@ test('with nobody to call and no Commands the label names attach only, and the m
  await expect.element(screen.getByText('Commands')).not.toBeInTheDocument();
  expect(screen.getByRole('menu').element().querySelector('[role="separator"]')).toBeNull();
  await expect.element(screen.getByRole('menuitem', { name: 'Attach a file' })).toHaveFocus();
-});
-
-test('in Arabic the menu speaks the reference\'s words', async () => {
- const screen = await composer({ language: 'ar' });
- await screen.getByRole('button', { name: 'إضافات: إرفاق، نادي حد' }).click();
- await expect.element(screen.getByRole('menu', { name: 'إضافات' })).toBeVisible();
- await expect.element(screen.getByText('نادي وكيل')).toBeVisible();
- await expect.element(screen.getByText('الأوامر')).not.toBeInTheDocument();
 });
 
 test('picking an entry closes the menu and puts its text at the caret, one space after it and one before when needed, and the field takes the focus', async () => {

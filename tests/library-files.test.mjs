@@ -60,15 +60,12 @@ test('the Agent chips are the Agents that have a file, in the Company\'s order',
  assert.deepEqual(libraryAgents([],[lead]),[]);
 });
 
-test('a row\'s day is Today, Yesterday, else its weekday and date, each with its time in the reader\'s language', () => {
+test('a row\'s day is Today, Yesterday, else its weekday and date, each with its time in Latin digits', () => {
  const now=new Date(2026,11,13,12,0);
- assert.equal(libraryWhen(new Date(2026,11,13,11,20).toISOString(),'en',now).day,'today');
- assert.equal(libraryWhen(new Date(2026,11,12,21,30).toISOString(),'en',now).day,'yesterday');
- const earlier=libraryWhen(new Date(2026,11,10,17,5).toISOString(),'en',now);
+ assert.equal(libraryWhen(new Date(2026,11,13,11,20).toISOString(),now).day,'today');
+ assert.equal(libraryWhen(new Date(2026,11,12,21,30).toISOString(),now).day,'yesterday');
+ const earlier=libraryWhen(new Date(2026,11,10,17,5).toISOString(),now);
  assert.equal(earlier.day,'earlier');
  assert.equal(earlier.date,'Thursday, Dec 10');
  assert.equal(earlier.time,'5:05 PM');
- const arabic=libraryWhen(new Date(2026,11,10,17,5).toISOString(),'ar',now);
- assert.match(arabic.date,/الخميس/);
- assert.match(arabic.time,/5:05/,'Latin digits, as the design writes them');
 });

@@ -6,6 +6,6 @@ also guarded by, company-knowledge.spec.ts (Company knowledge's head, which need
 decision: new (#614)
 
 ## Cases
-| `settings-help.spec.ts` "every Settings page names itself without a paragraph under it, in English and in Arabic" | stays | Each section is drawn by the server from its own reads in each language (#614): only the whole app shows every real page, per language, with its help put away. |
+| `settings-help.spec.ts` "every Settings page names itself without a paragraph under it" | stays | Each section is drawn by the server from its own reads in each language (#614): only the whole app shows every real page, per language, with its help put away. Since #3700 one English, dark test (ADR 0070). |
 | `settings-help.spec.ts` "the help opens on a resting mouse and the keyboard, and Escape closes it without closing Settings" | stays | The help's Escape and the overlay's own Escape meet in the real overlay (#614): only the whole app shows the key closing the help and not the route-backed Settings, then closing Settings once nothing is open. |
-| `settings-help.spec.ts` "on an Arabic phone a tap opens the help inside the screen and a tap elsewhere closes it" | stays | A real touch on a phone-sized page in Arabic (#614): only a touch browser context shows the tap, the right-to-left placement inside the screen and no sideways scroll on the real pages. |
+| `settings-help.spec.ts` "on a phone a tap opens the help inside the screen and a tap elsewhere closes it" | stays | A real touch on a phone-sized page in Arabic (#614): only a touch browser context shows the tap, the right-to-left placement inside the screen and no sideways scroll on the real pages. Since #3700 one English, dark test (ADR 0070). |

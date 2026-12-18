@@ -8,18 +8,17 @@ import { i18n } from '../lib/i18n.mjs';
 // server drew it with, though a context changed before its code arrived. Here a part's code is held back while a context
 // changes; then the code arrives. A context a part reads that changed meanwhile made React hydrate the server's copy with the
 // new value and report the page as a mismatch (React #418), which this file's page-error check (tests/offline-browser.ts)
-// fails on. The language chosen in Your account is tests/settings-held-language.spec.ts; the page drawn again from the
-// server, as the sidebar does once the Agents a Member sees change (app/sidebar-live.tsx), brings the others. The kept
+// fails on. The page drawn again from the server, as the sidebar does once the Agents a Member sees change
+// (app/sidebar-live.tsx), brings a changed context. The kept
 // reads (app/settings-part-read.tsx `DrawnParts`) reach no part held today, so their hold is proved in
 // tests/components/settings-lazy.test.tsx. Settings → Models is one lazy unit with no boundary of its own (#2564).
 const company='10000000-0000-0000-0000-000000000001';
-const omar='20000000-0000-0000-0000-000000000001';
 const made:string[]=[];
 
 test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{ freshSeed(testInfo); });
 test.afterEach(async()=>{
- await laneRunAsync(`do $$ begin update public.people set language='en' where id='${omar}'; delete from public.agent_looks where agent_id in (${made.map(id=>`'${id}'`).join(',')||'null'}); delete from public.hermes_agents where id in (${made.map(id=>`'${id}'`).join(',')||'null'}); end $$;`);
+ await laneRunAsync(`do $$ begin delete from public.agent_looks where agent_id in (${made.map(id=>`'${id}'`).join(',')||'null'}); delete from public.hermes_agents where id in (${made.map(id=>`'${id}'`).join(',')||'null'}); end $$;`);
  made.length=0;
 });
 
@@ -59,16 +58,14 @@ async function opened(page:Page,section:string,marker:string) {
  return code;
 }
 
-test('Settings → Models hydrates in the language the server drew it in, though the language was changed while its code was on the way',async({page})=>{
+test('Settings → Models hydrates as the server drew it, and nothing asks the server while its code is on the way',async({page})=>{
  // The page's own clock, which the test moves on while the part's code is held (#2753); it runs as a clock does otherwise.
  await page.clock.install();
  const code=await opened(page,'models','pv-read-again');
  const heading=page.locator('#md-effort-head .panel-row__t');
- await expect(page.locator('html')).toHaveAttribute('lang','en');
- await expect(heading).toHaveText(i18n('en').t('settingsThinkingRow'));
- await laneRunAsync(`update public.people set language='ar' where id='${omar}'`);
+ await expect(heading).toHaveText(i18n().t('settingsThinkingRow'));
  // With no boundary of its own the page waits for the part's code before any of it hydrates: past the sidebar's poll (every
- // 5 seconds), which would bring the new language, nothing has asked the server for the page or the sidebar, so nothing
+ // 5 seconds), which would draw the page again, nothing has asked the server for the page or the sidebar, so nothing
  // reaches the part before its code does.
  const asked:string[]=[];
  const askedOf=(url:URL)=>url.searchParams.has('_rsc')||url.pathname.startsWith('/api/');
@@ -77,13 +74,9 @@ test('Settings → Models hydrates in the language the server drew it in, though
  await page.clock.runFor(8000);
  await requests.quiet('the page while the part\'s code is held');
  expect(asked).toEqual([]);
- await expect(page.locator('html')).toHaveAttribute('lang','en');
  code.release();
- // Hydrated in English, with no mismatch reported; the page drawn again then brings the Arabic, which the part follows.
- await expect(heading).toHaveText(i18n('en').t('settingsThinkingRow'));
- await drawnAgain(page);
- await expect(page.locator('html')).toHaveAttribute('lang','ar');
- await expect(heading).toHaveText(i18n('ar').t('settingsThinkingRow'));
+ // Hydrated as drawn, with no mismatch reported.
+ await expect(heading).toHaveText(i18n().t('settingsThinkingRow'));
 });
 
 test('a Settings part hydrates with the Agents\' looks it was drawn with when the page is drawn again with a changed look before its code arrives',async({page})=>{

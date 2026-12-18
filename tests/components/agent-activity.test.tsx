@@ -4,7 +4,6 @@ import { render } from 'vitest-browser-react';
 import { AgentTile, SidebarLive } from '@/app/sidebar-live';
 import { useReportRun, type WatchedRun } from '@/lib/live-runs';
 import { AgentActivity } from '@/app/agent-activity';
-import { LanguageProvider } from '@/lib/i18n-client';
 import '@/app/shell.css';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/rs/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
@@ -14,11 +13,11 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 // #1606: the details' "Working now" row follows the state the details' head follows (the sidebar's poll), so the two
 // never disagree once a Run ends or begins while the panel stays open.
 type Props = ComponentProps<typeof AgentActivity>;
-const details = (props: Omit<Props, 'agent'>, drawn: string) => render(<LanguageProvider language="en">
+const details = (props: Omit<Props, 'agent'>, drawn: string) => render(<>
  <SidebarLive person="p-1" company="co-1" agents={['lead']} states={{ lead: drawn as 'idle' }}>
   <AgentActivity agent="lead" {...props}/>
  </SidebarLive>
-</LanguageProvider>);
+</>);
 const polls = (states: string[]) => { let n = 0; vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ agents: { lead: states[Math.min(n++, states.length - 1)] } }))); };
 const recent = <li className="panel-row"><span className="panel-row__text"><span className="panel-row__t">Omar added the agent</span></span></li>;
 
@@ -64,11 +63,11 @@ test('a Run the server draws after the last one ended gives the row its start ag
  await vi.advanceTimersByTimeAsync(5000);
  await expect.poll(() => screen.container.querySelector('.dp-now')).toBeNull();
  vi.useRealTimers();
- await screen.rerender(<LanguageProvider language="en">
+ await screen.rerender(<>
   <SidebarLive person="p-1" company="co-1" agents={['lead']} states={{ lead: 'working' }}>
    <AgentActivity agent="lead" state="working" run={{ startedAt: '2026-12-05T11:20:00Z', mine: false }}/>
   </SidebarLive>
- </LanguageProvider>);
+ </>);
  await expect.poll(() => screen.container.querySelector('.dp-now time')?.getAttribute('datetime')).toBe('2026-12-05T11:20:00Z');
  expect(screen.container.querySelector('.dp-now')?.textContent).toContain('On a teammate’s request');
 });
@@ -79,13 +78,13 @@ function Chat({ run }: { run: WatchedRun }) { useReportRun('lead', run); return 
 test('a Run waiting on the Engine\'s usage-limit retry reads so in the details and on the sidebar tile', async () => {
  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
  polls(['working']);
- const drawn = (run: WatchedRun) => <LanguageProvider language="en">
+ const drawn = (run: WatchedRun) => <>
   <SidebarLive person="p-1" company="co-1" agents={['lead']} states={{ lead: 'working' }}>
    <AgentTile agent="lead" href="/c/rs/team/lead" named={['Team chat with Lead']} title="Lead"><span/></AgentTile>
    <AgentActivity agent="lead" state="working" run={{ startedAt: '2026-12-13T05:05:00Z', mine: true }}/>
    <Chat run={run}/>
   </SidebarLive>
- </LanguageProvider>;
+ </>;
  const screen = await render(drawn('limited'));
  const tile = () => screen.container.querySelector('.agent-tile')?.getAttribute('aria-label');
  await expect.poll(tile).toBe('Team chat with Lead · Waiting on a usage limit');

@@ -145,12 +145,6 @@ test('the board has no Waiting on you column: the Engine\'s eight columns, and t
    if(who==='viewer') await expect(page.getByRole('note').filter({hasText:'Read only'})).toBeVisible();
   } finally { await page.close(); }
  }
- // The Owner in Arabic: the hand's name in Egyptian Arabic.
- await query(`update public.people set language='ar' where id='${omar}'`);
- try {
-  const page=await as(browser,'omar','/c/rs-learning/work/kanban');
-  try { await expect(boardTile(page,cards.review).locator('[data-sym="onYou"]')).toHaveAttribute('title','عليك انت'); } finally { await page.close(); }
- } finally { await query(`update public.people set language='en' where id='${omar}'`); }
 });
 
 test('answering, finishing and passing take the row away for everyone it was shown to, with no reload',async({browser})=>{

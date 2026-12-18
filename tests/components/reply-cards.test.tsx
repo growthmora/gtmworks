@@ -5,7 +5,6 @@ import { commands } from 'vitest/browser';
 
 declare module 'vitest/browser' { interface BrowserCommands { frameUrls: () => Promise<string[]> } }
 import { ConversationTurns } from '@/app/conversation-thread';
-import { LanguageProvider } from '@/lib/i18n-client';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import '@/app/tokens.css';
 import '@/app/shell.css';
@@ -25,9 +24,9 @@ const talk = (messages: Messages, more: Partial<ConversationRecord> = {}): Conve
  conversation: { id: 'cv-9', agent_id: null, agent_name: 'Mona', face: 'c-2' }, messages, usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false, ...more,
 });
 type Live = ComponentProps<typeof ConversationTurns>['live'];
-const transcript = (record: ConversationRecord, { language = 'en', team = false, live = { view: null, reply: '', working: false } }: { language?: 'en' | 'ar', team?: boolean, live?: Live } = {}): ReactNode =>
- <LanguageProvider language={language}><div className="gw" dir={language === 'ar' ? 'rtl' : 'ltr'}><div className="chat"><div className="transcript__col">
-  <ConversationTurns slug="rs-learning" company="co-1" record={record} writer asked={() => {}} live={live} names={team}/></div></div></div></LanguageProvider>;
+const transcript = (record: ConversationRecord, { team = false, live = { view: null, reply: '', working: false } }: { team?: boolean, live?: Live } = {}): ReactNode =>
+ <><div className="gw"><div className="chat"><div className="transcript__col">
+  <ConversationTurns slug="rs-learning" company="co-1" record={record} writer asked={() => {}} live={live} names={team}/></div></div></div></>;
 // What a person reads, without the marks that keep a value's direction apart.
 const words = (part: { element: () => Element }) => { try { return part.element().textContent!.replace(/[\u2066-\u2069]/g, ''); } catch { return ''; } };
 const sent = { id: 1, author: 'person' as const, author_name: 'Omar', body: 'Make me the page.', created_at: at };
@@ -176,15 +175,6 @@ test('an artifact whose run stopped before its block closed says so, and does no
  await expect.poll(() => words(card)).toMatch(/Not finished · 2 lines/);
  expect(card.getByRole('button', { name: 'Open' }).query()).toBeNull();
  expect(card.element().querySelector('iframe')).toBeNull();
-});
-
-test('the cards speak Egyptian Arabic', async () => {
- const screen = await render(transcript(talk([sent], { pending: true }), { language: 'ar', live: { view: null, reply: '```html\n<p>1</p>\n<p>2</p>\n<p>3</p>\n<p>4</p>', working: true } }));
- await expect.element(screen.getByText('بيكتب… 4 سطور')).toBeVisible();
- document.body.replaceChildren();
- const embed = await render(transcript(talk([sent, reply('https://video.example/a.mp4')]), { language: 'ar' }));
- await expect.element(embed.getByRole('button', { name: 'حمّل الفيديو' })).toBeVisible();
- await expect.element(embed.getByText('ما اتحمّلش')).toBeVisible();
 });
 
 test('a file the Agent handed over previews in place: a page drawn small and isolated, Markdown from its link', async () => {

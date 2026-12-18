@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
@@ -9,7 +8,7 @@ import { signIn } from './sign-in';
 // and sets the language to Automatic once, then Arabic, the model and the vocabulary: every profile of the Company (its
 // shared space, Lead's and the Writer's own) holds each value, and a reload reads them back. A Manager reads the page with
 // no control and the server refuses their save; a Contributor has no Voice page. The Writer's page has no language row.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const query=(sql:string)=>laneRunAsync(sql);
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
 const space=`cs-${hex}`; const co=`co-${hex}`;
@@ -30,8 +29,8 @@ test.beforeAll(async({},testInfo)=>{
  // The Company's shared space, where its keys and speech options are written (company_key_profiles names it).
  await giveSharedSpace(fake,company,voiceProfile());
  for(const name of [co,own]) fake.settings.profiles.set(name,{soul:'',provider:'auto',model:'',key:fake.settings.key,credentials:{},...voiceProfile()});
- query(`update public.people set language='en' where id in ('${omar}','${manager}')`);
- query(`do $$ begin
+ await query(`update public.people set language='en' where id in ('${omar}','${manager}')`);
+ await query(`do $$ begin
   insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${writer}','${company}',true);
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${co}'),
    ('${writer}','${company}','${randomUUID()}','Writer',false,'${own}');
@@ -65,7 +64,7 @@ test('the Owner sets the language to Automatic once and every profile of the Com
  await overlay.getByRole('switch',{name:'Silence trim'}).click();
  await expect.poll(()=>everywhere(name=>stt(name).cloud_trim_silence)).toEqual([false,false,false]);
  // No key reached the database, and a reload reads every value back from the Engine.
- expect(query(`select count(*) from public.company_log where details::text like '%${key}%'`)).not.toContain(key);
+ expect(await query(`select count(*) from public.company_log where details::text like '%${key}%'`)).not.toContain(key);
  await page.reload();
  await expect(language).toHaveValue('ar');
  await expect(overlay.getByRole('combobox',{name:'Model'})).toHaveValue('gpt-4o-transcribe');
@@ -94,10 +93,10 @@ test('a Manager reads the Voice page with no control and the server refuses thei
 
 // #2500: a row's words keep their width beside the control. The selects and the vocabulary box take their own width, so a
 // row's text is never squeezed to a letter a line; under 600px each control goes under its words, at the row's width.
-// Checked in English and in Arabic (right to left), at 1280px and 1920px, and on a phone.
-for(const [language,widths] of [['en',[1280,1920]],['ar',[1280]]] as const)
- test(`on Settings → Voice (${language}) each row keeps its words beside its control on a desktop and puts the control under them on a phone`,async({page})=>{
-  query(`update public.people set language='${language}' where id='${omar}'`);
+// Checked at 1280px and 1920px, and on a phone.
+for(const [language,widths] of [['en',[1280,1920]]] as const)
+ test(`on Settings → Voice each row keeps its words beside its control on a desktop and puts the control under them on a phone`,async({page})=>{
+  await query(`update public.people set language='${language}' where id='${omar}'`);
   try {
    await voicePage(page,'omar@example.com');
    // The dialog's name is in the person's language, so the page's own ids are used.
@@ -115,9 +114,9 @@ for(const [language,widths] of [['en',[1280,1920]],['ar',[1280]]] as const)
      expect(words.width).toBeGreaterThan(120);
      expect(title.height).toBeLessThanOrEqual(2*24);
      expect(hint.height).toBeLessThanOrEqual(3*20);
-     // Beside the words (at the row's end: right of them in English, left of them in Arabic), not under them.
+     // Beside the words (at the row's end, right of them), not under them.
      expect(control.y).toBeLessThan(title.y+title.height);
-     if(language==='en') expect(control.x).toBeGreaterThanOrEqual(words.x+words.width-1); else expect(control.x+control.width).toBeLessThanOrEqual(words.x+1);
+     expect(control.x).toBeGreaterThanOrEqual(words.x+words.width-1);
     }
    }
    await page.setViewportSize({width:390,height:844});
@@ -128,5 +127,5 @@ for(const [language,widths] of [['en',[1280,1920]],['ar',[1280]]] as const)
     expect(control.y).toBeGreaterThanOrEqual(title.y+title.height);
     expect(control.width).toBeGreaterThan(row.width*0.7);
    }
-  } finally { query(`update public.people set language='en' where id='${omar}'`); }
+  } finally { await query(`update public.people set language='en' where id='${omar}'`); }
  });

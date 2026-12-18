@@ -26,8 +26,7 @@ const hex=id=>id.replaceAll('-','');
 const space=`cs-${hex(company)}`;
 const co=companyProfile(company);
 const own=id=>`ag-${hex(id)}`;
-const en=appMessages.en;
-const ar=appMessages.ar;
+const en=appMessages;
 
 const install=fake=>({address:fake.address,managementAddress:fake.managementAddress,profile:'default',key:fake.settings.key});
 const profileOn=(fake,name,config={})=>fake.settings.profiles.set(name,{soul:'',provider:'auto',model:'',key:fake.settings.key,config,credentials:{}});
@@ -73,18 +72,16 @@ test('the eight levels are the Engine\'s own, with the reference\'s words and li
  assert.deepEqual(effortLevels.filter(level=>effortHintKey(level)!==null),['low','medium','high','max']);
  assert.equal(knownEffort('high'),'high');
  assert.equal(knownEffort('loud'),null);
- // Every level has a label in both catalogues, a key and never the raw config value.
+ // Every level has a label in the catalogue, a key and never the raw config value.
  for(const level of effortLevels) {
   const key=effortLabelKey(level);
   assert.ok(typeof en[key]==='string'&&en[key],`${level} has an English label`);
-  assert.ok(typeof ar[key]==='string'&&ar[key],`${level} has an Arabic label`);
   assert.notEqual(en[key],level,`${level}'s label is not its raw config value`);
   assert.doesNotMatch(en[key],/hermes|هيرمس|هرمس/i,`${level}'s label names no engine`);
  }
  for(const level of ['low','medium','high','max']) {
   const key=effortHintKey(level);
   assert.ok(typeof en[key]==='string'&&en[key],`${level} has an English line`);
-  assert.ok(typeof ar[key]==='string'&&ar[key],`${level} has an Arabic line`);
  }
 });
 

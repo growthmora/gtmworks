@@ -2,7 +2,6 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { BusinessLines } from '@/app/settings-business-lines';
 import { PartsReader } from '@/app/settings-part-read';
-import { LanguageProvider } from '@/lib/i18n-client';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/settings.css';
@@ -26,8 +25,8 @@ function engine() {
  vi.stubGlobal('fetch', () => Promise.resolve(new Response(JSON.stringify({ data: { state: 'found', lines: [state.held] }, readAt: Date.now() }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
  return state;
 }
-const page = (language: 'en' | 'ar' = 'en') => render(<LanguageProvider language={language}><div className="gw" dir={language === 'ar' ? 'rtl' : 'ltr'}>
- <PartsReader person={`p-${Math.random()}`}/><BusinessLines company={company} owner asked={Date.now()}/></div></LanguageProvider>);
+const page = () => render(<><div className="gw">
+ <PartsReader person={`p-${Math.random()}`}/><BusinessLines company={company} owner asked={Date.now()}/></div></>);
 
 test('an edit refused as changed keeps the words, shows the line as it is now, and the next save is made over it', async () => {
  const state = engine();
@@ -115,17 +114,6 @@ test('a line added or removed while open conversations keep the old lines is dra
  await screen.getByRole('button', { name: 'Remove the line' }).click();
  expect(removeBusinessLine).toHaveBeenLastCalledWith(company, 'rs-learning', first.instance);
  await expect.poll(() => toast.mock.calls).toEqual([['“RS Learning” is removed. New conversations read the list without it, but conversations already open keep it until you start a new one.']]);
-});
-
-test('the refusal and the line as it is now read in Egyptian Arabic', async () => {
- engine();
- const screen = await page('ar');
- const row = screen.getByRole('listitem');
- await row.getByRole('button', { name: 'عدّل RS Learning' }).click();
- editBusinessLine.mockResolvedValueOnce({ outcome: 'businessLineChanged', slug: 'rs-learning', line: theirs });
- await row.getByRole('button', { name: 'احفظ' }).click();
- await expect.element(screen.getByRole('alert')).toHaveTextContent('حد غيّر الخط ده وانت بتعدّل. كلامك لسه هنا، والخط زي ما هو دلوقتي تحته: بص عليه وبعدين احفظ تاني.');
- await expect.element(screen.getByRole('group', { name: 'الخط زي ما هو دلوقتي' }).getByText('RS Platform', { exact: true })).toBeVisible();
 });
 
 // #3482: another Administrator removed the line and made a new one at its slug. The form still open on the old line sends

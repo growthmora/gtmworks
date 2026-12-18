@@ -1,7 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { DrawnParts, PartsReader, partUrl, useSettingsPart } from '@/app/settings-part-read';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { goodInShape, waitingInShape } from '@/lib/settings-part-good.mjs';
 
 // #898: a part's kept read belongs to the signed-in reader who asked for it. Another person who signs in in the same tab
@@ -26,7 +25,7 @@ function held({late=false,kept}:{late?:boolean,kept?:{who:string}}={}) {
  return waiting;
 }
 // The overlay names its reader before any part draws (app/settings-overlay.tsx).
-const draw=(person:string,url:string,mount='first')=><LanguageProvider language="en"><PartsReader person={person}/><Part key={mount} url={url}/></LanguageProvider>;
+const draw=(person:string,url:string,mount='first')=><><PartsReader person={person}/><Part key={mount} url={url}/></>;
 
 test('a read asked for one reader that lands after another signs in is never shown to the new one, nor kept for them',async()=>{
  const url=partUrl('co-reader-switch','about',{agent:'a'});
@@ -71,7 +70,7 @@ function AskedPart({url,asked}:{url:string,asked:number}) {
  const read=useSettingsPart<{who:string}>(url,asked,data=>typeof data?.who==='string');
  return <><p data-testid="shown">{read.data?.who??'nothing'}</p><p data-testid="for">{`${read.state}@${read.asked}`}</p></>;
 }
-const drawAsked=(url:string,asked:number)=><LanguageProvider language="en"><PartsReader person="person-a"/><AskedPart url={url} asked={asked}/></LanguageProvider>;
+const drawAsked=(url:string,asked:number)=><><PartsReader person="person-a"/><AskedPart url={url} asked={asked}/></>;
 
 test('a read kept while the part is read again for a newer drawing says it answers the older one until the new one lands',async()=>{
  const url=partUrl('co-asked','knowledge');
@@ -171,7 +170,7 @@ test('a part the page drew with a kept read shows it at once, asks no one for it
  const waiting:((who:string)=>void)[]=[];
  vi.stubGlobal('fetch',(asking:string)=>{ asked.push(asking); return new Promise<Response>(resolve=>waiting.push(who=>resolve(new Response(JSON.stringify({data:{who},readAt:Date.now()}),{status:200})))); });
  const drawn={company,reads:{['about|a-1||7']:{data:{who:'drawn with the page'},readAt:5},['about|other||7']:{data:{who:'another Agent'},readAt:5}}};
- const screen=await render(<LanguageProvider language="en"><PartsReader person="person-a"/><DrawnParts kept={drawn}><Part url={url}/></DrawnParts></LanguageProvider>);
+ const screen=await render(<><PartsReader person="person-a"/><DrawnParts kept={drawn}><Part url={url}/></DrawnParts></>);
  await expect.element(screen.getByTestId('shown')).toHaveTextContent('drawn with the page');
  await expect.element(screen.getByTestId('state')).toHaveTextContent('reading');
  await expect.poll(()=>asked.length).toBe(1);
@@ -181,7 +180,7 @@ test('a part the page drew with a kept read shows it at once, asks no one for it
  await expect.element(screen.getByTestId('state')).toHaveTextContent('read');
  // Another Company's page, and a read the part would not call good, are never drawn with.
  await screen.unmount();
- const other=await render(<LanguageProvider language="en"><PartsReader person="person-a"/><DrawnParts kept={{company:'another',reads:{['about|a-2||7']:{data:{who:'another Company'},readAt:5}}}}><Part url={partUrl(company,'about',{agent:'a-2'})}/></DrawnParts></LanguageProvider>);
+ const other=await render(<><PartsReader person="person-a"/><DrawnParts kept={{company:'another',reads:{['about|a-2||7']:{data:{who:'another Company'},readAt:5}}}}><Part url={partUrl(company,'about',{agent:'a-2'})}/></DrawnParts></>);
  await expect.element(other.getByTestId('shown')).toHaveTextContent('nothing');
 });
 
@@ -206,7 +205,7 @@ const signInsShown=(data:SignIns|undefined)=>data===undefined?'nothing':data.noE
 test('a stopped Engine\'s sign-ins replace what is shown and are asked again on the pause, and the found list then replaces them',async()=>{
  const answers=answering();
  const url=partUrl('co-no-engine-again','signIns');
- const screen=await render(<LanguageProvider language="en"><PartsReader person="person-a"/><ShapedPart<SignIns> url={url} part="signIns" show={signInsShown}/></LanguageProvider>);
+ const screen=await render(<><PartsReader person="person-a"/><ShapedPart<SignIns> url={url} part="signIns" show={signInsShown}/></>);
  await expect.poll(()=>answers.length).toBe(1);
  answers[0]({profile:null,profiles:null,signIns:null,noEngine:true});
  await expect.element(screen.getByTestId('shown')).toHaveTextContent('no engine');
@@ -227,7 +226,7 @@ const modelsShown=(data:Models|undefined)=>data===undefined?'nothing':data.model
 test('Models whose choices are unread replace what is shown and are asked again on the pause, and the read choices then replace them',async()=>{
  const answers=answering();
  const url=partUrl('co-choices-again','models');
- const screen=await render(<LanguageProvider language="en"><PartsReader person="person-a"/><ShapedPart<Models> url={url} part="models" show={modelsShown}/></LanguageProvider>);
+ const screen=await render(<><PartsReader person="person-a"/><ShapedPart<Models> url={url} part="models" show={modelsShown}/></>);
  await expect.poll(()=>answers.length).toBe(1);
  answers[0]({models:{default:{options:null},agents:[]}});
  await expect.element(screen.getByTestId('shown')).toHaveTextContent('choices unread');
@@ -256,8 +255,8 @@ test('a part the page was drawn without asks the Engine at once and first, and t
   open.set(new URLSearchParams(url.split('?')[1]).get('part')!,(status,who)=>resolve(new Response(JSON.stringify(status===200?{data:{who},readAt:Date.now()}:{error:'settingFailed'}),{status})));
  }));
  const drawn={company,section:'models',reads:{['models|||7']:{data:{who:'kept models'},readAt:5}}};
- const screen=await render(<LanguageProvider language="en"><PartsReader person="person-a"/><DrawnParts kept={drawn}>
-  <div data-testid="models"><Part url={partUrl(company,'models')}/></div><div data-testid="keys"><Part url={partUrl(company,'keys')}/></div></DrawnParts></LanguageProvider>);
+ const screen=await render(<><PartsReader person="person-a"/><DrawnParts kept={drawn}>
+  <div data-testid="models"><Part url={partUrl(company,'models')}/></div><div data-testid="keys"><Part url={partUrl(company,'keys')}/></div></DrawnParts></>);
  await expect.element(screen.getByTestId('models').getByTestId('shown')).toHaveTextContent('kept models');
  await expect.poll(()=>asked).toEqual([`${partUrl(company,'keys')}&since=1`]);
  await new Promise(resolve=>setTimeout(resolve,200));

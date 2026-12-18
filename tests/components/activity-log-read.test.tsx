@@ -66,16 +66,16 @@ test('an automatic line carries its plain words and a living thing its link',()=
  const people={members:[{person_id:karim,removed_at:null,people:{name:'Karim'}},{person_id:'gone',removed_at:'removed',people:{name:'Gone'}}],
   agents:[{id:lead,name:'Lead',connection_id:'c',is_default:true}]};
  const rename=entryLine({id:1,created_at:'2026-12-14T09:00:00Z',actor_kind:'system',actor_id:null,subject:'agent',agent_id:lead,
-  action:'reserved_skill_renamed',details:{agent_name:'Lead',skill:'task-drafts',renamed_to:'task-drafts-own'}},people,i18n('en').t,'en');
+  action:'reserved_skill_renamed',details:{agent_name:'Lead',skill:'task-drafts',renamed_to:'task-drafts-own'}},people,i18n().t);
  expect(rename.auto).toBe('logAutoSkillRenamed');
  const setting=entryLine({id:2,created_at:'2026-12-14T09:00:00Z',actor_kind:'person',actor_id:karim,subject:'agent',agent_id:lead,
-  action:'agent_setting_changed',details:{agent_name:'Lead',field:'about'}},people,i18n('en').t,'en');
+  action:'agent_setting_changed',details:{agent_name:'Lead',field:'about'}},people,i18n().t);
  expect([setting.auto,setting.link]).toEqual([undefined,{kind:'agent',id:lead,inAct:'Lead'}]);
  const removedAgent=entryLine({id:3,created_at:'2026-12-14T09:00:00Z',actor_kind:'person',actor_id:karim,subject:'agent',agent_id:'gone',
-  action:'agent_setting_changed',details:{agent_name:'Gone',field:'about'}},people,i18n('en').t,'en');
+  action:'agent_setting_changed',details:{agent_name:'Gone',field:'about'}},people,i18n().t);
  expect(removedAgent.link).toBeUndefined();
  const removedMember=entryLine({id:4,created_at:'2026-12-14T09:00:00Z',actor_kind:'person',actor_id:karim,subject:'member',person_id:'gone',
-  action:'member_changed',details:{person_name:'Gone'}},people,i18n('en').t,'en');
+  action:'member_changed',details:{person_name:'Gone'}},people,i18n().t);
  expect(removedMember.link).toBeUndefined();
 });
 
@@ -85,7 +85,7 @@ test('a Routine line links only while the Engine holds its id',()=>{
  const people={members:[],agents:[{id:lead,name:'Lead',connection_id:'c',is_default:true}]};
  const row={id:5,created_at:'2026-12-14T09:00:00Z',actor_kind:'person' as const,actor_id:karim,subject:'agent' as const,agent_id:lead,
   action:'routine_changed',details:{agent_name:'Lead',routine:'Weekly report',routine_id:'aa00000000b1'}};
- const line=(routines?:ReadonlyMap<string,ReadonlySet<string>>)=>entryLine(row,people,i18n('en').t,'en',routines);
+ const line=(routines?:ReadonlyMap<string,ReadonlySet<string>>)=>entryLine(row,people,i18n().t,routines);
  expect(line(new Map([[lead,new Set(['aa00000000b1'])]])).link).toEqual({kind:'routine',agent:lead,id:'aa00000000b1'});
  const gone=line(new Map([[lead,new Set(['bb00000000b2'])]]));
  expect([gone.link,gone.obj]).toEqual([undefined,'Weekly report']);
@@ -94,6 +94,6 @@ test('a Routine line links only while the Engine holds its id',()=>{
  expect(line().link).toEqual({kind:'routine',agent:lead,id:'aa00000000b1'});
  // An Agent removed for good keeps its rows but no Routine to open, whether or not the Engine's read answered.
  const removed={members:[],agents:[]};
- expect(entryLine(row,removed,i18n('en').t,'en').link).toBeUndefined();
- expect(entryLine(row,removed,i18n('en').t,'en',new Map()).link).toBeUndefined();
+ expect(entryLine(row,removed,i18n().t).link).toBeUndefined();
+ expect(entryLine(row,removed,i18n().t,new Map()).link).toBeUndefined();
 });

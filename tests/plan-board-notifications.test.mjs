@@ -15,12 +15,11 @@ import { modulesRun } from '../addons/plan-board/assets.mjs';
 const catalogues=cataloguesOf('addons/plan-board/messages');
 
 // The Plan board's notifications (#1377) as the Add-on's own modules make and send them: every kind has its sentence in
-// both catalogues; a desktop notification is the browser's own push, encrypted to the browser (RFC 8291) and signed with
-// the install's key (RFC 8292), written in the language its person allowed it in, and sent to a push service on the web
+// the catalogue; a desktop notification is the browser's own push, encrypted to the browser (RFC 8291) and signed with
+// the install's key (RFC 8292), written in English (ADR 0070), and sent to a push service on the web
 // alone; and the page's bell hears each notification on its socket. Who is told of what is proved on the real database
 // through gtmworks's gate (tests/plan-board-notifications.spec.ts).
 const en=catalogues.en;
-const ar=catalogues.ar;
 const fill=catalogue=>(name,...values)=>{ const said=catalogue[name]; assert.ok(said!==undefined,`${name} is in the catalogue`); return said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??''); };
 // The kinds the database checks now: the last migration that set them (0017_notifications.sql made the list).
 const migrations=readdirSync('addons/plan-board/migrations').filter(name=>name.endsWith('.sql')).sort().map(name=>readFileSync(`addons/plan-board/migrations/${name}`,'utf8')).join('\n');
@@ -30,11 +29,11 @@ const board={id:'70000000-0000-4000-8000-000000000001',name:'Content plan'};
 const noteOf=(kind,about={})=>({id:1,kind,at:'2026-12-06T10:00:00.000Z',read:false,board,card:kind==='addedToBoard'||kind==='boardRole'?null:card,
  actor:kind==='dueSoon'||kind==='itemDueSoon'?null:{id:'20000000-0000-0000-0000-000000000002',name:'Sara'},about});
 
-test('every kind of notification is the database\'s list, has its sentence in both catalogues, and is in one filter of the bell',()=>{
+test('every kind of notification is the database\'s list, has its sentence in the catalogue, and is in one filter of the bell',()=>{
  assert.deepEqual([...noteKinds].sort(),[...kindsInMigration].sort());
  assert.deepEqual(Object.keys(noteSentences).sort(),[...noteKinds].sort());
- for(const catalogue of [en,ar]) for(const kind of noteKinds) {
-  const {text}=noteSaid(noteOf(kind,{item:'Draft',list:'Doing',to:'Done',name:'brief.pdf',role:'admin'}),fill(catalogue));
+ for(const kind of noteKinds) {
+  const {text}=noteSaid(noteOf(kind,{item:'Draft',list:'Doing',to:'Done',name:'brief.pdf',role:'admin'}),fill(en));
   assert.ok(text.includes('Brief')||text.includes('Content plan'),`${kind} names its card or board: ${text}`);
   assert.doesNotMatch(text,/\{\d\}/);
  }
@@ -43,7 +42,7 @@ test('every kind of notification is the database\'s list, has its sentence in bo
  assert.deepEqual([...filtered].sort(),[...noteKinds].sort());
  // Who did it, the card, and what else it says, as each sentence reads; a card's opens the card, a board's the board.
  assert.deepEqual(noteSaid(noteOf('mentioned'),fill(en)),{text:'Sara mentioned you on Brief',path:`c/${card.id}`});
- assert.deepEqual(noteSaid(noteOf('cardMoved',{from:'Doing',to:'Done'}),fill(ar)),{text:'Sara نقل Brief لـDone',path:`c/${card.id}`});
+ assert.deepEqual(noteSaid(noteOf('cardMoved',{from:'Doing',to:'Done'}),fill(en)),{text:'Sara moved Brief to Done',path:`c/${card.id}`});
  assert.deepEqual(noteSaid(noteOf('addedToBoard',{role:'observer'}),fill(en)),{text:'Sara added you to the board Content plan as Observer',path:`b/${board.id}`});
  assert.equal(noteSaid(noteOf('itemDueSoon',{item:'Draft'}),fill(en)).text,'The item Draft on Brief is due soon');
  // Someone who left the Company is "Someone".
@@ -53,9 +52,8 @@ test('every kind of notification is the database\'s list, has its sentence in bo
 test('a notification of what an Agent did names the Agent, for the Member it acted for; the Member it answered, by its name alone (#1846)',()=>{
  const nour={id:'a1384000-0000-4000-8000-000000000001',agent:true,name:'Nour',colour:'slate',for:'Sara'};
  assert.equal(noteSaid({...noteOf('commented'),actor:nour},fill(en)).text,'Nour (for Sara) commented on Brief');
- assert.equal(noteSaid({...noteOf('mentioned'),actor:nour},fill(ar)).text,'Nour (عن Sara) عملك منشن في Brief');
+ assert.equal(noteSaid({...noteOf('mentioned'),actor:nour},fill(en)).text,'Nour (for Sara) mentioned you on Brief');
  assert.equal(noteSaid({...noteOf('agentAnswered'),actor:nour},fill(en)).text,'Nour answered you on Brief');
- assert.equal(noteSaid({...noteOf('agentAnswered'),actor:nour},fill(ar)).text,'Nour ردّ عليك في Brief');
  // An Agent no longer shown, or a Member who left, is said as one.
  assert.equal(noteSaid({...noteOf('commented'),actor:{...nour,name:null,for:null}},fill(en)).text,'An Agent (for Someone) commented on Brief');
  // An Agent's answer is a comment: under Comments in the bell and in the email's choices.
@@ -134,11 +132,11 @@ test('a browser\'s push address is a push service\'s on the web alone, never thi
  assert.equal(browserKeys('not+base64/',browser.keys.auth),null);
 });
 
-test('each notification goes to every browser its person allowed, in the language they allowed it in; a browser its push service says is gone shows nothing more',async()=>{
+test('each notification goes to every browser its person allowed, in English; a browser its push service says is gone shows nothing more',async()=>{
  const install=pushKeys(randomBytes(32).toString('hex'));
- const english=aBrowser(), arabic=aBrowser(), gone=aBrowser();
- const browsers={'c1 p1':[{endpoint:'https://push.example.com/en',...english.keys,language:'en',made:'1700000000000001'},{endpoint:'https://push.example.com/ar',...arabic.keys,language:'ar',made:'1700000000000002'},
-  {endpoint:'https://push.example.com/gone',...gone.keys,language:'en',made:'1700000000000003'}]};
+ const first=aBrowser(), second=aBrowser(), gone=aBrowser();
+ const browsers={'c1 p1':[{endpoint:'https://push.example.com/en',...first.keys,made:'1700000000000001'},{endpoint:'https://push.example.com/ar',...second.keys,made:'1700000000000002'},
+  {endpoint:'https://push.example.com/gone',...gone.keys,made:'1700000000000003'}]};
  let told=null; const removed=[]; const sent=[];
  const asked=[];
  const store={noticeAll:fn=>{ told=fn; return ()=>{ told=null; }; },companyOn:async()=>true,browsersOf:async(company,person,board)=>{ asked.push(board); return browsers[`${company} ${person}`]??[]; },
@@ -150,8 +148,8 @@ test('each notification goes to every browser its person allowed, in the languag
  await new Promise(resolve=>setTimeout(resolve,50));
  assert.deepEqual(sent.map(one=>one.url),['https://push.example.com/en','https://push.example.com/ar','https://push.example.com/gone']);
  const read=(index,browser)=>JSON.parse(decrypted(sent[index].init.body,browser.ecdh,browser.auth));
- assert.deepEqual(read(0,english),{title:'Content plan',body:'Sara mentioned you on Brief',path:`c/${card.id}`,tag:`card-${card.id}`,id:1,lang:'en',for:'p1',neutral:en.pushNeutral,endpoint:'https://push.example.com/en',made:'1700000000000001',mark:install.mark('c1','p1','https://push.example.com/en','1700000000000001')});
- assert.deepEqual(read(1,arabic),{title:'Content plan',body:'Sara عملك منشن في Brief',path:`c/${card.id}`,tag:`card-${card.id}`,id:1,lang:'ar',for:'p1',neutral:ar.pushNeutral,endpoint:'https://push.example.com/ar',made:'1700000000000002',mark:install.mark('c1','p1','https://push.example.com/ar','1700000000000002')});
+ assert.deepEqual(read(0,first),{title:'Content plan',body:'Sara mentioned you on Brief',path:`c/${card.id}`,tag:`card-${card.id}`,id:1,lang:'en',for:'p1',neutral:en.pushNeutral,endpoint:'https://push.example.com/en',made:'1700000000000001',mark:install.mark('c1','p1','https://push.example.com/en','1700000000000001')});
+ assert.deepEqual(read(1,second),{title:'Content plan',body:'Sara mentioned you on Brief',path:`c/${card.id}`,tag:`card-${card.id}`,id:1,lang:'en',for:'p1',neutral:en.pushNeutral,endpoint:'https://push.example.com/ar',made:'1700000000000002',mark:install.mark('c1','p1','https://push.example.com/ar','1700000000000002')});
  assert.ok(sent[0].init.signal instanceof AbortSignal);
  // Each names the person it is for, and carries the neutral line shown to anyone else signed in to the browser (#1799).
  // Its mark is the install's for that Company, person, address and registration alone, and no other install's (#1799).
@@ -170,15 +168,15 @@ test('each notification goes to every browser its person allowed, in the languag
  // A desktop notification of an Agent's comment names the Agent, for the Member it acted for (#1846).
  told({...noteOf('commented'),id:2,actor:{id:'a1',agent:true,name:'Nour',colour:'slate',for:'Sara'},company:'c1',person:'p1'});
  await new Promise(resolve=>setTimeout(resolve,50));
- assert.equal(read(3,english).body,'Nour (for Sara) commented on Brief');
- assert.equal(read(4,arabic).body,'Nour (عن Sara) علّق على Brief');
+ assert.equal(read(3,first).body,'Nour (for Sara) commented on Brief');
+ assert.equal(read(4,second).body,'Nour (for Sara) commented on Brief');
  stop();
  assert.equal(told,null);
 });
 
 test('a push message always fits one push record: the text is cut first, then the board\'s name, then the subscription it names is left out (#1799)',()=>{
  const size=text=>Buffer.byteLength(text);
- const base={title:'Content plan',body:'Sara mentioned you on Brief',path:`c/${card.id}`,lang:'ar',for:'p1',neutral:ar.pushNeutral,endpoint:'https://push.example.com/send/x',made:'1',mark:'m'};
+ const base={title:'Content plan',body:'Sara mentioned you on Brief',path:`c/${card.id}`,lang:'en',for:'p1',neutral:en.pushNeutral,endpoint:'https://push.example.com/send/x',made:'1',mark:'m'};
  // A message that fits is sent as it is.
  assert.equal(fittedMessage(base),JSON.stringify(base));
  // A long push address: the Arabic text is cut, by whole characters, until the record holds it.
@@ -192,7 +190,7 @@ test('a push message always fits one push record: the text is cut first, then th
  const kept=JSON.parse(fittedMessage(huge));
  assert.ok(size(fittedMessage(huge))<=3993);
  assert.equal(kept.endpoint,undefined); assert.equal(kept.mark,undefined); assert.equal(kept.made,undefined);
- assert.equal(kept.for,'p1'); assert.equal(kept.neutral,ar.pushNeutral);
+ assert.equal(kept.for,'p1'); assert.equal(kept.neutral,en.pushNeutral);
 });
 
 /**
@@ -208,7 +206,7 @@ function aWorker(me,{forgotten=true,deleted=Promise.resolve(),refusals=0}={}) {
  const fetch=async(url,init={})=>{
   asked.push([init.method??'GET',String(url),init.credentials,init.body?JSON.parse(init.body):undefined,init.signal instanceof AbortSignal]);
   if(me instanceof Error) throw me;
-  if(String(url).endsWith('/api/me')) return me===null?answer(404,{}):answer(200,{person:me,company:'c1',role:'member',language:'en'});
+  if(String(url).endsWith('/api/me')) return me===null?answer(404,{}):answer(200,{person:me,company:'c1',role:'member'});
   if(init.method==='DELETE') { await deleted; if(forgotten) dropped.push('row'); return answer(200,{subscribed:false,forgotten}); }
   return answer(404,{});
  };
@@ -221,7 +219,7 @@ function aWorker(me,{forgotten=true,deleted=Promise.resolve(),refusals=0}={}) {
  return {listeners,shown,opened,asked,dropped,push};
 }
 const sara='20000000-0000-0000-0000-000000000002', other='20000000-0000-0000-0000-000000000003';
-const pushed={title:'Content plan',body:'Sara نقل Brief لـDone',path:`c/${card.id}`,tag:`card-${card.id}`,id:7,lang:'ar',for:sara,neutral:ar.pushNeutral,endpoint:'https://push.example.com/send/sent',made:'1700000000000001',mark:'the-mark'};
+const pushed={title:'Content plan',body:'Sara نقل Brief لـDone',path:`c/${card.id}`,tag:`card-${card.id}`,id:7,lang:'en',for:sara,neutral:en.pushNeutral,endpoint:'https://push.example.com/send/sent',made:'1700000000000001',mark:'the-mark'};
 
 test('the service worker shows a pushed notification to the person it is for, signed in to the browser, and opens its Plan card under the Plan board\'s own address',async()=>{
  const worker=aWorker(sara);
@@ -230,7 +228,7 @@ test('the service worker shows a pushed notification to the person it is for, si
  await worker.push({...pushed,path:'https://elsewhere.example/'});
  // Who is signed in is asked of the Add-on through the gate, with the browser's own cookies.
  assert.deepEqual(worker.asked[0],['GET','https://gtm.example/c/rs-learning/plan/addon/api/me','same-origin',undefined,true]);
- assert.deepEqual(worker.shown[0],{title:'Content plan',options:{body:'Sara نقل Brief لـDone',tag:`card-${card.id}`,lang:'ar',dir:'rtl',data:{url:`https://gtm.example/c/rs-learning/plan/c/${card.id}`}}});
+ assert.deepEqual(worker.shown[0],{title:'Content plan',options:{body:'Sara نقل Brief لـDone',tag:`card-${card.id}`,lang:'en',dir:'auto',data:{url:`https://gtm.example/c/rs-learning/plan/c/${card.id}`}}});
  assert.equal(worker.shown[1].options.data.url,'https://gtm.example/c/rs-learning/plan/');
  assert.deepEqual(worker.dropped,[]);
  let closed=false;
@@ -258,9 +256,9 @@ test('a notification the browser did not store is asked for once more, and what 
 });
 
 test('a push for a person who is not signed in to the browser shows only the neutral line; another person signed in there has the Add-on forget the first person\'s subscription (#1799)',async()=>{
- // The neutral line names no board, card or person, in both catalogues.
- for(const catalogue of [en,ar]) { assert.ok(catalogue.pushNeutral); assert.doesNotMatch(catalogue.pushNeutral,/\{\d\}/); }
- const neutral={title:ar.pushNeutral,options:{body:'',tag:'plan-board',lang:'ar',dir:'rtl',data:{url:'https://gtm.example/c/rs-learning/plan/'}}};
+ // The neutral line names no board, card or person.
+ assert.ok(en.pushNeutral); assert.doesNotMatch(en.pushNeutral,/\{\d\}/);
+ const neutral={title:en.pushNeutral,options:{body:'',tag:'plan-board',lang:'en',dir:'auto',data:{url:'https://gtm.example/c/rs-learning/plan/'}}};
  // Nobody signed in (the session ended): the neutral line, and the subscription is kept for when they sign back in.
  const ended=aWorker(null);
  await ended.push(pushed);
@@ -308,11 +306,12 @@ test('a push for a person who is not signed in to the browser shows only the neu
   assert.deepEqual(old.dropped,[]);
   assert.ok(old.asked.every(([method])=>method==='GET'));
  }
- // A push sent before #1799 carries no neutral line: the worker's own, in the push's language, which is the catalogues'.
- for(const [lang,catalogue] of [['en',en],['ar',ar]]) {
+ // A push sent before #1799 carries no neutral line: the worker's own, which is the catalogue's, whatever language the
+ // push was written in.
+ for(const lang of ['en','ar']) {
   const before=aWorker(null);
   await before.push({title:'Content plan',body:'Sara نقل Brief لـDone',path:`c/${card.id}`,lang});
-  assert.equal(before.shown[0].title,catalogue.pushNeutral);
+  assert.equal(before.shown[0].title,en.pushNeutral);
   assert.equal(before.shown[0].options.body,'');
  }
  // A push that cannot be read is still shown: a push must always show something.
@@ -336,7 +335,7 @@ let addon;
 before(async()=>{ addon=planBoardServer({key,store}); await new Promise(resolve=>addon.listen(0,'127.0.0.1',resolve)); port=addon.address().port; });
 after(()=>{ addon?.closeAllConnections(); addon?.close(); });
 const gate=(over={})=>({'x-gtmworks-gate':key,'x-gtmworks-person':person,'x-gtmworks-company':company,'x-gtmworks-role':'contributor',
- 'x-gtmworks-language':'en','x-gtmworks-theme':'device','x-forwarded-prefix':'/c/rs-learning/plan/addon',...over});
+ 'x-forwarded-prefix':'/c/rs-learning/plan/addon',...over});
 
 test('a person\'s page hears each of their notifications on its socket, and stops when it closes; a visitor\'s page has no bell',{timeout:10000},async()=>{
  const socket=await new Promise((resolve,reject)=>{

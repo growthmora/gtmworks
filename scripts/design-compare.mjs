@@ -1,9 +1,9 @@
-// Captures a named screen of the approved design reference and the same built screen at one width, language and
-// theme, and writes them side by side (#285). Usage and flags: design/COMPARE.md.
+// Captures a named screen of the approved design reference and the same built screen at one width, in English and
+// dark (ADR 0070), and writes them side by side (#285). Usage and flags: design/COMPARE.md.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { chromium } from '@playwright/test';
-import { anonymousCaptureUrl, defaultSignIn, outputPaths, parseArgs, referenceProblems, referenceRoot, screens, startStaticServer } from './design-compare-lib.mjs';
+import { defaultSignIn, outputPaths, parseArgs, referenceProblems, referenceRoot, screens, startStaticServer } from './design-compare-lib.mjs';
 
 const height = 900;
 
@@ -41,11 +41,11 @@ async function runStep(page, step) {
 
 async function captureReference(browser, options) {
   const server = await startStaticServer(referenceRoot);
-  const context = await browser.newContext({ viewport: { width: options.width, height }, colorScheme: options.theme, reducedMotion: 'reduce' });
+  const context = await browser.newContext({ viewport: { width: options.width, height }, colorScheme: 'dark', reducedMotion: 'reduce' });
   try {
     const page = await context.newPage();
     // The prototype keeps its theme under this key and reads it before it draws.
-    await page.addInitScript(theme => { localStorage.setItem('gtm-theme-v2', theme); }, options.theme);
+    await page.addInitScript(() => { localStorage.setItem('gtm-theme-v2', 'dark'); });
     // A loading state the prototype shows for a moment (#172): it stays, since what replaces it waits on a timer.
     if (screens[options.screen].reference.hold) await page.addInitScript(() => {
       const start = window.setTimeout.bind(window);
@@ -54,7 +54,7 @@ async function captureReference(browser, options) {
     const fontFailures = [];
     page.on('requestfailed', request => { if (/fonts\.(googleapis|gstatic)\.com/.test(request.url())) fontFailures.push(request.url()); });
     const { port } = server.address();
-    await page.goto(`http://127.0.0.1:${port}/index.html?lang=${options.lang}`);
+    await page.goto(`http://127.0.0.1:${port}/index.html?lang=en`);
     await settle(page);
     for (const step of screens[options.screen].reference.steps) await runStep(page, step);
     await settle(page);
@@ -77,41 +77,24 @@ async function signIn(page, options) {
   await settle(page);
 }
 
-// Language is a saved account setting, chosen in the settings overlay's "Your account".
-async function chooseLanguage(page, options) {
-  const company = options.builtPath.match(/^\/c\/[^/]+/)?.[0] ?? '/c/rs-learning';
-  await page.goto(`${options.builtUrl}${company}/settings?section=account`);
-  const choice = page.locator(`#ac-lang-${options.lang}`);
-  if (!await choice.count()) return console.warn('Warning: no language setting was found; the built screen keeps its current language.');
-  if (await choice.getAttribute('aria-checked') !== 'true') await choice.click();
-  await page.waitForFunction(lang => document.documentElement.lang === lang, options.lang);
-}
-
 async function captureBuilt(browser, options) {
-  // The product follows the device's colour scheme while the account's theme is "device", the seeded default.
-  const context = await browser.newContext({ viewport: { width: options.width, height }, colorScheme: options.theme, reducedMotion: 'reduce' });
+  // The product is dark whatever the device asks; the browser asks for dark as the reference's capture does.
+  const context = await browser.newContext({ viewport: { width: options.width, height }, colorScheme: 'dark', reducedMotion: 'reduce' });
   try {
     const page = await context.newPage();
     if (options.signIn) {
       await signIn(page, options);
-      await chooseLanguage(page, options);
       await page.goto(`${options.builtUrl}${options.builtPath}`);
     } else {
-      // A visitor has no saved language; capture the page reached in the asked language and never navigate past it.
+      // A visitor is captured on the page reached, never navigated past it.
       await page.goto(`${options.builtUrl}${options.builtPath}`);
-      const capture = anonymousCaptureUrl(page.url(), options.lang);
-      if (capture !== page.url()) await page.goto(capture);
     }
     await settle(page);
     const screen = screens[options.screen];
     for (const step of screen.builtSteps ?? []) await runStep(page, step);
     if (screen.builtSteps) await settle(page, screen.builtSettle !== false);
-    const shown = await page.evaluate(() => document.documentElement.lang);
-    if (shown !== options.lang) console.warn(`Warning: the built page shows ${shown}, not ${options.lang}; its caption still says ${options.lang}.`);
     const landed = new URL(page.url()).pathname;
     if (landed.startsWith('/sign-in')) console.warn(`The built page asked for sign-in; pass --sign-in ${defaultSignIn} to reach ${options.builtPath}. The image shows the sign-in page.`);
-    const saved = await page.locator('html').getAttribute('data-theme');
-    if (saved && saved !== 'device' && saved !== options.theme) console.warn(`Warning: this account saved the ${saved} theme, so the built screen is ${saved}, not ${options.theme}.`);
     return await page.screenshot({ fullPage: true, animations: 'disabled', caret: 'hide' });
   } finally {
     await context.close();
@@ -119,7 +102,7 @@ async function captureBuilt(browser, options) {
 }
 
 async function compose(browser, options, shots) {
-  const caption = side => `${side} · ${options.width}px · ${options.lang} · ${options.theme}`;
+  const caption = side => `${side} · ${options.width}px`;
   const column = (side, png) => `<figure><figcaption>${caption(side)}</figcaption><img src="data:image/png;base64,${png.toString('base64')}"></figure>`;
   const html = `<!doctype html><html lang="en" dir="ltr"><style>
     body { margin: 0; background: #e5e5e5; font: 600 20px/1 system-ui, sans-serif; color: #171717; }

@@ -2,7 +2,6 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import type { ComponentProps } from 'react';
 import RecentChats from '@/app/recent-chats';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { markConversations } from '@/app/conversation-archive-actions';
 import { ToastHost } from '@/app/toast';
 import { UnreadTitle } from '@/app/unread-count';
@@ -22,7 +21,7 @@ const chats = [
  { id: 'cv-mid', title: 'Launch-week emails', at: at(5), unread: true },
  { id: 'cv-old', title: 'Stockist outreach list', at: at(60 * 24 * 5), pinned: true },
 ];
-const draw = (current?: string) => render(<LanguageProvider language="en"><RecentChats person="p-1" slug="rs-learning" company={company} chats={chats} current={current} lead="Lead"/><UnreadTitle/><ToastHost/></LanguageProvider>);
+const draw = (current?: string) => render(<><RecentChats person="p-1" slug="rs-learning" company={company} chats={chats} current={current} lead="Lead"/><UnreadTitle/><ToastHost/></>);
 const mark = vi.mocked(markConversations);
 beforeEach(() => { mark.mockClear(); mark.mockImplementation(async (_company, _kind, chats) => ({ state: 'done', done: chats })); document.title = 'gtmworks'; });
 
@@ -75,7 +74,7 @@ test('Pin, Mark as unread and Mark all as read change the list at once, each wit
 
 test('Mark all as read reads every unread Conversation the list shows, 500 at a time, and Undo puts back all of them', async () => {
  const many = Array.from({ length: 501 }, (_, n) => ({ id: `cv-${n}`, title: `Conversation ${n}`, at: at(n + 1), unread: true }));
- const screen = await render(<LanguageProvider language="en"><RecentChats person="p-1" slug="rs-learning" company={company} chats={many} lead="Lead"/><ToastHost/></LanguageProvider>);
+ const screen = await render(<><RecentChats person="p-1" slug="rs-learning" company={company} chats={many} lead="Lead"/><ToastHost/></>);
  await screen.getByRole('button', { name: 'Mark all 501 as read' }).click();
  await expect.element(screen.getByText('501 marked as read')).toBeVisible();
  expect(mark.mock.calls.filter(call => call[1] === 'read' && call[3] === true).map(call => call[2].length)).toEqual([500, 1]);
@@ -85,7 +84,7 @@ test('Mark all as read reads every unread Conversation the list shows, 500 at a 
 test('when one part of Mark all as read fails, the line says how many changed, and Undo puts back those', async () => {
  const many = Array.from({ length: 501 }, (_, n) => ({ id: `cv-${n}`, title: `Conversation ${n}`, at: at(n + 1), unread: true }));
  mark.mockImplementation(async (_company, _kind, chats) => (chats.length === 1 ? { state: 'refused' } : { state: 'done', done: chats }));
- const screen = await render(<LanguageProvider language="en"><RecentChats person="p-1" slug="rs-learning" company={company} chats={many} lead="Lead"/><ToastHost/></LanguageProvider>);
+ const screen = await render(<><RecentChats person="p-1" slug="rs-learning" company={company} chats={many} lead="Lead"/><ToastHost/></>);
  await screen.getByRole('button', { name: 'Mark all 501 as read' }).click();
  await expect.element(screen.getByText("500 changed; the rest didn't. Try again.")).toBeVisible();
  await expect.element(screen.getByText('1 unread', { exact: true })).toBeInTheDocument();

@@ -8,8 +8,7 @@ import { AgentsFigures, AgentsWeek } from '@/app/c/[slug]/numbers/numbers-board'
 import type { UsageRow } from '@/lib/company-app-items';
 import { NoApp, NumbersFigures, NumbersHead, WaitingRow } from '@/app/c/[slug]/numbers/parts';
 import { LogFilters } from '@/app/c/[slug]/log/log-client';
-import { LanguageProvider } from '@/lib/i18n-client';
-import { i18n, localeFor, type Language } from '@/lib/i18n.mjs';
+import { i18n, locale } from '@/lib/i18n.mjs';
 import { numbersTiles, type AppReading, type Period } from '@/lib/numbers.mjs';
 import '@/app/globals.css';
 import '@/app/tokens.css';
@@ -25,7 +24,7 @@ afterEach(async () => { document.documentElement.dir = ''; vi.restoreAllMocks();
 // #3384: Numbers reads no figures from the Company's Apps yet, so its empty state says that no App reports figures here,
 // never that no App is connected: an App that reports figures leaves it just as true, and the page promises none.
 test('with an App reporting figures the empty state never says no App is connected', async () => {
- const screen = await render(numbers('7', 'en', [ads('7', 400)]));
+ const screen = await render(numbers('7', [ads('7', 400)]));
  await expect.element(screen.getByText('No app reports figures here yet')).toBeVisible();
  expect(screen.getByText('No app connected yet').elements()).toHaveLength(0);
  expect(screen.getByText(/Read from the Company’s connected apps/).elements()).toHaveLength(0);
@@ -37,7 +36,7 @@ test('with an App reporting figures the empty state never says no App is connect
 class Socket extends EventTarget { readyState = 0; close() { this.readyState = 3; } }
 let weekCompany = 0;
 // `routines` is the Routines route's week (#3402): what each Agent's Routines did in the last seven days.
-const week = (answer: { cards?: unknown[], archivedDone?: unknown[] }, { routines = [], role = 'owner', language = 'en', partial = false, routinesFail = false }: { routines?: unknown[], role?: string, language?: Language, partial?: boolean, routinesFail?: boolean } = {}) => {
+const week = (answer: { cards?: unknown[], archivedDone?: unknown[] }, { routines = [], role = 'owner', partial = false, routinesFail = false }: { routines?: unknown[], role?: string, partial?: boolean, routinesFail?: boolean } = {}) => {
  const company = `20000000-0000-0000-0000-${String(++weekCompany).padStart(12, '0')}`;
  vi.stubGlobal('WebSocket', Socket);
  const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
@@ -45,9 +44,9 @@ const week = (answer: { cards?: unknown[], archivedDone?: unknown[] }, { routine
   ? json({ cards: [], archivedDone: [], boards: [{ slug: 'default', name: 'Default' }], ...answer })
   : url === `/api/agent-routines?company=${company}&week=7` && !routinesFail ? json({ agents: routines, partial })
   : new Response('{}', { status: 404, headers: { 'Content-Type': 'application/json' } }));
- return render(<LanguageProvider language={language}><div className="gw"><main className="numbers-page"><div className="dash"><div className="dash__inner">
+ return render(<><div className="gw"><main className="numbers-page"><div className="dash"><div className="dash__inner">
   <AgentsWeek company={company} slug="rs-learning" role={role} logged={[]}/>
- </div></div></main></div></LanguageProvider>);
+ </div></div></main></div></>);
 };
 
 // #3402: a Routine's runs are its Agent's week too, read from the Engine: one line a Routine, naming the Agent, the
@@ -105,9 +104,9 @@ test('a refresh of the page reads the Routines\' week again', async () => {
    ? new Response(JSON.stringify({ cards: [], archivedDone: [], boards: [{ slug: 'default', name: 'Default' }] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
    : new Response('{}', { status: 404 });
  });
- const drawn = (at: number) => <LanguageProvider language="en"><div className="gw"><main className="numbers-page"><div className="dash"><div className="dash__inner">
+ const drawn = (at: number) => <><div className="gw"><main className="numbers-page"><div className="dash"><div className="dash__inner">
   <AgentsWeek company={company} slug="rs-learning" role="owner" asked={at} logged={[]}/>
- </div></div></main></div></LanguageProvider>;
+ </div></div></main></div></>;
  const screen = await render(drawn(1));
  await expect.poll(() => document.querySelector('.feed li .feed__t')?.textContent).toBe('Meta ads manager ran “Daily” once');
  runs = [{ at: now - 10 }, { at: now - 120 }];
@@ -127,25 +126,18 @@ test('a Viewer reads the Routine line with no link', async () => {
  expect(document.querySelector('.feed a[data-routine]')).toBeNull();
 });
 
-test('in Arabic a Routine line counts its runs in Arabic', async () => {
- const now = Math.floor(Date.now() / 1000), meta = { id: '3a000000-0000-0000-0000-000000000011', name: 'Meta ads manager' };
- const routines = [{ agent: meta, routines: [{ id: 'abc123def', name: 'Daily', runs: [{ at: now - 60 }, { at: now - 120 }], failed: false }] }];
- await week({}, { routines, language: 'ar' });
- await expect.poll(() => document.querySelector('.feed li .feed__t')?.textContent).toBe('Meta ads manager شغّل «Daily» مرتين');
-});
-
 // The Numbers page of a Company with no app connected, as the page draws it.
 // With readings, the figures of the apps that report them; the figures are drawn again for each period, as the page's
 // Suspense (keyed by the period) draws them.
-const numbers = (period: Period, language: Language = 'en', readings: AppReading[] = [], apps = true) => {
- const { t } = i18n(language);
- return <LanguageProvider language={language}><div className="gw"><main className="numbers-page"><div className="dash">
+const numbers = (period: Period, readings: AppReading[] = [], apps = true) => {
+ const { t } = i18n();
+ return <><div className="gw"><main className="numbers-page"><div className="dash">
   <NumbersHead t={t} slug="rs-learning" period={period}/>
   <div className="dash__inner" key={period}>
-   <NumbersFigures t={t} language={language} locale={localeFor(language)} period={period} {...numbersTiles(readings, period)}/>
+   <NumbersFigures t={t} locale={locale} period={period} {...numbersTiles(readings, period)}/>
    <div className="chart-empty"><NoApp t={t} slug="rs-learning" apps={apps}/></div>
   </div>
- </div></main></div></LanguageProvider>;
+ </div></main></div></>;
 };
 // What a finger can reach and what the eye sees: the control's box grown by an invisible ring, and its inner height.
 const tapArea = (node: Element) => {
@@ -176,22 +168,21 @@ test('with no app connected the figures are unavailable, never a number, and the
 
 // #3402: a Viewer's Settings has no Apps, so their empty state draws no way there and says who connects the apps; a
 // reader whose Settings has Apps keeps the link.
-for (const language of ['en', 'ar'] as const) test(`in ${language} a Viewer reads who connects the apps, with no link to Settings › Apps`, async () => {
- const { t } = i18n(language);
- const screen = await render(numbers('7', language, [], false));
+test(`a Viewer reads who connects the apps, with no link to Settings › Apps`, async () => {
+ const { t } = i18n();
+ const screen = await render(numbers('7', [], false));
  await expect.element(screen.getByText(t('numbersAppsByAdmin'))).toBeVisible();
  expect(screen.getByRole('link', { name: t('numbersSeeApps') }).elements()).toHaveLength(0);
  expect(document.querySelector('a[href*="section=apps"]')).toBeNull();
- await screen.rerender(numbers('7', language, [], true));
+ await screen.rerender(numbers('7', [], true));
  await expect.element(screen.getByRole('link', { name: t('numbersSeeApps') })).toHaveAttribute('href', '/c/rs-learning/settings?section=apps');
  expect(screen.getByText(t('numbersAppsByAdmin')).elements()).toHaveLength(0);
 });
 
-for (const [language, dir] of [['en', 'ltr'], ['ar', 'rtl']] as const) test(`on a phone in ${language} the period buttons keep the reference's 26px pills at the head's end, each with a 44px tap area`, async () => {
+test(`on a phone the period buttons keep the reference's 26px pills at the head's end, each with a 44px tap area`, async () => {
  await page.viewport(390, 900);
- document.documentElement.dir = dir;
- const screen = await render(numbers('7', language));
- const group = screen.getByRole('group', { name: i18n(language).t('numbersPeriod') });
+ const screen = await render(numbers('7'));
+ const group = screen.getByRole('group', { name: i18n().t('numbersPeriod') });
  const links = group.getByRole('link').elements();
  expect(links).toHaveLength(2);
  for (const link of links) {
@@ -200,26 +191,25 @@ for (const [language, dir] of [['en', 'ltr'], ['ar', 'rtl']] as const) test(`on 
   expect(seen).toBeLessThanOrEqual(26);
  }
  const box = group.element().getBoundingClientRect(), head = document.querySelector('.page-head')!.getBoundingClientRect();
- if (dir === 'rtl') expect(box.left).toBeLessThan(head.left + head.width / 2);
- else expect(box.right).toBeGreaterThan(head.left + head.width / 2);
+ expect(box.right).toBeGreaterThan(head.left + head.width / 2);
 });
 
 test('on a phone the Activity log\'s filters keep the reference\'s 34px fields, each with a 44px tap area', async () => {
  await page.viewport(390, 900);
- const screen = await render(<LanguageProvider language="en"><div className="gw"><main className="log-page">
+ const screen = await render(<><div className="gw"><main className="log-page">
   <LogFilters slug="rs-learning" filters={{who:'all',kind:'all',period:'all'}} people={[]} agents={[]} count={0}/>
- </main></div></LanguageProvider>);
+ </main></div></>);
  const fields = screen.getByRole('group', { name: 'Log filters' }).getByRole('combobox').elements();
  expect(fields).toHaveLength(3);
  for (const field of fields) expect(tapArea(field)).toEqual({ reach: 44, seen: 34 });
 });
 
-for (const language of ['en', 'ar'] as const) test(`in ${language} an Agent waiting for the company's key gives the reason and opens "Waiting on you"`, async () => {
- const { t } = i18n(language);
+test(`an Agent waiting for the company's key gives the reason and opens "Waiting on you"`, async () => {
+ const { t } = i18n();
  const item = { kind: 'agent_key', id: 3, title: 'Writer', body: '', asked_by: '', card_id: null, conversation_id: null, created_at: '2026-06-10T09:41:00Z' };
- const screen = await render(<LanguageProvider language={language}><div className="gw" dir={language === 'ar' ? 'rtl' : 'ltr'}><div className="panel-card">
+ const screen = await render(<><div className="gw"><div className="panel-card">
   <WaitingRow t={t} slug="rs-learning" writer item={item} face={null}/>
- </div></div></LanguageProvider>);
+ </div></div></>);
  const row = screen.getByRole('link');
  await expect.element(row).toHaveAttribute('href', '/c/rs-learning/approvals');
  await expect.element(row.getByText('Writer', { exact: true })).toBeVisible();
@@ -277,7 +267,7 @@ const heard = (name: string) => [...figure(name).childNodes].filter(node => !(no
 
 test('each figure with a value counts from 0 to it in 650ms on the reference\'s curve, and an unavailable one does not count', async () => {
  const time = clock();
- await render(numbers('7', 'en', [ads('7', 400)]));
+ await render(numbers('7', [ads('7', 400)]));
  // Spend 12,400 EGP and 400 leads, so 31.0 a lead; no app reports revenue.
  expect([seen('spend'), seen('leads'), seen('costPerLead'), seen('revenue')]).toEqual(['EGP0', '0', 'EGP0.0', '—']);
  expect([heard('spend'), heard('leads'), heard('costPerLead')]).toEqual(['EGP12,400', '400', 'EGP31.0']);
@@ -290,27 +280,16 @@ test('each figure with a value counts from 0 to it in 650ms on the reference\'s 
  expect([heard('spend'), heard('leads'), heard('costPerLead')]).toEqual(['EGP12,400', '400', 'EGP31.0']);
 });
 
-test('in Arabic the count is written in the reader\'s digits with the currency after it', async () => {
- const time = clock();
- document.documentElement.dir = 'rtl';
- await render(numbers('7', 'ar', [ads('7', 400)]));
- expect(heard('leads')).toBe(new Intl.NumberFormat(localeFor('ar')).format(400));
- time.to(325);
- await expect.poll(() => seen('leads')).toBe(new Intl.NumberFormat(localeFor('ar')).format(350));
- time.to(650);
- await expect.poll(() => seen('spend')).toBe(`${new Intl.NumberFormat(localeFor('ar')).format(12400)}EGP`);
-});
-
 test('a period change counts each figure from the value it showed to the new one, and a figure that did not change does not move', async () => {
  const time = clock();
- const screen = await render(numbers('7', 'en', [ads('7', 400)]));
+ const screen = await render(numbers('7', [ads('7', 400)]));
  time.to(650);
  await expect.poll(() => seen('leads')).toBe('400');
  // The person picks the period (the page's link; the test stays on its page), and the page draws it.
  const stay = (event: Event) => event.preventDefault();
  document.addEventListener('click', stay, { once: true });
  await screen.getByRole('link', { name: 'Last 30 days' }).click();
- await screen.rerender(numbers('30', 'en', [ads('30', 1000)]));
+ await screen.rerender(numbers('30', [ads('30', 1000)]));
  // Drawn at 650ms: 600 more leads, 87.5% of the way halfway through; the spend is the same in both periods, so it holds.
  expect([seen('leads'), seen('spend')]).toEqual(['400', 'EGP12,400']);
  time.to(975);
@@ -318,19 +297,19 @@ test('a period change counts each figure from the value it showed to the new one
  time.to(1300);
  await expect.poll(() => [seen('leads'), seen('costPerLead')]).toEqual(['1,000', 'EGP12.4']);
  // Opened again, the page counts from zero.
- await screen.rerender(<div key="opened-again">{numbers('30', 'en', [ads('30', 1000)])}</div>);
+ await screen.rerender(<div key="opened-again">{numbers('30', [ads('30', 1000)])}</div>);
  expect(seen('leads')).toBe('0');
 });
 
 test('a period picked mid-count counts on from the number shown, not from the value it was counting to', async () => {
  const time = clock();
- const screen = await render(numbers('7', 'en', [ads('7', 400)]));
+ const screen = await render(numbers('7', [ads('7', 400)]));
  time.to(325);
  await expect.poll(() => seen('leads')).toBe('350');
  const stay = (event: Event) => event.preventDefault();
  document.addEventListener('click', stay, { once: true });
  await screen.getByRole('link', { name: 'Last 30 days' }).click();
- await screen.rerender(numbers('30', 'en', [ads('30', 1000)]));
+ await screen.rerender(numbers('30', [ads('30', 1000)]));
  expect(seen('leads')).toBe('350');
  time.to(650);
  // 650 more leads from 350, 87.5% of the way halfway through.
@@ -342,7 +321,7 @@ test('a period picked mid-count counts on from the number shown, not from the va
 test('with reduced motion the figures are drawn at their value at once', async () => {
  await reducedMotion(true);
  const frame = vi.spyOn(window, 'requestAnimationFrame');
- await render(numbers('7', 'en', [ads('7', 400)]));
+ await render(numbers('7', [ads('7', 400)]));
  await expect.poll(() => [seen('spend'), seen('leads'), seen('costPerLead'), seen('revenue')]).toEqual(['EGP12,400', '400', 'EGP31.0', '—']);
  expect([heard('spend'), heard('leads')]).toEqual(['EGP12,400', '400']);
  expect(frame).not.toHaveBeenCalled();
@@ -374,40 +353,38 @@ const stubFigures = (cards = figureCards(), archivedDone: unknown[] = [], rows?:
   });
   return company;
 };
-const agentsScreen = (company: string, period: Period, language: Language = 'en', canUsage = true) => {
-  const { t } = i18n(language);
-  return <LanguageProvider language={language}><div className="gw" dir={language === 'ar' ? 'rtl' : 'ltr'}><main className="numbers-page"><div className="dash"><div className="dash__inner">
-    <NumbersFigures t={t} language={language} locale={localeFor(language)} period={period} {...numbersTiles([], period)}/>
+const agentsScreen = (company: string, period: Period, canUsage = true) => {
+  const { t } = i18n();
+  return <><div className="gw"><main className="numbers-page"><div className="dash"><div className="dash__inner">
+    <NumbersFigures t={t} locale={locale} period={period} {...numbersTiles([], period)}/>
     <AgentsFigures company={company} slug="rs-learning" period={period} canUsage={canUsage}/>
-  </div></div></main></div></LanguageProvider>;
+  </div></div></main></div></>;
 };
 const figureValues = () => [...document.querySelectorAll('.agent-work__figure')].map(node => [node.querySelector('dt')!.textContent, node.querySelector('dd')!.textContent]);
 
-for (const [width, language] of [[390, 'en'], [1440, 'en'], [390, 'ar'], [1440, 'ar']] as const) test(`the Agents' figures show for the period at ${width} in ${language}, beside the four ad figures on "—"`, async () => {
+for (const width of [390, 1440] as const) test(`the Agents' figures show for the period at ${width}, beside the four ad figures on "—"`, async () => {
   await page.viewport(width, 900);
-  document.documentElement.dir = language === 'ar' ? 'rtl' : 'ltr';
-  const { t } = i18n(language);
-  const screen = await render(agentsScreen(stubFigures(), '7', language));
+  document.documentElement.dir = 'ltr';
+  const { t } = i18n();
+  const screen = await render(agentsScreen(stubFigures(), '7'));
   await expect.element(screen.getByRole('heading', { name: t('numbersAgentsWork') })).toBeVisible();
   await expect.element(screen.getByText(t('numbersAgentsWorkSub'), { exact: true })).toBeVisible();
   await expect.element(screen.getByText(t('numbersCostNote'), { exact: true })).toBeVisible();
   await expect.element(screen.getByRole('link', { name: t('numbersUsageLink') })).toHaveAttribute('href', '/c/rs-learning/settings?section=usage');
-  const num = (value: number) => new Intl.NumberFormat(localeFor(language)).format(value);
+  const num = (value: number) => new Intl.NumberFormat(locale).format(value);
   await expect.poll(figureValues).toEqual([
     [t('numbersTasksFinished'), num(1)],
     [t('numbersTasksStopped'), num(1)],
     [t('numbersRunsChats'), num(3)],
     [t('numbersTokens'), num(6294)],
-    [t('numbersCost'), new Intl.NumberFormat(localeFor(language), { style: 'currency', currency: 'USD' }).format(3.91)],
+    [t('numbersCost'), new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD' }).format(3.91)],
   ]);
   // The four ad figures are still unavailable with no ad app connected.
   expect(screen.getByLabelText(t('unavailable')).elements().map(node => node.textContent)).toEqual(['—', '—', '—', '—']);
   const grid = document.querySelector('.agent-work__figures')!;
   expect(getComputedStyle(grid).gridTemplateColumns.split(' ')).toHaveLength(width === 390 ? 2 : 5);
   expect(document.querySelector('.dash__inner')!.scrollWidth).toBeLessThanOrEqual(document.querySelector('.dash__inner')!.clientWidth + 1);
-  if (language === 'ar') {
-    for (const key of ['numbersTasksFinished', 'numbersTasksStopped', 'numbersRunsChats', 'numbersTokens', 'numbersCost']) await expect.element(screen.getByText(t(key), { exact: true })).toBeVisible();
-  }
+  for (const key of ['numbersTasksFinished', 'numbersTasksStopped', 'numbersRunsChats', 'numbersTokens', 'numbersCost']) await expect.element(screen.getByText(t(key), { exact: true })).toBeVisible();
 });
 
 // The 30-day period counts a finished Task archived nine days ago, which the seven-day period leaves out.
@@ -416,10 +393,10 @@ test('the figures follow the page’s period', async () => {
   const archived = { id: 't_archived', title: 'Archived', column: 'done', symbol: null, agent: { id: 'a-lead', name: 'Lead' }, comments: 0,
     createdAt: Math.floor(Date.now() / 1000) - 10 * 86400, completedAt: Math.floor(Date.now() / 1000) - 9 * 86400, stoppedAt: null, board: { slug: 'default', name: 'Default' } };
   const company = stubFigures(figureCards(), [archived]);
-  const screen = await render(agentsScreen(company, '7', 'en'));
+  const screen = await render(agentsScreen(company, '7'));
   await expect.poll(() => figureValues()[0]).toEqual(['Tasks finished', '1']);
   await expect.element(screen.getByRole('link', { name: 'See usage' })).toHaveAttribute('href', '/c/rs-learning/settings?section=usage');
-  await screen.rerender(agentsScreen(company, '30', 'en'));
+  await screen.rerender(agentsScreen(company, '30'));
   await expect.poll(() => figureValues()[0]).toEqual(['Tasks finished', '2']);
   // #3369: the link opens Usage on the same period the figures count.
   await expect.element(screen.getByRole('link', { name: 'See usage' })).toHaveAttribute('href', '/c/rs-learning/settings?section=usage&period=30');
@@ -432,7 +409,7 @@ test('a partial usage read shows the usage figures as unavailable, never a subto
     ...figureRows(id),
     { company_id: id, company_name: 'RS Learning', company_slug: 'rs-learning', agents: [{ id: 'a-other', name: 'Other' }], input: null, output: null, sessions: null, cost: null, actual: null, daily: null, models: null },
   ]);
-  const screen = await render(agentsScreen(company, '7', 'en'));
+  const screen = await render(agentsScreen(company, '7'));
   await expect.poll(() => figureValues()).toEqual([
     ['Tasks finished', '1'],
     ['Tasks stopped', '1'],
@@ -450,7 +427,7 @@ test('a reader who may not open Usage sees no Agents’ figures, and no usage is
     if (url.startsWith('/api/settings-parts?')) usageAsked = true;
     return new Response(JSON.stringify({ cards: [], boards: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
   });
-  const screen = await render(agentsScreen('30000000-0000-0000-0000-000000009999', '7', 'en', false));
+  const screen = await render(agentsScreen('30000000-0000-0000-0000-000000009999', '7', false));
   await expect.poll(() => document.querySelector('.agent-work')).toBeNull();
   expect(usageAsked).toBe(false);
   expect(screen.getByLabelText('Unavailable').elements()).toHaveLength(4);

@@ -2,15 +2,12 @@ import { test, expect, freshSeed } from './fresh-seed';
 import { signIn } from './sign-in';
 import { idle } from './navigation-measure';
 import { asAdmin } from './slow-reads';
-import { design, differences, expected, placements, split, type Language, type Theme } from './design-components';
+import { design, differences, expected, placements, split } from './design-components';
 import { laneHermes } from './lane-hermes';
 
 // Every component DESIGN.md names is drawn with its values (#808): its background, text colour, radius, padding, height,
-// shadow and font, read from the computed styles where a screen of the seed draws it, in light and dark, in English and
-// Arabic, and its hover where DESIGN.md names one. No picture is compared.
-const omar = '20000000-0000-0000-0000-000000000001';
-const languages: Language[] = ['en', 'ar'];
-const themes: Theme[] = ['light', 'dark'];
+// shadow and font, read from the computed styles where a screen of the seed draws it, in English and the one dark theme
+// (ADR 0070), and its hover where DESIGN.md names one. No picture is compared.
 
 // The board is the Company's Engine's own Kanban board (spec #831): its tile is drawn from a Task on the fake Engine.
 let fake: Awaited<ReturnType<typeof laneHermes>>;
@@ -44,7 +41,6 @@ test.beforeAll(async ({}, testInfo) => {
    update plan_board.cards set due_at=now()+interval '2 days' where id='72000000-0000-4000-8000-000000002352';`);
 });
 test.afterAll(async () => {
-  await asAdmin(`update public.people set language='en' where id='${omar}'`);
   await fake?.close();
 });
 
@@ -53,37 +49,32 @@ test('every component DESIGN.md names has a place on a screen, and only those', 
 });
 
 // Each component costs a page load, an idle network and a read (#2920): about 2 s on a busy shard, its slowest 2.7 s,
-// and a screen's first visit up to 12 s. One test per language and theme, with this much time for each component it
-// measures, so a component DESIGN.md adds never runs a test out of a fixed total; signing in has time of its own.
+// and a screen's first visit up to 12 s. One test, with this much time for each component it measures, so a component DESIGN.md adds never runs a test out of a fixed total; signing in has time of its own.
 const perComponentMs = 5000;
 const signInMs = 30000;
 
-for (const language of languages) {
-  for (const theme of themes) {
-    test(`every component is drawn with DESIGN.md's values in ${language}, ${theme}`, async ({ page }) => {
-      test.setTimeout(signInMs + Object.keys(placements).length * perComponentMs);
-      await asAdmin(`update public.people set language='${language}' where id='${omar}'`);
-      await page.setViewportSize({ width: 1440, height: 900 });
-      await page.emulateMedia({ colorScheme: theme });
-      await signIn(page, 'omar@example.com', '/c/rs-learning/home');
-      const problems: string[] = [];
-      for (const [name, place] of Object.entries(placements)) {
-        await test.step(name, async () => {
-          await page.goto(place.path);
-          await expect(page.locator('html')).toHaveAttribute('lang', language);
-          await idle(page);
-          if (place.open) await place.open(page);
-          const element = page.locator(place.selector).first();
-          await expect(element).toBeVisible();
-          if (place.hover) {
-            await element.hover();
-            // The hover's colour transition runs out before the colour is read.
-            await expect.poll(() => element.evaluate(found => found.getAnimations().length)).toBe(0);
-          }
-          for (const [selector, values] of split(place, expected(name, theme, language))) problems.push(...(await differences(page, name, selector, values)).map(problem => `${language}, ${theme}: ${problem}`));
-        });
+// The device's own scheme changes nothing: the page is dark whichever it asks for, so the light one is the one emulated.
+test('every component is drawn with DESIGN.md\'s values', async ({ page }) => {
+  test.setTimeout(signInMs + Object.keys(placements).length * perComponentMs);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ colorScheme: 'light' });
+  await signIn(page, 'omar@example.com', '/c/rs-learning/home');
+  const problems: string[] = [];
+  for (const [name, place] of Object.entries(placements)) {
+    await test.step(name, async () => {
+      await page.goto(place.path);
+      await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+      await idle(page);
+      if (place.open) await place.open(page);
+      const element = page.locator(place.selector).first();
+      await expect(element).toBeVisible();
+      if (place.hover) {
+        await element.hover();
+        // The hover's colour transition runs out before the colour is read.
+        await expect.poll(() => element.evaluate(found => found.getAnimations().length)).toBe(0);
       }
-      expect(problems).toEqual([]);
+      for (const [selector, values] of split(place, expected(name))) problems.push(...await differences(page, name, selector, values));
     });
   }
-}
+  expect(problems).toEqual([]);
+});

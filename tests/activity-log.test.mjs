@@ -12,63 +12,58 @@ test('Card, Member and Agent rows say who changed what', () => {
  // A message an Outside assistant sent in a Conversation (#2135) names the Agent it went to, not a change to it.
  const sent = describeEntry({ subject: 'agent', action: 'conversation_message', agent_id: lead, details: { agent_name: 'Lead' } },
   { agentName: id => id === lead ? 'Lead' : undefined });
- assert.deepEqual([sent.act, sent.obj, i18n('en').t('logActConversationMessage', 'Lead'), i18n('ar').t('logActConversationMessage', 'Lead')],
-  [['logActConversationMessage', { text: 'Lead' }], undefined, 'sent a message to Lead', 'بعت رسالة لـLead'], 'the assistant itself is the row\'s via (#2139)');
- // An act an Outside assistant made on a Card of the Kanban board (#2138) says what was done and names its Agent, in both
- // languages; the assistant itself is the row's via.
+ assert.deepEqual([sent.act, sent.obj, i18n('en').t('logActConversationMessage', 'Lead')], [['logActConversationMessage', { text: 'Lead' }], undefined, 'sent a message to Lead'], 'the assistant itself is the row\'s via (#2139)');
+ // An act an Outside assistant made on a Card of the Kanban board (#2138) says what was done and names its Agent; the
+ // assistant itself is the row's via.
  const passed = describeEntry({ subject: 'company', action: 'kanban_card_passed', agent_id: lead, details: { card: 't_1', agent_name: 'Lead' } });
- assert.deepEqual([passed.act, passed.to, i18n('en').t('logActKanbanPassed'), i18n('ar').t('logActKanbanPassed')],
-  [['logActKanbanPassed'], { text: 'Lead' }, 'passed a Task in review', 'وافق على مهمة في المراجعة']);
+ assert.deepEqual([passed.act, passed.to, i18n('en').t('logActKanbanPassed')], [['logActKanbanPassed'], { text: 'Lead' }, 'passed a Task in review']);
  const own = { moved: 'logActKanbanMoved', changed: 'logActKanbanChanged', commented: 'logActKanbanCommented', stopped: 'logActKanbanStopped', continued: 'logActKanbanContinued', passed: 'logActKanbanPassed', sent_back: 'logActKanbanSentBack' };
  for (const [act, key] of Object.entries(own)) {
   const row = describeEntry({ subject: 'company', action: `kanban_card_${act}`, details: { card: 't_1', agent_name: 'Lead' }, agent_id: lead });
   assert.equal(row.act[0], key, `${act} reads as its own words`);
   assert.deepEqual(row.to, { text: 'Lead' }, `${act} names its Agent`);
-  const [en, ar] = [i18n('en').t(key), i18n('ar').t(key)];
-  assert.ok(en && ar && en !== key && ar !== key && en !== ar, `${act} has words in both languages`);
+  const en = i18n('en').t(key);
+  assert.ok(en && en !== key, `${act} has words`);
   assert.equal(describeEntry({ subject: 'company', action: `kanban_card_${act}`, details: { card: 't_1' } }).to, undefined, `${act} with no Agent names none`);
  }
  assert.equal(new Set(Object.values(own).map(key => i18n('en').t(key))).size, 7, 'no two acts share their words');
  // The same for a message it wrote in that Agent's Team chat (#2137).
  const chatted = describeEntry({ subject: 'agent', action: 'team_chat_message', agent_id: lead, details: { agent_name: 'Lead' } },
   { agentName: id => id === lead ? 'Lead' : undefined });
- assert.deepEqual([chatted.act, chatted.obj, i18n('en').t('logActTeamChatMessage', 'Lead'), i18n('ar').t('logActTeamChatMessage', 'Lead')],
-  [['logActTeamChatMessage', { text: 'Lead' }], undefined, 'sent a message in Lead’s Team chat', 'بعت رسالة في شات الفريق مع Lead'], 'in both languages');
- // The acts an Outside assistant makes on a running Turn (#2136) name the Agent too, in both languages, and carry no words.
- const turnActs = { conversation_steer: ['logActConversationSteer', 'steered the work of Lead', 'وجّه شغل Lead'], conversation_stop: ['logActConversationStop', 'stopped the work of Lead', 'وقّف شغل Lead'],
-  conversation_answer: ['logActConversationAnswer', 'answered a question from Lead', 'جاوب على سؤال من Lead'], conversation_permission: ['logActConversationPermission', 'answered a Permission request from Lead', 'جاوب على طلب إذن من Lead'] };
- for (const [action, [key, en, ar]] of Object.entries(turnActs)) {
+ assert.deepEqual([chatted.act, chatted.obj, i18n('en').t('logActTeamChatMessage', 'Lead')], [['logActTeamChatMessage', { text: 'Lead' }], undefined, 'sent a message in Lead’s Team chat']);
+ // The acts an Outside assistant makes on a running Turn (#2136) name the Agent too, and carry no words.
+ const turnActs = { conversation_steer: ['logActConversationSteer', 'steered the work of Lead'], conversation_stop: ['logActConversationStop', 'stopped the work of Lead'],
+  conversation_answer: ['logActConversationAnswer', 'answered a question from Lead'], conversation_permission: ['logActConversationPermission', 'answered a Permission request from Lead'] };
+ for (const [action, [key, en]] of Object.entries(turnActs)) {
   const row = describeEntry({ subject: 'agent', action, agent_id: lead, details: { agent_name: 'Lead' } }, { agentName: id => id === lead ? 'Lead' : undefined });
-  assert.deepEqual([row.act, row.note, i18n('en').t(key, 'Lead'), i18n('ar').t(key, 'Lead')], [[key, { text: 'Lead' }], undefined, en, ar], action);
+  assert.deepEqual([row.act, row.note, i18n('en').t(key, 'Lead')], [[key, { text: 'Lead' }], undefined, en], action);
  }
  const note = describeEntry({ subject: 'card', action: 'note', body: 'ملاحظة' });
  assert.deepEqual([note.act, note.note], [['logActNote'], 'ملاحظة']);
- // An idea added in the Ideas column (#188) says so, in both languages.
+ // An idea added in the Ideas column (#188) says so.
  const idea = describeEntry({ subject: 'card', action: 'idea_added', details: {} });
- assert.deepEqual([idea.act, idea.to, i18n('en').t('logActIdeaAdded'), i18n('ar').t('logActIdeaAdded')], [['logActIdeaAdded'], { key: 'boardColIdeas' }, 'added an idea', 'ضاف فكرة'], 'with the column it landed in');
+ assert.deepEqual([idea.act, idea.to, i18n('en').t('logActIdeaAdded')], [['logActIdeaAdded'], { key: 'boardColIdeas' }, 'added an idea'], 'with the column it landed in');
  // "Undo" on a move (#168) is a row of its own, naming the two board columns the Card left and returned to.
  const back = describeEntry({ subject: 'card', action: 'card_moved_back', details: { old_column: 'planned', new_column: 'progress' } });
  assert.deepEqual([back.act, back.from, back.to], [['logActMovedBack'], { key: 'boardColPlanned' }, { key: 'boardColProgress' }]);
- assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logActMovedBack')), ['moved the task back', 'رجّع المهمة مكانها']);
+ assert.deepEqual(i18n().t('logActMovedBack'), 'moved the task back');
  // Archiving and restoring a Card (#670) name the column it left for the archive, and the column it came back to.
  const cardArchived = describeEntry({ subject: 'card', action: 'card_archived', details: { column: 'progress' } });
  assert.deepEqual([cardArchived.act, cardArchived.from, cardArchived.to], [['logActArchived'], { key: 'boardColProgress' }, { key: 'logArchive' }]);
  const cardRestored = describeEntry({ subject: 'card', action: 'card_restored', details: { column: 'done' } });
  assert.deepEqual([cardRestored.act, cardRestored.from, cardRestored.to], [['logActRestored'], { key: 'logArchive' }, { key: 'boardColDone' }]);
- assert.deepEqual(['en', 'ar'].map(language => ['logActArchived', 'logActRestored', 'logArchive'].map(key => i18n(language).t(key))),
-  [['archived the task', 'restored the task', 'Archived'], ['أرشف المهمة', 'رجّع المهمة', 'الأرشيف']]);
- // An old row that names the old board's Live column keeps its name, in both languages, though the Engine's board has
+ assert.deepEqual(['logActArchived', 'logActRestored', 'logArchive'].map(key => i18n().t(key)), ['archived the task', 'restored the task', 'Archived']);
+ // An old row that names the old board's Live column keeps its name, though the Engine's board has
  // no Live column (ADR 0033, #846).
  const fromLive = describeEntry({ subject: 'card', action: 'card_archived', details: { column: 'live' } });
  assert.deepEqual(fromLive.from, { key: 'boardColLive' });
- assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('boardColLive')), ['Live', 'شغال لايف']);
+ assert.deepEqual(i18n().t('boardColLive'), 'Live');
  // Archiving and restoring a team channel (#675) name the channel, to the archive and back.
  const channelArchived = describeEntry({ subject: 'company', action: 'channel_archived', details: { channel_id: 'x', channel: 'Spring launch' } });
  assert.deepEqual([channelArchived.act, channelArchived.obj, channelArchived.from, channelArchived.to], [['logActChannelArchived'], '#Spring launch', undefined, { key: 'logArchive' }]);
  const channelRestored = describeEntry({ subject: 'company', action: 'channel_restored', details: { channel_id: 'x', channel: 'Spring launch' } });
  assert.deepEqual([channelRestored.act, channelRestored.obj, channelRestored.from, channelRestored.to], [['logActChannelRestored'], '#Spring launch', { key: 'logArchive' }, undefined]);
- assert.deepEqual(['en', 'ar'].map(language => ['logActChannelArchived', 'logActChannelRestored'].map(key => i18n(language).t(key))),
-  [['archived the channel', 'restored the channel'], ['أرشف قناة', 'رجّع قناة']]);
+ assert.deepEqual(['logActChannelArchived', 'logActChannelRestored'].map(key => i18n().t(key)), ['archived the channel', 'restored the channel']);
  // Archiving and restoring a Conversation (#674) are its person's own rows, where its other events go (log_chat_event):
  // the Conversation's title, to the archive and back, whichever subject the row has.
  for (const subject of ['agent', 'card']) {
@@ -80,9 +75,8 @@ test('Card, Member and Agent rows say who changed what', () => {
  // A Conversation deleted (#1261): who and its title, nothing else of it.
  const chatDeleted = describeEntry({ subject: 'agent', action: 'conversation_deleted', details: { title: 'Plan the launch' } });
  assert.deepEqual([chatDeleted.act, chatDeleted.obj, chatDeleted.from, chatDeleted.to], [['logActConversationDeleted'], 'Plan the launch', undefined, undefined]);
- assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logActConversationDeleted')), ['deleted the conversation', 'مسح المحادثة']);
- assert.deepEqual(['en', 'ar'].map(language => ['logActConversationArchived', 'logActConversationRestored'].map(key => i18n(language).t(key))),
-  [['archived the conversation', 'restored the conversation'], ['أرشف المحادثة', 'رجّع المحادثة']]);
+ assert.deepEqual(i18n().t('logActConversationDeleted'), 'deleted the conversation');
+ assert.deepEqual(['logActConversationArchived', 'logActConversationRestored'].map(key => i18n().t(key)), ['archived the conversation', 'restored the conversation']);
  const handed = describeEntry({ subject: 'card', action: 'card_changed', details: { field: 'next_actor', old: omar, new: writer } }, { name: id => ({ [omar]: 'عمر', [writer]: 'وكيل المحتوى' })[id] });
  assert.deepEqual([handed.act, handed.from, handed.to], [['logActHandedOver'], { text: 'عمر' }, { text: 'وكيل المحتوى' }]);
  const caption = describeEntry({ subject: 'card', action: 'card_changed', details: { field: 'caption', old: 'a', new: 'b' } });
@@ -91,7 +85,7 @@ test('Card, Member and Agent rows say who changed what', () => {
  // showed it is gone.
  const goal = describeEntry({ subject: 'card', action: 'card_changed', details: { field: 'goal', old: 'Sell the course', new: 'Sell the spring course' } });
  assert.deepEqual([goal.act, goal.from, goal.to], [['logActChanged', { key: 'goal' }], { text: 'Sell the course' }, { text: 'Sell the spring course' }]);
- assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('goal')), ['Goal', 'الهدف']);
+ assert.deepEqual(i18n().t('goal'), 'Goal');
  const role = describeEntry({ subject: 'member', action: 'member_changed', details: { person_name: 'سارة', old_role: 'viewer', new_role: 'manager' } });
  assert.deepEqual([role.act, role.obj, role.from, role.to], [['logActMemberRole'], 'سارة', { key: 'viewer' }, { key: 'manager' }]);
  const added = describeEntry({ subject: 'agent', action: 'agent_added', agent_id: lead, details: {} }, { agentName: id => id === lead ? 'Lead' : undefined });
@@ -114,15 +108,13 @@ test('Card, Member and Agent rows say who changed what', () => {
  // no text, so it reads Edited; a field this version has no words for reads as a change to the Agent.
  const setting = describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, details: { agent_name: 'Ads', field: 'about' } });
  assert.deepEqual([setting.act, setting.obj, setting.from, setting.to], [['logActSettingChanged', { key: 'logFieldAbout' }, { text: 'Ads' }], undefined, undefined, { key: 'logEdited' }]);
- assert.deepEqual(['en', 'ar'].map(language => { const { t } = i18n(language); const [key, ...args] = setting.act; return [t(key, ...args.map(value => 'key' in value ? t(value.key) : value.text)), t('logEdited')]; }),
-  [['changed the description in the settings of Ads', 'Edited'], ['غيّر الوصف في إعدادات Ads', 'اتعدّل']]);
+ { const { t } = i18n(); const [key, ...args] = setting.act; assert.deepEqual([t(key, ...args.map(value => 'key' in value ? t(value.key) : value.text)), t('logEdited')], ['changed the description in the settings of Ads', 'Edited']); }
  const unknownField = describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, details: { agent_name: 'Ads', field: 'thinking' } }, { agentName: () => 'Ads' });
  assert.deepEqual([unknownField.act, unknownField.to], [['logActAgentChanged'], undefined], 'a field with no words is never guessed');
  // The standing instructions read as Edited too (#176): their text is never in the row.
  const instructions = describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, details: { agent_name: 'Ads', field: 'instructions' } });
  assert.deepEqual([instructions.act, instructions.obj, instructions.from, instructions.to], [['logActSettingChanged', { key: 'logFieldInstructions' }, { text: 'Ads' }], undefined, undefined, { key: 'logEdited' }]);
- assert.deepEqual(['en', 'ar'].map(language => { const { t } = i18n(language); const [key, ...args] = instructions.act; return t(key, ...args.map(value => 'key' in value ? t(value.key) : value.text)); }),
-  ['changed the instructions in the settings of Ads', 'غيّر التعليمات في إعدادات Ads']);
+ { const { t } = i18n(); const [key, ...args] = instructions.act; assert.deepEqual(t(key, ...args.map(value => 'key' in value ? t(value.key) : value.text)), 'changed the instructions in the settings of Ads'); }
  // The Voice section saved on the Agent's page (#162): one row named by the section, with no value in it.
  const voice = describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, details: { agent_name: 'Ads', field: 'voice' } });
  assert.deepEqual([voice.act, voice.obj, voice.from, voice.to], [['logActSettingChanged', { key: 'logFieldVoice' }, { text: 'Ads' }], undefined, undefined, undefined]);
@@ -138,13 +130,11 @@ test('Card, Member and Agent rows say who changed what', () => {
  assert.deepEqual([archive.act, archive.from, archive.to], [['logActSettingChanged', { key: 'logFieldArchive' }, { text: 'Lead' }], { key: 'logOff' }, { key: 'logArchiveAfter', values: ['7'] }]);
  const archiveOff = describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, details: { agent_name: 'Lead', field: 'archive', old: '30', new: 'off' } });
  assert.deepEqual([archiveOff.from, archiveOff.to], [{ key: 'logArchiveAfter', values: ['30'] }, { key: 'logOff' }]);
- // A rename (#1569): the old name and the new one, as written, in both languages.
+ // A rename (#1569): the old name and the new one, as written.
  const renamed = describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, actor_name: 'Karim', details: { agent_name: 'Docs Desk', field: 'name', old: 'FAQ Tuesday', new: 'Docs Desk' } });
  assert.deepEqual([renamed.act, renamed.from, renamed.to], [['logActSettingChanged', { key: 'logFieldName' }, { text: 'Docs Desk' }], { text: 'FAQ Tuesday' }, { text: 'Docs Desk' }]);
- assert.deepEqual(['en', 'ar'].map(language => { const { t } = i18n(language); const [key, ...args] = renamed.act; return t(key, ...args.map(value => 'key' in value ? t(value.key) : value.text)); }),
-  ['changed the name in the settings of Docs Desk', 'غيّر الاسم في إعدادات Docs Desk']);
- assert.deepEqual(['en', 'ar'].map(language => { const { t } = i18n(language); const [key, ...args] = voice.act; return t(key, ...args.map(value => 'key' in value ? t(value.key) : value.text)); }),
-  ['changed the voice in the settings of Ads', 'غيّر الصوت في إعدادات Ads']);
+ { const { t } = i18n(); const [key, ...args] = renamed.act; assert.deepEqual(t(key, ...args.map(value => 'key' in value ? t(value.key) : value.text)), 'changed the name in the settings of Docs Desk'); }
+ { const { t } = i18n(); const [key, ...args] = voice.act; assert.deepEqual(t(key, ...args.map(value => 'key' in value ? t(value.key) : value.text)), 'changed the voice in the settings of Ads'); }
  // A setting on an Agent's Engine profile (#125): its label, then the value before and after; a yes or no is a word.
  const engineSetting = describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, details: { agent_name: 'Ads', setting: 'memory.memory_char_limit', old: 2200, new: 3000 } });
  assert.deepEqual([engineSetting.act, engineSetting.from, engineSetting.to], [['logActSettingChanged', { key: 'settingMemorySize' }, { text: 'Ads' }], { text: '2200' }, { text: '3000' }]);
@@ -160,21 +150,20 @@ test('Card, Member and Agent rows say who changed what', () => {
  assert.deepEqual([withheldOld.from, withheldOld.to], [{ key: 'logWithheld' }, { text: '3000' }]);
  const withheldNew = describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, details: { agent_name: 'Ads', setting: 'memory.memory_char_limit', withheld_new: true } });
  assert.deepEqual([withheldNew.from, withheldNew.to], [{ key: 'logNone' }, { key: 'logWithheld' }]);
- assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logWithheld')), ['Withheld', 'محجوب']);
+ assert.deepEqual(i18n().t('logWithheld'), 'Withheld');
  // The main Agent changed an Agent's learning mode for an Administrator (#1134): two approvals, one act, in the words
  // the Learning screen uses, a mixed mode included.
  const learning = describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, details: { agent_name: 'Ads', setting: 'learning_mode', old: 'auto', new: 'ask' } });
  assert.deepEqual([learning.act, learning.from, learning.to], [['logActSettingChanged', { key: 'settingsLearning' }, { text: 'Ads' }], { key: 'settingsLearnOnItsOwn' }, { key: 'settingsLearnAsks' }]);
  assert.deepEqual(describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, details: { agent_name: 'Ads', setting: 'learning_mode', old: 'mixed', new: 'auto' } }).from, { key: 'settingsLearnMixedName' });
- assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logActSettingChanged', i18n(language).t('settingsLearning'), 'Ads')),
-  ['changed Learning in the settings of Ads', 'غيّر التعلّم في إعدادات Ads']);
+ assert.deepEqual(i18n().t('logActSettingChanged', i18n().t('settingsLearning'), 'Ads'), 'changed Learning in the settings of Ads');
  // Every Agent learns by itself since #1483, and a line written before it still draws in its own words: a learning mode,
- // and either write approval changed alone, each with words in both catalogues.
+ // and either write approval changed alone, each with words of its own.
  const approval = describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, details: { agent_name: 'Ads', setting: 'memory.write_approval', old: false, new: true } });
  assert.deepEqual([approval.act, approval.from, approval.to], [['logActSettingChanged', { key: 'settingMemoryApproval' }, { text: 'Ads' }], { key: 'logOff' }, { key: 'logOn' }]);
  assert.deepEqual(describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, details: { agent_name: 'Ads', setting: 'skills.write_approval', old: true, new: false } }).act[1], { key: 'settingSkillsApproval' });
- for (const language of ['en', 'ar']) for (const key of ['settingsLearning', 'settingsLearnOnItsOwn', 'settingsLearnAsks', 'settingsLearnMixedName', 'settingMemoryApproval', 'settingSkillsApproval'])
-  assert.notEqual(i18n(language).t(key), key, `${language} ${key}`);
+ for (const key of ['settingsLearning', 'settingsLearnOnItsOwn', 'settingsLearnAsks', 'settingsLearnMixedName', 'settingMemoryApproval', 'settingSkillsApproval'])
+  assert.notEqual(i18n().t(key), key, key);
  // An Agent's memory cleared by the Owner (#350): the Agent is named, and no note text is ever in the row.
  const cleared = describeEntry({ subject: 'agent', action: 'memory_reset', agent_id: lead, details: { agent_name: 'Ads' } });
  assert.deepEqual([cleared.act, cleared.obj], [['logActMemoryReset', { text: 'Ads' }], undefined]);
@@ -183,20 +172,17 @@ test('Card, Member and Agent rows say who changed what', () => {
  const woken = describeEntry({ subject: 'agent', action: 'agent_screen_woken', agent_id: lead, details: { agent_name: 'Ads' } });
  assert.deepEqual([woken.act, woken.obj, woken.to], [['logActScreenWoken', { text: 'Ads' }], undefined, undefined]);
  assert.equal(i18n('en').t('logActScreenWoken', 'Ads'), 'woke the screen of Ads');
- assert.equal(i18n('ar').t('logActScreenWoken', 'Ads'), 'صحّى شاشة Ads');
  // A file deleted from an Agent's generated images or videos (#1260): the Agent is named, the path in the folder is the
  // object, and a folder this version has no words for reads as a change to the Agent.
  const [image, video] = ['images', 'videos'].map(root => describeEntry({ subject: 'agent', action: 'agent_library_deleted', agent_id: lead, details: { agent_name: 'Ads', root, path: 'drafts/promo.png' } }));
  assert.deepEqual([image.act, image.obj, video.act], [['logActLibraryDeletedImages', { text: 'Ads' }], 'drafts/promo.png', ['logActLibraryDeletedVideos', { text: 'Ads' }]]);
  assert.equal(i18n('en').t('logActLibraryDeletedImages', 'Ads'), 'deleted from the images Ads generated');
- assert.equal(i18n('ar').t('logActLibraryDeletedVideos', 'Ads'), 'مسح من الفيديوهات اللي عملها Ads');
  assert.notEqual(describeEntry({ subject: 'agent', action: 'agent_library_deleted', agent_id: lead, details: { agent_name: 'Ads', root: 'cache', path: 'x' } }).act[0], 'logActLibraryDeletedImages');
  // #1263: a file uploaded, a folder made and a file deleted in its work folder, each with the path as the object.
  const work = ['agent_library_uploaded', 'agent_library_folder_made', 'agent_library_deleted'].map(action => describeEntry({ subject: 'agent', action, agent_id: lead, details: { agent_name: 'Ads', root: 'work', path: 'brief/notes.pdf' } }));
  assert.deepEqual(work.map(row => [row.act, row.obj]),
   ['logActLibraryUploaded', 'logActLibraryFolderMade', 'logActLibraryDeletedWork'].map(key => [[key, { text: 'Ads' }], 'brief/notes.pdf']));
  assert.equal(i18n('en').t('logActLibraryUploaded', 'Ads'), 'uploaded to the Library of Ads');
- assert.equal(i18n('ar').t('logActLibraryFolderMade', 'Ads'), 'عمل فولدر في مكتبة Ads');
  // An upload is only ever to the work folder: one named elsewhere has no words here.
  assert.notEqual(describeEntry({ subject: 'agent', action: 'agent_library_uploaded', agent_id: lead, details: { agent_name: 'Ads', root: 'images', path: 'x' } }).act[0], 'logActLibraryUploaded');
  // Control of its Screen taken and given back (#713).
@@ -204,8 +190,6 @@ test('Card, Member and Agent rows say who changed what', () => {
  assert.deepEqual([taken.act, given.act], [['logActScreenTaken', { text: 'Ads' }], ['logActScreenGivenBack', { text: 'Ads' }]]);
  assert.equal(i18n('en').t('logActScreenTaken', 'Ads'), 'took control of the screen of Ads');
  assert.equal(i18n('en').t('logActScreenGivenBack', 'Ads'), 'gave control of the screen back to Ads');
- assert.equal(i18n('ar').t('logActScreenTaken', 'Ads'), 'خد الدفة من شاشة Ads');
- assert.equal(i18n('ar').t('logActScreenGivenBack', 'Ads'), 'رجّع الدفة لـ Ads');
  // One note of an Agent's memory edited, or forgotten by the Owner (#191): the Agent is named, the note never is.
  const [edited, forgotten] = ['memory_edit', 'memory_forget'].map(action => describeEntry({ subject: 'agent', action, agent_id: lead, details: { agent_name: 'Ads' } }));
  assert.deepEqual([edited.act, edited.obj], [['logActMemoryEdit', { text: 'Ads' }], undefined]);
@@ -221,7 +205,7 @@ test('Card, Member and Agent rows say who changed what', () => {
  // An invitation names the email and "{Role} · Invite sent" (#185).
  const invited = describeEntry({ subject: 'member', action: 'member_invited', details: { email: 'nour@rslearning.com', role: 'contributor', private: 'managers' } });
  assert.deepEqual([invited.act, invited.obj, invited.to], [['logActMemberInvited'], 'nour@rslearning.com', { key: 'logInvitedContributor' }]);
- assert.deepEqual(['en', 'ar'].map(language => [i18n(language).t('logActMemberInvited'), i18n(language).t('logInvitedContributor')]), [['invited a member', 'Contributor · Invite sent'], ['عزم عضو', 'مساهم · اتبعتله دعوة']]);
+ assert.deepEqual([i18n().t('logActMemberInvited'), i18n().t('logInvitedContributor')], ['invited a member', 'Contributor · Invite sent']);
  // An Invite link made, the Person who joined with it, and one its Administrator cancelled: each names the link by its
  // label and its Role (#950, #951).
  const linkMade = describeEntry({ subject: 'member', action: 'invite_link_made', details: { label: 'Nour Salah', role: 'contributor', private: 'managers' } });
@@ -230,7 +214,7 @@ test('Card, Member and Agent rows say who changed what', () => {
  assert.deepEqual([linkMade.act, linkMade.obj, linkMade.to], [['logActInviteLinkMade'], 'Nour Salah', { key: 'contributor' }]);
  assert.deepEqual([linkUsed.act, linkUsed.obj, linkUsed.to], [['logActInviteLinkUsed'], 'Nour Salah', { key: 'viewer' }]);
  assert.deepEqual([linkCancelled.act, linkCancelled.obj, linkCancelled.to], [['logActInviteLinkCancelled'], 'Nour Salah', { key: 'contributor' }]);
- assert.deepEqual(['en', 'ar'].map(language => [i18n(language).t('logActInviteLinkMade'), i18n(language).t('logActInviteLinkUsed'), i18n(language).t('logActInviteLinkCancelled')]), [['made an invite link for', 'joined with the invite link for', 'cancelled an invite link for'], ['عمل لينك دعوة لـ', 'انضم بلينك الدعوة بتاع', 'لغى لينك دعوة لـ']]);
+ assert.deepEqual([i18n().t('logActInviteLinkMade'), i18n().t('logActInviteLinkUsed'), i18n().t('logActInviteLinkCancelled')], ['made an invite link for', 'joined with the invite link for', 'cancelled an invite link for']);
  // The Agents a link gives besides the main one (#1432) follow its Role, by name, for a reader who sees them: an Agent
  // hidden from the reader, or gone, is not named, and a link that gives none, or a line from before, names the Role alone.
  const seo = 'a1432000-0000-0000-0000-000000000002', ads = 'a1432000-0000-0000-0000-000000000003', hidden = 'a1432000-0000-0000-0000-000000000004';
@@ -240,7 +224,7 @@ test('Card, Member and Agent rows say who changed what', () => {
  const joinedWithAgents = describeEntry({ subject: 'member', action: 'invite_link_used', person_id: lead, details: { label: 'Nour Salah', role: 'viewer', person_name: 'Nour', agents: [seo] } }, { agentName });
  assert.deepEqual(joinedWithAgents.to, { key: 'logInviteRoleAgents', values: [{ key: 'viewer' }, 'SEO'] });
  for (const agents of [[], [hidden], 'not a list', [7]]) assert.deepEqual(describeEntry({ subject: 'member', action: 'invite_link_made', details: { label: 'Nour', role: 'viewer', agents } }, { agentName }).to, { key: 'viewer' }, 'no Agent the reader sees: the Role alone');
- assert.deepEqual(['en', 'ar'].map(language => { const { t } = i18n(language); return t('logInviteRoleAgents', t('contributor'), 'Ads, SEO'); }), ['Contributor · sees Ads, SEO', 'مساهم · بيشوف Ads, SEO']);
+ { const { t } = i18n(); assert.deepEqual(t('logInviteRoleAgents', t('contributor'), 'Ads, SEO'), 'Contributor · sees Ads, SEO'); }
  // A Guest link (#1371): made for an email, used by the Guest who joined with it, a Guest removed; no Role is named.
  const guestMade = describeEntry({ subject: 'member', action: 'guest_link_made', details: { label: 'sara@client.example', private: 'managers' } });
  const guestUsed = describeEntry({ subject: 'member', action: 'guest_link_used', person_id: lead, details: { label: 'sara@client.example', person_name: 'Sara', private: 'managers' } });
@@ -248,7 +232,7 @@ test('Card, Member and Agent rows say who changed what', () => {
  assert.deepEqual([guestMade.act, guestMade.obj, guestMade.to], [['logActGuestLinkMade'], 'sara@client.example', undefined]);
  assert.deepEqual([guestUsed.act, guestUsed.obj, guestUsed.to], [['logActGuestLinkUsed'], 'sara@client.example', undefined]);
  assert.deepEqual([guestRemoved.act, guestRemoved.obj], [['logActGuestRemoved'], 'Sara']);
- assert.deepEqual(['en', 'ar'].map(language => ['logActGuestLinkMade', 'logActGuestLinkUsed', 'logActGuestRemoved'].map(key => i18n(language).t(key))), [['invited as a Guest', 'joined as a Guest with the link for', 'removed the Guest'], ['عزم كضيف', 'انضم كضيف باللينك بتاع', 'شال الضيف']]);
+ assert.deepEqual(['logActGuestLinkMade', 'logActGuestLinkUsed', 'logActGuestRemoved'].map(key => i18n().t(key)), ['invited as a Guest', 'joined as a Guest with the link for', 'removed the Guest']);
  // A password link (#954): its maker names the Member it is for; the Member who used it is the actor and names no one else.
  const passwordMade = describeEntry({ subject: 'member', action: 'password_link_made', person_id: lead, details: { person_name: 'Nour', private: 'managers' } });
  const passwordUsed = describeEntry({ subject: 'member', action: 'password_link_used', person_id: lead, details: { person_name: 'Nour', private: 'managers' } });
@@ -256,32 +240,31 @@ test('Card, Member and Agent rows say who changed what', () => {
  assert.deepEqual([passwordUsed.act, passwordUsed.obj], [['logActPasswordLinkUsed'], undefined]);
  const passwordCancelled = describeEntry({ subject: 'member', action: 'password_link_cancelled', person_id: lead, details: { person_name: 'Nour', private: 'managers' } });
  assert.deepEqual([passwordCancelled.act, passwordCancelled.obj], [['logActPasswordLinkCancelled'], 'Nour']);
- assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logActPasswordLinkCancelled')), ['ended an earlier password link for', 'وقّف لينك كلمة مرور قديم لـ']);
- assert.deepEqual(['en', 'ar'].map(language => [i18n(language).t('logActPasswordLinkMade'), i18n(language).t('logActPasswordLinkUsed')]), [['made a password link for', 'set a new password with a password link'], ['عمل لينك كلمة مرور لـ', 'غيّر كلمة المرور بلينك كلمة مرور']]);
+ assert.deepEqual(i18n().t('logActPasswordLinkCancelled'), 'ended an earlier password link for');
+ assert.deepEqual([i18n().t('logActPasswordLinkMade'), i18n().t('logActPasswordLinkUsed')], ['made a password link for', 'set a new password with a password link']);
  const long = describeEntry({ subject: 'card', action: 'card_changed', details: { field: 'title', old: 'x'.repeat(200), new: 'y' } });
  assert.equal(long.from.text.length, 80);
- // Every act and value key is in both catalogues.
+ // Every act and value key has words.
  const rows = [moved, back, note, idea, handed, caption, role, added, requested, saved, removed, suggested, approved, rejected, describeEntry({ subject: 'card', action: 'unknown' }), describeEntry({ subject: 'member', action: 'agent_granted', details: {} }), invited, linkMade, linkUsed, linkCancelled, withAgents, joinedWithAgents, passwordMade, passwordUsed, passwordCancelled, ...['manager', 'viewer'].map(role => describeEntry({ subject: 'member', action: 'member_invited', details: { email: 'a@b.co', role } }))];
- for (const language of ['en', 'ar']) for (const line of rows) {
-  const { t } = i18n(language);
+ const { t } = i18n();
+ for (const line of rows) {
   t(line.act[0], ...line.act.slice(1).map(value => 'key' in value ? t(value.key) : value.text));
   for (const value of [line.from, line.to]) if (value && 'key' in value) t(value.key);
  }
 });
 
-test('an Agent delivered the draft, named by its title, in both languages; a card kind with no words reads as a change (#136)', () => {
+test('an Agent delivered the draft, named by its title; a card kind with no words reads as a change (#136)', () => {
  const shown = describeEntry({ subject: 'agent', action: 'agent_card_shown', agent_id: lead, details: { card: { kind: 'draft', title: 'خطة الحملة' }, private: true } });
  assert.deepEqual([shown.act, shown.obj, shown.from, shown.to], [['logActDraftShown'], 'خطة الحملة', undefined, undefined]);
- assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logActDraftShown')), ['delivered the draft', 'سلّم المسودة']);
+ assert.deepEqual(i18n().t('logActDraftShown'), 'delivered the draft');
  const later = describeEntry({ subject: 'agent', action: 'agent_card_shown', agent_id: lead, details: { card: { kind: 'question', title: 'Which angle?' } } }, { agentName: () => 'Ads' });
  assert.deepEqual([later.act, later.obj], [['logActAgentChanged'], 'Ads']);
 });
 
-test('an Agent reviewed, named by the review\'s title, with how many texts are fine and how many need an edit, in both languages; a row with no counts still reads (#137)', () => {
+test('an Agent reviewed, named by the review\'s title, with how many texts are fine and how many need an edit; a row with no counts still reads (#137)', () => {
  const reviewed = describeEntry({ subject: 'agent', action: 'agent_card_shown', agent_id: lead, details: { card: { kind: 'review', title: 'مراجعة نصوص إعلانات ديسمبر', fine: 2, edits: 1 }, private: true } });
  assert.deepEqual([reviewed.act, reviewed.obj, reviewed.from, reviewed.to], [['logActReviewShown'], 'مراجعة نصوص إعلانات ديسمبر', undefined, { key: 'logReviewCounts', values: ['2', '1'] }]);
- assert.deepEqual(['en', 'ar'].map(language => { const { t } = i18n(language); return [t('logActReviewShown'), t('logReviewCounts', '2', '1')]; }),
-  [['reviewed', 'Fine: 2 · To edit: 1'], ['راجع', 'تمام: 2 · يتعدّل: 1']]);
+ { const { t } = i18n(); assert.deepEqual([t('logActReviewShown'), t('logReviewCounts', '2', '1')], ['reviewed', 'Fine: 2 · To edit: 1']); }
  for (const card of [{ kind: 'review', title: 'Hooks review' }, { kind: 'review', title: 'Hooks review', fine: '2', edits: 1 }, { kind: 'review', title: 'Hooks review', fine: -1, edits: 1 }]) {
   const line = describeEntry({ subject: 'agent', action: 'agent_card_shown', agent_id: lead, details: { card } });
   assert.deepEqual([line.act, line.obj, line.to], [['logActReviewShown'], 'Hooks review', undefined], JSON.stringify(card));
@@ -289,35 +272,33 @@ test('an Agent reviewed, named by the review\'s title, with how many texts are f
 });
 
 // #138: the person who answered is the row's actor; the row keeps the question and the answer, privately.
-test('a person answered an Agent\'s question: the Agent is named, the question is the object and the answer what it went to, in both languages', () => {
+test('a person answered an Agent\'s question: the Agent is named, the question is the object and the answer what it went to', () => {
  const answered = describeEntry({ subject: 'agent', action: 'agent_question_answered', agent_id: lead, details: { question: { text: 'اختار زاوية الإعلان', answer: 'من خريج لمحاسب شغال' }, private: true } }, { agentName: () => 'Ads' });
  assert.deepEqual([answered.act, answered.obj, answered.from, answered.to], [['logActQuestionAnswered', { text: 'Ads' }], 'اختار زاوية الإعلان', undefined, { text: 'من خريج لمحاسب شغال' }]);
- assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logActQuestionAnswered', 'Ads')), ['answered Ads’s question', 'جاوب سؤال Ads']);
+ assert.deepEqual(i18n().t('logActQuestionAnswered', 'Ads'), 'answered Ads’s question');
  const bare = describeEntry({ subject: 'agent', action: 'agent_question_answered', agent_id: lead, details: { question: { text: 7 } } }, { agentName: () => 'Ads' });
  assert.deepEqual([bare.act, bare.obj, bare.to], [['logActQuestionAnswered', { text: 'Ads' }], undefined, undefined]);
 });
 
 // #139: a handed step has one log row, its person's "Done it", with the step's title, from "Handed to you" to "Done it"
 // (design-reference: handDone's log line).
-test('a person did a step an Agent handed them, named by the step\'s title, in both languages', () => {
+test('a person did a step an Agent handed them, named by the step\'s title', () => {
  const done = describeEntry({ subject: 'agent', action: 'agent_hand_done', agent_id: lead, details: { hand: { title: 'انشر المقال' }, private: true } }, { agentName: () => 'SEO' });
  assert.deepEqual([done.act, done.obj, done.from, done.to], [['logActHandDone'], 'انشر المقال', { key: 'logHandOpen' }, { key: 'logHandDone' }]);
- assert.deepEqual(['en', 'ar'].map(language => { const { t } = i18n(language); return [t('logActHandDone'), t('logHandOpen'), t('logHandDone')]; }),
-  [['did it', 'Handed to you', 'Done it'], ['عملها', 'اتسلّمتلك', 'عملتها']]);
+ { const { t } = i18n(); assert.deepEqual([t('logActHandDone'), t('logHandOpen'), t('logHandDone')], ['did it', 'Handed to you', 'Done it']); }
  const bare = describeEntry({ subject: 'agent', action: 'agent_hand_done', agent_id: lead, details: { hand: { title: 7 } } });
  assert.deepEqual([bare.act, bare.obj], [['logActHandDone'], undefined]);
 });
 
 // #163: the person who decided is the row's actor; what the Agent's Run asked is the object, from "Waiting for OK" to the
 // outcome (design-reference: decide's log line).
-test('a person decided what an Agent asked to do: allowed or refused, what was asked, from Waiting for OK to the outcome, in both languages', () => {
+test('a person decided what an Agent asked to do: allowed or refused, what was asked, from Waiting for OK to the outcome', () => {
  const lines = ['once', 'always', 'deny'].map(choice => describeEntry({ subject: 'agent', action: 'agent_permission_decided', agent_id: lead, details: { permission: { text: 'delete the old exports', choice }, private: true } }, { agentName: () => 'Ads' }));
  assert.deepEqual(lines.map(line => [line.act, line.obj, line.from, line.to]), [
   [['logActPermissionAllowed', { text: 'Ads' }], 'delete the old exports', { key: 'logPermissionWaiting' }, { key: 'permissionAllowedOnce' }],
   [['logActPermissionAllowed', { text: 'Ads' }], 'delete the old exports', { key: 'logPermissionWaiting' }, { key: 'permissionAlwaysAllowed' }],
   [['logActPermissionRefused', { text: 'Ads' }], 'delete the old exports', { key: 'logPermissionWaiting' }, { key: 'permissionNotAllowed' }]]);
- assert.deepEqual(['en', 'ar'].map(language => { const { t } = i18n(language); return [t('logActPermissionAllowed', 'Ads'), t('logActPermissionRefused', 'Ads'), t('logPermissionWaiting'), t('permissionAllowedOnce'), t('permissionAlwaysAllowed'), t('permissionNotAllowed')]; }),
-  [['approved Ads’s request', 'refused Ads’s request', 'Waiting for OK', 'Allowed once', 'Always allowed', 'Not allowed'], ['وافق على طلب Ads', 'رفض طلب Ads', 'مستني موافقة', 'سمحت مرة واحدة', 'سمحت دايماً', 'مسمحتش']]);
+ { const { t } = i18n(); assert.deepEqual([t('logActPermissionAllowed', 'Ads'), t('logActPermissionRefused', 'Ads'), t('logPermissionWaiting'), t('permissionAllowedOnce'), t('permissionAlwaysAllowed'), t('permissionNotAllowed')], ['approved Ads’s request', 'refused Ads’s request', 'Waiting for OK', 'Allowed once', 'Always allowed', 'Not allowed']); }
  const bare = describeEntry({ subject: 'agent', action: 'agent_permission_decided', agent_id: lead, details: { permission: { text: 7, choice: 'deny' } } }, { agentName: () => 'Ads' });
  assert.deepEqual([bare.act, bare.obj], [['logActPermissionRefused', { text: 'Ads' }], undefined]);
  const unknown = describeEntry({ subject: 'agent', action: 'agent_permission_decided', agent_id: lead, details: { permission: { text: 'delete', choice: 'session' } } }, { agentName: () => 'Ads' });
@@ -325,11 +306,10 @@ test('a person decided what an Agent asked to do: allowed or refused, what was a
 });
 
 // #166: a standing permission revoked reads as the reference's line: who revoked, the permission, Standing to Will ask again.
-test('a revoked standing permission names the permission, from Standing to Will ask again, in both languages', () => {
+test('a revoked standing permission names the permission, from Standing to Will ask again', () => {
  const line = describeEntry({ subject: 'agent', action: 'agent_permission_revoked', agent_id: lead, details: { agent_name: 'Ads', permission: { text: 'Meta Ads · create_campaign' } } }, { agentName: () => 'Ads' });
  assert.deepEqual([line.act, line.obj, line.from, line.to], [['logActPermissionRevoked', { text: 'Ads' }], 'Meta Ads · create_campaign', { key: 'logPermissionStanding' }, { key: 'logPermissionAsksAgain' }]);
- assert.deepEqual(['en', 'ar'].map(language => { const { t } = i18n(language); return [t('logActPermissionRevoked', 'Ads'), t('logPermissionStanding'), t('logPermissionAsksAgain')]; }),
-  [['revoked a permission of Ads', 'Standing', 'Will ask again'], ['لغى صلاحية من صلاحيات Ads', 'دايمة', 'هيستأذن تاني']]);
+ { const { t } = i18n(); assert.deepEqual([t('logActPermissionRevoked', 'Ads'), t('logPermissionStanding'), t('logPermissionAsksAgain')], ['revoked a permission of Ads', 'Standing', 'Will ask again']); }
  const bare = describeEntry({ subject: 'agent', action: 'agent_permission_revoked', agent_id: lead, details: { permission: { text: 7 } } }, { agentName: () => 'Ads' });
  assert.deepEqual([bare.act, bare.obj], [['logActPermissionRevoked', { text: 'Ads' }], undefined]);
 });
@@ -347,10 +327,10 @@ test('a draft, a review, an answer and a Done it written on the chat\'s Card rea
 });
 
 // #147: a job Lead handed another Agent is on the Card: the Agent it went to, and the job it went to.
-test('a job Lead handed to another Agent names the Agent and the job, in both languages', () => {
+test('a job Lead handed to another Agent names the Agent and the job', () => {
  const line = describeEntry({ subject: 'card', action: 'agent_handed_to', agent_id: lead, details: { agent_name: 'Lead', to_name: 'Ads', goal: 'Plan the March intake' } });
  assert.deepEqual([line.act, line.obj, line.from, line.to], [['logActHandedTo', { text: 'Ads' }], undefined, undefined, { text: 'Plan the March intake' }]);
- assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logActHandedTo', 'Ads')), ['handed to Ads', 'سلّم لـ Ads']);
+ assert.deepEqual(i18n().t('logActHandedTo', 'Ads'), 'handed to Ads');
  // A row that only names the Agent it went to reads from that Agent's name; one naming neither is a change with no words.
  const named = describeEntry({ subject: 'card', action: 'agent_handed_to', agent_id: lead, details: {} }, { agentName: id => id === lead ? 'Ads' : undefined });
  assert.deepEqual([named.act, named.to], [['logActHandedTo', { text: 'Ads' }], undefined]);
@@ -358,7 +338,7 @@ test('a job Lead handed to another Agent names the Agent and the job, in both la
 });
 
 // #150: a job handed over inside a channel is written on the Agent, so its row names the Agent it went to and the job.
-test('a job handed over inside a channel names the Agent and the job, in both languages', () => {
+test('a job handed over inside a channel names the Agent and the job', () => {
  const line = describeEntry({ subject: 'agent', action: 'agent_handed_to', agent_id: lead, details: { agent_name: 'Lead', to_name: 'Ads', goal: 'Plan the March intake' } });
  assert.deepEqual([line.act, line.obj, line.from, line.to], [['logActHandedTo', { text: 'Ads' }], undefined, undefined, { text: 'Plan the March intake' }]);
  const named = describeEntry({ subject: 'agent', action: 'agent_handed_to', agent_id: lead, details: {} }, { agentName: id => id === lead ? 'Ads' : undefined });
@@ -370,44 +350,39 @@ test('an Agent called in a note replies in the log, with its reply as the note u
  const reply = describeEntry({ subject: 'card', action: 'note_reply', agent_id: lead, body: 'Here is the draft.', details: { reply_to: 12 } });
  assert.deepEqual([reply.act, reply.note, reply.from, reply.to], [['logActNoteReply'], 'Here is the draft.', undefined, undefined]);
  assert.equal(i18n('en').t(reply.act[0]), 'replied in the log');
- assert.equal(i18n('ar').t(reply.act[0]), 'ردّ في السجل');
 });
 
-test('a request for an Agent says who asked whom, and the Owner\'s yes or no with its reason, in both languages', () => {
+test('a request for an Agent says who asked whom, and the Owner\'s yes or no with its reason', () => {
  const sent = describeEntry({ subject: 'agent', action: 'agent_request_sent', agent_id: lead, details: { agent_name: 'Lead', asked_for: 'WhatsApp Leads', job: 'Follows up the leads.' } });
  assert.deepEqual([sent.act, sent.obj, sent.from, sent.to], [['logActAgentRequestSent', { text: 'Lead' }], 'WhatsApp Leads', undefined, { key: 'logAgentRequestWaiting' }]);
  const made = describeEntry({ subject: 'agent', action: 'agent_request_made', agent_id: writer, details: { agent_name: 'WhatsApp Leads', asked_by: 'يوسف' } });
  assert.deepEqual([made.act, made.obj, made.from, made.to], [['logActAgentRequestMade', { text: 'يوسف' }], 'WhatsApp Leads', { key: 'logAgentRequest' }, { key: 'logAgentShowsFor', values: ['يوسف'] }]);
  const declined = describeEntry({ subject: 'agent', action: 'agent_request_declined', agent_id: lead, details: { agent_name: 'Lead', asked_for: 'WhatsApp Leads', asked_by: 'يوسف', reason: 'Ads follows WhatsApp leads now.' } });
  assert.deepEqual([declined.act, declined.obj, declined.from, declined.to], [['logActAgentRequestDeclined', { text: 'يوسف' }], 'WhatsApp Leads', { key: 'logAgentRequest' }, { text: 'Ads follows WhatsApp leads now.' }]);
- assert.deepEqual(['en', 'ar'].map(language => { const { t } = i18n(language); return [t('logActAgentRequestSent', 'Lead'), t('logActAgentRequestMade', 'Youssef'), t('logAgentShowsFor', 'Youssef'), t('logActAgentRequestDeclined', 'Youssef'), t('logAgentRequest'), t('logAgentRequestWaiting')]; }),
-  [['asked Lead for an agent', 'made an agent Youssef asked for', 'Shows for Youssef', 'declined an agent request from Youssef', 'Request', 'Waiting for an Administrator’s answer'],
-   ['طلب من Lead وكيل', 'عمل وكيل طلبه Youssef', 'ظهر عند Youssef', 'رفض طلب وكيل من Youssef', 'طلب', 'مستني رد الأدمن']]);
+ { const { t } = i18n(); assert.deepEqual([t('logActAgentRequestSent', 'Lead'), t('logActAgentRequestMade', 'Youssef'), t('logAgentShowsFor', 'Youssef'), t('logActAgentRequestDeclined', 'Youssef'), t('logAgentRequest'), t('logAgentRequestWaiting')], ['asked Lead for an agent', 'made an agent Youssef asked for', 'Shows for Youssef', 'declined an agent request from Youssef', 'Request', 'Waiting for an Administrator’s answer']); }
 });
 
 // #167: an Owner's or a Manager's answer to a Member's request for a hidden Agent names that Member and the Agent.
-test('an Agent opened for a Member, or kept hidden from them, names both, in both languages', () => {
+test('an Agent opened for a Member, or kept hidden from them, names both', () => {
  const opened = describeEntry({ subject: 'agent', action: 'agent_opened_for', agent_id: writer, details: { agent_name: 'Reach', asked_by: 'يوسف' } });
  assert.deepEqual([opened.act, opened.obj, opened.from, opened.to], [['logActAgentOpenedFor', { text: 'يوسف' }], 'Reach', { key: 'logAgentAccessRequest' }, { key: 'logAgentShowsFor', values: ['يوسف'] }]);
  const kept = describeEntry({ subject: 'agent', action: 'agent_kept_hidden', agent_id: writer, details: { agent_name: 'Reach', asked_by: 'يوسف', private: 'managers' } });
  assert.deepEqual([kept.act, kept.obj, kept.to], [['logActAgentKeptHidden', { text: 'يوسف' }], 'Reach', { key: 'logAgentStaysHidden' }]);
- assert.deepEqual(['en', 'ar'].map(language => { const { t } = i18n(language); return [t('logActAgentOpenedFor', 'Youssef'), t('logActAgentKeptHidden', 'Youssef'), t('logAgentAccessRequest'), t('logAgentStaysHidden')]; }),
-  [['opened an agent for Youssef', 'kept an agent closed for Youssef', 'Request to open', 'Stays hidden'], ['فتح وكيل لـYoussef', 'خلّى وكيل مقفول لـYoussef', 'طلب فتح', 'فضل مخفي']]);
+ { const { t } = i18n(); assert.deepEqual([t('logActAgentOpenedFor', 'Youssef'), t('logActAgentKeptHidden', 'Youssef'), t('logAgentAccessRequest'), t('logAgentStaysHidden')], ['opened an agent for Youssef', 'kept an agent closed for Youssef', 'Request to open', 'Stays hidden']); }
 });
 
 // #1354: an Administrator or a Manager showing an Agent to a Member, or hiding it, in Settings › Members names the
 // Member and the Agent.
-test('an Agent shown to a Member, or hidden from them, names both, in both languages', () => {
+test('an Agent shown to a Member, or hidden from them, names both', () => {
  const shown = describeEntry({ subject: 'member', action: 'agent_shown', person_id: omar, agent_id: writer, details: { person_name: 'منى', agent_name: 'Marketing Weekly Reporter' } });
  assert.deepEqual([shown.act, shown.obj, shown.from, shown.to], [['logActAgentShownTo', { text: 'منى' }], 'Marketing Weekly Reporter', undefined, undefined]);
  const hidden = describeEntry({ subject: 'member', action: 'agent_hidden', person_id: omar, agent_id: writer, details: { person_name: 'منى', agent_name: 'board-watch' } });
  assert.deepEqual([hidden.act, hidden.obj], [['logActAgentHiddenFrom', { text: 'منى' }], 'board-watch']);
- assert.deepEqual(['en', 'ar'].map(language => { const { t } = i18n(language); return [t('logActAgentShownTo', 'Mona'), t('logActAgentHiddenFrom', 'Mona')]; }),
-  [['showed an agent to Mona', 'hid an agent from Mona'], ['ظهّر وكيل لـMona', 'خبّى وكيل عن Mona']]);
+ { const { t } = i18n(); assert.deepEqual([t('logActAgentShownTo', 'Mona'), t('logActAgentHiddenFrom', 'Mona')], ['showed an agent to Mona', 'hid an agent from Mona']); }
 });
 
 // #19: a proposed change names the setting and the Agent, with the value after it; the Owner's answer follows.
-test('a proposed change to an Agent\'s settings, its approval and its decline name the setting and the Agent, in both languages', () => {
+test('a proposed change to an Agent\'s settings, its approval and its decline name the setting and the Agent', () => {
  const proposed = describeEntry({ subject: 'agent', action: 'agent_change_proposed', agent_id: writer, details: { agent_name: 'Analyst', setting: 'model', new: 'google/gemini-2.5-pro', reason: 'Faster on big numbers.' } });
  assert.deepEqual([proposed.act, proposed.from, proposed.to], [['logActChangeProposed', { key: 'settingModel' }, { text: 'Analyst' }], { text: 'google/gemini-2.5-pro' }, { key: 'logChangeWaiting' }]);
  const approved = describeEntry({ subject: 'agent', action: 'agent_change_approved', agent_id: writer, details: { agent_name: 'Analyst', setting: 'delegation', new: true } });
@@ -418,9 +393,7 @@ test('a proposed change to an Agent\'s settings, its approval and its decline na
  assert.deepEqual([declined.act, declined.to], [['logActChangeDeclined', { key: 'settingTimezone' }, { text: 'Analyst' }], { key: 'logChangeNothing' }]);
  const reasoned = describeEntry({ subject: 'agent', action: 'agent_change_declined', agent_id: writer, details: { agent_name: 'Analyst', setting: 'model', reason: 'Keep it this month.' } });
  assert.deepEqual(reasoned.to, { text: 'Keep it this month.' });
- assert.deepEqual(['en', 'ar'].map(language => { const { t } = i18n(language); return [t('logActChangeProposed', 'main model', 'Analyst'), t('logActChangeApproved', 'sub-agents', 'Analyst'), t('logActChangeDeclined', 'the instructions', 'Analyst'), t('logChangeWaiting')]; }),
-  [['proposed a change to main model in the settings of Analyst', 'approved a change to sub-agents in the settings of Analyst', 'declined a change to the instructions in the settings of Analyst', 'Waiting for an Administrator’s OK'],
-   ['اقترح تغيير main model في إعدادات Analyst', 'وافق على تغيير sub-agents في إعدادات Analyst', 'رفض تغيير the instructions في إعدادات Analyst', 'مستني موافقة الأدمن']]);
+ { const { t } = i18n(); assert.deepEqual([t('logActChangeProposed', 'main model', 'Analyst'), t('logActChangeApproved', 'sub-agents', 'Analyst'), t('logActChangeDeclined', 'the instructions', 'Analyst'), t('logChangeWaiting')], ['proposed a change to main model in the settings of Analyst', 'approved a change to sub-agents in the settings of Analyst', 'declined a change to the instructions in the settings of Analyst', 'Waiting for an Administrator’s OK']); }
 });
 
 test('the filters: everyone, one person, one Agent as the doer, everything about one Agent, gtmworks itself, one Card', () => {
@@ -468,15 +441,14 @@ test('an older page starts at a cursor of time and id, and anything else is the 
  for (const bad of [undefined, '', '302', '2026-01-01~1', '2026-13-45T99:99:99Z~1', '2026-01-01T00:00:00Z~0', '2026-01-01T00:00:00Z~1,id.gt.0', '2026-01-01T00:00:00Z"~1']) assert.equal(parseBefore(bad), null, String(bad));
 });
 
-test('a Company rename names the old name and the new one, in both languages', () => {
+test('a Company rename names the old name and the new one', () => {
  const renamed = describeEntry({ subject: 'company', action: 'company_renamed', details: { old_name: 'RS Learning', new_name: 'RS Learning Academy' } });
  assert.deepEqual(renamed.act, ['logActCompanyRenamed']);
  assert.deepEqual([renamed.from, renamed.to], [{ text: 'RS Learning' }, { text: 'RS Learning Academy' }]);
  assert.equal(i18n('en').t('logActCompanyRenamed'), 'renamed the company');
- assert.equal(i18n('ar').t('logActCompanyRenamed'), 'غيّر اسم الشركة');
 });
 
-test('an app connected or disconnected names the app and its state before and after, in both languages', () => {
+test('an app connected or disconnected names the app and its state before and after', () => {
  const connected = describeEntry({ subject: 'company', action: 'app_connected', details: { app: 'klaviyo' } });
  assert.deepEqual(connected, { act: ['logActAppConnected'], obj: 'Klaviyo', from: { key: 'logAppOff' }, to: { key: 'logAppOn' }, note: undefined, link: { kind: 'app', key: 'klaviyo' } });
  const disconnected = describeEntry({ subject: 'company', action: 'app_disconnected', details: { app: 'notion' } });
@@ -484,39 +456,35 @@ test('an app connected or disconnected names the app and its state before and af
  const retired = describeEntry({ subject: 'company', action: 'app_connected', details: { app: 'retired-app' } });
  assert.deepEqual([retired.obj, retired.link], ['retired-app', undefined], 'an App the catalogue no longer holds keeps its words and no link (#3370)');
  assert.deepEqual(['logActAppConnected', 'logActAppDisconnected', 'logAppOn', 'logAppOff'].map(key => i18n('en').t(key)), ['connected', 'disconnected', 'Connected', 'Not connected']);
- assert.deepEqual(['logActAppConnected', 'logActAppDisconnected', 'logAppOn', 'logAppOff'].map(key => i18n('ar').t(key)), ['وصّل', 'فصل', 'متوصل', 'مش متوصل']);
 });
 
-test('an app connected or disconnected for one Agent names the Agent as it was called then, in both languages', () => {
+test('an app connected or disconnected for one Agent names the Agent as it was called then', () => {
  assert.deepEqual(describeEntry({ subject: 'company', action: 'app_connected', details: { app: 'klaviyo', agent_name: 'Writer' } }),
   { act: ['logActAppConnectedFor', { text: 'Writer' }], obj: 'Klaviyo', from: { key: 'logAppOff' }, to: { key: 'logAppOn' }, note: undefined, link: { kind: 'app', key: 'klaviyo' } });
  const disconnected = describeEntry({ subject: 'company', action: 'app_disconnected', details: { app: 'notion', agent_name: 'Writer' } });
  assert.deepEqual([disconnected.act, disconnected.obj, disconnected.from, disconnected.to], [['logActAppDisconnectedFor', { text: 'Writer' }], 'Notion', { key: 'logAppOn' }, { key: 'logAppOff' }]);
  assert.deepEqual(describeEntry({ subject: 'company', action: 'app_connected', details: { app: 'klaviyo', agent_name: '' } }).act, ['logActAppConnected']);
- assert.deepEqual(['en', 'ar'].map(language => [i18n(language).t('logActAppConnectedFor', 'Writer'), i18n(language).t('logActAppDisconnectedFor', 'Writer')]),
-  [['let Writer use', 'stopped Writer using'], ['خلّى Writer يستخدم', 'منع Writer من استخدام']]);
+ assert.deepEqual([i18n().t('logActAppConnectedFor', 'Writer'), i18n().t('logActAppDisconnectedFor', 'Writer')], ['let Writer use', 'stopped Writer using']);
 });
 
 // #1135: an App the main Agent gave an Agent for an Administrator reads as given, and a browser sign-in as waiting for it.
-test('an app the main Agent gave an Agent reads as given, working or waiting for a sign-in, in both languages', () => {
+test('an app the main Agent gave an Agent reads as given, working or waiting for a sign-in', () => {
  const working = describeEntry({ subject: 'company', action: 'app_connected', details: { app: 'klaviyo', agent_name: 'Analyst', given: true, act: 'a'.repeat(32) } });
  assert.deepEqual([working.act, working.obj, working.from, working.to], [['logActAppGivenFor', { text: 'Analyst' }], 'Klaviyo', { key: 'logAppOff' }, { key: 'logAppOn' }]);
  const waiting = describeEntry({ subject: 'company', action: 'app_connected', details: { app: 'klaviyo', agent_name: 'Analyst', given: true, waiting: true } });
  assert.deepEqual(waiting.to, { key: 'logAppWaitsSignIn' });
- assert.deepEqual(['en', 'ar'].map(language => [i18n(language).t('logActAppGivenFor', 'Analyst'), i18n(language).t('logAppWaitsSignIn')]),
-  [['gave Analyst', 'Waits for a sign-in'], ['ادّى Analyst', 'مستني الدخول']]);
+ assert.deepEqual([i18n().t('logActAppGivenFor', 'Analyst'), i18n().t('logAppWaitsSignIn')], ['gave Analyst', 'Waits for a sign-in']);
 });
 
 // #2593: an App the main Agent gave a new Agent as it made it names the main Agent and the Agent made; the person who asked
 // is the row's actor. A give asked for by name, and every row written before, reads as it did.
-test('an App given as the main Agent made an Agent says the main Agent made it and gave it, in both languages', () => {
+test('an App given as the main Agent made an Agent says the main Agent made it and gave it', () => {
  const made = describeEntry({ subject: 'company', action: 'app_connected', details: { app: 'klaviyo', agent_name: 'Analyst', given: true, made: true, main_name: 'Sam', act: 'a'.repeat(32) } });
  assert.deepEqual([made.act, made.obj, made.from, made.to], [['logActAppGivenOnMake', { text: 'Analyst' }, { text: 'Sam' }], 'Klaviyo', { key: 'logAppOff' }, { key: 'logAppOn' }]);
  assert.deepEqual(describeEntry({ subject: 'company', action: 'app_connected', details: { app: 'klaviyo', agent_name: 'Analyst', given: true, made: true } }).act,
   ['logActAppGivenOnMake', { text: 'Analyst' }, { key: 'logTheMainAgent' }]);
  assert.deepEqual(describeEntry({ subject: 'company', action: 'app_connected', details: { app: 'klaviyo', agent_name: 'Analyst', given: true } }).act, ['logActAppGivenFor', { text: 'Analyst' }]);
- assert.deepEqual(['en', 'ar'].map(language => [i18n(language).t('logActAppGivenOnMake', 'Analyst', 'Sam'), i18n(language).t('logTheMainAgent')]),
-  [['had Sam make Analyst, and Sam gave it', 'the main Agent'], ['خلّى Sam يعمل Analyst، وSam ادّاه', 'الوكيل الرئيسي']]);
+ assert.deepEqual([i18n().t('logActAppGivenOnMake', 'Analyst', 'Sam'), i18n().t('logTheMainAgent')], ['had Sam make Analyst, and Sam gave it', 'the main Agent']);
 });
 
 // #2609: a row written since says what the Agent's profile held before and after, read from the profile, never fixed by
@@ -532,27 +500,25 @@ test('an App line reads what the profile held before and after, and an old row r
  assert.deepEqual(line('app_disconnected', { was: 'on', now: 'off', keys: ['ODOO_API_KEY'] }), [{ key: 'logOn' }, { key: 'logOffKeysRemoved', values: ['ODOO_API_KEY'] }]);
  assert.deepEqual(line('app_connected', { was: 'nonsense' }), [{ key: 'logAppOff' }, { key: 'logAppOn' }]);
  assert.deepEqual(line('app_disconnected', {}), [{ key: 'logAppOn' }, { key: 'logAppOff' }]);
- assert.deepEqual(['en', 'ar'].map(language => [i18n(language).t('logOnWithKeys', 'K'), i18n(language).t('logOffKeysRemoved', 'K')]),
-  [['On, with the keys K', 'Off, its keys K removed'], ['مفتوح، بالمفاتيح K', 'مقفول، واتشالت مفاتيحه K']]);
+ assert.deepEqual([i18n().t('logOnWithKeys', 'K'), i18n().t('logOffKeysRemoved', 'K')], ['On, with the keys K', 'Off, its keys K removed']);
 });
 
-// #1021: a keyed command server's connect names its keys, by name only, in both languages.
+// #1021: a keyed command server's connect names its keys, by name only.
 test('a command server connected with its keys names them, and nothing but a key name is read from the row', () => {
  const row = describeEntry({ subject: 'company', action: 'app_connected', details: { app: 'odoo', agent_name: 'Writer', keys: ['ODOO_API_KEY', 'GA4_TOKEN', 'not a name', 7] } });
  assert.deepEqual([row.act, row.obj, row.from, row.to], [['logActAppConnectedFor', { text: 'Writer' }], 'Odoo', { key: 'logAppOff' }, { key: 'logAppOnWithKeys', values: ['ODOO_API_KEY, GA4_TOKEN'] }]);
  assert.deepEqual(describeEntry({ subject: 'company', action: 'app_connected', details: { app: 'odoo', keys: [] } }).to, { key: 'logAppOn' });
- assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logAppOnWithKeys', 'ODOO_API_KEY')), ['Connected, with the keys ODOO_API_KEY', 'متوصل، بالمفاتيح ODOO_API_KEY']);
+ assert.deepEqual(i18n().t('logAppOnWithKeys', 'ODOO_API_KEY'), 'Connected, with the keys ODOO_API_KEY');
 });
 
-// #1023: a key replaced for an Agent and the keys a turn-off removed are named by key name only, in both languages.
+// #1023: a key replaced for an Agent and the keys a turn-off removed are named by key name only.
 test('a replaced key and the keys a turn-off removed are named, never a value', () => {
  const replaced = describeEntry({ subject: 'company', action: 'app_keys_replaced', details: { app: 'odoo', agent_name: 'Writer', keys: ['ODOO_API_KEY', 'not a name'] } });
  assert.deepEqual([replaced.act, replaced.obj, replaced.from, replaced.to], [['logActAppKeysReplacedFor', { text: 'Writer' }], 'Odoo', undefined, { key: 'logAppKeysReplaced', values: ['ODOO_API_KEY'] }]);
  assert.deepEqual(describeEntry({ subject: 'company', action: 'app_keys_replaced', details: { app: 'odoo' } }).act, ['logActAppKeysReplaced']);
  const off = describeEntry({ subject: 'company', action: 'app_disconnected', details: { app: 'odoo', agent_name: 'Writer', keys: ['ODOO_API_KEY', 'ODOO_URL'] } });
  assert.deepEqual([off.act, off.from, off.to], [['logActAppDisconnectedFor', { text: 'Writer' }], { key: 'logAppOn' }, { key: 'logAppOffKeysRemoved', values: ['ODOO_API_KEY, ODOO_URL'] }]);
- assert.deepEqual(['en', 'ar'].map(language => [i18n(language).t('logActAppKeysReplacedFor', 'Writer'), i18n(language).t('logAppKeysReplaced', 'ODOO_API_KEY'), i18n(language).t('logAppOffKeysRemoved', 'ODOO_API_KEY')]),
-  [['gave Writer new key values for', 'New values for ODOO_API_KEY', 'Not connected, its keys ODOO_API_KEY removed'], ['ادّى Writer قيم مفاتيح جديدة لـ', 'قيم جديدة لـ ODOO_API_KEY', 'مش متوصل، واتشالت مفاتيحه ODOO_API_KEY']]);
+ assert.deepEqual([i18n().t('logActAppKeysReplacedFor', 'Writer'), i18n().t('logAppKeysReplaced', 'ODOO_API_KEY'), i18n().t('logAppOffKeysRemoved', 'ODOO_API_KEY')], ['gave Writer new key values for', 'New values for ODOO_API_KEY', 'Not connected, its keys ODOO_API_KEY removed']);
 });
 
 test('a subscription connected or disconnected names ChatGPT or Claude and its state before and after', () => {
@@ -588,59 +554,57 @@ test('a day with no zone given follows the runtime zone, also after it changes',
  } finally { if (before === undefined) delete process.env.TZ; else process.env.TZ = before; }
 });
 
-test('an edit of the Company knowledge names the part by its title, and says when it was cleared, in both languages', () => {
+test('an edit of the Company knowledge names the part by its title, and says when it was cleared', () => {
  const edited = describeEntry({ subject: 'company', action: 'company_knowledge_changed', details: { part: 'banned', cleared: false } });
  const cleared = describeEntry({ subject: 'company', action: 'company_knowledge_changed', details: { part: 'voice', cleared: true } });
  assert.deepEqual([edited.act, cleared.act], [['logActCompanyKnowledge', { key: 'knowBanned' }], ['logActCompanyKnowledgeCleared', { key: 'knowVoice' }]]);
  assert.notEqual(i18n('en').t(edited.act[0], 'x'), i18n('en').t(cleared.act[0], 'x'), 'an edit and a clearing read differently');
- for (const language of ['en', 'ar']) {
-  const { t } = i18n(language);
-  assert.ok(t(edited.act[0], t('knowBanned')).includes(t('knowBanned')), language);
-  assert.ok(t(cleared.act[0], t('knowVoice')).includes(t('knowVoice')), language);
- }
+ const { t } = i18n();
+ assert.ok(t(edited.act[0], t('knowBanned')).includes(t('knowBanned')));
+ assert.ok(t(cleared.act[0], t('knowVoice')).includes(t('knowVoice')));
 });
 
-test('a Business line made names the line and the slug its Cards carry, in both languages (#1157)', () => {
+test('a Business line made names the line and the slug its Cards carry (#1157)', () => {
  const made = describeEntry({ subject: 'company', action: 'business_line_made', details: { slug: 'rs-learning', name: 'RS Learning' } });
  assert.deepEqual([made.act, made.obj, made.to], [['logActBusinessLineMade'], 'RS Learning', { text: 'rs-learning' }]);
- for (const language of ['en', 'ar']) assert.notEqual(i18n(language).t('logActBusinessLineMade'), 'logActBusinessLineMade', language);
+ assert.notEqual(i18n().t('logActBusinessLineMade'), 'logActBusinessLineMade');
 });
 
-test('a Business line edited names the line, and its old and new names when it was renamed, in both languages (#1159)', () => {
+test('a Business line edited names the line, and its old and new names when it was renamed (#1159)', () => {
  const renamed = describeEntry({ subject: 'company', action: 'business_line_edited', details: { slug: 'rs-learning', old_name: 'RS Learning', name: 'RS Platform' } });
  assert.deepEqual([renamed.act, renamed.obj, renamed.from, renamed.to], [['logActBusinessLineEdited'], 'RS Platform', { text: 'RS Learning' }, { text: 'RS Platform' }]);
  const described = describeEntry({ subject: 'company', action: 'business_line_edited', details: { slug: 'rs-learning', old_name: 'RS Platform', name: 'RS Platform' } });
  assert.deepEqual([described.act, described.obj, described.from, described.to], [['logActBusinessLineEdited'], 'RS Platform', undefined, undefined]);
- for (const language of ['en', 'ar']) assert.notEqual(i18n(language).t('logActBusinessLineEdited'), 'logActBusinessLineEdited', language);
+ assert.notEqual(i18n().t('logActBusinessLineEdited'), 'logActBusinessLineEdited');
 });
 
-test('a Business line removed names the line as it was and the slug its archived Cards keep, in both languages (#1160)', () => {
+test('a Business line removed names the line as it was and the slug its archived Cards keep (#1160)', () => {
  const removed = describeEntry({ subject: 'company', action: 'business_line_removed', details: { slug: 'rs-learning', name: 'RS Learning' } });
  assert.deepEqual([removed.act, removed.obj, removed.from, removed.to], [['logActBusinessLineRemoved'], 'RS Learning', undefined, { text: 'rs-learning' }]);
- for (const language of ['en', 'ar']) assert.notEqual(i18n(language).t('logActBusinessLineRemoved'), 'logActBusinessLineRemoved', language);
+ assert.notEqual(i18n().t('logActBusinessLineRemoved'), 'logActBusinessLineRemoved');
 });
 
-test('a board made, renamed, deleted, exported or imported names the board, and a rename shows both its names, in both languages (#2162)', () => {
+test('a board made, renamed, deleted, exported or imported names the board, and a rename shows both its names (#2162)', () => {
  const cases={board_made:'logActBoardMade',board_renamed:'logActBoardRenamed',board_deleted:'logActBoardDeleted',board_exported:'logActBoardExported',board_imported:'logActBoardImported'};
  for(const [action,key] of Object.entries(cases)) {
   const entry=describeEntry({ subject: 'company', action, details: { slug: 'launch', name: 'Launch', ...action==='board_renamed'?{old_name:'Launch one'}:{} } });
   assert.deepEqual(entry.act,[key],action);
   assert.equal(entry.obj,'Launch',action);
-  for(const language of ['en','ar']) assert.notEqual(i18n(language).t(key),key,`${language} ${action}`);
+  assert.notEqual(i18n().t(key),key,action);
  }
  const renamed=describeEntry({ subject: 'company', action: 'board_renamed', details: { slug: 'launch', old_name: 'Launch one', name: 'Launch' } });
  assert.deepEqual([renamed.from,renamed.to],[{text:'Launch one'},{text:'Launch'}]);
 });
 
-test('a hub Skill installed, updated or removed names the Skill, and the Agent it was for or every Agent, in both languages (#1259)', () => {
+test('a hub Skill installed, updated or removed names the Skill, and the Agent it was for or every Agent (#1259)', () => {
  const forOne = describeEntry({ subject: 'company', action: 'skill_hub_installed', details: { skill: 'one-three-one-rule', for: 'agent', agent_name: 'Writer' } });
  assert.deepEqual([forOne.act, forOne.obj], [['logActSkillHubInstalledFor', { text: 'Writer' }], 'one-three-one-rule']);
  const forAll = describeEntry({ subject: 'company', action: 'skill_hub_updated', details: { skill: 'one-three-one-rule', for: 'company' } });
  assert.deepEqual([forAll.act, forAll.obj], [['logActSkillHubUpdatedEvery'], 'one-three-one-rule']);
  const removed = describeEntry({ subject: 'company', action: 'skill_hub_removed', details: { skill: 'one-three-one-rule', for: 'agent', agent_name: 'Writer' } });
  assert.deepEqual(removed.act, ['logActSkillHubRemovedFor', { text: 'Writer' }]);
- for (const act of ['Installed', 'Updated', 'Removed']) for (const who of ['For', 'Every']) for (const language of ['en', 'ar'])
-  assert.notEqual(i18n(language).t(`logActSkillHub${act}${who}`), `logActSkillHub${act}${who}`, language);
+ for (const act of ['Installed', 'Updated', 'Removed']) for (const who of ['For', 'Every'])
+  assert.notEqual(i18n().t(`logActSkillHub${act}${who}`), `logActSkillHub${act}${who}`);
 });
 
 test('with no row shown the log says nothing matches while the Company has rows, and that it is empty when it has none', () => {
@@ -663,7 +627,7 @@ test('a learned or improved Skill is marked as that Agent\'s Skill, and a remove
 });
 
 // #370: a memory or skill change whose Engine answer never confirmed it is logged by the worker's pass, and its row reads
-// as asked for, not done, and says it is not confirmed, in both languages; a confirmed one reads as done.
+// as asked for, not done, and says it is not confirmed; a confirmed one reads as done.
 test('a memory or skill change nobody confirmed reads as asked for and not confirmed, and a confirmed one as done', () => {
  const acts = { memory_reset: 'logActMemoryReset', memory_edit: 'logActMemoryEdit', memory_forget: 'logActMemoryForget', skill_written: 'logActSkillWritten', skill_enabled: 'logActSkillEnabled', skill_disabled: 'logActSkillDisabled' };
  for (const [action, act] of Object.entries(acts)) {
@@ -671,18 +635,17 @@ test('a memory or skill change nobody confirmed reads as asked for and not confi
   assert.deepEqual([row.act, row.to], [[`${act}Asked`, { text: 'Ads' }], { key: 'logUnconfirmed' }]);
   assert.deepEqual(describeEntry({ subject: 'agent', action, agent_id: lead, details: { agent_name: 'Ads' } }).act, [act, { text: 'Ads' }]);
  }
- assert.deepEqual(['en', 'ar'].map(language => [i18n(language).t('logActMemoryEditAsked', 'Ads'), i18n(language).t('logUnconfirmed')]),
-  [['asked to edit a note in the memory of Ads', 'Not confirmed'], ['طلب يعدّل ملاحظة في ذاكرة Ads', 'مش متأكد إنه حصل']]);
+ assert.deepEqual([i18n().t('logActMemoryEditAsked', 'Ads'), i18n().t('logUnconfirmed')], ['asked to edit a note in the memory of Ads', 'Not confirmed']);
 });
 
 test('a change of an Agent\'s look says which part changed, from what to what, and a reset says it is automatic again (#698)', () => {
- const words = (entry, language) => { const { t } = i18n(language); const say = value => value && ('key' in value ? t(value.key) : value.text); const [key, ...args] = entry.act; return [t(key, ...args.map(say)), say(entry.from), say(entry.to)]; };
+ const words = entry => { const { t } = i18n(); const say = value => value && ('key' in value ? t(value.key) : value.text); const [key, ...args] = entry.act; return [t(key, ...args.map(say)), say(entry.from), say(entry.to)]; };
  const colour = describeEntry({ subject: 'agent', action: 'agent_look_changed', agent_id: lead, details: { agent_name: 'Reach', part: 'colour', from: 'violet', to: 'rose', automatic: false } });
- assert.deepEqual(['en', 'ar'].map(language => words(colour, language)), [['changed the colour of Reach', 'Violet', 'Rose'], ['غيّر لون Reach', 'بنفسجي', 'وردي']]);
+ assert.deepEqual(words(colour), ['changed the colour of Reach', 'Violet', 'Rose']);
  const shape = describeEntry({ subject: 'agent', action: 'agent_look_changed', agent_id: lead, details: { agent_name: 'Reach', part: 'shape', from: 'circle', to: 'blob', automatic: false } });
- assert.deepEqual(['en', 'ar'].map(language => words(shape, language)), [['changed the shape of Reach', 'Circle', 'Soft blob'], ['غيّر شكل Reach', 'دايرة', 'فقاعة']]);
+ assert.deepEqual(words(shape), ['changed the shape of Reach', 'Circle', 'Soft blob']);
  const back = describeEntry({ subject: 'agent', action: 'agent_look_changed', agent_id: lead, details: { agent_name: 'Reach', part: 'temperament', from: 'dreamy', to: 'energetic', automatic: true } });
- assert.deepEqual(['en', 'ar'].map(language => words(back, language)), [['set the temperament of Reach back to automatic', 'Dreamy', 'Energetic'], ['رجّع طبع Reach تلقائي', 'حالم', 'نشيط']]);
+ assert.deepEqual(words(back), ['set the temperament of Reach back to automatic', 'Dreamy', 'Energetic']);
  // A value this version has no words for reads as it was kept, never guessed; a part it does not know reads as a change to the Agent.
  const unknown = describeEntry({ subject: 'agent', action: 'agent_look_changed', agent_id: lead, details: { agent_name: 'Reach', part: 'colour', from: 'violet', to: 'amber' } });
  assert.deepEqual(unknown.to, { text: 'amber' });
@@ -691,25 +654,25 @@ test('a change of an Agent\'s look says which part changed, from what to what, a
 });
 
 // #873 (spec #866): the Owner's Engine dashboard writes who opened it, each change made there with its page and kind, and
-// each refused action. A line reads by its words alone: no key, value or body, and every word in both languages.
-test('a visit to the Engine dashboard, a change made there and a refused action each read in both languages', () => {
- const say = (language, line) => { const { t } = i18n(language); const [key, ...args] = line.act; return t(key, ...args.map(arg => 'text' in arg ? arg.text : t(arg.key))); };
+// each refused action. A line reads by its words alone: no key, value or body, and every word.
+test('a visit to the Engine dashboard, a change made there and a refused action each read', () => {
+ const say = line => { const { t } = i18n(); const [key, ...args] = line.act; return t(key, ...args.map(arg => 'text' in arg ? arg.text : t(arg.key))); };
  const opened = describeEntry({ subject: 'company', action: 'engine_dashboard_opened', details: {} });
  assert.deepEqual(opened.act, ['logActDashboardOpened']);
- assert.deepEqual(['en', 'ar'].map(language => say(language, opened)), ['opened the Engine dashboard', 'فتح لوحة تحكم المحرك']);
+ assert.equal(say(opened), 'opened the Engine dashboard');
  const saved = describeEntry({ subject: 'company', action: 'engine_dashboard_changed', details: { page: 'keys', change: 'keySaved' } });
  // The page is a name: English keeps its capital inside the sentence.
  assert.deepEqual(saved.act, ['logActDashboardChanged', { key: 'logDashboardChangeKeySaved' }, { key: 'logDashboardPageKeys', proper: true }]);
- assert.deepEqual(['en', 'ar'].map(language => say(language, saved)), ['saved a key on the Keys page of the Engine dashboard', 'حفظ مفتاح في صفحة المفاتيح في لوحة تحكم المحرك']);
+ assert.equal(say(saved), 'saved a key on the Keys page of the Engine dashboard');
  const installed = describeEntry({ subject: 'company', action: 'engine_dashboard_changed', details: { page: 'plugins', change: 'pluginInstalled' } });
- assert.deepEqual(['en', 'ar'].map(language => say(language, installed)), ['installed a plugin on the Plugins page of the Engine dashboard', 'نزّل إضافة في صفحة المكوِّنات الإضافية في لوحة تحكم المحرك']);
+ assert.equal(say(installed), 'installed a plugin on the Plugins page of the Engine dashboard');
  const connected = describeEntry({ subject: 'company', action: 'engine_dashboard_changed', details: { page: 'channels', change: 'platformConnected' } });
- assert.deepEqual(['en', 'ar'].map(language => say(language, connected)), ['connected a messaging platform on the Channels page of the Engine dashboard', 'وصّل منصة رسايل في صفحة القنوات في لوحة تحكم المحرك']);
+ assert.equal(say(connected), 'connected a messaging platform on the Channels page of the Engine dashboard');
  const setting = describeEntry({ subject: 'company', action: 'engine_dashboard_changed', details: { page: 'config', change: 'settingSaved' } });
- assert.deepEqual(['en', 'ar'].map(language => say(language, setting)), ['saved a setting on the Config page of the Engine dashboard', 'حفظ إعداد في صفحة الإعدادات في لوحة تحكم المحرك']);
+ assert.equal(say(setting), 'saved a setting on the Config page of the Engine dashboard');
  // A change on a route no page is known for names no page; a page or kind this version has no words for reads plainly.
  const elsewhere = describeEntry({ subject: 'company', action: 'engine_dashboard_changed', details: { page: null, change: 'changed' } });
- assert.deepEqual(['en', 'ar'].map(language => say(language, elsewhere)), ['made a change on the Engine dashboard', 'عمل تغيير في لوحة تحكم المحرك']);
+ assert.equal(say(elsewhere), 'made a change on the Engine dashboard');
  const unknown = describeEntry({ subject: 'company', action: 'engine_dashboard_changed', details: { page: 'later', change: 'later' } });
  assert.deepEqual(unknown.act, ['logActDashboardChangedSomewhere', { key: 'logDashboardChangeChanged' }]);
  for (const [kind, en, ar] of [['engineKey', 'show a key', 'يشوف مفتاح'], ['hermesUpdate', 'update the Engine', 'يحدّث المحرك'],
@@ -717,17 +680,17 @@ test('a visit to the Engine dashboard, a change made there and a refused action 
   const refused = describeEntry({ subject: 'company', action: 'engine_dashboard_refused', details: { refused: kind } });
   // Its words name the Engine or an Agent: English keeps their capitals inside the sentence.
   assert.equal(refused.act[1].proper, true, kind);
-  assert.deepEqual(['en', 'ar'].map(language => say(language, refused)), [`tried to ${en} on the Engine dashboard and was refused`, `حاول ${ar} في لوحة تحكم المحرك واترفض`], kind);
+  assert.equal(say(refused), `tried to ${en} on the Engine dashboard and was refused`, kind);
  }
  assert.deepEqual(describeEntry({ subject: 'company', action: 'engine_dashboard_refused', details: { refused: 'later' } }).act, ['logActOther']);
  // From the review of #889: a refused action names its page when the line has one, and a change the Engine did not take
  // reads as a change that was not taken.
  const refusedOn = describeEntry({ subject: 'company', action: 'engine_dashboard_refused', details: { page: 'profiles', refused: 'agentProfile' } });
- assert.deepEqual(['en', 'ar'].map(language => say(language, refusedOn)), ['tried to make, rename or delete an Agent on the Profiles page of the Engine dashboard and was refused', 'حاول يعمل وكيل أو يغيّر اسمه أو يمسحه في صفحة الملفات الشخصية في لوحة تحكم المحرك واترفض']);
+ assert.equal(say(refusedOn), 'tried to make, rename or delete an Agent on the Profiles page of the Engine dashboard and was refused');
  const notTaken = describeEntry({ subject: 'company', action: 'engine_dashboard_rejected', details: { page: 'webhooks', change: 'added' } });
- assert.deepEqual(['en', 'ar'].map(language => say(language, notTaken)), ['tried to add something new on the Webhooks page of the Engine dashboard, and it was not taken', 'حاول يضيف حاجة جديدة في صفحة الويب هوكس في لوحة تحكم المحرك، وماتاخدش']);
+ assert.equal(say(notTaken), 'tried to add something new on the Webhooks page of the Engine dashboard, and it was not taken');
  const notTakenElsewhere = describeEntry({ subject: 'company', action: 'engine_dashboard_rejected', details: { change: 'changed' } });
- assert.deepEqual(['en', 'ar'].map(language => say(language, notTakenElsewhere)), ['tried to make a change on the Engine dashboard, and it was not taken', 'حاول يعمل تغيير في لوحة تحكم المحرك، وماتاخدش']);
+ assert.equal(say(notTakenElsewhere), 'tried to make a change on the Engine dashboard, and it was not taken');
  // Whatever else a row's details held, the line names none of it.
  const leaky = describeEntry({ subject: 'company', action: 'engine_dashboard_changed', details: { page: 'keys', change: 'keySaved', value: 'sk-secret', body: '{"value":"sk-secret"}' } });
  assert.ok(!JSON.stringify(leaky).includes('sk-secret'));
@@ -738,12 +701,12 @@ test('a visit to the Engine dashboard, a change made there and a refused action 
 test('an old row that changed a Card\'s project says where its work went, never the word Project', () => {
  const row = describeEntry({ subject: 'card', action: 'card_changed', details: { field: 'project_id', old_name: 'Spring', new_name: null } });
  assert.deepEqual([row.act, row.from, row.to], [['logActChanged', { key: 'logCardPlace' }], { text: 'Spring' }, { key: 'logNone' }]);
- assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logActChanged', i18n(language).t('logCardPlace'))), ['changed where the task’s work goes', 'غيّر مكان شغل المهمة']);
+ assert.deepEqual(i18n().t('logActChanged', i18n().t('logCardPlace')), 'changed where the task’s work goes');
 });
 
 // #1258: a Routine's text, its own model or its own Skills changed: the Agent is named in the act, the Routine is the
 // object, and what it changed to follows: the parts of its text, the model, the Skills, or the Agent's own put back.
-test('a Routine\'s text, model and Skills changed read with the Routine and what it changed to, in both languages', () => {
+test('a Routine\'s text, model and Skills changed read with the Routine and what it changed to', () => {
  const lead = '6a000000-0000-0000-0000-000000001258';
  const entry = (action, value) => describeEntry({ subject: 'agent', action, agent_id: lead, details: { agent_name: 'Ads', routine: 'Weekly ads', ...(value === undefined ? {} : { new: value }), change: '7a000000-0000-0000-0000-000000001258' } });
  const read = row => [row.act, row.obj, row.to];
@@ -753,20 +716,18 @@ test('a Routine\'s text, model and Skills changed read with the Routine and what
  assert.deepEqual(read(entry('routine_model_changed')).at(2), { key: 'logRoutineAgentModel' });
  assert.deepEqual(read(entry('routine_skills_changed', 'meta-ads, weekly-report')), [['logActRoutineSkillsChanged', { text: 'Ads' }], 'Weekly ads', { text: 'meta-ads, weekly-report' }]);
  assert.deepEqual(read(entry('routine_skills_changed')).at(2), { key: 'logRoutineAgentSkills' });
- assert.deepEqual(['en', 'ar'].map(language => [i18n(language).t('logActRoutineModelChanged', 'Ads'), i18n(language).t('logRoutineAgentSkills')]),
-  [['changed the model of a routine of Ads', 'the agent’s own skills'], ['غيّر موديل روتين لـAds', 'مهارات الوكيل نفسه']]);
+ assert.deepEqual([i18n().t('logActRoutineModelChanged', 'Ads'), i18n().t('logRoutineAgentSkills')], ['changed the model of a routine of Ads', 'the agent’s own skills']);
 });
 
-test('GPT-Live turned on or off for the Company names the engine and which way it went, in both languages (#1496)', () => {
+test('GPT-Live turned on or off for the Company names the engine and which way it went (#1496)', () => {
  assert.deepEqual(describeEntry({ subject: 'company', action: 'live_voice_on', details: {} }), { act: ['logActLiveVoiceOn'], obj: 'GPT-Live', from: undefined, to: undefined, note: undefined });
  assert.deepEqual(describeEntry({ subject: 'company', action: 'live_voice_off', details: {} }), { act: ['logActLiveVoiceOff'], obj: 'GPT-Live', from: undefined, to: undefined, note: undefined });
  assert.deepEqual(['logActLiveVoiceOn', 'logActLiveVoiceOff'].map(key => i18n('en').t(key)), ['turned on live voice conversations with', 'turned off live voice conversations with']);
- assert.deepEqual(['logActLiveVoiceOn', 'logActLiveVoiceOff'].map(key => i18n('ar').t(key)), ['شغّل المحادثات الصوتية المباشرة بـ', 'قفل المحادثات الصوتية المباشرة بـ']);
 });
 
 // #1547: a Routine the main Agent sent to the team chat for an Administrator is logged as the plugin's two acts, written
 // by record_main_agent_routine and record_main_agent_routine_team_chat; the second reads exactly as the row Settings'
-// "Send the result to the team chat" writes when turned on (log_routine_change), in both languages.
+// "Send the result to the team chat" writes when turned on (log_routine_change).
 test('the main Agent\'s Routine sent to the team chat reads the same line as Settings\' switch turned on', () => {
  const agent = '6a000000-0000-0000-0000-000000001547';
  // As log_agent_event writes Settings' row: the Agent's name, the Routine and the change's key (a null schedule stripped).
@@ -785,11 +746,10 @@ test('the main Agent\'s Routine sent to the team chat reads the same line as Set
  // A title the row left out because it matches what public.secret_like refuses: the Agent is named and no Routine (#2020).
  const withheld = describeEntry({ subject: 'agent', action: 'routine_paused', agent_id: agent, source: 'hermes_agent_audit', details: { agent_name: 'Reels Ideas', withheld: true, change: '7a000000-0000-0000-0000-000000002020' } });
  assert.deepEqual([withheld.act, withheld.obj], [['logActRoutinePaused', { text: 'Reels Ideas' }], undefined]);
- assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logActRoutineTeamChatOn', 'Reels Ideas')),
-  ['set a routine of Reels Ideas to send its results to the team chat', 'خلّى روتين لـReels Ideas يبعت نتايجه لشات الفريق']);
+ assert.deepEqual(i18n().t('logActRoutineTeamChatOn', 'Reels Ideas'), 'set a routine of Reels Ideas to send its results to the team chat');
 });
 
-test('a Task taken back, handed over or a Run ended from the Task window says so, in both languages (#2159)', () => {
+test('a Task taken back, handed over or a Run ended from the Task window says so (#2159)', () => {
  const task = { subject: 'company', agent_id: lead, details: { title: 'December ads', task: 'abc', change: '7a000000-0000-0000-0000-000000002159' } };
  const reclaimed = describeEntry({ ...task, action: 'task_reclaimed' });
  assert.deepEqual([reclaimed.act, reclaimed.obj], [['logActTaskReclaimed'], 'December ads']);
@@ -799,42 +759,39 @@ test('a Task taken back, handed over or a Run ended from the Task window says so
  assert.deepEqual(unassigned.act, ['logActTaskUnassigned']);
  const ended = describeEntry({ ...task, action: 'run_terminated' });
  assert.deepEqual([ended.act, ended.obj], [['logActRunTerminated'], 'December ads']);
- assert.deepEqual(['en', 'ar'].map(language => [i18n(language).t('logActTaskReclaimed'), i18n(language).t('logActTaskReassigned', 'SEO'), i18n(language).t('logActRunTerminated')]),
-  [['took the task back from its Agent', 'gave the task to SEO', 'ended a running run of the task'], [i18n('ar').t('logActTaskReclaimed'), i18n('ar').t('logActTaskReassigned', 'SEO'), i18n('ar').t('logActRunTerminated')]]);
- assert.ok(i18n('ar').t('logActTaskReclaimed') !== 'logActTaskReclaimed' && /[؀-ۿ]/.test(i18n('ar').t('logActRunTerminated')));
+ assert.deepEqual([i18n().t('logActTaskReclaimed'), i18n().t('logActTaskReassigned', 'SEO'), i18n().t('logActRunTerminated')], ['took the task back from its Agent', 'gave the task to SEO', 'ended a running run of the task']);
 });
 
-// #3339: a Task archived or restored from the board says so under the person, with the Task's title as it was, in both
-// languages; a row with no title still reads, without an object.
-test('a Task archived or restored from the board says so with its title, in both languages (#3339)', () => {
+// #3339: a Task archived or restored from the board says so under the person, with the Task's title as it was; a
+// row with no title still reads, without an object.
+test('a Task archived or restored from the board says so with its title (#3339)', () => {
  const archived = describeEntry({ subject: 'company', action: 'task_archived', details: { task: 't_1a2b3c4d', title: 'December ads' } });
  assert.deepEqual([archived.act, archived.obj], [['logActArchived'], 'December ads']);
  const restored = describeEntry({ subject: 'company', action: 'task_restored', details: { task: 't_1a2b3c4d', title: 'December ads' } });
  assert.deepEqual([restored.act, restored.obj], [['logActRestored'], 'December ads']);
  assert.deepEqual(describeEntry({ subject: 'company', action: 'task_archived', details: { task: 't_1a2b3c4d' } }).act, ['logActArchived']);
- assert.deepEqual(['en', 'ar'].map(language => [i18n(language).t('logActArchived'), i18n(language).t('logActRestored')]),
-  [['archived the task', 'restored the task'], ['أرشف المهمة', 'رجّع المهمة']]);
+ assert.deepEqual([i18n().t('logActArchived'), i18n().t('logActRestored')], ['archived the task', 'restored the task']);
 });
 
-// #2161: a Task deleted for good names the person and the Task's title as it was, in both languages.
-test('a Task deleted for good says so with its title as it was, in both languages (#2161)', () => {
+// #2161: a Task deleted for good names the person and the Task's title as it was.
+test('a Task deleted for good says so with its title as it was (#2161)', () => {
  const row = describeEntry({ subject: 'company', action: 'task_deleted', details: { task: 'abc', board: 'default', title: 'December ads', change: '7a000000-0000-0000-0000-000000002161' } });
  assert.deepEqual([row.act, row.obj], [['logActTaskDeleted'], 'December ads']);
  // A row with no title still reads, without an object.
  assert.deepEqual(describeEntry({ subject: 'company', action: 'task_deleted', details: { task: 'abc' } }).act, ['logActTaskDeleted']);
- assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logActTaskDeleted')), ['deleted the task for good', 'مسح المهمة نهائي']);
+ assert.deepEqual(i18n().t('logActTaskDeleted'), 'deleted the task for good');
 });
 
-// #2157: a Task made from the board names its maker, its title and the Engine's column it landed in, in both languages.
+// #2157: a Task made from the board names its maker, its title and the Engine's column it landed in.
 test('a Task made from the board reads as created, with its title and column', () => {
  const row = describeEntry({ subject: 'company', action: 'kanban_card_made', details: { task_id: 't_1a2b3c4d', title: 'December ad copy', column: 'triage' } });
  assert.deepEqual([row.act, row.obj, row.to], [['logActCardCreated'], 'December ad copy', { key: 'boardColTriage' }]);
- assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logActCardCreated')), ['created the task', 'عمل المهمة']);
+ assert.deepEqual(i18n().t('logActCardCreated'), 'created the task');
  // A row something left a column out of reads without the change, never as an empty line.
  assert.deepEqual(describeEntry({ subject: 'company', action: 'kanban_card_made', details: { title: 'A task' } }), { act: ['logActCardCreated'], obj: 'A task', from: undefined, to: undefined, note: undefined });
 });
 
-test('an Agent\'s name a row left out because it matches the secret check reads as Withheld, in both languages (#2297)', () => {
+test('an Agent\'s name a row left out because it matches the secret check reads as Withheld (#2297)', () => {
  const names = { agentName: () => 'Desk password: hunter2hunter2', withheld: 'Withheld' };
  // The Agent's name now is stored and exempt, but it is never read back into a row that marks its name withheld.
  const setting = describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, details: { field: 'about', withheld_agent_name: true } }, names);
@@ -852,24 +809,22 @@ test('an Agent\'s name a row left out because it matches the secret check reads 
  // A row that does not mark it is named as before.
  const plain = describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, details: { agent_name: 'Ads', field: 'about' } }, names);
  assert.deepEqual(plain.act, ['logActSettingChanged', { key: 'logFieldAbout' }, { text: 'Ads' }]);
- // The line as a person reads it, in both languages (the page passes the word of the language it draws in).
- const line = language => {
-  const row = describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, details: { field: 'about', withheld_agent_name: true } }, { ...names, withheld: i18n(language).t('logWithheld') });
-  return i18n(language).t(row.act[0], i18n(language).t(row.act[1].key), row.act[2].text);
- };
- assert.deepEqual(['en', 'ar'].map(line), ['changed the description in the settings of Withheld', 'غيّر الوصف في إعدادات محجوب']);
- assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logWithheld')), ['Withheld', 'محجوب']);
+ // The line as a person reads it (the page passes its word for a withheld name).
+ const { t } = i18n();
+ const row = describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, details: { field: 'about', withheld_agent_name: true } }, { ...names, withheld: t('logWithheld') });
+ assert.equal(t(row.act[0], t(row.act[1].key), row.act[2].text), 'changed the description in the settings of Withheld');
+ assert.deepEqual(i18n().t('logWithheld'), 'Withheld');
 });
 
 // #2983 (vault decision 0192): a Skill renamed off a name gtmworks reserves for a shared Skill reads as gtmworks renaming the
 // Agent's (or the Company's shared) Skill so every Agent reads the shared one, with its name before and after.
-test('a Skill renamed off a reserved name says whose it was, why, and its two names, in both languages', () => {
+test('a Skill renamed off a reserved name says whose it was, why, and its two names', () => {
  const row = (subject, details) => ({ subject, action: 'reserved_skill_renamed', actor_kind: 'system', actor_id: null, agent_id: subject === 'agent' ? 'a-1' : null, details });
  const agentRow = describeEntry(row('agent', { skill: 'task-drafts', renamed_to: 'task-drafts-own', agent_name: 'Faye', private: 'owners' }));
  assert.deepEqual([agentRow.act, agentRow.from, agentRow.to], [['logActReservedSkillRenamed', { text: 'Faye' }], { text: 'task-drafts' }, { text: 'task-drafts-own' }]);
  const spaceRow = describeEntry(row('company', { skill: 'task-drafts', renamed_to: 'task-drafts-own', private: 'owners' }));
  assert.deepEqual([spaceRow.act, spaceRow.from, spaceRow.to], [['logActReservedSharedSkillRenamed'], { text: 'task-drafts' }, { text: 'task-drafts-own' }]);
- for (const language of ['en', 'ar']) for (const words of ['logActReservedSkillRenamed', 'logActReservedSharedSkillRenamed']) assert.ok(i18n(language).t(words, 'Faye').trim() && i18n(language).t(words, 'Faye') !== words, `${language} ${words}`);
+ for (const words of ['logActReservedSkillRenamed', 'logActReservedSharedSkillRenamed']) assert.ok(i18n().t(words, 'Faye').trim() && i18n().t(words, 'Faye') !== words, `${words}`);
  assert.match(i18n('en').t('logActReservedSkillRenamed', 'Faye'), /^renamed a skill of Faye so the company’s shared skill can be used by every agent:$/);
 });
 
@@ -901,7 +856,7 @@ test('the kind filter names the kinds the log holds, and each act is one kind (#
  assert.deepEqual(logKinds, ['apps', 'agents', 'routines', 'skills', 'members', 'settings', 'tasks', 'conversations']);
  for (const kind of logKinds) {
   assert.ok(actionsOfKind(kind)?.length, kind);
-  for (const language of ['en', 'ar']) assert.notEqual(i18n(language).t(logKindLabels[kind]), logKindLabels[kind], `${language} ${kind}`);
+  assert.notEqual(i18n().t(logKindLabels[kind]), logKindLabels[kind], `${kind}`);
  }
  assert.equal(parseKind('apps'), 'apps');
  assert.equal(parseKind('nope'), 'all');
@@ -943,13 +898,11 @@ test('an automatic line says in plain words whether the reader must act (#3370)'
  assert.equal(automaticLineKey('channel_card_added'), 'logAutoChannelCardAdded');
  assert.equal(automaticLineKey('password_link_made'), 'logAutoPasswordLinkMade');
  assert.equal(automaticLineKey('app_connected'), 'logAutoNothingNeeded');
- assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logAutoSkillRenamed')),
-  ['Nothing broke: the skill is still there under its new name, and nothing is needed from you.', 'مفيش حاجة اتكسرت: المهارة لسه موجودة باسمها الجديد، ومش مطلوب منك حاجة.']);
- assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logAutoNothingNeeded')),
-  ['gtmworks did this on its own, and nothing is needed from you.', 'gtmworks عمل ده لوحده، ومش مطلوب منك حاجة.']);
+ assert.deepEqual(i18n().t('logAutoSkillRenamed'), 'Nothing broke: the skill is still there under its new name, and nothing is needed from you.');
+ assert.deepEqual(i18n().t('logAutoNothingNeeded'), 'gtmworks did this on its own, and nothing is needed from you.');
  // The Fallback line names the model whose accounts ran out, and a password link's line keeps the record rather than
  // claiming the link still works (review of #3370).
  assert.match(i18n('en').t('logAutoFallbackUsed'), /usual model ran out/);
  assert.match(i18n('en').t('logAutoPasswordLinkMade'), /record of the link being made; it does not say whether the link still works/);
- for (const language of ['en', 'ar']) for (const key of ['logAutoFallbackUsed', 'logAutoPasswordLinkMade']) assert.notEqual(i18n(language).t(key), key, `${language} ${key}`);
+ for (const key of ['logAutoFallbackUsed', 'logAutoPasswordLinkMade']) assert.notEqual(i18n().t(key), key, `${key}`);
 });

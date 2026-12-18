@@ -8,5 +8,5 @@ decision: new (#616)
 
 ## Cases
 
-| `settings-about.spec.ts` "Your account: System follows the device, and Light or Dark stays chosen whatever the device shows" | stays | Added with #616. The account's look through the server: the saved choice in the database and on the server-drawn page after a reload, and the device's own setting followed only under System, which the browser emulates. |
-| `settings-about.spec.ts` "About shows the installed version, What's new from the release notes and the licenses, in English and Arabic" | stays | Added with #616. The version the running server was started as, the shipped release notes in both interface languages with the language changed through Your account, and the license files served by the app's own route. |
+| `settings-about.spec.ts` "Your account holds no theme choice: the page is dark on a dark device and on a light one" | stays | Added with #616. The account's look through the server: the saved choice in the database and on the server-drawn page after a reload, and the device's own setting followed only under System, which the browser emulates. Since #3700 one English, dark test (ADR 0070). |
+| `settings-about.spec.ts` "About shows the installed version, What's new from the release notes and the licenses" | stays | Added with #616. The version the running server was started as, the shipped release notes in both interface languages with the language changed through Your account, and the license files served by the app's own route. Since #3700 one English, dark test (ADR 0070). |

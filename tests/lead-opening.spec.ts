@@ -1,15 +1,14 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
 
-// #434, on the app with the fake Engine: Lead opens a new Company's first Conversation, in its Owner's language, once
+// #434, on the app with the fake Engine: Lead opens a new Company's first Conversation, in English, once
 // the Company has a model; before that the #422 notice shows and nothing is opened. It happens once: a reload, a second
 // visit to Lead's chat, or signing out and in again opens nothing more. The Owner's answer is met with the first Agent
 // to make and the "Make it?" chips: since #1511 its message is a Turn on the Engine's chat socket, whose fake model asks
 // that question with the Engine's own clarify as the message's `CALL` line says (tests/fake-hermes-socket.mjs).
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const query=(sql:string)=>laneRunAsync(sql);
 const omar='20000000-0000-0000-0000-000000000001';
 const companies={en:{id:'10000000-0000-0000-0000-000000000001',slug:'rs-learning',lead:'e4340000-0000-0000-0000-000000000001'},
  ar:{id:'10000000-0000-0000-0000-000000000002',slug:'rs-consultations',lead:'e4340000-0000-0000-0000-000000000002'}};
@@ -30,7 +29,7 @@ test.beforeAll(async({},testInfo)=>{
  }
  // The answer the Owner chose is what the model's reply says.
  fake.settings.chat.replyFrom=(reply:string,answers:{responses?:{user_response?:unknown}[]}[])=>answers.some(answer=>answer?.responses?.[0]?.user_response==='Make it')?'Course Writer is on the team now.':reply;
- query(`do $$ begin
+ await query(`do $$ begin
   update public.hermes_agents set is_default=false where company_id in ('${companies.en.id}','${companies.ar.id}') and is_default;
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
    ('${companies.en.lead}','${companies.en.id}','e4340000-0000-0000-0000-000000000011','Lead',true,'${profilesOf(companies.en.id).co}'),
@@ -44,8 +43,8 @@ test.beforeAll(async({},testInfo)=>{
 test.afterAll(async()=>{ await fake?.close(); });
 
 // The Conversation Lead opened is marked on its row (#883: its words are the Engine session's first Run's, never stored).
-const openings=(company:string)=>JSON.parse(query(`select v.id,v.person_id from public.conversations v where v.company_id='${company}' and v.lead_opening`));
-const conversationCount=(company:string)=>JSON.parse(query(`select count(*)::int as n from public.conversations where company_id='${company}'`))[0].n;
+const openings=async(company:string)=>(await laneRowsAsync(`select v.id,v.person_id from public.conversations v where v.company_id='${company}' and v.lead_opening`));
+const conversationCount=async(company:string)=>(await laneRowsAsync(`select count(*)::int as n from public.conversations where company_id='${company}'`))[0].n;
 const leadTurns=(page:Page)=>page.locator('.turns > li[data-author="agent"]');
 
 test('without a model the notice shows and nothing opens; once a key is there, Lead has opened the first Conversation, in English, and only once',async({page,browser})=>{
@@ -54,7 +53,7 @@ test('without a model the notice shows and nothing opens; once a key is there, L
  await signIn(page,'omar@example.com',`/c/${slug}/chat`);
  await expect(page.locator('.composer-area [data-no-model]')).toBeVisible();
  await expect(page).toHaveURL(`/c/${slug}/chat`);
- expect(openings(id)).toEqual([]);
+ expect(await openings(id)).toEqual([]);
 
  fake.settings.profiles.get(profilesOf(id).space)!.env={...key};
  await page.goto(`/c/${slug}/chat`);
@@ -66,7 +65,7 @@ test('without a model the notice shows and nothing opens; once a key is there, L
  await expect(leadTurns(page)).toContainText('Who buys it?');
  await expect(leadTurns(page)).toContainText('What’s the goal right now?');
  await expect(page.locator('.composer-area [data-no-model]')).toHaveCount(0);
- expect(openings(id)).toEqual([{id:conversation,person_id:omar}]);
+ expect(await openings(id)).toEqual([{id:conversation,person_id:omar}]);
 
  // A reload, Lead's chat again and a new sign-in open nothing more: until the Owner answers, Lead's chat goes back to it.
  await page.reload();
@@ -79,14 +78,14 @@ test('without a model the notice shows and nothing opens; once a key is there, L
   await expect(again).toHaveURL(`/c/${slug}/conversations/${conversation}`);
   await expect(leadTurns(again)).toHaveCount(1);
  } finally { await other.close(); }
- expect(openings(id)).toEqual([{id:conversation,person_id:omar}]);
- expect(conversationCount(id)).toBe(1);
+ expect(await openings(id)).toEqual([{id:conversation,person_id:omar}]);
+ expect(await conversationCount(id)).toBe(1);
 });
 
 test('the Owner\'s answer is met with the first Agent to make and the Make it chips, and the answered opening leaves Lead\'s chat empty',async({page})=>{
  test.setTimeout(120000);
  const {id,slug}=companies.en;
- const [{id:conversation}]=openings(id);
+ const [{id:conversation}]=await openings(id);
  await signIn(page,'omar@example.com',`/c/${slug}/conversations/${conversation}`);
  await page.getByLabel('Message',{exact:true}).fill(`We sell Excel courses to accountants. The goal now is 100 sign-ups this month.\nCALL clarify ${JSON.stringify({question,choices:['Make it','Not now']})}`);
  await page.getByRole('button',{name:'Send',exact:true}).click();
@@ -101,16 +100,16 @@ test('the Owner\'s answer is met with the first Agent to make and the Make it ch
  await page.goto(`/c/${slug}/chat`);
  await expect(page).toHaveURL(`/c/${slug}/chat`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible();
- expect(openings(id)).toEqual([{id:conversation,person_id:omar}]);
+ expect(await openings(id)).toEqual([{id:conversation,person_id:omar}]);
 });
 
-test('an Arabic Owner finds the opening in Egyptian Arabic',async({page})=>{
+test('an Owner whose stored language was Arabic finds the opening in English, in a Company that had its key from the start',async({page})=>{
  const {id,slug}=companies.ar;
- query(`update public.people set language='ar' where id='${omar}'`);
+ await query(`update public.people set language='ar' where id='${omar}'`);
  await signIn(page,'omar@example.com',`/c/${slug}/chat`);
  await expect(page).toHaveURL(new RegExp(`/c/${slug}/conversations/[0-9a-f-]{36}$`));
- await expect(page.locator('html')).toHaveAttribute('lang','ar');
- await expect(leadTurns(page)).toContainText('أهلاً يا عمر، أنا Lead، وأنا اللي بدير فريق وكلاء R&S Consultations.');
- await expect(leadTurns(page)).toContainText('R&S Consultations بتبيع إيه؟');
- expect(openings(id)).toHaveLength(1);
+ await expect(page.locator('html')).toHaveAttribute('lang','en');
+ await expect(leadTurns(page)).toContainText('Hi عمر, I’m Lead, and I manage R&S Consultations’s team of agents.');
+ await expect(leadTurns(page)).toContainText('What does R&S Consultations sell?');
+ expect(await openings(id)).toHaveLength(1);
 });

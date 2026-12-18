@@ -7,7 +7,6 @@ import AppsSection from '@/app/settings-apps';
 import { useAppsReader } from '@/app/apps-sheet-open';
 import { useCompanyApps, retestApp, readApps, appsChanged, useSignedIn, useHeldApps, useAppsChanges, useAppsBusy } from '@/app/company-apps-read';
 import type { AppItem } from '@/app/settings-apps-client';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { apps } from '@/lib/app-catalogue.mjs';
 import { settingsReads } from '@/lib/settings-part-queue.mjs';
 
@@ -47,7 +46,7 @@ test('one page draw makes one read of the apps and one test of each app that is 
  const company = `c-once-${++companies}`;
  const Parts = () => <><AppsSection slug="rs" company={company} owner failed={false}/><Second company={company}/></>;
  function Second({ company }: { company: string }) { useCompanyApps(useAppsReader(company)); return null; }
- await render(<LanguageProvider language="en"><AppsSheetProvider company={company} person="p-owner" owner rtl={false}><Parts/></AppsSheetProvider></LanguageProvider>);
+ await render(<><AppsSheetProvider company={company} person="p-owner" owner><Parts/></AppsSheetProvider></>);
  await expect.poll(() => asked.tests.length, { timeout: 4000 }).toBe(2);
  await new Promise(resolve => setTimeout(resolve, 100));
  expect(asked.lists).toBe(1);
@@ -58,9 +57,9 @@ test('one page draw makes one read of the apps and one test of each app that is 
 test('a test asked again for an app is the one that answers: the older test\'s answer, landing last, never replaces it', async () => {
  const asked = engine([item('linear', 'checking')]);
  const company = `c-order-${++companies}`;
- const reader = { company, person: '', language: 'en' };
+ const reader = { company, person: '' };
  function Show() { const held = useCompanyApps(reader); return <p data-state>{held?.find(each => each.key === 'linear')?.state ?? 'none'}</p>; }
- await render(<LanguageProvider language="en"><Show/></LanguageProvider>);
+ await render(<><Show/></>);
  await expect.poll(() => asked.answers.length, { timeout: 4000 }).toBe(1);
  retestApp(reader, 'linear');
  await expect.poll(() => asked.answers.length, { timeout: 4000 }).toBe(2);
@@ -76,9 +75,9 @@ test('a test asked again for an app is the one that answers: the older test\'s a
 test('an older test that answers first does not stop the newer one from answering after it', async () => {
  const asked = engine([item('linear', 'checking')]);
  const company = `c-first-${++companies}`;
- const reader = { company, person: '', language: 'en' };
+ const reader = { company, person: '' };
  function Show() { const held = useCompanyApps(reader); return <p data-state>{held?.find(each => each.key === 'linear')?.state ?? 'none'}</p>; }
- await render(<LanguageProvider language="en"><Show/></LanguageProvider>);
+ await render(<><Show/></>);
  await expect.poll(() => asked.answers.length, { timeout: 4000 }).toBe(1);
  retestApp(reader, 'linear');
  await expect.poll(() => asked.answers.length, { timeout: 4000 }).toBe(2);
@@ -102,33 +101,33 @@ function held(list: () => AppItem[], person = 'p-a') {
  return lists;
 }
 
-test('a change to an app lets go of every language\'s read still on its way, so none is given a list from before the change', async () => {
+test('a change to an app lets go of the read still on its way, so the page is never given a list from before the change', async () => {
  const lists = held(() => [item('linear', 'checking')]);
- const company = `c-languages-${++companies}`;
- const arabic = { company, person: '', language: 'ar' };
- void readApps(arabic);
+ const company = `c-change-${++companies}`;
+ const reader = { company, person: '' };
+ void readApps(reader);
  await expect.poll(() => lists.length, { timeout: 4000 }).toBe(1);
- void appsChanged({ company, person: '', language: 'en' });
- // The change reads its own language and asks the Arabic read again (#3236): a read of its own, not the one begun before it.
- await expect.poll(() => lists.length, { timeout: 4000 }).toBe(3);
- // The Arabic page asking now is given that new read, never the retired one.
- void readApps(arabic);
+ void appsChanged(reader);
+ // The change asks the list again (#3236): a read of its own, not the one begun before it.
+ await expect.poll(() => lists.length, { timeout: 4000 }).toBe(2);
+ // The page asking now is given that new read, never the retired one.
+ void readApps(reader);
  await new Promise(resolve => setTimeout(resolve, 50));
- expect(lists.length).toBe(3);
+ expect(lists.length).toBe(2);
  lists.forEach(answer => answer([item('linear', 'off')]));
 });
 
 test('a list read that began under an earlier sign-in takes no place in the order of the one that follows it', async () => {
  const lists = held(() => []);
  const company = `c-epoch-${++companies}`;
- const as = (person: string) => ({ company, person, language: 'en' });
+ const as = (person: string) => ({ company, person });
  let show = (person: string) => {};
  function Show() {
   const [person, setPerson] = useState('p-a'); show = setPerson; useSignedIn(person);
   const apps = useHeldApps(as('p-a'));
   return <p data-state>{apps?.find(each => each.key === 'linear')?.state ?? 'none'}</p>;
  }
- await render(<LanguageProvider language="en"><Show/></LanguageProvider>);
+ await render(<><Show/></>);
  await vi.waitFor(() => expect(document.querySelector('[data-state]')).not.toBeNull());
  // A's first read lands, so its later reads (after two changes) are the ones still on their way.
  void readApps(as('p-a'));
@@ -167,10 +166,10 @@ test('a change made in another tab, or a tab come back to after a while, reads t
   return Promise.resolve(Response.json({ apps: list }));
  });
  const company = `c-tabs-${++companies}`;
- const reader = { company, person: '', language: 'en' };
+ const reader = { company, person: '' };
  function Show() { const held = useCompanyApps(reader); const changed = useAppsChanges(); return <p data-state data-changes={changed}>{held ? held.map(each => each.key).join(',') || 'none' : 'reading'}</p>; }
  const changes = () => Number(document.querySelector('[data-state]')?.getAttribute('data-changes'));
- await render(<LanguageProvider language="en"><Show/></LanguageProvider>);
+ await render(<><Show/></>);
  await expect.poll(() => document.querySelector('[data-state]')?.textContent, { timeout: 4000 }).toBe('linear');
  // Another tab removes it and says so.
  list = [];
@@ -216,9 +215,9 @@ function heldReads(person = 'p-before') {
 test('a tab come back to reads its kept list at once while a Settings part is read, and tells what changed', async () => {
  const asked = heldReads();
  const company = `c-back-now-${++companies}`;
- const reader = { company, person: '', language: 'en' };
+ const reader = { company, person: '' };
  function Show() { const held = useCompanyApps(reader); const changed = useAppsChanges(); return <p data-back data-changes={changed}>{held ? held.map(each => each.key).join(',') || 'none' : 'reading'}</p>; }
- await render(<LanguageProvider language="en"><Show/></LanguageProvider>);
+ await render(<><Show/></>);
  await expect.poll(() => document.querySelector('[data-back]')?.textContent, { timeout: 4000 }).toBe('linear');
  const before = Number(document.querySelector('[data-back]')?.getAttribute('data-changes'));
  const lists = asked.lists;
@@ -236,11 +235,11 @@ test('a tab come back to reads its kept list at once while a Settings part is re
 test('a change heard from another tab reads the list at once while a Settings part is read', async () => {
  const asked = heldReads();
  const company = `c-heard-now-${++companies}`;
- const reader = { company, person: '', language: 'en' };
+ const reader = { company, person: '' };
  await readApps(reader, { now: true });
  // The channel listens once a part has asked for the list through the hook.
  function Show() { useCompanyApps(reader); return null; }
- await render(<LanguageProvider language="en"><Show/></LanguageProvider>);
+ await render(<><Show/></>);
  await new Promise(resolve => setTimeout(resolve, 50));
  const lists = asked.lists;
  const part = settingsReads.hold();
@@ -254,7 +253,7 @@ test('a change heard from another tab reads the list at once while a Settings pa
 test('a read a change retires while it waits behind Settings\' reads is never sent, nor woken by a later read', async () => {
  const asked = heldReads();
  const company = `c-retired-${++companies}`;
- const reader = { company, person: '', language: 'en' };
+ const reader = { company, person: '' };
  await readApps(reader, { now: true });
  const lists = asked.lists;
  const part = settingsReads.hold();
@@ -279,7 +278,7 @@ test('a read a sign-in retires while it waits behind Settings\' reads is never s
  const company = `c-retired-sign-in-${++companies}`;
  function SignedIn({ person }: { person: string }) { useSignedIn(person); return null; }
  const screen = await render(<SignedIn person="p-before"/>);
- const reader = { company, person: 'p-before', language: 'en' };
+ const reader = { company, person: 'p-before' };
  await readApps(reader, { now: true });
  const lists = asked.lists;
  const part = settingsReads.hold();
@@ -308,9 +307,9 @@ function answeredByHand(kept: AppItem[] | null) {
 test('a change heard from another tab while the first read is on its way reads the list again', async () => {
  const lists = answeredByHand(null);
  const company = `c-heard-first-${++companies}`;
- const reader = { company, person: '', language: 'en' };
+ const reader = { company, person: '' };
  function Show() { const held = useCompanyApps(reader); return <p data-first>{held ? held.map(each => each.key).join(',') || 'none' : 'reading'}</p>; }
- await render(<LanguageProvider language="en"><Show/></LanguageProvider>);
+ await render(<><Show/></>);
  await expect.poll(() => lists.length, { timeout: 2000 }).toBe(1);
  const other = new BroadcastChannel('gtmworks-apps');
  try {
@@ -325,9 +324,9 @@ test('a change heard from another tab while the first read is on its way reads t
 test('a retired read the server refuses still drops the list the web process kept', async () => {
  const lists = answeredByHand([item('linear', 'connected')]);
  const company = `c-retired-refused-${++companies}`;
- const reader = { company, person: '', language: 'en' };
+ const reader = { company, person: '' };
  function Show() { const held = useCompanyApps(reader); return <p data-refused>{held === null ? 'unreadable' : held ? held.map(each => each.key).join(',') || 'none' : 'reading'}</p>; }
- await render(<LanguageProvider language="en"><Show/></LanguageProvider>);
+ await render(<><Show/></>);
  await expect.poll(() => document.querySelector('[data-refused]')?.textContent, { timeout: 2000 }).toBe('linear');
  await expect.poll(() => lists.length, { timeout: 2000 }).toBe(1);
  const other = new BroadcastChannel('gtmworks-apps');
@@ -346,9 +345,9 @@ test('a retired read the server refuses still drops the list the web process kep
 test('a kept list a failed read carried forward is dropped when the retired read it replaced is refused after it', async () => {
  const lists = answeredByHand([item('linear', 'connected')]);
  const company = `c-carried-refused-${++companies}`;
- const reader = { company, person: '', language: 'en' };
+ const reader = { company, person: '' };
  function Show() { const held = useCompanyApps(reader); return <p data-carried>{held === null ? 'unreadable' : held ? held.map(each => each.key).join(',') || 'none' : 'reading'}</p>; }
- await render(<LanguageProvider language="en"><Show/></LanguageProvider>);
+ await render(<><Show/></>);
  await expect.poll(() => document.querySelector('[data-carried]')?.textContent, { timeout: 2000 }).toBe('linear');
  await expect.poll(() => lists.length, { timeout: 2000 }).toBe(1);
  const other = new BroadcastChannel('gtmworks-apps');
@@ -372,9 +371,9 @@ test('a kept list that answers after a retired read was refused is not drawn', a
   return new Promise<Response>(resolve => lists.push(resolve));
  });
  const company = `c-refused-before-kept-${++companies}`;
- const reader = { company, person: '', language: 'en' };
+ const reader = { company, person: '' };
  function Show() { const held = useHeldApps(reader); return <p data-late>{held === null ? 'unreadable' : held ? held.map(each => each.key).join(',') || 'none' : 'reading'}</p>; }
- await render(<LanguageProvider language="en"><Show/></LanguageProvider>);
+ await render(<><Show/></>);
  void readApps(reader, { now: true });
  await expect.poll(() => lists.length, { timeout: 2000 }).toBe(1);
  void appsChanged(reader);
@@ -399,9 +398,9 @@ test('a list answered for another person than the one the tab draws is not drawn
   return Promise.resolve(Response.json({ apps: [item('linear', 'connected')], person: 'p-other' }));
  });
  const company = `c-other-person-${++companies}`;
- const reader = { company, person: 'p-me', language: 'en' };
+ const reader = { company, person: 'p-me' };
  function Show() { useSignedIn('p-me'); const held = useCompanyApps(reader, { shows: true }); const busy = useAppsBusy(reader); return <p data-whose data-busy={String(busy)}>{held === null ? 'unreadable' : held ? held.map(each => each.key).join(',') || 'none' : 'reading'}</p>; }
- await render(<LanguageProvider language="en"><Show/></LanguageProvider>);
+ await render(<><Show/></>);
  await expect.poll(() => document.querySelector('[data-whose]')?.textContent, { timeout: 2000 }).toBe('unreadable');
  expect(document.querySelector('[data-whose]')?.getAttribute('data-busy')).toBe('false');
 });
@@ -427,19 +426,19 @@ test('an app\'s test answered for another person than the one the tab draws does
   return Promise.resolve(Response.json({ apps: [item('linear', 'checking')], person: 'p-mine' }));
  });
  const company = `c-other-test-${++companies}`;
- const reader = { company, person: 'p-mine', language: 'en' };
+ const reader = { company, person: 'p-mine' };
  const asked = vi.fn();
  const real = globalThis.fetch; vi.stubGlobal('fetch', (url: string) => { if (url.includes('&test=')) asked(); return real(url); });
  const pending = heldRetries();
  try {
   function Show({ person }: { person: string }) { useSignedIn(person); const held = useCompanyApps(reader, { shows: true }); return <p data-test-whose>{held?.find(each => each.key === 'linear')?.state ?? 'none'}</p>; }
-  const screen = await render(<LanguageProvider language="en"><Show person="p-mine"/></LanguageProvider>);
+  const screen = await render(<><Show person="p-mine"/></>);
   await expect.poll(() => document.querySelector('[data-test-whose]')?.textContent, { timeout: 2000 }).toBe('checking');
   await expect.poll(() => asked.mock.calls.length, { timeout: 2000 }).toBe(1);
   await expect.poll(() => pending.retries.length, { timeout: 2000, message: 'the foreign answer is a failed test, asked again' }).toBe(1);
   expect(document.querySelector('[data-test-whose]')?.textContent).toBe('checking');
   // The case ends with another person signed in, so the retry it holds no longer speaks for its reader and sends nothing.
-  await screen.rerender(<LanguageProvider language="en"><Show person="p-gone"/></LanguageProvider>);
+  await screen.rerender(<><Show person="p-gone"/></>);
   pending.retries.splice(0).forEach(retry => retry());
   await new Promise(resolve => setTimeout(resolve, 100));
   expect(asked.mock.calls.length, 'the retry of the person before sends no test').toBe(1);
@@ -460,18 +459,18 @@ test('an app\'s test answered for another person each time ends, after its retri
  const quick = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((run: () => void, ms?: number) => real(run, ms !== undefined && ms >= 3000 ? 1 : ms)) as typeof setTimeout);
  try {
   const company = `c-other-test-retries-${++companies}`;
-  const reader = { company, person: 'p-mine', language: 'en' };
+  const reader = { company, person: 'p-mine' };
   function Show() { useSignedIn('p-mine'); const held = useCompanyApps(reader, { shows: true }); const busy = useAppsBusy(reader); return <p data-retried data-busy={String(busy)}>{held?.find(each => each.key === 'linear')?.state ?? 'none'}</p>; }
-  await render(<LanguageProvider language="en"><Show/></LanguageProvider>);
+  await render(<><Show/></>);
   await expect.poll(() => asked.mock.calls.length, { timeout: 4000 }).toBe(6);
   await expect.poll(() => document.querySelector('[data-retried]')?.getAttribute('data-busy'), { timeout: 2000 }).toBe('false');
   expect(document.querySelector('[data-retried]')?.textContent, 'the app stays as its list read it').toBe('checking');
  } finally { quick.mockRestore(); }
 });
 
-// #3261: a refusal is the person's, of the Company, whatever language it was read in: a list the web process kept in another
-// language, carried forward by a read that failed, is dropped too, and its kept answers are not drawn after it.
-test('a refusal in one language drops another language\'s list a failed read carried forward, and its later kept answer, and leaves a list read itself', async () => {
+// #3261: a refusal is the person's, of the Company: a list the web process kept, carried forward by a read that failed, is
+// dropped, and its kept answers are not drawn after it.
+test('a refusal drops a list a failed read carried forward, and its later kept answer', async () => {
  const lists: ((response: Response) => void)[] = [];
  let kept: object = { apps: [item('linear', 'connected')], readAt: 1, kept: true };
  vi.stubGlobal('fetch', (url: string) => {
@@ -480,35 +479,29 @@ test('a refusal in one language drops another language\'s list a failed read car
   if (address.searchParams.has('test')) return Promise.resolve(tested('connected'));
   return new Promise<Response>(resolve => lists.push(resolve));
  });
- const company = `c-refused-languages-${++companies}`;
- const arabic = { company, person: '', language: 'ar' }; const english = { company, person: '', language: 'en' }; const french = { company, person: '', language: 'fr' };
+ const company = `c-refused-carried-${++companies}`;
+ const reader = { company, person: '' };
  const words = (held: AppItem[] | null | undefined) => held === null ? 'unreadable' : held ? held.map(each => each.key).join(',') || 'none' : 'reading';
- function Show() { return <><p data-arabic>{words(useHeldApps(arabic))}</p><p data-french>{words(useHeldApps(french))}</p></>; }
- await render(<LanguageProvider language="ar"><Show/></LanguageProvider>);
- const shown = () => document.querySelector('[data-arabic]')?.textContent;
- void readApps(arabic, { now: true });
+ function Show() { return <p data-carried-refused>{words(useHeldApps(reader))}</p>; }
+ await render(<><Show/></>);
+ const shown = () => document.querySelector('[data-carried-refused]')?.textContent;
+ void readApps(reader, { now: true });
  await expect.poll(shown, { timeout: 2000 }).toBe('linear');
  await expect.poll(() => lists.length, { timeout: 2000 }).toBe(1);
  lists[0](new Response('{}', { status: 500 }));
  await new Promise(resolve => setTimeout(resolve, 50));
  expect(shown(), 'the failed read carries the kept list forward').toBe('linear');
  kept = { kept: false };
- // A French list this tab read itself (`fresh`) is the person's own read, and the refusal leaves it.
- void readApps(french, { now: true });
+ void readApps(reader, { now: true });
  await expect.poll(() => lists.length, { timeout: 2000 }).toBe(2);
- lists[1](Response.json({ apps: [item('klaviyo', 'connected')] }));
- await expect.poll(() => document.querySelector('[data-french]')?.textContent, { timeout: 2000 }).toBe('klaviyo');
- void readApps(english, { now: true });
- await expect.poll(() => lists.length, { timeout: 2000 }).toBe(3);
- lists[2](new Response('{}', { status: 403 }));
+ lists[1](new Response('{}', { status: 403 }));
  await expect.poll(shown, { timeout: 2000 }).toBe('unreadable');
- expect(document.querySelector('[data-french]')?.textContent, 'a list read itself stays').toBe('klaviyo');
  kept = { apps: [item('notion', 'connected')], readAt: 1, kept: true };
- void readApps(arabic, { now: true });
- await expect.poll(() => lists.length, { timeout: 2000 }).toBe(4);
+ void readApps(reader, { now: true });
+ await expect.poll(() => lists.length, { timeout: 2000 }).toBe(3);
  await new Promise(resolve => setTimeout(resolve, 100));
  expect(shown(), 'a kept answer after the refusal is not drawn').toBe('unreadable');
- lists[3](new Response('{}', { status: 500 }));
+ lists[2](new Response('{}', { status: 500 }));
  await new Promise(resolve => setTimeout(resolve, 50));
  expect(shown()).toBe('unreadable');
 });
@@ -525,18 +518,19 @@ test('a refusal naming another person keeps this reader\'s kept list; one naming
   return Promise.resolve(Response.json({ error: 'appsNotAllowed', person: refused }, { status: 403 }));
  });
  const company = `c-refused-whom-${++companies}`; const other = `c-refused-me-${++companies}`;
- const english = { company, person: 'p-me', language: 'en' }; const arabic = { company, person: 'p-me', language: 'ar' };
- const mine = { company: other, person: 'p-me', language: 'en' };
+ const later = `c-refused-later-${++companies}`;
+ const english = { company, person: 'p-me' }; const fresh = { company: later, person: 'p-me' };
+ const mine = { company: other, person: 'p-me' };
  const words = (held: AppItem[] | null | undefined) => held === null ? 'unreadable' : held ? held.map(each => each.key).join(',') || 'none' : 'reading';
- function Show() { useSignedIn('p-me'); return <><p data-en>{words(useHeldApps(english))}</p><p data-ar>{words(useHeldApps(arabic))}</p><p data-mine>{words(useHeldApps(mine))}</p></>; }
- await render(<LanguageProvider language="en"><Show/></LanguageProvider>);
+ function Show() { useSignedIn('p-me'); return <><p data-en>{words(useHeldApps(english))}</p><p data-fresh>{words(useHeldApps(fresh))}</p><p data-mine>{words(useHeldApps(mine))}</p></>; }
+ await render(<><Show/></>);
  const text = (part: string) => document.querySelector(`[data-${part}]`)?.textContent;
  await readApps(english, { now: true });
  await new Promise(resolve => setTimeout(resolve, 50));
  expect(text('en'), 'the refusal of another person leaves this reader\'s kept list').toBe('linear');
  kept = [item('notion', 'connected')];
- await readApps(arabic, { now: true });
- await expect.poll(() => text('ar'), { timeout: 2000, message: 'a later kept answer is drawn' }).toBe('notion');
+ await readApps(fresh, { now: true });
+ await expect.poll(() => text('fresh'), { timeout: 2000, message: 'a later kept answer is drawn' }).toBe('notion');
  refused = 'p-me'; kept = [item('linear', 'connected')];
  await readApps(mine, { now: true });
  await expect.poll(() => text('mine'), { timeout: 2000 }).toBe('unreadable');
@@ -549,9 +543,9 @@ test('a failed test\'s retry for a list read again sends nothing, and leaves the
  const pending = heldRetries();
  try {
   const company = `c-retry-relisted-${++companies}`;
-  const reader = { company, person: 'p-owner', language: 'en' };
+  const reader = { company, person: 'p-owner' };
   function Show() { useSignedIn('p-owner'); useCompanyApps(reader, { shows: true }); return <p data-relisted data-busy={String(useAppsBusy(reader))}/>; }
-  await render(<LanguageProvider language="en"><Show/></LanguageProvider>);
+  await render(<><Show/></>);
   const busy = () => document.querySelector('[data-relisted]')?.getAttribute('data-busy');
   await expect.poll(() => asked.answers.length, { timeout: 4000 }).toBe(1);
   asked.answers[0](new Response('', { status: 502 }));
@@ -571,7 +565,7 @@ test('a failed test\'s retry pending when another person signs in sends nothing'
  const pending = heldRetries();
  try {
   const company = `c-retry-sign-in-${++companies}`;
-  const reader = { company, person: 'p-before', language: 'en' };
+  const reader = { company, person: 'p-before' };
   function SignedIn({ person }: { person: string }) { useSignedIn(person); return null; }
   const screen = await render(<SignedIn person="p-before"/>);
   await readApps(reader, { now: true });

@@ -2,7 +2,6 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { ArchivedList } from '@/app/board-archive';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { LooksProvider } from '@/lib/agent-looks-client';
 import '@/app/globals.css';
 import '@/app/tokens.css';
@@ -20,8 +19,8 @@ beforeEach(()=>{
  vi.stubGlobal('fetch',(url:string)=>new Promise<Response>(done=>{ asked.push({url,answer:body=>done(new Response(JSON.stringify(body),{status:200,headers:{'Content-Type':'application/json'}}))}); }));
 });
 afterEach(()=>{ vi.unstubAllGlobals(); });
-const list=(version:number)=><LanguageProvider language="en"><LooksProvider looks={{agents:{},removed:{}}}>
- <ArchivedList company={company} writer={false} query="" version={version} cardHref={id=>`#${id}`} openCard={()=>{}} restore={()=>{}} total={()=>{}}/></LooksProvider></LanguageProvider>;
+const list=(version:number)=><><LooksProvider looks={{agents:{},removed:{}}}>
+ <ArchivedList company={company} writer={false} query="" version={version} cardHref={id=>`#${id}`} openCard={()=>{}} restore={()=>{}} total={()=>{}}/></LooksProvider></>;
 const nth=async(n:number)=>{ await expect.poll(()=>asked.length).toBeGreaterThanOrEqual(n); return asked[n-1]; };
 const titles=()=>[...document.querySelectorAll('.arch-t')].map(node=>node.textContent);
 

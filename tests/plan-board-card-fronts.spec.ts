@@ -1,7 +1,5 @@
 import { test, expect, freshSeed } from './fresh-seed';
 import type { APIRequestContext, Browser, FrameLocator, Page } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
-import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 
@@ -13,12 +11,10 @@ const catalogues=cataloguesOf('addons/plan-board/messages');
 // moves, copies, copies its link, mirrors and archives it; up to 20 cards selected with Shift and a press are moved,
 // copied, labelled, marked complete or not and archived together, and restored or deleted together from Archived items;
 // a separator card and a link card (to a web page or a Plan board) divide a list and point elsewhere. First at the
-// Add-on's HTTP interface through gtmworks's gate, then as a person sees it in the browser, in English and in Arabic.
+// Add-on's HTTP interface through gtmworks's gate, then as a person sees it in the browser, in English.
 const reviewer='20000000-0000-0000-0000-000000000003', manager='20000000-0000-0000-0000-000000000002';
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const en=catalogues.en;
-const ar=catalogues.ar;
-const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 
 test.describe.configure({mode:'serial'});
@@ -216,220 +212,215 @@ test('through the gate, up to 20 cards of a board are moved, copied, labelled, m
 const inside=(page:Page)=>page.frameLocator('iframe');
 const frontOf=(board:FrameLocator,id:string)=>board.locator(`#canvas li.card[data-card="${id}"]`);
 
-for(const [language,t] of [['en',en],['ar',ar]] as const) {
- test(`a Member reads a card's front, marks it complete, edits it in the quick editor, selects cards and changes them together, and makes separator and link cards, in ${language==='en'?'English':'Arabic'} (#1378)`,async({browser})=>{
-  test.setTimeout(180_000);
-  query(`update public.people set language='${language}' where id in ('${reviewer}','${manager}')`);
-  const {context,page}=await signedIn(browser,'reviewer@example.com');
-  const request=page.request;
-  try {
-   const board=(await call(request,'POST','boards',{name:`Fronts ${language}`})).body.id as string;
-   const elsewhere=(await call(request,'POST','boards',{name:`Elsewhere ${language}`})).body.id as string;
-   const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
-   await call(request,'POST',`boards/${board}/lists`,{name:'Doing'});
-   await call(request,'POST',`boards/${elsewhere}/lists`,{name:'Wall'});
-   const cards:Record<string,string>={};
-   for(const name of ['Launch','Late','Plain','Spare']) cards[name]=(await call(request,'POST',`lists/${ideas}/cards`,{name})).body.id;
-   const video=(await call(request,'POST',`boards/${board}/labels`,{name:'Video',colour:'sky_bold'})).body.id as string;
-   await call(request,'POST',`cards/${cards.Launch}/labels`,{label:video});
-   await call(request,'POST',`cards/${cards.Launch}/members`,{person:reviewer});
-   const soon=new Date(Date.now()+3*3600_000).toISOString(), past='2026-01-02T09:00:00.000Z';
-   await call(request,'PATCH',`cards/${cards.Launch}`,{dates:{start:null,due:soon,repeat:null,reminder:null}});
-   await call(request,'PATCH',`cards/${cards.Launch}`,{description:'The plan'});
-   await call(request,'POST',`cards/${cards.Launch}/comments`,{body:'Looks good'});
-   const steps=(await call(request,'POST',`cards/${cards.Launch}/checklists`,{name:'Steps'})).body.made.id as string;
-   const step=(await call(request,'POST',`checklists/${steps}/items`,{name:'Draft'})).body.made.id as string;
-   await call(request,'POST',`checklists/${steps}/items`,{name:'Send'});
-   await call(request,'PATCH',`items/${step}`,{checked:true});
-   await call(request,'PATCH',`cards/${cards.Late}`,{dates:{start:null,due:past,repeat:null,reminder:null}});
-   // A separator, a link card, and a link to the other board, made from the composer as anyone types them.
-   await page.goto(`${frame}/b/${board}`);
-   const inner=inside(page);
-   await expect(inner.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
-   const doingList=inner.locator('.list',{has:inner.locator('.list-name:text-is("Doing")')});
-   await doingList.getByRole('button',{name:`+ ${t.addCard}`}).click();
-   const composer=doingList.locator('.composer textarea');
-   for(const name of ['---','https://example.com/guide',`${new URL(page.url()).origin}${frame}/b/${elsewhere}`,`https://other.example${frame}/b/${elsewhere}`]) { await composer.fill(name); await composer.press('Enter'); }
-   await composer.press('Escape');
-   // Saved before the reload below, which would end a save still waiting its turn (#1887): each card is written after
-   // the one before it is answered.
-   await expect.poll(async()=>(await contents(request,board)).lists[1].cards.length).toBe(4);
+test(`a Member reads a card's front, marks it complete, edits it in the quick editor, selects cards and changes them together, and makes separator and link cards (#1378)`,async({browser})=>{
+ test.setTimeout(180_000);
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ try {
+  const board=(await call(request,'POST','boards',{name:`Fronts en`})).body.id as string;
+  const elsewhere=(await call(request,'POST','boards',{name:`Elsewhere en`})).body.id as string;
+  const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  await call(request,'POST',`boards/${board}/lists`,{name:'Doing'});
+  await call(request,'POST',`boards/${elsewhere}/lists`,{name:'Wall'});
+  const cards:Record<string,string>={};
+  for(const name of ['Launch','Late','Plain','Spare']) cards[name]=(await call(request,'POST',`lists/${ideas}/cards`,{name})).body.id;
+  const video=(await call(request,'POST',`boards/${board}/labels`,{name:'Video',colour:'sky_bold'})).body.id as string;
+  await call(request,'POST',`cards/${cards.Launch}/labels`,{label:video});
+  await call(request,'POST',`cards/${cards.Launch}/members`,{person:reviewer});
+  const soon=new Date(Date.now()+3*3600_000).toISOString(), past='2026-01-02T09:00:00.000Z';
+  await call(request,'PATCH',`cards/${cards.Launch}`,{dates:{start:null,due:soon,repeat:null,reminder:null}});
+  await call(request,'PATCH',`cards/${cards.Launch}`,{description:'The plan'});
+  await call(request,'POST',`cards/${cards.Launch}/comments`,{body:'Looks good'});
+  const steps=(await call(request,'POST',`cards/${cards.Launch}/checklists`,{name:'Steps'})).body.made.id as string;
+  const step=(await call(request,'POST',`checklists/${steps}/items`,{name:'Draft'})).body.made.id as string;
+  await call(request,'POST',`checklists/${steps}/items`,{name:'Send'});
+  await call(request,'PATCH',`items/${step}`,{checked:true});
+  await call(request,'PATCH',`cards/${cards.Late}`,{dates:{start:null,due:past,repeat:null,reminder:null}});
+  // A separator, a link card, and a link to the other board, made from the composer as anyone types them.
+  await page.goto(`${frame}/b/${board}`);
+  const inner=inside(page);
+  await expect(inner.locator('html')).toHaveAttribute('lang','en');
+  const doingList=inner.locator('.list',{has:inner.locator('.list-name:text-is("Doing")')});
+  await doingList.getByRole('button',{name:`+ ${en.addCard}`}).click();
+  const composer=doingList.locator('.composer textarea');
+  for(const name of ['---','https://example.com/guide',`${new URL(page.url()).origin}${frame}/b/${elsewhere}`,`https://other.example${frame}/b/${elsewhere}`]) { await composer.fill(name); await composer.press('Enter'); }
+  await composer.press('Escape');
+  // Saved before the reload below, which would end a save still waiting its turn (#1887): each card is written after
+  // the one before it is answered.
+  await expect.poll(async()=>(await contents(request,board)).lists[1].cards.length).toBe(4);
 
-   // The front: the label as a bar, the dates in their state, the description, comments, checklist and the face.
-   const launch=frontOf(inner,cards.Launch);
-   await expect(launch.locator('.label-bar')).toHaveAttribute('aria-label','Video');
-   await expect(launch.locator('.dates-badge')).toHaveAttribute('data-state','soon');
-   await expect(frontOf(inner,cards.Late).locator('.dates-badge')).toHaveAttribute('data-state','overdue');
-   await expect(launch.locator('.badge-description')).toHaveAttribute('aria-label',t.hasDescription);
-   await expect(launch.locator('.badge-comments')).toHaveAttribute('aria-label',fill(t.commentsBadge,'1'));
-   await expect(launch.locator('.checklist-badge')).toHaveAttribute('aria-label',fill(t.checklistBadge,'1','2'));
-   await expect(launch.locator('.front-faces .face')).toHaveCount(1);
-   // `;` shows the labels' names, and again hides them; the choice is kept on this browser.
-   await launch.focus();
-   await page.keyboard.press(';');
-   await expect(launch.locator('.front-labels.named .chip')).toHaveText('Video');
-   await expect(inner.locator('#status')).toHaveText(t.labelNamesShown);
-   await page.reload();
-   await expect(frontOf(inner,cards.Launch).locator('.front-labels.named .chip')).toHaveText('Video');
-   await frontOf(inner,cards.Launch).focus();
-   await page.keyboard.press(';');
-   await expect(frontOf(inner,cards.Launch).locator('.label-bar')).toHaveCount(1);
+  // The front: the label as a bar, the dates in their state, the description, comments, checklist and the face.
+  const launch=frontOf(inner,cards.Launch);
+  await expect(launch.locator('.label-bar')).toHaveAttribute('aria-label','Video');
+  await expect(launch.locator('.dates-badge')).toHaveAttribute('data-state','soon');
+  await expect(frontOf(inner,cards.Late).locator('.dates-badge')).toHaveAttribute('data-state','overdue');
+  await expect(launch.locator('.badge-description')).toHaveAttribute('aria-label',en.hasDescription);
+  await expect(launch.locator('.badge-comments')).toHaveAttribute('aria-label',fill(en.commentsBadge,'1'));
+  await expect(launch.locator('.checklist-badge')).toHaveAttribute('aria-label',fill(en.checklistBadge,'1','2'));
+  await expect(launch.locator('.front-faces .face')).toHaveCount(1);
+  // `;` shows the labels' names, and again hides them; the choice is kept on this browser.
+  await launch.focus();
+  await page.keyboard.press(';');
+  await expect(launch.locator('.front-labels.named .chip')).toHaveText('Video');
+  await expect(inner.locator('#status')).toHaveText(en.labelNamesShown);
+  await page.reload();
+  await expect(frontOf(inner,cards.Launch).locator('.front-labels.named .chip')).toHaveText('Video');
+  await frontOf(inner,cards.Launch).focus();
+  await page.keyboard.press(';');
+  await expect(frontOf(inner,cards.Launch).locator('.label-bar')).toHaveCount(1);
 
-   // Marked complete from its front, and the due date's badge says so.
-   await launch.hover();
-   await launch.getByRole('checkbox',{name:fill(t.markComplete,'Launch')}).click();
-   await expect(launch.getByRole('checkbox',{name:fill(t.markComplete,'Launch')})).toHaveAttribute('aria-checked','true');
-   await expect(launch.locator('.dates-badge')).toHaveAttribute('data-state','done');
-   const plain=frontOf(inner,cards.Plain);
-   await plain.hover();
-   await plain.getByRole('checkbox',{name:fill(t.markComplete,'Plain')}).click();
-   await expect.poll(async()=>(await contents(request,board)).lists[0].cards.find(card=>card.id===cards.Plain)?.complete).toBe(true);
+  // Marked complete from its front, and the due date's badge says so.
+  await launch.hover();
+  await launch.getByRole('checkbox',{name:fill(en.markComplete,'Launch')}).click();
+  await expect(launch.getByRole('checkbox',{name:fill(en.markComplete,'Launch')})).toHaveAttribute('aria-checked','true');
+  await expect(launch.locator('.dates-badge')).toHaveAttribute('data-state','done');
+  const plain=frontOf(inner,cards.Plain);
+  await plain.hover();
+  await plain.getByRole('checkbox',{name:fill(en.markComplete,'Plain')}).click();
+  await expect.poll(async()=>(await contents(request,board)).lists[0].cards.find(card=>card.id===cards.Plain)?.complete).toBe(true);
 
-   // Separator and link cards, as made.
-   const madeCards=(await contents(request,board)).lists[1].cards;
-   const [separator,link,toBoard,foreign]=madeCards.map(card=>card.id);
-   await expect(frontOf(inner,separator)).toHaveClass(/separator-card/);
-   await expect(frontOf(inner,separator)).toHaveAttribute('aria-label',t.separatorCard);
-   await expect(frontOf(inner,link).locator('.link-site')).toHaveText('example.com');
-   await expect(frontOf(inner,link).locator('a')).toHaveAttribute('href','https://example.com/guide');
-   await expect(frontOf(inner,toBoard).locator('.board-preview a')).toHaveText(`Elsewhere ${language}`);
-   // The same path on another site is a page there, not the Company's board.
-   await expect(frontOf(inner,foreign)).toHaveClass(/link-card/);
-   await expect(frontOf(inner,foreign).locator('a')).toHaveAttribute('href',`https://other.example${frame}/b/${elsewhere}`);
-   await page.screenshot({path:test.info().outputPath(`plan-board-card-fronts-${language}.png`)});
+  // Separator and link cards, as made.
+  const madeCards=(await contents(request,board)).lists[1].cards;
+  const [separator,link,toBoard,foreign]=madeCards.map(card=>card.id);
+  await expect(frontOf(inner,separator)).toHaveClass(/separator-card/);
+  await expect(frontOf(inner,separator)).toHaveAttribute('aria-label',en.separatorCard);
+  await expect(frontOf(inner,link).locator('.link-site')).toHaveText('example.com');
+  await expect(frontOf(inner,link).locator('a')).toHaveAttribute('href','https://example.com/guide');
+  await expect(frontOf(inner,toBoard).locator('.board-preview a')).toHaveText(`Elsewhere en`);
+  // The same path on another site is a page there, not the Company's board.
+  await expect(frontOf(inner,foreign)).toHaveClass(/link-card/);
+  await expect(frontOf(inner,foreign).locator('a')).toHaveAttribute('href',`https://other.example${frame}/b/${elsewhere}`);
+  await page.screenshot({path:test.info().outputPath(`plan-board-card-fronts-en.png`)});
 
-   // The quick editor: E on the front with focus; the name changed and saved with Enter.
-   await frontOf(inner,cards.Spare).focus();
-   await page.keyboard.press('e');
-   let quick=inner.getByRole('dialog',{name:fill(t.quickEditor,'Spare')});
-   await expect(quick).toBeVisible();
-   await expect(quick.getByRole('group',{name:t.actions}).getByRole('button')).toHaveText([t.openCardAction,t.editLabels,t.changeMembers,t.changeCover,t.editDates,t.moveAction,t.copyAction,t.copyLink,t.mirrorAction,t.archiveCard]);
-   await page.screenshot({path:test.info().outputPath(`plan-board-quick-editor-${language}.png`)});
-   await quick.getByRole('textbox',{name:t.cardTitle}).fill('Spare part');
-   await quick.getByRole('textbox',{name:t.cardTitle}).press('Enter');
-   await expect(quick).toBeHidden();
-   await expect(frontOf(inner,cards.Spare).locator('.card-title-text')).toHaveText('Spare part');
-   // From its edit button: its labels, members, cover and dates, each the open card's own popover.
-   const spare=frontOf(inner,cards.Spare);
-   const reopen=async()=>{ await spare.hover(); await spare.getByRole('button',{name:fill(t.quickEdit,'Spare part')}).click(); quick=inner.getByRole('dialog',{name:fill(t.quickEditor,'Spare part')}); await expect(quick).toBeVisible(); };
-   await reopen();
-   const labelsButton=quick.getByRole('button',{name:t.editLabels});
-   await labelsButton.click();
-   // Trello's quick editor side popover (#2352): 304 px wide, its start edge on the button's and its top 8 px below.
-   const labelsDialog=quick.getByRole('dialog',{name:t.labels});
-   await expect(labelsDialog).toHaveAttribute('data-placed','true');
-   const popoverBox=await labelsDialog.evaluate(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};});
-   const anchorBox=await labelsButton.evaluate(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};});
-   const view=await inner.locator('html').evaluate(()=>({width:innerWidth,height:innerHeight}));
-   expect(Math.abs(popoverBox.width-304)).toBeLessThanOrEqual(2);
-   if(language==='ar') expect(Math.abs(popoverBox.x+popoverBox.width-(anchorBox.x+anchorBox.width))).toBeLessThanOrEqual(2);
-   else expect(Math.abs(popoverBox.x-anchorBox.x)).toBeLessThanOrEqual(2);
-   const under=anchorBox.y+anchorBox.height+8;
-   const wantedLeft=Math.min(Math.max(4,language==='ar'?anchorBox.x+anchorBox.width-popoverBox.width:anchorBox.x),view.width-popoverBox.width-4);
-   expect(Math.abs(popoverBox.x-wantedLeft)).toBeLessThanOrEqual(2);
-   expect(Math.abs(popoverBox.y-(under+popoverBox.height<=view.height-4?under:Math.max(4,view.height-4-popoverBox.height)))).toBeLessThanOrEqual(2);
-   await labelsDialog.getByRole('checkbox',{name:'Video'}).check();
-   await expect(spare.locator('.label-bar')).toHaveAttribute('aria-label','Video');
-   await page.keyboard.press('Escape');
-   await quick.getByRole('button',{name:t.changeMembers}).click();
-   await quick.getByRole('dialog',{name:t.members}).locator('.picks button').first().click();
-   await expect(spare.locator('.front-faces .face')).toHaveCount(1);
-   await page.keyboard.press('Escape');
-   await quick.getByRole('button',{name:t.changeCover}).click();
-   await quick.getByRole('dialog',{name:t.cover}).locator('[data-focus="colour-green"]').click();
-   await expect(spare).toHaveAttribute('data-cover-colour','green');
-   await page.keyboard.press('Escape');
-   await quick.getByRole('button',{name:t.editDates}).click();
-   await expect(quick.getByRole('dialog',{name:t.dates})).toBeVisible();
-   await page.keyboard.press('Escape');
-   // Copy link: the card's own address.
-   await quick.getByRole('button',{name:t.copyLink}).click();
-   await expect(inner.locator('#status')).toHaveText(t.linkCopied);
-   expect(await page.evaluate(()=>navigator.clipboard.readText())).toMatch(new RegExp(`/c/${cards.Spare}$`));
-   // Copied to Doing, moved to Doing, mirrored on the other board, then archived.
-   await quick.getByRole('button',{name:t.copyAction,exact:true}).click();
-   const copying=quick.getByRole('dialog',{name:t.copyCard});
-   await copying.getByRole('combobox',{name:t.list}).selectOption({label:'Doing'});
-   await copying.getByRole('button',{name:t.copyCardButton}).click();
-   await expect(doingList.locator('.card-title-text',{hasText:'Spare part'})).toHaveCount(1);
-   await quick.getByRole('button',{name:t.moveAction,exact:true}).click();
-   const moving=quick.getByRole('dialog',{name:t.moveCard});
-   await moving.getByRole('combobox',{name:t.list}).selectOption({label:'Doing'});
-   await moving.getByRole('button',{name:t.move,exact:true}).click();
-   await expect(doingList.locator('.card-title-text',{hasText:'Spare part'})).toHaveCount(2);
-   await quick.getByRole('button',{name:t.mirrorAction,exact:true}).click();
-   const mirroring=quick.getByRole('dialog',{name:t.mirrorCard});
-   await mirroring.getByRole('combobox',{name:t.boardLabel}).selectOption({label:`Elsewhere ${language}`});
-   await expect(mirroring.getByRole('combobox',{name:t.list})).toHaveText('Wall');
-   await mirroring.getByRole('button',{name:t.mirrorButton}).click();
-   await expect(inner.locator('#status')).toHaveText(fill(t.mirroredTo,`Elsewhere ${language}`));
-   await quick.getByRole('button',{name:t.archiveCard,exact:true}).click();
-   await expect(quick).toBeHidden();
-   await expect(frontOf(inner,cards.Spare)).toHaveCount(0);
-   // Open card goes on to the whole card at its own address.
-   await frontOf(inner,cards.Late).hover();
-   await frontOf(inner,cards.Late).getByRole('button',{name:fill(t.quickEdit,'Late')}).click();
-   await inner.getByRole('dialog',{name:fill(t.quickEditor,'Late')}).getByRole('button',{name:t.openCardAction}).click();
-   await expect(inner.getByRole('dialog',{name:'Late'})).toBeVisible();
-   await expect(page).toHaveURL(new RegExp(`/c/${cards.Late}$`));
-   await page.keyboard.press('Escape');
-   // Back to a card opened before, with another's quick editor open and a name typed: that card opens whole, as it is.
-   await frontOf(inner,cards.Plain).hover();
-   await frontOf(inner,cards.Plain).getByRole('button',{name:fill(t.quickEdit,'Plain')}).click();
-   await inner.getByRole('dialog',{name:fill(t.quickEditor,'Plain')}).getByRole('textbox',{name:t.cardTitle}).fill('Not Late');
-   await page.goBack();
-   const late=inner.getByRole('dialog',{name:'Late'});
-   await expect(late).toBeVisible();
-   await expect(late.locator('.quick-name')).toHaveCount(0);
-   await page.keyboard.press('Escape');
-   await expect(frontOf(inner,cards.Late).locator('.card-title-text')).toHaveText('Late');
+  // The quick editor: E on the front with focus; the name changed and saved with Enter.
+  await frontOf(inner,cards.Spare).focus();
+  await page.keyboard.press('e');
+  let quick=inner.getByRole('dialog',{name:fill(en.quickEditor,'Spare')});
+  await expect(quick).toBeVisible();
+  await expect(quick.getByRole('group',{name:en.actions}).getByRole('button')).toHaveText([en.openCardAction,en.editLabels,en.changeMembers,en.changeCover,en.editDates,en.moveAction,en.copyAction,en.copyLink,en.mirrorAction,en.archiveCard]);
+  await page.screenshot({path:test.info().outputPath(`plan-board-quick-editor-en.png`)});
+  await quick.getByRole('textbox',{name:en.cardTitle}).fill('Spare part');
+  await quick.getByRole('textbox',{name:en.cardTitle}).press('Enter');
+  await expect(quick).toBeHidden();
+  await expect(frontOf(inner,cards.Spare).locator('.card-title-text')).toHaveText('Spare part');
+  // From its edit button: its labels, members, cover and dates, each the open card's own popover.
+  const spare=frontOf(inner,cards.Spare);
+  const reopen=async()=>{ await spare.hover(); await spare.getByRole('button',{name:fill(en.quickEdit,'Spare part')}).click(); quick=inner.getByRole('dialog',{name:fill(en.quickEditor,'Spare part')}); await expect(quick).toBeVisible(); };
+  await reopen();
+  const labelsButton=quick.getByRole('button',{name:en.editLabels});
+  await labelsButton.click();
+  // Trello's quick editor side popover (#2352): 304 px wide, its start edge on the button's and its top 8 px below.
+  const labelsDialog=quick.getByRole('dialog',{name:en.labels});
+  await expect(labelsDialog).toHaveAttribute('data-placed','true');
+  const popoverBox=await labelsDialog.evaluate(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};});
+  const anchorBox=await labelsButton.evaluate(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};});
+  const view=await inner.locator('html').evaluate(()=>({width:innerWidth,height:innerHeight}));
+  expect(Math.abs(popoverBox.width-304)).toBeLessThanOrEqual(2);
+  expect(Math.abs(popoverBox.x-anchorBox.x)).toBeLessThanOrEqual(2);
+  const under=anchorBox.y+anchorBox.height+8;
+  const wantedLeft=Math.min(Math.max(4,anchorBox.x),view.width-popoverBox.width-4);
+  expect(Math.abs(popoverBox.x-wantedLeft)).toBeLessThanOrEqual(2);
+  expect(Math.abs(popoverBox.y-(under+popoverBox.height<=view.height-4?under:Math.max(4,view.height-4-popoverBox.height)))).toBeLessThanOrEqual(2);
+  await labelsDialog.getByRole('checkbox',{name:'Video'}).check();
+  await expect(spare.locator('.label-bar')).toHaveAttribute('aria-label','Video');
+  await page.keyboard.press('Escape');
+  await quick.getByRole('button',{name:en.changeMembers}).click();
+  await quick.getByRole('dialog',{name:en.members}).locator('.picks button').first().click();
+  await expect(spare.locator('.front-faces .face')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await quick.getByRole('button',{name:en.changeCover}).click();
+  await quick.getByRole('dialog',{name:en.cover}).locator('[data-focus="colour-green"]').click();
+  await expect(spare).toHaveAttribute('data-cover-colour','green');
+  await page.keyboard.press('Escape');
+  await quick.getByRole('button',{name:en.editDates}).click();
+  await expect(quick.getByRole('dialog',{name:en.dates})).toBeVisible();
+  await page.keyboard.press('Escape');
+  // Copy link: the card's own address.
+  await quick.getByRole('button',{name:en.copyLink}).click();
+  await expect(inner.locator('#status')).toHaveText(en.linkCopied);
+  expect(await page.evaluate(()=>navigator.clipboard.readText())).toMatch(new RegExp(`/c/${cards.Spare}$`));
+  // Copied to Doing, moved to Doing, mirrored on the other board, then archived.
+  await quick.getByRole('button',{name:en.copyAction,exact:true}).click();
+  const copying=quick.getByRole('dialog',{name:en.copyCard});
+  await copying.getByRole('combobox',{name:en.list}).selectOption({label:'Doing'});
+  await copying.getByRole('button',{name:en.copyCardButton}).click();
+  await expect(doingList.locator('.card-title-text',{hasText:'Spare part'})).toHaveCount(1);
+  await quick.getByRole('button',{name:en.moveAction,exact:true}).click();
+  const moving=quick.getByRole('dialog',{name:en.moveCard});
+  await moving.getByRole('combobox',{name:en.list}).selectOption({label:'Doing'});
+  await moving.getByRole('button',{name:en.move,exact:true}).click();
+  await expect(doingList.locator('.card-title-text',{hasText:'Spare part'})).toHaveCount(2);
+  await quick.getByRole('button',{name:en.mirrorAction,exact:true}).click();
+  const mirroring=quick.getByRole('dialog',{name:en.mirrorCard});
+  await mirroring.getByRole('combobox',{name:en.boardLabel}).selectOption({label:`Elsewhere en`});
+  await expect(mirroring.getByRole('combobox',{name:en.list})).toHaveText('Wall');
+  await mirroring.getByRole('button',{name:en.mirrorButton}).click();
+  await expect(inner.locator('#status')).toHaveText(fill(en.mirroredTo,`Elsewhere en`));
+  await quick.getByRole('button',{name:en.archiveCard,exact:true}).click();
+  await expect(quick).toBeHidden();
+  await expect(frontOf(inner,cards.Spare)).toHaveCount(0);
+  // Open card goes on to the whole card at its own address.
+  await frontOf(inner,cards.Late).hover();
+  await frontOf(inner,cards.Late).getByRole('button',{name:fill(en.quickEdit,'Late')}).click();
+  await inner.getByRole('dialog',{name:fill(en.quickEditor,'Late')}).getByRole('button',{name:en.openCardAction}).click();
+  await expect(inner.getByRole('dialog',{name:'Late'})).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/c/${cards.Late}$`));
+  await page.keyboard.press('Escape');
+  // Back to a card opened before, with another's quick editor open and a name typed: that card opens whole, as it is.
+  await frontOf(inner,cards.Plain).hover();
+  await frontOf(inner,cards.Plain).getByRole('button',{name:fill(en.quickEdit,'Plain')}).click();
+  await inner.getByRole('dialog',{name:fill(en.quickEditor,'Plain')}).getByRole('textbox',{name:en.cardTitle}).fill('Not Late');
+  await page.goBack();
+  const late=inner.getByRole('dialog',{name:'Late'});
+  await expect(late).toBeVisible();
+  await expect(late.locator('.quick-name')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(frontOf(inner,cards.Late).locator('.card-title-text')).toHaveText('Late');
 
-   // Selected with Shift and a press, then labelled, marked complete, moved and archived together.
-   const selectedOnes=[cards.Late,cards.Plain,cards.Launch];
-   for(const id of selectedOnes) await frontOf(inner,id).click({modifiers:['Shift']});
-   const bar=inner.getByRole('region',{name:fill(t.selectedCount,'3')});
-   await expect(bar).toBeVisible();
-   await expect(frontOf(inner,cards.Late)).toHaveClass(/selected/);
-   await page.screenshot({path:test.info().outputPath(`plan-board-bulk-${language}.png`)});
-   // Every part of a front and of the bar is drawn or left out, never written as nothing.
-   await expect(inner.locator('#canvas')).not.toContainText(/null|undefined|false/);
-   await expect(bar).not.toContainText(/null|undefined|false/);
-   await bar.getByRole('button',{name:t.labels,exact:true}).click();
-   await bar.getByRole('button',{name:fill(t.bulkLabelOn,'Video')}).click();
-   await expect(inner.locator('#status')).toHaveText(fill(t.bulkLabelled,'3'));
-   for(const id of selectedOnes) await expect(frontOf(inner,id).locator('.label-bar')).toHaveAttribute('aria-label','Video');
-   for(const id of selectedOnes) await frontOf(inner,id).click({modifiers:['Shift']});
-   await inner.getByRole('region',{name:fill(t.selectedCount,'3')}).getByRole('button',{name:t.markIncomplete}).click();
-   await expect(inner.locator('#status')).toHaveText(fill(t.bulkIncomplete,'3'));
-   // An unchecked box shows under the pointer.
-   await expect(frontOf(inner,cards.Plain).locator('.front-complete')).toHaveAttribute('aria-checked','false');
-   await frontOf(inner,cards.Plain).hover();
-   await expect(frontOf(inner,cards.Plain).getByRole('checkbox',{name:fill(t.markComplete,'Plain')})).toHaveAttribute('aria-checked','false');
-   for(const id of [cards.Late,cards.Plain]) await frontOf(inner,id).click({modifiers:['Shift']});
-   const two=inner.getByRole('region',{name:fill(t.selectedCount,'2')});
-   await two.getByRole('button',{name:t.moveAction,exact:true}).click();
-   await two.getByRole('dialog',{name:t.bulkMoveTitle}).getByRole('combobox',{name:t.list}).selectOption({label:'Doing'});
-   await two.getByRole('dialog',{name:t.bulkMoveTitle}).getByRole('button',{name:t.move,exact:true}).click();
-   await expect(inner.locator('#status')).toHaveText(fill(t.bulkMoved,'2'));
-   await expect(doingList.locator(`[data-card="${cards.Late}"]`)).toHaveCount(1);
-   await expect(doingList.locator(`[data-card="${cards.Plain}"]`)).toHaveCount(1);
-   for(const id of [cards.Late,cards.Plain]) await frontOf(inner,id).click({modifiers:['Shift']});
-   await inner.getByRole('region',{name:fill(t.selectedCount,'2')}).getByRole('button',{name:t.archiveCard,exact:true}).click();
-   await expect(inner.locator('#status')).toHaveText(fill(t.bulkArchived,'2'));
-   await expect(frontOf(inner,cards.Late)).toHaveCount(0);
-   // Escape lets a selection go.
-   await frontOf(inner,cards.Launch).click({modifiers:['Shift']});
-   await expect(inner.getByRole('region',{name:fill(t.selectedCount,'1')})).toBeVisible();
-   await page.keyboard.press('Escape');
-   await expect(inner.locator('.bulk-bar')).toBeHidden();
-   await expect(frontOf(inner,cards.Launch)).not.toHaveClass(/selected/);
-  } finally { await context.close(); }
- });
-}
+  // Selected with Shift and a press, then labelled, marked complete, moved and archived together.
+  const selectedOnes=[cards.Late,cards.Plain,cards.Launch];
+  for(const id of selectedOnes) await frontOf(inner,id).click({modifiers:['Shift']});
+  const bar=inner.getByRole('region',{name:fill(en.selectedCount,'3')});
+  await expect(bar).toBeVisible();
+  await expect(frontOf(inner,cards.Late)).toHaveClass(/selected/);
+  await page.screenshot({path:test.info().outputPath(`plan-board-bulk-en.png`)});
+  // Every part of a front and of the bar is drawn or left out, never written as nothing.
+  await expect(inner.locator('#canvas')).not.toContainText(/null|undefined|false/);
+  await expect(bar).not.toContainText(/null|undefined|false/);
+  await bar.getByRole('button',{name:en.labels,exact:true}).click();
+  await bar.getByRole('button',{name:fill(en.bulkLabelOn,'Video')}).click();
+  await expect(inner.locator('#status')).toHaveText(fill(en.bulkLabelled,'3'));
+  for(const id of selectedOnes) await expect(frontOf(inner,id).locator('.label-bar')).toHaveAttribute('aria-label','Video');
+  for(const id of selectedOnes) await frontOf(inner,id).click({modifiers:['Shift']});
+  await inner.getByRole('region',{name:fill(en.selectedCount,'3')}).getByRole('button',{name:en.markIncomplete}).click();
+  await expect(inner.locator('#status')).toHaveText(fill(en.bulkIncomplete,'3'));
+  // An unchecked box shows under the pointer.
+  await expect(frontOf(inner,cards.Plain).locator('.front-complete')).toHaveAttribute('aria-checked','false');
+  await frontOf(inner,cards.Plain).hover();
+  await expect(frontOf(inner,cards.Plain).getByRole('checkbox',{name:fill(en.markComplete,'Plain')})).toHaveAttribute('aria-checked','false');
+  for(const id of [cards.Late,cards.Plain]) await frontOf(inner,id).click({modifiers:['Shift']});
+  const two=inner.getByRole('region',{name:fill(en.selectedCount,'2')});
+  await two.getByRole('button',{name:en.moveAction,exact:true}).click();
+  await two.getByRole('dialog',{name:en.bulkMoveTitle}).getByRole('combobox',{name:en.list}).selectOption({label:'Doing'});
+  await two.getByRole('dialog',{name:en.bulkMoveTitle}).getByRole('button',{name:en.move,exact:true}).click();
+  await expect(inner.locator('#status')).toHaveText(fill(en.bulkMoved,'2'));
+  await expect(doingList.locator(`[data-card="${cards.Late}"]`)).toHaveCount(1);
+  await expect(doingList.locator(`[data-card="${cards.Plain}"]`)).toHaveCount(1);
+  for(const id of [cards.Late,cards.Plain]) await frontOf(inner,id).click({modifiers:['Shift']});
+  await inner.getByRole('region',{name:fill(en.selectedCount,'2')}).getByRole('button',{name:en.archiveCard,exact:true}).click();
+  await expect(inner.locator('#status')).toHaveText(fill(en.bulkArchived,'2'));
+  await expect(frontOf(inner,cards.Late)).toHaveCount(0);
+  // Escape lets a selection go.
+  await frontOf(inner,cards.Launch).click({modifiers:['Shift']});
+  await expect(inner.getByRole('region',{name:fill(en.selectedCount,'1')})).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(inner.locator('.bulk-bar')).toBeHidden();
+  await expect(frontOf(inner,cards.Launch)).not.toHaveClass(/selected/);
+ } finally { await context.close(); }
+});
 
 test('a link on a front is selected with Shift and keeps the focus, a bulk act goes once and is tried again, dates hide complete with the board, a rename drops a board link, and Back opens a card whole from its quick editor (#1378)',async({browser})=>{
  test.setTimeout(150_000);
- query(`update public.people set language='en' where id='${reviewer}'`);
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const request=page.request;
  try {
@@ -514,7 +505,6 @@ test('a link on a front is selected with Shift and keeps the focus, a bulk act g
 
 test('no more than 20 cards are selected together, and the 21st is refused with why (#1378)',async({browser})=>{
  test.setTimeout(120_000);
- query(`update public.people set language='en' where id='${reviewer}'`);
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const request=page.request;
  try {
@@ -540,112 +530,106 @@ test('no more than 20 cards are selected together, and the 21st is refused with 
 /** Whether the page let the browser's menu open for the last right-click: read after the page's own listeners. */
 const browserMenu=(inner:FrameLocator)=>inner.locator('html').evaluate(()=>(window as unknown as {lastMenu?:boolean}).lastMenu);
 const watchMenus=(inner:FrameLocator)=>inner.locator('html').evaluate(()=>{ window.addEventListener('contextmenu',event=>{ (window as unknown as {lastMenu?:boolean}).lastMenu=!event.defaultPrevented; event.preventDefault(); }); });
-for(const [language,t] of [['en',en],['ar',ar]] as const) {
- test(`right-click opens a card's quick editor, a list's actions at the pointer and the selection's acts, and leaves the browser's menu elsewhere, in ${language==='en'?'English':'Arabic'} (#2536)`,async({browser})=>{
-  test.setTimeout(150_000);
-  query(`update public.people set language='${language}' where id in ('${reviewer}','${manager}')`);
-  const {context,page}=await signedIn(browser,'reviewer@example.com');
-  const request=page.request;
-  const observer=await signedIn(browser,'manager@example.com');
-  try {
-   const board=(await call(request,'POST','boards',{name:`Right ${language}`})).body.id as string;
-   const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
-   const cards:Record<string,string>={};
-   for(const name of ['First','Second','Third']) cards[name]=(await call(request,'POST',`lists/${ideas}/cards`,{name})).body.id;
-   expect((await call(request,'POST',`boards/${board}/members`,{person:manager,role:'observer'})).status).toBe(201);
-   await page.goto(`${frame}/b/${board}`);
-   const inner=inside(page);
-   await expect(inner.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
-   await expect(frontOf(inner,cards.First)).toBeVisible();
-   await watchMenus(inner);
+test(`right-click opens a card's quick editor, a list's actions at the pointer and the selection's acts, and leaves the browser's menu elsewhere (#2536)`,async({browser})=>{
+ test.setTimeout(150_000);
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ const observer=await signedIn(browser,'manager@example.com');
+ try {
+  const board=(await call(request,'POST','boards',{name:`Right en`})).body.id as string;
+  const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const cards:Record<string,string>={};
+  for(const name of ['First','Second','Third']) cards[name]=(await call(request,'POST',`lists/${ideas}/cards`,{name})).body.id;
+  expect((await call(request,'POST',`boards/${board}/members`,{person:manager,role:'observer'})).status).toBe(201);
+  await page.goto(`${frame}/b/${board}`);
+  const inner=inside(page);
+  await expect(inner.locator('html')).toHaveAttribute('lang','en');
+  await expect(frontOf(inner,cards.First)).toBeVisible();
+  await watchMenus(inner);
 
-   // On a card front: its quick editor, over the card, its name ready to type over.
-   await frontOf(inner,cards.Second).click({button:'right'});
-   const quick=inner.getByRole('dialog',{name:fill(t.quickEditor,'Second')});
-   await expect(quick).toBeVisible();
-   expect(await browserMenu(inner)).toBe(false);
-   await expect(quick.getByRole('textbox',{name:t.cardTitle})).toBeFocused();
-   const front=(await frontOf(inner,cards.Second).boundingBox())!, editor=(await quick.locator('.quick-card').boundingBox())!;
-   expect(Math.abs(editor.y-front.y)).toBeLessThanOrEqual(2);
-   if(language==='ar') expect(Math.abs(editor.x+editor.width-(front.x+front.width))).toBeLessThanOrEqual(2);
-   else expect(Math.abs(editor.x-front.x)).toBeLessThanOrEqual(2);
-   await page.screenshot({path:test.info().outputPath(`plan-board-right-click-card-${language}.png`)});
-   // In the editor's own field the browser's menu stays.
-   await quick.getByRole('textbox',{name:t.cardTitle}).click({button:'right'});
-   expect(await browserMenu(inner)).toBe(true);
-   await page.keyboard.press('Escape');
-   await expect(quick).toBeHidden();
+  // On a card front: its quick editor, over the card, its name ready to type over.
+  await frontOf(inner,cards.Second).click({button:'right'});
+  const quick=inner.getByRole('dialog',{name:fill(en.quickEditor,'Second')});
+  await expect(quick).toBeVisible();
+  expect(await browserMenu(inner)).toBe(false);
+  await expect(quick.getByRole('textbox',{name:en.cardTitle})).toBeFocused();
+  const front=(await frontOf(inner,cards.Second).boundingBox())!, editor=(await quick.locator('.quick-card').boundingBox())!;
+  expect(Math.abs(editor.y-front.y)).toBeLessThanOrEqual(2);
+  expect(Math.abs(editor.x-front.x)).toBeLessThanOrEqual(2);
+  await page.screenshot({path:test.info().outputPath(`plan-board-right-click-card-en.png`)});
+  // In the editor's own field the browser's menu stays.
+  await quick.getByRole('textbox',{name:en.cardTitle}).click({button:'right'});
+  expect(await browserMenu(inner)).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(quick).toBeHidden();
 
-   // On a list's head: its actions, the menu's start corner at the pointer.
-   const head=inner.locator(`[data-list="${ideas}"] .list-head`);
-   const headBox=(await head.boundingBox())!;
-   const pointer={x:headBox.width/2,y:headBox.height/2};
-   await head.click({button:'right',position:pointer});
-   const menu=inner.getByRole('menu',{name:fill(t.listActions,'Ideas')});
-   await expect(menu).toBeVisible();
-   expect(await browserMenu(inner)).toBe(false);
-   const menuBox=(await menu.boundingBox())!, at={x:headBox.x+pointer.x,y:headBox.y+pointer.y};
-   expect(Math.abs(menuBox.y-at.y)).toBeLessThanOrEqual(2);
-   if(language==='ar') expect(Math.abs(menuBox.x+menuBox.width-at.x)).toBeLessThanOrEqual(2);
-   else expect(Math.abs(menuBox.x-at.x)).toBeLessThanOrEqual(2);
-   await expect(menu.getByRole('menuitem',{name:t.menuAddCard})).toBeVisible();
-   await page.screenshot({path:test.info().outputPath(`plan-board-right-click-list-${language}.png`)});
-   await page.keyboard.press('Escape');
-   await expect(menu).toBeHidden();
-   // Its ⋯ still opens the menu under itself.
-   await head.getByRole('button',{name:fill(t.listActions,'Ideas')}).click();
-   const button=(await head.getByRole('button',{name:fill(t.listActions,'Ideas')}).boundingBox())!;
-   expect(Math.abs((await menu.boundingBox())!.y-(button.y+button.height+8))).toBeLessThanOrEqual(2);
-   await page.keyboard.press('Escape');
+  // On a list's head: its actions, the menu's start corner at the pointer.
+  const head=inner.locator(`[data-list="${ideas}"] .list-head`);
+  const headBox=(await head.boundingBox())!;
+  const pointer={x:headBox.width/2,y:headBox.height/2};
+  await head.click({button:'right',position:pointer});
+  const menu=inner.getByRole('menu',{name:fill(en.listActions,'Ideas')});
+  await expect(menu).toBeVisible();
+  expect(await browserMenu(inner)).toBe(false);
+  const menuBox=(await menu.boundingBox())!, at={x:headBox.x+pointer.x,y:headBox.y+pointer.y};
+  expect(Math.abs(menuBox.y-at.y)).toBeLessThanOrEqual(2);
+  expect(Math.abs(menuBox.x-at.x)).toBeLessThanOrEqual(2);
+  await expect(menu.getByRole('menuitem',{name:en.menuAddCard})).toBeVisible();
+  await page.screenshot({path:test.info().outputPath(`plan-board-right-click-list-en.png`)});
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  // Its ⋯ still opens the menu under itself.
+  await head.getByRole('button',{name:fill(en.listActions,'Ideas')}).click();
+  const button=(await head.getByRole('button',{name:fill(en.listActions,'Ideas')}).boundingBox())!;
+  expect(Math.abs((await menu.boundingBox())!.y-(button.y+button.height+8))).toBeLessThanOrEqual(2);
+  await page.keyboard.press('Escape');
 
-   // With Shift held, on selected text, and on the board's background: the browser's menu.
-   await frontOf(inner,cards.First).click({button:'right',modifiers:['Shift']});
-   expect(await browserMenu(inner)).toBe(true);
-   await expect(inner.getByRole('dialog',{name:fill(t.quickEditor,'First')})).toHaveCount(0);
-   // A card's text cannot be selected (user-select: none); a list's can, and its head then gives the browser's menu.
-   await inner.locator(`[data-list="${ideas}"]`).evaluate(node=>{ const range=document.createRange(); range.selectNodeContents(node); getSelection()!.removeAllRanges(); getSelection()!.addRange(range); });
-   await head.click({button:'right',position:pointer});
-   expect(await browserMenu(inner)).toBe(true);
-   await expect(inner.locator('.list-menu')).toHaveCount(0);
-   await inner.locator('html').evaluate(()=>getSelection()!.removeAllRanges());
-   const canvasBox=(await inner.locator('#canvas').boundingBox())!;
-   await page.mouse.click(language==='ar'?canvasBox.x+40:canvasBox.x+canvasBox.width-40,canvasBox.y+canvasBox.height-40,{button:'right'});
-   expect(await browserMenu(inner)).toBe(true);
-   await expect(inner.locator('.list-menu')).toHaveCount(0);
-   // In the composer's field too.
-   await inner.locator(`[data-list="${ideas}"]`).getByRole('button',{name:`+ ${t.addCard}`}).click();
-   await inner.locator(`[data-list="${ideas}"] .composer textarea`).click({button:'right'});
-   expect(await browserMenu(inner)).toBe(true);
-   await inner.locator(`[data-list="${ideas}"] .composer textarea`).press('Escape');
+  // With Shift held, on selected text, and on the board's background: the browser's menu.
+  await frontOf(inner,cards.First).click({button:'right',modifiers:['Shift']});
+  expect(await browserMenu(inner)).toBe(true);
+  await expect(inner.getByRole('dialog',{name:fill(en.quickEditor,'First')})).toHaveCount(0);
+  // A card's text cannot be selected (user-select: none); a list's can, and its head then gives the browser's menu.
+  await inner.locator(`[data-list="${ideas}"]`).evaluate(node=>{ const range=document.createRange(); range.selectNodeContents(node); getSelection()!.removeAllRanges(); getSelection()!.addRange(range); });
+  await head.click({button:'right',position:pointer});
+  expect(await browserMenu(inner)).toBe(true);
+  await expect(inner.locator('.list-menu')).toHaveCount(0);
+  await inner.locator('html').evaluate(()=>getSelection()!.removeAllRanges());
+  const canvasBox=(await inner.locator('#canvas').boundingBox())!;
+  await page.mouse.click(canvasBox.x+canvasBox.width-40,canvasBox.y+canvasBox.height-40,{button:'right'});
+  expect(await browserMenu(inner)).toBe(true);
+  await expect(inner.locator('.list-menu')).toHaveCount(0);
+  // In the composer's field too.
+  await inner.locator(`[data-list="${ideas}"]`).getByRole('button',{name:`+ ${en.addCard}`}).click();
+  await inner.locator(`[data-list="${ideas}"] .composer textarea`).click({button:'right'});
+  expect(await browserMenu(inner)).toBe(true);
+  await inner.locator(`[data-list="${ideas}"] .composer textarea`).press('Escape');
 
-   // On a card of the selection: the acts on the selection, as before.
-   for(const id of [cards.First,cards.Third]) await frontOf(inner,id).click({modifiers:['Shift']});
-   const bar=inner.getByRole('region',{name:fill(t.selectedCount,'2')});
-   await expect(bar).toBeVisible();
-   await frontOf(inner,cards.Third).click({button:'right'});
-   expect(await browserMenu(inner)).toBe(false);
-   await expect(bar.getByRole('button').first()).toBeFocused();
-   await expect(inner.getByRole('dialog',{name:fill(t.quickEditor,'Third')})).toHaveCount(0);
-   await page.keyboard.press('Escape');
+  // On a card of the selection: the acts on the selection, as before.
+  for(const id of [cards.First,cards.Third]) await frontOf(inner,id).click({modifiers:['Shift']});
+  const bar=inner.getByRole('region',{name:fill(en.selectedCount,'2')});
+  await expect(bar).toBeVisible();
+  await frontOf(inner,cards.Third).click({button:'right'});
+  expect(await browserMenu(inner)).toBe(false);
+  await expect(bar.getByRole('button').first()).toBeFocused();
+  await expect(inner.getByRole('dialog',{name:fill(en.quickEditor,'Third')})).toHaveCount(0);
+  await page.keyboard.press('Escape');
 
-   // An Observer has no edit button and no ⋯: the browser's menu, on a card and on a list's head.
-   await observer.page.goto(`${frame}/b/${board}`);
-   const seen=inside(observer.page);
-   await expect(frontOf(seen,cards.First)).toBeVisible();
-   await expect(frontOf(seen,cards.First).locator('.front-edit')).toHaveCount(0);
-   await watchMenus(seen);
-   await frontOf(seen,cards.First).click({button:'right'});
-   expect(await browserMenu(seen)).toBe(true);
-   await seen.locator(`[data-list="${ideas}"] .list-head`).click({button:'right'});
-   expect(await browserMenu(seen)).toBe(true);
-   await expect(seen.locator('.quick-editor, .list-menu')).toHaveCount(0);
-  } finally { await Promise.all([context.close(),observer.context.close()]); }
- });
-}
+  // An Observer has no edit button and no ⋯: the browser's menu, on a card and on a list's head.
+  await observer.page.goto(`${frame}/b/${board}`);
+  const seen=inside(observer.page);
+  await expect(frontOf(seen,cards.First)).toBeVisible();
+  await expect(frontOf(seen,cards.First).locator('.front-edit')).toHaveCount(0);
+  await watchMenus(seen);
+  await frontOf(seen,cards.First).click({button:'right'});
+  expect(await browserMenu(seen)).toBe(true);
+  await seen.locator(`[data-list="${ideas}"] .list-head`).click({button:'right'});
+  expect(await browserMenu(seen)).toBe(true);
+  await expect(seen.locator('.quick-editor, .list-menu')).toHaveCount(0);
+ } finally { await Promise.all([context.close(),observer.context.close()]); }
+});
 
 test('on a phone a long press still carries a card, and opens no quick editor (#2536)',async({browser})=>{
  test.setTimeout(120_000);
- query(`update public.people set language='en' where id='${reviewer}'`);
  const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
  const page=await context.newPage();
  try {

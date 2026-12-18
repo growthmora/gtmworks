@@ -10,7 +10,7 @@ const key=randomBytes(32).toString('hex');
 let port;
 const person='20000000-0000-0000-0000-000000000003', company='10000000-0000-0000-0000-000000000001';
 const gate=(over={})=>Object.fromEntries(Object.entries({'x-gtmworks-gate':key,'x-gtmworks-person':person,'x-gtmworks-company':company,'x-gtmworks-role':'contributor',
- 'x-gtmworks-language':'en','x-gtmworks-theme':'device','x-forwarded-prefix':'/c/rs/plan/addon',...over}).filter(([,value])=>value!==undefined));
+ 'x-forwarded-prefix':'/c/rs/plan/addon',...over}).filter(([,value])=>value!==undefined));
 const asked=[];
 const store={
  watch:()=>()=>{},

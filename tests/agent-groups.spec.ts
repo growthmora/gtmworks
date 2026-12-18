@@ -176,17 +176,3 @@ test('a Viewer on a phone opens More with a tap and reads every group with no co
   expect(refused.status()).toBe(403);
  } finally { await context.close(); }
 });
-
-test('in Arabic the groups and More are named in the catalogue\'s words, right to left',async({page})=>{
- await laneRunAsync(`update public.people set language='ar' where id='20000000-0000-0000-0000-000000000001'`);
- try {
-  await signIn(page,'omar@example.com',agentPage(lead));
-  const view=page.getByRole('dialog',{name:'الإعدادات'});
-  await expect(groupHeadings(page,'الإعدادات')).toHaveText(['الهوية','طريقة الشغل','التفكير','الصوت','المحادثات','الأدوات والمهارات','المزيد']);
-  await expect(page.locator('html')).toHaveAttribute('dir','rtl');
-  // No Good morning row in Arabic either (#1030).
-  await expect(view.getByText('صباح الخير',{exact:true})).toHaveCount(0);
- } finally {
-  await laneRunAsync(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000001'`);
- }
-});

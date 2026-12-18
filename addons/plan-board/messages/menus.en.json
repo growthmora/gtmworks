@@ -4,9 +4,5 @@
   "startTemplate": "Start with a template",
   "startTemplateSub": "Get started faster with a board template.",
   "information": "Information",
-  "accountH": "Account",
-  "theme": "Theme",
-  "themeLight": "Light",
-  "themeDark": "Dark",
-  "themeSystem": "System"
+  "accountH": "Account"
 }

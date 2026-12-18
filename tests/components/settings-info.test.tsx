@@ -3,11 +3,8 @@ import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { Head, Label } from '@/app/settings-overlay-parts';
 import { Advanced } from '@/app/settings-info';
-import { LanguageProvider } from '@/lib/i18n-client';
-import type { Language } from '@/lib/i18n.mjs';
 import { messages as appMessages } from '@/lib/i18n.mjs';
-const en = appMessages.en;
-const ar = appMessages.ar;
+const en = appMessages;
 import '@/app/globals.css';
 import '@/app/tokens.css';
 import '@/app/shell.css';
@@ -19,12 +16,12 @@ afterEach(async () => { await page.viewport(1440, 900); });
 const help = 'Every agent without a choice of its own runs on this one.';
 // Settings as the overlay draws it, with a key listener standing in for the overlay's own Escape (it closes Settings
 // unless a part inside took the key).
-const inSettings = async (node: React.ReactNode, language: Language = 'en') => {
+const inSettings = async (node: React.ReactNode) => {
  const closed: string[] = [];
- const view = await render(<LanguageProvider language={language}><div className="gw" dir={language === 'ar' ? 'rtl' : 'ltr'}>
+ const view = await render(<><div className="gw">
   <div className="sov" onKeyDown={event => { if (event.key === 'Escape' && !event.defaultPrevented) closed.push('settings'); }}>
    <button type="button">Before</button>{node}<button type="button">After</button>
-  </div></div></LanguageProvider>);
+  </div></div></>);
  return Object.assign(view, { closed });
 };
 const section = <section aria-labelledby="md-h"><Label id="md-h" info={help}>Default model</Label><div className="panel-card">rows</div></section>;
@@ -147,8 +144,8 @@ test('a page head keeps only its title; its help is beside it and a count stays 
 
 test('on an Arabic phone the help opens on a tap, reads in Arabic and stays inside the screen', async () => {
  await page.viewport(390, 800);
- const screen = await inSettings(<div style={{ display: 'flex', justifyContent: 'space-between' }}><Label id="md-h" info={ar.settingsModelsDefaultHint}>{'الموديل الافتراضي للشركة'}</Label></div>, 'ar');
- const info = screen.getByRole('button', { name: ar.settingsInfoAbout.replace('{0}', 'الموديل الافتراضي للشركة') });
+ const screen = await inSettings(<div style={{ display: 'flex', justifyContent: 'space-between' }}><Label id="md-h" info={en.settingsModelsDefaultHint}>{'الموديل الافتراضي للشركة'}</Label></div>);
+ const info = screen.getByRole('button', { name: en.settingsInfoAbout.replace('{0}', 'الموديل الافتراضي للشركة') });
  await userEvent.click(info);
  await expect.poll(shown).toBe(true);
  const box = panel().getBoundingClientRect();
@@ -158,8 +155,8 @@ test('on an Arabic phone the help opens on a tap, reads in Arabic and stays insi
 });
 
 test('Advanced starts closed, and a click or the keyboard opens and closes it', async () => {
- for (const [language, label] of [['en', en.settingsAdvanced], ['ar', ar.settingsAdvanced]] as const) {
-  const screen = await inSettings(<Advanced id="adv"><label>Max at once <input/></label></Advanced>, language);
+ { const label = en.settingsAdvanced;
+  const screen = await inSettings(<Advanced id="adv"><label>Max at once <input/></label></Advanced>);
   const details = document.getElementById('adv') as HTMLDetailsElement;
   expect(details.open).toBe(false);
   const field = details.querySelector('input')!;

@@ -1,12 +1,11 @@
 import { createAiPanel, mayAskBoard } from './create-ai.js';
 import { el, say, t, toggleShortcuts } from './shared.js';
 
-// The top bar's menus (#2353, spec #2350 A5): the Create menu, the information menu and the account menu with its Theme
-// sub-menu, each drawn as Trello draws it and anchored under its button, on every page of a person's. Behaviour already
-// built is kept: Create goes to the boards home's own board form or its templates, the information menu opens the
-// keyboard shortcuts or the templates, and the account menu opens the person's cards, activity and settings. The theme
-// is gtmworks's own: the sub-menu saves it on the person through gtmworks (#808, "The Device-First Theme Rule"), and
-// the page takes it at once. The header's states that had nothing behind them (#2451) are drawn here too: Create board
+// The top bar's menus (#2353, spec #2350 A5): the Create menu, the information menu and the account menu, each drawn as
+// Trello draws it and anchored under its button, on every page of a person's. Behaviour already built is kept: Create
+// goes to the boards home's own board form or its templates, the information menu opens the keyboard shortcuts or the
+// templates, and the account menu opens the person's cards, activity and settings. There is no Theme sub-menu: the
+// Plan board is dark, as gtmworks is (ADR 0070). The header's states that had nothing behind them (#2451) are drawn here too: Create board
 // with AI (page/create-ai.js), What's new from gtmworks's own entries, the apps switcher, the information menu's tips
 // and its Help, Privacy and More pages, and the account menu's Switch accounts, Manage account, Profile and visibility,
 // Help and Log out. Create Workspace is not offered: gtmworks makes a Company from its install, not from a web page.
@@ -25,10 +24,6 @@ const icon = name => {
     board: '<rect x="3" y="4" width="4" height="12" rx="1"/><rect x="8" y="4" width="4" height="8" rx="1"/><rect x="13" y="4" width="4" height="10" rx="1"/>',
     template: '<rect x="3" y="3" width="9" height="9" rx="1.5"/><path d="M8 8h9v9H8z"/>',
     keyboard: '<rect x="2.5" y="5" width="15" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 8.5h1M8.5 8.5h1M11.5 8.5h1M14.5 8.5h1M6 11.5h8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>',
-    chevron: '<path d="m8 4 6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>',
-    sun: '<circle cx="10" cy="10" r="3.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M15.3 4.7l-1.4 1.4M6.1 13.9l-1.4 1.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>',
-    moon: '<path d="M15.5 12.5A6.5 6.5 0 0 1 7.5 4.5a6.5 6.5 0 1 0 8 8Z" fill="currentColor"/>',
-    monitor: '<rect x="2.5" y="4" width="15" height="9.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M7 17h6M10 13.5V17" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>',
     sparkle: '<path d="M10 2.5 11.6 8.4 17.5 10l-5.9 1.6L10 17.5l-1.6-5.9L2.5 10l5.9-1.6Z" fill="currentColor"/>',
     grid: '<path d="M3 3h4v4H3zM8 3h4v4H8zM13 3h4v4h-4zM3 8h4v4H3zM8 8h4v4H8zM13 8h4v4h-4zM3 13h4v4H3zM8 13h4v4H8zM13 13h4v4h-4z" fill="currentColor"/>',
     bolt: '<path d="M11 2.5 4.5 11H10l-1 6.5L15.5 9H10Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>',
@@ -42,7 +37,7 @@ const icon = name => {
 };
 const panel = el('section', { class: 'menu-pop', id: 'menu-pop', role: 'dialog', 'aria-modal': 'false', hidden: true });
 document.body.append(panel);
-/** What is open: its button and its panels, the last drawn; the Theme sub-menu is pushed over the account menu. */
+/** What is open: its button and its panels, the last drawn; a sub-menu is pushed over the menu it opens from. */
 let here = null;
 
 const stackOf = (...words) => el('span', { class: 'menu-stack' }, el('span', { text: words[0] }), words[1] ? el('span', { class: 'menu-sub', text: words[1] }) : null);
@@ -55,51 +50,6 @@ const onBoard = () => Boolean(document.getElementById('board'));
 const press = id => () => { closeMenu(false); document.getElementById(id)?.click(); };
 const separator = () => el('hr', { class: 'menu-sep' });
 
-// One theme save at a time (#2460): the choices stay disabled until it settles, so an older answer cannot undo a
-// newer choice. The page takes the choice at once; a save that fails puts back the theme that was saved before it, so
-// the page never shows one the person does not have.
-let themeSaving = false;
-const disableThemeChoices = disabled => { for (const input of panel.querySelectorAll('input[name="menu-theme"]')) input.disabled = disabled; };
-const showTheme = (root, theme, scheme) => {
-  if (theme === undefined) delete root.dataset.theme; else root.dataset.theme = theme;
-  root.style.colorScheme = scheme;
-};
-/** The account's Theme sub-menu: Trello's three choices, saved on the person through gtmworks. */
-async function chooseTheme(value) {
-  if (themeSaving) return;
-  themeSaving = true;
-  const root = document.documentElement;
-  const saved = { theme: root.dataset.theme, scheme: root.style.colorScheme };
-  showTheme(root, value, value === 'device' ? 'light dark' : value);
-  disableThemeChoices(true);
-  try {
-    const answer = await fetch('/api/theme', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ theme: value }), credentials: 'same-origin' });
-    if (!answer.ok) throw new Error(String(answer.status));
-    say(t('settingSaved'));
-  } catch {
-    showTheme(root, saved.theme, saved.scheme);
-    // The Theme sub-menu, when it is open, is drawn again so its checked choice is the saved one.
-    if (here?.stack[here.stack.length - 1].kind === 'theme') {
-      const focused = panel.contains(document.activeElement);
-      themeSaving = false;
-      draw();
-      if (focused) panel.querySelector('input[name="menu-theme"]:checked')?.focus();
-    }
-    say(t('saveFailed'));
-  } finally { themeSaving = false; disableThemeChoices(false); }
-}
-const themePanel = () => ({
-  kind: 'theme', title: t('theme'), label: t('theme'),
-  render: () => {
-    const choices = el('div', { class: 'menu-choices' });
-    for (const [value, word, name] of [['light', 'themeLight', 'sun'], ['dark', 'themeDark', 'moon'], ['device', 'themeSystem', 'monitor']]) {
-      const input = el('input', { type: 'radio', name: 'menu-theme', value, checked: document.documentElement.dataset.theme === value, disabled: themeSaving });
-      input.addEventListener('change', () => chooseTheme(value));
-      choices.append(el('label', { class: 'menu-choice' }, input, icon(name), el('span', { text: t(word) })));
-    }
-    return choices;
-  },
-});
 const accountPanel = () => ({
   kind: 'account', title: null, label: t('accountH'),
   render: () => {
@@ -118,7 +68,6 @@ const accountPanel = () => ({
       el('p', { class: 'menu-section', text: t('appPlanBoard') }),
       link('cards', '', t('myCards')),
       link('activity', '', t('myActivity')),
-      el('button', { type: 'button', class: 'menu-item', onclick: () => push(themePanel()) }, stackOf(t('theme')), el('span', { class: 'menu-end' }, icon('chevron'))),
       separator(),
       el('button', { type: 'button', class: 'menu-item', onclick: () => { closeMenu(false); openShortcuts(); } }, stackOf(t('shortcutsTitle'))),
       separator(),
@@ -190,7 +139,7 @@ const infoPanel = () => ({
     return body;
   },
 });
-/** What's new: gtmworks's own entries (lib/whats-new.mjs, through its route), newest first, in the person's language. */
+/** What's new: gtmworks's own entries (lib/whats-new.mjs, through its route), newest first. */
 let news = null;
 const newsPanel = () => ({
   kind: 'news', title: t('whatsNew'), label: t('whatsNew'),
@@ -205,12 +154,11 @@ const newsPanel = () => ({
     if (news === null) return el('p', { class: 'menu-sub menu-pad', role: 'status', text: t('aiLoading') });
     if (news === 'failed') return el('p', { class: 'menu-pad', role: 'alert', id: 'news-failed', text: t('whatsNewFailed') });
     if (!news.length) return el('p', { class: 'menu-sub menu-pad', id: 'news-empty', text: t('whatsNewEmpty') });
-    const lang = document.documentElement.lang === 'ar' ? 'ar' : 'en';
     // An entry's date is a calendar day: said as that day wherever the person is.
-    const when = new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG' : 'en', { dateStyle: 'medium', timeZone: 'UTC' });
+    const when = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' });
     const newest = [...news].sort((a, b) => String(b.date).localeCompare(String(a.date)) || b.issue - a.issue);
     return el('ul', { class: 'menu-news', id: 'news-list' }, ...newest.map(entry => {
-      const said = entry[lang] ?? entry.en;
+      const said = entry.en;
       return el('li', { class: 'menu-news-entry', 'data-issue': String(entry.issue) },
         el('p', { class: 'menu-news-title', dir: 'auto', text: said.title }),
         el('p', { class: 'menu-sub', dir: 'auto', text: said.body }),
@@ -251,7 +199,7 @@ function back() {
 function place() {
   if (!here) return;
   const at = here.anchor.getBoundingClientRect(), width = panel.offsetWidth;
-  let left = document.documentElement.dir === 'rtl' ? at.right - width : at.left;
+  let left = at.left;
   left = Math.min(Math.max(4, left), document.documentElement.clientWidth - width - 4);
   const top = at.bottom + 8;
   panel.style.maxHeight = `${Math.max(0, innerHeight - top - 8)}px`;

@@ -5,7 +5,6 @@ import { laneTaskWindowHermes } from './lane-task-window-hermes';
 import { isEngineRead } from './fake-hermes.mjs';
 import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
-import { chooseLanguageInSettings } from './choose-language';
 import { lockedSkills } from '../lib/shared-skills.mjs';
 import { businessLinesSkill } from '../lib/business-lines-skill.mjs';
 
@@ -237,33 +236,5 @@ test('a Viewer has none of these controls and the server refuses each one', asyn
  expect(writes().length).toBe(asked);
  expect([task(stuck).status,task(stuck).assignee,task(rough).status]).toEqual(['running',adsProfile,'triage']);
  expect(tasks.subscribed.get('telegram')?.has(stuck)??false).toBe(false);
- tasks.homeChannels=[];
-});
-
-test('the new controls read right to left in Arabic, in Egyptian Arabic', async ({page})=>{
- const tasks=kanban();
- const stuck=tasks.task({title:'إعلانات ديسمبر',status:'running',assignee:adsProfile,claim_lock:'host:5'}).id;
- tasks.run(stuck,{profile:adsProfile});
- tasks.diagnostics.set(stuck,[stale(stuck)]);
- const rough=tasks.task({title:'فكرة أولية',status:'triage',assignee:adsProfile}).id;
- tasks.homeChannels=[{platform:'telegram',chat_id:'-1',thread_id:'',name:'Home'}];
- await signIn(page,'omar@example.com',board);
- await chooseLanguageInSettings(page,'ar');
- await page.goto(`${board}?card=${rough}`);
- const sheet=windowOf(page);
- await expect(sheet.getByRole('group',{name:'أوامر المهمة'}).getByRole('button',{name:'فصّلها'})).toBeVisible();
- await expect(sheet.getByRole('group',{name:'أوامر المهمة'}).getByRole('button',{name:'قسّمها'})).toBeVisible();
- await page.goto(`${board}?card=${stuck}`);
- const warnings=sheet.getByRole('region',{name:'تحذيرات'});
- await expect(warnings.getByRole('heading',{name:'تحذيرات (1)'})).toBeVisible();
- await expect(warnings.getByRole('button',{name:'اسحبها'})).toBeVisible();
- await expect(warnings.getByRole('button',{name:'غيّر الوكيل'})).toBeVisible();
- await expect(warnings.getByRole('combobox',{name:'ادّيها لـ'})).toBeVisible();
- await expect(sheet.getByRole('region',{name:'ابعت إشعارات للقنوات الرئيسية'}).getByRole('button',{name:'telegram'})).toBeVisible();
- await sheet.getByRole('tab',{name:/^مرات التشغيل/}).click();
- await expect(sheet.getByRole('button',{name:'وقّف التشغيلة'})).toBeVisible();
- expect(await sheet.evaluate(element=>getComputedStyle(element).direction)).toBe('rtl');
- await page.screenshot({path:'test-results/screenshots/task-window-recovery-ar-1280.png'});
- await chooseLanguageInSettings(page,'en');
  tasks.homeChannels=[];
 });

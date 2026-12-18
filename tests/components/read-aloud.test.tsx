@@ -6,7 +6,6 @@ import ConversationView, { EngineLoaded } from '@/app/c/[slug]/conversations/[id
 import { ConversationTurns } from '@/app/conversation-thread';
 import { dictating, ReadAloudBar, ReadAloudPlace, requestNamesOf, requestOf } from '@/app/read-aloud';
 import { ToastHost } from '@/app/toast';
-import { LanguageProvider } from '@/lib/i18n-client';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import '@/app/tokens.css';
 import '@/app/shell.css';
@@ -57,9 +56,9 @@ afterEach(() => { vi.unstubAllGlobals(); });
 let opens = 0;
 const conversation = (id: string) => ({ id, agent_id: 'a-mira', agent_name: 'Mira', face: 'c-2' });
 // Nour's own Conversation with Mira, its session holding `session`.
-const page = (language: 'en' | 'ar' = 'en', person = 'p-nour') => {
+const page = (person = 'p-nour') => {
  const frame: ConversationRecord = { conversation: conversation(`cv-${++opens}`), messages: [], usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false };
- return render(<LanguageProvider language={language}><ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={frame.conversation} title="" writer person={person}><EngineLoaded initial={frame} team={false}/></ConversationView><ToastHost/></LanguageProvider>);
+ return render(<><ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={frame.conversation} title="" writer person={person}><EngineLoaded initial={frame} team={false}/></ConversationView><ToastHost/></>);
 };
 
 test('Read aloud speaks the reply from the Engine part by part, shows Reading aloud while it speaks, and ends by itself', async () => {
@@ -128,14 +127,14 @@ test('with the switch on, the next reply is read when it lands and none already 
  await expect.element(screen.getByText('Replies are read aloud as they land')).toBeVisible();
  // Another person in the same browser has their own switch, off.
  await screen.unmount();
- const other = await page('en', 'p-salma');
+ const other = await page('p-salma');
  await expect.element(other.getByRole('button', { name: 'Read aloud' })).toBeVisible();
  expect(document.querySelector('.composer__ctx--auto')).toBeNull();
  await other.unmount();
  // A turn: the Agent works, then its reply lands.
  const record = (messages: Messages): ConversationRecord => ({ conversation: conversation('cv-turns'), messages, usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false });
  const where = { company: 'co-1', conversation: 'cv-turns', person: 'p-nour', slug: 'rs-learning', agent: { id: 'a-mira', name: 'Mira' } };
- const turns = (messages: Messages, working: boolean) => <LanguageProvider language="en"><ReadAloudPlace where={where}><div className="gw"><ConversationTurns slug="rs-learning" company="co-1" record={record(messages)} writer asked={() => {}} live={{ view: null, reply: '', working }}/><ReadAloudBar/></div></ReadAloudPlace></LanguageProvider>;
+ const turns = (messages: Messages, working: boolean) => <><ReadAloudPlace where={where}><div className="gw"><ConversationTurns slug="rs-learning" company="co-1" record={record(messages)} writer asked={() => {}} live={{ view: null, reply: '', working }}/><ReadAloudBar/></div></ReadAloudPlace></>;
  const thread = await render(turns([asked, reply], false));
  expect(asks).toHaveLength(0);
  const next = { id: 4, author: 'agent' as const, author_name: 'Mira', body: 'Done: the shops are in.', created_at: at, turn: 't2' };
@@ -153,7 +152,7 @@ test('with the switch on and a message waiting its turn, each reply is read when
  await screen.unmount();
  const record = (messages: Messages): ConversationRecord => ({ conversation: conversation('cv-queued'), messages, usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false });
  const where = { company: 'co-1', conversation: 'cv-queued', person: 'p-nour', slug: 'rs-learning', agent: { id: 'a-mira', name: 'Mira' } };
- const turns = (messages: Messages, working: boolean) => <LanguageProvider language="en"><ReadAloudPlace where={where}><div className="gw"><ConversationTurns slug="rs-learning" company="co-1" record={record(messages)} writer asked={() => {}} live={{ view: null, reply: '', working }}/><ReadAloudBar/></div></ReadAloudPlace></LanguageProvider>;
+ const turns = (messages: Messages, working: boolean) => <><ReadAloudPlace where={where}><div className="gw"><ConversationTurns slug="rs-learning" company="co-1" record={record(messages)} writer asked={() => {}} live={{ view: null, reply: '', working }}/><ReadAloudBar/></div></ReadAloudPlace></>;
  const second = { ...asked, id: 3, body: 'Add the two new shops', turn: 't2' };
  const first = { id: 4, author: 'agent' as const, author_name: 'Mira', body: 'Done: the shops are in.', created_at: at, turn: 't2' };
  const third = { ...asked, id: 5, body: 'And the prices', turn: 't3' };
@@ -178,7 +177,7 @@ test('with the switch on, sending a message never reads the reply before it agai
  await screen.unmount();
  const record = (messages: Messages): ConversationRecord => ({ conversation: conversation('cv-send'), messages, usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false });
  const where = { company: 'co-1', conversation: 'cv-send', person: 'p-nour', slug: 'rs-learning', agent: { id: 'a-mira', name: 'Mira' } };
- const turns = (messages: Messages, working: boolean) => <LanguageProvider language="en"><ReadAloudPlace where={where}><div className="gw"><ConversationTurns slug="rs-learning" company="co-1" record={record(messages)} writer asked={() => {}} live={{ view: null, reply: '', working }}/><ReadAloudBar/></div></ReadAloudPlace></LanguageProvider>;
+ const turns = (messages: Messages, working: boolean) => <><ReadAloudPlace where={where}><div className="gw"><ConversationTurns slug="rs-learning" company="co-1" record={record(messages)} writer asked={() => {}} live={{ view: null, reply: '', working }}/><ReadAloudBar/></div></ReadAloudPlace></>;
  // The message as it is sent: not in the session yet, so it has no turn.
  const sending = { ...asked, id: 9, body: 'Add the two new shops', kind: 'sending' as const, turn: undefined };
  const started = { ...asked, id: 3, body: 'Add the two new shops', turn: 't2' };
@@ -199,7 +198,7 @@ test('while the person dictates, a new reply is not read, so the microphone neve
  await screen.unmount();
  const record = (messages: Messages): ConversationRecord => ({ conversation: conversation('cv-dictating'), messages, usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false });
  const where = { company: 'co-1', conversation: 'cv-dictating', person: 'p-nour', slug: 'rs-learning', agent: { id: 'a-mira', name: 'Mira' } };
- const turns = (messages: Messages, working: boolean) => <LanguageProvider language="en"><ReadAloudPlace where={where}><div className="gw"><ConversationTurns slug="rs-learning" company="co-1" record={record(messages)} writer asked={() => {}} live={{ view: null, reply: '', working }}/><ReadAloudBar/></div></ReadAloudPlace></LanguageProvider>;
+ const turns = (messages: Messages, working: boolean) => <><ReadAloudPlace where={where}><div className="gw"><ConversationTurns slug="rs-learning" company="co-1" record={record(messages)} writer asked={() => {}} live={{ view: null, reply: '', working }}/><ReadAloudBar/></div></ReadAloudPlace></>;
  const second = { ...asked, id: 3, turn: 't2' };
  const next = { id: 4, author: 'agent' as const, author_name: 'Mira', body: 'Done: the shops are in.', created_at: at, turn: 't2' };
  const thread = await render(turns([asked, reply, second], true));
@@ -267,13 +266,6 @@ test('with no voice engine, Read aloud says an Administrator sets it up and wher
  await expect.element(link).toHaveAttribute('href', '/c/rs-learning/settings?agent=a-mira&tab=advanced');
 });
 
-test('in Egyptian Arabic Read aloud and its switch speak the product\'s words', async () => {
- const screen = await page('ar');
- await screen.getByRole('button', { name: 'اقرأ بصوت عالي' }).click();
- await expect.poll(() => screen.container.querySelector('.vbar')?.textContent).toMatch(/^بيقرا بصوت عالي/);
- await expect.element(screen.getByRole('button', { name: 'وقّف القراية بصوت عالي' })).toBeVisible();
-});
-
 test('a browser that will not play the sound says so and leaves nothing reading', async () => {
  Sound.refuse = true;
  const screen = await page();
@@ -284,7 +276,7 @@ test('a browser that will not play the sound says so and leaves nothing reading'
 
 test('outside a person\'s own Conversation (a Card\'s sheet, a Team chat) no reply has Read aloud', async () => {
  const record: ConversationRecord = { conversation: conversation('cv-sheet'), messages: [asked, reply], usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false };
- const screen = await render(<LanguageProvider language="en"><ConversationTurns slug="rs-learning" company="co-1" record={record} writer asked={() => {}} live={{ view: null, reply: '', working: false }}/></LanguageProvider>);
+ const screen = await render(<><ConversationTurns slug="rs-learning" company="co-1" record={record} writer asked={() => {}} live={{ view: null, reply: '', working: false }}/></>);
  await expect.element(screen.getByText('Here is the draft. It leads with the tasting.')).toBeVisible();
  expect(screen.container.querySelector('[data-read-aloud]')).toBeNull();
 });

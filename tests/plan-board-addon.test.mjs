@@ -82,7 +82,7 @@ before(async()=>{
 after(()=>{ addon?.closeAllConnections(); addon?.close(); });
 
 const gate=(over={})=>({'x-gtmworks-gate':key,'x-gtmworks-person':person,'x-gtmworks-company':company,'x-gtmworks-role':'viewer',
- 'x-gtmworks-language':'en','x-gtmworks-theme':'device','x-forwarded-prefix':'/c/rs-learning/plan/addon',...over});
+ 'x-forwarded-prefix':'/c/rs-learning/plan/addon',...over});
 const ask=(path,headers={})=>fetch(`http://127.0.0.1:${port}${path}`,{headers});
 /** The status an upgrade to the Add-on's socket is answered with, and its first frame's text when it opened. */
 function upgrade(headers,path='/live') {
@@ -109,24 +109,24 @@ function upgrade(headers,path='/live') {
  });
 }
 
-test('through the gate the Add-on serves its page in the person\'s language, its API answers who the gate said they are, and its socket opens',async()=>{
+test('through the gate the Add-on serves its page in English and dark, its API answers who the gate said they are, and its socket opens',async()=>{
  const home=await ask('/',gate());
  assert.equal(home.status,200);
  const html=await home.text();
- assert.match(html,/<html lang="en" dir="ltr"/);
+ assert.match(html,/<html lang="en" style="color-scheme:dark"/);
+ assert.doesNotMatch(html,/<html[^>]* (?:dir|data-theme)=/);
  assert.match(html,/<base href="\/c\/rs-learning\/plan\/addon\/">/);
  assert.match(html,/Plan boards/);
- const arabic=await (await ask(`/b/${plan.id}`,gate({'x-gtmworks-language':'ar','x-gtmworks-role':'owner'}))).text();
- assert.match(arabic,/<html lang="ar" dir="rtl"/);
+ const owners=await (await ask(`/b/${plan.id}`,gate({'x-gtmworks-role':'owner'}))).text();
  // A Company Administrator is Admin of every board (#1370).
- assert.match(arabic,/دورك في البورد ده: أدمن/);
- assert.match(arabic,/data-can-change="true"/);
+ assert.match(owners,/Your role on this board: Admin/);
+ assert.match(owners,/data-can-change="true"/);
  // Every board's page says the person's role on it: no board is anyone's Drawer (#3420).
  const sharedPage=await (await ask(`/b/${plan.id}`,gate({'x-gtmworks-role':'contributor'}))).text();
  assert.match(sharedPage,/<p class="role" id="your-role">[^<]+<\/p>/);
  assert.doesNotMatch(sharedPage,/data-drawer/);
  const me=await ask('/api/me',gate({'x-gtmworks-role':'contributor'}));
- assert.deepEqual({...await me.json(),version:undefined},{person,company,role:'contributor',language:'en',version:undefined});
+ assert.deepEqual({...await me.json(),version:undefined},{person,company,role:'contributor',version:undefined});
  // It says the Add-on's version, which a page drawn by another reloads for (#3074).
  assert.deepEqual(await upgrade(gate()),{status:101,said:JSON.stringify({kind:'hello',role:'viewer',version})});
 });
@@ -500,15 +500,14 @@ test('a Member sees their Company\'s boards and no other Company\'s, and a Membe
 /** The text of the Add-on's code at these paths, a folder's every file (#1701: the page is a module per area). @param {string[]} paths */
 const addonCode=paths=>paths.flatMap(path=>path.endsWith('js')?[readFileSync(path,'utf8')]:readdirSync(path).sort().map(name=>readFileSync(`${path}/${name}`,'utf8')));
 
-test('each of the Add-on\'s strings is in both of its catalogues, and its look is gtmworks\'s values from DESIGN.md',()=>{
- const {en,ar}=catalogues;
- assert.deepEqual(Object.keys(ar).sort(),Object.keys(en).sort());
+test('each of the Add-on\'s strings is in its catalogue, and its look is gtmworks\'s values from DESIGN.md',()=>{
+ const {en}=catalogues;
  // Every string its server and its page script name is in them (#1368).
  const named=addonCode(['addons/plan-board/app.mjs','addons/plan-board/pages.mjs','addons/plan-board/public/app.js','addons/plan-board/public/page'])
   .flatMap(code=>[...code.matchAll(/\bt\('([A-Za-z]+)'/g)].map(match=>match[1]));
  assert.ok(named.length>30,`${named.length} strings named`);
  for(const name of named) assert.ok(name in en,`${name} is in the catalogues`);
- for(const [name,said] of Object.entries(ar)) assert.notEqual(said.trim(),'',name);
+ for(const [name,said] of Object.entries(en)) assert.notEqual(said.trim(),'',name);
  assert.equal(readFileSync(tokensFile,'utf8'),planBoardTokens(),'node scripts/plan-board-tokens.mjs write');
  assert.equal(readFileSync(labelsFile,'utf8'),planBoardLabels(),'node scripts/plan-board-tokens.mjs write');
 });
@@ -517,13 +516,12 @@ test('a Plan board label\'s thirty colours each carry their name at AA contrast,
  const { colours } = await import('../addons/plan-board/labels.mjs');
  assert.equal(colours.length,30);
  const light=/** @param {string} hex */hex=>{ const [r,g,b]=[1,3,5].map(at=>parseInt(hex.slice(at,at+2),16)/255).map(v=>v<=0.03928?v/12.92:((v+0.055)/1.055)**2.4); return 0.2126*r+0.7152*g+0.0722*b; };
- /** The light and dark hexes of a `light-dark()` value, or the one hex twice. @param {string} value */
- const pair=value=>{ const found=[...value.matchAll(/#[0-9a-f]{6}\b/gi)].map(match=>match[0]); return found.length===2?found:[found[0],found[0]]; };
+ /** The one hex of a colour: the Plan board is dark only (ADR 0070). @param {string} value */
+ const hexOf=value=>{ const found=[...value.matchAll(/#[0-9a-f]{6}\b/gi)].map(match=>match[0]); assert.equal(found.length,1,value); return found[0]; };
  const ratio=(/** @type {string} */ a,/** @type {string} */ b)=>{ const [x,y]=[light(a),light(b)]; return (Math.max(x,y)+0.05)/(Math.min(x,y)+0.05); };
  for(const colour of colours) {
-  const [valueLight,valueDark]=pair(colour.value), [inkLight,inkDark]=pair(colour.ink);
-  for(const [theme,value,ink] of [['light',valueLight,inkLight],['dark',valueDark,inkDark]])
-   assert.ok(ratio(value,ink)>=4.5,`${colour.name} (${theme}): ${ink} on ${value} is ${ratio(value,ink).toFixed(2)}:1`);
+  const value=hexOf(colour.value), ink=hexOf(colour.ink);
+  assert.ok(ratio(value,ink)>=4.5,`${colour.name}: ${ink} on ${value} is ${ratio(value,ink).toFixed(2)}:1`);
  }
 });
 
@@ -849,13 +847,11 @@ test('the report queue stands when the Automation feedback beside it cannot be r
  await new Promise(resolve=>own.listen(0,'127.0.0.1',resolve));
  const said=console.error; console.error=()=>{};
  try {
-  for(const [language,words] of [['en','Couldn’t load the Automation feedback.'],['ar','مقدرناش نجيب آراء الأتمتة.']]) {
-   const page=await fetch(`http://127.0.0.1:${own.address().port}/abuse-reports`,{headers:gate({'x-gtmworks-role':'owner','x-gtmworks-language':language})});
-   assert.equal(page.status,200,language);
-   const html=await page.text();
-   assert.ok(html.includes('id="feedback-kept-failed"')&&html.includes(words),language);
-   assert.ok(!html.includes('feedback-kept-none'),language);
-  }
+  const page=await fetch(`http://127.0.0.1:${own.address().port}/abuse-reports`,{headers:gate({'x-gtmworks-role':'owner'})});
+  assert.equal(page.status,200);
+  const html=await page.text();
+  assert.ok(html.includes('id="feedback-kept-failed"')&&html.includes('Couldn’t load the Automation feedback.'));
+  assert.ok(!html.includes('feedback-kept-none'));
  } finally { console.error=said; own.closeAllConnections(); own.close(); }
 });
 
@@ -949,17 +945,17 @@ test('a page or a read the store refuses as missing, the Plan board turned off f
  } finally { store.boards=boards; }
 });
 
-test('every kind of a board\'s activity is the database\'s list, and the Activity panel has a sentence for each in both catalogues (#1381, #1376)',()=>{
+test('every kind of a board\'s activity is the database\'s list, and the Activity panel has a sentence for each in the catalogue (#1381, #1376)',()=>{
  // The list the last migration to set it checks.
  const migrations=readdirSync('addons/plan-board/migrations').filter(name=>name.endsWith('.sql')).sort().map(name=>readFileSync(`addons/plan-board/migrations/${name}`,'utf8')).join('\n');
  const checked=[...migrations.matchAll(/add constraint activity_kind_check check \(kind in \(([^)]*)\)\)/g)].at(-1)[1];
  assert.deepEqual([...checked.matchAll(/'([^']+)'/g)].map(match=>match[1]),[...activityKinds]);
  const sentences=/const sentenceKeys = \{([^}]*)\};/.exec(readFileSync('addons/plan-board/public/page/activity-words.js','utf8'))?.[1]??'';
  const page=addonCode(['addons/plan-board/public/page']).join('\n');
- const {en,ar}=catalogues;
+ const {en}=catalogues;
  for(const kind of activityKinds) {
   const key=new RegExp(`'${kind.replace('.','\\.')}': '([A-Za-z]+)'`).exec(sentences)?.[1];
-  assert.ok(key&&key in en&&key in ar,`${kind} has a sentence`);
+  assert.ok(key&&key in en,`${kind} has a sentence`);
  }
  // Each setting's every value has its words.
  for(const [name,values] of Object.entries(boardSettings)) for(const value of values) if(typeof value==='string') assert.ok(new RegExp(`\\b${value}: '[A-Za-z]+'`).test(page),`${name} ${value}`);
@@ -1132,7 +1128,7 @@ test('a Plan card\'s embed view is its front and its description alone, read-onl
 
 test('a mirror\'s embed shows the card it mirrors, and a hidden one says only that it is hidden (#1789)',async()=>{
  const {cardEmbedPage}=await import('../addons/plan-board/pages.mjs');
- const at={language:'en',theme:'device',prefix:'/c/rs-learning/plan/addon',role:'viewer',person,company};
+ const at={prefix:'/c/rs-learning/plan/addon',role:'viewer',person,company};
  const own={id:planCard,name:null,start:null,due:null,complete:false,description:null,labels:[],members:[],board:{id:plan.id,name:plan.name}};
  const mirrored=cardEmbedPage(at,{...own,mirror:{hidden:false,id:openCard,name:'A card elsewhere',due:'2026-12-20T10:00:00.000Z',complete:false,labels:[{name:'Video',colour:'sky_bold'}]}});
  assert.match(mirrored,/A card elsewhere/);
@@ -1200,7 +1196,7 @@ test('every answer of the Add-on refuses to be framed by another site: a page, t
 
 test('Create new board offers library photos only while the install\'s photo key is set, and only to whoever makes boards; Create Workspace only to the install owner (#2458)',async()=>{
  const {homePage}=await import('../addons/plan-board/pages.mjs');
- const at={language:'en',theme:'device',prefix:'/c/rs-learning/plan/addon',role:'contributor',person,company,companyName:'RS Learning',photos:false,makesCompanies:false};
+ const at={prefix:'/c/rs-learning/plan/addon',role:'contributor',person,company,companyName:'RS Learning',photos:false,makesCompanies:false};
  assert.match(homePage(at,[]),/id="hm-main" data-view="boards" data-photos="false"/);
  assert.match(homePage({...at,photos:true},[]),/id="hm-main" data-view="boards" data-photos="true"/);
  // A Viewer makes no board, so is offered neither the popover nor its photos.

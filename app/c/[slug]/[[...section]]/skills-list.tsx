@@ -13,7 +13,7 @@ import { holders, shownGroups, type PageAgent, type PageSkill } from '@/lib/skil
 // /api/skills/toggle and logs it), shows Saved beside it and a toast with Undo. A Skill of the Company's shared folder,
 // which the Engine does not switch per profile, an Agent still on the Company's shared profile, and a person whose Role
 // may not change Skills (`manage` false) show the state instead of a switch, the first two with their reason. Its words
-// come from the server component (skills.en.json, skills.ar.json), so no catalogue reaches the browser.
+// come from the server component (skills.en.json), so no catalogue reaches the browser.
 type Words=Record<string,string>;
 type Model={agents:PageAgent[],skills:PageSkill[]};
 const groupWord={company:'groupCompany',team:'groupTeam',learned:'groupLearned',builtin:'groupBuiltin'} as const;

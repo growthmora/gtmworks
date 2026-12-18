@@ -1,6 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
-import { chooseLanguageInSettings } from './choose-language';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
@@ -13,7 +11,7 @@ import { signIn } from './sign-in';
 // The database side is proven in supabase/tests/memory_reset.sql and the route's Roles in tests/agent-memory.test.mjs.
 // #192 adds the search over the notes with the heading's whole count, "Clear search" and Escape, the intro's lines per
 // Role, and the way to Company knowledge, which a Viewer is not given.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const query=(sql:string)=>laneRunAsync(sql);
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
@@ -24,10 +22,6 @@ const notes=['Prefers short subject lines.','Never mention prices before the off
 const adsNote='Runs the June campaign.';
 let fake:Awaited<ReturnType<typeof fakeHermes>>;
 
-async function chooseLanguage(page:Page,language:'en'|'ar') {
- await chooseLanguageInSettings(page,language);
- await expect(page.locator('html')).toHaveAttribute('lang',language);
-}
 const openDetails=async(page:Page,email:string,agent:string,name:string)=>{
  await page.setViewportSize({width:1440,height:900});
  // A test may open two Agents' details, and a second sign-in from a signed-in page lands on the chat rather than
@@ -51,7 +45,7 @@ test.beforeAll(async({browser},testInfo)=>{
  const page=await browser.newPage();
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/home');
-  query(`do $$ begin
+  await query(`do $$ begin
    set local session_replication_role=replica;
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
     ('${lead}','${company}','${id(4)}','Lead',true,'${profile}'),
@@ -85,22 +79,6 @@ test('the Owner reads the main Agent\'s notes, the tab says what its memory hold
  await expect(emptyPanel).not.toContainText('This is the main agent.');
 });
 
-test('in Arabic the Memory tab reads as the reference words it',async({page})=>{
- await page.setViewportSize({width:1440,height:900});
- await signIn(page,'omar@example.com',`/c/rs-learning/chat/${ads}`);
- await chooseLanguage(page,'ar');
- await page.goto(`/c/rs-learning/chat/${ads}`);
- const details=page.getByRole('complementary',{name:'تفاصيل Ads',exact:true});
- await expect(details).toBeVisible();
- await details.getByRole('tab',{name:'ذاكرة',exact:true}).click();
- const panel=memoryTab(details);
- await expect(panel.getByRole('heading',{name:/^اللي Ads فاكره/})).toContainText('1');
- await expect(panel.locator('.mem-note__t')).toHaveText([adsNote]);
- await expect(panel.getByRole('button',{name:'امسح الذاكرة',exact:true})).toBeVisible();
- await expect(panel.getByText('ده الوكيل الرئيسي.')).toHaveCount(0);
- await chooseLanguage(page,'en');
-});
-
 test('the Owner\'s reset asks first, clears that Agent\'s memory only, and writes one log row with no note text',async({page})=>{
  const details=await openDetails(page,'omar@example.com',ads,'Ads');
  await details.getByRole('tab',{name:'Memory',exact:true}).click();
@@ -118,10 +96,10 @@ test('the Owner\'s reset asks first, clears that Agent\'s memory only, and write
  expect(fake.settings.memory.get(own(ads))?.memory).toEqual([]);
  expect(fake.settings.memory.get(profile)?.memory,'the other Agent keeps its notes').toEqual(notes.slice(0,2));
  expect(fake.settings.skills.get(profile)?.has('weekly-recap')).toBe(true);
- const rows=JSON.parse(query(`select json_build_array(actor_id,actor_kind,agent_id,action,details) as row from public.company_log where action='memory_reset'`)).map((found:{row:unknown[]})=>found.row);
+ const rows=(await laneRowsAsync<{row:unknown[]}>(`select json_build_array(actor_id,actor_kind,agent_id,action,details) as row from public.company_log where action='memory_reset'`)).map(found=>found.row);
  expect(rows).toEqual([[omar,'person',ads,'memory_reset',{agent_name:'Ads'}]]);
  // Nothing of a note is kept in the log, whoever reads it.
- for(const note of notes) expect(JSON.parse(query(`select count(*)::int as n from public.company_log where details::text like '%${note.replaceAll("'","''")}%'`))[0].n).toBe(0);
+ for(const note of notes) expect((await laneRowsAsync(`select count(*)::int as n from public.company_log where details::text like '%${note.replaceAll("'","''")}%'`))[0].n).toBe(0);
 });
 
 test('a Contributor reads the notes and the log line but is offered no Reset',async({page})=>{

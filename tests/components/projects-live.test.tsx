@@ -3,7 +3,6 @@ import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import { SidebarLive } from '@/app/sidebar-live';
 import { ProjectsProvider, useProjects } from '@/app/projects';
-import { LanguageProvider } from '@/lib/i18n-client';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/rs/home', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
@@ -39,11 +38,11 @@ function Refresh() { const projects = useProjects(); return <button type="button
 async function polled(times: number, polls: ReturnType<typeof vi.fn>) {
  for (let poll = 0; poll < times; poll++) { const before = polls.mock.calls.length; await vi.advanceTimersByTimeAsync(5000); await vi.waitFor(() => expect(polls.mock.calls.length).toBe(before + 1)); await new Promise(drawn => requestAnimationFrame(drawn)); }
 }
-const sidebar = () => render(<LanguageProvider language="en">
+const sidebar = () => render(<>
  <SidebarLive person="p-1" company="co-1" agents={['reach']} states={{ reach: 'idle' }}>
   <ProjectsProvider company="co-1" slug="rs"><Names/><Refresh/></ProjectsProvider>
  </SidebarLive>
-</LanguageProvider>);
+</>);
 
 test('a project another Member renames shows on the next poll that carries its new mark, with one read', async () => {
  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });

@@ -56,11 +56,11 @@ export const companyLock="hashtextextended('plan_board company '||$1::uuid::text
 
 /**
  * Sends one email to a person (#1396, ../mail-out.mjs mailer).
- * @typedef {(to:string,mail:{subject:string,text:string,language:'en'|'ar'})=>Promise<void>} Mail
+ * @typedef {(to:string,mail:{subject:string,text:string})=>Promise<void>} Mail
  */
 /**
- * The Add-on's words in a language (../pages.mjs wordsOf), which a report a rule makes is written in (#1393).
- * @typedef {(language:'en'|'ar')=>(name:string,...values:string[])=>string} Words
+ * The Add-on's words (../pages.mjs wordsOf), which a report a rule makes is written in (#1393).
+ * @typedef {()=>(name:string,...values:string[])=>string} Words
  */
 
 /**

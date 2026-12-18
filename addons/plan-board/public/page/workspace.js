@@ -32,8 +32,8 @@ document.getElementById('templates-show')?.addEventListener('click', async () =>
   try { await dismissTemplates(false); location.reload(); } catch { say(t('saveFailed')); }
 });
 
-// A date the server wrote is written again in the person's own time and language.
-const language = document.documentElement.lang === 'ar' ? 'ar-EG' : 'en-GB';
+// A date the server wrote is written again in the person's own time.
+const language = 'en-GB';
 /** @param {Element} time */
 function localTime(time) {
   const at = new Date(time.getAttribute('datetime') ?? '');
@@ -91,7 +91,7 @@ function showCreateWs(open) {
   createWs.setAttribute('aria-expanded', String(open));
   if (!open) { createWs.focus(); return; }
   const at = createWs.getBoundingClientRect(), width = createWsPop.getBoundingClientRect().width || 304;
-  const left = document.documentElement.dir === 'rtl' ? at.right - width : at.left;
+  const left = at.left;
   createWsPop.style.left = `${Math.round(Math.max(8, Math.min(left, window.innerWidth - width - 8)))}px`;
   createWsPop.style.top = `${Math.round(at.bottom + 8)}px`;
   document.getElementById('create-workspace-close')?.focus();

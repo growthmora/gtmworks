@@ -3,24 +3,15 @@ name: gtmworks plan-board-home part
 description: "The Plan board's boards home, workspace pages, settings, shortcuts dialog, Automation and Power-Ups: their tokens and components."
 colors:
   # The boards home and the workspace pages (#2360), from design-reference-plan-board/d.css and MEASURE.md 19-boards-home.
-  pb-page-bg: '#FFFFFF'
-  pb-page-bg-dark: '#1F1F21'
-  pb-page-text: '#292A2E'
-  pb-page-text-dark: '#CECFD2'
-  pb-page-text-subtle: '#505258'
-  pb-page-text-subtle-dark: '#A9ABAF'
-  pb-page-text-subtlest: '#6B6E76'
-  pb-page-text-subtlest-dark: '#96999E'
-  pb-page-icon-subtle: '#505258'
-  pb-page-icon-subtle-dark: '#A9ABAF'
-  pb-page-link: '#1868DB'
-  pb-page-link-dark: '#669DF1'
-  pb-page-hover: '#F0F1F2'
-  pb-page-hover-dark: '#242528'
-  pb-page-sunken: '#F8F8F8'
-  pb-page-sunken-dark: '#18191A'
-  pb-border-selected: '#1868DB'
-  pb-border-selected-dark: '#669DF1'
+  pb-page-bg: '#1F1F21'
+  pb-page-text: '#CECFD2'
+  pb-page-text-subtle: '#A9ABAF'
+  pb-page-text-subtlest: '#96999E'
+  pb-page-icon-subtle: '#A9ABAF'
+  pb-page-link: '#669DF1'
+  pb-page-hover: '#242528'
+  pb-page-sunken: '#18191A'
+  pb-border-selected: '#669DF1'
   pb-tile-star-fg: '#FFFFFF'
   pb-tile-star-hover: '#00000029'
   pb-tile-tag-bg: '#FFFFFFE6'
@@ -29,56 +20,50 @@ colors:
   # frame and the dialog's surface, read from design-reference-plan-board/shared/tokens.css and d.css.
   pb-home-topbar-bg: '#0C66E4'
   pb-home-topbar-fg: '#FFFFFF'
-  pb-settings-side-bg: '#F8F8F8'
-  pb-settings-side-bg-dark: '#18191A'
-  pb-settings-main-bg: '#FFFFFF'
-  pb-settings-main-bg-dark: '#1F1F21'
-  pb-surface-hovered: '#F0F1F2'
-  pb-surface-hovered-dark: '#242528'
-  pb-background-neutral: '#0515240F'
-  pb-background-neutral-dark: '#CECED912'
-  pb-background-neutral-hovered: '#0B120E24'
-  pb-background-neutral-hovered-dark: '#E3E4F21F'
-  pb-icon-success: '#6A9A23'
-  pb-icon-success-dark: '#82B536'
+  pb-settings-side-bg: '#18191A'
+  pb-settings-main-bg: '#1F1F21'
+  pb-surface-hovered: '#242528'
+  pb-background-neutral: '#CECED912'
+  pb-background-neutral-hovered: '#E3E4F21F'
+  pb-icon-success: '#82B536'
 typography:
   pb-home-heading:
-    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
     fontSize: 20px
     fontWeight: 653
     lineHeight: 24px
   pb-tile-heading:
-    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
     fontSize: 16px
     fontWeight: 653
     lineHeight: 20px
   pb-table-head:
-    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
     fontSize: 12px
     fontWeight: 653
     lineHeight: 16px
   pb-calendar-card:
-    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
     fontSize: 12px
     fontWeight: 400
     lineHeight: 16px
   pb-settings-title:
-    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
     fontSize: 24px
     fontWeight: 653
     lineHeight: 32px
   pb-settings-nav:
-    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
     fontSize: 14px
     fontWeight: 600
     lineHeight: 20px
   pb-shortcut-key:
-    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
     fontSize: 16px
     fontWeight: 600
     lineHeight: 20px
   pb-dialog-title:
-    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
     fontSize: 20px
     fontWeight: 600
     lineHeight: 24px

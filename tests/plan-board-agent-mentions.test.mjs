@@ -17,7 +17,7 @@ const person='20000000-0000-0000-0000-000000000003', company='10000000-0000-0000
 const agent='30000000-0000-4000-8000-000000000001', mention='31000000-0000-4000-8000-000000000001';
 const board='70000000-0000-4000-8000-000000000001';
 const gate=(over={})=>Object.fromEntries(Object.entries({'x-gtmworks-gate':key,'x-gtmworks-person':person,'x-gtmworks-company':company,'x-gtmworks-role':'contributor',
- 'x-gtmworks-language':'en','x-gtmworks-theme':'device','x-forwarded-prefix':'/c/rs-learning/plan/addon',...over}).filter(([,value])=>value!==undefined));
+ 'x-forwarded-prefix':'/c/rs-learning/plan/addon',...over}).filter(([,value])=>value!==undefined));
 const asAgent=(over={})=>gate({'x-gtmworks-agent':agent,'x-gtmworks-mention':mention,...over});
 
 /** What the store was asked, by whom. */

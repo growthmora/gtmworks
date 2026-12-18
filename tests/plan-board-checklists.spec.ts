@@ -1,7 +1,5 @@
-import { test, expect, freshSeed } from './fresh-seed';
+import { test, expect, freshSeed, laneRunAsync as query } from './fresh-seed';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
-import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
 import { settled } from './settled';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
@@ -12,13 +10,11 @@ const catalogues=cataloguesOf('addons/plan-board/messages');
 // through gtmworks's gate as a signed-in person: checklists added (empty, or copying another's items), renamed, reordered
 // and deleted; items added, ticked, renamed, reordered (into another checklist too), given a member and a due date,
 // deleted, and turned into a card in the same list; each change an activity entry; an item's due date reminded; a list's
-// copy carrying its cards' checklists. Then as a person sees it in the browser, in English and in Arabic, and live on a
+// copy carrying its cards' checklists. Then as a person sees it in the browser, in English, and live on a
 // second person's open card.
 const reviewer='20000000-0000-0000-0000-000000000003', manager='20000000-0000-0000-0000-000000000002', viewerId='20000000-0000-0000-0000-000000000004';
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const en=catalogues.en;
-const ar=catalogues.ar;
-const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 const origin=2**47, step=16384;
 
@@ -186,14 +182,14 @@ test('through the gate, a Plan card\'s checklists and their items are added, cop
   expect(unassigned.body.made.members).toEqual([]);
   expect((await activity(request,hidden)).find(entry=>entry.kind==='card.created')?.after).toMatchObject({fromItem:toCard,members:[]});
   // Its card's own reminder is recorded even while recording an item's fails: each in its own transaction.
-  query(`create function plan_board.refuse_1663() returns trigger language plpgsql as $$ begin
+  await query(`create function plan_board.refuse_1663() returns trigger language plpgsql as $$ begin
    if new.card_id='${secret}' then raise exception 'refused by the test'; end if; return new; end $$;
    create trigger refuse_1663 before insert on plan_board.item_reminders for each row execute function plan_board.refuse_1663();`);
   try {
    await call(request,'PATCH',`items/${leftBehind}`,{due:soon});
    expect((await call(request,'PATCH',`cards/${secret}`,{dates:{start:null,due:soon,repeat:null,reminder:1440,zone:'Africa/Cairo'}})).status).toBe(200);
    await expect.poll(async()=>(await call(request,'GET',`cards/${secret}/reminders`)).body,{timeout:15000}).toMatchObject([{item:null,due:soon,people:[reviewer]}]);
-  } finally { query('drop trigger refuse_1663 on plan_board.item_reminders; drop function plan_board.refuse_1663();'); }
+  } finally { await query('drop trigger refuse_1663 on plan_board.item_reminders; drop function plan_board.refuse_1663();'); }
   await expect.poll(async()=>((await call(request,'GET',`cards/${secret}/reminders`)).body as {item:string|null,people:string[]}[]).find(one=>one.item===leftBehind)?.people,{timeout:15000})
    .toEqual([reviewer]);
   // Nor is the member taken off shown on the card (#1698): not in the board read, the open card (which is also its print
@@ -261,10 +257,10 @@ test('a card holds at most 500 checklists and a checklist 200 items: one more, n
   const full=(await call(request,'POST',`lists/${list}/cards`,{name:'Full'})).body.id as string;
   const other=(await call(request,'POST',`lists/${list}/cards`,{name:'Other'})).body.id as string;
   // The card's first 499 checklists, and a checklist's first 199 items, written straight to the table.
-  query(`insert into plan_board.checklists(company_id,board_id,card_id,name,position,created_by)
+  await query(`insert into plan_board.checklists(company_id,board_id,card_id,name,position,created_by)
    select c.company_id,c.board_id,c.id,'Checklist '||n,${origin}+n*${step},'${reviewer}' from plan_board.cards c,generate_series(1,499) n where c.id='${full}'`);
   const long=(await call(request,'POST',`cards/${other}/checklists`,{name:'Long'})).body.made.id as string;
-  query(`insert into plan_board.checklist_items(company_id,board_id,checklist_id,name,position,created_by)
+  await query(`insert into plan_board.checklist_items(company_id,board_id,checklist_id,name,position,created_by)
    select k.company_id,k.board_id,k.id,'Item '||n,${origin}+n*${step},'${reviewer}' from plan_board.checklists k,generate_series(1,199) n where k.id='${long}'`);
   const since=(await activity(request,board))[0].id;
 
@@ -297,181 +293,173 @@ test('a card holds at most 500 checklists and a checklist 200 items: one more, n
   expect(copied.status).toBe(201);
   expect(copied.body.made.items.length).toBe(200);
   // A checklist from before the limits with 201 items is not copied: the copy would pass the limit.
-  query(`insert into plan_board.checklist_items(company_id,board_id,checklist_id,name,position,created_by)
+  await query(`insert into plan_board.checklist_items(company_id,board_id,checklist_id,name,position,created_by)
    select k.company_id,k.board_id,k.id,'Older',${origin}+1000*${step},'${reviewer}' from plan_board.checklists k where k.id='${long}'`);
   const copies=(await cardOf(request,board,other)).checklists.length;
   expect(await call(request,'POST',`cards/${other}/checklists`,{name:'Copy',copyFrom:long})).toEqual({status:400,body:{error:'checklistFull'}});
   expect((await cardOf(request,board,other)).checklists.length).toBe(copies);
-  // Its words, in both catalogues.
-  for(const [language,said] of [['en',en],['ar',ar]] as const) {
-   expect(said.tooManyChecklists,`${language} tooManyChecklists`).toContain('500');
-   expect(said.checklistFull,`${language} checklistFull`).toContain('200');
-  }
+  // Its words.
+  expect(en.tooManyChecklists,`en tooManyChecklists`).toContain('500');
+  expect(en.checklistFull,`en checklistFull`).toContain('200');
  } finally { await context.close(); }
 });
 
 // ---------- in the browser ----------
 const inside=(page:Page)=>page.frameLocator('iframe');
 
-for(const [language,t] of [['en',en],['ar',ar]] as const) {
- test(`a Member adds checklists to an open card, copies, ticks, hides, reorders, assigns, dates, converts and deletes their items, in ${language==='en'?'English':'Arabic'} (#1374)`,async({browser})=>{
-  query(`update public.people set language='${language}' where id='${reviewer}'`);
-  const {context,page}=await signedIn(browser,'reviewer@example.com');
-  const request=page.request;
-  try {
-   const board=(await call(request,'POST','boards',{name:`Checklists ${language}`})).body.id as string;
-   const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
-   const launch=(await call(request,'POST',`lists/${ideas}/cards`,{name:'Launch'})).body.id as string;
-   // Another card with a checklist to copy items from.
-   const template=(await call(request,'POST',`lists/${ideas}/cards`,{name:'Template'})).body.id as string;
-   const steps=(await call(request,'POST',`cards/${template}/checklists`,{name:'Steps'})).body.made.id as string;
-   for(const name of ['Draft','Review']) await call(request,'POST',`checklists/${steps}/items`,{name});
-   await page.goto(`${frame}/c/${launch}`);
-   const inner=inside(page);
-   await expect(inner.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
-   const open=inner.getByRole('dialog',{name:'Launch'});
-   await expect(open).toBeVisible();
-   const front=inner.locator(`#canvas [data-card="${launch}"]`);
-   await expect(front.locator('.checklist-badge')).toHaveCount(0);
+test(`a Member adds checklists to an open card, copies, ticks, hides, reorders, assigns, dates, converts and deletes their items (#1374)`,async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ try {
+  const board=(await call(request,'POST','boards',{name:`Checklists en`})).body.id as string;
+  const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const launch=(await call(request,'POST',`lists/${ideas}/cards`,{name:'Launch'})).body.id as string;
+  // Another card with a checklist to copy items from.
+  const template=(await call(request,'POST',`lists/${ideas}/cards`,{name:'Template'})).body.id as string;
+  const steps=(await call(request,'POST',`cards/${template}/checklists`,{name:'Steps'})).body.made.id as string;
+  for(const name of ['Draft','Review']) await call(request,'POST',`checklists/${steps}/items`,{name});
+  await page.goto(`${frame}/c/${launch}`);
+  const inner=inside(page);
+  await expect(inner.locator('html')).toHaveAttribute('lang','en');
+  const open=inner.getByRole('dialog',{name:'Launch'});
+  await expect(open).toBeVisible();
+  const front=inner.locator(`#canvas [data-card="${launch}"]`);
+  await expect(front.locator('.checklist-badge')).toHaveCount(0);
 
-   // A checklist added from the card's Checklist button, its title as typed, copying the items of another.
-   await open.getByRole('button',{name:t.checklist,exact:true}).click();
-   const adding=open.getByRole('dialog',{name:t.addChecklist});
-   await expect(adding.getByRole('textbox',{name:t.checklistTitle})).toHaveValue(t.checklistDefault);
-   await adding.getByRole('textbox',{name:t.checklistTitle}).fill('Shoot');
-   await adding.getByRole('combobox',{name:t.copyItemsFrom}).selectOption({label:'Steps'});
-   await adding.getByRole('button',{name:t.addChecklistButton}).click();
-   const shoot=open.locator('.checklist',{has:inner.locator('.checklist-title',{hasText:'Shoot'})});
-   await expect(shoot.getByRole('checkbox')).toHaveCount(2);
-   // The item composer opens in it: Enter adds an item and keeps it open for the next.
-   const composer=shoot.getByRole('textbox',{name:t.addItemPlaceholder});
-   await expect(composer).toBeFocused();
-   await composer.fill('Edit');
-   await composer.press('Enter');
-   await expect(composer).toBeFocused();
-   await composer.fill('Post');
-   await composer.press('Enter');
-   await expect(shoot.getByRole('checkbox')).toHaveCount(4);
-   await composer.press('Escape');
-   await expect(composer).toHaveCount(0);
-   const progress=shoot.getByRole('progressbar',{name:fill(t.checklistProgress,'Shoot')});
-   await expect(progress).toHaveAttribute('aria-valuenow','0');
+  // A checklist added from the card's Checklist button, its title as typed, copying the items of another.
+  await open.getByRole('button',{name:en.checklist,exact:true}).click();
+  const adding=open.getByRole('dialog',{name:en.addChecklist});
+  await expect(adding.getByRole('textbox',{name:en.checklistTitle})).toHaveValue(en.checklistDefault);
+  await adding.getByRole('textbox',{name:en.checklistTitle}).fill('Shoot');
+  await adding.getByRole('combobox',{name:en.copyItemsFrom}).selectOption({label:'Steps'});
+  await adding.getByRole('button',{name:en.addChecklistButton}).click();
+  const shoot=open.locator('.checklist',{has:inner.locator('.checklist-title',{hasText:'Shoot'})});
+  await expect(shoot.getByRole('checkbox')).toHaveCount(2);
+  // The item composer opens in it: Enter adds an item and keeps it open for the next.
+  const composer=shoot.getByRole('textbox',{name:en.addItemPlaceholder});
+  await expect(composer).toBeFocused();
+  await composer.fill('Edit');
+  await composer.press('Enter');
+  await expect(composer).toBeFocused();
+  await composer.fill('Post');
+  await composer.press('Enter');
+  await expect(shoot.getByRole('checkbox')).toHaveCount(4);
+  await composer.press('Escape');
+  await expect(composer).toHaveCount(0);
+  const progress=shoot.getByRole('progressbar',{name:fill(en.checklistProgress,'Shoot')});
+  await expect(progress).toHaveAttribute('aria-valuenow','0');
 
-   // Ticking moves the progress bar and the card front's badge, done of total.
-   await shoot.getByRole('checkbox',{name:'Draft'}).check();
-   await shoot.getByRole('checkbox',{name:'Review'}).check();
-   await expect(progress).toHaveAttribute('aria-valuenow','50');
-   await expect(front.locator('.checklist-badge')).toHaveAttribute('aria-label',fill(t.checklistBadge,'2','4'));
-   await expect(front.locator('.checklist-badge')).toContainText(fill(t.cardCount,'2','4'));
-   // Checked items hidden, and shown again.
-   await shoot.getByRole('button',{name:t.hideCheckedItems}).click();
-   await expect(shoot.getByRole('checkbox')).toHaveCount(2);
-   await shoot.getByRole('button',{name:fill(t.showCheckedItems,'2')}).click();
-   await expect(shoot.getByRole('checkbox')).toHaveCount(4);
+  // Ticking moves the progress bar and the card front's badge, done of total.
+  await shoot.getByRole('checkbox',{name:'Draft'}).check();
+  await shoot.getByRole('checkbox',{name:'Review'}).check();
+  await expect(progress).toHaveAttribute('aria-valuenow','50');
+  await expect(front.locator('.checklist-badge')).toHaveAttribute('aria-label',fill(en.checklistBadge,'2','4'));
+  await expect(front.locator('.checklist-badge')).toContainText(fill(en.cardCount,'2','4'));
+  // Checked items hidden, and shown again.
+  await shoot.getByRole('button',{name:en.hideCheckedItems}).click();
+  await expect(shoot.getByRole('checkbox')).toHaveCount(2);
+  await shoot.getByRole('button',{name:fill(en.showCheckedItems,'2')}).click();
+  await expect(shoot.getByRole('checkbox')).toHaveCount(4);
 
-   // An item's text changed in place.
-   await shoot.getByRole('button',{name:fill(t.editItem,'Edit')}).click();
-   // The editor takes the focus as it opens, so typing goes into it (#1663).
-   await expect(shoot.getByRole('textbox',{name:t.itemText})).toBeFocused();
-   await shoot.getByRole('textbox',{name:t.itemText}).fill('Edit the cut');
-   await shoot.getByRole('textbox',{name:t.itemText}).press('Enter');
-   await expect(shoot.getByRole('checkbox',{name:'Edit the cut'})).toBeVisible();
-   // Reordered from the keyboard: Alt+↑ takes Post to the top.
-   await shoot.getByRole('button',{name:fill(t.editItem,'Post')}).focus();
-   // Each move waits for the one before it to be saved, so each is its own entry.
-   for(let n=0;n<3;n++) {
-    const moved=page.waitForResponse(answer=>answer.request().method()==='PATCH'&&/\/items\/[^/]+$/.test(answer.url()));
-    await page.keyboard.press('Alt+ArrowUp');
-    await moved;
-   }
-   await expect.poll(async()=>(await shoot.locator('.item .item-name').allTextContents())).toEqual(['Post','Draft','Review','Edit the cut']);
-
-   // A second checklist, empty, dragged by its head above the first.
-   await open.getByRole('button',{name:t.checklist,exact:true}).click();
-   await adding.getByRole('textbox',{name:t.checklistTitle}).fill('Later');
-   await adding.getByRole('button',{name:t.addChecklistButton}).click();
-   await open.getByRole('textbox',{name:t.addItemPlaceholder}).press('Escape');
-   const later=open.locator('.checklist',{has:inner.locator('.checklist-title',{hasText:'Later'})});
-   // Each answer to a write draws the card window again (saveCard), and one drawn while dragTo presses the mark loses the
-   // drop: Playwright's check that the press hits the mark stops the press, presses again with the button still down, and
-   // lets go without a drop, and dragTo passes (#1911). The card window is busy from a write's send until its answer is
-   // drawn (#3068, #3082), so a drag waits for it to settle: Later's add, then the move, each answered and drawn.
-   await settled(open,'the open card');
-   await later.locator('.checklist-mark').dragTo(shoot.locator('.checklist-head'),{targetPosition:{x:20,y:4}});
-   await settled(open,'the open card');
-   await expect.poll(async()=>(await open.locator('.checklist-title').allTextContents())).toEqual(['Later','Shoot']);
-   // An item dragged into the other checklist.
-   await shoot.locator('.item',{hasText:'Review'}).locator('.item-handle').dragTo(later.locator('.progress'));
-   await expect.poll(async()=>(await later.locator('.item .item-name').allTextContents())).toEqual(['Review']);
-   await expect(front.locator('.checklist-badge')).toHaveAttribute('aria-label',fill(t.checklistBadge,'2','4'));
-
-   // An item given its own member and its own due date.
-   await shoot.getByRole('button',{name:fill(t.itemMember,'Post')}).click();
-   const assign=open.getByRole('dialog',{name:t.assignItem});
-   await assign.getByRole('searchbox',{name:t.searchMembers}).fill('مدير');
-   await assign.getByRole('button',{name:'مدير'}).click();
-   await expect(shoot.getByRole('button',{name:fill(t.itemMemberIs,'Post','مدير')})).toBeVisible();
-   await shoot.getByRole('button',{name:fill(t.itemDue,'Post')}).click();
-   const dating=open.getByRole('dialog',{name:t.itemDueTitle});
-   await dating.getByLabel(t.dueDateDay).fill('2027-02-01');
-   await dating.getByLabel(t.dueDateTime).fill('09:00');
-   await dating.getByRole('button',{name:t.save}).click();
-   await expect(shoot.getByRole('button',{name:new RegExp(`^${fill(t.itemDueIs,'Post','.*')}$`)})).toBeVisible();
-   await expect.poll(async()=>(await cardOf(request,board,launch)).checklists[1].items[0]).toMatchObject({name:'Post',member:manager,due:'2027-02-01T07:00:00.000Z'});
-
-   // An item turned into a card: the card is in the same list, and the item is gone.
-   await shoot.getByRole('button',{name:fill(t.itemActions,'Edit the cut')}).click();
-   await open.getByRole('dialog',{name:t.itemActionsTitle}).getByRole('button',{name:t.convertToCard}).click();
-   await expect(shoot.getByRole('checkbox',{name:'Edit the cut'})).toHaveCount(0);
-   await expect(inner.locator('#canvas .card .card-name')).toHaveText(['Launch','Template','Edit the cut']);
-   // An item deleted, and the empty checklist deleted once confirmed.
-   await shoot.getByRole('button',{name:fill(t.itemActions,'Draft')}).click();
-   await open.getByRole('dialog',{name:t.itemActionsTitle}).getByRole('button',{name:t.deleteItem}).click();
-   await expect(shoot.getByRole('checkbox')).toHaveCount(1);
-   await later.getByRole('button',{name:fill(t.deleteChecklistNamed,'Later')}).click();
-   await open.getByRole('dialog',{name:fill(t.deleteChecklistTitle,'Later')}).getByRole('button',{name:t.deleteChecklist}).click();
-   await expect(open.locator('.checklist')).toHaveCount(1);
-   await expect(front.locator('.checklist-badge')).toHaveAttribute('aria-label',fill(t.checklistBadge,'0','1'));
-   // Every item ticked: the bar and the badge say all are done.
-   await shoot.getByRole('checkbox',{name:'Post'}).check();
-   await expect(progress).toHaveAttribute('aria-valuenow','100');
-   await expect(shoot.locator('.progress')).toHaveClass(/all-done/);
-   await expect(front.locator('.checklist-badge')).toHaveClass(/all-done/);
-   await page.screenshot({path:test.info().outputPath(`plan-board-checklists-${language}.png`)});
-   // Saved before the reload, so the reload tests what was kept, not how fast the last write went.
-   await expect.poll(async()=>(await cardOf(request,board,launch)).checklists.flatMap(one=>one.items).find(one=>one.name==='Post')?.checked).toBe(true);
-
-   // After a reload, everything is where it was put.
-   await page.reload();
-   const again=inside(page).getByRole('dialog',{name:'Launch'});
-   await expect(again.locator('.checklist-title')).toHaveText(['Shoot']);
-   await expect(again.getByRole('checkbox',{name:'Post'})).toBeChecked();
-   await expect(inside(page).locator(`#canvas [data-card="${launch}"] .checklist-badge`)).toHaveAttribute('aria-label',fill(t.checklistBadge,'1','1'));
-   const kinds=(await activity(request,board)).map(entry=>entry.kind);
-   expect(kinds.slice(0,21)).toEqual(['item.checked','checklist.deleted','item.deleted','card.created','item.converted','item.due_changed','item.member_changed',
-    'item.moved','checklist.moved','checklist.added','item.moved','item.moved','item.moved','item.renamed','item.checked','item.checked','item.added','item.added',
-    'checklist.added','item.added','item.added']);
-
-   // A shared link opens the card for the Company's Viewer: the checklist reads, and nothing changes it.
-   // In the run's language, so the controls looked for are named as the page names them (#1663).
-   query(`update public.people set language='${language}' where id='${viewerId}'`);
-   const viewer=await signedIn(browser,'viewer@example.com',`${frame}/c/${launch}`);
-   try {
-    await expect(inside(viewer.page).locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
-    const seen=inside(viewer.page).getByRole('dialog',{name:'Launch'});
-    await expect(seen.getByRole('checkbox',{name:'Post'})).toBeDisabled();
-    await expect(seen.getByRole('button',{name:t.addItem})).toHaveCount(0);
-    await expect(seen.getByRole('button',{name:t.checklist,exact:true})).toHaveCount(0);
-   } finally { await viewer.context.close(); }
-  } finally {
-   query(`update public.people set language='en' where id in ('${reviewer}','${viewerId}')`);
-   await context.close();
+  // An item's text changed in place.
+  await shoot.getByRole('button',{name:fill(en.editItem,'Edit')}).click();
+  // The editor takes the focus as it opens, so typing goes into it (#1663).
+  await expect(shoot.getByRole('textbox',{name:en.itemText})).toBeFocused();
+  await shoot.getByRole('textbox',{name:en.itemText}).fill('Edit the cut');
+  await shoot.getByRole('textbox',{name:en.itemText}).press('Enter');
+  await expect(shoot.getByRole('checkbox',{name:'Edit the cut'})).toBeVisible();
+  // Reordered from the keyboard: Alt+↑ takes Post to the top.
+  await shoot.getByRole('button',{name:fill(en.editItem,'Post')}).focus();
+  // Each move waits for the one before it to be saved, so each is its own entry.
+  for(let n=0;n<3;n++) {
+   const moved=page.waitForResponse(answer=>answer.request().method()==='PATCH'&&/\/items\/[^/]+$/.test(answer.url()));
+   await page.keyboard.press('Alt+ArrowUp');
+   await moved;
   }
- });
-}
+  await expect.poll(async()=>(await shoot.locator('.item .item-name').allTextContents())).toEqual(['Post','Draft','Review','Edit the cut']);
+
+  // A second checklist, empty, dragged by its head above the first.
+  await open.getByRole('button',{name:en.checklist,exact:true}).click();
+  await adding.getByRole('textbox',{name:en.checklistTitle}).fill('Later');
+  await adding.getByRole('button',{name:en.addChecklistButton}).click();
+  await open.getByRole('textbox',{name:en.addItemPlaceholder}).press('Escape');
+  const later=open.locator('.checklist',{has:inner.locator('.checklist-title',{hasText:'Later'})});
+  // Each answer to a write draws the card window again (saveCard), and one drawn while dragTo presses the mark loses the
+  // drop: Playwright's check that the press hits the mark stops the press, presses again with the button still down, and
+  // lets go without a drop, and dragTo passes (#1911). The card window is busy from a write's send until its answer is
+  // drawn (#3068, #3082), so a drag waits for it to settle: Later's add, then the move, each answered and drawn.
+  await settled(open,'the open card');
+  await later.locator('.checklist-mark').dragTo(shoot.locator('.checklist-head'),{targetPosition:{x:20,y:4}});
+  await settled(open,'the open card');
+  await expect.poll(async()=>(await open.locator('.checklist-title').allTextContents())).toEqual(['Later','Shoot']);
+  // An item dragged into the other checklist.
+  await shoot.locator('.item',{hasText:'Review'}).locator('.item-handle').dragTo(later.locator('.progress'));
+  await expect.poll(async()=>(await later.locator('.item .item-name').allTextContents())).toEqual(['Review']);
+  await expect(front.locator('.checklist-badge')).toHaveAttribute('aria-label',fill(en.checklistBadge,'2','4'));
+
+  // An item given its own member and its own due date.
+  await shoot.getByRole('button',{name:fill(en.itemMember,'Post')}).click();
+  const assign=open.getByRole('dialog',{name:en.assignItem});
+  await assign.getByRole('searchbox',{name:en.searchMembers}).fill('مدير');
+  await assign.getByRole('button',{name:'مدير'}).click();
+  await expect(shoot.getByRole('button',{name:fill(en.itemMemberIs,'Post','مدير')})).toBeVisible();
+  await shoot.getByRole('button',{name:fill(en.itemDue,'Post')}).click();
+  const dating=open.getByRole('dialog',{name:en.itemDueTitle});
+  await dating.getByLabel(en.dueDateDay).fill('2027-02-01');
+  await dating.getByLabel(en.dueDateTime).fill('09:00');
+  await dating.getByRole('button',{name:en.save}).click();
+  await expect(shoot.getByRole('button',{name:new RegExp(`^${fill(en.itemDueIs,'Post','.*')}$`)})).toBeVisible();
+  await expect.poll(async()=>(await cardOf(request,board,launch)).checklists[1].items[0]).toMatchObject({name:'Post',member:manager,due:'2027-02-01T07:00:00.000Z'});
+
+  // An item turned into a card: the card is in the same list, and the item is gone.
+  await shoot.getByRole('button',{name:fill(en.itemActions,'Edit the cut')}).click();
+  await open.getByRole('dialog',{name:en.itemActionsTitle}).getByRole('button',{name:en.convertToCard}).click();
+  await expect(shoot.getByRole('checkbox',{name:'Edit the cut'})).toHaveCount(0);
+  await expect(inner.locator('#canvas .card .card-name')).toHaveText(['Launch','Template','Edit the cut']);
+  // An item deleted, and the empty checklist deleted once confirmed.
+  await shoot.getByRole('button',{name:fill(en.itemActions,'Draft')}).click();
+  await open.getByRole('dialog',{name:en.itemActionsTitle}).getByRole('button',{name:en.deleteItem}).click();
+  await expect(shoot.getByRole('checkbox')).toHaveCount(1);
+  await later.getByRole('button',{name:fill(en.deleteChecklistNamed,'Later')}).click();
+  await open.getByRole('dialog',{name:fill(en.deleteChecklistTitle,'Later')}).getByRole('button',{name:en.deleteChecklist}).click();
+  await expect(open.locator('.checklist')).toHaveCount(1);
+  await expect(front.locator('.checklist-badge')).toHaveAttribute('aria-label',fill(en.checklistBadge,'0','1'));
+  // Every item ticked: the bar and the badge say all are done.
+  await shoot.getByRole('checkbox',{name:'Post'}).check();
+  await expect(progress).toHaveAttribute('aria-valuenow','100');
+  await expect(shoot.locator('.progress')).toHaveClass(/all-done/);
+  await expect(front.locator('.checklist-badge')).toHaveClass(/all-done/);
+  await page.screenshot({path:test.info().outputPath(`plan-board-checklists-en.png`)});
+  // Saved before the reload, so the reload tests what was kept, not how fast the last write went.
+  await expect.poll(async()=>(await cardOf(request,board,launch)).checklists.flatMap(one=>one.items).find(one=>one.name==='Post')?.checked).toBe(true);
+
+  // After a reload, everything is where it was put.
+  await page.reload();
+  const again=inside(page).getByRole('dialog',{name:'Launch'});
+  await expect(again.locator('.checklist-title')).toHaveText(['Shoot']);
+  await expect(again.getByRole('checkbox',{name:'Post'})).toBeChecked();
+  await expect(inside(page).locator(`#canvas [data-card="${launch}"] .checklist-badge`)).toHaveAttribute('aria-label',fill(en.checklistBadge,'1','1'));
+  const kinds=(await activity(request,board)).map(entry=>entry.kind);
+  expect(kinds.slice(0,21)).toEqual(['item.checked','checklist.deleted','item.deleted','card.created','item.converted','item.due_changed','item.member_changed',
+   'item.moved','checklist.moved','checklist.added','item.moved','item.moved','item.moved','item.renamed','item.checked','item.checked','item.added','item.added',
+   'checklist.added','item.added','item.added']);
+
+  // A shared link opens the card for the Company's Viewer: the checklist reads, and nothing changes it.
+  // In the run's language, so the controls looked for are named as the page names them (#1663).
+  const viewer=await signedIn(browser,'viewer@example.com',`${frame}/c/${launch}`);
+  try {
+   await expect(inside(viewer.page).locator('html')).toHaveAttribute('lang','en');
+   const seen=inside(viewer.page).getByRole('dialog',{name:'Launch'});
+   await expect(seen.getByRole('checkbox',{name:'Post'})).toBeDisabled();
+   await expect(seen.getByRole('button',{name:en.addItem})).toHaveCount(0);
+   await expect(seen.getByRole('button',{name:en.checklist,exact:true})).toHaveCount(0);
+  } finally { await viewer.context.close(); }
+ } finally {
+  await context.close();
+ }
+});
 
 test('checklist changes made while an earlier write is on its way are saved as the page shows them, and its forms save to the card the page has after a new read (#1663)',async({browser})=>{
- query(`update public.people set language='en' where id='${reviewer}'`);
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const request=page.request;
  try {
@@ -595,9 +583,8 @@ test('checklist changes made while an earlier write is on its way are saved as t
 });
 
 // #1887: a checklist dragged as soon as it was added, before its add was answered, was not moved, and no move was sent
-// (four CI runs of the English and Arabic tests above, at their first checklist drag).
+// (four CI runs of the browser tests above, at their first checklist drag).
 test('a checklist just added is dragged before the page has its answer, and the move is saved; an item goes into it once it is saved (#1887)',async({browser})=>{
- query(`update public.people set language='en' where id='${reviewer}'`);
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const request=page.request;
  try {
@@ -656,7 +643,6 @@ test('a checklist just added is dragged before the page has its answer, and the 
 });
 
 test('a move dropped next to a checklist whose add is then refused is saved among the saved checklists, in the order the person made (#1903)',async({browser})=>{
- query(`update public.people set language='en' where id='${reviewer}'`);
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const request=page.request;
  try {
@@ -719,7 +705,6 @@ test('a move dropped next to a checklist whose add is then refused is saved amon
 // Its add refused, and the move refused too, the moved item goes back to its checklist, and an item dropped after it
 // stands among the saved items of the destination, not after a position from the checklist it left.
 test('an item move refused puts the item back by its saved position, and an item dropped after it is saved among the saved items in the order the person made (#1908)',async({browser})=>{
- query(`update public.people set language='en' where id='${reviewer}'`);
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const request=page.request;
  try {

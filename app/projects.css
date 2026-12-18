@@ -42,7 +42,6 @@
 .gw .prj-item.is-hidden { color: var(--gw-text-2); }
 .gw .prj-n { flex: none; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
 .gw .prj-chev { flex: none; color: var(--gw-text-3); transform: rotate(-90deg); transition: transform var(--gw-dur-fast) var(--gw-ease-out); }
-[dir="rtl"] .gw .prj-chev { transform: rotate(90deg); }
 .gw .prj-item[aria-expanded="true"] > .prj-chev { transform: none; }
 .gw .prj-row:hover :is(.prj-n, .prj-chev), .gw .prj-row:focus-within :is(.prj-n, .prj-chev) { visibility: hidden; }
 .gw .thread-more.is-on { opacity: 1; background: var(--gw-bg-active); color: var(--gw-text-1); }

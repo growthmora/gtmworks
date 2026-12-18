@@ -187,7 +187,7 @@
 .gw .de-prog { display: flex; align-items: center; gap: 8px; margin: 12px 0 4px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); user-select: none; -webkit-user-select: none; }
 .gw .de-prog__bar { display: block; width: 96px; height: 3px; flex: none; border-radius: var(--gw-r-full); background: var(--gw-bg-active); overflow: hidden; }
 .gw .de-prog .bar__fill { display: block; height: 100%; width: 100%; background: var(--gw-text-2); transform-origin: left center; }
-.gw .de-prog:dir(rtl) .bar__fill { transform-origin: right center; }
+.gw .de-prog:dir(rtl) .bar__fill { transform-origin: right center; } /* a checklist in an Arabic description fills from its start */
 .gw .de-prog.is-all .bar__fill { background: var(--gw-text-1); }
 /* table, picture, divider */
 .gw .de-b:is([data-t="table"], [data-t="img"], [data-t="hr"]) { display: block; }

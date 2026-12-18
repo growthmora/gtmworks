@@ -26,13 +26,13 @@ test.afterAll(async({baseURL})=>{ await fake?.close(); resetFirstRun(baseURL,tru
 // Everything a person can read or hear on the page (as tests/engine-name.spec.ts reads it).
 const readable=(page:Page)=>page.evaluate(()=>[document.title,document.body.innerText,
  ...[...document.querySelectorAll('[aria-label],[placeholder],[title],[alt]')].flatMap(element=>['aria-label','placeholder','title','alt'].map(name=>element.getAttribute(name)||''))].join('\n'));
-// The page in `language` names neither the Engine nor an agency (the words: tests/ui-words.mjs).
-async function wordsAreOwn(page:Page,language:'en'|'ar',path:string) {
- await expect(page.locator('html')).toHaveAttribute('lang',language);
+// The page, in English, names neither the Engine nor an agency (the words: tests/ui-words.mjs).
+async function wordsAreOwn(page:Page,path:string) {
+ await expect(page.locator('html')).toHaveAttribute('lang','en');
  const text=await readable(page);
- expect(text.length,`${language} ${path}`).toBeGreaterThan(0);
- expect(text,`${language} ${path}`).not.toMatch(engineName);
- expect(text,`${language} ${path}`).not.toMatch(agency[language]);
+ expect(text.length,path).toBeGreaterThan(0);
+ expect(text,path).not.toMatch(engineName);
+ expect(text,path).not.toMatch(agency.en);
 }
 const field=(page:Page)=>page.locator('.composer__input');
 const plus=(page:Page)=>page.locator('.composer .composer__btn[aria-haspopup="menu"]');
@@ -44,11 +44,11 @@ test('a fresh install walks from the setup link to sign-in, Lead, the board, Age
  const seen=()=>visited.add(new URL(page.url()).pathname);
 
  // 1. The setup link opens first run, which creates the Owner with a password. Its page and the sign-in page are read
- // in both languages while they are on the path: after setup, first run is gone, and a signed-in person skips sign-in.
- for(const language of ['ar','en'] as const) for(const path of [`/sign-in?language=${language}`,`/first-run?language=${language}#code=${code}`]) {
+ // while they are on the path: after setup, first run is gone, and a signed-in person skips sign-in.
+ for(const path of ['/sign-in',`/first-run#code=${code}`]) {
   await page.goto(path);
-  await expect(page.getByRole('button',{name:/^(Sign in|Create and sign in|تسجيل الدخول|إنشاء وتسجيل الدخول)$/})).toBeVisible();
-  await wordsAreOwn(page,language,path);
+  await expect(page.getByRole('button',{name:/^(Sign in|Create and sign in)$/})).toBeVisible();
+  await wordsAreOwn(page,path);
  }
  await page.getByLabel('Your name').fill(owner.name);
  await page.getByLabel('Email').fill(owner.email);
@@ -175,25 +175,24 @@ test('a fresh install walks from the setup link to sign-in, Lead, the board, Age
  await expect(sheet).toHaveCount(0);
  await expect(plus(page)).toBeFocused();
 
- // 7. No page on the path names the Engine or an agency, in English or in Arabic.
- for(const language of ['en','ar'] as const) {
-  localStatement(`update public.people set language='${language}'`,baseURL);
+ // 7. No page on the path names the Engine or an agency.
+ {
   for(const path of visited) {
    await page.goto(path);
-   await wordsAreOwn(page,language,path);
+   await wordsAreOwn(page,path);
   }
   // What opens over a page is read too: Lead's details panel, the "+" menu, and the apps sheet it opens.
   await page.goto(conversation);
-  await page.locator('.sidebar').getByRole('link',{name:language==='en'?'New private conversation with Lead':'محادثة خاصة جديدة مع Lead'}).click();
-  await expect(page.getByRole('complementary',{name:language==='en'?'Details: Lead':'تفاصيل Lead',exact:true})).toBeVisible();
-  await wordsAreOwn(page,language,`${conversation} (Lead's details)`);
+  await page.locator('.sidebar').getByRole('link',{name:'New private conversation with Lead'}).click();
+  await expect(page.getByRole('complementary',{name:'Details: Lead',exact:true})).toBeVisible();
+  await wordsAreOwn(page,`${conversation} (Lead's details)`);
   await page.goto(conversation);
   await plus(page).click();
   const menu=page.getByRole('menu');
-  await expect(menu.getByRole('menuitem',{name:language==='en'?/^Connect apps/:/^ربط التطبيقات/})).toBeVisible();
-  await wordsAreOwn(page,language,`${conversation} (the "+" menu)`);
-  await menu.getByRole('menuitem',{name:language==='en'?/^Connect apps/:/^ربط التطبيقات/}).click();
+  await expect(menu.getByRole('menuitem',{name:/^Connect apps/})).toBeVisible();
+  await wordsAreOwn(page,`${conversation} (the "+" menu)`);
+  await menu.getByRole('menuitem',{name:/^Connect apps/}).click();
   await expect(page.locator('dialog.apps-sheet')).toBeVisible();
-  await wordsAreOwn(page,language,`${conversation} (the apps sheet)`);
+  await wordsAreOwn(page,`${conversation} (the apps sheet)`);
  }
 });

@@ -53,7 +53,7 @@ function reasonKey(code:string) {
 
 // The Company's speech-to-text provider (#430): the Owner picks one and pastes its key once, and every Agent transcribes
 // with it in its own speaking language. Deepgram comes first, for Arabic. As with model keys, the value is never drawn
-// back: the field starts empty and is cleared after it is sent. Provider names are their own brands, in either language.
+// back: the field starts empty and is cleared after it is sent. Provider names are their own brands.
 // Every provider whose key the Engine holds says so, and the Owner switches back to it with no new key (#862); removing
 // one takes only its key, except Groq's, which its models share.
 export type SpeechData={provider:string|null,keys:string[]|null,missing:Named[]|null};
