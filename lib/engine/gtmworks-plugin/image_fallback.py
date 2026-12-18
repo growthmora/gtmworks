@@ -13,6 +13,9 @@ Engine in the root profile's ``config.yaml`` as a map of month to dollars, ``ima
 each month's spending is a yes of its own (money stays with Omar). Each fallback image is written, with its price, to a ledger beside the Engine's root plugin data
 (``plugin-data/gtmworks/image-fallback/ledger.jsonl``), which every profile of the Engine shares; the month's sum of that
 ledger is what the cap is measured against, and a call that would pass it is refused with an error that names the cap.
+Each image is counted before Google is asked for it, and released only when Google's answer says nothing was made, so a
+call that dies or a ledger write that fails after Google answered never leaves a paid image uncounted; a ledger line that
+cannot be read is unknown spending, and stops the fallback until a person mends it (#3713 review).
 The ledger is about Agents' spending, not people, and lives in the Engine (ADR 0033). One fallback runs at a time across
 the Engine, its Gemini call included, so two cannot both pass the cap: the fallback is the rare path, and a wait there is
 cheaper than a month past its cap.
@@ -32,6 +35,7 @@ import json
 import os
 import re
 import time
+import uuid
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -109,8 +113,9 @@ def cap(this_month: str) -> float:
 
 
 def price() -> float:
+    """The price counted for one image: a price of zero or less would let Gemini run uncounted, so it is never taken."""
     value = _number(settings().get("price_usd"))
-    return PRICE_USD if value is None else value
+    return value if value else PRICE_USD
 
 
 def model() -> str:
@@ -140,21 +145,42 @@ def month(now=None) -> str:
     return time.strftime("%Y-%m", time.gmtime(time.time() if now is None else now))
 
 
+class Unreadable(Exception):
+    """A ledger line that cannot be read: its spending is unknown, so no more is spent until a person mends it."""
+
+
 def spent(path: Path, this_month: str) -> float:
-    """The month's fallback images' prices, summed from the ledger; a line that cannot be read costs nothing."""
-    total = 0.0
+    """The month's spending from the ledger: each reservation's price, less the reservations released as never paid
+    (#3713 review). A line that cannot be read raises ``Unreadable``, never counts as nothing."""
+    reserved, released = {}, set()
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
     except FileNotFoundError:
         return 0.0
-    for line in lines:
+    for number, line in enumerate(lines, 1):
+        if not line.strip():
+            continue
         try:
             entry = json.loads(line)
         except ValueError:
-            continue
-        if isinstance(entry, dict) and entry.get("month") == this_month:
-            total += _number(entry.get("price_usd")) or 0.0
-    return round(total, 6)
+            entry = None
+        if not isinstance(entry, dict):
+            raise Unreadable(f"line {number} of {path}")
+        if entry.get("released"):
+            released.add(str(entry["released"]))
+        elif entry.get("month") == this_month and "price_usd" in entry:
+            value = _number(entry.get("price_usd"))
+            if value is None:
+                raise Unreadable(f"line {number} of {path}")
+            reserved[str(entry.get("id") or f"line-{number}")] = value
+    return round(sum(value for key, value in reserved.items() if key not in released), 6)
+
+
+def _append(path: Path, entry: dict) -> None:
+    with open(path, "a", encoding="utf-8") as ledger:
+        ledger.write(json.dumps(entry, ensure_ascii=False) + "\n")
+        ledger.flush()
+        os.fsync(ledger.fileno())
 
 
 class _Locked:
@@ -280,31 +306,50 @@ def fallback(prompt, aspect, said, save_b64_image, success_response, error_respo
     with _Locked(path):
         this_month = month()
         limit = cap(this_month)
-        used = spent(path, this_month)
-        if used + cost > limit + 1e-9:
+        try:
+            used = spent(path, this_month)
+        except Unreadable as unread:
+            return fail(f"The Gemini fallback's ledger cannot be read at {unread}, so its spending is unknown and no "
+                        "fallback image was made", "ledger_unreadable")
+        # A month with no cap of its own spends nothing, whatever an image is counted at.
+        if limit <= 0 or used + cost > limit + 1e-9:
             return fail(f"The Gemini fallback's monthly cap of ${limit:.2f} is reached for {this_month} "
                         f"(${used:.2f} spent, an image costs ${cost:.3f}), so no fallback image was made",
                         "monthly_cap_reached")
+        # The image is counted before Google is asked for it (#3713 review): a call that dies, or a ledger that cannot be
+        # written after Google answered, can never leave a paid image uncounted. The reservation is released only when
+        # Google's answer says nothing was made; a call with no answer keeps it, as it may have been paid.
+        reservation = uuid.uuid4().hex
+        try:
+            _append(path, {"id": reservation, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                           "month": this_month, "model": name, "size": SIZE, "price_usd": cost, "profile": _profile(),
+                           "openai": said})
+        except OSError as error:
+            return fail(f"The Gemini fallback's ledger cannot be written: {error}, so no fallback image was made",
+                        "io_error")
+
+        def release(error, error_type):
+            try:
+                _append(path, {"released": reservation, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
+            except OSError:
+                pass  # a release not written keeps the image counted, which only spends less
+            return fail(error, error_type)
+
         try:
             answer = _gemini_request(key, name, prompt, aspect)
         except urllib.error.HTTPError as error:
             body = error.read().decode("utf-8", "replace")[:SAID_LIMIT] if error.fp else ""
-            return fail(f"Gemini returned HTTP {error.code}: {body}", "api_error")
+            return release(f"Gemini returned HTTP {error.code}: {body}", "api_error")
         except Exception as error:  # noqa: BLE001 - the network's fault is the call's answer, not the Engine's
             return fail(f"Gemini could not be reached: {error}", "api_error")
         data, mime, kind = _image_of(answer)
         if data is None:
-            return fail(mime, kind)
+            return release(mime, kind)
         extension = {"image/jpeg": "jpg", "image/webp": "webp"}.get(mime, "png")
-        # The image is paid for once Gemini answered it, so it is written to the ledger before anything else can fail.
-        entry = {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "month": this_month, "model": name,
-                 "size": SIZE, "price_usd": cost, "profile": _profile(), "openai": said,
-                 "usage": answer.get("usageMetadata") if isinstance(answer, dict) else None}
         try:
-            with open(path, "a", encoding="utf-8") as ledger:
-                ledger.write(json.dumps(entry, ensure_ascii=False) + "\n")
-        except OSError as error:
-            return fail(f"Gemini's image could not be written to the ledger: {error}", "io_error")
+            _append(path, {"made": reservation, "usage": answer.get("usageMetadata") if isinstance(answer, dict) else None})
+        except OSError:
+            pass  # the image is counted by its reservation already
         try:
             base64.b64decode(data, validate=True)  # bytes that are not base64 are no image to save
             saved = save_b64_image(data, prefix=f"gemini_{name}", extension=extension)
