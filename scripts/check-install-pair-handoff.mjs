@@ -303,7 +303,9 @@ createServer((_request,response)=>{ response.setHeader('content-type','applicati
 // asks the kernel's sock_diag), which keeps sampling while the candidate is paused: every 20 ms, each established
 // connection on its port 3000, by the other end's address and port, with the bytes TCP received on it (`received`,
 // tcp_info's bytes_received, counted when they arrive whether or not the paused app reads them) and those it holds
-// unread (`rx`), one JSON line each, on the wall clock.
+// unread (`rx`), one JSON line each, on the wall clock, stamped once the kernel has answered (#3694): a sample stamped
+// before the fault holds only what arrived before it (stamped as it began, a second half sent after the fault read 3 ms
+// before it, run 50271071417).
 const socketWatcher=`import socket,struct,time,json,sys
 def dump(family):
     s=socket.socket(socket.AF_NETLINK,socket.SOCK_RAW,4)
@@ -331,7 +333,8 @@ def dump(family):
             at+=(length+3)&~3
     s.close();return out
 while True:
-    print(json.dumps({'at':int(time.time()*1000),'connections':dump(socket.AF_INET)+dump(socket.AF_INET6)}),flush=True)
+    found=dump(socket.AF_INET)+dump(socket.AF_INET6)
+    print(json.dumps({'at':int(time.time()*1000),'connections':found}),flush=True)
     time.sleep(0.02)
 `;
 
