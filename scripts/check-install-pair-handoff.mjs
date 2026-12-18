@@ -48,6 +48,7 @@ import { acknowledgedWrite, destinationsOf, evidenceFormat, failoverWitness, fai
 // builds, the pinned Add-on, the Engine, worker, gateway and database images.
 import { ownerKey, ownerKeyHeader, openTurnsPath } from '../lib/open-turns-read.mjs';
 import { logged, pairField, pairLogFile, readGatewayLog, routedConf as pairRoutedConf, slowServed } from './pair-routing.mjs';
+import { arrangeHeld, reachedCandidate } from './pair-held-write.mjs';
 import { routeBack } from './pair-route-back.mjs';
 import { generationIn, probeThread } from './pair-probes.mjs';
 
@@ -204,7 +205,9 @@ async function call(method,path,cookie,body,{timeout=20000}={}) {
 
 /** A request written by hand on its own connection through the gateway, for what fetch cannot do: its body sent in two
  * halves with `between` run in the gap (a late answer), or the connection dropped `dropAfter` ms after it was sent, its
- * answer never read (a lost acknowledgement). Resolves with the answer's status line, or `dropped`. */
+ * answer never read (a lost acknowledgement). Resolves with the answer's status line, or `dropped`. A `between` that
+ * answers false drops the connection before the second half (#3694): the request never ends, so it is never answered
+ * nor stored, and it resolves `abandoned`. */
 function handWritten(method,path,cookie,body,{between=null,dropAfter=null,lose=false}={}) {
  const url=new URL(origin);
  const payload=Buffer.from(JSON.stringify(body));
@@ -216,12 +219,13 @@ function handWritten(method,path,cookie,body,{between=null,dropAfter=null,lose=f
   // client's socket, unread (`answerBytesUnread`). The write's own effect is read back separately.
   if(!lose) socket.on('data',chunk=>{ answer+=chunk.toString('latin1'); });
   socket.on('error',error=>lose?resolve({lost:true,read:0,error:String(error.message).slice(0,60)}):reject(error));
-  socket.on('close',()=>resolve(lose?{lost:true,read:0,answerBytesUnread:socket.bytesRead}:dropAfter!==null?'dropped':answer.split('\r\n')[0]));
+  let abandoned=false;
+  socket.on('close',()=>resolve(lose?{lost:true,read:0,answerBytesUnread:socket.bytesRead}:abandoned?'abandoned':dropAfter!==null?'dropped':answer.split('\r\n')[0]));
   socket.on('connect',async()=>{
    socket.write(`${method} ${path} HTTP/1.1\r\nHost: ${url.host}\r\nOrigin: ${origin}\r\nCookie: ${cookie}\r\nContent-Type: application/json\r\nContent-Length: ${payload.length}\r\nConnection: close\r\n\r\n`);
    const half=Math.floor(payload.length/2);
    socket.write(payload.subarray(0,half));
-   if(between) await between();
+   if(between&&(await between())===false) { abandoned=true; socket.destroy(); return; }
    socket.write(payload.subarray(half));
    if(dropAfter!==null) setTimeout(()=>socket.destroy(),dropAfter);
   });
@@ -1451,6 +1455,15 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
    flight.after=pageAsked(); flight.comment=commentThroughGate();
    if(['during commit','immediately after commit','after an acknowledged write'].includes(boundary)) { const file=randomUUID(); jobFiles.push({file,label}); await asSuperuser(`insert into public.plan_board_file_writes(company_id,file,bytes,type) values ('${company}','${file}',convert_to('pair job ${file}','UTF8'),'text/plain')`); }
   };
+  // Whether a held write's first part reached the candidate (#3694): its own sockets, read for up to a second.
+  const firstPartOnCandidate=async(/** @type {number} */ since,/** @type {number} */ firstPart)=>{
+   for(const end=now()+1000;watching;) {
+    const peer=reachedCandidate({samples:await watching.read(),gateway:gatewayAddress,since,firstPart});
+    if(peer||now()>=end) return {reached:Boolean(peer),peer};
+    await sleep(50);
+   }
+   return {reached:false,peer:null};
+  };
   // Against a slow candidate past the commit, the failure lands while a write is in flight on it: a page posted to with
   // no build named, through the normal page route, its body streamed to the candidate. Half of it is sent, then the
   // candidate is paused, then the rest; it must end where it was sent, never sent to A.
@@ -1460,16 +1473,35 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
     // the held write went to A), so the write is begun only once a fresh request is seen served by B (#3527), at most
     // two seconds; the fault still lands after the commit.
     for(const end=now()+2000;now()<end;) { if(generationOf((await call('GET',`/sign-in?pair=${token('pair-routed')}`,'',undefined,{timeout:1000}).catch(()=>({text:''}))).text??'')==='B') break; await sleep(20); }
-    const pair=token('stream-held');
+    // That guard does not promise the write's own connection a new worker (run 6 of 73ce4fc, #3694): once its first part
+    // is sent, the candidate's own sockets say whether it reached the candidate, and a write that did not is dropped
+    // before its rest and sent again on a new connection, at most three times (scripts/pair-held-write.mjs). The last
+    // is kept wherever it went, so the fault still lands, and the case is recorded not arranged. Its first part (6 kB)
+    // is larger than any probe's request, so a probe's connection is never taken for it.
     /** @type {()=>void} */ let faulted=()=>{};
     const faultDone=new Promise(resolve=>{ faulted=()=>resolve(undefined); });
-    const heldBody={held:pair,pad:'x'.repeat(4000)};
+    const held=await arrangeHeld(async()=>{
+     const pair=token('stream-held'), heldBody={held:pair,pad:'x'.repeat(12000)};
+     const length=Buffer.byteLength(JSON.stringify(heldBody)), firstPart=Math.floor(length/2), since=Date.now();
+     /** @type {(found:{reached:boolean,peer:string|null})=>void} */ let decided=()=>{};
+     const decision=new Promise(resolve=>{ decided=resolve; });
+     /** @type {(keep:boolean)=>void} */ let choose=()=>{};
+     const choice=new Promise(resolve=>{ choose=resolve; });
+     const answer=handWritten('POST',`/sign-in?pair=${pair}`,'',heldBody,{between:async()=>{
+      decided(await firstPartOnCandidate(since,firstPart));
+      if(!await choice) return false;
+      await fault(); faulted(); return true; }})
+      .then(line=>({pair,status:Number(String(line).split(' ')[1])||String(line).slice(0,40)}),()=>({pair,status:'failed'}));
+     // A connection that failed before its first part was sent reached nothing.
+     answer.then(()=>decided({reached:false,peer:null}));
+     const {reached,peer}=await decision;
+     return {pair,reached,peer,length,answer,go:()=>choose(true),drop:()=>choose(false)};
+    });
     // What of its body is sent after the fault: the second half (handWritten), and the whole request it is part of.
-    const heldLength=Buffer.byteLength(JSON.stringify(heldBody));
-    flight.heldBytes={total:heldLength,after:heldLength-Math.floor(heldLength/2)};
-    flight.held=handWritten('POST',`/sign-in?pair=${pair}`,'',heldBody,{between:async()=>{ await sleep(300); await fault(); faulted(); }})
-     .then(line=>({pair,status:Number(String(line).split(' ')[1])||String(line).slice(0,40)}),()=>({pair,status:'failed'}));
-    await faultDone;
+    flight.heldBytes={total:held.length,after:held.length-Math.floor(held.length/2)};
+    flight.held=held.answer.then(answered=>({...answered,arranged:held.arranged,tries:held.tries,abandoned:held.abandoned,peer:held.peer}));
+    // The fault lands between the kept write's halves; a write whose connection failed first leaves it to land here.
+    await Promise.race([faultDone,held.answer.then(async()=>{ if(!record.fault) { await fault(); faulted(); } })]);
     // The delayed-until-after control (#3527): a write of the same kind first sent once the candidate is paused, whose
     // connection the watcher must see only after the fault.
     const controlPair=token('stream-control'), controlBody={held:controlPair,pad:'y'.repeat(9000)};
@@ -1951,7 +1983,9 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
    // The write begun before the fault on the slow candidate, its body streamed (no build named, the normal page route):
    // it must have reached the candidate and never been sent to A. A page posted to stores nothing. Whether its bytes
    // reached the candidate before the fault is a separate observation (below), not judged here.
-   ...(held?[{...inFlightOf('a write begun before the fault, its body streamed to the candidate','POST',held.status,linesOfPair(held.pair),null),effect:'none',reaches:'candidate'}]:[]),
+   // One never arranged (#3694: its first part never reached the candidate in its tries) went where the routing sent it,
+   // and is judged as any page posted to.
+   ...(held?[{...inFlightOf('a write begun before the fault, its body streamed to the candidate','POST',held.status,linesOfPair(held.pair),null),effect:'none',...held.arranged===false?{}:{reaches:'candidate'}}]:[]),
    // The same write by the normal buffered route, sent to the paused candidate: held there, never sent to A.
    ...(buffered?[{...inFlightOf('a write the paused candidate held, by the normal buffered route','POST',buffered.status,linesOfPair(buffered.pair),null),effect:'none',reaches:'candidate'}]:[]),
    // The candidate-era tab's Server Action just after the failure: answered once by its own build, or refused and not
@@ -1969,9 +2003,13 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
    // queued unread after it; the control's first seen only after the fault.
    const sockets=record.socketSamples&&typeof record.faultWall==='number'?{faultAt:record.faultWall,gateway:gatewayAddress,samples:record.socketSamples}:null;
    const {heldBytes,controlBytes,control}=record.flight;
+   // A write's request line, which reaches the candidate as sent (the gateway passes the path and query on): with both
+   // parts of its body, the least its own connection received (#3694).
+   const requestLine=(/** @type {string} */ pair)=>Buffer.byteLength(`POST /sign-in?pair=${pair} HTTP/1.1\r\n`);
    observe(`failure: ${heldLabel}: a write in flight on the candidate at the fault`,'inFlightAtFault',[held?{began:lines.length===1&&typeof lines[0].start==='number'&&record.fault?lines[0].start<record.fault.at+wallOffset:null,
-    sockets:sockets&&heldBytes?{...sockets,firstPart:heldBytes.total-heldBytes.after,secondPart:heldBytes.after,growthAtMost:heldBytes.total+4096}:null}:null]);
-   brokenFixture(`failure: ${heldLabel}: a write sent only after the fault`,'inFlightAtFault',[control?{began:false,status:control.status,sockets:sockets&&controlBytes?{...sockets,firstPart:0,secondPart:controlBytes}:null}:null]); }
+    arranged:held.arranged??null,tries:held.tries??null,
+    sockets:sockets&&heldBytes?{...sockets,firstPart:heldBytes.total-heldBytes.after,secondPart:heldBytes.after,requestLine:requestLine(held.pair),growthAtMost:heldBytes.total+4096}:null}:null]);
+   brokenFixture(`failure: ${heldLabel}: a write sent only after the fault`,'inFlightAtFault',[control?{began:false,status:control.status,sockets:sockets&&controlBytes?{...sockets,firstPart:0,secondPart:controlBytes,requestLine:requestLine(control.pair)}:null}:null]); }
   // Its broken twin: the comment sent just after the fault, sent once more to the owner after its first sending (a
   // blind resend).
   const resentComment=requests.find(asked=>asked.method==='POST')??{what:'a comment sent through the Plan board gate just after the fault',method:'POST',status:201,to:['web'],sent:[1],stored:1};
