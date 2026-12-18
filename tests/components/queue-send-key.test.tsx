@@ -2,7 +2,6 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import { ConversationComposer } from '@/app/conversation/composer';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { readQueue } from '@/app/conversation/queue-store';
 import { untilDrawn } from './fake-clock';
 
@@ -16,8 +15,8 @@ afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); });
 // in a live voice conversation goes this way too (app/conversation-composer.tsx sendSpoken).
 const person = 'p-key', conversation = 'cv-key';
 const record = { conversation: { id: conversation, agent_id: 'a-1', agent_name: 'Lead', face: 'c-1' }, messages: [], usage: null, pending: false, failed: false, working: null, canStop: false };
-const composer = (busy: boolean) => <LanguageProvider language="en"><ConversationComposer company="co-1" conversation={record.conversation} record={record} writer asked={() => {}} sending={() => () => false} usage={false}
- turn={{ busy, held: false, person }}/></LanguageProvider>;
+const composer = (busy: boolean) => <ConversationComposer company="co-1" conversation={record.conversation} record={record} writer asked={() => {}} sending={() => () => false} usage={false}
+ turn={{ busy, held: false, person }}/>;
 
 test('a message whose answer was lost, sent again while a Turn runs, is queued and handed over under its first key (#3696)', async () => {
  const sends: Record<string, unknown>[] = [];

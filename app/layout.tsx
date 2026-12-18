@@ -10,6 +10,7 @@ import { earlyEnterScript } from '@/lib/early-enter';
 import { earlyErrorsScript } from '@/lib/early-errors';
 import { Wired } from '@/lib/wired';
 import type { Viewport } from 'next';
+import { connection } from 'next/server';
 // The approved reference's face for the shell and the Agent Conversation (app/tokens.css: --gw-font): IBM Plex Sans, the
 // Latin letters of the face the reference was drawn in. The interface is English only and dark only (ADR 0070).
 const plex = IBM_Plex_Sans({subsets:['latin'],weight:['400','600'],display:'swap',variable:'--font-plex'});
@@ -20,4 +21,6 @@ export const viewport: Viewport = { themeColor: '#1C1C1C' };
 // The page says it is wired once its first draw committed (lib/wired.tsx, #3226): `data-wired` is `false` as drawn, and
 // `Wired`, last, sets it, so its effect runs after the others of that draw. React keeps the attribute it drew and never
 // writes it again, as it does not change.
-export default function Layout({children}:{children:React.ReactNode}) { return <html lang="en" dir="ltr" data-wired="false" className={plex.variable}><body><script dangerouslySetInnerHTML={{__html:earlyErrorsScript}}/><script dangerouslySetInnerHTML={{__html:earlyEnterScript}}/><NavigationFeedback /><FailureNotice /><ClientErrorReporter /><InstallUse /><ToastHost />{children}<Wired /></body></html>; }
+// Every page is drawn for its request, as it was while the layout read the person's language and theme (#3700): a page
+// that reads the database through the service key alone, as /first-run does, is never drawn once at build time.
+export default async function Layout({children}:{children:React.ReactNode}) { await connection(); return <html lang="en" dir="ltr" data-wired="false" className={plex.variable}><body><script dangerouslySetInnerHTML={{__html:earlyErrorsScript}}/><script dangerouslySetInnerHTML={{__html:earlyEnterScript}}/><NavigationFeedback /><FailureNotice /><ClientErrorReporter /><InstallUse /><ToastHost />{children}<Wired /></body></html>; }
