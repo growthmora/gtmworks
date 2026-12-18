@@ -48,7 +48,7 @@ import { acknowledgedWrite, destinationsOf, evidenceFormat, failoverWitness, fai
 // builds, the pinned Add-on, the Engine, worker, gateway and database images.
 import { ownerKey, ownerKeyHeader, openTurnsPath } from '../lib/open-turns-read.mjs';
 import { logged, pairField, pairLogFile, readGatewayLog, routedConf as pairRoutedConf, slowServed } from './pair-routing.mjs';
-import { arrangeHeld, reachedCandidate } from './pair-held-write.mjs';
+import { arrangeHeld, faultOnce, reachedCandidate } from './pair-held-write.mjs';
 import { routeBack } from './pair-route-back.mjs';
 import { generationIn, probeThread } from './pair-probes.mjs';
 
@@ -1487,6 +1487,9 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
     // before its rest and sent again on a new connection, at most three times (scripts/pair-held-write.mjs). The last
     // is kept wherever it went, so the fault still lands, and the case is recorded not arranged. Its first part (6 kB)
     // is larger than any probe's request, so a probe's connection is never taken for it.
+    // One injection, whichever path lands it first (#3710): a kept write's connection that closes while its own fault is
+    // still pausing the candidate finds no fault recorded yet, and the fallback below would pause it a second time.
+    const landFault=faultOnce(fault);
     /** @type {()=>void} */ let faulted=()=>{};
     const faultDone=new Promise(resolve=>{ faulted=()=>resolve(undefined); });
     const held=await arrangeHeld(async()=>{
@@ -1499,7 +1502,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
      const answer=handWritten('POST',`/sign-in?pair=${pair}`,'',heldBody,{between:async()=>{
       decided(await firstPartOnCandidate(since,firstPart));
       if(!await choice) return false;
-      await fault(); faulted(); return true; }})
+      await landFault(); faulted(); return true; }})
       .then(line=>({pair,status:Number(String(line).split(' ')[1])||String(line).slice(0,40)}),()=>({pair,status:'failed'}));
      // A connection that failed before its first part was sent reached nothing.
      answer.then(()=>decided({reached:false,peer:null}));
@@ -1510,7 +1513,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
     flight.heldBytes={total:held.length,after:held.length-held.firstPart};
     flight.held=held.answer.then(answered=>({...answered,arranged:held.arranged,tries:held.tries,abandoned:held.abandoned,peer:held.peer}));
     // The fault lands between the kept write's halves; a write whose connection failed first leaves it to land here.
-    await Promise.race([faultDone,held.answer.then(async()=>{ if(!record.fault) { await fault(); faulted(); } })]);
+    await Promise.race([faultDone,held.answer.then(async()=>{ if(!record.fault) { await landFault(); faulted(); } })]);
     // The delayed-until-after control (#3527): a write of the same kind first sent once the candidate is paused, whose
     // connection the watcher must see only after the fault.
     const controlPair=token('stream-control'), controlBody={held:controlPair,pad:'y'.repeat(9000)};

@@ -1,7 +1,8 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { load } from 'js-yaml';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -439,4 +440,47 @@ test('the lane starts its machine on the containerd image store', async t => {
   // The machine's own start: the flag goes to its dockerd, after the image it runs.
   assert.deepEqual(args.slice(-3), ['docker:28.5.1-dind', '--feature', 'containerd-snapshotter']);
   cleanedUp(run.state);
+});
+
+// #3710: the whole proof is spelled as no area. `all` was taken for one area: admitted on one area's floor, with no fixed
+// release and no Add-on built, then failing in an update area. An area outside the usage list is refused with the usage
+// line before anything is built or started.
+test('an area outside the usage list, `all` included, is refused with the usage line before anything is built or started', async t => {
+  // One argument holding the list's separator is no area either, though its text is part of the list.
+  for (const area of ['all', 'no-such-area', 'update | sandbox-update']) {
+    const run = lane(t, { area, env: withFree(floor + 1) });
+    const [{ code }, stderr] = await Promise.all([run.ended, run.written]);
+    assert.equal(code, 2, stderr);
+    assert.match(stderr, /^usage: \.\/ci\.sh .*install \[first-install \| .* \| pair-handoff\]$/m);
+    assert.equal(existsSync(join(run.state, 'started')), false, `${area}: no machine was started`);
+    assert.equal(existsSync(join(run.state, 'release-images')), false, `${area}: no fixed release was built`);
+    cleanedUp(run.state);
+  }
+});
+
+// #3710: the manual `install-lane` job's area step refuses `all` as ./ci.sh does, before it touches the checkout; the
+// whole run is its `install_room`, or no area. Its own script runs here, stopped before `sudo` by a stand-in that records it.
+test('the install-lane job refuses the area `all`, and passes a named area or none through', () => {
+  const ci = load(readFileSync('.github/workflows/ci.yml', 'utf8'));
+  const step = ci.jobs['install-lane'].steps.find(({ name }) => name === 'the install lane');
+  const dir = mkdtempSync(join(root, 'lane-step-'));
+  writeFileSync(join(dir, 'sudo'), '#!/bin/sh\necho "sudo $*" >> "$STEP_LOG"\n');
+  chmodSync(join(dir, 'sudo'), 0o755);
+  const runStep = (area, room = 'false') => {
+    const log = join(dir, `log-${area || 'none'}-${room}`);
+    const result = spawnSync('bash', ['-eo', 'pipefail', '-c', step.run], { encoding: 'utf8', cwd: dir, timeout: 30000,
+      env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, STEP_LOG: log, INSTALL_AREA: area, INSTALL_ROOM: room, SAMPLES: join(dir, 'samples'), GH_TOKEN: '' } });
+    return { ...result, ran: existsSync(log) ? readFileSync(log, 'utf8') : '' };
+  };
+  const all = runStep('all');
+  assert.equal(all.status, 2, all.stderr);
+  assert.match(all.stderr, /all/);
+  assert.equal(all.ran, '', 'nothing ran as root');
+  const one = runStep('pair-handoff');
+  assert.equal(one.status, 0, one.stderr);
+  assert.match(one.ran, /\.\/ci\.sh install pair-handoff$/m);
+  // The room wins over a named area: the whole proof runs, `all` included.
+  const room = runStep('all', 'true');
+  assert.equal(room.status, 0, room.stderr);
+  assert.match(room.ran, /\.\/ci\.sh install$/m);
 });

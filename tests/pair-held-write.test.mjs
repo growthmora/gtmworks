@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { arrangeHeld, reachedCandidate } from '../scripts/pair-held-write.mjs';
+import { arrangeHeld, faultOnce, reachedCandidate } from '../scripts/pair-held-write.mjs';
 
 // #3694: in `./ci.sh install pair-handoff`, the slow cases' held write (a POST streamed in two halves, the fault between
 // them) went to A on run 6 of 73ce4fc: just after the commit's reload an old nginx worker took its connection the old way.
@@ -68,4 +68,28 @@ test('a write that reaches the candidate on its first try is kept and sent nowhe
   assert.deepEqual(held.abandoned, []);
   assert.equal(made.length, 1);
   assert.equal(made[0].kept, true);
+});
+
+// #3710: two paths land the held write's fault, the kept write's own (between its halves) and the fallback once its
+// answer settles. A connection that closed while the first was still pausing the candidate found no fault recorded yet,
+// so the candidate was paused twice: the second `docker pause` rejected and nothing handled it. The fault is one shared
+// injection: started on the first call, the same promise on every later one, and a rejected one is never retried.
+test('the held write\'s fault is injected once, both paths seeing its one result, and a rejected one is not retried', async () => {
+  let calls = 0, release;
+  const land = faultOnce(() => { calls++; return new Promise(resolve => { release = resolve; }); });
+  const between = land();
+  // The fallback arrives while the first injection is still pending.
+  const fallback = land();
+  assert.equal(calls, 1, 'the candidate is paused once');
+  release('paused');
+  assert.deepEqual(await Promise.all([between, fallback]), ['paused', 'paused']);
+  assert.equal(await land(), 'paused');
+  assert.equal(calls, 1, 'a later call starts nothing');
+
+  let failed = 0;
+  const refused = faultOnce(async () => { failed++; throw new Error('docker pause refused'); });
+  const results = await Promise.allSettled([refused(), refused()]);
+  assert.deepEqual(results.map(({ status }) => status), ['rejected', 'rejected']);
+  await assert.rejects(refused(), /docker pause refused/);
+  assert.equal(failed, 1, 'a rejected injection is not retried');
 });
