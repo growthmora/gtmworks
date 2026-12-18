@@ -51,7 +51,9 @@ test('a stored question, handed step and permission request, written straight in
  await page.reload();
  const column=page.getByRole('region',{name:'Waiting on you'});
  await expect(column.getByText('Nothing waiting on you')).toBeVisible();
- await expect(page.getByRole('link',{name:'Nothing waiting on you'})).toBeVisible();
+ // The rail's Inbox counts nothing (#3701): its name carries no count, and its badge is not drawn.
+ await expect(page.locator('.shell-rail').getByRole('link',{name:'Inbox',exact:true})).toBeVisible();
+ await expect(page.locator('.shell-rail .rail-badge')).toBeHidden();
  for(const kind of ['question','hand','permission']) await expect(page.locator(`[data-kind="${kind}"]`)).toHaveCount(0);
  await expect(page.getByText(asked)).toHaveCount(0);
  const after=await (await page.request.get(`/api/sidebar?company=${company}`)).json() as {approvals:number};

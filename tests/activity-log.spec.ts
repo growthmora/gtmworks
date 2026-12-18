@@ -1,5 +1,5 @@
 import { test, expect, laneRowsAsync, laneRunAsync } from './fresh-seed';
-import { signIn } from './sign-in';
+import { signIn, openMore } from './sign-in';
 import { asAdmin } from './slow-reads';
 import { laneHermes } from './lane-hermes';
 import { profileConfig } from '../lib/agent-toolsets.mjs';
@@ -16,7 +16,10 @@ test('the Activity log filters by who, and a filter no row matches offers everyt
  await signIn(page,'manager@example.com','/c/rs-learning/log');
  await expect(page).toHaveURL(/\/c\/rs-learning\/log$/);
  await expect(page.getByRole('heading',{level:1,name:t('activityLog')})).toBeVisible();
- await expect(page.locator('.sb-item[aria-current="page"]')).toHaveText(t('activityLog'));
+ // Its entry in the rail's More is marked as the page open (#3701).
+ await openMore(page);
+ await expect(page.getByRole('menu',{name:'More sections'}).getByRole('menuitem',{name:t('activityLog')})).toHaveAttribute('aria-current','page');
+ await page.keyboard.press('Escape');
  const rows=page.locator('.lgp-body .lg-row');
  await expect(rows.first()).toBeVisible();
  const everyone=await rows.count();

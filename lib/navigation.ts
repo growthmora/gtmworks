@@ -35,3 +35,7 @@ export const movedSections = (slug: string): Record<string,string> => ({history:
 // digits, so a path, a query or a slash cannot hide in it.
 const consentNext = /^\/oauth\/consent\?authorization_id=[A-Za-z0-9]{1,64}$/;
 export function safeNext(value: string | null) { return value && !value.startsWith('//') && !value.includes('\\') && (/^\/c\/[^/]+\//.test(value) || consentNext.test(value)) ? value : '/'; }
+// The page the Company switcher opens in another Company (#789, #3701): the same page while its address names nothing of
+// this Company's own; a chat, an Agent's Team chat or a Conversation opens the other Company's Chats, and All
+// conversations its own list.
+export const switchedSection = (place: { section: string, chat: boolean }) => place.section === 'all-conversations' ? 'conversations' : place.chat || place.section === 'team' ? 'chats' : place.section;

@@ -165,7 +165,8 @@ test('when the Engine does not answer, names and views still show and the box sa
 
 test('a Viewer is offered no writing action',async({page})=>{
  await asPerson(page,'viewer@example.com','20000000-0000-0000-0000-000000000004');
- await page.getByRole('button',{name:'Search',exact:true}).click();
+ // The top bar's search box (#3701), which opens the one search.
+ await page.getByRole('button',{name:/^Search or jump to/}).click();
  const field=page.getByRole('combobox',{name:'Search'});
  await expect(field).toBeFocused();
  await field.fill('new');
@@ -174,4 +175,18 @@ test('a Viewer is offered no writing action',async({page})=>{
  await expect(page.getByRole('button',{name:/^Ask /})).toHaveCount(0);
  await field.fill('board');
  await expect(page.getByRole('option',{name:/Kanban board/})).toBeVisible();
+});
+
+// #3701: the box finds the Company's people, and a person opens at their own row of Settings › Members, which takes the
+// focus there (lib/command-search.mjs: `#member-<id>`).
+test('Ctrl K finds a Member by their name and opens their row in Settings › Members',async({page})=>{
+ await asPerson(page,'omar@example.com','20000000-0000-0000-0000-000000000001');
+ await pressSearchKey(page);
+ await page.getByRole('combobox',{name:'Search'}).fill('مراجع');
+ const found=page.getByRole('option',{name:/مراجع/});
+ await expect(found).toHaveAttribute('aria-selected','true');
+ await page.keyboard.press('Enter');
+ await expect(page).toHaveURL(new RegExp(`section=members#member-${contributor}$`));
+ await expect(page.locator(`#member-${contributor}`)).toBeFocused();
+ await expect(page.locator(`#member-${contributor}`)).toContainText('مراجع');
 });

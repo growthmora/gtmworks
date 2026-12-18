@@ -306,7 +306,7 @@ test(`a person uses the board menu's Stickers, Report abuse and Power-Ups and th
   // still leads to the Company's views.
   await expect(inner.locator('#tb-apps')).toBeHidden();
   await expect(member.page.getByRole('navigation',{name:'Work'}).getByRole('link',{name:'Plan'})).toHaveAttribute('aria-current','page');
-  await expect(member.page.getByRole('navigation',{name:'Navigation'}).getByRole('link',{name:'Work'})).toHaveAttribute('aria-current','page');
+  await expect(member.page.getByRole('navigation',{name:'Navigation'}).getByRole('link',{name:'Work',exact:true})).toHaveAttribute('aria-current','page');
   // What's new: gtmworks's own entries.
   await inner.locator('#tb-news').click();
   await expect(inner.locator('#news-list li').first()).toBeVisible();

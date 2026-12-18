@@ -94,7 +94,8 @@ test('All conversations, its search and its Archived list hold no Channel, thoug
  expect(await rows(`select count(*)::int as n from public.channel_messages where body like 'Spring launch plan%'`)).toEqual([{n:2}]);
  await signIn(page,'omar@example.com','/c/rs-learning/conversations');
  const list=page.locator('.all-convos');
- await expect(list.getByRole('heading',{name:'All conversations'})).toBeAttached();
+ await expect(page.getByRole('heading',{level:1,name:'All conversations'})).toBeVisible();
+ await expect(list).toBeVisible();
  const noChannel=async(where:string)=>{
   await expect(list.locator('a[href*="/channels/"]'),where).toHaveCount(0);
   await expect(list.getByText(/Spring launch plan/),where).toHaveCount(0);
@@ -129,10 +130,12 @@ test('an item of each Channel kind, written straight into the database, is neith
  expect((await waitingKinds()).filter(kind=>kind.startsWith('channel_'))).toEqual([]);
  const asked=/Which week for the launch|Publish the launch post|Post the launch to the page|which tone for the launch/;
  await page.reload();
- // Omar has nothing else waiting on him in this Company: the column and the sidebar's entry still say so.
+ // Omar has nothing else waiting on him in this Company: the column and the rail's Inbox still say so.
  const column=page.getByRole('region',{name:'Waiting on you'});
  await expect(column.getByText('Nothing waiting on you')).toBeVisible();
- await expect(page.getByRole('link',{name:'Nothing waiting on you'})).toBeVisible();
+ // The rail's Inbox counts nothing (#3701): its name carries no count, and its badge is not drawn.
+ await expect(page.locator('.shell-rail').getByRole('link',{name:'Inbox',exact:true})).toBeVisible();
+ await expect(page.locator('.shell-rail .rail-badge')).toBeHidden();
  await expect(page.locator('[data-kind^="channel_"]')).toHaveCount(0);
  await expect(page.getByText(asked)).toHaveCount(0);
  await expect(page.locator('a[href*="/channels/"]')).toHaveCount(0);

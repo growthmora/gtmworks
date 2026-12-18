@@ -3,7 +3,7 @@ import { useId, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import Link from '@/lib/link';
 import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
-import { railMore, railPlaces, tabMorePlaces, tabPlaces } from '@/lib/navigation';
+import { railMore, railPlaces, switchedSection, tabMorePlaces, tabPlaces } from '@/lib/navigation';
 import { useMoreMenu } from './more-menu';
 import { SidebarEntry } from './sidebar-entry';
 import { rememberOpener } from './settings-opener';
@@ -84,7 +84,7 @@ export function ShellRail({slug,company,companies,lead,role,count,person,update,
  const {t}=useI18n(); const place=useShellPlace();
  const current=companies.find(one=>one.slug===slug);
  return <nav className="shell-rail" aria-label={t('navigation')}>
-  <SidebarCompanyMenu companies={companies} slug={slug} section={place.chat?'home':place.section} rail initial={current?.name.slice(0,1)??''}/>
+  <SidebarCompanyMenu companies={companies} slug={slug} section={switchedSection(place)} rail initial={current?.name.slice(0,1)??''}/>
   <div className="rail-nav">
    {railPlaces.map(([key,path,label,icon])=><Place key={key} slug={slug} company={company} keyName={key} path={path} label={label} icon={icon} lead={lead} count={count} work={work}/>)}
    <SidebarShown section="more"><RailMore slug={slug} role={role}/></SidebarShown>

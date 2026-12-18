@@ -87,10 +87,11 @@ for(const size of [{name:'desktop',viewport:{width:1280,height:800}},{name:'phon
    await expect.poll(()=>page.evaluate(()=>document.activeElement?.tagName)).not.toBe('IFRAME');
    await tabUntil(page,async()=>await page.evaluate(()=>document.activeElement?.tagName)==='IFRAME','the Plan board\'s frame');
    await expect.poll(()=>page.evaluate(()=>document.activeElement?.tagName)).toBe('IFRAME');
-   // The page's first stop is its top bar's apps link (#2351); the search box follows it, where a key is typed, not a
+   // The page's first stop is its top bar's link to all boards: inside the Work page its apps switcher (#2351) is not
+   // drawn, the rail covering every place it offered (#3701). The search box follows it, where a key is typed, not a
    // shortcut; the next stop is past it.
-   await expect(inside(page).locator('.top-bar .tb-icon').first()).toBeFocused();
-   await page.keyboard.press('Tab');
+   await expect(inside(page).getByRole('link',{name:'All Plan boards'})).toBeFocused();
+   await expect(inside(page).locator('#tb-apps')).toBeHidden();
    await page.keyboard.press('Tab');
    await expect(inside(page).locator('#search-q')).toBeFocused();
    await page.keyboard.press('Tab');

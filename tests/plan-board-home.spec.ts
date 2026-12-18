@@ -233,7 +233,8 @@ test(`a Member finds their boards on Home, their cards with their filters and th
   await expect(inner.getByRole('region',{name:t.companyBoards}).getByRole('heading',{name:'RS Learning'})).toBeVisible();
   await expect(inner.locator('ul.boards').getByRole('link',{name:fill(t.openBoard,`Launch en`)})).toBeVisible();
   await expect(inner.locator('html')).toHaveAttribute('style',/color-scheme:\s*dark/);
-  await expect(inner.locator('body')).toHaveCSS('background-color','rgb(31, 31, 33)');
+  // The shell's pane colour (#3701: the Plan board takes the shell's tokens, --pb-page-bg from --gw-bg-pane).
+  await expect(inner.locator('body')).toHaveCSS('background-color','rgb(22, 22, 22)');
   // No billing entry appears (#2360).
   expect(await inner.locator('body').innerText()).not.toMatch(/billing|premium|upgrade|فاتورة|ترقية/i);
   // Trello's measured sizes (#19-boards-home): the top bar 48, the left navigation 288 with its 256 × 36 items, a board's

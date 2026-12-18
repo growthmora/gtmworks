@@ -68,7 +68,7 @@ test('a fresh install walks from the setup link to sign-in, Lead, the board, Age
  await page.context().clearCookies();
  await signIn(page,owner.email,'/sign-in',owner.password);
  seen();
- await expect(page).toHaveURL(`/c/${slug}/home`);
+ await expect(page).toHaveURL(new RegExp(`/c/${slug}/(?:chat|team/[0-9a-f-]{36})$`));
  const question=page.getByRole('dialog',{name:'Will you work alone or with a team?'});
  await question.getByRole('radio',{name:'Alone'}).check();
  await question.getByRole('button',{name:'Open the workspace'}).click();
@@ -130,7 +130,7 @@ test('a fresh install walks from the setup link to sign-in, Lead, the board, Age
  await page.locator('[data-place="inbox"]:visible').click();
  await expect(page).toHaveURL(`/c/${slug}/approvals`);
  seen();
- await page.locator('.sidebar').getByRole('link',{name:'Numbers',exact:true}).click();
+ await page.locator('.shell-rail').getByRole('link',{name:'Numbers',exact:true}).click();
  await expect(page).toHaveURL(`/c/${slug}/numbers`);
  seen();
 

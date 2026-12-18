@@ -37,7 +37,7 @@ export default async function PlanBoardPage({params,searchParams}:{params:Promis
  /** The frame with nothing of the Company around it: a Guest's, or a public board's read signed out. */
  const alone=async()=>{
   const {t}=i18n();
-  return <div className="h-dvh"><PlanBoardFrame title={t('planBoard')} frame={`/c/${slug}/plan`} addon={planBoardPrefix(slug)} page={page}/></div>;
+  return <div className="h-dvh"><PlanBoardFrame title={t('planBoard')} frame={`/c/${slug}/plan`} addon={planBoardPrefix(slug)} page={page} alone/></div>;
  };
  const reader=await companyReader(slug);
  if(reader&&!reader.company&&planBoardRuns()) {

@@ -233,6 +233,17 @@ test('the company switcher lists only the person\'s companies, and the old all-c
   await expect(page.locator('[data-company-slug]')).toHaveCount(3);
   await expect(page.locator('[data-company-slug=""]')).toHaveCount(0);
   await page.keyboard.press('Escape');
+  // From the Chats landing (Lead's Team chat, #3701), another Company opens on its own Chats, never at an address that
+  // names this Company's Agent.
+  await page.goto('/c/rs-learning/chats');
+  await page.locator('.shell-rail').getByRole('button',{name:'Choose company'}).click();
+  const other=page.locator('[data-company-slug]:not([data-company-slug="rs-learning"])').first();
+  const slug=await other.getAttribute('data-company-slug');
+  await other.click();
+  await expect(page).toHaveURL(new RegExp(`/c/${slug}/(?:chat|team/[0-9a-f-]{36})$`));
+  await expect(page.getByRole('heading',{name:'Page not found'})).toHaveCount(0);
+  await page.goto('/c/rs-learning/home');
+  await openNavigation(page);
   await expect(page.locator('.sidebar').getByRole('link',{name:"New chat",exact:true})).toBeVisible();
   const badge=page.locator('[data-place="inbox"]:visible .rail-badge');
   // The Company layout streams the waiting count beside the page; its pill is empty until it comes (#789).

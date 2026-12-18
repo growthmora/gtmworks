@@ -181,8 +181,12 @@ test('a Contributor reads the Routines of the Agents shown to them, On or Off, w
  await page.context().clearCookies();
  await signIn(page,'viewer@example.com','/c/rs-learning/settings?section=routines');
  await expect(section(page).getByRole('heading',{name:'Routines',level:3})).toHaveCount(0);
- // Nor is the sidebar entry, which opens the section a Viewer may not read (#1826).
- await expect(page.locator('.sidebar').getByRole('link',{name:'Routines'})).toHaveCount(0);
+ // Nor is the rail's More entry (#3701), which opens the section a Viewer may not read (#1826).
+ await page.goto('/c/rs-learning/chats');
+ await openMore(page);
+ const more=page.getByRole('menu',{name:'More sections'});
+ await expect(more.getByRole('menuitem',{name:'Activity log'})).toBeVisible();
+ await expect(more.getByRole('menuitem',{name:'Routines'})).toHaveCount(0);
 });
 
 test('a Routine asked for in the main Agent\'s chat is made in its own profile and shows in Routines',async({page})=>{

@@ -4,6 +4,7 @@ promise; a Viewer, who opens it from the sidebar's button, is offered no writing
 promise; an Engine that does not answer leaves names and views found, with the note that messages could not be searched (#1551).
 promise; a word found only inside a tool's output lists nothing under "In messages" and draws no raw JSON (#2943).
 promise; a word found only inside an assistant's tool call lists nothing under "In messages" and draws none of the call (#3285).
+promise; a Member is found by their name and opens at their own row of Settings › Members, which takes the focus (#3701).
 runtime: —
 also guarded by: command-search.test.mjs (the Role's pool, the matching rule)
 also guarded by, conversation-search.test.mjs (the Engine's answer cut to the person's own)
@@ -22,3 +23,4 @@ decision, extended (#3285): an assistant's tool call found by the Engine is left
 | `command-search.spec.ts` "when the Engine does not answer, names and views still show and the box says messages could not be searched" | stays | A profile's Engine refusing the search, as a person meets it: the note, and every other group still working. |
 | `command-search.spec.ts` "a word found only inside a tool's output shows no raw JSON under "In messages"" | stays | The Engine's real answer through the server action, a match whose role is `tool`, as the person meets it: nothing found, and no raw output drawn (#2943). |
 | `command-search.spec.ts` "a word found only inside an assistant's tool call shows no raw JSON under "In messages"" | stays | The Engine's real answer through the server action, a match in an assistant's `tool_calls` whose role is `assistant`, as the person meets it: nothing found, and none of the call drawn (#3285). |
+| `command-search.spec.ts` "Ctrl K finds a Member by their name and opens their row in Settings › Members" | stays | New (#3701): the box finds the Company's people through the server action as the Administrator, and the person's row of Settings › Members, drawn by the server, takes the focus at its fragment. |

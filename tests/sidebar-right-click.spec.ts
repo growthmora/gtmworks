@@ -117,7 +117,9 @@ test('a second right-click moves the menu, a press outside closes it, and an act
  await chatRow(page,1).click({button:'right'});
  const menu=page.getByRole('menu'); await expect(menu).toBeVisible();
  const first=(await menu.boundingBox())!;
- await chatRow(page,3).click({button:'right'});
+ // Row 3 is pressed at its start, left of row 1's menu, which opens at the pointer and, with the side panel's 28px rows
+ // (#3701), reaches over row 3's middle.
+ await chatRow(page,3).click({button:'right',position:{x:12,y:8}});
  await expect(menu).toHaveCount(1);
  await expect(menu).toHaveAttribute('aria-label','More: Right-click plan 3');
  expect((await menu.boundingBox())!.y).not.toBe(first.y);

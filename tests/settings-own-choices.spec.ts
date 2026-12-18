@@ -1,5 +1,5 @@
 import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
-import { signIn } from './sign-in';
+import { signIn, openMore } from './sign-in';
 import { drawnWithoutReload } from './drawn-without-reload';
 import { i18n } from '../lib/i18n.mjs';
 
@@ -11,7 +11,6 @@ import { i18n } from '../lib/i18n.mjs';
 const query=(sql:string)=>laneRunAsync(sql);
 const rows=(sql:string)=>laneRowsAsync(sql);
 const omar='20000000-0000-0000-0000-000000000001';
-const sidebar=(page:Page)=>page.locator('.sidebar');
 const {t}=i18n();
 const overlayOf=(page:Page)=>page.getByRole('dialog',{name:t('settings')});
 // The person's own choices put back as the seed has them, whatever a case changed.
@@ -71,8 +70,8 @@ test('a Your voice choice at Settings\' address is kept, shown again when the se
 
 test('opened over a page, and at Settings\' address before any move, Your account holds the theme and language and a voice choice still shows, with no reload',async({page})=>{
  await signIn(page,'omar@example.com','/c/aleem/home');
- // Over a page: a Settings link of the sidebar, then Your account.
- await expect(async()=>{ await sidebar(page).getByRole('link',{name:'Company knowledge'}).click(); await expect(overlayOf(page)).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
+ // Over a page: a Settings link of the rail's More (#3701), then Your account.
+ await expect(async()=>{ await openMore(page); await page.getByRole('menu',{name:'More sections'}).getByRole('menuitem',{name:'Company knowledge'}).click(); await expect(overlayOf(page)).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
  const overlay=overlayOf(page);
  await overlay.locator('#sov-nav-account').click();
  await expect(page).toHaveURL(/section=account$/);

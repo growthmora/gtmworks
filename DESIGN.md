@@ -102,13 +102,13 @@ typography:
     lineHeight: 1.5
   nav-item:
     fontFamily: 'var(--font-plex), "IBM Plex Sans", "Noto Sans Arabic", Tahoma, system-ui, sans-serif'
-    fontSize: 14px
-    fontWeight: 400
-    lineHeight: 1.6
-  nav-group-label:
-    fontFamily: 'var(--font-plex), "IBM Plex Sans", "Noto Sans Arabic", Tahoma, system-ui, sans-serif'
     fontSize: 13px
     fontWeight: 400
+    lineHeight: 1.5
+  nav-group-label:
+    fontFamily: 'var(--font-plex), "IBM Plex Sans", "Noto Sans Arabic", Tahoma, system-ui, sans-serif'
+    fontSize: 12px
+    fontWeight: 600
     lineHeight: 1.6
   column-title:
     fontFamily: 'var(--font-plex), "IBM Plex Sans", "Noto Sans Arabic", Tahoma, system-ui, sans-serif'
@@ -303,8 +303,8 @@ components:
     textColor: '{colors.gw-text-1}'
     typography: '{typography.nav-item}'
     rounded: '{rounded.gw-r-sm}'
-    padding: 0px 12px
-    height: 36px
+    padding: 0px 8px
+    height: 28px
   nav-item-hover:
     backgroundColor: '{colors.gw-bg-hover}'
     textColor: '{colors.gw-text-1}'
@@ -401,7 +401,7 @@ A neutral palette with no brand accent. The shell (the signed-in app layout) run
 - **Section title** (600, 16px / 24px): panel and group headings, `h2`.
 - **Subsection title** (500, 14px): `h3`, including card-detail section headings.
 - **Body** (400, 14px / 1.5): all running text and form fields.
-- **Navigation item** (`nav-item`: the reference's face, 400, 14px / 1.6): sidebar links (`.sb-item`). **Navigation group label** (`nav-group-label`: the same face, 400, 13px / 1.6, `gw-text-3`): the sidebar's group names (`.sb-label`). The copied `SidebarSection` and its mono, uppercase heading are no longer drawn.
+- **Navigation item** (`nav-item`: the reference's face, 400, 13px / 1.5, a 28px row at the compact density, #3701): the side panel's links (`.sb-item`). **Navigation group label** (`nav-group-label`: the same face, 600, 12px / 1.6, `gw-text-3`): the side panel's group names (`.sb-label`). The copied `SidebarSection` and its mono, uppercase heading are no longer drawn.
 - **Column title** (`column-title`: the reference's face, 600, 14px / 14px, `gw-text-1`; "Waiting on you" in `gw-wait-text`): board column headers (`.col__name`).
 - **Caption** (400, 12px): dates, channels, helper lines and chips. **Identifier** (Paper Mono, 12px / 16px): card ids.
 - **Stat figure** (600, 30px / 36px, tracking -0.025em; 24px below 768px): the four Home work figures. A figure that is unavailable drops to 20px (18px below 768px) in muted ink; the acceptance meter's figure is 36px.
@@ -483,7 +483,7 @@ One radius knob, `--radius: 0.5rem` (8px), drives a multiplicative ladder: `sm` 
 
 ### Navigation
 
-- **Sidebar:** the reference's (`app/shell.css`), `gw-sidebar-w` wide (264px below 1280px, 248px below 1024px) on `gw-bg-sidebar`; items are 14px, 36px high (44px on a touch screen), `gw-r-sm` radius, 0 12px padding, `gw-text-1`; hover fills with `gw-bg-hover`. Group labels are 13px in `gw-text-3`.
+- **Sidebar:** the reference's (`app/shell.css`), `gw-sidebar-w` wide (264px below 1280px, 248px below 1024px) on `gw-bg-sidebar`; items are 13px, 28px high at the compact density and 32px at the comfortable one (44px on a touch screen; #3701, the layout's `--gw-row`), `gw-r-sm` radius, 0 8px padding, `gw-text-1`; hover fills with `gw-bg-hover`. Group labels are 12px, 600, in `gw-text-3`.
 - **Mobile:** a bottom bar (Home, Work, New card when permitted, Agents, Inbox) that slides away on scroll down and back on scroll up, and the sidebar as a sheet.
 - **Breadcrumb:** in the top bar, Work › card title and company › Settings › page; the last crumb truncates. The Settings dialog carries its own in its bar (#612): Settings › group › page, the group left out for a page named as its group (Company, Agents) and on a phone, where only Settings and the page show.
 - **Tabs:** pill links on a transparent row; the active one takes `accent`.

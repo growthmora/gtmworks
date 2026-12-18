@@ -80,7 +80,9 @@ test('a lesson suggestion written straight into the database is neither listed n
  await signIn(page,'omar@example.com','/c/rs-learning/approvals');
  const column=page.getByRole('region',{name:'Waiting on you'});
  await expect(column.getByText('Nothing waiting on you')).toBeVisible();
- await expect(page.getByRole('link',{name:'Nothing waiting on you'})).toBeVisible();
+ // The rail's Inbox counts nothing (#3701): its name carries no count, and its badge is not drawn.
+ await expect(page.locator('.shell-rail').getByRole('link',{name:'Inbox',exact:true})).toBeVisible();
+ await expect(page.locator('.shell-rail .rail-badge')).toBeHidden();
  await expect(page.locator('[data-kind="rule_suggestion"]')).toHaveCount(0);
  await expect(page.getByText(suggestion)).toHaveCount(0);
  await expect(page.getByRole('button',{name:'Make it team-wide'})).toHaveCount(0);

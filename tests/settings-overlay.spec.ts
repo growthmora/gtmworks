@@ -102,14 +102,14 @@ test('Settings opened over a page after the session ran out go to sign in, then 
  await expect(page.getByRole('dialog',{name:'Settings'})).toBeVisible();
 });
 
-// #612: on a phone the gear sits in the navigation drawer, which is closed again once Settings are open, so
-// closing them gives the focus to the button that opens the drawer.
+// #612: on a phone the gear sits in the navigation drawer's foot (#3701: a phone has no rail), which is closed again once
+// Settings are open, so closing them gives the focus to the button that opens the drawer.
 test('on a phone, closing Settings opened from the gear gives the focus to the menu button',async({page})=>{
  await page.setViewportSize({width:390,height:844});
  await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
  // openNavigation waits for the phone's drawer; the gear is pressed once the drawer is open and hydrated.
  await openNavigation(page);
- const settings=page.locator('.shell-rail #btn-settings');
+ const settings=page.locator('.drawer-foot').getByRole('link',{name:'Settings',exact:true});
  await expect(settings).toBeVisible();
  await settings.click();
  const overlay=page.getByRole('dialog',{name:'Settings'});
