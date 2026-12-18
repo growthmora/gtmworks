@@ -207,7 +207,7 @@ async function journey(page) {
  await page.getByLabel('First company name').fill(owner.company);
  await screenshot(page,'first-run-filled');
  await page.getByRole('button',{name:'Create and sign in'}).click();
- await expect(page).toHaveURL(/\/c\/cloud-company-[a-f0-9]{8}\/home$/,{timeout:60000});
+ await expect(page).toHaveURL(/\/c\/cloud-company-[a-f0-9]{8}\/(?:chat|team\/[0-9a-f-]{36})$/,{timeout:60000});
  const slug=new URL(page.url()).pathname.split('/')[2];
  const [company]=query(`select c.id,c.name,m.role,u.email,public.company_engine_profile(c.id) profile from public.companies c
   join public.members m on m.company_id=c.id join auth.users u on u.id=m.person_id where c.slug=${quote(slug)}`);
@@ -223,7 +223,7 @@ async function journey(page) {
  // 2. Signed out, the Owner signs in with that email and password and answers the first question.
  await page.context().clearCookies();
  await signIn(page,owner.email,owner.password);
- await expect(page).toHaveURL(`${origin}/c/${slug}/home`);
+ await expect(page).toHaveURL(new RegExp(`/c/${slug}/team/[0-9a-f-]{36}$`));
  const question=page.getByRole('dialog',{name:'Will you work alone or with a team?'});
  const open=question.getByRole('button',{name:'Open the workspace'});
  await hydrated(question.getByRole('radio',{name:'Alone'}),null,open);

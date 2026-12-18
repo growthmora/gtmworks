@@ -168,8 +168,7 @@ test('Home has three parts in order and every figure shows its number or why it 
   await expect(page.locator('[data-place="inbox"]:visible')).toHaveAccessibleName(count?`Inbox, ${count} waiting on you`:'Inbox');
   if(count) await expect(badge).toBeVisible(); else await expect(badge).toBeHidden();
   await page.goto('/c/rs-learning/work/kanban');
-  await openNavigation(page);
-  await badge.click();
+  await page.locator('[data-place="inbox"]:visible').click();
   await expect(page).toHaveURL(/\/approvals$/);
   // Home has no sidebar entry; it opens from the sidebar's More row (#8, #3418).
   await openMoreSection(page,'home');
@@ -230,7 +229,7 @@ test('the company switcher lists only the person\'s companies, and the old all-c
   // Omar is the Owner of all three seeded companies; there is no list of every company beyond them.
   await signIn(page,'omar@example.com','/c/rs-learning/home');
   await openNavigation(page);
-  await page.getByLabel(/Choose company|اختيار الشركة/).click();
+  await page.locator('.shell-rail').getByRole('button',{name:'Choose company'}).click();
   await expect(page.locator('[data-company-slug]')).toHaveCount(3);
   await expect(page.locator('[data-company-slug=""]')).toHaveCount(0);
   await page.keyboard.press('Escape');

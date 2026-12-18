@@ -15,7 +15,8 @@ const company='10000000-0000-0000-0000-000000000003';
 // The Company's one Member other than Omar (supabase/seed.sql), a Contributor.
 const member='20000000-0000-0000-0000-000000000005';
 const overlayOf=(page:Page)=>page.getByRole('dialog',{name:'Settings'});
-const switcher=(page:Page)=>page.locator('.sidebar').getByRole('button',{name:'Choose company'});
+// The rail's Company button (#3701): its initial, and the Company's whole name as its title.
+const switcher=(page:Page)=>page.locator('.shell-rail').getByRole('button',{name:'Choose company'});
 const nameOf=async()=>(await laneRowsAsync<{name:string}>(`select name from public.companies where id='${company}'`))[0].name;
 
 test.describe.configure({mode:'serial'});
@@ -152,7 +153,7 @@ test('the Company renamed at Settings\' address shows its new name in Settings a
    await overlay.locator('#sov-close').click();
    await expect(overlay).toHaveCount(0);
   });
-  await expect(switcher(page)).toContainText(renamed);
+  await expect(switcher(page)).toHaveAttribute('title',renamed);
  } finally {
   await laneRunAsync(`update public.companies set name='${original.replaceAll("'","''")}' where id='${company}'`);
  }
@@ -265,7 +266,7 @@ test('the Company renamed in Settings opened over a page shows its new name in t
    await overlay.getByRole('button',{name:'Save',exact:true}).click();
    await expect(overlay.locator('.sov__co')).toHaveText(renamed);
   });
-  await expect(switcher(page)).toContainText(renamed);
+  await expect(switcher(page)).toHaveAttribute('title',renamed);
  } finally {
   await laneRunAsync(`update public.companies set name='${original.replaceAll("'","''")}' where id='${company}'`);
  }

@@ -31,8 +31,8 @@
 .gw .board-view .gw-icon { width: var(--b-icon, 18px); height: var(--b-icon, 18px); }
 
 /* The board's own heading (#1780), for a screen reader only, where the top bar that names it on a phone is not drawn. */
-.gw .board-view .board-h1 { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-@media (max-width: 767px) { .gw .board-view .board-h1 { display: none; } }
+/* The page's head names it at every width (#3701, app/frame.tsx): the board's own heading is not drawn, so the page has one. */
+.gw .board-view .board-h1 { display: none; }
 /* What the board is for, in one line (#2941; the Engine's own page: its manifest's description), and its `?` to the Engine's
    Kanban docs beside the board switcher (dist/index.js DocsLink). The line keeps to one line and is whole in its title. On a
    phone, where the top bar names the board and the first Task starts within the top 200px (#1780), the line is not drawn

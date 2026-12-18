@@ -20,7 +20,7 @@ import { useShellPlace } from './shell-place';
 // person row and the gear are You and Settings. Every place is a link, marked while its page is shown (app/sidebar-entry);
 // More and You are menus, with the keys of every "More" menu (app/more-menu). On a phone the rail is the tab bar below.
 
-export type RailPerson={id:string,name:string,role:string};
+type RailPerson={id:string,name:string,role:string};
 type Rail={slug:string,company:string,companies:{slug:string,name:string}[],lead?:string,role:string,count?:number,person:RailPerson,installOwner:boolean,update?:ReactNode,work:string};
 // `work`: where Work opens, the Plan board while the Company has it, else the Kanban board (app/c/[slug]/[[...section]]
 // sends /work on the same way), so a press goes straight to the page.

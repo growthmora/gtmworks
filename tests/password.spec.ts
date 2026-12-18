@@ -100,7 +100,7 @@ test('a Person who joins with an Invite link signs in with the password they cho
  await page.getByLabel('Password',{exact:true}).fill('link-password-41');
  await page.getByLabel('Confirm password').fill('link-password-41');
  await page.getByRole('button',{name:'Join and sign in'}).click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/home$/);
+ await expect(page).toHaveURL(/\/c\/rs-learning\/(?:chat|team\/[0-9a-f-]{36})$/);
  await context.clearCookies();
  await signIn(page,email,'/c/rs-learning/home','link-password-41');
  await expect(page).toHaveURL(/\/c\/rs-learning\/home$/);

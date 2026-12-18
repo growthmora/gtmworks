@@ -22,7 +22,7 @@ test('a tile that arrives in the grid during the visit flashes once for 1.4s and
  expect([motion('lead'), motion('ads')]).toEqual([none, none]);
  await screen.rerender(grid('company-a', ['lead', 'ads', 'analyst']));
  expect(tile('analyst').classList.contains('is-flash')).toBe(true);
- expect(motion('analyst')).toEqual({ animationName: 'gw-ring-flash', animationDuration: '1.4s', animationTimingFunction: 'cubic-bezier(0.2, 0, 0, 1)' });
+ expect(motion('analyst')).toEqual({ animationName: 'gw-ring-flash', animationDuration: '1.4s', animationTimingFunction: 'cubic-bezier(0.16, 1, 0.3, 1)' });
  expect([motion('lead'), motion('ads')]).toEqual([none, none]);
  vi.advanceTimersByTime(1499);
  expect(tile('analyst').classList.contains('is-flash')).toBe(true);

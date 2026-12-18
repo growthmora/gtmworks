@@ -236,10 +236,10 @@ const held = async (button: Element) => {
   return getComputedStyle(button).transform;
  } finally { await cdp().send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...at }); }
 };
-const fades = 'background-color 0.15s cubic-bezier(0.2, 0, 0, 1), transform 0.15s cubic-bezier(0.2, 0, 0, 1)';
+const fades = 'background-color 0.12s cubic-bezier(0.16, 1, 0.3, 1), transform 0.12s cubic-bezier(0.16, 1, 0.3, 1)';
 const gwBox = (props: Parameters<typeof box>[0]) => render(<div className="gw"><div className="composer-area"><><MessageBox placeholder="Write" {...props}/></></div></div>);
 
-test('the send arrow fades its colour and size over 150ms and gives to 94% while held, but not while the box is empty', async () => {
+test('the send arrow fades its colour and size over 120ms and gives to 94% while held, but not while the box is empty', async () => {
  const screen = await gwBox({ send: vi.fn<Send>(async () => null) });
  const arrow = screen.getByRole('button', { name: 'Send' });
  expect(getComputedStyle(arrow.element()).transition).toBe(fades);
@@ -250,11 +250,11 @@ test('the send arrow fades its colour and size over 150ms and gives to 94% while
  expect(await held(arrow.element())).toBe('matrix(0.94, 0, 0, 0.94, 0, 0)');
 });
 
-// #129: the composer's border darkens over 150ms on ease-out as its field takes the focus (design-reference: .composer).
-test('the composer fades its border over 150ms on ease-out, and darkens it while its field has the focus', async () => {
+// #129: the composer's border darkens over 120ms on ease-out as its field takes the focus (design-reference: .composer).
+test('the composer fades its border over 120ms on ease-out, and darkens it while its field has the focus', async () => {
  const screen = await gwBox({ send: vi.fn<Send>(async () => null) });
  const composer = document.querySelector('.gw .composer')!;
- expect(getComputedStyle(composer).transition).toBe('border-color 0.15s cubic-bezier(0.2, 0, 0, 1)');
+ expect(getComputedStyle(composer).transition).toBe('border-color 0.12s cubic-bezier(0.16, 1, 0.3, 1)');
  const resting = getComputedStyle(composer).borderTopColor;
  await screen.getByRole('textbox', { name: 'Message' }).click();
  composer.getAnimations().forEach(animation => animation.finish());

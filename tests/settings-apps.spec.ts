@@ -350,7 +350,7 @@ test('a Viewer opens the sheet and reads the states with no button',async({brows
  try {
   await query(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000004'`);
   await signIn(viewer,'viewer@example.com','/c/rs-learning/home');
-  await viewer.locator('#btn-apps').click();
+  await openApps(viewer);
   const sheet=sheetOf(viewer);
   await expect(sheet.locator('.apps-sub')).toHaveText('Connecting apps and choosing which agents use them is done by an Administrator only.');
   await expect(card(viewer,'Canva').locator('.app__state')).toHaveText('Not connected');

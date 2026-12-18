@@ -252,9 +252,8 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
   {newTask}
  </div></div>;
  return <div className="work-root"><div className="board-view">
-  {/* The board names itself once (#1780): on a phone the top bar's heading does, and wider, where the top bar is not
-      drawn, this one does, to a screen reader only. The board has one row of tools (design-reference-card:
-      renderBoard). */}
+  {/* The board names itself once (#1780): the page's head does at every width (#3701), so this heading is not drawn
+      (app/board.css). The board has one row of tools (design-reference-card: renderBoard). */}
   <h1 className="board-h1">{t('kanbanBoard')}</h1>
   <p className="board-about" title={t('boardAbout')}>{t('boardAbout')}</p>
   {/* Where a person's work goes (#2984, wish #3075): with the Plan board Add-on on, work for a Member is planned there. */}

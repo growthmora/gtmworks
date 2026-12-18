@@ -65,7 +65,7 @@ export default async function PlanBoardPage({params,searchParams}:{params:Promis
  if(!reader.company||!planBoardRuns()||!await planBoardOn(await supabase(),reader.company.id)) notFound();
  const {t}=i18n();
  // The Plan board is the Work page's first tab (#3701), beside the Kanban board.
- return <Page title={t('work')} tabs={<WorkTabs slug={slug} plan/>}>
+ return <Page title={t('planBoard')} tabs={<WorkTabs slug={slug} plan/>}>
   <PlanBoardFrame title={t('planBoard')} frame={`/c/${slug}/plan`} addon={planBoardPrefix(slug)} page={page}/>
  </Page>;
 }

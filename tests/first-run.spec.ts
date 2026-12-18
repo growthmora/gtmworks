@@ -52,10 +52,11 @@ test('empty install creates its first person as the Owner of its first company w
  await expect(page.locator('select')).toHaveCount(0);
  await fillFirstRun(page,input);
  await page.getByRole('button',{name:'Create and sign in'}).click();
- await expect(page).toHaveURL(/\/c\/first-company-[a-f0-9]{8}\/home$/);
+ await expect(page).toHaveURL(/\/c\/first-company-[a-f0-9]{8}\/(?:chat|team\/[0-9a-f-]{36})$/);
  await expect(page.locator('html')).toHaveAttribute('lang','en');
- await expect(page.locator('.home-dashboard')).toBeVisible();
- await expect(page.getByLabel('Choose company')).toContainText(input.company);
+ await expect(page.locator('.chat')).toBeVisible();
+ // The rail's Company button names the new Company (#3701: its initial, and its whole name as its title).
+ await expect(page.locator('.shell-rail').getByRole('button',{name:'Choose company'})).toHaveAttribute('title',input.company);
  expect(counts(baseURL!)).toEqual({accounts:1,people:1,companies:1,owners:1});
  expect(localQuery(`select p.language,m.role,m.grant_publishing,m.grant_money_figures,m.grant_customer_data,c.name company from public.people p join public.members m on m.person_id=p.id and m.removed_at is null join public.companies c on c.id=m.company_id`,baseURL)).toEqual([{language:'en',role:'owner',grant_publishing:false,grant_money_figures:false,grant_customer_data:false,company:input.company}]);
  expect((await page.request.get('/first-run')).status()).toBe(404);
@@ -134,10 +135,10 @@ test('no password appears in the web or worker log or in any public table after 
  await page.goto(`/first-run#code=${code}`);
  await fillFirstRun(page,{...input,password:marker,confirm:marker});
  await page.getByRole('button',{name:'Create and sign in'}).click();
- await expect(page).toHaveURL(/\/c\/first-company-[a-f0-9]{8}\/home$/);
+ await expect(page).toHaveURL(/\/c\/first-company-[a-f0-9]{8}\/(?:chat|team\/[0-9a-f-]{36})$/);
  await context.clearCookies();
  await signIn(page,input.email,'/sign-in',marker);
- await expect(page).toHaveURL(/\/c\/first-company-[a-f0-9]{8}\/home$/);
+ await expect(page).toHaveURL(/\/c\/first-company-[a-f0-9]{8}\/(?:chat|team\/[0-9a-f-]{36})$/);
  // A wrong attempt that includes the marker goes through the same path and must not be logged either.
  await context.clearCookies();
  await page.goto('/sign-in');
@@ -202,7 +203,7 @@ for(const mode of ['alone','team'] as const) test(`first run asks only alone or 
  await page.goto(`/first-run#code=${code}`);
  await fillFirstRun(page,input);
  await page.getByRole('button',{name:'Create and sign in'}).click();
- await expect(page).toHaveURL(/\/c\/first-company-[a-f0-9]{8}\/home$/);
+ await expect(page).toHaveURL(/\/c\/first-company-[a-f0-9]{8}\/(?:chat|team\/[0-9a-f-]{36})$/);
  const slug=new URL(page.url()).pathname.split('/')[2];
  await expect(page.getByRole('dialog',{name:question})).toBeVisible();
  // Step 2 names the dialog by its own title (aria-labelledby fr-title), so it is held as the page's one dialog.
@@ -260,7 +261,7 @@ async function newOwner(page:Page) {
  await page.goto(`/first-run#code=${code}`);
  await fillFirstRun(page,input);
  await page.getByRole('button',{name:'Create and sign in'}).click();
- await expect(page).toHaveURL(/\/c\/first-company-[a-f0-9]{8}\/home$/);
+ await expect(page).toHaveURL(/\/c\/first-company-[a-f0-9]{8}\/(?:chat|team\/[0-9a-f-]{36})$/);
  return new URL(page.url()).pathname.split('/')[2];
 }
 const links=(baseURL:string)=>localQuery(`select label,role from public.company_links order by label`,baseURL);

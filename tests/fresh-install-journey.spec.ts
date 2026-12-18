@@ -56,7 +56,7 @@ test('a fresh install walks from the setup link to sign-in, Lead, the board, Age
  await page.getByLabel('Confirm password').fill(owner.password);
  await page.getByLabel('First company name').fill(owner.company);
  await page.getByRole('button',{name:'Create and sign in'}).click();
- await expect(page).toHaveURL(/\/c\/journey-company-[a-f0-9]{8}\/home$/);
+ await expect(page).toHaveURL(/\/c\/journey-company-[a-f0-9]{8}\/(?:chat|team\/[0-9a-f-]{36})$/);
  const slug=new URL(page.url()).pathname.split('/')[2];
  const [{id:company,profile}]=localQuery(`select id,public.company_engine_profile(id) profile from public.companies`,baseURL);
  // The worker's step: the Company's own profile in the Engine, and Lead on it.

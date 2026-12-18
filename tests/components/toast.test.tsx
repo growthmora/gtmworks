@@ -155,7 +155,7 @@ test('a toast rises in and lifts out with the reference’s motion, and the toas
   await drawn();
   await vi.advanceTimersByTimeAsync(2800);
   await expect.poll(() => started.length).toBe(3);
-  const rise = { name: 'toastIn', duration: '0.2s', easing: 'cubic-bezier(0.2, 0, 0, 1)', fill: 'none', frames: [['translate(-50%, 4px)', '0'], ['translate(-50%)', '1']] };
+  const rise = { name: 'toastIn', duration: '0.18s', easing: 'cubic-bezier(0.16, 1, 0.3, 1)', fill: 'none', frames: [['translate(-50%, 4px)', '0'], ['translate(-50%)', '1']] };
   expect(started).toEqual([rise, rise, { name: 'toastOut', duration: '0.14s', easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards', frames: [['translateX(-50%)', '1'], ['translate(-50%, -4px)', '0']] }]);
  } finally { record.disconnect(); }
 });

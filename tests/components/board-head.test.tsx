@@ -59,13 +59,11 @@ const oneRow = () => {
 };
 const head = () => {
  const { t } = i18n();
- // One h1 a screen reader reads, with the board's name: the top bar's on a phone, the board's own wider, drawn in no
- // space of its own.
+ // One h1 a screen reader reads, with the board's name: the page head's at every width (#3701), the board's own not drawn.
  const headings = [...document.querySelectorAll('h1')].filter(heading => heading.checkVisibility());
  expect(headings).toHaveLength(1);
  expect(headings[0].textContent).toBe(t('marketingBoard'));
- if (window.innerWidth < 768) expect(headings[0].closest('.topbar')).not.toBeNull();
- else { expect(headings[0].closest('.board-view')).not.toBeNull(); expect(headings[0].getBoundingClientRect().height).toBeLessThanOrEqual(1); }
+ expect(headings[0].closest('.topbar')).not.toBeNull();
  expect(document.querySelector('.page-sub')).toBeNull();
  // No views switch: the board is the one view.
  expect(document.querySelector('.work-toolbar')).toBeNull();

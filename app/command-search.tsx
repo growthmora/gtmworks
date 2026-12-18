@@ -12,12 +12,13 @@ import { AgentFace } from '@/components/agent-face';
 import { askComposerFocus } from '@/lib/composer-focus';
 import { boxEntries, findInBox, keepRecent, matchSpan, perGroup, recentEntries, workEntries, type BoxEntry, type BoxGroup } from '@/lib/command-search.mjs';
 import { PersonFace } from './person-face';
-import type { BoxPerson } from './search-box-actions';
 // The person's own Conversations, read by the Shell's server action (app/all-conversations-actions searchBoxConversations)
 // and handed in, so this client module imports no server code. A hit inside messages (#1551) comes back as the
 // Conversation's id and the Engine's snippet, from the Shell's searchBoxMessages; the title and the Agent are the ones
 // its own read gave.
 type BoxConversation={id:string,title:string,agent:string,agentName:string,at:string};
+// A Member the box finds (app/search-box-actions.ts searchBoxPeople).
+type BoxPerson={id:string,name:string,role:string};
 type BoxMessage={id:string,snippet:string};
 import { rememberOpener } from './settings-opener';
 import { holdLeave } from './settings-draft';

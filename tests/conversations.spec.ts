@@ -1,7 +1,7 @@
 import { test, expect, laneRowsAsync, laneRunAsync, type Page, type Request, type Route } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
-import { openApps, openMore, signIn } from './sign-in';
+import { openApps, openMore, showPanel, signIn } from './sign-in';
 import { framesDrawn } from './page-quiet';
 import { idle } from './navigation-measure';
 import { watchPlaceholders, wholePages } from './slow-reads';
@@ -81,6 +81,7 @@ test('The Owner starts a private conversation from the board and from Home, and 
   const record=(request:Request)=>{responses.push(request.response().then(response=>response?response.text():'').catch(()=>''));};
   page.on('requestfinished',record);
   await page.goto('/c/rs-learning/work/kanban');
+  await showPanel(page);
   // Starting a Conversation with an Agent from the sidebar: the pen on its tile leads to its empty Conversation (#2080).
   await page.locator('.sidebar').getByRole('link',{name:'New private conversation with Nour'}).click();
   await expect(page).toHaveURL(/\/c\/rs-learning\/chat\/[0-9a-f-]{36}$/);
@@ -132,7 +133,8 @@ test('The Owner starts a private conversation from the board and from Home, and 
   served();
   await expect(page.locator('.msg[data-author=agent]')).toContainText(`Reply to: ${text}`);
   await page.unroute(code,late);
-  await page.locator('.nav a[href$="/work/kanban"]').click();
+  await page.locator('.shell-rail [data-place="work"]').click();
+  await page.getByRole('navigation',{name:'Work'}).getByRole('link',{name:'Kanban'}).click();
   await expect(page.locator('.board')).toBeVisible();
   await page.locator(`#sb-recent a[href="/c/rs-learning/conversations/${conversation}"]`).click();
   await expect(page).toHaveURL(new RegExp(`/conversations/${conversation}$`));
@@ -327,6 +329,7 @@ test('An Agent face hops when its tile is pressed, lifts on hover, and shows its
  try {
   await ownerSignIn(page); agents=await attachAgents(fake);
   await page.goto('/c/rs-learning/work/kanban');
+  await showPanel(page);
   const tile=page.locator('.sidebar .agent-tile').filter({hasText:'Nour'});
   const tileFace=tile.locator('.face');
   // The Team chat a hovered tile leads to is prepared before the press, as navigation.spec.ts opens its pages. The hop carries
@@ -395,6 +398,7 @@ test('With reduced motion an Agent at work still shows its state and its end, an
   await page.emulateMedia({reducedMotion:'reduce'});
   await ownerSignIn(page); agents=await attachAgents(fake);
   await page.goto('/c/rs-learning/work/kanban');
+  await showPanel(page);
   const tile=page.locator('.sidebar .agent-tile').filter({hasText:'Nour'});
   await page.locator('.sidebar').getByRole('link',{name:'New private conversation with Nour'}).click();
   await expect(page).toHaveURL(/\/c\/rs-learning\/chat\/[0-9a-f-]{36}$/);

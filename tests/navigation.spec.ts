@@ -76,7 +76,7 @@ async function timeNextAnswer(page: Page) {
       const start = performance.now();
       const sample = () => {
         const bar = document.querySelector('.navigation-progress');
-        const link = document.querySelector('.nav a[href$="/numbers"]')!;
+        const link = document.querySelector('.shell-rail a[href$="/numbers"]')!;
         const style = getComputedStyle(link);
         if (bar?.getBoundingClientRect().height === 3 && style.backgroundColor !== 'rgba(0, 0, 0, 0)') {
           state.answerMs = performance.now() - start;
@@ -109,7 +109,7 @@ test('unprepared links answer within 50ms and clear feedback when content arrive
       await page.evaluate(async () => { await document.fonts.ready; });
       await timeNextAnswer(page);
       await openNavigation(page);
-      await page.locator('.nav a[href$="/numbers"]').click();
+      await page.locator('.shell-rail a[href$="/numbers"]').click();
       await requestArrived; // The page's request is held, so the click cannot use a prepared cache.
       await page.waitForFunction(() => (window as typeof window & { answerMs?: number }).answerMs !== undefined);
       const answer = await page.evaluate(() => (window as typeof window & { answerMs: number }).answerMs);
@@ -150,7 +150,7 @@ test('links prefetch only on intent: nothing in the background, a pointed link\'
   await page.goto('/c/rs-learning/work/kanban');
   await idle(page);
   expect([...prepared.keys()], 'no page is rendered in the background').toEqual([]);
-  const numbers = page.locator('.nav a[href$="/numbers"]');
+  const numbers = page.locator('.shell-rail a[href$="/numbers"]');
   await openNavigation(page);
   await numbers.hover();
   await expect.poll(() => prepared.has('/c/rs-learning/numbers'), { message: 'the pointed link\'s page' }).toBe(true);

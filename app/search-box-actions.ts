@@ -3,7 +3,7 @@ import { withActionLog } from '@/lib/diagnostics.mjs';
 import { supabase } from '@/lib/supabase';
 import { actionAllowed } from '@/lib/route-permissions.mjs';
 
-export type BoxPerson={id:string,name:string,role:string};
+type BoxPerson={id:string,name:string,role:string};
 
 // The one search box's people (#3701, CRITIQUE Fix 5): the Company's Members by name and Role, read as the person, as
 // Settings › Members reads them (app/settings-overlay.tsx), each opening their row there. Null when the read failed, so

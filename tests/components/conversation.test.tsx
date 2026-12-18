@@ -280,7 +280,7 @@ test('a sent message keeps its images under its bubble, and a message of images 
 // words breathe.
 const motionOf = (element: Element) => { const style = getComputedStyle(element); return [style.animationName, style.animationDuration, style.animationTimingFunction]; };
 const turnOf = (text: string) => [...document.querySelectorAll('.turns > li')].find(turn => turn.textContent?.includes(text))!;
-const rises = ['gw-rise', '0.2s', 'cubic-bezier(0.2, 0, 0, 1)'];
+const rises = ['gw-rise', '0.18s', 'cubic-bezier(0.16, 1, 0.3, 1)'];
 // Drawn inside the shell's root and its transcript, as the app draws a Conversation, so its stylesheet applies; a read of
 // the Conversation that brings more is the same transcript drawn again with them.
 const inShell = (record: ConversationRecord) => <div className="gw"><div className="transcript">{transcript(record)}</div></div>;
@@ -328,12 +328,12 @@ test('a Conversation opened with its history moves nothing but the working line\
  expect([getComputedStyle(words).animationName, getComputedStyle(words).opacity]).toEqual(['none', '1']);
 });
 
-test('the card for an Agent Lead makes while the Conversation is open rises in over 280ms', async () => {
+test('the card for an Agent Lead makes while the Conversation is open rises in over 260ms', async () => {
  const made = { id: 4, author: 'agent' as const, author_name: 'Mona', body: 'Made it.', created_at: at, cards: [{ kind: 'made' as const, agent: { id: 'ag-9', connection_id: 'c-9', name: 'Reach', job: 'Runs Meta ads', apps: [], fresh: false, created_at: at } }] };
  const screen = await render(inShell(talk([sent], { pending: true })));
  await screen.rerender(inShell(talk([sent, made])));
  await expect.poll(() => document.querySelector('.ac-card')).toBeTruthy();
- expect(motionOf(document.querySelector('.ac-card')!)).toEqual(['gw-rise', '0.28s', 'cubic-bezier(0.2, 0, 0, 1)']);
+ expect(motionOf(document.querySelector('.ac-card')!)).toEqual(['gw-rise', '0.26s', 'cubic-bezier(0.16, 1, 0.3, 1)']);
 });
 
 test('the made card moved from its own turn into the Agent\'s reply does not rise again', async () => {

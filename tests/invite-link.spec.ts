@@ -108,7 +108,7 @@ test('the Administrator makes an Invite link, a preview leaves it unused, and th
  await expect(person.getByText('Use at least 10 characters for your password.')).toBeVisible();
  expect((await laneRowsAsync(`select used_at is null unused from public.company_links`))).toEqual([{unused:true}]);
  await join(person,joiner);
- await expect(person).toHaveURL(/\/c\/rs-learning\/home$/);
+ await expect(person).toHaveURL(/\/c\/rs-learning\/(?:chat|team\/[0-9a-f-]{36})$/);
  await expect(names(person)).toHaveText(['Lead','SEO']);
  // No request address ever carried the secret.
  expect(requests.filter(url=>url.includes(secret))).toEqual([]);
@@ -147,7 +147,7 @@ test('a Person with an account signs in on the link page, joins with the link’
   await person.getByLabel('Email',{exact:true}).fill(existing.email);
   await person.getByLabel('Password',{exact:true}).fill(existing.password);
   await person.getByRole('button',{name:'Sign in and join'}).click();
-  await expect(person).toHaveURL(/\/c\/rs-learning\/home$/);
+  await expect(person).toHaveURL(/\/c\/rs-learning\/(?:chat|team\/[0-9a-f-]{36})$/);
   await expect(names(person)).toHaveText(['Lead','Meta Ads']);
   expect((await laneRowsAsync(`select m.role,p.name,m.person_id from public.members m join public.people p on p.id=m.person_id join auth.users u on u.id=m.person_id where m.company_id='${company}' and u.email='${existing.email}'`)))
    .toMatchObject([{role:'viewer',name:existing.name}]);
@@ -250,7 +250,7 @@ test('pending links list their label, Role, maker and end; Cancel stops one at o
  await person.goto(second);
  await expect(person.getByText('You’re joining RS Learning as Viewer.')).toBeVisible();
  await join(person,mona);
- await expect(person).toHaveURL(/\/c\/rs-learning\/home$/);
+ await expect(person).toHaveURL(/\/c\/rs-learning\/(?:chat|team\/[0-9a-f-]{36})$/);
  await expect(names(person)).toHaveText(['Lead','SEO']);
  await fresh.close();
  // #3401: the Administrator's table, still open, lists the link she has just used. Cancel on it says she already joined,
@@ -384,7 +384,7 @@ test('an ended email invitee joins with the same email through an Invite link, t
   await person.goto(`/join#code=${secret}`);
   await expect(person.getByText('You’re joining RS Learning as Contributor.')).toBeVisible();
   await join(person,shell);
-  await expect(person).toHaveURL(/\/c\/rs-learning\/home$/);
+  await expect(person).toHaveURL(/\/c\/rs-learning\/(?:chat|team\/[0-9a-f-]{36})$/);
   await expect(names(person)).toHaveText(['Lead','Meta Ads']);
   expect((await laneRowsAsync(`select id,email_confirmed_at is not null confirmed,encrypted_password<>'' has_password,last_sign_in_at is not null signed_in from auth.users where lower(email)='${shell.email}'`)))
    .toEqual([{id:shell.id,confirmed:true,has_password:true,signed_in:true}]);

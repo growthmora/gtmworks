@@ -50,10 +50,12 @@ export async function emailLink(page:Page,email:string) {
 
 export async function openNavigation(page:Page) {
  // Below 768px the sidebar is a drawer behind the menu button, open while it carries is-open; above it the sidebar is
- // beside the page. The menu button is drawn with the page, which can arrive after sign-in with its top bar still on its
- // way (#2051): the width says which layout this is, never a read that finds no button, and a phone's press waits for the
- // button and for React to give it its handlers (tests/wired.ts).
- if((page.viewportSize()?.width??1280)>=768||await page.locator('.sidebar.is-open').count()) return;
+ // the side panel beside the page, which the Work page opens folded (#3701): it is unfolded by the top bar's button. The
+ // menu button is drawn with the page, which can arrive after sign-in with its top bar still on its way (#2051): the
+ // width says which layout this is, never a read that finds no button, and a phone's press waits for the button and for
+ // React to give it its handlers (tests/wired.ts).
+ if((page.viewportSize()?.width??1280)>=768) { await showPanel(page); return; }
+ if(await page.locator('.sidebar.is-open').count()) return;
  const menu=page.locator('.mobile-menu');
  await menu.click(); await expect(page.locator('.sidebar.is-open')).toBeVisible();
  // It slides in (200ms): measure it only once the slide has ended.
@@ -83,4 +85,11 @@ export async function openMore(page:Page) {
 export async function openApps(page:Page) {
  await openMore(page);
  await page.locator('#btn-apps, #tab-apps').filter({visible:true}).click();
+}
+// The side panel beside the page on a computer, unfolded if the page opened it folded (the Work page, #3701).
+export async function showPanel(page:Page) {
+ const layout=page.locator('.gw.app-layout');
+ await expect(layout).toHaveAttribute('data-panel',/[01]/);
+ if(await layout.getAttribute('data-panel')==='0') await page.getByRole('button',{name:'Show the side panel'}).click();
+ await expect(layout).toHaveAttribute('data-panel','1');
 }

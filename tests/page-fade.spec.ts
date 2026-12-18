@@ -25,13 +25,15 @@ async function watch(page: Page) {
     : target.closest('.details, .dp-scrim') ? 'details' : target.closest('.sidebar') ? 'sidebar' : 'other';
    if (part !== 'other') state.fades!.push(`${part} ${event.animationName}`);
   }, true);
-  // The row or tile that is current changes its fill: by its transition, or by its arrival when its sidebar is drawn anew.
+  // The rail's place or the panel's tile that is current changes its fill: by its transition, or by its arrival when its
+  // panel is drawn anew. A place's fill is its well's (#3701, app/shell/frame.css).
   state.rows = [];
   const filled = (event: Event) => {
    const target = event.target as Element;
-   if (!target.matches?.('.sidebar :is(.sb-item, .agent-tile)[aria-current]')) return;
+   const row = target.matches?.('.sidebar .agent-tile[aria-current]') ? target : target.matches?.('.shell-rail [aria-current] > .rail-well') ? target.parentElement : null;
+   if (!row) return;
    if (event instanceof TransitionEvent && event.propertyName !== 'background-color') return;
-   state.rows!.push(new URL((target as HTMLAnchorElement).href).pathname);
+   state.rows!.push(new URL((row as HTMLAnchorElement).href).pathname);
   };
   document.addEventListener('transitionrun', filled, true);
   document.addEventListener('animationstart', filled, true);
@@ -53,9 +55,11 @@ const region = (page: Page) => page.evaluate(() => {
  const element = document.querySelector('.app-content > .convo-page .convo > .chat') ?? document.querySelector('.app-content > *')!;
  const style = getComputedStyle(element); return [style.animationName, style.animationDuration, style.animationTimingFunction];
 });
-// The shared five-property 150ms transition of everything a person can press (#128).
+// The shared five-property 150ms transition of everything a person can press (#128), and a rail place's well, which
+// fades its fill on the fast motion token (#3701, design-reference-layout/system/motion.css).
 const pressFade = (element: Element) => { const style = getComputedStyle(element); return [style.transitionProperty, [...new Set(style.transitionDuration.split(', '))].join()]; };
 const shared = ['background-color, box-shadow, color, border-color, transform', '0.15s'];
+const wellFade = ['background-color', '0.12s'];
 // Every motion on the page has ended, but an Agent face's own life, which never ends (#697): left out as the measured
 // navigation leaves it out (tests/navigation-measure.ts).
 const settle = (page: Page) => page.evaluate(async ({ names, parts, life }) => {
@@ -103,13 +107,12 @@ test('each page opened from the sidebar fades in once, polling fades nothing, an
    expect(await page.evaluate(() => (window as typeof window & { rows: string[] }).rows), `${link}: the row that becomes current fades to its fill`).toContain(current ?? href);
    opened = fades.length;
   };
-  await open('.nav a.sb-item[href$="/numbers"]', '.numbers-page');
-  await open('.nav a.sb-item[href$="/log"]', '.log-page');
-  await open('.nav a.sb-item[href$="/work/kanban"]', '.board');
-  // The current row and the current tile fade to their fill like any other change of their background.
-  const current = page.locator('.nav .sb-item[aria-current="page"]');
-  await expect(current).toHaveAttribute('href', /\/work\/kanban$/);
-  expect(await current.evaluate(pressFade)).toEqual(shared);
+  await open('.shell-rail [data-place="numbers"]', '.numbers-page');
+  await open('.shell-rail [data-place="inbox"]', '.waiting-view');
+  // The current place and the current tile fade to their fill like any other change of their background.
+  const current = page.locator('.shell-rail [aria-current="page"]');
+  await expect(current).toHaveAttribute('href', /\/approvals$/);
+  expect(await current.locator('.rail-well').evaluate(pressFade)).toEqual(wellFade);
   // The pen on an Agent's face opens a new private Conversation with it (#2080); its tile, which opens the Agent's Team
   // chat, is the current one while that Conversation is open.
   await open(`.sidebar .agent-cell__pen[href$="/chat/${agent.id}"]`, '.chat', `/c/rs-learning/team/${agent.id}`);
@@ -133,8 +136,8 @@ test('each page opened from the sidebar fades in once, polling fades nothing, an
   await settle(page);
   expect((await pageFades(page)).length, 'the Conversation and its polling do not fade the page again').toBe(opened);
 
-  // Chats, from the sidebar, opens the main Agent's Team chat (#2080) and fades in once.
-  await open('.nav a.sb-item[href*="/team/"]', '.chat');
+  // Chats, from the rail, opens the main Agent's Team chat (#2080) and fades in once.
+  await open('.shell-rail [data-place="chats"]', '.chat');
   expect(await stillFades(page)).toEqual([]);
   expect(await lowest(page)).toEqual({ sidebar: 1, details: 1 });
  } finally {

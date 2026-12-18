@@ -212,5 +212,15 @@ export const motionTable = [
   { built: '.gw .relay li', file: 'app/shell.css', html: '<div class="gw"><div class="chat"><section class="tcard"><ol class="relay"><li>read_file</li></ol></section></div></div>' },
   { built: '.gw .relay__caret', file: 'app/shell.css', html: '<div class="gw"><div class="chat"><section class="tcard"><ol class="relay"><li class="is-now">read_file<span class="relay__caret"></span></li></ol></section></div></div>' },
   { built: '.gw .composer__send .gw-icon.is-morph', file: 'app/shell.css', html: '<div class="gw"><div class="chat"><div class="composer"><button type="button" class="composer__send" aria-label="Send"><svg class="gw-icon is-morph"></svg></button></div></div></div>' },
+  // The shell (#3701, design-reference-layout): the rail's places and buttons, the top bar's buttons, the search box's
+  // button, Lead's button and the dock's Private/Team switch change colour under the pointer on the fast motion token.
+  { built: '.gw .rail-item', file: 'app/shell/frame.css', html: '<div class="gw has-rail"><nav class="shell-rail"><div class="rail-nav"><a class="rail-item" href="#"><span class="rail-well"></span><span class="rail-name">Chats</span></a></div></nav></div>' },
+  { built: '.gw .rail-well', file: 'app/shell/frame.css', html: '<div class="gw has-rail"><nav class="shell-rail"><div class="rail-nav"><a class="rail-item" href="#"><span class="rail-well"></span></a></div></nav></div>' },
+  { built: '.gw .top-btn', file: 'app/shell/frame.css', html: '<div class="gw has-rail"><header class="shell-top"><button type="button" class="top-btn" aria-label="Back"></button></header></div>' },
+  { built: '.gw .top-search', file: 'app/shell/frame.css', html: '<div class="gw has-rail"><header class="shell-top"><div class="top-mid"><button type="button" class="top-search">Search</button></div></header></div>' },
+  { built: '.gw .top-lead', file: 'app/shell/frame.css', html: '<div class="gw has-rail"><header class="shell-top"><div class="top-end"><button type="button" class="top-lead">Lead</button></div></header></div>' },
+  { built: '.gw .lead-dock', file: 'app/shell/frame.css', html: '<div class="gw has-rail"><aside class="lead-dock"></aside></div>' },
+  { built: '.gw .dock-seg button', file: 'app/shell/frame.css', html: '<div class="gw has-rail"><aside class="lead-dock"><div class="dock-head"><div class="dock-seg"><button type="button" aria-pressed="true">Private</button></div></div></aside></div>' },
+  { built: '.gw .work-tab', file: 'app/shell/frame.css', html: '<div class="gw has-rail"><div class="frame-head"><nav class="work-tabs"><a class="work-tab" href="#">Kanban</a></nav></div></div>' },
 ];
 

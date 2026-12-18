@@ -2,7 +2,7 @@ import { test, expect, freshSeed, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
-import { signIn } from './sign-in';
+import { showPanel, signIn } from './sign-in';
 
 // #2080 (spec #2076, ADR 0041 items 1 to 3): the doors to an Agent. Pressing its face in the sidebar, or its row in the
 // Agents list, opens its Team chat; "Chats" opens the main Agent's; the pen in the Team chat's header and the pen on its
@@ -45,7 +45,7 @@ test.afterAll(async()=>{ await fake?.close(); });
 
 test('a face, a row of the Agents list and Chats open the Team chat; the pens open a new private Conversation',async({page})=>{
  test.setTimeout(120000);
- await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+ await signIn(page,'omar@example.com','/c/rs-learning/work/kanban'); await showPanel(page);
  // One list of Agents: no section of Team chats.
  await expect(tile(page,'Reach')).toBeVisible();
  await expect(page.locator('#sb-team')).toHaveCount(0);
@@ -109,7 +109,7 @@ test('All conversations and the recent chats list private Conversations only',as
 
 test('opening an Agent made at the Member\'s request, by its face, takes its New mark away',async({page})=>{
  test.setTimeout(120000);
- await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+ await signIn(page,'omar@example.com','/c/rs-learning/work/kanban'); await showPanel(page);
  await expect(tile(page,'Fresh').locator('.agent-tile__new')).toHaveText('New');
  const opened=page.waitForResponse(response=>response.url().endsWith('/api/agent-opened')&&response.ok());
  await tile(page,'Fresh').click();
@@ -122,7 +122,7 @@ test('opening an Agent made at the Member\'s request, by its face, takes its New
 
 test('a Viewer sees the faces, the Team chat and no pen anywhere',async({page})=>{
  test.setTimeout(120000);
- await signIn(page,'viewer@example.com','/c/rs-learning/work/kanban');
+ await signIn(page,'viewer@example.com','/c/rs-learning/work/kanban'); await showPanel(page);
  await expect(tile(page,'Mona')).toBeVisible();
  await expect(tile(page,'Mona')).toHaveAttribute('href',`/c/rs-learning/team/${lead}`);
  await expect(pen(page,'Mona')).toHaveCount(0);
