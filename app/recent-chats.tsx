@@ -4,7 +4,7 @@ import { useHydrated } from '@/lib/hydrated';
 import { useI18n } from '@/lib/i18n-client';
 import { useShellPlace } from './shell-place';
 import { useSidebarChats, useSidebarRefresh } from './sidebar-live';
-import { localeFor } from '@/lib/i18n.mjs';
+import { locale } from '@/lib/i18n.mjs';
 import { arrangeConversations, conversationsFiltered, projectsFiltered, recentDay } from '@/lib/sidebar.mjs';
 import { ShellIcon } from '@/components/shell-icon';
 import { toast } from './toast';
@@ -58,7 +58,7 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
  const refresh=useSidebarRefresh(); const missing=!!current&&!!read&&!read.some(chat=>chat.id===current);
  const asked=useRef<string|null>(null);
  useEffect(()=>{ if(!missing||!current||asked.current===current) return; asked.current=current; refresh?.(); },[missing,current,refresh]);
- const {t,language}=useI18n();
+ const {t}=useI18n();
  const shownKey=`${person}:${company}`;
  if(read&&inBrowser) shownLast.set(shownKey,read);
  const listed=read??(inBrowser?shownLast.get(shownKey):undefined)??null;
@@ -125,7 +125,7 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
  if(!browser||folded) return <>{head}{notice}{dialogs}</>;
  // As the reference writes it: "9:00 ص" today and yesterday, the day and month before that. A row outside a day's group
  // is timed by its own day.
- const time=(value:string,key:string)=>{ const shownDay=key==='today'||key==='yesterday'||key==='earlier'?key:recentDay(value,now); return new Date(value).toLocaleString(localeFor(language),shownDay==='earlier'?{day:'numeric',month:'short'}:{hour:'numeric',minute:'2-digit'}); };
+ const time=(value:string,key:string)=>{ const shownDay=key==='today'||key==='yesterday'||key==='earlier'?key:recentDay(value,now); return new Date(value).toLocaleString(locale,shownDay==='earlier'?{day:'numeric',month:'short'}:{hour:'numeric',minute:'2-digit'}); };
  const named=(group:{key:string,name?:string})=>labels[group.key]?t(labels[group.key]):group.key==='project:'?t('sbViewNoProject'):group.name||'';
  return <>{head}{notice}<div id="sb-conversations">{arranged.groups.map((group,index)=>{ const id=group.key in labels?`lbl-day-${group.key}`:`lbl-group-${index}`; const all=group.key==='all'; return <div key={group.key} className={`thread-group${group.key==='pinned'?' thread-group--pin':''}`} data-group={group.key}>
   {!all&&<h2 className="sb-label" id={id}>{group.key==='pinned'&&<ShellIcon name="pin"/>}<bdi>{named(group)}</bdi></h2>}

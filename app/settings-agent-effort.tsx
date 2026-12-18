@@ -12,8 +12,7 @@ import { seedDraft, setDraftValue, useDraftValue } from './settings-draft';
 // the choice forward, which is left in Arabic and right in English.
 /** @param {{agent:string,effort:string|null,editable:boolean}} props */
 export function AgentEffort({agent,effort,editable}:{agent:string,effort:string|null,editable:boolean}) {
- const {t,language}=useI18n();
- const rtl=language==='ar';
+ const {t}=useI18n();
  const level=useDraftValue(agent,'effort',effort??effortDefault);
  // The draft starts from what the server read, once for this Agent; a read that changed while nothing is unsaved wins.
  useEffect(()=>{ seedDraft(agent,{effort:effort??effortDefault}); },[agent,effort]);
@@ -23,7 +22,7 @@ export function AgentEffort({agent,effort,editable}:{agent:string,effort:string|
  const hint=effortHintKey(level);
  const move=(event:KeyboardEvent<HTMLButtonElement>,index:number)=>{
   if(event.key!=='ArrowLeft'&&event.key!=='ArrowRight') return;
-  const direction=(event.key==='ArrowLeft')===rtl?1:-1;
+  const direction=event.key==='ArrowLeft'?-1:1;
   const next=Math.max(0,Math.min(effortLevels.length-1,index+direction));
   event.preventDefault();
   setDraftValue(agent,'effort',effortLevels[next]);

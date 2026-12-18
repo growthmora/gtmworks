@@ -90,7 +90,7 @@ type Details=AgentDetailsView|Promise<AgentDetailsView>;
 // `suggest` puts a sentence in this Agent's chat message field (the Routines section's "Try writing", #205); it is
 // missing for a reader who may not write.
 export function AgentDetails({panel,agent,details,tab:first,slug,suggest}:{panel:DetailsPanel,agent:DetailsAgent,details:Details,tab?:DetailsTab,slug:string,suggest?:(sentence:string)=>void}) {
- const {t,language}=useI18n(); const about=useAgentAbout(agent.id);
+ const {t}=useI18n(); const about=useAgentAbout(agent.id);
  const [tab,setTab]=useState<Tab>(()=>pickTab(first??(details as AgentDetailsView).tab) as Tab);
  // Back from the Agent's settings the gear takes the focus again (reference: the overlay's close); over the chat the
  // panel starts closed, so it opens first. This runs after the panel's own focus on its close button. The first
@@ -115,7 +115,7 @@ export function AgentDetails({panel,agent,details,tab:first,slug,suggest}:{panel
   const from=open.findIndex(item=>`dp-tab-${item.key}`===(event.target as HTMLElement).closest('[role="tab"]')?.id);
   if(from<0) return;
   event.preventDefault();
-  const step=(event.key==='ArrowLeft')===(language==='ar')?1:-1;
+  const step=event.key==='ArrowLeft'?-1:1;
   const next=open[(from+step+open.length)%open.length].key;
   setTab(next); document.getElementById(`dp-tab-${next}`)?.focus();
  };

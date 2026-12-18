@@ -92,12 +92,10 @@ test('a move is the Engine\'s own manual allow-list: Review to Ready reopens, Bl
  assert.equal(canMove(null, 'ready', 'done'), false);
 });
 
-test('a column\'s name is the Engine\'s label, or the Arabic catalogue\'s word for a column it names', () => {
- const t = key => ({ boardColReady: 'جاهزة' })[key] ?? key;
- assert.equal(columnText(workflow, 'ready', t, false), 'Ready');
- assert.equal(columnText(workflow, 'ready', t, true), 'جاهزة');
- assert.equal(columnText(workflow, 'a-new-column', t, true), 'a-new-column', 'a column no catalogue names keeps the Engine\'s label');
- assert.equal(columnText({ ...workflow, columns: [...workflow.columns, { key: 'a-new-column', label: 'A new column', icon: '', dragTarget: true }] }, 'a-new-column', t, true), 'A new column');
+test('a column\'s name is the Engine\'s label, or its key when the workflow has no such column', () => {
+ assert.equal(columnText(workflow, 'ready'), 'Ready');
+ assert.equal(columnText(workflow, 'a-new-column'), 'a-new-column', 'a column the workflow lacks keeps its key');
+ assert.equal(columnText({ ...workflow, columns: [...workflow.columns, { key: 'a-new-column', label: 'A new column', icon: '', dragTarget: true }] }, 'a-new-column'), 'A new column');
 });
 
 test('the board drops a Task only where the workflow offers a drag target, though the Task window may move it further', () => {
@@ -115,16 +113,14 @@ test('the board drops a Task only where the workflow offers a drag target, thoug
 
 test('Shift with the arrow moves a Task to the next column the workflow takes it into, past one it does not', () => {
  // Left to right in English: Triage, Todo, Scheduled, Ready, Running, Blocked, Review, Done.
- assert.equal(moveTarget(workflow, 'triage', 'ArrowRight', false), 'todo');
- assert.equal(moveTarget(workflow, 'todo', 'ArrowRight', false), 'ready', 'past Scheduled, which is no drop target');
- assert.equal(moveTarget(workflow, 'scheduled', 'ArrowRight', false), 'ready');
- assert.equal(moveTarget(workflow, 'ready', 'ArrowRight', false), 'blocked', 'past Running, which no person moves into');
- assert.equal(moveTarget(workflow, 'done', 'ArrowRight', false), null);
- assert.equal(moveTarget(workflow, 'blocked', 'ArrowLeft', false), 'ready', 'past Running');
- assert.equal(moveTarget(workflow, 'review', 'ArrowLeft', false), 'ready', 'leaving Review reopens');
- // In Arabic the columns run right to left.
- assert.equal(moveTarget(workflow, 'todo', 'ArrowLeft', true), 'ready', 'past Scheduled');
- assert.equal(moveTarget(workflow, 'planned', 'ArrowUp', false), null);
+ assert.equal(moveTarget(workflow, 'triage', 'ArrowRight'), 'todo');
+ assert.equal(moveTarget(workflow, 'todo', 'ArrowRight'), 'ready', 'past Scheduled, which is no drop target');
+ assert.equal(moveTarget(workflow, 'scheduled', 'ArrowRight'), 'ready');
+ assert.equal(moveTarget(workflow, 'ready', 'ArrowRight'), 'blocked', 'past Running, which no person moves into');
+ assert.equal(moveTarget(workflow, 'done', 'ArrowRight'), null);
+ assert.equal(moveTarget(workflow, 'blocked', 'ArrowLeft'), 'ready', 'past Running');
+ assert.equal(moveTarget(workflow, 'review', 'ArrowLeft'), 'ready', 'leaving Review reopens');
+ assert.equal(moveTarget(workflow, 'planned', 'ArrowUp'), null);
 });
 
 test('a refused move says why: a column the Engine moves a Task into itself, one the Task window reaches, or the Engine did not take it', () => {

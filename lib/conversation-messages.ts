@@ -406,11 +406,11 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
 async function openingOf(db:Database,company:string,found:Found):Promise<ConversationMessage|null> {
  if(!found.lead_opening||!found.person_id) return null;
  const [{data:person},{data:place}]=await Promise.all([
-  db.from('people').select('name,language').eq('id',found.person_id).maybeSingle<{name:string,language:string|null}>(),
+  db.from('people').select('name').eq('id',found.person_id).maybeSingle<{name:string}>(),
   db.from('companies').select('name').eq('id',company).maybeSingle<{name:string}>(),
  ]);
  if(!person||!place) return null;
- const body=openingFor({owner:person.name,language:person.language,lead:found.agent_name,company:place.name});
+ const body=openingFor({owner:person.name,lead:found.agent_name,company:place.name});
  // Its id is made as a session message's is (idOf), from a key no session message has, so every read names it alike;
  // it is as old as the row, which is older than any message of the session.
  return {id:Number.parseInt(createHash('sha1').update(`lead-opening:${found.id}`).digest('hex').slice(0,10),16),author:'agent',author_name:found.agent_name,body,

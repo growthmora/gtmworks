@@ -128,8 +128,8 @@ async function handle(request: NextRequest) {
   if (!place) return failure(companyNotFound);
   const picked = await pickedAgent(signer.db, place.id, agent);
   if (!picked) return failure(agentNotPicked);
-  const { t, language } = i18n();
-  const all = await personConversations(signer.db, place.id, t, language).catch(() => null);
+  const { t } = i18n();
+  const all = await personConversations(signer.db, place.id, t).catch(() => null);
   if (!all) return failure('The Conversations could not be read. Try again.');
   const conversations = all.filter(row => row.agent === picked)
    .map(({ id, agentName, title, line, at, created, archived, unread, pinned }) => ({ id, agentName, title, line, at, created, archived, unread, pinned }));
@@ -215,14 +215,14 @@ async function handle(request: NextRequest) {
   if (!await permitted(signer.db, 'viewer', place.id, signer.person)) return failure('This person is not a Member of that Company.');
   const cursor = parseBefore(before);
   if (before !== undefined && !cursor) return failure('That cursor is not one this tool answered. Read the newest page again.');
-  const { t, language } = i18n();
+  const { t } = i18n();
   const [read, people] = await Promise.all([
    readLogPage(signer.db, place.id, parseWho(who), cursor).catch(() => null),
    logPeople(signer.db, place.id).catch(() => null),
   ]);
   if (!read || read.error || !people) return failure('The Activity log could not be read. Try again.');
   const entries = read.entries.map(row => {
-   const line = entryLine(row, people, t, language);
+   const line = entryLine(row, people, t);
    const by = whoOf(row, people, t);
    return {
     id: row.id, at: row.created_at, who: { kind: by.kind, id: by.id, name: by.name }, via: row.via ?? null,

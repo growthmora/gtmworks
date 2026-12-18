@@ -8,7 +8,6 @@ import type { ArchiveStop } from '@/lib/archive-stops';
 import type { BoardAnswer, BoardCardSeen } from '@/app/card-window';
 import { boardChoice } from '@/app/board-read';
 import en from '@/lib/messages/board-delete.en.json';
-import ar from '@/lib/messages/board-delete.ar.json';
 
 // Deleting Tasks for good (spec #2118, #2161; ADR 0050 items 3 and 6; the Engine's own page: the Trash drop zone, deleteTask,
 // deleteSelected). An Administrator or a Manager deletes the Tasks they chose from three places: a Task dragged onto the Trash
@@ -22,8 +21,7 @@ import ar from '@/lib/messages/board-delete.ar.json';
 type Say=(key:string,...values:unknown[])=>string;
 /** The words of deleting: its own catalogue, kept out of the one every page loads. */
 export function useDeleteText():Say {
- const {language}=useI18n();
- const text:Record<string,string>=language==='ar'?ar:en;
+  const text:Record<string,string>=en;
  return (key,...values)=>(text[key]??key).replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)]??''));
 }
 
@@ -46,7 +44,7 @@ const named=8;
  * call whose answer was lost. `done` of `ask` runs with the Tasks that were deleted.
  */
 export function useDelete({company,cards,onBoard,refresh}:{company:string,cards:BoardCardSeen[],onBoard:(answer:BoardAnswer)=>void,refresh:()=>void}) {
- const d=useDeleteText(); const {t,language}=useI18n();
+ const d=useDeleteText(); const {t}=useI18n();
  const [asking,setAsking]=useState<{ids:string[],board:string,stops:ArchiveStop[],done?:(deleted:string[])=>void}|null>(null);
  const [left,setLeft]=useState<{why:Why,titles:string[]}[]>([]); const busy=useRef(false);
  // Every title and Agent the board has shown, so a Task that left it meanwhile is still named.
@@ -75,7 +73,7 @@ export function useDelete({company,cards,onBoard,refresh}:{company:string,cards:
    else toast(d('deleteNothing'),{icon:'x'});
   } finally { busy.current=false; }
  }
- const quoted=(title:string)=>language==='ar'?<>«<bdi>{title}</bdi>»</>:<>“<bdi>{title}</bdi>”</>;
+ const quoted=(title:string)=><>“<bdi>{title}</bdi>”</>;
  const line=left.length>0&&<div className="bulk-left">{left.map(group=>{ const [before,after]=d(leftKey[group.why],'\u0000').split('\u0000');
   return <p key={group.why} role="alert" className="work-error">{before}{group.titles.map((title,n)=><Fragment key={n}>{n>0&&t('boardNamesJoin')}{quoted(title)}</Fragment>)}{after}</p>; })}</div>;
  let confirm:ReactNode=null;

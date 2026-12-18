@@ -23,7 +23,7 @@ const roles=new Set([...inviteRoleKeys,'guest']);
 // A Person who already has an account signs in here instead of making a second one (#952): the password goes from this
 // browser straight to the auth service, as the sign-in page's does, and the signed-in session sends the link's form.
 export default function JoinForm({invalid,signIn=false}:{invalid?:JoinInvalid,signIn?:boolean}) {
- const {t,language}=useI18n();
+ const {t}=useI18n();
  const [pending,setPending]=useState(false);
  const [signingIn,setSigningIn]=useState(signIn);
  const [signInError,setSignInError]=useState<''|'wrongEmailOrPassword'|'tooManySignInAttempts'|'couldNotSignIn'>('');
@@ -82,18 +82,16 @@ export default function JoinForm({invalid,signIn=false}:{invalid?:JoinInvalid,si
    <p className="text-sm"><Button type="button" variant="link" className="px-0 text-sm" disabled={pending} onClick={()=>{setSigningIn(false);setSignInError('');}}>{t('inviteLinkMakeAccount')}</Button></p>
   </form>
   <form ref={signedInForm} action="/join/submit" method="post" className="hidden" aria-hidden="true">
-   <input type="hidden" name="language" value={language}/>
    <input type="hidden" name="code" value={code}/>
    <input type="hidden" name="mode" value="signin"/>
   </form>
  </>;
  return <form action="/join/submit" method="post" onSubmit={()=>setPending(true)} className="mt-6 space-y-4">
   <p className="text-sm"><bdi>{checked.role==='guest'?t('joinCompanyAsGuest',checked.company??''):t('joinCompanyAs',checked.company??'',t(checked.role??''))}</bdi></p>
-  <input type="hidden" name="language" value={language}/>
   <input type="hidden" name="code" value={code}/>
   <label className="block text-xs text-muted-foreground">{t('yourName')}<Input className="field max-md:min-h-11" dir="auto" name="name" autoComplete="name" required maxLength={120} defaultValue={typed.name}/></label>
   <label className="block text-xs text-muted-foreground">{t('email')}<Input className="field max-md:min-h-11" dir="ltr" name="email" type="email" autoComplete="email" required maxLength={254} defaultValue={typed.email}/></label>
-  {/* The length rule is checked on the server too, so its message is shown in the page's language rather than the browser's. */}
+  {/* The length rule is checked on the server too, so its message is the page's own rather than the browser's. */}
   <label className="block text-xs text-muted-foreground">{t('password')}<Input className="field max-md:min-h-11" dir="ltr" name="password" type="password" autoComplete="new-password" required aria-describedby="join-password-rule"/></label>
   <p className="text-xs text-muted-foreground" id="join-password-rule">{t('passwordTooShort')}</p>
   <label className="block text-xs text-muted-foreground">{t('confirmPassword')}<Input className="field max-md:min-h-11" dir="ltr" name="confirm" type="password" autoComplete="new-password" required/></label>

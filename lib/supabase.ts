@@ -32,7 +32,7 @@ export const signedInUser=cache(async():Promise<{data:{user:{id:string,email?:st
   if(!person||person.id!==claims.sub) return {data:{user:null}};
   return {data:{user:{id:claims.sub,...(typeof person.email==='string'&&person.email?{email:person.email}:{})}}};
 });
-// A person's own row as the page shows it (#3672): their language and theme (lib/i18n-server) and their name and photo
-// (lib/company-reader), in one read per request rather than one for each, as the session's reader (row-level security).
-export const personRow=cache(async(id:string)=>(await supabase()).from('people').select('language,theme,name,photo').eq('id',id).single()
- .then(result=>result as {data:{language:string|null,theme:string|null,name:string,photo:string|null}|null,error:unknown}));
+// A person's own row as the page shows it (#3672): their name and photo (lib/company-reader), read once per request, as
+// the session's reader (row-level security).
+export const personRow=cache(async(id:string)=>(await supabase()).from('people').select('name,photo').eq('id',id).single()
+ .then(result=>result as {data:{name:string,photo:string|null}|null,error:unknown}));

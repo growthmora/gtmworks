@@ -71,8 +71,7 @@ export function dismissToast() {
 }
 
 export function ToastHost() {
- const {language}=useI18n();
- const state=useSyncExternalStore(subscribe,()=>shown,()=>null);
+  const state=useSyncExternalStore(subscribe,()=>shown,()=>null);
  const pathname=usePathname();
  // Each toast's clock starts when the host has put it on the page, and one raised as its page opens another once the
  // page shown is no longer the one it was raised on.
@@ -87,7 +86,7 @@ export function ToastHost() {
  if(!state) return null;
  const {toast:current,leaving}=state;
  return createPortal(<div key={current.id} className={`toast${leaving?' is-leaving':''}`}>
-  <ShellIcon name={current.icon}/><span>{isolate(current.text,language==='ar')}</span>
+  <ShellIcon name={current.icon}/><span>{isolate(current.text,false)}</span>
   {current.action&&<button type="button" className="toast__act" onClick={current.action.run}>{current.action.label}</button>}
  </div>,liveRegion());
 }

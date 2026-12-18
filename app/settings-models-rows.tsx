@@ -31,11 +31,11 @@ export function SettingRow({id,title,value,saved=false,children}:{id:string,titl
 // The arrow keys move through a list of choices as the reference's other radio groups do: down or right forward in
 // English, down or left forward in Arabic; the first and last stop the arrow. Moving selects, as the effort control
 // does (#179).
-export function moveChoice(event:KeyboardEvent<HTMLElement>,rtl:boolean) {
+export function moveChoice(event:KeyboardEvent<HTMLElement>) {
  const key=event.key;
  if(key!=='ArrowLeft'&&key!=='ArrowRight'&&key!=='ArrowUp'&&key!=='ArrowDown') return null;
  event.preventDefault();
- return key==='ArrowDown'?1:key==='ArrowUp'?-1:(key==='ArrowLeft')===rtl?1:-1;
+ return key==='ArrowDown'?1:key==='ArrowUp'?-1:key==='ArrowLeft'?-1:1;
 }
 
 export type Choice={provider:string,providerName:string,model:string};
@@ -53,7 +53,7 @@ const valueOf=(choice:Choice)=>`${choice.provider}/${choice.model}`;
 // more than one account, filtered to one account's.
 export function ModelPicker({id,label,choices,extra,value,disabled,pick,none,groupOf,order}:{id:string,label:string,choices:Choice[],extra?:Choice|null,value:string|null,disabled:boolean,
  pick:(value:string|null)=>void,none?:{title:string,hint:string},groupOf:(provider:string,name:string)=>ChoiceGroup,order?:(providers:string[])=>string[]}) {
- const {t,language}=useI18n(); const rtl=language==='ar';
+ const {t}=useI18n();
  const all=[...choices,...(extra?[extra]:[])];
  const accounts=[...new Map(all.map(choice=>[choice.provider,groupOf(choice.provider,choice.providerName).name])).entries()];
  // A model is found by its name, its provider's and the account name its group shows (a key the Owner renamed included).
@@ -68,7 +68,7 @@ export function ModelPicker({id,label,choices,extra,value,disabled,pick,none,gro
  const rowId=(choice:Choice|null)=>choice?`${id}-${choice.provider}-${choice.model}`:`${id}-none`;
  const chosen=rows.findIndex(choice=>(choice?valueOf(choice):null)===value);
  const move=(event:KeyboardEvent<HTMLButtonElement>,index:number)=>{
-  const step=moveChoice(event,rtl); if(step===null) return;
+  const step=moveChoice(event); if(step===null) return;
   // With nothing chosen yet, the arrow picks the row it is on.
   const next=chosen<0?index:Math.max(0,Math.min(rows.length-1,chosen+step));
   pick(rows[next]?valueOf(rows[next]!):null);

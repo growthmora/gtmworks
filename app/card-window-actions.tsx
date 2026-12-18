@@ -3,7 +3,6 @@ import { useState, type ReactNode } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import { useI18n } from '@/lib/i18n-client';
 import en from '@/lib/messages/card-window.en.json';
-import ar from '@/lib/messages/card-window.ar.json';
 import type { CompanyCard } from '@/lib/company-card.mjs';
 import { changeCard } from './card-move';
 import type { BoardAnswer } from './card-window';
@@ -24,8 +23,7 @@ type Triaged=BoardAnswer&{done?:boolean,declined?:boolean,title?:string|null,chi
 
 /** The words of the Task window (its own catalogue, which the board already loads for the window). */
 export function useWindowText():Say {
- const {language}=useI18n();
- const text:Record<string,string>=language==='ar'?ar:en;
+  const text:Record<string,string>=en;
  return (key,...values)=>(text[key]??key).replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)]??''));
 }
 

@@ -213,7 +213,7 @@ export function KanbanBoard<I extends Id>({label,busy,cards,columnName,onMove,on
 // Which columns are in view: the position text, the two arrows, and an edge fade where more columns wait
 // (design-reference: syncBoardNav, scrollBoard).
 export function BoardPager() {
- const {t,language}=useI18n();
+ const {t}=useI18n();
  const [view,setView]=useState({hidden:true,first:1,last:1,count:6,atStart:true,atEnd:true});
  useEffect(()=>{
   const scroller=document.getElementById('board-cols'); if(!scroller) return;
@@ -233,8 +233,8 @@ export function BoardPager() {
  const scroll=(direction:'prev'|'next')=>{
   const scroller=document.getElementById('board-cols'); if(!scroller) return;
   const columns=[...scroller.querySelectorAll<HTMLElement>(':scope > .col')]; const target=columns[direction==='next'?view.last:view.first-2]; if(!target) return;
-  const box=scroller.getBoundingClientRect(),r=target.getBoundingClientRect(),pad=parseFloat(getComputedStyle(scroller).paddingInlineStart)||0,rtl=language==='ar';
-  const delta=(direction==='next')===rtl?r.left-(box.left+pad):r.right-(box.right-pad);
+  const box=scroller.getBoundingClientRect(),r=target.getBoundingClientRect(),pad=parseFloat(getComputedStyle(scroller).paddingInlineStart)||0;
+  const delta=direction==='next'?r.right-(box.right-pad):r.left-(box.left+pad);
   scroller.scrollBy({left:delta,behavior:prefersReducedMotion()?'auto':'smooth'});
  };
  return <div className="board-nav" role="group" aria-label={t('boardColumnsNav')} hidden={view.hidden}>

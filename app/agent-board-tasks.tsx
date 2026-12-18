@@ -12,7 +12,7 @@ import { BoardNotMember } from '@/app/board-not-member';
 // nothing; with no good read it says it cannot be read; when the read finds the person no longer a Member of the Company
 // (#3403, #3423), it says so, as the board does.
 export function AgentBoardTasks({company,companyName,slug,agent}:{company:string,companyName:string,slug:string,agent:string}) {
- const {t,language}=useI18n();
+ const {t}=useI18n();
  const read=useBoard(company);
  const board=`/c/${slug}/work/kanban`;
  if(read.state==='gone') return <section className="dp-sec"><div className="panel-card"><BoardNotMember name={companyName} className="panel-empty"/></div></section>;
@@ -24,6 +24,6 @@ export function AgentBoardTasks({company,companyName,slug,agent}:{company:string
  return <section className="dp-sec"><h3 className="dp-label"><span>{t('agentOnTheBoard')}</span><Link className="link-btn" href={board}>{t('agentOpenBoard')}</Link></h3>
   <div className="panel-card">{cards.map(card=><Link key={card.id} className="panel-row" href={cardAddress(slug,card.id)}>
    <span className="panel-row__text"><span className="panel-row__t"><bdi>{card.title}</bdi></span></span>
-   <span className="panel-row__meta">{columnText(workflow,card.column,t,language==='ar')}</span>
+   <span className="panel-row__meta">{columnText(workflow,card.column)}</span>
   </Link>)}</div></section>;
 }

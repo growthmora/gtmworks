@@ -52,14 +52,14 @@ export function branchAsked(messages:readonly ConversationMessage[],reply:Conver
  * as it is, and Branch, which has the keyboard first. Cancel, Escape or a press outside makes nothing. The same press
  * asked again names the same branch, so it never makes a second one. */
 export function BranchConfirm({company,slug,conversation,asked,agent,close}:{company:string,slug:string,conversation:string,asked:Asked,agent:string,close:()=>void}) {
- const {t,language}=useI18n(); const zone=useZone(); const {c:own}=useConversationText();
+ const {t}=useI18n(); const zone=useZone(); const {c:own}=useConversationText();
  const router=useRouter(); const refreshList=useSidebarRefresh();
  const box=useRef<HTMLDialogElement>(null); const pressed=useRef(false);
  const [busy,setBusy]=useState(false); const [failed,setFailed]=useState<string|null>(null);
  const branchButton=useRef<HTMLButtonElement>(null);
  // Branch has the keyboard first (design: focus = 'br-go'), once the dialog is open over the page.
  useLayoutEffect(()=>{ const dialog=box.current; if(dialog&&!dialog.open) dialog.showModal(); branchButton.current?.focus(); },[]);
- const at=clockOf(asked.reply.created_at,language,zone,'2-digit');
+ const at=clockOf(asked.reply.created_at,zone,'2-digit');
  const go=async()=>{
   setBusy(true); setFailed(null);
   try {

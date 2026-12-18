@@ -11,7 +11,7 @@ type Checked={code:string,state:'open'|'refused',company?:string};
 // reads it from the fragment and sends it only in a submit body; the server never sees it in an address. A first-Owner
 // link answers its check with the Company waiting behind it, which the form shows preset instead of asking for a name.
 export default function FirstRunForm({invalid,owner=false}:{invalid?:Invalid,owner?:boolean}) {
- const {t,language}=useI18n();
+ const {t}=useI18n();
  const [pending,setPending]=useState(false);
  const code=useSyncExternalStore(onHashChange,()=>setupCodeFromHash(window.location.hash),()=>null);
  const [checked,setChecked]=useState<Checked>();
@@ -36,11 +36,10 @@ export default function FirstRunForm({invalid,owner=false}:{invalid?:Invalid,own
  if(code===null || code && checked?.code!==code) return null;
  if(!code || checked?.state!=='open') return <p role="alert" className="mt-6">{t(owner?'firstOwnerNeedsLink':'setupNeedsLink')}</p>;
  return <form action={endpoint} method="post" onSubmit={()=>setPending(true)} className="mt-6 space-y-4">
-  <input type="hidden" name="language" value={language}/>
   <input type="hidden" name="code" value={code}/>
   <label className="block text-xs text-muted-foreground">{t('yourName')}<Input className="field max-md:min-h-11" dir="auto" name="name" autoComplete="name" required maxLength={120}/></label>
   <label className="block text-xs text-muted-foreground">{t('email')}<Input className="field max-md:min-h-11" dir="ltr" name="email" type="email" autoComplete="email" required maxLength={254}/></label>
-  {/* The length rule is checked on the server, so its message is shown in the page's language rather than the browser's. */}
+  {/* The length rule is checked on the server, so its message is the page's own rather than the browser's. */}
   <label className="block text-xs text-muted-foreground">{t('password')}<Input className="field max-md:min-h-11" dir="ltr" name="password" type="password" autoComplete="new-password" required/></label>
   <label className="block text-xs text-muted-foreground">{t('confirmPassword')}<Input className="field max-md:min-h-11" dir="ltr" name="confirm" type="password" autoComplete="new-password" required/></label>
   {owner?<label className="block text-xs text-muted-foreground">{t('firstOwnerCompany')}<Input className="field max-md:min-h-11" dir="auto" value={checked.company??''} readOnly/></label>

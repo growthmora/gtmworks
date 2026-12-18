@@ -22,7 +22,7 @@ import { firstLine, newBelow, placeOf, promptsOf, railFrom, type Drawn, type Pla
 // meanwhile neither pulls them back nor leaves the end they asked for (#1574).
 const glide=():ScrollBehavior=>prefersReducedMotion()?'auto':'smooth';
 export function TranscriptMoves({box,messages,hasOlder,older,follow,children}:{box:RefObject<HTMLDivElement|null>,messages:readonly Drawn[],hasOlder:boolean,older:()=>Promise<boolean>,follow?:(atEnd:boolean)=>void,children:ReactNode}) {
- const {c}=useConversationText(); const {language}=useI18n(); const zone=useZone();
+ const {c}=useConversationText(); const zone=useZone();
  const prompts=useMemo(()=>promptsOf(messages),[messages]);
  const [place,setPlace]=useState<Place>({current:null,kept:null,away:false});
  // What the transcript drew when the reader went away from the end (the running Turn's live reply among it), and how many
@@ -35,7 +35,7 @@ export function TranscriptMoves({box,messages,hasOlder,older,follow,children}:{b
  const [hint,setHint]=useState<{id:number,at:number}|null>(null);
  const list=useRef<HTMLOListElement>(null); const sighted=useRef<number|null>(null);
  const rail=prompts.length>=railFrom;
- const time=(prompt:Prompt)=>clockOf(prompt.at,language,zone,'2-digit');
+ const time=(prompt:Prompt)=>clockOf(prompt.at,zone,'2-digit');
  const promptAt=(id:number)=>box.current?.querySelector<HTMLElement>(`[data-prompt="${id}"]`)??null;
 
  // Where the reader is, measured once a frame at most, on a scroll and whenever the transcript's content changes size.

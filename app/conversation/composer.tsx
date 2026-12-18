@@ -7,7 +7,7 @@ import { addCommandNote, type CommandSaid } from '@/lib/command-notes';
 import { useSidebarRefresh } from '@/app/sidebar-live';
 import type { ConversationMessage } from '@/lib/conversations';
 import type { ConversationRecord } from '@/lib/conversation-frame';
-import { localeFor } from '@/lib/i18n.mjs';
+import { locale } from '@/lib/i18n.mjs';
 import type { Accepted, Send } from '@/lib/sending';
 import { counted } from '@/lib/i18n.mjs';
 import type { ThreadConversation } from '@/app/conversation/record';
@@ -123,10 +123,10 @@ function bothRefs(own:{current:MessageBoxHandle|null},outer?:Ref<MessageBoxHandl
 // `turn`: the Conversation's Turns run on the Engine's socket, and a message sent while one runs waits in the queue above
 // the box (#1500): the person's browser keeps it, and hands each message to the Engine once the Turn before it ends.
 export function ConversationComposer({company,conversation,record,writer,asked,sending,box,usage,sent,steer,turn}:{company:string,conversation:ThreadConversation,record:ConversationRecord|null,writer:boolean,asked:(turn?:string)=>void,sending?:Send,box?:Ref<MessageBoxHandle>,usage:boolean,sent?:()=>void,steer?:Steer,turn?:QueueTurn}) {
- const {t,language}=useI18n(); const {c}=useConversationText();
+ const {t}=useI18n(); const {c}=useConversationText();
  // A Run waiting on its person's answer is not working (#138): the box keeps its send arrow, as the reference's does.
  const working=record?.asking?null:record?.working; const canStop=record?.canStop;
- const count=(value:number)=>new Intl.NumberFormat(localeFor(language)).format(value);
+ const count=(value:number)=>new Intl.NumberFormat(locale).format(value);
  // What the person sent in this Conversation, the newest first, for Up in the empty box (#1468, A10): Hermes Desktop
  // reads it from the session's own messages each time (composer-input-history.ts), and so does this, from the record.
  const messages=record?.messages; const history=useMemo(()=>sentBefore(messages??[]),[messages]);

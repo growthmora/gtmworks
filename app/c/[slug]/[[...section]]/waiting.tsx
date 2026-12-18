@@ -19,11 +19,11 @@ import '@/app/board.css';
 // one on the default board does. A row that is decided where it waits (a key) carries its own buttons; any other opens
 // its chat. A decision made in a Task's window comes back here, and a failure in words above the list.
 export default function Waiting({company,slug,writer,me,items,people,message}:{company:string,slug:string,writer:boolean,me:string,items:WaitingItem[],people:WaitingPeople,message?:string}) {
- const {t,language}=useI18n();
+ const {t}=useI18n();
  const every=useEveryBoardCards(company);
  const cards=useWaitingCards(company);
  const workflow={columns:every.columns??[],manual:every.manual??{},archived:'archived'};
- const columnName=(column:string)=>columnText(workflow,column,t,language==='ar');
+ const columnName=(column:string)=>columnText(workflow,column);
  // The Card this page opened, and the board it lives on: the address names it, or the read of every board does. Its
  // window reads and writes that board alone, never the one this browser chose. A board named in the address also picks
  // the Card: two boards may hold Cards with one id (an import keeps them), and the preview must be that board's Card.

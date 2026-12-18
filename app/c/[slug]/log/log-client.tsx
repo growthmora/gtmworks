@@ -12,13 +12,13 @@ import { clockOf, useZone } from '@/app/agent-made';
 // UTC and hidden on the server and the first browser render (log.css, globals.css), the reader's zone once hydrated.
 // Today, Yesterday, then the weekday and date (design-reference: dayName).
 function useDayName() {
- const {t,language}=useI18n(); const zone=useZone();
+ const {t}=useI18n(); const zone=useZone();
  const today=dayOf(new Date().toISOString(),zone);
  return {zone,name:(day:string)=>{
   const back=daysBack(day,today);
   if(back===0) return t('logToday');
   if(back===1) return t('logYesterday');
-  return workDate(`${day}T12:00:00Z`,language,{weekday:language==='ar'?'long':'short',day:'numeric',month:language==='ar'?'long':'short'});
+  return workDate(`${day}T12:00:00Z`,{weekday:'short',day:'numeric',month:'short'});
  }};
 }
 
@@ -36,8 +36,7 @@ export function LogDays({items,oldestFirst=false}:{items:{id:number,at:string,no
 }
 
 export function FeedWhen({value,className='feed__m'}:{value:string,className?:string}) {
- const {zone,name}=useDayName(); const {language}=useI18n();
- const time=clockOf(value,language,zone,'numeric');
+ const {zone,name}=useDayName();  const time=clockOf(value,zone,'numeric');
  return <time className={className} dateTime={value} data-utc={zone}>{name(dayOf(value,zone))} · {time}</time>;
 }
 

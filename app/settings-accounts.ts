@@ -1,3 +1,4 @@
+import { locale } from '@/lib/i18n.mjs';
 import { markOf as letterOf } from '@/lib/app-mark.mjs';
 import { entryId } from '@/lib/provider-entry.mjs';
 import type { CompanySignIns, SubscriptionAccount, SubscriptionState } from '@/lib/company-sign-in.mjs';
@@ -53,17 +54,16 @@ export function providerName(t:(key:string)=>string,provider:string|null,entries
  return keys?.find(row=>row.provider===provider)?.label??fallback??provider;
 }
 
-// A time the Engine gave, in the person's own words: the hour alone when it is today, with the day otherwise.
-export function clockOf(at:string|number,language:string,now=Date.now()):string {
+// A time the Engine gave: the hour alone when it is today, with the day otherwise.
+export function clockOf(at:string|number,now=Date.now()):string {
  const date=new Date(at); if(Number.isNaN(date.getTime())) return '';
- const locale=language==='ar'?'ar-EG-u-nu-latn':'en-US-u-nu-latn';
  const today=new Date(now).toDateString()===date.toDateString();
  return date.toLocaleString(locale,today?{hour:'numeric',minute:'2-digit'}:{weekday:'short',hour:'numeric',minute:'2-digit'});
 }
-// How long until that time (or since it), in the person's own words: "in 3 hours".
-export function fromNowOf(at:string|number,language:string,now=Date.now()):string {
+// How long until that time (or since it): "in 3 hours".
+export function fromNowOf(at:string|number,now=Date.now()):string {
  const ms=new Date(at).getTime()-now; if(!Number.isFinite(ms)) return '';
- const format=new Intl.RelativeTimeFormat(language==='ar'?'ar-EG-u-nu-latn':'en-US-u-nu-latn',{numeric:'auto'});
+ const format=new Intl.RelativeTimeFormat(locale,{numeric:'auto'});
  const minutes=Math.round(ms/60000);
  if(Math.abs(minutes)<60) return format.format(minutes,'minute');
  const hours=Math.round(minutes/60);

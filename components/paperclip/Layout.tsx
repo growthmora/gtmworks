@@ -12,13 +12,13 @@ const subscribe=(notify:()=>void)=>{
 };
 // Paperclip Layout/BreadcrumbBar: the product supplies navigation and page content.
 export function Layout({sidebar,title,breadcrumb,children,mobileNav}:{sidebar:ReactNode,title:string,breadcrumb?:ReactNode,children:ReactNode,mobileNav?:ReactNode}) {
- const {t,language}=useI18n();
+ const {t}=useI18n();
  const [open,setOpen]=useState(false);
  const isMobile=useSyncExternalStore(subscribe,()=>window.matchMedia('(max-width:767px)').matches,()=>false);
  return <Sheet open={open&&isMobile} onOpenChange={setOpen}><div className="app-layout flex h-dvh overflow-hidden bg-background">
   {!isMobile&&<div className="desktop-sidebar shrink-0">{sidebar}</div>}
   {isMobile&&<>
-   <SheetContent side={language==='ar'?'right':'left'} className="mobile-sidebar gap-0 p-0 w-[240px]" showCloseButton={false} onClick={event=>{if((event.target as HTMLElement).closest('a')) setOpen(false);}}>
+   <SheetContent side="left" className="mobile-sidebar gap-0 p-0 w-[240px]" showCloseButton={false} onClick={event=>{if((event.target as HTMLElement).closest('a')) setOpen(false);}}>
     <SheetTitle className="sr-only">{t('mainNavigation')}</SheetTitle><SheetDescription className="sr-only">{t('chooseCompany')}</SheetDescription>{sidebar}
    </SheetContent>
   </>}

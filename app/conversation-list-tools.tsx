@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
-import { localeFor } from '@/lib/i18n.mjs';
+import { locale } from '@/lib/i18n.mjs';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { conversationSorts, conversationStatuses, type ConversationSort, type ConversationStatus, type ConversationView } from '@/lib/conversation-filter.mjs';
@@ -24,7 +24,7 @@ const moves:Record<string,(index:number,count:number)=>number>={ArrowDown:(i,n)=
 
 export const filtersOn=(filters:ListFilters)=>filters.statuses.length+filters.agents.length;
 // A number in the reader's own figures.
-export function useNumber() { const {language}=useI18n(); return (value:number)=>new Intl.NumberFormat(localeFor(language)).format(value); }
+export function useNumber() { return (value:number)=>new Intl.NumberFormat(locale).format(value); }
 
 // A pop-up under its button: open with the keyboard on its first choice (or the one chosen), closed by Escape back to the
 // button, by a press outside both, and a menu by Tab (a panel keeps Tab for its own choices and its foot).
@@ -122,8 +122,7 @@ export function FilterChips({filters,counts,onChange}:{filters:ListFilters,count
 // The empty result of a filter: what was looked for ("Running or Waiting on you and Juno": the choices of one kind add up,
 // the kinds narrow each other), and one way out per filter that would show something.
 export function FilterEmpty({filters,counts,onChange}:{filters:ListFilters,counts:Counts|null,onChange:(next:ListFilters)=>void}) {
- const {t,language}=useI18n(); const named=useFilterName(counts); const number=useNumber();
- const locale=localeFor(language);
+ const {t}=useI18n(); const named=useFilterName(counts); const number=useNumber();
  const kinds=(['statuses','agents'] as const).filter(kind=>filters[kind].length)
   .map(kind=>new Intl.ListFormat(locale,{type:'disjunction'}).format(filters[kind].map(value=>named(kind,value))));
  const lookedFor=new Intl.ListFormat(locale,{type:'conjunction'}).format(kinds);

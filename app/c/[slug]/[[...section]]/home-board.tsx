@@ -37,21 +37,21 @@ export function AgentWork({company,slug,agent}:{company:string,slug:string,agent
  * wait on them (#841, #3338). While the read is on its way the figure says nothing; when it failed with nothing kept it
  * says the figure is unavailable, never a zero it does not know (#3338). */
 function WaitingFigure({company,rows}:{company:string,rows:number|null}) {
- const {t,language}=useI18n();
+ const {t}=useI18n();
  const every=useEveryBoardCards(company);
  const cards=useWaitingCards(company);
  // A removed person's every-board read keeps what it last read: no number of it is shown (#3423).
  const gone=useBoard(company).state==='gone';
  const value=gone||rows===null||cards===undefined&&every.state==='failed'?null:cards===undefined?undefined:rows+cards.length;
- return <MetricCard icon={CircleDot} label={t('boardColWaiting')} value={value===undefined?'':metricValue(value,language)} valueClassName={value===null?unavailableValue:undefined}/>;
+ return <MetricCard icon={CircleDot} label={t('boardColWaiting')} value={value===undefined?'':metricValue(value)} valueClassName={value===null?unavailableValue:undefined}/>;
 }
 
 /** "Stopped cards" (#1554): the Cards a person parked or the Engine stopped after failures, from the same board read; the figure opens the board. */
 function StoppedFigure({company,slug}:{company:string,slug:string}) {
- const {t,language}=useI18n();
+ const {t}=useI18n();
  const read=useBoard(company);
  const value=read.board?stoppedCount(read.board.cards):read.state==='failed'||read.state==='gone'?null:undefined;
- return <MetricCard icon={CircleDot} label={t('stoppedCards')} value={value===undefined?'':metricValue(value,language)} valueClassName={value===null?unavailableValue:undefined} to={`/c/${slug}/work/kanban`}/>;
+ return <MetricCard icon={CircleDot} label={t('stoppedCards')} value={value===undefined?'':metricValue(value)} valueClassName={value===null?unavailableValue:undefined} to={`/c/${slug}/work/kanban`}/>;
 }
 
 /** Home's four figures (#1554): "Waiting on you", the two nothing counts yet, each saying why, and "Stopped cards". */

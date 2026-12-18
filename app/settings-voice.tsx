@@ -15,7 +15,7 @@ import { toast } from './toast';
 // drawn at once and filled by its own read (ADR 0030). Each change is saved at once to every profile of the Company;
 // the Owner changes them, a Manager reads them.
 
-// Provider names are their own brands, in either language; the order is the Providers page's (Deepgram first, for Arabic).
+// Provider names are their own brands; the order is the Providers page's (Deepgram first, for Arabic).
 const providerNames:Record<string,string>={deepgram:'Deepgram Nova-3',elevenlabs:'ElevenLabs',openai:'OpenAI',groq:'Groq'};
 type Provider=NonNullable<CompanyVoice['provider']>;
 const order=Object.keys(providerNames) as Provider[];
@@ -24,7 +24,7 @@ const unread:CompanyVoice={provider:null,keys:null,language:null,model:null,prom
 const voiceOf=(data:Record<string,unknown>|null):CompanyVoice=>({...unread,...(data as Partial<CompanyVoice>|null)});
 
 export function VoiceSettings({company,slug,owner}:{company:string,slug:string,owner:boolean}) {
- const {t,language:shownIn}=useI18n();
+ const {t}=useI18n();
  const [read,setRead]=useState<Read>({data:null,readAt:0,state:'reading'});
  const [asked,setAsked]=useState(0);
  // A read that fails keeps the last good one (ADR 0030); with none, the page says it could not read.
@@ -66,7 +66,7 @@ export function VoiceSettings({company,slug,owner}:{company:string,slug:string,o
  const languageLabel=(value:string)=>!value?t('settingsVoiceAutomatic')
   :value==='ar'?t(current.provider==='deepgram'?'settingsVoiceArabicEgypt':'settingsVoiceArabic')
   :value==='en'?t('settingsVoiceEnglish')
-  :(()=>{ try { return new Intl.DisplayNames([shownIn],{type:'language'}).of(value)||value; } catch { return value; } })();
+  :(()=>{ try { return new Intl.DisplayNames(['en'],{type:'language'}).of(value)||value; } catch { return value; } })();
  const keys=order.filter(id=>current.keys?.includes(id));
  const words=vocabulary??current.prompt??'';
  const saveWords=()=>{ if(vocabulary===null) return; void change({prompt:vocabulary}); setVocabulary(null); };

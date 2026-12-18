@@ -7,7 +7,7 @@ import { forgetBoardReads } from '@/app/board-read';
 import { readOrder, type ReadOrder } from '@/lib/read-order';
 
 // The Company's apps as the browser last read them from /api/company-apps (#201), so no page waits on the Engine. Kept
-// per signed-in person, Company and reader's language, outside any page, because a refresh draws the Shell again. A
+// per signed-in person and Company, outside any page, because a refresh draws the Shell again. A
 // failed read never replaces a good one; a first read that fails is null, which the sheet shows as "can't be read".
 // Absent until the first read lands.
 // The copy is the signed-in person's alone (#552): an Owner's carries a command server's command, a Member's does not.
@@ -21,21 +21,19 @@ import { readOrder, type ReadOrder } from '@/lib/read-order';
 // `kept`: the list is the web process's last good read (#2498), shown at once while the read behind it is on its way; no
 // test has been asked for it yet.
 // `fresh`: the list came from a list read of this tab that succeeded (#3252). One the web process kept, carried forward by a
-// read that failed, is not: a refusal of this person drops any list that is not `fresh`, whatever read carried it, in every
-// language of the Company (#3261).
+// read that failed, is not: a refusal of this person drops any list that is not `fresh`, whatever read carried it (#3261).
 type Held={apps:AppItem[]|null,at:number,list:number,testing:ReadonlyMap<string,AppItem>,changed?:boolean,kept?:boolean,fresh?:boolean};
 let lists=0;
-export type Reader={company:string,person:string,language:string};
+export type Reader={company:string,person:string};
 const held=new Map<string,Held>();
 let readingFor:string|undefined;
 // Counts the sign-ins this tab has seen, so a read asked for before one is dropped even when the same person is back.
 let signIns=0;
 // Counts the changes made to an app in this tab, so a kept list asked for before one is never shown after it (#2498).
 let changes=0;
-// The person and Company a list read refused (401, or a 403 naming them) in this sign-in (#3252), whatever language it was read
-// in (#3261): each holds the languages a list read has succeeded for since, which the refusal no longer holds back. A list the
-// web process kept that answers after the refusal, in any other language, is not drawn.
-const refusedCompanies=new Map<string,Set<string>>();
+// The person and Company a list read refused (401, or a 403 naming them) in this sign-in (#3252, #3261), until a list read
+// succeeds for them again: a list the web process kept that answers after the refusal is not drawn.
+const refusedCompanies=new Set<string>();
 const listeners=new Set<()=>void>();
 // The order of this tab's reads (ADR 0063, #2634): a Company's list is read once at a time, shared by every part of the page
 // that asks for it while it is on its way (`going`), and a list or an app's test answers only when no read asked after it
@@ -54,10 +52,10 @@ const retire=(key:string)=>{ going.get(key)?.retire(); going.delete(key); };
 const behindReads=partQueue(Infinity,{after:settingsReads});
 const listOrders=new Map<string,ReadOrder>(); const testOrders=new Map<string,ReadOrder>(); const latestTests=new Map<string,number>();
 const orderOf=(orders:Map<string,ReadOrder>,key:string)=>{ let order=orders.get(key); if(!order) { order=readOrder(); orders.set(key,order); } return order; };
-// One person's reads of one Company share a prefix: a change to an app makes every language's read of it stale.
+// One person's read of one Company.
 const companyOf=({company,person}:Pick<Reader,'company'|'person'>)=>`${person}:${company}:`;
-const keyOf=(reader:Reader)=>`${companyOf(reader)}${reader.language}`;
-const refusedNow=(reader:Reader)=>{ const lifted=refusedCompanies.get(companyOf(reader)); return !!lifted&&!lifted.has(reader.language); };
+const keyOf=(reader:Reader)=>companyOf(reader);
+const refusedNow=(reader:Reader)=>refusedCompanies.has(companyOf(reader));
 // A read this recent is shown as it is when a page is drawn; opening the sheet or changing an app reads again anyway.
 const freshFor=60_000;
 // A tab come back to after this long reads its list again (#2614); its tests answer from what the web process kept.
@@ -113,7 +111,7 @@ const keptApps=(reader:Reader)=>fetch(`/api/company-apps?company=${encodeURIComp
 export function readApps(reader:Reader,{now:wanted=false}:{now?:boolean}={}):Promise<void> {
  if(!current(reader)) return Promise.resolve();
  const key=keyOf(reader);
- // A list a change made stale (in this language or another) follows that change, not a page load: it is read at once (#3236).
+ // A list a change made stale follows that change, not a page load: it is read at once (#3236).
  const now=wanted||held.get(key)?.changed===true;
  const on=going.get(key); if(on) { if(now) on.send(); return on.run; }
  // The read on its way is what the region that draws the apps waits for (#2752): it says it is busy while `going` holds one, so a
@@ -192,7 +190,7 @@ async function readList(reader:Reader,now:boolean,control:Going) {
  // A read that failed leaves a list this tab read as it is; one only the web process had read is tested as if it were
  // the read, so its apps never stay checking.
  if(!read&&last?.apps&&!last.kept) return;
- if(read) refusedCompanies.get(companyOf(reader))?.add(reader.language);
+ if(read) refusedCompanies.delete(companyOf(reader));
  const apps=read??last?.apps??null;
  const list=++lists;
  const testing=new Map((apps??[]).filter(app=>app.state==='checking').map(app=>[app.key,app]));
@@ -205,10 +203,10 @@ async function readList(reader:Reader,now:boolean,control:Going) {
 }
 
 function dropKept(key:string) { held.set(key,{apps:null,at:0,list:++lists,testing:new Map()}); listeners.forEach(listener=>listener()); }
-// A refusal is the person's, of the Company (#3261): every language's list this tab did not read itself is dropped, a list read of
-// its own (`fresh`) stays, and no kept answer is drawn in a language until a list read of it succeeds.
+// A refusal is the person's, of the Company (#3261): a list this tab did not read itself is dropped, a list read of its own
+// (`fresh`) stays, and no kept answer is drawn until a list read succeeds.
 function refuse(reader:Reader) {
- const prefix=companyOf(reader); refusedCompanies.set(prefix,new Set());
+ const prefix=companyOf(reader); refusedCompanies.add(prefix);
  for(const [key,entry] of held) if(key.startsWith(prefix)&&entry.apps&&!entry.fresh) dropKept(key);
 }
 
@@ -265,9 +263,9 @@ export function retestApp(reader:Reader,app:string) {
  void testApp(reader,key,app,signIns,entry.list);
 }
 
-// Every language's read of this Company for this person is stale (no one else's copy is held). Returns the languages whose
-// read it retired, so a caller asks each again: a first read retired so would leave its list unread (#3236).
-function staleFor(reader:Pick<Reader,'company'|'person'>):string[] {
+// This person's read of this Company is stale (no one else's copy is held). Returns whether a read on its way was retired,
+// so a caller asks it again: a first read retired so would leave its list unread (#3236).
+function staleFor(reader:Pick<Reader,'company'|'person'>):boolean {
  changes++;
  // A read begun before the change is not the one asked for now: its list may be from before it.
  const prefix=companyOf(reader);
@@ -275,7 +273,7 @@ function staleFor(reader:Pick<Reader,'company'|'person'>):string[] {
  for(const key of retired) retire(key);
  for(const [key,entry] of held) if(key.startsWith(prefix)) { entry.at=0; entry.changed=true; }
  listeners.forEach(listener=>listener());
- return retired.map(key=>key.slice(prefix.length));
+ return retired.length>0;
 }
 // The other tabs of this browser hear of a change made here (#2614), so a tab opened before an App was removed no longer
 // shows it on, and a press there never acts on what is gone. Only the person signed in there reads again.
@@ -288,16 +286,14 @@ const appsChannel=()=>{
   if(typeof data?.company!=='string'||typeof data.person!=='string'||!current(data)) return;
   const retired=staleFor(data);
   // A change heard follows a change, not a page load: each list it made stale, or whose read it retired, is read at once (#3236).
-  const kept=[...held.keys()].filter(key=>key.startsWith(companyOf(data))).map(key=>key.slice(companyOf(data).length));
-  for(const language of new Set([...retired,...kept])) void readApps({...data,language},{now:true});
+  if(retired||held.has(keyOf(data))) void readApps(data,{now:true});
  };
  return channel;
 };
 // An app was connected or disconnected: this tab's reads of the Company are stale, this one is read now, and the other
 // tabs hear of it.
 export function appsChanged(reader:Reader) {
- // Another language's read the change retired is asked again too; its held copy is read when it is next shown.
- for(const language of staleFor(reader)) if(language!==reader.language) void readApps({...reader,language},{now:true});
+ staleFor(reader);
  try { appsChannel()?.postMessage({company:reader.company,person:reader.person} satisfies Heard); } catch { /* a tab that cannot post still reads its own */ }
  return readApps(reader,{now:true});
 }
@@ -317,10 +313,10 @@ export const useHeldApps=(reader:Reader):AppItem[]|null|undefined=>useSyncExtern
 // `shows`: this part shows the list itself (Settings › Apps, the search box), so it reads it at once (#3228); a part that only
 // counts it (the Shell's button and plus menu, the ready-made gallery) lets its read wait behind Settings' reads.
 export function useCompanyApps(reader:Reader,{shows=false}:{shows?:boolean}={}):AppItem[]|null|undefined {
- // The reader is taken apart so the effect follows its three values, not a new object on every draw.
- const key=keyOf(reader); const {company,person,language}=reader;
+ // The reader is taken apart so the effect follows its two values, not a new object on every draw.
+ const key=keyOf(reader); const {company,person}=reader;
  const apps=useHeldApps(reader);
- useEffect(()=>{ const last=held.get(key); if(!last||Date.now()-last.at>freshFor) void readApps({company,person,language},{now:shows}); },[key,company,person,language,shows]);
+ useEffect(()=>{ const last=held.get(key); if(!last||Date.now()-last.at>freshFor) void readApps({company,person},{now:shows}); },[key,company,person,shows]);
  // A tab come back to reads again when its list is more than a few seconds old (#2614): an App removed in another browser,
  // or by another Administrator, no longer reads as on here. The other tabs of this browser hear of a change at once.
  useEffect(()=>{
@@ -332,10 +328,10 @@ export function useCompanyApps(reader:Reader,{shows=false}:{shows?:boolean}={}):
    const last=held.get(key); if(!last||Date.now()-last.at<=backAfter) return;
    const before=holders(last.apps);
    // It follows what may have changed elsewhere, not a page load, so it never waits behind Settings' reads (#3236).
-   void readApps({company,person,language},{now:true}).then(()=>{ if(holders(held.get(key)?.apps)!==before) { changes++; listeners.forEach(listener=>listener()); } });
+   void readApps({company,person},{now:true}).then(()=>{ if(holders(held.get(key)?.apps)!==before) { changes++; listeners.forEach(listener=>listener()); } });
   };
   window.addEventListener('focus',back); document.addEventListener('visibilitychange',back);
   return ()=>{ window.removeEventListener('focus',back); document.removeEventListener('visibilitychange',back); };
- },[key,company,person,language]);
+ },[key,company,person]);
  return apps;
 }

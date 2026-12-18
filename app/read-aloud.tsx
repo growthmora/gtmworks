@@ -8,21 +8,18 @@
 // under their own id (spec #1460: personal reading preferences live in the browser), and follows them into every
 // Conversation.
 import conversationEn from '@/lib/messages/conversation.en.json';
-import conversationAr from '@/lib/messages/conversation.ar.json';
 import { createContext, useContext, useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import Link from '@/lib/link';
-import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { overlayHref } from '@/lib/settings-overlay.mjs';
 import { clockOf, useZone } from '@/app/agent-made';
 import { toast } from '@/app/toast';
 
 type Text=(key:string,...values:unknown[])=>string;
-type Language='en'|'ar';
-// The Conversation's own catalogue in a language, each {n} filled with its value.
-export const textOf=(language:Language):Text=>{ const own:Record<string,string>=language==='ar'?conversationAr:conversationEn;
+// The Conversation's own catalogue, each {n} filled with its value.
+export const textOf=():Text=>{ const own:Record<string,string>=conversationEn;
  return (key,...values)=>own[key].replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)] ?? '')); };
-const useText=()=>textOf(useI18n().language);
+const useText=()=>textOf();
 
 /** Where Read aloud works: a person's own Conversation with an Agent (its view sets it; a Card's sheet and a Team chat
  * do not). `person` keys the switch, so it is that person's own in a browser two people share. */
@@ -97,11 +94,11 @@ function play(dataUrl:string,mine:number):Promise<'ended'|'stopped'|'blocked'|'f
 
 /** Read one reply aloud from the top, stopping any other. `at` is when the reply was written, drawn in the reader's
  * `zone` as the row names it; `announce` is the line a screen reader hears as it starts, given that time. */
-type ReadOptions={reply:number,at:string,language:Language,zone:string|undefined,announce:(time:string)=>string,live?:boolean};
-async function readAloud(where:ReadAloudWhere,{reply,at,language,zone,announce,live}:ReadOptions):Promise<'ended'|'stopped'|'failed'> {
+type ReadOptions={reply:number,at:string,zone:string|undefined,announce:(time:string)=>string,live?:boolean};
+async function readAloud(where:ReadAloudWhere,{reply,at,zone,announce,live}:ReadOptions):Promise<'ended'|'stopped'|'failed'> {
  silence();
- const mine=turn; fetching=new AbortController(); const {signal}=fetching; const say=textOf(language);
- const time=clockOf(at,language,zone,'numeric');
+ const mine=turn; fetching=new AbortController(); const {signal}=fetching; const say=textOf();
+ const time=clockOf(at,zone,'numeric');
  set({reading:{conversation:where.conversation,reply,agent:where.agent.name,time,...(live?{live}:{})},notSetUp:null,said:announce(time)});
  // An end stops the next part being made too: it would never play.
  const end=(said='')=>{ if(turn!==mine) return; fetching?.abort(); fetching=null; set({reading:null,said}); giveFocusBack(reply); };
@@ -129,13 +126,13 @@ export const speakReply=(where:ReadAloudWhere,options:Omit<ReadOptions,'live'>)=
 /** Read aloud in the row under a reply (group 6's row, after Copy), Stop while it reads. One element, so the focus stays
  * on it as it turns. */
 export function ReadAloudButton({reply,at}:{reply:number,at:string}) {
- const where=useReadAloudPlace(); const c=useText(); const {language}=useI18n(); const zone=useZone();
+ const where=useReadAloudPlace(); const c=useText(); const zone=useZone();
  const {reading}=useReadAloud();
  if(!where) return null;
  const on=reading?.conversation===where.conversation&&reading.reply===reply;
  const label=on?c('readAloudStopLabel'):c('readAloud');
  return <button type="button" className={`mact${on?' mact--label is-on':''}`} data-read-aloud={reply} aria-label={label} title={label}
-  onClick={()=>{ if(on) { stopReading({said:c('readAloudStopped')}); return; } listening?.(); void readAloud(where,{reply,at,language,zone,announce:time=>c('readAloudSaying',where.agent.name,time)}); }}>
+  onClick={()=>{ if(on) { stopReading({said:c('readAloudStopped')}); return; } listening?.(); void readAloud(where,{reply,at,zone,announce:time=>c('readAloudSaying',where.agent.name,time)}); }}>
   <ShellIcon name={on?'stop':'speaker'}/>{on&&<span className="mact__t">{c('readAloudStop')}</span>}</button>;
 }
 /** Whether this reply is the one being read: its sender line says so, and the reply has its ring. */
@@ -254,7 +251,7 @@ export function ReadRepliesLine({off}:{off?:()=>void}) {
  * message still waits is read then, and one that only leaves the ended ones a moment (a message being sent has no turn
  * yet) is not read again when it comes back. A newer reply takes over from one being read. */
 export function useReadNewReplies({ended,latest,working,asking=false,askingFor=null}:{ended:Ended|null,latest:number|null,working:boolean,asking?:boolean,askingFor?:string|null}) {
- const where=useReadAloudPlace(); const {on}=useReadRepliesAloud(); const c=useText(); const {language}=useI18n(); const zone=useZone();
+ const where=useReadAloudPlace(); const {on}=useReadRepliesAloud(); const c=useText(); const zone=useZone();
  // The replies known while the Agent works; undefined while nothing is awaited.
  const known=useRef<Set<number>|undefined>(undefined);
  // Whether this turn gave a live voice conversation a reply to say.
@@ -266,7 +263,7 @@ export function useReadNewReplies({ended,latest,working,asking=false,askingFor=n
   if(ended&&!known.current.has(ended.id)) {
    known.current.add(ended.id);
    if(live) given.current=!!conversing?.reply(ended);
-   else if(on&&where&&!listening) void readAloud(where,{reply:ended.id,at:ended.at,language,zone,announce:()=>c('readAloudNewReply',where.agent.name)});
+   else if(on&&where&&!listening) void readAloud(where,{reply:ended.id,at:ended.at,zone,announce:()=>c('readAloudNewReply',where.agent.name)});
   }
   // A turn that ends, or waits on the person's answer, with no reply given: the live conversation listens again.
   if((!working||asking)&&live&&!given.current) given.current=!!conversing?.reply(null,working?askingFor:undefined);

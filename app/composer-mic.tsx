@@ -21,7 +21,7 @@ const WAVE_N=28;
 const HOLD_MS=400;
 const LIMIT_S=120;
 const isMac=()=>typeof navigator!=='undefined'&&/Mac|iPhone|iPad|iPod/.test(navigator.userAgent||'');
-// The keys as a keyboard prints them, in either language (the reference draws them so). The server and the first draw name
+// The keys as a keyboard prints them. The server and the first draw name
 // Ctrl; a Mac names ⌘ once hydrated, so the server's page and the browser's first draw agree.
 const keysFor=(mac:boolean)=>[mac?'⌘':'Ctrl','Shift','Space'];
 const isShortcut=(event:KeyboardEvent)=>event.code==='Space'&&event.shiftKey&&!event.altKey&&(isMac()?event.metaKey&&!event.ctrlKey:event.ctrlKey&&!event.metaKey);
@@ -34,9 +34,9 @@ const TICK_MS=140;
 const baseBars=()=>Array.from({length:WAVE_N},(_,index)=>0.3+0.5*Math.abs(Math.sin(index*0.9)));
 const clock=(seconds:number)=>`${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,'0')}`;
 const reducedMotion=()=>typeof window!=='undefined'&&!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-// The listening language's name in the interface's own language, so an Arabic page says "العربية (مصر)" and not an English
-// name; a language Intl does not know is shown by its tag.
-const languageName=(language:string,interfaceLanguage:'ar'|'en')=>{ try { return new Intl.DisplayNames([interfaceLanguage],{type:'language'}).of(language)||language; } catch { return language; } };
+// The listening language's name in English, the interface's one language (ADR 0070); a language Intl does not know is
+// shown by its tag.
+const languageName=(language:string)=>{ try { return new Intl.DisplayNames(['en'],{type:'language'}).of(language)||language; } catch { return language; } };
 export const audioUrl=async(blob:Blob)=>{
  const bytes=new Uint8Array(await blob.arrayBuffer());
  let binary=''; for(const byte of bytes) binary+=String.fromCharCode(byte);
@@ -55,7 +55,7 @@ type Session={mode:Mode,started:number};
 export function useComposerDictation({target,insert,field,holds,usable,onStart,send:sendBox}:{target?:DictationTarget,insert:(text:string)=>void,field:()=>void,holds?:(node:Node|null)=>boolean,usable?:()=>boolean,onStart?:()=>void,send?:(words:string)=>void}) {
  // The clock's own count, so reaching the longest recording stops it once, outside React's state updater.
  const counted=useRef(0);
- const {t,language:interfaceLanguage}=useI18n();
+ const {t}=useI18n();
  const tipId=`${useId()}-tip`;
  const [session,setSession]=useState<Session|null>(null);
  const [seconds,setSeconds]=useState(0);
@@ -386,7 +386,7 @@ export function useComposerDictation({target,insert,field,holds,usable,onStart,s
  const left=limit-seconds;
  const near=!!session&&left<=10;
  const ending=near?` · ${t('chatDictationLeft',String(left),clock(limit))}`:mode==='hold'?` ${t('chatDictationHold')}`:mode==='click'?` ${t('chatDictationClick')}`:mode==='key'?` ${t('chatDictationKey',keyNames)}`:'';
- const hint=session&&opening?t('chatDictationOpening'):session?`${listeningLine}${listening?` · ${languageName(listening,interfaceLanguage)}`:''}${ending}`:'';
+ const hint=session&&opening?t('chatDictationOpening'):session?`${listeningLine}${listening?` · ${languageName(listening)}`:''}${ending}`:'';
  const disabled=unavailable?'true':undefined;
  const label=session?t('chatDictationFinish'):unavailable?t('chatDictationUnavailable'):t('chatDictationStart');
  const cancelButton=<button type="button" className="composer__btn" aria-label={t('chatDictationCancel')} title={t('chatDictationCancel')} onClick={cancel}><ShellIcon name="x"/></button>;

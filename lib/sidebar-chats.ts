@@ -1,6 +1,6 @@
 import 'server-only';
 import type { supabase } from './supabase';
-import { getI18n } from './i18n-server';
+import { i18n } from './i18n.mjs';
 import { personConversations } from './conversation-list';
 import { sidebarChats } from './sidebar.mjs';
 import { armableRetry, openTurn, tasksDone } from './engine/handle.mjs';
@@ -21,7 +21,7 @@ export type SidebarChat={id:string,at:string,created?:string,title:string,agent?
 // sidebar keeps the list it shows. The Shell draws them (app/shell.tsx), and its poll reads them again (app/api/sidebar),
 // since the Shell is drawn once by the Company's layout and a page move draws it no more (#789).
 export async function recentChats(db:Db,company:string):Promise<SidebarChat[]|null> {
- const {t,language}=await getI18n();
- const all=await personConversations(db,company,t,language).catch(()=>null);
+ const {t}=i18n();
+ const all=await personConversations(db,company,t).catch(()=>null);
  return all&&sidebarChats(all).map(chat=>{ const turn=openTurn(chat.id); const limited=turn?null:armableRetry(chat.id); return {id:chat.id,at:chat.at,created:chat.created,title:chat.title,agent:chat.agent,...(chat.pinned?{pinned:true}:{}),...(chat.unread?{unread:true}:{}),...(turn?{turn}:{}),...(chat.unread&&!turn&&tasksDone(chat.id)?{tasksDone:true}:{}),...(limited!==null?{limited}:{})}; });
 }

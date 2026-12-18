@@ -40,7 +40,7 @@ function libraryFileHref(slug:string,file:LibraryFile) {
 const originHref=(slug:string,file:LibraryFile)=>file.origin.type==='conversation'?`/c/${slug}/conversations/${file.origin.id}`:`/c/${slug}/work/kanban?card=${encodeURIComponent(file.origin.id)}`;
 
 export default function Library({slug,company}:{slug:string,company:string}) {
- const {t,language}=useI18n();
+ const {t}=useI18n();
  const [read,setRead]=useState<Read>({state:'reading'});
  const [filters,setFilters]=useState<Filters>(noFilters);
  // A file's own address opens it once the list holds it: a shared link, a reload, or Back to it. The list is read after
@@ -102,14 +102,14 @@ export default function Library({slug,company}:{slug:string,company:string}) {
   {read.state==='found'&&files.length===0&&<p className="lib-note lib-none">{t('libraryNone')}</p>}
   {read.state==='found'&&files.length>0&&shown.length===0&&<div className="lib-empty" role="status"><p>{t('libraryNoMatch')}</p>
    {filtered&&<button type="button" className="btn" onClick={clear}>{t('libraryClear')}</button>}</div>}
-  {shown.length>0&&<ul className="lib-list">{shown.map(file=><LibraryRow key={libraryKey(file)} file={file} language={language} onOpen={()=>show(file)}/>)}</ul>}
+  {shown.length>0&&<ul className="lib-list">{shown.map(file=><LibraryRow key={libraryKey(file)} file={file} onOpen={()=>show(file)}/>)}</ul>}
   {openFile&&<LibraryFileDialog key={libraryKey(openFile)} slug={slug} company={company} file={openFile} onClosed={closed}/>}
  </div>;
 }
 
-function When({at,language}:{at:string,language:string}) {
+function When({at}:{at:string}) {
  const {t}=useI18n();
- const when=libraryWhen(at,language);
+ const when=libraryWhen(at);
  return <time dateTime={at}>{when.day==='today'?t('libraryToday',when.time):when.day==='yesterday'?t('libraryYesterday',when.time):t('libraryOnDay',when.date,when.time)}</time>;
 }
 
@@ -118,7 +118,7 @@ function Origin({file}:{file:LibraryFile}) {
  return <span className="lib-origin"><ShellIcon name={file.origin.type==='task'?'board':'chat'}/><bdi>{t(file.origin.type==='task'?'libraryFromTask':'libraryFromConversation',file.origin.name)}</bdi></span>;
 }
 
-export function LibraryRow({file,language,onOpen}:{file:LibraryFile,language:string,onOpen:()=>void}) {
+export function LibraryRow({file,onOpen}:{file:LibraryFile,onOpen:()=>void}) {
  const {t}=useI18n();
  return <li className="lib-row" data-file={libraryKey(file)}>
   <button type="button" className="lib-open" onClick={onOpen}>
@@ -126,7 +126,7 @@ export function LibraryRow({file,language,onOpen}:{file:LibraryFile,language:str
    <span className="lib-text">
     <span className="lib-t" dir="auto">{file.name}</span>
     <span className="lib-meta"><span className="lib-line"><span className="lib-who"><AgentFace agent={file.agent.id} name={file.agent.name} size={16}/><bdi>{file.agent.name}</bdi></span>
-     <When at={file.at} language={language}/></span><Origin file={file}/>{file.archived&&<span className="lib-archived">{t('libraryArchived')}</span>}</span>
+     <When at={file.at}/></span><Origin file={file}/>{file.archived&&<span className="lib-archived">{t('libraryArchived')}</span>}</span>
    </span>
    {file.waiting&&<span className="lib-wait">{t('libraryWaiting')}</span>}
   </button>
@@ -138,7 +138,7 @@ type Content={state:'reading'}|{state:'failed',gone:boolean}|{state:'text',text:
 const textLimit=200000;
 
 function LibraryFileDialog({slug,company,file,onClosed}:{slug:string,company:string,file:LibraryFile,onClosed:()=>void}) {
- const {t,language}=useI18n();
+ const {t}=useI18n();
  const href=libraryFileHref(slug,file);
  const drawn=file.image?'image':filePreviewKind(file.name,'');
  const [content,setContent]=useState<Content>(drawn==='image'?{state:'image'}:drawn==='text'||drawn==='table'?{state:'reading'}:{state:'other'});
@@ -164,7 +164,7 @@ function LibraryFileDialog({slug,company,file,onClosed}:{slug:string,company:str
  else if(content.state==='image') body=<figure className="pv-fig">
   {/* eslint-disable-next-line @next/next/no-img-element -- the file's own private route, never an optimised image */}
   <img className="pv-img" src={href} alt={file.name}/></figure>;
- else if(table) body=<div className="table-wrap" dir={directionOf((table.head??table.rows[0]??[]).join(' '),language==='ar'?'rtl':'ltr')}><table className="table">
+ else if(table) body=<div className="table-wrap" dir={directionOf((table.head??table.rows[0]??[]).join(' '),'ltr')}><table className="table">
   {table.head?<thead><tr>{table.head.map((cell,at)=><th key={at}>{cell}</th>)}</tr></thead>:null}
   <tbody>{table.rows.map((row,at)=><tr key={at}>{row.map((cell,column)=><td key={column}>{cell}</td>)}</tr>)}</tbody></table></div>;
  else if(content.state==='text') body=<pre className="pv-text" dir="auto">{content.text.slice(0,textLimit)}</pre>;
@@ -173,7 +173,7 @@ function LibraryFileDialog({slug,company,file,onClosed}:{slug:string,company:str
  return <PreviewDialog title={<bdi dir="auto">{file.name}</bdi>} focus={first} onClosed={onClosed}
   thumb={<span className="lib-thumb lib-thumb--lg"><ShellIcon name={kindIcons[file.kind]}/></span>}
   sub={<p className="modal__sub lib-sub"><span className="lib-who"><AgentFace agent={file.agent.id} name={file.agent.name} size={16}/><bdi>{file.agent.name}</bdi></span>
-   <When at={file.at} language={language}/><Origin file={file}/>{file.waiting&&<span className="lib-wait">{t('libraryWaiting')}</span>}{file.archived&&<span className="lib-archived">{t('libraryArchived')}</span>}</p>}
+   <When at={file.at}/><Origin file={file}/>{file.waiting&&<span className="lib-wait">{t('libraryWaiting')}</span>}{file.archived&&<span className="lib-archived">{t('libraryArchived')}</span>}</p>}
   foot={<footer className="modal__foot lib-foot">
    {copyable!==null&&<button ref={first as RefObject<HTMLButtonElement>} type="button" className="btn" onClick={()=>void writeClipboard(copyable).then(done=>{ if(done) toast(t('libraryCopied')); })}><ShellIcon name="copy"/><span>{t('libraryCopy')}</span></button>}
    {(copyable===null||cut)&&<a ref={copyable===null?first as RefObject<HTMLAnchorElement>:undefined} className="btn" href={href} download><ShellIcon name="download"/><span>{t('libraryDownload')}</span></a>}

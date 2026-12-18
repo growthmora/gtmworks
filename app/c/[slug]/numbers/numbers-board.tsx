@@ -11,7 +11,7 @@ import { activityLogHref, overlayHref, usageMoney, usageRead, usageTotals } from
 import { partUrl, useSettingsPart } from '@/app/settings-part-read';
 import type { UsageRow } from '@/lib/company-app-items';
 import { FeedWhen } from '../log/log-client';
-import { quoteIn } from '../log/entries';
+import { quote } from '../log/entries';
 
 // The Numbers page's two panels that read every board of the Company's Engine in the browser (#3284, #3338; ADR 0030,
 // ADR 0033), beside what the server drew from gtmworks's own records. gtmworks keeps none of the board: each part reads
@@ -120,10 +120,9 @@ function useRoutineWeek(company:string,asked:number) {
 // finished it: a person may have moved it to Done while the Agent stays assigned. The week is seven days whatever
 // period the page shows.
 export function AgentsWeek({company,slug,role,asked=0,logged}:{company:string,slug:string,role:string,asked?:number,logged:{id:number,at:string,node:ReactNode}[]}) {
- const {t,language}=useI18n();
+ const {t}=useI18n();
  // The week's own read of every board: only this part asks for each stop's time and the archived finished Tasks.
  const every=useEveryBoardCards(company,true);
- const quote=quoteIn(language);
  // One line a Task: an archive landing between the read's own lists never draws it twice, a live Card's newer data wins,
  // and two boards may hold Cards with one id (an import keeps them), so the key is the board's and the id's.
  const weekCards=new Map([...(every.archivedDone??[]),...(every.cards??[])].map(card=>[`${card.board?.slug??''}:${card.id}`,card]));

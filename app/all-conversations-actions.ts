@@ -1,7 +1,7 @@
 'use server';
 import { withActionLog } from '@/lib/diagnostics.mjs';
 import { supabase } from '@/lib/supabase';
-import { getI18n } from '@/lib/i18n-server';
+import { i18n } from '@/lib/i18n.mjs';
 import { actionAllowed } from '@/lib/route-permissions.mjs';
 import { personConversations } from '@/lib/conversation-list';
 import { conversationPage, type ConversationAsked, type ConversationCursor, type ConversationPage, type ConversationTab } from '@/lib/all-conversations';
@@ -14,12 +14,12 @@ import { companyEngine } from '@/lib/engine/handle.mjs';
 export const conversationListPage=withActionLog('conversationListPage',async function conversationListPage(company:string,tab:ConversationTab,asked:ConversationAsked,after:ConversationCursor|null):Promise<ConversationPage|null> {
  const db=await supabase();
  if(!await actionAllowed(db,'conversationListPage',company)) return null;
- const {t,language}=await getI18n();
+ const {t}=i18n();
  const given=asked&&typeof asked==='object'?asked:{};
  const {show,...choices}=conversationChoices({...given,show:tab});
  const cursor=after&&typeof after.at==='string'&&typeof after.id==='string'&&typeof after.created==='string'
   ?{id:after.id,at:after.at,created:after.created,tokens:cursorTokens(after.tokens),archived:after.archived===true}:null;
- return conversationPage(db,company,{...choices,tab:show,after:cursor},t,language);
+ return conversationPage(db,company,{...choices,tab:show,after:cursor},t);
 });
 
 
@@ -30,8 +30,8 @@ type BoxConversation={id:string,title:string,agent:string,agentName:string,at:st
 export const searchBoxConversations=withActionLog('searchBoxConversations',async function searchBoxConversations(company:string):Promise<BoxConversation[]|null> {
  const db=await supabase();
  if(!await actionAllowed(db,'searchBoxConversations',company)) return null;
- const {t,language}=await getI18n();
- const conversations=await personConversations(db,company,t,language).catch(()=>null);
+ const {t}=i18n();
+ const conversations=await personConversations(db,company,t).catch(()=>null);
  if(!conversations) return null;
  return conversations.filter(chat=>!chat.archived).sort((a,b)=>b.at.localeCompare(a.at)).map(({id,title,agent,agentName,at})=>({id,title,agent,agentName,at}));
 });
@@ -49,8 +49,8 @@ export const searchBoxMessages=withActionLog('searchBoxMessages',async function 
  if(!await actionAllowed(db,'searchBoxMessages',company)) return null;
  const text=typeof q==='string'?q.trim().slice(0,200):'';
  if([...text].length<2) return {items:[],failed:false};
- const {t,language}=await getI18n();
- const [conversations,engine]=await Promise.all([personConversations(db,company,t,language).catch(()=>null),companyEngine(company).catch(()=>null)]);
+ const {t}=i18n();
+ const [conversations,engine]=await Promise.all([personConversations(db,company,t).catch(()=>null),companyEngine(company).catch(()=>null)]);
  if(!conversations) return null;
  const own=conversations.filter(chat=>!chat.archived&&chat.session&&chat.profile);
  const profiles=[...new Set(own.flatMap(chat=>chat.profile?[chat.profile]:[]))];

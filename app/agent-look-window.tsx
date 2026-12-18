@@ -31,7 +31,7 @@ function Named({text,name}:{text:string,name:string}) {
 // Settings, or, opened there, closes the window onto it. Escape, the close button and a press outside close it; the
 // keyboard goes back to the opener. Only the Owner opens it (useLookChanger).
 function AgentLookWindow({agent,inSettings=false,onClose}:{agent:Agent,inSettings?:boolean,onClose:()=>void}) {
- const {t,language}=useI18n();
+ const {t}=useI18n();
  const changer=useLookChanger();
  const kept=useKeptLook(agent.id);
  const box=useRef<HTMLDialogElement>(null), preview=useRef<HTMLButtonElement>(null);
@@ -73,8 +73,8 @@ function AgentLookWindow({agent,inSettings=false,onClose}:{agent:Agent,inSetting
  const walk=(event:KeyEvent<HTMLDivElement>)=>{
   const input=event.target as HTMLInputElement;
   if(input.type!=='radio'||!input.dataset.part) return;
-  const list=[...(box.current?.querySelectorAll<HTMLInputElement>(`input[name="${input.name}"]`)??[])], from=list.indexOf(input), rtl=language==='ar';
-  const step=({ArrowDown:1,ArrowUp:-1,ArrowRight:rtl?-1:1,ArrowLeft:rtl?1:-1} as Record<string,number>)[event.key];
+  const list=[...(box.current?.querySelectorAll<HTMLInputElement>(`input[name="${input.name}"]`)??[])], from=list.indexOf(input);
+  const step=({ArrowDown:1,ArrowUp:-1,ArrowRight:1,ArrowLeft:-1} as Record<string,number>)[event.key];
   const to=step?(from+step+list.length)%list.length:event.key==='Home'?0:event.key==='End'?list.length-1:null;
   if(to==null) return;
   event.preventDefault();

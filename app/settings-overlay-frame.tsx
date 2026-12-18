@@ -128,9 +128,9 @@ export function BackLink({slug,agent,id,className,children}:{slug:string,agent:s
 
 // From a Skill's page back to Learning, where the learned Skill's own link takes the focus (reference: sov-skill-back,
 // design-reference/app.js 7585). The skill page's own Back is the first stop when it opens (OverlayFrame).
-export function SkillBack({slug,agent,skill,rtl}:{slug:string,agent:string,skill:string,rtl:boolean}) {
+export function SkillBack({slug,agent,skill}:{slug:string,agent:string,skill:string}) {
  const {t}=useI18n();
- return <Link className="link-btn sov-back" id="sov-skill-back" href={overlayHref(slug,'learning')} replace onClick={()=>returnFocusTo(`ln-see-${agent}:${skill}`)}><SettingsIcon name="back" rtl={rtl}/><span>{t('settingsLearning')}</span></Link>;
+ return <Link className="link-btn sov-back" id="sov-skill-back" href={overlayHref(slug,'learning')} replace onClick={()=>returnFocusTo(`ln-see-${agent}:${skill}`)}><SettingsIcon name="back"/><span>{t('settingsLearning')}</span></Link>;
 }
 
 // Drawn in a list: gives the focus back to the row whose page was just left, when that row is on this page.

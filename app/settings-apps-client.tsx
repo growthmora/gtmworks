@@ -271,16 +271,16 @@ function AddResultsPanel({results,setResults,company,nameOf,say,open}:{results:A
   {open&&results.added&&<div><button type="button" className="btn btn--secondary btn--sm" id="own-results-open" onClick={()=>open(results.added)}>{named(say('takenOpen'),results.added)}</button></div>}</section>;
 }
 
-export function AppDetail(props:{place:AppsPlace,company:string,owner:boolean,rtl:boolean,item:AppItem,text:Text,failed:boolean,agent?:string}) {
+export function AppDetail(props:{place:AppsPlace,company:string,owner:boolean,item:AppItem,text:Text,failed:boolean,agent?:string}) {
  // The outcomes of an Add are held here, above the switch below (#3042): a preset's card (Odoo) becomes the added server's
  // own card once the list is read again after the Add, so its form gives way to the App's page, which shows them still.
  // They are the App's they were given for only.
  const [results,setResults]=useState<AddResults|null>(null);
  const held=results?.of===props.item.key?results:null;
  // The card that adds a server is a form, not a connection: it has no Agent state yet. Each view keeps its own hooks.
- return props.item.source==='own'?<OwnTool place={props.place} company={props.company} owner={props.owner} rtl={props.rtl} item={props.item} text={props.text} agent={props.agent} results={held} setResults={setResults}/>:<CatalogueDetail {...props} results={held} setResults={setResults}/>;
+ return props.item.source==='own'?<OwnTool place={props.place} company={props.company} owner={props.owner} item={props.item} text={props.text} agent={props.agent} results={held} setResults={setResults}/>:<CatalogueDetail {...props} results={held} setResults={setResults}/>;
 }
-function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFor,results,setResults}:{place:AppsPlace,company:string,owner:boolean,rtl:boolean,item:AppItem,text:Text,failed:boolean,agent?:string,results?:AddResults|null,setResults?:Dispatch<SetStateAction<AddResults|null>>}) {
+function CatalogueDetail({place,company,owner,item,text,failed,agent:askedFor,results,setResults}:{place:AppsPlace,company:string,owner:boolean,item:AppItem,text:Text,failed:boolean,agent?:string,results?:AddResults|null,setResults?:Dispatch<SetStateAction<AddResults|null>>}) {
  const say=sayer(text); const redraw=useSettingsRedraw(); const reader=useAppsReader(company);
  const [run,setRun]=useState<Run>(idle); const [asking,setAsking]=useState(false); const [error,setError]=useState<string|Failure>(failed?'signInFailed':'');
  const [token,setToken]=useState(''); const [values,setValues]=useState<Record<string,string>>({}); const [keys,setKeys]=useState<Record<string,string>>({});
@@ -492,7 +492,7 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
  const next=run.queue[0];
  return <>
   <header className="apps-head">
-   <div className="sheet__top"><To place={place} step={{back:item.key}} stay={busy} className="circle-btn" id="apps-back" aria-label={say('back')}><SettingsIcon name="back" rtl={rtl}/></To>
+   <div className="sheet__top"><To place={place} step={{back:item.key}} stay={busy} className="circle-btn" id="apps-back" aria-label={say('back')}><SettingsIcon name="back"/></To>
     <h3 {...titled(place)} tabIndex={-1}>{on?<bdi>{item.name}</bdi>:named(say('connectTitle'),item.name)}</h3><Close place={place}/></div>
    <div className="sheet__meta"><span>{say(`category.${item.category}`)}</span><span aria-hidden="true">·</span><span>{say('allTools')}</span>
     {state==='connected'&&<span className="badge"><SettingsIcon name="check"/>{say('stateConnected')}</span>}
@@ -587,7 +587,7 @@ function Guide({href,name,say}:{href:string,name:string,say:Say}) {
 // then opens the vendor's window as every app does. The token is kept in this form until the answer and cleared at once;
 // gtmworks never stores or returns it. A preset (Open Design, decision 0079) opens the same form in the command kind with
 // its name, command and arguments filled in, every one editable, and links the guide that says how to run it.
-function OwnTool({place,company,owner,rtl,item,text,agent:askedFor,results,setResults}:{place:AppsPlace,company:string,owner:boolean,rtl:boolean,item:AppItem,text:Text,agent?:string,results:AddResults|null,setResults:Dispatch<SetStateAction<AddResults|null>>}) {
+function OwnTool({place,company,owner,item,text,agent:askedFor,results,setResults}:{place:AppsPlace,company:string,owner:boolean,item:AppItem,text:Text,agent?:string,results:AddResults|null,setResults:Dispatch<SetStateAction<AddResults|null>>}) {
  const say=sayer(text); const redraw=useSettingsRedraw(); const reader=useAppsReader(company);
  const own=item.agents.filter(agent=>agent.own);
  const preset=item.preset;
@@ -739,7 +739,7 @@ function OwnTool({place,company,owner,rtl,item,text,agent:askedFor,results,setRe
  const errorKey=failureKey(error);
  return <>
   <header className="apps-head">
-   <div className="sheet__top"><To place={place} step={{back:item.key}} stay={Boolean(busy)} className="circle-btn" id="apps-back" aria-label={say('back')}><SettingsIcon name="back" rtl={rtl}/></To>
+   <div className="sheet__top"><To place={place} step={{back:item.key}} stay={Boolean(busy)} className="circle-btn" id="apps-back" aria-label={say('back')}><SettingsIcon name="back"/></To>
     <h3 {...titled(place)} tabIndex={-1}>{title}</h3>{place.kind!=='sheet'&&<InfoTip about={preset?item.name:say('ownName')} id="apps-own-sub">{intro}</InfoTip>}<Close place={place}/></div>
    {place.kind==='sheet'&&<p className="apps-sub">{intro}</p>}
   </header>

@@ -1,10 +1,10 @@
-import type { getI18n } from '@/lib/i18n-server';
+import type { I18n } from '@/lib/i18n.mjs';
 import { ReaderDateTime } from './agent-made';
 import { Label } from './settings-overlay-parts';
 import { roleOrder } from '@/lib/member-roles.mjs';
 
 export type MemberAudit={id:number,action:string,created_at:string,actor_id:string|null,actor_name:string|null,person_id:string,person_name:string|null,before_data:Record<string,unknown>|null,after_data:Record<string,unknown>|null};
-type T=Awaited<ReturnType<typeof getI18n>>['t'];
+type T=I18n['t'];
 
 const roles=new Set<string>(roleOrder);
 const actions:Record<string,string>={INSERT:'addedAMember',DELETE:'removedAMember',GRANT_AGENT:'grantedAgentAccess',REVOKE_AGENT:'revokedAgentAccess',SHOW_AGENT:'showedAnAgent',HIDE_AGENT:'hidAnAgent'};

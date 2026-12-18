@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
-import { getI18n } from '@/lib/i18n-server';
+import { i18n } from '@/lib/i18n.mjs';
 import { routePermission } from '@/lib/route-permissions.mjs';
 import { readLibrary } from '@/lib/library';
 
@@ -21,8 +21,8 @@ export async function GET(_request:Request,{params}:{params:Promise<{slug:string
  const allowed=await routePermission(db,'app/c/[slug]/files/library/route.ts','GET',company.data.id,user.id);
  if(allowed==='failed') return notNow();
  if(allowed!=='allowed') return notFound();
- const {t,language}=await getI18n();
- const read=await readLibrary(db,{company:company.data.id,person:user.id},t,language);
+ const {t}=i18n();
+ const read=await readLibrary(db,{company:company.data.id,person:user.id},t);
  if(read.state!=='found') return notNow();
  return NextResponse.json({files:read.files,agents:read.agents,partial:read.partial},{headers:{'Cache-Control':'no-store'}});
 }

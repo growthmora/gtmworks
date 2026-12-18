@@ -12,10 +12,10 @@ import { skillContent } from '@/lib/skill-text.mjs';
 // Opened from the learned Skill's row on the Agent's page (#180) and from the Learning list.
 type T = ReturnType<typeof i18n>['t'];
 
-export function SkillPage({t,slug,rtl,data}:{t:T,slug:string,rtl:boolean,data:CompanySkillPage}) {
+export function SkillPage({t,slug,data}:{t:T,slug:string,data:CompanySkillPage}) {
  const { description, steps } = data.state === 'found' ? skillContent(data.content) : { description: null, steps: [] };
  return <>
-  <SkillBack slug={slug} agent={data.agent.id} skill={data.skill} rtl={rtl}/>
+  <SkillBack slug={slug} agent={data.agent.id} skill={data.skill}/>
   <Head title={data.skill}/>
   <div className="sk-who">
    <span>{t('settingsSkillPageOf', data.agent.name)}</span>

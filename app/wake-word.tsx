@@ -9,7 +9,6 @@
 // Conversation or pressing the ear again closes the socket and the microphone. While the box dictates, or the tab is
 // hidden, nothing is sent. Only where a live voice conversation can be held: the person's own Conversation with an Agent.
 import { useEffect, useRef, useState } from 'react';
-import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { startWakeCapture, type WakeCapture } from '@/lib/wake-capture';
 import { toast } from '@/app/toast';
@@ -24,7 +23,7 @@ const signedOut=4401;
 const refusals:Record<string,'wakeUnavailable'|'wakeOwned'|'wakeFailed'>={unavailable:'wakeUnavailable',owned:'wakeOwned'};
 
 export function WakeEar() {
- const where=useReadAloudPlace(); const c=textOf(useI18n().language);
+ const where=useReadAloudPlace(); const c=textOf();
  const conversation=where?.conversation;
  const live=useLiveHeld(conversation); const dictatingNow=useDictating();
  const [ear,setEar]=useState<Ear>('off'); const [phrase,setPhrase]=useState(''); const [said,setSaid]=useState('');

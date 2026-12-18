@@ -1,7 +1,7 @@
 import '../../../log.css';
 import { notFound, redirect } from 'next/navigation';
 import Link from '@/lib/link';
-import { getI18n } from '@/lib/i18n-server';
+import { i18n } from '@/lib/i18n.mjs';
 import { supabase } from '@/lib/supabase';
 import { companyReader } from '@/lib/company-reader';
 import Page from '@/app/page-frame';
@@ -18,7 +18,7 @@ import { counted } from '@/lib/i18n.mjs';
 // by the kind of act and by the period it happened in (#3370), every choice kept in the address. Read with the signed-in
 // person's session, so the database shows only their own Company's rows.
 export default async function ActivityLogPage({params,searchParams}:{params:Promise<{slug:string}>,searchParams:Promise<{who?:string,before?:string,kind?:string,period?:string,from?:string,to?:string,tz?:string}>}) {
- const {t,language}=await getI18n(); const {slug}=await params; const query=await searchParams;
+ const {t}=i18n(); const {slug}=await params; const query=await searchParams;
  const db=await supabase(); const reader=await companyReader(slug);
  // Signing in comes back to the same filters.
  const filters=new URLSearchParams(Object.entries(query).filter((entry):entry is [string,string]=>typeof entry[1]==='string'));
@@ -57,7 +57,7 @@ export default async function ActivityLogPage({params,searchParams}:{params:Prom
     <header className="page-head"><div className="od-field"><h1 className="page-title">{t('activityLog')}</h1><p className="page-sub"><bdi>{t('logSub',company.name)}</bdi></p></div></header>
     <LogFilters slug={slug} filters={filterState} people={peopleOptions} agents={agentOptions} about={aboutOptions} count={n}/>
     <div className="lgp-body">
-     {entries.length?<LogDays items={entries.map(row=>({id:row.id,at:row.created_at,node:<LogEntry row={row} people={people} me={user.id} t={t} language={language} slug={slug} role={role} routines={routines}/>}))}/>
+     {entries.length?<LogDays items={entries.map(row=>({id:row.id,at:row.created_at,node:<LogEntry row={row} people={people} me={user.id} t={t} slug={slug} role={role} routines={routines}/>}))}/>
       :<LogEmpty t={t} slug={slug} note={logEmptyNote({companyRows:total})}/>}
      {(older||before)&&<nav className="lg-pages" aria-label={t('logPages')}>
       <p className="lg-more">{before?t(...counted('logShowingOlder',entries.length)):t('logShowing',entries.length)}</p>

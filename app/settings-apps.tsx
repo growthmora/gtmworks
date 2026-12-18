@@ -2,7 +2,6 @@
 import './apps.css';
 import { useI18n } from '@/lib/i18n-client';
 import en from '@/lib/messages/apps.en.json';
-import ar from '@/lib/messages/apps.ar.json';
 import { AppsList, AppDetail, type AppsPlace } from './settings-apps-client';
 import { useAppsReader } from './apps-sheet-open';
 import { useAppsBusy, useCompanyApps } from './company-apps-read';
@@ -13,11 +12,11 @@ import { useAppsBusy, useCompanyApps } from './company-apps-read';
 // store as the Connect apps sheet (#898, ADR 0030): it shows at once, and each app that is on reads "checking…" until its
 // own test answers.
 export default function AppsSection({slug,company,owner,app,failed}:{slug:string,company:string,owner:boolean,app?:string,failed:boolean}) {
- const {language}=useI18n(); const rtl=language==='ar'; const text:Record<string,string>=language==='ar'?ar:en;
+ const text:Record<string,string>=en;
  const reader=useAppsReader(company); const items=useCompanyApps(reader,{shows:true}); const busy=useAppsBusy(reader);
  const place:AppsPlace={kind:'address',slug};
  const item=items?.find(entry=>entry.key===app);
- if(item) return <div className="sov-apps"><AppDetail place={place} company={company} owner={owner} rtl={rtl} item={item} text={text} failed={failed}/></div>;
+ if(item) return <div className="sov-apps"><AppDetail place={place} company={company} owner={owner} item={item} text={text} failed={failed}/></div>;
  return <div className="sov-apps"><AppsList place={place} company={company} owner={owner} items={items} busy={busy} text={text}/>
   {failed&&<p className="set-err" role="alert">{text.signInFailed}</p>}</div>;
 }

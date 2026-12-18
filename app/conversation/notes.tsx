@@ -3,7 +3,7 @@ import { useEffect, useId, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { ReaderTime, clockOf, useZone } from '@/app/agent-made';
-import { counted, localeFor } from '@/lib/i18n.mjs';
+import { counted, locale } from '@/lib/i18n.mjs';
 import { dateFormatter } from '@/lib/activity-log.mjs';
 import { useConversationText } from '@/app/conversation/text';
 import { named } from '@/lib/bidi';
@@ -32,10 +32,10 @@ export function StoppedByNote({name}:{name:string}) {
 // that stays on screen passes its own ticking clock. A reset already past reads the same way, a day back.
 const aDay=24*60*60*1000;
 function useMoment(when:Date,at?:number) {
- const {language}=useI18n(); const zone=useZone();
+ const zone=useZone();
  const [mounted]=useState(()=>Date.now());
- const day=dateFormatter(localeFor(language),{weekday:'long',day:'numeric',month:'short',timeZone:zone}).format(when);
- return {near:Math.abs(when.getTime()-(at??mounted))<aDay,day,time:clockOf(when,language,zone,'2-digit'),zone};
+ const day=dateFormatter(locale,{weekday:'long',day:'numeric',month:'short',timeZone:zone}).format(when);
+ return {near:Math.abs(when.getTime()-(at??mounted))<aDay,day,time:clockOf(when,zone,'2-digit'),zone};
 }
 
 // The time now, drawn again every `every` ms while the line is shown (the retry's count each second, the limit's day each

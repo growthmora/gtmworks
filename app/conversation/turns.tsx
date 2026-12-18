@@ -2,7 +2,7 @@
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
-import { localeFor } from '@/lib/i18n.mjs';
+import { locale } from '@/lib/i18n.mjs';
 import { knowledgeParts } from '@/lib/company-knowledge.mjs';
 import { AgentFace } from '@/components/agent-face';
 import { ShellIcon } from '@/components/shell-icon';
@@ -112,7 +112,7 @@ const queuedBehind=(message:ConversationMessage)=>(message.kind==='queued'||mess
 // `rerun` (#1504): a person's own Conversation on the Engine's socket offers Regenerate under the latest reply and Edit
 // under their messages, each run again from the Engine's row of the message (app/conversation/rerun.tsx).
 export function ConversationTurns({slug,company,record,writer,asked,details=false,live:engineLive,names=false,branching,subagentsEnded,rerun}:{slug:string,company:string,record:ConversationRecord,writer:boolean,asked:()=>void,details?:boolean,live:EngineLive,names?:boolean,branching?:Branching,subagentsEnded?:()=>void,rerun?:Rerun}) {
- const {t,language}=useI18n(); const {c,cb}=useConversationText(); const zone=useZone();
+ const {t}=useI18n(); const {c,cb}=useConversationText(); const zone=useZone();
  const {conversation,messages,pending,failed}=record;
  // The Company knowledge the Agent is given (#2064), read after the page as every Engine-backed part is (ADR 0030):
  // current Company knowledge, never a claim about what a finished reply used. The Engine reports no use of a Skill. It is
@@ -126,7 +126,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    .catch(()=>{});
   return ()=>{ gone=true; };
  },[company]);
- const knowledgeLine=knowledgePages.length?new Intl.ListFormat(localeFor(language),{type:'conjunction'}).format(knowledgeParts.flatMap(([part,title])=>knowledgePages.includes(part)?[t(title)]:[])):'';
+ const knowledgeLine=knowledgePages.length?new Intl.ListFormat(locale,{type:'conjunction'}).format(knowledgeParts.flatMap(([part,title])=>knowledgePages.includes(part)?[t(title)]:[])):'';
  // The sub-agents' cards fill as they work (#1488), from the live route's relay while the page shows one.
  const subagents=useMemo(()=>messages.flatMap(message=>message.subagents??[]),[messages]);
  const relay=useSubagentRelay(company,conversation.id,subagents,()=>subagentsEnded?.());
@@ -138,7 +138,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
   const read=await response.json() as {state?:string,detail?:StepDetail};
   return read.state==='found'&&read.detail?read.detail:null;
  };
- const clock=(at:string)=>clockOf(at,language,zone,'2-digit');
+ const clock=(at:string)=>clockOf(at,zone,'2-digit');
  // What a Copy under a message last said, on one polite line a screen reader reads (#1477).
  const [said,setSaid]=useState('');
  const modelCause=record.noModel?'noModel' as const:record.modelRefused?refusalCause[record.modelRefused.reason]:null;

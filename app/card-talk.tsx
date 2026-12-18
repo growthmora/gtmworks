@@ -72,7 +72,7 @@ export function CommentField({company,board=boardChoice(company),card,person,c,o
  * Continue. A Viewer reads the question and is offered nothing that writes. Null for any other Card.
  * A Card the provider's usage limit stopped says so (#2984): when the limit resets, when the Engine's error says, and that
  * Continue before then stops the same way. `at` writes a moment in the reader's language. */
-export function CardCallout({company,board=boardChoice(company),card,writer,person,ui,c,sym,at,onDone}:{company:string,board?:string,card:CompanyCard,writer:boolean,person:string,ui:'rtl'|'ltr',c:Say,sym:ReactNode,at:(epoch:number)=>string,onDone:Done}) {
+export function CardCallout({company,board=boardChoice(company),card,writer,person,c,sym,at,onDone}:{company:string,board?:string,card:CompanyCard,writer:boolean,person:string,c:Say,sym:ReactNode,at:(epoch:number)=>string,onDone:Done}) {
  const kept=useKeptText(person,`card:${card.id}:answer`); const answer=kept.text;
  const [empty,setEmpty]=useState(false); const [busy,setBusy]=useState(false); const [said,setSaid]=useState(''); const [shut,setShut]=useState(false);
  const kind=card.archived?null:card.symbol?.kind;
@@ -101,7 +101,7 @@ export function CardCallout({company,board=boardChoice(company),card,writer,pers
   // A Card its Agent made already waiting with no word of what it waits on (#1822) asks nothing: no question line, only
   // the answer box, under "Waiting on you".
   return <section className="cw-call cw-call--wait" aria-label={c(card.question?'cwQuestion':'cwWaitingOnYou')}>
-   {head(card.question?<div className="cw-call__q" dir={ownDirection(card.question)}><CardDescription body={card.question} ui={ui} c={c}/></div>:null)}
+   {head(card.question?<div className="cw-call__q" dir={ownDirection(card.question)}><CardDescription body={card.question} c={c}/></div>:null)}
    {writer&&!shut&&<>
     <div className="cw-ans"><label className="sr-only" htmlFor="cw-ans">{c('cwYourAnswer')}</label>
      <textarea className="set-input set-textarea" id="cw-ans" rows={2} dir="auto" placeholder={c('cwYourAnswer')} value={answer} disabled={busy} maxLength={commentLimit}

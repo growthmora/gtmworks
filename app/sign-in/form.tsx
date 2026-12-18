@@ -12,7 +12,6 @@ const browserSupabase=async()=>(await import('@/lib/browser-supabase')).browserS
 // The password goes from this browser straight to the auth service, through the install's gateway, never through gtmworks'
 // server: the gateway then counts the auth service's rate limit per visitor's connection, not for the app as a whole.
 // The next page opens once the server has seen the new session (lib/session-reaches-server.mjs, #2438).
-// The links keep the language chosen on this page.
 // The form is drawn on the server and gets its submit handler only as the page hydrates: a press before that was the
 // browser's own submission, a GET that put the email and the password in the address, the history and the request log,
 // and emptied both fields (#2814). Sign in is drawn disabled, and becomes pressable once the form is hydrated: a press
@@ -20,7 +19,7 @@ const browserSupabase=async()=>(await import('@/lib/browser-supabase')).browserS
 // and what was typed stays. A script that submits the form itself (form.submit() passes over a disabled button) posts it
 // instead, so the password is in no address even then.
 export default function Form({next}:{next:string}) {
- const {t,language}=useI18n();
+ const {t}=useI18n();
  const [message,setMessage]=useState<''|'wrongEmailOrPassword'|'tooManySignInAttempts'|'couldNotSignIn'>('');
  const [pending,setPending]=useState(false);
  const hydrated=useHydrated();
@@ -36,8 +35,8 @@ export default function Form({next}:{next:string}) {
   } catch(error) { reportClientError('sign-in',signInFailure(error),{stage:'password'}); setMessage('couldNotSignIn'); }
   setPending(false);
  }
- return <form method="post" onSubmit={signIn} className="mt-6 space-y-4"><label className="block text-xs text-muted-foreground">{t('email')}<Input dir="ltr" className="field" type="email" name="email" autoComplete="email" required /></label><label className="block text-xs text-muted-foreground">{t('password')}<Input dir="ltr" className="field" type="password" name="password" autoComplete="current-password" required /></label><Button className="w-full" disabled={pending||!hydrated}>{t('signIn')}</Button>{message && <p role="alert">{t(message)}</p>}<p className="text-sm"><a className="link" href={`/forgot-password?language=${language}`}>{t('forgotPassword')}</a></p></form>;
+ return <form method="post" onSubmit={signIn} className="mt-6 space-y-4"><label className="block text-xs text-muted-foreground">{t('email')}<Input dir="ltr" className="field" type="email" name="email" autoComplete="email" required /></label><label className="block text-xs text-muted-foreground">{t('password')}<Input dir="ltr" className="field" type="password" name="password" autoComplete="current-password" required /></label><Button className="w-full" disabled={pending||!hydrated}>{t('signIn')}</Button>{message && <p role="alert">{t(message)}</p>}<p className="text-sm"><a className="link" href="/forgot-password">{t('forgotPassword')}</a></p></form>;
 }
 // "Forgot password?" sends no email (#954, ADR 0019): the install sends none. It tells the Person whom to ask: an
 // Administrator or a Manager of their Company makes a password link for them from the Team page.
-export function ForgotNote() { const {t,language}=useI18n(); return <div className="mt-6 space-y-4"><p role="status">{t('forgotPasswordAsk')}</p><p className="text-sm"><a className="link" href={`/sign-in?language=${language}`}>{t('backToSignIn')}</a></p></div>; }
+export function ForgotNote() { const {t}=useI18n(); return <div className="mt-6 space-y-4"><p role="status">{t('forgotPasswordAsk')}</p><p className="text-sm"><a className="link" href="/sign-in">{t('backToSignIn')}</a></p></div>; }

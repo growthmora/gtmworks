@@ -63,6 +63,6 @@ export function InfoTip({about,id,children}:{about:string,id?:string,children:Re
 // Controls few people change (#614): kept under "Advanced", closed until the person opens it. A native disclosure, so
 // pointer, keyboard and touch all open and close it, and its state is read out.
 export function Advanced({id,children}:{id?:string,children:ReactNode}) {
- const {t,language}=useI18n();
- return <details className="set-adv" id={id}><summary className="set-adv__sum"><SettingsIcon name="forward" rtl={language==='ar'}/><span>{t('settingsAdvanced')}</span></summary><div className="set-adv__body">{children}</div></details>;
+ const {t}=useI18n();
+ return <details className="set-adv" id={id}><summary className="set-adv__sum"><SettingsIcon name="forward"/><span>{t('settingsAdvanced')}</span></summary><div className="set-adv__body">{children}</div></details>;
 }

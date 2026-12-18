@@ -36,7 +36,7 @@ export const companyReader=cache(async(slug:string)=>{
  // own only when those failed.
  const reads=await companyPageReads(db,company.id);
  const [{data:person},membersRead,installOwnerRead]=await Promise.all([
-  // The person's own row, which the page's language read shares (lib/supabase personRow).
+  // The person's own row (lib/supabase personRow).
   personRow(user.id),
   // The Company's Members (#3418, #3672), each with their Role and their photo: the reader's own row is their Role here,
   // and every Member's face is drawn wherever their initial was (app/person-face.tsx). Every Member is read, a photo or

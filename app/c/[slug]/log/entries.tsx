@@ -1,7 +1,7 @@
 import { AgentFace } from '@/components/agent-face';
 import type { LogRow } from '@/lib/activity-log.mjs';
 import { entryLine, whoOf, type LiveRoutines, type LogPeople, type Who } from '@/lib/activity-log-read';
-import type { I18n, Language } from '@/lib/i18n.mjs';
+import type { I18n } from '@/lib/i18n.mjs';
 import Link from '@/lib/link';
 import { activityLogHref, learningSkillHref } from '@/lib/settings-overlay.mjs';
 import { ReaderTime } from '@/app/agent-made';
@@ -15,7 +15,7 @@ export function WhoFace({who,size=28}:{who:Who,size?:number}) {
  return <PersonFace person={who.id} name={who.name} size={size} className="lg-av"/>;
 }
 
-export const quoteIn=(language:Language)=>(text:string)=>language==='ar'?`«${text}»`:`“${text}”`;
+export const quote=(text:string)=>`“${text}”`;
 
 // The page a row's quoted object opens (#2066): a learned or improved Skill's page, for a reader whose Role may read it.
 const skillHrefOf=(skill:{agent:string,name:string}|undefined,slug?:string,role?:string)=>
@@ -28,21 +28,20 @@ function ActText({line,href}:{line:ReturnType<typeof entryLine>,href?:string}) {
  return at<0?<>{line.act}</>:<>{line.act.slice(0,at)}<Link href={href!}>{text}</Link>{line.act.slice(at+text!.length)}</>;
 }
 
-export function FeedText({row,people,t,language,slug,role,routines}:{row:LogRow,people:LogPeople,t:I18n['t'],language:Language,slug?:string,role?:string,routines?:LiveRoutines}) {
- const who=whoOf(row,people,t); const line=entryLine(row,people,t,language,routines);
+export function FeedText({row,people,t,slug,role,routines}:{row:LogRow,people:LogPeople,t:I18n['t'],slug?:string,role?:string,routines?:LiveRoutines}) {
+ const who=whoOf(row,people,t); const line=entryLine(row,people,t,routines);
  const href=skillHrefOf(line.skill,slug,role)??activityLogHref(slug??'',role??'',line.link);
  const objHref=line.link?.inAct?undefined:href;
- return <><b><bdi>{who.name}</bdi></b> <ActText line={line} href={line.link?.inAct?href:undefined}/>{line.obj&&<> <bdi>{objHref?<Link href={objHref}>{quoteIn(language)(line.obj)}</Link>:quoteIn(language)(line.obj)}</bdi></>}{line.to&&<>: <bdi>{line.to}</bdi></>}</>;
+ return <><b><bdi>{who.name}</bdi></b> <ActText line={line} href={line.link?.inAct?href:undefined}/>{line.obj&&<> <bdi>{objHref?<Link href={objHref}>{quote(line.obj)}</Link>:quote(line.obj)}</bdi></>}{line.to&&<>: <bdi>{line.to}</bdi></>}</>;
 }
 
 // A Member's note on an old Card (#22) is its text, as it was written: the old board is switched off (#846), so it is
 // no longer edited here.
-export function LogEntry({row,people,me,t,language,faceSize,slug,role,routines}:{row:LogRow,people:LogPeople,me:string,t:I18n['t'],language:Language,faceSize?:number,slug?:string,role?:string,routines?:LiveRoutines}) {
+export function LogEntry({row,people,me,t,faceSize,slug,role,routines}:{row:LogRow,people:LogPeople,me:string,t:I18n['t'],faceSize?:number,slug?:string,role?:string,routines?:LiveRoutines}) {
  const who=whoOf(row,people,t);
- const line=entryLine(row,people,t,language,routines);
+ const line=entryLine(row,people,t,routines);
  const href=skillHrefOf(line.skill,slug,role)??activityLogHref(slug??'',role??'',line.link);
  const objHref=line.link?.inAct?undefined:href;
- const quote=quoteIn(language);
  const note=line.note??(row.actor_kind==='person'&&row.body?row.body:null);
  return <>
   <WhoFace who={who} size={faceSize}/>

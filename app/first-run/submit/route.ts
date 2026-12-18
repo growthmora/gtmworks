@@ -18,18 +18,18 @@ export async function POST(request:NextRequest) {
  // The form is read only up to its limit (#778): a larger body is refused before it is read.
  const form=await cappedForm(request,16000);
  if(!form) return new NextResponse(null,{status:413});
- const code=form.get('code'), language=form.get('language')==='ar'?'ar':'en';
+ const code=form.get('code');
  // Only the link the installer printed opens setup (issue #50): nothing is created without its code.
  if(!setupCodeMatches(code)) {
   logActionFailure('first_run_wrong_code',new Error('Setup code missing or wrong'));
-  return new NextResponse(i18n(language).t('setupNeedsLink'),{status:403,headers:{'content-type':'text/plain; charset=utf-8'}});
+  return new NextResponse(i18n().t('setupNeedsLink'),{status:403,headers:{'content-type':'text/plain; charset=utf-8'}});
  }
  // The page asks whether its link's code is right before it shows the form; the answer creates nothing.
  if(form.get('check')==='1') return new NextResponse(null,{status:204});
  const input=firstRunInput(form);
  // Back to the form with the code in the fragment, as the setup link carries it, so the next request does not.
  // A password problem gets its own message; the password itself never leaves this request except to the auth service.
- const invalid=appUrl(`/first-run?invalid=${passwordProblem(form.get('password'),form.get('confirm') ?? '') ?? '1'}&language=${language}#code=${code}`);
+ const invalid=appUrl(`/first-run?invalid=${passwordProblem(form.get('password'),form.get('confirm') ?? '') ?? '1'}#code=${code}`);
  if(!input) {
   logActionFailure('first_run_invalid_input',new Error('Invalid setup input'));
   return NextResponse.redirect(invalid,303);
@@ -45,7 +45,7 @@ export async function POST(request:NextRequest) {
   return NextResponse.redirect(invalid,303);
  }
  const id=created.user.id;
- const {data:slug,error:failure}=await admin.rpc('complete_setup',{person:id,person_name:input.name,company_name:input.company,language:input.language});
+ const {data:slug,error:failure}=await admin.rpc('complete_setup',{person:id,person_name:input.name,company_name:input.company,language:'en'});
  if(failure || !slug) {
   logActionFailure(failure?'complete_setup':'first_run_empty_slug',failure ?? new Error('Setup returned no company slug'));
   const {error:cleanup}=await admin.auth.admin.deleteUser(id);
@@ -61,7 +61,7 @@ export async function POST(request:NextRequest) {
  const {error:signIn}=await db.auth.signInWithPassword({email:input.email,password:input.password});
  if(signIn) {
   logActionFailure('first_run_signIn',{name:signIn.name,code:signIn.code,status:signIn.status,message:signIn.message.replace(/\S+@\S+/g,'[redacted]')});
-  return NextResponse.redirect(appUrl(`/sign-in?next=${encodeURIComponent(next)}&language=${input.language}`),303);
+  return NextResponse.redirect(appUrl(`/sign-in?next=${encodeURIComponent(next)}`),303);
  }
  return NextResponse.redirect(appUrl(next),303);
 }
