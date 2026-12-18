@@ -15,7 +15,13 @@ each month's spending is a yes of its own (money stays with Omar). Each fallback
 ledger is what the cap is measured against, and a call that would pass it is refused with an error that names the cap.
 Each image is counted before Google is asked for it, and released only when Google's answer says nothing was made, so a
 call that dies or a ledger write that fails after Google answered never leaves a paid image uncounted; a ledger line that
-cannot be read is unknown spending, and stops the fallback until a person mends it (#3713 review).
+cannot be read is unknown spending, and stops the fallback until a person mends it (#3713 review). Only the current
+month's lines are read strictly: a broken line whose month can be read (its ``month``, or the month of its ``at``) and is
+an earlier one stops nothing, and each record starts on a line of its own even after an append was cut short (#3716).
+A person mends the ledger by replacing each unreadable line with a reservation at the price of one image, under the
+Engine-wide lock beside it (``ledger.lock``) or with the Engine stopped, for example
+``{"id": "mended-1", "month": "2026-12", "price_usd": 0.06, "mended": true}``: an image that may have been paid is
+counted, never dropped.
 The ledger is about Agents' spending, not people, and lives in the Engine (ADR 0033). One fallback runs at a time across
 the Engine, its Gemini call included, so two cannot both pass the cap: the fallback is the rare path, and a wait there is
 cheaper than a month past its cap.
@@ -154,17 +160,21 @@ def spent(path: Path, this_month: str) -> float:
     (#3713 review). A line that cannot be read raises ``Unreadable``, never counts as nothing."""
     reserved, released = {}, set()
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()
+        lines = path.read_bytes().split(b"\n")
     except FileNotFoundError:
         return 0.0
-    for number, line in enumerate(lines, 1):
-        if not line.strip():
+    for number, raw in enumerate(lines, 1):
+        if not raw.strip():
             continue
         try:
-            entry = json.loads(line)
-        except ValueError:
+            entry = json.loads(raw.decode("utf-8", errors="strict"))
+        except (UnicodeDecodeError, ValueError):
             entry = None
         if not isinstance(entry, dict):
+            # A broken line of an earlier month stops nothing now (#3716); one whose month cannot be read may be this
+            # month's spending, so it stops the fallback.
+            if _month_of(raw) not in (None, this_month):
+                continue
             raise Unreadable(f"line {number} of {path}")
         if entry.get("released"):
             released.add(str(entry["released"]))
@@ -176,9 +186,24 @@ def spent(path: Path, this_month: str) -> float:
     return round(sum(value for key, value in reserved.items() if key not in released), 6)
 
 
+MONTH_OF = re.compile(rb'"(?:month|at)"\s*:\s*"(\d{4}-\d{2})')
+
+
+def _month_of(raw: bytes):
+    """The month a broken ledger line names, from its ``month`` or the start of its ``at``; None when it names none."""
+    found = MONTH_OF.search(raw)
+    return found.group(1).decode("ascii") if found else None
+
+
 def _append(path: Path, entry: dict) -> None:
-    with open(path, "a", encoding="utf-8") as ledger:
-        ledger.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    """One record on a line of its own: a last line cut short of its newline is ended first (#3716)."""
+    with open(path, "a+b") as ledger:
+        ledger.seek(0, os.SEEK_END)
+        start = b""
+        if ledger.tell():
+            ledger.seek(-1, os.SEEK_END)
+            start = b"" if ledger.read(1) == b"\n" else b"\n"
+        ledger.write(start + (json.dumps(entry, ensure_ascii=False) + "\n").encode("utf-8"))
         ledger.flush()
         os.fsync(ledger.fileno())
 
@@ -347,7 +372,7 @@ def fallback(prompt, aspect, said, save_b64_image, success_response, error_respo
             return release(mime, kind)
         extension = {"image/jpeg": "jpg", "image/webp": "webp"}.get(mime, "png")
         try:
-            _append(path, {"made": reservation, "usage": answer.get("usageMetadata") if isinstance(answer, dict) else None})
+            _append(path, {"made": reservation, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "usage": answer.get("usageMetadata") if isinstance(answer, dict) else None})
         except OSError:
             pass  # the image is counted by its reservation already
         try:

@@ -120,7 +120,7 @@ ledger = fallback.ledger_path()
 
 def read_ledger():
     found = []
-    for line in (ledger.read_text().splitlines() if ledger.exists() else []):
+    for line in (ledger.read_text(errors='replace').splitlines() if ledger.exists() else []):
         try:
             found.append(json.loads(line))
         except ValueError:
@@ -198,6 +198,20 @@ config['image_gen']['codex-gemini']['monthly_caps_usd'] = {fallback.month(): 5}
 with open(ledger, 'a') as handle:
     handle.write('{not json\n')
 run('unreadable', out)
+# A record cut short of its newline: the next one starts on a line of its own, and both are counted (#3716).
+this = fallback.month()
+ledger.write_text(json.dumps({'id': 'cut', 'month': this, 'price_usd': 0.06}))
+run('after_cut', out)
+said['after_cut_raw'] = ledger.read_text().splitlines()
+said['after_cut_spent'] = fallback.spent(ledger, this)
+# A broken line of an earlier month does not stop this month; one of this month still does.
+ledger.write_text('{"id": "old", "month": "2000-01", "price_usd": 0.0\n')
+run('old_broken', out)
+ledger.write_text('{"id": "new", "month": "' + this + '", "price_usd": 0.0\n')
+run('this_broken', out)
+# A ledger that is not UTF-8 is unreadable, never an exception out of the image tool.
+ledger.write_bytes(b'\xff\n')
+run('not_utf8', out)
 env.clear()
 said['available_no_key'] = provider.is_available()
 run('no_key', out)
@@ -291,10 +305,22 @@ test('an Agent\'s images fall back to Gemini when OpenAI is out, never after a r
   assert.equal(said.unreadable.gemini_calls,0);
   assert.equal(said.unreadable.result.error_type,'ledger_unreadable');
   assert.match(said.unreadable.result.error,/line \d+ of .*ledger\.jsonl/);
+  // A record cut short of its newline gets the next reservation on a line of its own, and both are counted (#3716).
+  assert.equal(said.after_cut.result.success,true);
+  assert.deepEqual(said.after_cut_raw.slice(0,2).map(line=>JSON.parse(line).price_usd),[0.06,0.06]);
+  assert.equal(said.after_cut_spent,0.12);
+  // An earlier month's broken line does not stop this month; a broken line of this month does.
+  assert.equal(said.old_broken.gemini_calls,1);
+  assert.equal(said.old_broken.result.success,true);
+  assert.equal(said.this_broken.gemini_calls,0);
+  assert.equal(said.this_broken.result.error_type,'ledger_unreadable');
+  // A ledger that is not UTF-8 answers ledger_unreadable and asks Google for nothing.
+  assert.equal(said.not_utf8.gemini_calls,0);
+  assert.equal(said.not_utf8.result.error_type,'ledger_unreadable');
   // With no Gemini key there is no fallback, and the error says so.
   assert.equal(said.no_key.gemini_calls,0);
   assert.equal(said.no_key.result.error_type,'auth_required');
   assert.match(said.no_key.result.error,/GEMINI_API_KEY/);
-  assert.equal(said.openai_calls,16);
+  assert.equal(said.openai_calls,20);
  } finally { rmSync(dir,{recursive:true,force:true}); }
 });
