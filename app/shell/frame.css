@@ -59,6 +59,7 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
   position: absolute; top: -4px; inset-inline-end: -6px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--gw-r-full);
   background: var(--gw-wait); color: var(--gw-on-wait); font-size: var(--gw-fs-2xs); font-weight: var(--gw-fw-semibold); line-height: 16px; text-align: center;
 }
+.gw .rail-badge[hidden] { display: none; }
 .gw .rail-you .me__av, .gw .rail-you img { width: 22px; height: 22px; font-size: var(--gw-fs-2xs); }
 .gw .rail-pop { position: fixed; inset-inline-start: calc(var(--gw-rail-w) + 4px); min-width: 220px; z-index: 60; }
 .gw .rail-nav .rail-pop { top: 96px; }
@@ -169,7 +170,9 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
   .gw.app-layout.has-rail, .gw.app-layout.has-rail[data-panel="0"] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: "main" "tabs"; }
   .gw.has-rail > .shell-rail, .gw.has-rail > .shell-top { display: none; }
   .gw.has-rail[data-panel="0"] > .sidebar, .gw.has-rail > .sidebar { display: flex; }
-  .gw .drawer-top, .gw .drawer-foot { display: block; flex: none; }
+  .gw .drawer-top, .gw .drawer-foot, .gw .drawer-update { display: block; flex: none; }
+  .gw .drawer-update { padding: 0 8px; }
+  .gw .drawer-update .sb-update { min-height: 44px; }
   .gw .drawer-top { padding: 8px 12px 4px; }
   .gw .drawer-foot { display: flex; }
   .gw.has-rail .sidebar .agent-tile { min-height: var(--gw-row-touch); }

@@ -30,6 +30,13 @@ const frameAfter=100;
 const drawerClosers=new Set<()=>void>();
 export const closeDrawer=()=>{ for(const close of drawerClosers) close(); };
 
+// What is drawn at one size only (#3701): the updates item, read by itself once a minute, sits at the rail's foot on a computer
+// and at the drawer's on a phone, and is mounted once, where it shows, so it reads and opens its window once.
+export function OnlyAt({narrow,children}:{narrow:boolean,children:ReactNode}) {
+ const now=useSyncExternalStore(subscribe,()=>window.matchMedia(narrowQuery).matches,()=>false);
+ return now===narrow?children:null;
+}
+
 // The side panel and Lead's dock (#3701, design-reference-layout): whether the context panel shows beside the page, and
 // the press that folds it, kept for the person on this device (a cookie, read by the Shell so the first paint is theirs); the Work
 // page folds it apart from the rest, closed until they open it, as the design does. The dock opens beside any page (⌘J).

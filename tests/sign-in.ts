@@ -62,15 +62,25 @@ export async function openNavigation(page:Page) {
 export async function closeNavigation(page:Page) {
  if(await page.locator('.sidebar.is-open').count()) { await page.keyboard.press('Escape'); await expect(page.locator('.sidebar.is-open')).toHaveCount(0); }
 }
-// Sections without a sidebar entry (Home among them) open from the sidebar's More row (#8, #3418).
+// Sections without a place of their own (Home among them) open from the rail's More, on a phone the tab bar's (#3701).
 export async function openMoreSection(page:Page,path:string) {
- await openNavigation(page);
- const more=page.locator('.sidebar #btn-more');
- if(await more.getAttribute('aria-expanded')!=='true') await more.click();
- await page.locator(`#sb-more a[href$="/${path}"]`).click();
+ await openMore(page);
+ await page.getByRole('menu',{name:'More sections'}).locator(`a[href$="/${path}"]`).click();
 }
 export async function chooseCompany(page:Page,slug:string) {
  await openNavigation(page);
- await page.getByLabel(/Choose company|اختيار الشركة/).click();
- await page.locator(`[data-company-slug="${slug}"]`).click();
+ // On a computer the rail holds the Company menu; on a phone the drawer does (#3701): the one that shows is pressed.
+ await page.getByLabel('Choose company').filter({visible:true}).first().click();
+ await page.locator(`[data-company-slug="${slug}"]`).filter({visible:true}).first().click();
+}
+// The rail's More, on a phone the tab bar's, opened (#3701).
+export async function openMore(page:Page) {
+ const more=page.locator((page.viewportSize()?.width??1280)>=768?'#btn-more':'#tab-more');
+ if(await more.getAttribute('aria-expanded')!=='true') await more.click();
+ await expect(page.getByRole('menu',{name:'More sections'})).toBeVisible();
+}
+// Connect apps is an item of that More (#3701): it opens the apps sheet over the page.
+export async function openApps(page:Page) {
+ await openMore(page);
+ await page.locator('#btn-apps, #tab-apps').filter({visible:true}).click();
 }

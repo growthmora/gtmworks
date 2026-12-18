@@ -17,7 +17,7 @@ const waitOn=(person:string,title:string,body='')=>query(`with chat as (insert i
  insert into public.waiting_items(company_id,person_id,kind,title,body,conversation_id) select '${rs}','${person}','test_kind','${title}','${body}',id from chat`);
 // The sidebar's count has come once it shows a number: the board's Cards that wait on the reader are counted after the
 // page's first content (#841), so the list is read whole only then.
-const counted=async(page:import('@playwright/test').Page)=>{ const pill=page.locator('.sidebar .sb-count[href$="/approvals"] .sb-count__n'); await expect(pill).toHaveText(/^\d+$/); return Number(await pill.textContent()); };
+const counted=async(page:import('@playwright/test').Page)=>{ const pill=page.locator('[data-place="inbox"]:visible .rail-badge'); await expect(pill).toHaveText(/^\d+$/); return Number(await pill.textContent()); };
 
 test('Waiting on you shows exactly the reader\'s own list, items newest first, nothing of the old board, and nothing for someone else',async({page,browser})=>{
  // The lane's fake Engine (#342): the sidebar's count is drawn once the board's read has answered (#3338), so an

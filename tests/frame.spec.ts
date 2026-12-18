@@ -162,11 +162,12 @@ test('Home has three parts in order and every figure shows its number or why it 
   // The Inbox count sits on the Kanban board entry and opens the Inbox.
   await page.goto('/c/rs-learning/approvals');
   await expect(page.locator('.waiting-view')).toBeVisible();
-  // The entry shows its count, zero too, so the Inbox is always one click away; Home counts the same.
-  const badge=page.locator('.sidebar .sb-count[href$="/approvals"]');
+  // The rail's Inbox holds its count, shown while something waits (#3701), and says it in its name; Home counts the same.
+  const badge=page.locator('[data-place="inbox"]:visible .rail-badge');
   await expect(badge).toHaveText(/^\d+$/);
   const count=Number(await badge.textContent());
-  await expect(badge).toHaveAccessibleName(count===1?'One thing waiting on you':count===2?'Two things waiting on you':count?`${count} things waiting on you`:'Nothing waiting on you');
+  await expect(page.locator('[data-place="inbox"]:visible')).toHaveAccessibleName(count?`Inbox, ${count} waiting on you`:'Inbox');
+  if(count) await expect(badge).toBeVisible(); else await expect(badge).toBeHidden();
   await page.goto('/c/rs-learning/work/kanban');
   await openNavigation(page);
   await badge.click();
@@ -235,7 +236,7 @@ test('the company switcher lists only the person\'s companies, and the old all-c
   await expect(page.locator('[data-company-slug=""]')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(page.locator('.sidebar').getByRole('link',{name:"New chat",exact:true})).toBeVisible();
-  const badge=page.locator('.sidebar .sb-count[href$="/approvals"]');
+  const badge=page.locator('[data-place="inbox"]:visible .rail-badge');
   // The Company layout streams the waiting count beside the page; its pill is empty until it comes (#789).
   await expect(badge).not.toBeEmpty();
   const count=Number(await badge.textContent());

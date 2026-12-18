@@ -1,8 +1,9 @@
 import { expect, type Page } from '@playwright/test';
 
-type Step = { name: string, link: string, path: string, content: string, search?: string, gone?: string, motion?: { shown: number, settled: number } };
-// Each step leaves from a sidebar entry the shell has (#8): Numbers opens its own page (#35) where Home used to be the
-// first entry, and Activity log opens /log (#11). On the board a Card opens in its Card window (#835). The window's own
+type Step = { name: string, link: string, path: string, content: string, search?: string, gone?: string, open?: string, motion?: { shown: number, settled: number } };
+// Each step leaves from a place the shell's rail has (#8, #3701): Numbers opens its own page (#35), Work the Kanban board
+// where the Company has no Plan board, and Activity log opens /log (#11) from the rail's More, opened before the press
+// (`open`, not measured). On the board a Card opens in its Card window (#835). The window's own
 // motion is its allowance over the budgets (app/card-window.css, .cw): the 280ms rise runs after it is shown, and the
 // 190ms leave runs before the board is shown again.
 // A step that opens a new page counts `settled` from the end of the reference's own motion (#135): the page region's
@@ -17,16 +18,16 @@ const opensBoard = { shown: 0, settled: Math.max(pageFadeIn, rowFade, boardEnter
 // The Card the measured path opens over the board: a task id of the Engine's own form (t_ and eight hex digits).
 export const measuredCard = 't_0000c0de';
 export const clickPath: Step[] = [
-  { name: 'numbers', link: '.nav a[href$="/numbers"]', path: '/numbers', content: '.numbers-page', motion: opensPage },
-  { name: 'work', link: '.nav a[href$="/work/kanban"]', path: '/work/kanban', content: '.board', motion: opensBoard },
+  { name: 'numbers', link: '.shell-rail a[href$="/numbers"]', path: '/numbers', content: '.numbers-page', motion: opensPage },
+  { name: 'work', link: '.shell-rail a[href$="/work/kanban"]', path: '/work/kanban', content: '.board', motion: opensBoard },
   // The board is the Engine's own Kanban board (spec #831): a Card opens over it in the Card window (#835), whose own
   // 280ms rise is its allowance, and its 190ms leave runs before the board is shown again. The Card is the one
   // navigation.spec.ts puts on the lane's fake Engine, at a fixed id.
   { name: 'open sheet', link: `#board-cols .kcard[data-card="${measuredCard}"] a`, path: '/work/kanban', search: `?card=${measuredCard}`, content: '.cw[open]', motion: { shown: 0, settled: 280 } },
   { name: 'close sheet', link: '.cw[open] .cw-head .circle-btn[aria-label="Close the task"]', path: '/work/kanban', search: '', content: '.board', gone: '.cw[open]', motion: { shown: 190, settled: 190 } },
-  // The Inbox opens from the approvals entry beside Kanban board; Activity log is the sidebar's last entry.
-  { name: 'inbox', link: '.nav a[href$="/approvals"]', path: '/approvals', content: '.waiting-view', motion: opensPage },
-  { name: 'activity log', link: '.nav a[href$="/log"]', path: '/log', content: '.log-page', motion: opensPage },
+  // The Inbox opens from the rail's Inbox; Activity log from the rail's More.
+  { name: 'inbox', link: '.shell-rail a[href$="/approvals"]', path: '/approvals', content: '.waiting-view', motion: opensPage },
+  { name: 'activity log', open: '#btn-more', link: '.shell-rail [role="menu"] a[href$="/log"]', path: '/log', content: '.log-page', motion: opensPage },
 ];
 // An Agent face's own life is not part of opening a page (#133, #697): its breath, a state's loop and its dot's ring,
 // the CSS animations below by name, all of them infinite; the eyes' and the highlight's lean toward the pointer and the
@@ -77,6 +78,7 @@ export async function measureClick(page: Page, step: Step): Promise<Timing> {
       } catch (error) { arrived(); throw error; }
     };
   });
+  if (step.open) { await page.locator(step.open).click(); await expect(page.locator(step.link)).toBeVisible(); }
   await page.locator(step.link).hover();
   // The pointer's prefetch is asked for from its own handler; a frame and a task later it is counted.
   await expect.poll(() => page.evaluate(() => new Promise<number>(resolve => requestAnimationFrame(() => setTimeout(() =>

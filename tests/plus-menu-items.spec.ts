@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
-import { signIn } from './sign-in';
+import { openMore, signIn } from './sign-in';
 import { appOrigin } from './lane.mjs';
 import { appByKey, appConfig } from '../lib/app-catalogue.mjs';
 
@@ -128,7 +128,7 @@ test('Connect apps opens the sheet over a Conversation, keeps the message, and c
  for(const {url,box} of places) {
   await page.goto(url);
   await box.fill('Half a thought');
-  await expect(page.locator('#btn-apps .sb-apps__n')).toHaveText('1 connected');
+  await openMore(page); await expect(page.locator('#btn-apps .sb-apps__n')).toHaveText('1 connected'); await page.keyboard.press('Escape');
   await plus(page).click();
   await expect(menu(page).getByRole('menuitem',{name:/^Connect apps/}).locator('.menu__d')).toHaveText('Connect a new tool to an agent · 1 connected');
   await menu(page).getByRole('menuitem',{name:/^Connect apps/}).click();
@@ -225,7 +225,7 @@ test('an App waiting for its first sign-in is told beside the count, never insid
  config.mcp_servers={...before,notion:{url:'https://mcp.notion.example/mcp',auth:'oauth',enabled:true}};
  try {
   await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
-  await expect(page.locator('#btn-apps .sb-apps__n')).toHaveText('1 connected · 1 waiting');
+  await openMore(page); await expect(page.locator('#btn-apps .sb-apps__n')).toHaveText('1 connected · 1 waiting'); await page.keyboard.press('Escape');
   await plus(page).click();
   await expect(menu(page).getByRole('menuitem',{name:/^Connect apps/}).locator('.menu__d')).toHaveText('Connect a new tool to an agent · 1 connected · 1 waiting for a sign-in');
  } finally { config.mcp_servers=before; }

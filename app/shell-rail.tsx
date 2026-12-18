@@ -21,22 +21,28 @@ import { useShellPlace } from './shell-place';
 // More and You are menus, with the keys of every "More" menu (app/more-menu). On a phone the rail is the tab bar below.
 
 export type RailPerson={id:string,name:string,role:string};
-type Rail={slug:string,company:string,companies:{slug:string,name:string}[],lead?:string,role:string,count?:number,person:RailPerson,installOwner:boolean,update?:ReactNode};
+type Rail={slug:string,company:string,companies:{slug:string,name:string}[],lead?:string,role:string,count?:number,person:RailPerson,installOwner:boolean,update?:ReactNode,work:string};
+// `work`: where Work opens, the Plan board while the Company has it, else the Kanban board (app/c/[slug]/[[...section]]
+// sends /work on the same way), so a press goes straight to the page.
+// `update`: the updates item (app/update-ready), at the rail's foot while it is always there to read an update by itself.
 
 // Where each place opens: Chats the main Agent's Team chat (or a new chat while there is none), the others their page.
 const placeHref=(slug:string,path:string,lead?:string)=>path==='chat'?(lead?`/c/${slug}/team/${lead}`:`/c/${slug}/chat`):`/c/${slug}/${path}`;
 // What marks each place as the page shown (app/sidebar-entry): Chats any chat or Conversation and the main Agent's Team chat.
 const placeEntry=(key:string,path:string,lead?:string)=>key==='chats'?(lead?`chat team/${lead}`:'chat'):key==='inbox'?'approvals':key==='agents'?'agents':path;
 
+// The count of what waits on this person, orange only while something does (design-reference-layout: orange is waiting).
+// It holds the count from the first read, nothing before it and 0 hidden, so a reader of the page finds the number the
+// Inbox's name says.
 function InboxBadge({company,count}:{company:string,count?:number}) {
  const waiting=useWaitingCount(company,count);
- return waiting?<span className="rail-badge" aria-hidden="true">{waiting}</span>:null;
+ return <span className="rail-badge" aria-hidden="true" hidden={!waiting}>{waiting??''}</span>;
 }
 
-function Place({slug,company,keyName,path,label,icon,lead,count,tab=false}:{slug:string,company:string,keyName:string,path:string,label:string,icon:ShellIconName,lead?:string,count?:number,tab?:boolean}) {
+function Place({slug,company,keyName,path,label,icon,lead,count,work,tab=false}:{slug:string,company:string,keyName:string,path:string,label:string,icon:ShellIconName,lead?:string,count?:number,work:string,tab?:boolean}) {
  const {t}=useI18n(); const waiting=useWaitingCount(company,count);
  const named=keyName==='inbox'&&waiting?t('railInboxWaiting',waiting):t(label);
- return <SidebarEntry className={tab?'tab-item':'rail-item'} href={placeHref(slug,path,lead)} entry={placeEntry(keyName,path,lead)} aria-label={named} data-place={keyName}>
+ return <SidebarEntry className={tab?'tab-item':'rail-item'} href={placeHref(slug,keyName==='work'?work:path,lead)} entry={placeEntry(keyName,path,lead)} aria-label={named} data-place={keyName}>
   <span className="rail-well"><ShellIcon name={icon}/>{keyName==='inbox'&&<InboxBadge company={company} count={count}/>}</span><span className="rail-name">{t(label)}</span>
  </SidebarEntry>;
 }
@@ -53,14 +59,13 @@ function RailMenu({id,label,name,icon,face,className,children}:{id:string,label:
  </div>;
 }
 
-/** More (FEATURES §1 Foot and entries): the pages the rail has no place for, Connect apps, the updates item and Customize. */
-export function RailMore({slug,role,update,tab=false}:{slug:string,role:string,update?:ReactNode,tab?:boolean}) {
+/** More (FEATURES §1 Foot and entries): the pages the rail has no place for, Connect apps and Customize. */
+export function RailMore({slug,role,tab=false}:{slug:string,role:string,tab?:boolean}) {
  const {t}=useI18n(); const {customize}=useSidebarView();
  return <RailMenu id={tab?'tab-more':'btn-more'} label={t('shellMoreButton')} name={t('shellMore')} icon="grid" className={tab?'tab-item':'rail-item'}>{close=><>
   {railMore(role).map(([path,label,icon])=><SidebarEntry key={path} className="menu__item" role="menuitem" entry={path} href={`/c/${slug}/${path}`} onClick={()=>close()}><ShellIcon name={icon}/><span className="menu__t">{t(label)}</span></SidebarEntry>)}
   <div className="menu__sep" role="separator"/>
   <AppsButton id={tab?'tab-apps':'btn-apps'} before={close} opener={()=>document.getElementById(tab?'tab-more':'btn-more')}/>
-  {update}
   <button type="button" className="menu__item" role="menuitem" onClick={()=>{ const back=document.getElementById(tab?'tab-more':'btn-more'); close(); customize(back); }}><ShellIcon name="sort"/><span className="menu__t">{t('sbViewCustomize')}</span></button>
  </>}</RailMenu>;
 }
@@ -74,16 +79,17 @@ function YouMenu({slug,person}:{slug:string,person:RailPerson}) {
  </>}</RailMenu>;
 }
 
-export function ShellRail({slug,company,companies,lead,role,count,person,update}:Rail) {
+export function ShellRail({slug,company,companies,lead,role,count,person,update,work}:Rail) {
  const {t}=useI18n(); const place=useShellPlace();
  const current=companies.find(one=>one.slug===slug);
  return <nav className="shell-rail" aria-label={t('navigation')}>
   <SidebarCompanyMenu companies={companies} slug={slug} section={place.chat?'home':place.section} rail initial={current?.name.slice(0,1)??''}/>
   <div className="rail-nav">
-   {railPlaces.map(([key,path,label,icon])=><Place key={key} slug={slug} company={company} keyName={key} path={path} label={label} icon={icon} lead={lead} count={count}/>)}
-   <SidebarShown section="more"><RailMore slug={slug} role={role} update={update}/></SidebarShown>
+   {railPlaces.map(([key,path,label,icon])=><Place key={key} slug={slug} company={company} keyName={key} path={path} label={label} icon={icon} lead={lead} count={count} work={work}/>)}
+   <SidebarShown section="more"><RailMore slug={slug} role={role}/></SidebarShown>
   </div>
   <div className="rail-foot">
+   {update}
    <a className="rail-item" href="/support" target="_blank" rel="noreferrer" aria-label={t('railHelpLabel')}><span className="rail-well"><ShellIcon name="help"/></span><span className="rail-name">{t('railHelp')}</span></a>
    <Link className="rail-item" id="btn-settings" href={`/c/${slug}/settings`} aria-label={t('settings')} onClick={()=>rememberOpener('btn-settings')}><span className="rail-well"><ShellIcon name="gear"/></span><span className="rail-name">{t('settings')}</span></Link>
    <YouMenu slug={slug} person={person}/>
@@ -92,10 +98,10 @@ export function ShellRail({slug,company,companies,lead,role,count,person,update}
 }
 
 /** The phone's tab bar (design-reference-layout: tabbar()): Chats, Work, Inbox, Agents and More, each 44px or more. */
-export function ShellTabBar({slug,company,lead,role,count,update}:Omit<Rail,'companies'|'person'|'installOwner'>) {
+export function ShellTabBar({slug,company,lead,role,count,work}:Omit<Rail,'companies'|'person'|'installOwner'|'update'>) {
  const {t}=useI18n();
  return <nav className="shell-tabbar" aria-label={t('railTabs')}>
-  {tabPlaces.map(key=>{ const [,path,label,icon]=railPlaces.find(([one])=>one===key)!; return <Place key={key} tab slug={slug} company={company} keyName={key} path={path} label={label} icon={icon} lead={lead} count={count}/>; })}
-  <RailMore slug={slug} role={role} update={update} tab/>
+  {tabPlaces.map(key=>{ const [,path,label,icon]=railPlaces.find(([one])=>one===key)!; return <Place key={key} tab slug={slug} company={company} keyName={key} path={path} label={label} icon={icon} lead={lead} count={count} work={work}/>; })}
+  <RailMore slug={slug} role={role} tab/>
  </nav>;
 }

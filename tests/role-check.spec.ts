@@ -1,0 +1,166 @@
+import { randomUUID } from 'node:crypto';
+import { test, expect, freshSeed, laneRunAsync as query, type Page } from './fresh-seed';
+import type { Browser } from '@playwright/test';
+import { laneHermes } from './lane-hermes';
+import { signIn } from './sign-in';
+import { leaks, snapshot } from './role-check';
+
+// #3701: the role check of the layout design (design-reference-layout/NOTES.md, Round 10 §C9 and §E) over the shell.
+// Each of the four roles, at 1440 × 900 and at 390 × 844 with touch, presses every visible control of the shell (the rail
+// or the tab bar, the top bar, the page's head, the side panel or the drawer, and each item of each menu they open),
+// presses them with the other mouse button, drags the panel's first row onto the page, types into the search box and
+// picks what it found, presses the shell's keys (⌘K, ⌘J, Escape, N), and a Viewer asks the Team chat's address directly
+// to send. The whole public schema is read before and after (tests/role-check.ts): a Viewer changes no shared row, and
+// nobody changes another person's row. The first test plants both kinds of leak and proves the oracle names each.
+const company='10000000-0000-0000-0000-000000000001', slug='rs-learning', profile=`co-${company.replaceAll('-','')}`;
+const lead='a3701000-0000-4000-8000-000000000002';
+const people={omar:'20000000-0000-0000-0000-000000000001',manager:'20000000-0000-0000-0000-000000000002',
+ reviewer:'20000000-0000-0000-0000-000000000003',viewer:'20000000-0000-0000-0000-000000000004'};
+const roles=[['Administrator','omar'],['Manager','manager'],['Contributor','reviewer'],['Viewer','viewer']] as const;
+const sizes=[{width:1440,height:900},{width:390,height:844}];
+
+let fake:Awaited<ReturnType<typeof laneHermes>>;
+test.describe.configure({mode:'serial'});
+test.beforeAll(async({},testInfo)=>{
+ freshSeed(testInfo);
+ fake=await laneHermes();
+ fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ await query(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile)
+  select '${lead}','${company}',gen_random_uuid(),'Lead',true,'${profile}'
+  where not exists(select 1 from public.hermes_agents where company_id='${company}' and is_default);
+  insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${profile}',true)
+  on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false`);
+});
+test.afterAll(async()=>{ await fake?.close(); });
+
+async function opened(browser:Browser,who:keyof typeof people,size:{width:number,height:number}) {
+ const context=await browser.newContext({viewport:size,hasTouch:size.width<768});
+ const page=await context.newPage();
+ // A press that opens a new tab (Help) opens it in this context: it is closed as it comes.
+ context.on('page',other=>{ if(other!==page) void other.close(); });
+ await signIn(page,`${who}@example.com`,`/c/${slug}/chats`);
+ return {page,close:()=>context.close()};
+}
+// The app opens Chats on the main Agent's Team chat: where it landed is the page each press starts from.
+let landed='';
+async function chats(page:Page) { await page.goto(`/c/${slug}/chats`); await expect(page.locator('.frame-head').first()).toBeVisible(); landed=new URL(page.url()).pathname; }
+
+// The shell's own controls on the page shown, named so each is found again on a fresh page: where it is, its name, its address.
+const shellRoots=(narrow:boolean)=>narrow?['.shell-tabbar','.frame-head','#sidebar']:['.shell-rail','.shell-top','.frame-head','#sidebar'];
+type Control={root:string,name:string,href:string|null,index:number};
+const controls='a[href],button,[role="menuitem"],[role="button"],[role="tab"],summary';
+async function controlsIn(page:Page,root:string):Promise<Control[]> {
+ return page.locator(root).first().evaluate((node,{root,controls})=>{
+  const seen=new Map<string,number>();
+  return [...node.querySelectorAll(controls)]
+   .filter(control=>control.checkVisibility()&&!(control as HTMLButtonElement).disabled&&control.getAttribute('aria-disabled')!=='true'
+    // A link to another site or tab (Help) is no write of this app's.
+    &&control.getAttribute('target')!=='_blank')
+   .map(control=>{ const name=(control.getAttribute('aria-label')||control.textContent||'').replace(/\s+/g,' ').trim(); const href=control.getAttribute('href');
+    const key=`${name}|${href}`; const index=seen.get(key)??0; seen.set(key,index+1); return {root,name,href,index}; });
+ },{root,controls});
+}
+
+// Presses one control, found again by its name and address on the page as it is now; true when it was there to press.
+async function press(page:Page,control:Control,how:'click'|'right'|'tap'='click') {
+ const marked=await page.evaluate(({control,controls})=>{
+  document.querySelector('[data-role-check]')?.removeAttribute('data-role-check');
+  const root=document.querySelector(control.root); if(!root) return false;
+  const same=[...root.querySelectorAll(controls)].filter(node=>node.checkVisibility()&&(node.getAttribute('aria-label')||node.textContent||'').replace(/\s+/g,' ').trim()===control.name&&node.getAttribute('href')===control.href);
+  const node=same[control.index]; if(!node) return false;
+  node.setAttribute('data-role-check',''); return true;
+ },{control,controls});
+ if(!marked) return false;
+ const target=page.locator('[data-role-check]');
+ try {
+  if(how==='tap') await target.tap({timeout:3000});
+  else await target.click({timeout:3000,button:how==='right'?'right':'left'});
+  return true;
+ } catch { return false; }
+}
+
+// Everything a person does to the shell, as one role at one size; the number of presses made.
+async function work(page:Page,narrow:boolean,viewer:boolean) {
+ let pressed=0;
+ const ready=async(root:string)=>{
+  if(new URL(page.url()).pathname!==landed||await page.locator('dialog[open], [role="dialog"]').count()) await chats(page);
+  await page.keyboard.press('Escape');
+  // A press's page can land after the drawer opened, and a new page closes it: it is opened again until it stays.
+  if(narrow&&root==='#sidebar') await expect(async()=>{
+   if(!await page.locator('.sidebar.is-open').count()) await page.locator('.mobile-menu').click();
+   await expect(page.locator('.sidebar.is-open')).toBeVisible({timeout:2000});
+  }).toPass({timeout:15000});
+ };
+ await chats(page);
+ for(const root of shellRoots(narrow)){
+  await ready(root);
+  for(const control of await controlsIn(page,root)){
+   await ready(root);
+   if(!await press(page,control,narrow?'tap':'click')) continue;
+   pressed++;
+   // A press that opened a menu: each of its items, opened again before each.
+   const menu=page.locator('[role="menu"]').filter({visible:true});
+   if(await menu.count()){
+    const items=await menu.first().evaluate(node=>[...node.querySelectorAll('[role="menuitem"],a[href],button')].filter(item=>item.checkVisibility()&&item.getAttribute('target')!=='_blank')
+     .map(item=>({name:(item.getAttribute('aria-label')||item.textContent||'').replace(/\s+/g,' ').trim(),href:item.getAttribute('href')})));
+    for(const item of items){
+     // Signing out ends the walk's own session: it is no write, and the check signs in once per run.
+     if(/sign out|log out/i.test(item.name)) continue;
+     await ready(root);
+     if(!await press(page,control)) continue;
+     const found=page.locator('[role="menu"]').filter({visible:true}).first().locator('[role="menuitem"],a[href],button').filter({hasText:item.name}).first();
+     if(await found.count()&&await found.click({timeout:3000}).then(()=>true,()=>false)) pressed++;
+    }
+   }
+  }
+ }
+ // The other mouse button on each place of the rail, and the panel's first row dragged onto the page.
+ if(!narrow){
+  await ready('.shell-rail');
+  for(const control of await controlsIn(page,'.shell-rail')) if(await press(page,control,'right')) { pressed++; await page.keyboard.press('Escape'); }
+  await ready('#sidebar');
+  const row=page.locator('#sidebar a[href]').filter({visible:true}).first();
+  if(await row.count()){ await row.dragTo(page.locator('.app-content').first()).catch(()=>{}); pressed++; }
+ }
+ // The search box: typed into, moved through and picked from.
+ await chats(page);
+ await page.keyboard.press('ControlOrMeta+k');
+ const box=page.getByRole('dialog').getByRole('combobox');
+ await box.pressSequentially('a',{delay:20}); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); pressed++;
+ // The shell's keys.
+ await chats(page);
+ for(const key of ['ControlOrMeta+j','ControlOrMeta+j','ControlOrMeta+k','Escape','n','Escape']) { await page.keyboard.press(key); pressed++; }
+ // A Viewer's direct ask to send in the Team chat, which the shell never offers them.
+ if(viewer){
+  const answer=await page.request.post('/api/team-chat',{headers:{origin:new URL(page.url()).origin},data:{company,agent:lead,sendKey:randomUUID(),message:'Role check: a Viewer sends'}});
+  expect(answer.ok(),'a Viewer is refused sending in the Team chat').toBe(false);
+  pressed++;
+ }
+ return pressed;
+}
+
+test('the oracle names a shared row a Viewer changed and another person\'s row',async()=>{
+ const before=await snapshot();
+ // The two leaks a press could make, put in by hand: a shared row (the Company's name) and Omar's own row.
+ await query(`update public.companies set name=name||' planted' where id='${company}'; update public.people set bio='Planted' where id='${people.omar}'`);
+ const found=leaks(before,await snapshot(),{person:people.viewer,viewer:true});
+ await query(`update public.companies set name=replace(name,' planted','') where id='${company}'; update public.people set bio=null where id='${people.omar}'`);
+ expect(found.some(line=>line.startsWith('companies: a shared row written by a Viewer')),found.join('\n')).toBe(true);
+ expect(found.some(line=>line.startsWith(`people: another person's row written (id ${people.omar})`)),found.join('\n')).toBe(true);
+ // A writer may change a shared row, never another person's.
+ const writer=leaks(before,before,{person:people.manager,viewer:false});
+ expect(writer).toEqual([]);
+});
+
+for(const [role,who] of roles) for(const size of sizes){
+ test(`the role check, ${role} at ${size.width}`,async({browser})=>{
+  test.setTimeout(600000);
+  const {page,close}=await opened(browser,who,size);
+  const before=await snapshot();
+  const pressed=await work(page,size.width<768,who==='viewer');
+  const after=await snapshot();
+  expect(pressed,'the presses made').toBeGreaterThan(20);
+  expect(leaks(before,after,{person:people[who],viewer:who==='viewer'}),`${role} at ${size.width}, ${pressed} presses`).toEqual([]);
+  await close();
+ });
+}

@@ -21,6 +21,8 @@ test.beforeAll(async ({}, testInfo) => {
   // A Card made on the board has gtmworks's row beside it; with no Agent and no row only an Administrator would see it
   // (#842, lib/company-board.mjs shownWithoutAgent), and the measured paths read as a Manager.
   await query(`insert into public.kanban_cards(company_id,task_id) values ('10000000-0000-0000-0000-000000000001','${measuredCard}') on conflict do nothing`);
+  // The rail's Work opens the Kanban board where the Company has no Plan board (#3701): the measured path opens the board.
+  await query(`update public.company_addons set turned_on=false where company_id='10000000-0000-0000-0000-000000000001' and addon='plan-board'`);
   engine.settings.kanban.task({ title: `مهمة قياس الوارد ${randomUUID()}`, status: 'review' });
 });
 test.afterAll(async () => { await engine?.close(); engine = undefined; });
@@ -32,7 +34,7 @@ test('prepared navigation (production, warm-up + 3 runs)', async ({ page }, test
   // The measured Inbox step opens a non-empty Inbox from the sidebar's approvals entry. The Company layout streams the
   // count beside the page, and the pill stays empty until it comes (app/approvals-count.tsx, #789); the board's frame is
   // drawn before it since the board reads the Engine (#834). So the count is read once it has come, and it is not 0.
-  const waiting = page.locator('.sidebar .sb-count[href$="/approvals"] .sb-count__n');
+  const waiting = page.locator('[data-place="inbox"]:visible .rail-badge');
   await expect(waiting).not.toBeEmpty();
   expect(Number(await waiting.textContent())).toBeGreaterThan(0);
   const runs: Record<string, Timing[]> = Object.fromEntries(clickPath.map(step => [step.name, []]));
@@ -190,15 +192,14 @@ test('drawer targets are at least 44px and do not overlap', async ({ page }) => 
       await expect(drawer).toHaveAttribute('aria-modal', 'true');
       await mkdir('test-results/screenshots', { recursive: true });
       await page.screenshot({ path: `test-results/screenshots/drawer-${language}-390.png` });
-      // The approvals entry is there even when nothing waits (the manager has nothing to approve in the seed),
-      // and the company picker is a target like the rest.
-      await expect(drawer.locator('.sb-count[href$="/approvals"]')).toBeVisible();
-      await expect(drawer.locator('.sb-count[href$="/approvals"]')).toHaveAccessibleName(/./);
+      // The Inbox is the tab bar's, below the drawer, even when nothing waits (the manager has nothing to approve in the
+      // seed, #3701); the company picker is a target of the drawer like the rest.
+      await expect(page.locator('.shell-tabbar [data-place="inbox"]')).toHaveAccessibleName('Inbox');
       await expect(drawer.getByRole('button', { name: 'Choose company', exact: true })).toBeVisible();
-      const targets = drawer.locator(':is(.sb-item, .sb-count, .switch, .circle-btn, .me, .agent-tile)');
+      const targets = drawer.locator(':is(.sb-item, .switch, .circle-btn, .me, .agent-tile)');
       const count = await targets.count();
       expect(count, `${language}: drawer has targets`).toBeGreaterThan(0);
-      for (const kind of ['.sb-count', '.switch']) expect(await drawer.locator(kind).count(), `${language}: ${kind} is measured`).toBe(1);
+      expect(await drawer.locator('.switch').count(), `${language}: .switch is measured`).toBe(1);
       for (let index = 0; index < count; index++) {
         const box = (await targets.nth(index).boundingBox())!;
         expect.soft(box.height, `${language} target ${index}: height`).toBeGreaterThanOrEqual(44);
@@ -241,7 +242,7 @@ test('with many recent chats the drawer list scrolls above a footer that stays p
       const [listBox, footBox, drawerBox] = [await list.boundingBox(), await foot.boundingBox(), await drawer.boundingBox()];
       expect(listBox!.y + listBox!.height, `${language}: the list ends above the footer`).toBeLessThanOrEqual(footBox!.y + 0.5);
       expect(footBox!.y + footBox!.height, `${language}: the footer stays at the bottom`).toBeCloseTo(drawerBox!.y + drawerBox!.height, 0);
-      const targets = drawer.locator(':is(.sb-item, .sb-count, .switch, .circle-btn, .me, .agent-tile)');
+      const targets = drawer.locator(':is(.sb-item, .switch, .circle-btn, .me, .agent-tile)');
       for (const position of ['top', 'bottom']) {
         await list.evaluate((node, end) => { node.scrollTop = end === 'top' ? 0 : node.scrollHeight; }, position);
         await expect(foot).toBeVisible();

@@ -1,7 +1,9 @@
-/* The updates item and window (#442, #3409): the item sits with Connect apps at the foot, its dot the accent green, and
+/* The updates item and window (#442, #3409, #3701): the item sits at the rail's foot (the drawer's on a phone), its dot the accent green, and
    its window is the shell's modal (app/shell.css .gw.modal) at a reading width, as tall as its sections. */
 .gw .sb-update { flex: 1 0 100%; }
 .gw .sb-update__dot { flex: none; width: 8px; height: 8px; border-radius: var(--gw-r-full); background: var(--gw-accent); }
+.gw .rail-update .rail-well { position: relative; }
+.gw .rail-update__dot { position: absolute; top: 2px; inset-inline-end: 6px; }
 .gw.modal.modal--upd { display: flex; flex-direction: column; width: min(480px, calc(100vw - 32px)); height: fit-content; max-height: calc(100dvh - 48px); }
 .gw .upd-body { display: grid; gap: 12px; padding: 0 24px 20px; overflow-y: auto; min-height: 0; font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-2); }
 .gw .upd-sec { display: grid; gap: 8px; }

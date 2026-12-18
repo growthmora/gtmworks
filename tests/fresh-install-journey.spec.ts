@@ -128,7 +128,7 @@ test('a fresh install walks from the setup link to sign-in, Lead, the board, Age
  const held=([...fake.settings.chat.live.values()] as {live:string,prompt?:string}[]).find(chat=>chat.prompt?.startsWith('Clean up the exports'))!;
  await expect.poll(()=>fake.settings.chat.release(held.live),{timeout:20000}).toBe(true);
  await expect(page.locator('.msg[data-author=agent]:not([data-live])').filter({hasText:'Reply to: Clean up the exports'})).toBeVisible({timeout:20000});
- await page.locator('.sidebar .sb-count[href$="/approvals"]').click();
+ await page.locator('[data-place="inbox"]:visible').click();
  await expect(page).toHaveURL(`/c/${slug}/approvals`);
  seen();
  await page.locator('.sidebar').getByRole('link',{name:'Numbers',exact:true}).click();

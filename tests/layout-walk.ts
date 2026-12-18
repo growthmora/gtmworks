@@ -196,7 +196,7 @@ export function plantFaults() {
  // A control whose words are cut with "…" and named nowhere else.
  put('button','Planted words cut short',{left:'80px',top:'420px',width:'60px',height:'48px',overflow:'hidden','white-space':'nowrap','text-overflow':'ellipsis'});
  // A target a finger can hardly press.
- put('button','x',{left:'80px',top:'480px',width:'20px',height:'20px'});
+ put('button','Planted',{left:'80px',top:'480px',width:'20px',height:'20px',overflow:'hidden'});
  // The page scrolls sideways.
  const wide=document.createElement('div'); wide.dataset.planted=''; wide.style.cssText=`width:${innerWidth+300}px;height:1px`; document.body.append(wide);
  console.error('A planted console error');

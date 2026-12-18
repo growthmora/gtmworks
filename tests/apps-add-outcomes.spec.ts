@@ -3,7 +3,7 @@ import type { Route } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
-import { signIn } from './sign-in';
+import { openApps, signIn } from './sign-in';
 
 // #3042: Settings › Apps and the Connect apps sheet tell only what is true. RS Learning has Lead, its main Agent on the
 // Company's profile, and Writer on a profile of its own, in the fake Engine.
@@ -61,7 +61,7 @@ test('Connect apps lists an app still being checked under Connected, and moves i
  const held:Route[]=[]; let open=false;
  await page.route(url=>url.pathname==='/api/company-apps'&&url.searchParams.has('test'),route=>{ if(open) void route.continue(); else held.push(route); });
  await signIn(page,'omar@example.com','/c/rs-learning/home');
- await page.locator('#btn-apps').click();
+ await openApps(page);
  const card=(name:string)=>sheetOf(page).locator('.app-card').filter({has:page.getByRole('heading',{level:5,name,exact:true})});
  await expect(card('Notion').locator('.app__state')).toHaveText('Checking…');
  await expect(card('Klaviyo').locator('.app__state')).toHaveText('Checking…');
@@ -79,7 +79,7 @@ test('Connect apps lists an app still being checked under Connected, and moves i
 test('an Add whose Activity line could not be written says added with its line missing, and Add again writes the line once',async({page})=>{
  const fn='public.record_app_connected(uuid,text,uuid,text[],text)';
  await signIn(page,'omar@example.com','/c/rs-learning/home');
- await page.locator('#btn-apps').click();
+ await openApps(page);
  const sheet=sheetOf(page);
  await expect(sheet.locator('#apps-own')).toBeVisible();
  await sheet.locator('#apps-own').click();

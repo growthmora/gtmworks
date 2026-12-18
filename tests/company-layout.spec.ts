@@ -87,5 +87,5 @@ test('the sidebar\'s poll carries the recent chats and what waits on the reader,
  const answer = await (await page.request.get(`/api/sidebar?company=${company}&person=${omar}`)).json();
  expect(Array.isArray(answer.chats)).toBe(true);
  expect(typeof answer.approvals).toBe('number');
- await expect(page.locator('.sidebar .sb-count[href$="/approvals"]')).toHaveText(String(answer.approvals));
+ await expect(page.locator('[data-place="inbox"]:visible .rail-badge')).toHaveText(String(answer.approvals));
 });

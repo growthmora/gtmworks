@@ -30,7 +30,7 @@ import { CommandSearch } from './command-search';
 import { searchBoxConversations, searchBoxMessages } from './all-conversations-actions';
 import { searchBoxPeople } from './search-box-actions';
 import { readyRoleNames } from '@/lib/ready-roles';
-import { Frame, PhoneTopContext } from './frame';
+import { Frame, OnlyAt, PhoneTopContext } from './frame';
 import { ShellRail, ShellTabBar } from './shell-rail';
 import { ShellTop } from './shell-top';
 import { LeadDock } from './lead-dock';
@@ -45,7 +45,8 @@ import { ShellPlace } from './shell-place';
 import { SidebarEntry } from './sidebar-entry';
 import { teamChatMarks } from '@/lib/team-chat';
 import { approvalQueue } from '@/lib/approval-queue';
-import { addonCatalogue } from '@/lib/addons.mjs';
+import { addonCatalogue, catalogueAddon } from '@/lib/addons.mjs';
+import { planBoardRuns } from '@/lib/plan-board-gate.mjs';
 import { SidebarAddon } from './sidebar-addons';
 import { SidebarSections, SidebarViewProvider } from './sidebar-view';
 
@@ -150,14 +151,17 @@ export default async function Shell({company,companies,personId,personName,role,
  const leadAgent=agents.find(agent=>agent.is_default)??agents[0];
  const viewer=!!slug&&!writer;
  const leadFace=leadAgent?<AgentFace agent={leadAgent.id} size={18}/>:null;
- const update=company&&slug?<UpdateReady person={personId} installOwner={installOwner}/>:null;
- const rail=company&&slug?<ShellRail slug={slug} company={company.id} companies={companies} lead={lead} role={memberRole} count={approvalCount} person={{id:personId,name:personName,role}} installOwner={installOwner} update={update}/>:null;
- const tabbar=company&&slug?<ShellTabBar slug={slug} company={company.id} lead={lead} role={memberRole} count={approvalCount} update={update}/>:null;
+ const update=company&&slug?<OnlyAt narrow={false}><UpdateReady person={personId} installOwner={installOwner} rail/></OnlyAt>:null;
+ // Work opens the Plan board while the Company has it on, else the Kanban board, as /work sends it on (#3701).
+ const work=addonsOn.includes('plan-board')&&planBoardRuns()?catalogueAddon('plan-board')?.path??'plan':'work/kanban';
+ const rail=company&&slug?<ShellRail slug={slug} company={company.id} companies={companies} lead={lead} role={memberRole} count={approvalCount} person={{id:personId,name:personName,role}} installOwner={installOwner} update={update} work={work}/>:null;
+ const tabbar=company&&slug?<ShellTabBar slug={slug} company={company.id} lead={lead} role={memberRole} count={approvalCount} work={work}/>:null;
  const top=company&&slug&&leadAgent?<ShellTop lead={leadAgent.name} viewer={viewer} face={leadFace}/>:null;
  const dock=company&&slug&&leadAgent?<LeadDock slug={slug} lead={leadAgent.id} name={leadAgent.name} viewer={viewer} face={<AgentFace agent={leadAgent.id} size={24}/>}/>:null;
  // On a phone the drawer opens with the Company and the rail's places, and ends with the person and Settings (#3418).
  const drawerTop=company&&slug?<div className="drawer-top"><div className="ws"><Switcher companies={companies} slug={company.slug}/></div></div>:null;
- const drawerFoot=slug?<div className="sb-foot sidebar-bottom drawer-foot"><SidebarPerson slug={slug} person={personId} name={personName} role={role}/><SettingsGear slug={slug}/></div>:null;
+ const drawerFoot=slug?<>{company&&<OnlyAt narrow><div className="drawer-update"><UpdateReady person={personId} installOwner={installOwner}/></div></OnlyAt>}
+  <div className="sb-foot sidebar-bottom drawer-foot"><SidebarPerson slug={slug} person={personId} name={personName} role={role}/><SettingsGear slug={slug}/></div></>:null;
  const kept=await cookies().then(jar=>({rest:jar.get('gw-panel')?.value!=='0',work:jar.get('gw-panel-work')?.value==='1'}),()=>({rest:true,work:false}));
  // First run's one question (#9): while the Company has no answer, its Owner is asked before anything else, over an
  // inert workspace.

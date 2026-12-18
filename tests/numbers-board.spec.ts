@@ -81,7 +81,7 @@ test('a Task an Agent finished two days ago and one it stopped on are its week, 
 
  const waiting=main.locator('.panel--wait');
  await expect(waiting.locator(`.panel-row[data-card="${cards.stuck}"]`)).toHaveAttribute('href',`/c/rs-learning/approvals?card=${cards.stuck}&board=default`);
- const pill=page.locator('.sidebar .sb-count[href$="/approvals"] .sb-count__n');
+ const pill=page.locator('[data-place="inbox"]:visible .rail-badge');
  await expect(pill).toHaveText(/^\d+$/);
  await expect(waiting.locator('.panel__h .muted')).toHaveText(await pill.innerText());
  await expect(waiting.locator('.panel__h .muted')).toHaveText(String(await waiting.locator('.panel-row').count()));

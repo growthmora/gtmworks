@@ -2,7 +2,7 @@ import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
-import { signIn } from './sign-in';
+import { openApps, signIn } from './sign-in';
 
 // #2515: searching Connect apps for a service it lacks says what else reaches it. Lead keeps the Company's profile and
 // has `google-workspace`; the Writer, an Agent only the Owner sees, has its own profile and `inbox-triage`. A search that
@@ -56,7 +56,7 @@ const writes=(page:Page)=>{ const made:string[]=[]; page.on('request',request=>{
 
 async function searchFor(page:Page,words:string) {
  await page.goto('/c/rs-learning/home');
- await page.locator('#btn-apps').click();
+ await openApps(page);
  await expect(sheetOf(page).locator('#apps-q')).toBeFocused();
  await expect(sheetOf(page).locator('.app-card').first()).toBeVisible();
  await sheetOf(page).locator('#apps-q').fill(words);

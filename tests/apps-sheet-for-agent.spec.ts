@@ -2,7 +2,7 @@ import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
-import { signIn } from './sign-in';
+import { openApps, signIn } from './sign-in';
 
 // #2704: Connect apps opened from an Agent's own chat is for that Agent. RS Learning has Lead, its main Agent on the
 // Company's profile, and board-watch on a profile of its own. From board-watch's chat, "+" › Connect apps opens the sheet
@@ -73,7 +73,7 @@ test('Connect apps opened from board-watch\'s chat ticks board-watch in the own-
 
 test('opened from the sidebar, for no Agent, the own-tool form ticks the main Agent',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/home');
- await page.locator('#btn-apps').click();
+ await openApps(page);
  const sheet=sheetOf(page);
  await expect(sheet.locator('.app-card').first()).toBeVisible();
  await sheet.locator('#apps-own').click();
@@ -102,7 +102,7 @@ for(const [label,viewport] of [['a phone',{width:390,height:844}],['a desktop',{
 
 test('a Member who is not an Administrator has no "Add your own tool" in the header',async({page})=>{
  await signIn(page,'manager@example.com','/c/rs-learning/home');
- await page.locator('#btn-apps').click();
+ await openApps(page);
  await expect(sheetOf(page).locator('.app-card').first()).toBeVisible();
  await expect(sheetOf(page).locator('#apps-own')).toHaveCount(0);
 });
@@ -112,7 +112,7 @@ test('a Member who is not an Administrator has no "Add your own tool" in the hea
 // that exact thing.
 test('the sheet\'s line under its title says an Agent publishes or spends only when a member asks',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/home');
- await page.locator('#btn-apps').click();
+ await openApps(page);
  const sub=sheetOf(page).locator('.apps-sub');
  await expect(sub).toHaveText('For each app, you choose which agents use it. An agent publishes or spends, with any app, only when a member asks for that exact thing in its conversation.');
 });
