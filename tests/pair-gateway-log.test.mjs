@@ -13,7 +13,7 @@ import { gatewayLogCommand, pairField, parseGatewayLog, readGatewayLog } from '.
 
 const cadence=100;
 /** A log line as the gateway writes it (scripts/pair-routing.mjs logFormat), at second `at`. */
-const line=(/** @type {number} */ at,/** @type {string} */ pair,from='172.18.0.7')=>[(at/1000).toFixed(3),from,'GET','/c/acme-1/home',pair,'172.18.0.9:3000','200','dpl_a','-','-','-',`req${at}`,'512','0.012','-'].join('|');
+const line=(/** @type {number} */ at,/** @type {string} */ pair,from='172.18.0.7')=>[(at/1000).toFixed(3),from,'GET','/c/acme-1/home',pair,'172.18.0.9:3000','200','dpl_a','-','-','-',`req${at}`,'512','0.012','-','0.001','0.010','0.011'].join('|');
 
 /** A command in "the container", here this machine's own shell: its exit code and output, as the proof's `inside` gives. */
 const exec=(/** @type {string[]} */ cmd)=>new Promise(resolve=>{
@@ -69,4 +69,7 @@ test('each read the proof makes while probing names fixed strings of its own lin
  const [parsed]=parseGatewayLog(`${line(2500,'p1','10.0.0.2')}\n12|cut`,new Map([['10.0.0.2','candidate'],['172.18.0.9','web']]));
  assert.deepEqual({at:parsed.at,start:parsed.start,from:parsed.from,uri:parsed.uri,to:parsed.to,status:parsed.status,identity:parsed.identity,sent:parsed.sent},
   {at:2500,start:2488,from:'candidate',uri:'/c/<slug>/home',to:['web'],status:200,identity:'dpl_a',sent:[512]});
+ assert.deepEqual(parsed.times,{connect:[1],head:[10],answered:[11]},'each destination\'s own times (#3672)');
+ const [frozen]=parseGatewayLog(['1.000','172.18.0.7','GET','/c/acme-1/home','p2','10.0.0.2:3000, 172.18.0.9:3000','200','dpl_a','-','-','-','req2','512, 512','1.400','-','0.001, 0.001','-, 0.300','1.000, 0.390'].join('|'),new Map([['10.0.0.2','candidate'],['172.18.0.9','web']]));
+ assert.deepEqual([frozen.to,frozen.times],[['candidate','web'],{connect:[1,1],head:[null,300],answered:[1000,390]}],'a candidate that never answered its head, then A');
 });
