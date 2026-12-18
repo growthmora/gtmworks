@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { serverLogOf } from './lane.mjs';
@@ -14,7 +13,7 @@ import { signIn } from './sign-in';
 // the fake Engine or the database shows. Each message is a Turn on the Engine's socket (#1511): a message's `DELAY` line
 // holds it until the test lets it go (tests/fake-hermes-socket.mjs).
 test.use({permissions:['microphone'],launchOptions:{args:['--autoplay-policy=no-user-gesture-required']}});
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const query=(sql:string)=>laneRunAsync(sql);
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
@@ -30,8 +29,8 @@ test.beforeAll(async({},testInfo)=>{
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  await giveSharedSpace(fake,company);
- query(`update public.people set language='en',voice_turn_end=null,voice_thinking_sound=null where id='${omar}'`);
- query(`do $$ begin
+ await query(`update public.people set language='en',voice_turn_end=null,voice_thinking_sound=null where id='${omar}'`);
+ await query(`do $$ begin
   update public.hermes_agents set is_default=false where company_id='${company}' and is_default;
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
@@ -88,7 +87,7 @@ const companyMode=(mode:'gpt-live'|'chained')=>{ fake.settings.profiles.get(spac
 
 const openConversation=async(page:Page)=>{
  const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}')`);
+ await query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}')`);
  fake.settings.sessions.set(session,{profile,messages:[{role:'user',content:'Plan the week',timestamp:1},{role:'assistant',content:'Here is the week.',finish_reason:'stop',timestamp:2}]});
  await page.addInitScript(stubs);
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
@@ -382,6 +381,43 @@ test('a spoken message whose send answer was lost goes again with its key when s
   expect(turnsOf('Plan the launch')).toBe(1);
   expect(turnsOf('plan the launch!')).toBe(0);
  } finally { losing=false; await page.unroute('**/api/conversations'); }
+});
+
+test('a spoken message whose send answer was lost, said again while its Turn still runs, waits in the queue under its key, so the Engine runs it once',async({page})=>{
+ test.setTimeout(180000);
+ voiceOf({silence_duration:0.5});
+ const {session}=await openConversation(page);
+ // #3696: the Turn the lost send started still runs as the words are said again (its end slow to come, as the disorderly
+ // Engine's seed 20261218-1 had it): the message waits in the queue above the box, and goes under its first key.
+ const said='Plan the reel\nDELAY 60';
+ fake.settings.transcriptionTranscript=said;
+ let losing=true;
+ await page.route('**/api/conversations',async route=>{
+  if(!losing||route.request().method()!=='POST') { await route.fallback(); return; }
+  await route.fetch(); await route.abort('connectionreset');
+ });
+ try {
+  await startTalking(page);
+  await talk(page);
+  await expect(panel(page).getByRole('button',{name:'Stop listening and send'})).toBeEnabled();
+  await quiet(page);
+  await expect(page.getByText('Couldn’t send what you said. Say it again.')).toBeVisible({timeout:30000});
+  await expect(panel(page).getByText('Listening',{exact:true})).toBeVisible({timeout:20000});
+  await expect.poll(()=>runningOn(session),{timeout:20000}).toBe(true);
+  expect(turnsOf(said)).toBe(1);
+  losing=false;
+  const asked=transcribed();
+  await talk(page);
+  await expect(panel(page).getByRole('button',{name:'Stop listening and send'})).toBeEnabled();
+  await quiet(page);
+  await expect.poll(transcribed).toBe(asked+1);
+  await expect(page.getByRole('button',{name:/1 queued/})).toBeVisible({timeout:20000});
+  // The Turn ends: the queued message is handed over under the lost send's key, which the server answers with that Turn.
+  release(session);
+  await expect(page.getByRole('button',{name:/queued/})).toHaveCount(0,{timeout:30000});
+  await expect(panel(page).getByRole('status').first()).not.toHaveText('Thinking',{timeout:30000});
+  expect(turnsOf(said)).toBe(1);
+ } finally { losing=false; release(session); await page.unroute('**/api/conversations'); }
 });
 
 test('a voice Turn cut off with no reply to say leaves the conversation listening again',async({page})=>{
