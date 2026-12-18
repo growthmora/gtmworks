@@ -1,10 +1,10 @@
 'use client';
-import { useEffect, useId, useState, useTransition } from 'react';
+import { useEffect, useId, useState, useSyncExternalStore, useTransition } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { whileSaving } from './while-saving';
 
-// Settings › Your account's own parts (#3418): the person's Plan board choices, and leaving their account (every device
-// signed out, or the account deleted). Each acts on the signed-in person alone.
+// Settings › Your account's own parts (#3418): the person's density (#3701), their Plan board choices, and leaving their
+// account (every device signed out, or the account deleted). Each acts on the signed-in person alone.
 
 type BoardChoices={colourBlind:boolean,shortcuts:boolean,aiActs:boolean,aiAgent:string|null};
 type EmailChoices={sending:boolean,frequency:string,events:string[]};
@@ -13,6 +13,33 @@ const frequencies=['never','periodically','instantly'] as const;
 const emailEvents=['mentions','comments','dueDates','removedFromCard','attachments','cardsCreated','cardsMoved','cardsArchived'] as const;
 const eventWords:Record<string,string>={mentions:'accountEmailMentions',comments:'accountEmailComments',dueDates:'accountEmailDueDates',removedFromCard:'accountEmailRemovedFromCard',
  attachments:'accountEmailAttachments',cardsCreated:'accountEmailCardsCreated',cardsMoved:'accountEmailCardsMoved',cardsArchived:'accountEmailCardsArchived'};
+
+// The density on this browser (#3701; design-reference-layout NOTES §4, Settings › Appearance): compact keeps a computer's
+// rows at 28px and their text at 13px, comfortable at 32px and 14px; a phone is always comfortable. It is kept in the
+// `gw-density` cookie, which the root layout reads into `<html data-density>` (app/layout.tsx), and set there at once.
+const densityChoices=['compact','comfortable'] as const;
+type Density=typeof densityChoices[number];
+const densityChanged=new Set<()=>void>();
+const densityNow=():Density=>document.documentElement.dataset.density==='comfortable'?'comfortable':'compact';
+function keepDensity(density:Density) {
+ document.cookie=`gw-density=${density}; path=/; max-age=31536000; samesite=lax`;
+ document.documentElement.dataset.density=density;
+ densityChanged.forEach(changed=>changed());
+}
+export function DensityChoice() {
+ const {t}=useI18n(); const id=useId();
+ const density=useSyncExternalStore(changed=>{ densityChanged.add(changed); return ()=>{ densityChanged.delete(changed); }; },densityNow,()=>'compact' as Density);
+ return <section className="dp-sec" aria-labelledby={`${id}-head`}><h4 className="dp-label" id={`${id}-head`}>{t('accountDensity')}</h4>
+  <div className="panel-card" role="radiogroup" aria-labelledby={`${id}-head`} aria-describedby={`${id}-note`}>
+   {densityChoices.map(choice=><label key={choice} className="panel-row">
+    <input type="radio" name={`${id}-density`} value={choice} checked={density===choice} onChange={()=>keepDensity(choice)}/>
+    <span className="panel-row__text"><span className="panel-row__t">{t(choice==='compact'?'accountDensityCompact':'accountDensityComfortable')}</span>
+     <span className="panel-row__d">{t(choice==='compact'?'accountDensityCompactNote':'accountDensityComfortableNote')}</span></span>
+   </label>)}
+  </div>
+  <p className="set-hint" id={`${id}-note`}>{t('accountDensityNote')}</p>
+ </section>;
+}
 
 /** One call of the Plan board Add-on's own API, through the gate of this Company's address: the Add-on decides as for its own page. */
 async function addon<T>(slug:string,method:'GET'|'PUT',path:string,body?:object):Promise<T> {

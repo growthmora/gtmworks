@@ -151,6 +151,11 @@ const paths = {
  checklist: <><path d="M4 6.5l1.5 1.5L8.5 5M4 13l1.5 1.5 3-3"/><path d="M11.5 6.5H20M11.5 13H20M11.5 19H20"/><path d="M5.5 19h.01" strokeWidth="2.5"/></>,
  todoNow: <><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/></>,
  todo: <circle cx="12" cy="12" r="8"/>,
+ // The rail's own (design-reference-layout/system/shell.js): Inbox, Help, the side panel's toggle and More's grid.
+ inbox: <><path d="M3 13h5l1.5 3h5l1.5-3h5"/><path d="M5.5 5h13L21 13v6H3v-6z"/></>,
+ help: <><circle cx="12" cy="12" r="9"/><path d="M9.2 9a3 3 0 0 1 5.8 1c0 2-3 2.6-3 4.2"/><path d="M12 17.5h.01"/></>,
+ panel: <><rect x="4" y="4" width="16" height="16" rx="1.5"/><path d="M10 4v16"/></>,
+ grid: <><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></>,
 };
 export type ShellIconName = keyof typeof paths;
 export function ShellIcon({name,className=''}:{name:ShellIconName,className?:string}) {

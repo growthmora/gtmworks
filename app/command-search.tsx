@@ -31,11 +31,11 @@ import { useCompanyApps, useHeldApps } from './company-apps-read';
 // whose overlay makes the workspace inert; a question that holds the whole Shell (first run) keeps the key.
 
 const opens=new Set<()=>void>();
-// The sidebar's search button opens the same box.
-const openSearchBox=()=>opens.forEach(open=>open());
+// The top bar's search button opens the same box (#3701; design-reference-layout: topbar()'s "Search or jump to…").
+export const openSearchBox=()=>opens.forEach(open=>open());
 export function SearchBoxButton() {
  const {t}=useI18n();
- return <button type="button" className="circle-btn" id="btn-search" aria-label={t('search')} title={t('search')} aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K" onClick={openSearchBox}><ShellIcon name="search"/></button>;
+ return <button type="button" className="top-search" id="btn-search" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K" onClick={openSearchBox}><ShellIcon name="search"/><span className="top-search__t">{t('topSearch')}</span><kbd className="kbd" aria-hidden="true">{t('topSearchKey')}</kbd></button>;
 }
 
 const groupLabel:Record<BoxGroup,string>={conversations:'searchGroupConversations',messages:'searchGroupMessages',views:'searchGroupViews',actions:'searchGroupActions',apps:'searchGroupApps',roles:'searchGroupRoles',settings:'searchGroupSettings'};

@@ -95,9 +95,11 @@ function Count({company,className}:{company:string,className:string}) {
 }
 
 // What opens the sheet, for the account menu; null where the Shell drew no sheet.
-// Connect apps at the foot of the sidebar (design-reference: #btn-apps, renderAppsBtn).
-export function AppsButton() {
+// Connect apps, an item of the rail's More menu (#3701; design-reference: #btn-apps, renderAppsBtn), with what is
+// connected beside it. `before` closes the menu first, and the sheet gives the focus back to `opener` (the menu's button),
+// since the item goes with the menu.
+export function AppsButton({id='btn-apps',before,opener}:{id?:string,before?:()=>void,opener?:()=>HTMLElement|null}) {
  const open=useAppsSheet(); const company=useAppsCompany(); const {t}=useI18n();
- return <button type="button" className="sb-item sb-apps" id="btn-apps" aria-haspopup="dialog" onClick={event=>open?.(event.currentTarget)}>
-  <ShellIcon name="plug"/><span className="od-fill">{t('shellConnectApps')}</span>{company&&<AppsCount company={company} className="sb-apps__n num"/>}</button>;
+ return <button type="button" className="menu__item sb-apps" role="menuitem" id={id} aria-haspopup="dialog" onClick={event=>{ const back=opener?opener():event.currentTarget; before?.(); open?.(back); }}>
+  <ShellIcon name="plug"/><span className="menu__t">{t('shellConnectApps')}</span>{company&&<AppsCount company={company} className="sb-apps__n num"/>}</button>;
 }

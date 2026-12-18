@@ -114,7 +114,7 @@ test('Esc closes it and gives the focus back where it was; the sidebar button op
  await userEvent.keyboard('{Escape}');
  await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
  await expect.element(before).toHaveFocus();
- await screen.getByRole('button', { name: 'Search', exact: true }).click();
+ await screen.getByRole('button', { name: 'Search or jump to…', exact: true }).click();
  await expect.element(screen.getByRole('combobox')).toHaveFocus();
 });
 

@@ -34,7 +34,7 @@
   "sbViewMoveProjectDown": "Move down",
   "sbViewMoved": "{0} moved to place {1} of {2}",
   "sbViewDragHint": "Drag to reorder",
-  "sbViewAtFoot": "Always at the foot of the sidebar",
+  "sbViewAtFoot": "Always on the rail, after the places",
   "sbViewKeepOne": "More or Conversations stays shown: each opens this window.",
   "sbViewReset": "Reset view",
   "sbViewResetDone": "The sidebar is back to its default view",

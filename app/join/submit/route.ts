@@ -55,7 +55,7 @@ export async function POST(request:NextRequest) {
   }
   return NextResponse.json({company:link.company,role:link.role,member});
  }
- const landing=(slug:string)=>link.role==='guest'?`/c/${slug}/plan`:`/c/${slug}/home`;
+ const landing=(slug:string)=>link.role==='guest'?`/c/${slug}/plan`:`/c/${slug}/chats`;
  // Back to the form with the secret in the fragment, as the link carries it, so the next request does not. The name and
  // email the person typed go back in the fragment too, so the form shows them again after a refusal (#3466); no request
  // or log carries a fragment. The password never goes back.

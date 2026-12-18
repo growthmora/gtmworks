@@ -22,14 +22,21 @@ const label=(t:(key:string,...values:unknown[])=>string,count?:number)=>{ const 
 // drawn and live with each board's stream: it waits, empty, for the first read, and while the Engine does not answer it
 // keeps the Cards of the last good read. The board this browser chose plays no part. Outside a Company (`company` empty)
 // only the rows count.
+/**
+ * What waits on the reader, as the rail's Inbox and the pill count it: the rows of their list, as the Shell drew them until
+ * the sidebar's poll answers (#789), and the Cards of every board of the Company's Engine that wait on them (#841).
+ */
+export function useWaitingCount(company:string,drawnCount?:number) {
+ const polled=useSidebarApprovals(); const rows=polled??drawnCount;
+ const cards=useWaitingCards(company)?.length;
+ return rows===undefined||cards===undefined?undefined:rows+cards;
+}
+
 export function CountPill({href,company='',current:drawn,count:drawnCount}:{href:string,company?:string,current?:boolean,count?:number}) {
  const {t}=useI18n();
  // Current while Waiting on you is the page shown (app/shell-place).
  const place=useShellPlace(); const current=drawn??place.section==='approvals';
- // The sidebar's poll counts again while a page stays open (#789); until it answers, the Shell's count stands.
- const polled=useSidebarApprovals(); const rows=polled??drawnCount;
- const cards=useWaitingCards(company)?.length;
- const count=rows===undefined||cards===undefined?undefined:rows+cards;
+ const count=useWaitingCount(company,drawnCount);
  const seen=useRef<number|undefined>(undefined);
  const [pop,setPop]=useState(false);
  useEffect(()=>{

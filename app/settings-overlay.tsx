@@ -60,7 +60,7 @@ import { outsideAssistantGrants, outsideAssistantUses, companyOutsideAssistants 
 import { AssistantsWithAccess, CompanyAssistants, type CompanyAssistant, type OutsideAssistant } from './settings-assistants';
 import { ReadRegion } from './settled';
 import { YourProfile } from './settings-profile';
-import { PlanBoardChoices, LeaveAccount } from './settings-account-parts';
+import { DensityChoice, PlanBoardChoices, LeaveAccount } from './settings-account-parts';
 import { PersonFace } from './person-face';
 import { photoHref } from '@/lib/person-profile.mjs';
 
@@ -380,6 +380,7 @@ function AccountSection({t,slug,userId,planBoard,personName,role,roleName,compan
   {/* The look and the language are held (ADR 0070): gtmworks is dark and English only, so there is no switch to show. */}
   <section className="dp-sec" aria-labelledby="sov-held-look"><h4 className="dp-label" id="sov-held-look">{t('settingsThemeLanguageHeld')}</h4>
    <div className="panel-card"><p className="panel-empty">{t('settingsThemeLanguageHeldBody')}</p></div></section>
+  <DensityChoice/>
   {/* The person's own Plan board choices (#3418), where this Company has the Plan board on. */}
   {planBoard&&<PlanBoardChoices slug={slug} person={userId}/>}
   <MemberNote company={company} note={memberNote}/>

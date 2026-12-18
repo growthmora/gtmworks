@@ -15,7 +15,7 @@ export const tokensFile='addons/plan-board/public/tokens.css';
 export const labelsFile='addons/plan-board/label-colours.mjs';
 const root=join(dirname(fileURLToPath(import.meta.url)),'..');
 const design=readDesign(root);
-const { colour, fontFamily, fontSize, fontWeight, lineHeight, radius, shadow, space }=designValues(design);
+const { colour, fontFamily, fontSize, fontWeight, lineHeight, motion, radius, shadow, space }=designValues(design);
 /** The hues and shades a label takes, in the picker's order. */
 const labelHues=['green','yellow','orange','red','purple','blue','sky','lime','pink','black'];
 const shades=['subtle','plain','bold'];
@@ -39,6 +39,17 @@ export function planBoardTokens() {
   ['column',colour('gw-bg-sidebar')],['active',colour('gw-bg-active')],['border-1',colour('gw-border-1')],['border-2',colour('gw-border-2')],
   ['primary',colour('gw-primary')],['primary-hover',colour('gw-primary-hover')],['on-primary',colour('gw-on-primary')],
   ['btn2',colour('gw-btn2-bg')],['btn2-hover',colour('gw-btn2-hover')],['focus',colour('gw-focus')],['danger',colour('gw-danger-text')],
+  // The shell's look (#3701, design-reference-layout): its surfaces, lines, rows, frame and motion, so the board sits in
+  // the one frame every page has and moves as every page does (120/180/260ms, transform and opacity only).
+  ['bg-chrome',colour('gw-bg-chrome')],['bg-list',colour('gw-bg-list')],['bg-card',colour('gw-bg-card')],['bg-raise',colour('gw-bg-raise')],
+  ['bg-input',colour('gw-bg-input')],['bg-sunken',colour('gw-bg-sunken')],['line-1',colour('gw-line-1')],['line-2',colour('gw-line-2')],
+  ['wait',colour('gw-wait')],['on-wait',colour('gw-on-wait')],['ok',colour('gw-ok')],
+  ['fs-2xs',fontSize('gw-fs-2xs')],['fs-lg',fontSize('gw-fs-lg')],
+  ['row',space('gw-row')],['row-lg',space('gw-row-lg')],['row-touch',space('gw-row-touch')],['head-h',space('gw-head-h')],['top-h',space('gw-top-h')],
+  ['rail-w',space('gw-rail-w')],['panel-w',space('gw-panel-w')],['peek-w',space('gw-peek-w')],
+  ['dur-fast',motion('gw-dur-fast')],['dur',motion('gw-dur')],['dur-slow',motion('gw-dur-slow')],
+  ['dur-fast-out',motion('gw-dur-fast-out')],['dur-out',motion('gw-dur-out')],['dur-slow-out',motion('gw-dur-slow-out')],
+  ['ease-out',motion('gw-ease-out')],['ease-in',motion('gw-ease-in')],
   ['fs-xs',fontSize('gw-fs-xs')],['fs-sm',fontSize('gw-fs-sm')],['fs-base',fontSize('gw-fs-base')],['fs-msg',fontSize('gw-fs-msg')],['fs-xl',fontSize('gw-fs-xl')],
   ['fw-regular',fontWeight('gw-fw-regular')],['fw-medium',fontWeight('gw-fw-medium')],['fw-semibold',fontWeight('gw-fw-semibold')],
   ['space-xs',space('xs')],['space-sm',space('sm')],['space-md',space('md')],['space-lg',space('lg')],['list-width',space('board-column')],

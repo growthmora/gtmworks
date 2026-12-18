@@ -105,7 +105,7 @@
   "settingsFind.hermes": "engine, logs, dashboard, system, technical, diagnostics",
   "settingsFind.backup": "backups, restore, copy, export, save a copy, deleted",
   "settingsFind.profile": "your name, profile, photo, picture, username, bio",
-  "settingsFind.account": "language, appearance, theme, dark mode, sign out, log out, delete account, plan board, email notifications, password",
+  "settingsFind.account": "language, appearance, density, compact, comfortable, rows, theme, dark mode, sign out, log out, delete account, plan board, email notifications, password",
   "settingsFind.your-voice": "your voice, dictation, speaking, microphone, pace",
   "settingsFind.about": "version, release notes, licenses, updates",
   "settingsSideJob_vision": "Reading pictures",

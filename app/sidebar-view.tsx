@@ -123,7 +123,7 @@ export function SidebarSections({parts,working=[]}:{parts:Partial<Record<Sidebar
   :<Fragment key={key}>{parts[key]}</Fragment>)}</>;
 }
 
-/** A part drawn only while the person shows its section (More, in the foot). */
+/** A part drawn only while the person shows its section (the rail's More, #3701). */
 export function SidebarShown({section,children}:{section:SidebarSection,children:ReactNode}) {
  const {view}=useSidebarView();
  return view.sections.hidden.includes(section)?null:<>{children}</>;

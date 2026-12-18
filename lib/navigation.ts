@@ -1,16 +1,24 @@
 import { overlayHref, visibleSections } from './settings-overlay.mjs';
+import { moreSections } from './sidebar.mjs';
+import type { ShellIconName } from '@/components/shell-icon';
 // Settings › Recurring tasks' and Company knowledge's own addresses, which their sidebar entries open (#1826, #2062):
-// overlayHref(slug, key) without the Company's part, as every shellNav path is.
+// overlayHref(slug, key) without the Company's part, as every rail path is.
 export const routinesPath = 'settings?section=routines';
 export const knowledgePath = 'settings?section=knowledge';
-// Whether this Role sees the Settings section a sidebar entry opens, from the overlay's own rule (visibleSections).
+// Whether this Role sees the Settings section a rail entry opens, from the overlay's own rule (visibleSections).
 const opensSection = (role: string, key: string) => visibleSections(role).some(([name]) => name === key);
-// The sidebar's entries, as the approved reference lists them: Chats, Kanban board, Numbers, Activity log. Recurring
-// tasks (#1826) sits after the board and Company knowledge (#2062) last, each for every Role that may open its Settings
-// section, and opens that section: no second page. Numbers and Activity log open their own pages (#35, #11); the board
-// entry's count opens the Inbox.
-const shellNavAll = [['chat','chats','chat'], ['work/kanban','kanbanBoard','board'], [routinesPath,'settingsRoutines','repeat'], ['numbers','numbers','chart'], ['log','activityLog','history'], [knowledgePath,'settingsKnowledge','book']] as const;
-export const shellNav = (role: string) => shellNavAll.filter(([path]) => path !== routinesPath || opensSection(role, 'routines')).filter(([path]) => path !== knowledgePath || opensSection(role, 'knowledge'));
+// The rail's places (#3701, design-reference-layout: the rail and the phone's tab bar), in its order: [key, path, message
+// key, icon]. Chats opens the main Agent's Team chat (the Shell names its address), Work the Work page, which holds the
+// Plan board and the Kanban board as its two tabs, and Inbox what waits on the reader. The rail replaces the sidebar's
+// entries (FEATURES §1): Kanban board is Work's Kanban tab, the Plan board's entry its Plan tab.
+export const railPlaces = [['chats','chat','chats','chat'], ['agents','agents','teamAgents','team'], ['work','work','work','board'], ['inbox','approvals','inbox','inbox'], ['numbers','numbers','numbers','chart']] as const;
+// The phone's tab bar (design-reference-layout app/agents.js: Chats, Work, Inbox, Agents, More): the rail's places a thumb reaches most.
+export const tabPlaces = ['chats','work','inbox','agents'] as const;
+// The rail's More menu: the Company's pages and Settings sections the rail has no place for, each for every Role that may
+// open it: Activity log, Recurring tasks (#1826) and Company knowledge (#2062), which open their Settings section, then
+// what the sidebar's More held (#3418, lib/sidebar.mjs moreSections): Home, Skills, Library and Usage.
+const railMoreAll = [['log','activityLog','history'], [routinesPath,'settingsRoutines','repeat'], [knowledgePath,'settingsKnowledge','book'], ...moreSections as [string,string,ShellIconName][]] as [string,string,ShellIconName][];
+export const railMore = (role: string) => railMoreAll.filter(([path]) => path !== routinesPath || opensSection(role, 'routines')).filter(([path]) => path !== knowledgePath || opensSection(role, 'knowledge'));
 // Every company section the page at /c/<slug>/<section> draws, and its title. The old sections the reference has no
 // place for are gone (#1335): an address with a newer place is sent on to it there, and the rest are not found. The board
 // is the Kanban board at work/kanban (#2154), and Waiting on you is its own page at approvals (ADR 0050).

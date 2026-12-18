@@ -115,7 +115,7 @@ test('the sidebar button opens the sheet with the keyboard in the search field, 
  const screen = await render(shell());
  await expect.element(appsButton()).toHaveAttribute('aria-haspopup', 'dialog');
  const open = async () => {
-  await screen.getByRole('button', { name: /^Connect apps/ }).click();
+  await screen.getByRole('menuitem', { name: /^Connect apps/ }).click();
   await expect.element(screen.getByRole('dialog', { name: 'Connect apps' }), busyBrowser).toBeVisible();
   await expect.element(screen.getByRole('searchbox', { name: 'Search apps' }), busyBrowser).toHaveFocus();
  };
@@ -133,7 +133,7 @@ test('the count on the button is the sheet\'s badge, read once after the page is
  const screen = await render(shell());
  await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
  expect(seen.reads).toBe(1);
- await screen.getByRole('button', { name: /^Connect apps/ }).click();
+ await screen.getByRole('menuitem', { name: /^Connect apps/ }).click();
  await expect.element(screen.getByRole('dialog').getByText('1 connected')).toBeVisible();
  expect(seen.reads).toBe(2);
 });
@@ -149,7 +149,7 @@ test('when the signed-in person changes, the apps held for the one before are no
  await screen.rerender(shell(false, 'c-handover', 'p-member'));
  await expect.poll(() => seen.reads).toBe(2);
  expect(appsButton().textContent).toBe('Connect apps');
- await screen.getByRole('button', { name: /^Connect apps/ }).click();
+ await screen.getByRole('menuitem', { name: /^Connect apps/ }).click();
  await expect.element(screen.getByRole('searchbox', { name: 'Search apps' })).toHaveFocus();
  expect(dialog().querySelectorAll('.app-card, .apps-count, .tpl-cats')).toHaveLength(0);
  await userEvent.keyboard('{Escape}');
@@ -221,7 +221,7 @@ test('while the apps are being read the sheet draws its head with the search fie
  engine('hang');
  const screen = await render(shell());
  expect(appsButton().textContent).toBe('Connect apps');
- await screen.getByRole('button', { name: /^Connect apps/ }).click();
+ await screen.getByRole('menuitem', { name: /^Connect apps/ }).click();
  await expect.element(screen.getByRole('searchbox', { name: 'Search apps' })).toHaveFocus();
  expect(dialog().querySelectorAll('.app-card, .apps-count, .tpl-cats')).toHaveLength(0);
 });
@@ -229,7 +229,7 @@ test('while the apps are being read the sheet draws its head with the search fie
 test('an Engine that cannot be read leaves the count out of the button, and the sheet says only so, as Settings does', async () => {
  engine(null);
  const screen = await render(shell());
- await screen.getByRole('button', { name: /^Connect apps/ }).click();
+ await screen.getByRole('menuitem', { name: /^Connect apps/ }).click();
  await expect.element(screen.getByText(text.unreadable)).toBeVisible();
  expect(dialog().querySelectorAll('.tpl-empty')).toHaveLength(0);
  await userEvent.keyboard('{Escape}');
@@ -240,7 +240,7 @@ test('an Engine that cannot be read leaves the count out of the button, and the 
 test('an app\'s button opens its page inside the sheet with no change of address, and back returns to the list on that button', async () => {
  engine(items);
  const screen = await render(shell());
- await screen.getByRole('button', { name: /^Connect apps/ }).click();
+ await screen.getByRole('menuitem', { name: /^Connect apps/ }).click();
  await screen.getByRole('button', { name: 'Manage Klaviyo' }).click();
  await expect.element(screen.getByRole('heading', { name: 'Klaviyo' })).toBeVisible();
  await expect.element(screen.getByRole('button', { name: 'Back to all apps' })).toHaveFocus();
@@ -257,7 +257,7 @@ test('an app\'s button opens its page inside the sheet with no change of address
 test('Disconnect in the sheet returns to the list and reads the apps again, keeping the keyboard on the app\'s button', async () => {
  const seen = engine(items, () => ({ status: 'off' }));
  const screen = await render(shell());
- await screen.getByRole('button', { name: /^Connect apps/ }).click();
+ await screen.getByRole('menuitem', { name: /^Connect apps/ }).click();
  await screen.getByRole('button', { name: 'Manage Klaviyo' }).click();
  await screen.getByRole('button', { name: 'Disconnect Klaviyo' }).click();
  const reads = seen.reads;
@@ -274,7 +274,7 @@ test('while a sign-in is being followed, back is marked unavailable and stays on
  vi.stubGlobal('open', vi.fn(() => ({ opener: {}, location: { href: 'about:blank' }, close: vi.fn() })));
  engine(items, signingIn);
  const screen = await render(shell());
- await screen.getByRole('button', { name: /^Connect apps/ }).click();
+ await screen.getByRole('menuitem', { name: /^Connect apps/ }).click();
  await screen.getByRole('button', { name: 'Connect Canva' }).click();
  await expect.element(screen.getByRole('button', { name: 'Back to all apps' })).not.toHaveAttribute('aria-disabled');
  await screen.getByRole('button', { name: 'Connect', exact: true }).click();
@@ -290,7 +290,7 @@ test('closing the sheet while a sign-in is followed cancels it, closes the vendo
  vi.stubGlobal('open', vi.fn(() => opened));
  const seen = engine(items, signingIn);
  const screen = await render(shell());
- await screen.getByRole('button', { name: /^Connect apps/ }).click();
+ await screen.getByRole('menuitem', { name: /^Connect apps/ }).click();
  await screen.getByRole('button', { name: 'Connect Canva' }).click();
  await screen.getByRole('button', { name: 'Connect', exact: true }).click();
  await expect.element(screen.getByText('Finish signing in to Canva in its window.')).toBeVisible();
@@ -299,7 +299,7 @@ test('closing the sheet while a sign-in is followed cancels it, closes the vendo
  await expect.element(screen.getByText('The sign-in to Canva was cancelled.')).toBeVisible();
  expect(seen.steps.at(-1)).toEqual({ company: expect.any(String), agent: '3a000000-0000-0000-0000-000000000011', app: 'canva', action: 'cancel', keepalive: true });
  expect(opened.close).toHaveBeenCalledTimes(1);
- await screen.getByRole('button', { name: /^Connect apps/ }).click();
+ await screen.getByRole('menuitem', { name: /^Connect apps/ }).click();
  await expect.element(screen.getByRole('button', { name: 'Connect Canva' })).toBeVisible();
 });
 
@@ -307,7 +307,7 @@ test('a read that fails after a good one changes nothing: the count stays and th
  vi.stubGlobal('open', vi.fn(() => ({ opener: {}, location: { href: 'about:blank' }, close: vi.fn() })));
  const seen = engine(items, body => body.action === 'connect' ? { url: 'https://auth.notion.example/authorize?state=s' } : { status: 'connected' });
  const screen = await render(shell());
- await screen.getByRole('button', { name: /^Connect apps/ }).click();
+ await screen.getByRole('menuitem', { name: /^Connect apps/ }).click();
  await screen.getByRole('button', { name: 'Reconnect Notion' }).click();
  seen.read = 'fail';
  const reads = seen.reads;
@@ -320,7 +320,7 @@ test('a read that fails after a good one changes nothing: the count stays and th
 test('a Member who is not the Owner opens the sheet and reads the states with no button', async () => {
  engine(items);
  const screen = await render(shell(false));
- await screen.getByRole('button', { name: /^Connect apps/ }).click();
+ await screen.getByRole('menuitem', { name: /^Connect apps/ }).click();
  await expect.element(screen.getByText(text.subOther)).toBeVisible();
  await expect.element(screen.getByRole('dialog').getByText('Needs attention')).toBeVisible();
  expect(dialog().querySelectorAll('.app-card button, .app-card a')).toHaveLength(0);
@@ -343,7 +343,7 @@ test('an app whose test never reached the Engine says it could not be checked, a
   return Promise.resolve(new Response(JSON.stringify({ apps: unchecked }), { status: 200 }));
  });
  const screen = await render(shell(true, 'c-unchecked'));
- await screen.getByRole('button', { name: /^Connect apps/ }).click();
+ await screen.getByRole('menuitem', { name: /^Connect apps/ }).click();
  const card = dialog().querySelector('[aria-labelledby="app-t-linear"]')!;
  expect(card.textContent).toContain(text.stateUnchecked);
  expect(card.querySelector('[aria-label="Reconnect Linear"]'), 'an unchecked app is never shown as needing a new sign-in').toBeNull();
@@ -364,7 +364,7 @@ test('on a phone the sheet opened from the drawer holds Tab, and Escape closes t
  engine(items);
  const screen = await render(<><Frame sidebar={shell()}><PageFrame title="Home"><a href="#card">A card on the page</a></PageFrame></Frame></>);
  await screen.getByRole('button', { name: 'Open menu' }).click();
- await screen.getByRole('button', { name: /^Connect apps/ }).click();
+ await screen.getByRole('menuitem', { name: /^Connect apps/ }).click();
  await expect.element(screen.getByRole('searchbox', { name: 'Search apps' })).toHaveFocus();
  const stayed: string[] = [];
  for (let step = 0; step < 120; step++) { await userEvent.keyboard('{Tab}'); const at = document.activeElement; stayed.push(at === document.body ? 'left the document' : dialog().contains(at) ? 'in the sheet' : `behind it: ${at?.outerHTML.slice(0, 60)}`); }
@@ -379,11 +379,11 @@ test('on a phone the sheet opened from the drawer holds Tab, and Escape closes t
 test('the next page shows the count read a moment ago, with no read of its own', async () => {
  const seen = engine(items);
  const first = await render(shell(true, 'c-kept'));
- await expect.element(first.getByRole('button', { name: 'Connect apps 1 connected · 1 to reconnect' })).toBeVisible();
+ await expect.element(first.getByRole('menuitem', { name: 'Connect apps 1 connected · 1 to reconnect' })).toBeVisible();
  await first.unmount();
  seen.read = 'hang';
  const next = await render(shell(true, 'c-kept'));
- await expect.element(next.getByRole('button', { name: 'Connect apps 1 connected · 1 to reconnect' })).toBeVisible();
+ await expect.element(next.getByRole('menuitem', { name: 'Connect apps 1 connected · 1 to reconnect' })).toBeVisible();
  expect(seen.reads, 'a read under a minute old is kept').toBe(1);
 });
 
@@ -418,7 +418,7 @@ test('opening the sheet reads the apps again and keeps each tested app\'s state 
  await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
  const held: (() => void)[] = [];
  seen.test = app => new Promise(resolve => held.push(() => void answer(app).then(resolve)));
- await screen.getByRole('button', { name: /^Connect apps/ }).click();
+ await screen.getByRole('menuitem', { name: /^Connect apps/ }).click();
  await expect.poll(() => seen.lists).toBe(2);
  await expect.poll(() => seen.tests.length).toBe(4);
  const card = (key: string) => dialog().querySelector(`[aria-labelledby="app-t-${key}"] .app__state`)?.textContent;
@@ -439,11 +439,11 @@ test('opening the sheet again before the new tests answer keeps each tested app\
  const screen = await render(shell(true, 'c-reopened'));
  await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
  seen.test = hang;
- await screen.getByRole('button', { name: /^Connect apps/ }).click();
+ await screen.getByRole('menuitem', { name: /^Connect apps/ }).click();
  await expect.poll(() => seen.tests.length).toBe(4);
  await userEvent.keyboard('{Escape}');
  await expect.poll(() => dialog()).toBeNull();
- await screen.getByRole('button', { name: /^Connect apps/ }).click();
+ await screen.getByRole('menuitem', { name: /^Connect apps/ }).click();
  await expect.poll(() => seen.tests.length).toBe(6);
  const card = (key: string) => dialog().querySelector(`[aria-labelledby="app-t-${key}"] .app__state`)?.textContent;
  expect([card('klaviyo'), card('notion')], 'the last answered test\'s states, through a second read').toEqual(['Connected', 'Needs attention']);
@@ -457,7 +457,7 @@ test('after an app is changed, each app that is on reads checking again until it
  await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
  seen.test = hang;
  await appsChanged({ company: 'c-changed', person: 'p-owner' });
- await screen.getByRole('button', { name: /^Connect apps/ }).click();
+ await screen.getByRole('menuitem', { name: /^Connect apps/ }).click();
  await expect.poll(() => dialog().querySelector('[aria-labelledby="app-t-klaviyo"] .app__state')?.textContent).toBe(text.stateChecking);
  // #2513: while a test has not answered, no connected number is told: the sidebar says none, the sheet says "Checking…".
  expect(appsButton().textContent).toBe('Connect apps');
@@ -478,7 +478,7 @@ test('a test that never answers leaves its app checking, not the state the last 
  // moved on to each of them, and the list says when the last is given up (#2752, #2736).
  vi.useFakeTimers({ toFake: ['setTimeout'] });
  try {
-  await screen.getByRole('button', { name: /^Connect apps/ }).click();
+  await screen.getByRole('menuitem', { name: /^Connect apps/ }).click();
   // Known end: the two apps that are on are each asked once at the first read, once as the sheet opens and five times more.
   await expect.poll(() => askedHere().length).toBe(4);
   expect(askedHere().slice(2).sort(), 'the sheet opening tests each app that is on').toEqual(['klaviyo', 'notion']);
@@ -504,7 +504,7 @@ test('the list is busy while the apps and their tests are read, and settles when
  // A retry an earlier test's page left on the real clock may land here at any moment (the queue run of #3108 met one): one
  // is sent, so the count of this page's own tests never rests on luck.
  void fetch('/api/company-apps?company=c-earlier&test=klaviyo');
- await screen.getByRole('button', { name: /^Connect apps/ }).click();
+ await screen.getByRole('menuitem', { name: /^Connect apps/ }).click();
  await expect.poll(() => held.length).toBe(4);
  const body = dialog().querySelector('#apps-body')!;
  expect(body.getAttribute('aria-busy'), 'tests still out').toBe('true');
