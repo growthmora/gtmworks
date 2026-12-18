@@ -71,6 +71,8 @@ REFUSED = re.compile(r"moderation|safety|content[ _-]?policy|policy[ _-]?violati
 OPENAI_OUT = re.compile(r"HTTP (?:429|401|403|5\d\d)\b|usage[ _-]?limit|rate[ _-]?limit|too many requests|quota|timed? ?out|timeout|"
                         r"connection attempts failed|connect(?:ion)? ?(?:error|refused|reset)|temporarily unavailable|"
                         r"name or service not known|via Codex auth failed:\s*$", re.I)
+# The month a broken ledger line names, from its ``month`` or the start of its ``at`` (#3716).
+LEDGER_MONTH = re.compile(rb'"(?:month|at)"\s*:\s*"(\d{4}-\d{2})')
 # What OpenAI said, kept short in the ledger and in an error.
 SAID_LIMIT = 300
 
@@ -147,6 +149,10 @@ def ledger_path() -> Path:
     return _root() / "plugin-data" / "gtmworks" / "image-fallback" / "ledger.jsonl"
 
 
+def _now() -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
 def month(now=None) -> str:
     return time.strftime("%Y-%m", time.gmtime(time.time() if now is None else now))
 
@@ -157,7 +163,8 @@ class Unreadable(Exception):
 
 def spent(path: Path, this_month: str) -> float:
     """The month's spending from the ledger: each reservation's price, less the reservations released as never paid
-    (#3713 review). A line that cannot be read raises ``Unreadable``, never counts as nothing."""
+    (#3713 review). A line of this month, or of no readable month, that cannot be read raises ``Unreadable``, never
+    counts as nothing; a broken line of an earlier month is skipped (#3716)."""
     reserved, released = {}, set()
     try:
         lines = path.read_bytes().split(b"\n")
@@ -186,12 +193,9 @@ def spent(path: Path, this_month: str) -> float:
     return round(sum(value for key, value in reserved.items() if key not in released), 6)
 
 
-MONTH_OF = re.compile(rb'"(?:month|at)"\s*:\s*"(\d{4}-\d{2})')
-
-
 def _month_of(raw: bytes):
     """The month a broken ledger line names, from its ``month`` or the start of its ``at``; None when it names none."""
-    found = MONTH_OF.search(raw)
+    found = LEDGER_MONTH.search(raw)
     return found.group(1).decode("ascii") if found else None
 
 
@@ -346,7 +350,7 @@ def fallback(prompt, aspect, said, save_b64_image, success_response, error_respo
         # Google's answer says nothing was made; a call with no answer keeps it, as it may have been paid.
         reservation = uuid.uuid4().hex
         try:
-            _append(path, {"id": reservation, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            _append(path, {"id": reservation, "at": _now(),
                            "month": this_month, "model": name, "size": SIZE, "price_usd": cost, "profile": _profile(),
                            "openai": said})
         except OSError as error:
@@ -355,7 +359,7 @@ def fallback(prompt, aspect, said, save_b64_image, success_response, error_respo
 
         def release(error, error_type):
             try:
-                _append(path, {"released": reservation, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
+                _append(path, {"released": reservation, "at": _now()})
             except OSError:
                 pass  # a release not written keeps the image counted, which only spends less
             return fail(error, error_type)
@@ -372,7 +376,9 @@ def fallback(prompt, aspect, said, save_b64_image, success_response, error_respo
             return release(mime, kind)
         extension = {"image/jpeg": "jpg", "image/webp": "webp"}.get(mime, "png")
         try:
-            _append(path, {"made": reservation, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "usage": answer.get("usageMetadata") if isinstance(answer, dict) else None})
+            # Its ``at`` gives the line a readable month, so a broken one of an earlier month stops nothing (#3716).
+            _append(path, {"made": reservation, "at": _now(),
+                           "usage": answer.get("usageMetadata") if isinstance(answer, dict) else None})
         except OSError:
             pass  # the image is counted by its reservation already
         try:
