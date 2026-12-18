@@ -27,12 +27,18 @@ profile_config = {}
 env = {'GEMINI_API_KEY': 'test-gemini-key'}
 openai_answer = {}
 asked = []
+gemini_status = [200]
 PNG = base64.b64encode(b'\x89PNG\r\n\x1a\n' + b'gemini').decode('ascii')
 
 class Gemini(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         asked.append({'path': self.path, 'key': self.headers.get('x-goog-api-key'), 'body': body})
+        if gemini_status[0] != 200:
+            self.send_response(gemini_status[0])
+            self.send_header('Content-Length', '0')
+            self.end_headers()
+            return
         answer = json.dumps({'candidates': [{'content': {'parts': [{'inlineData': {'mimeType': 'image/png', 'data': PNG}}]},
                                              'finishReason': 'STOP'}]}).encode('utf-8')
         self.send_response(200)
@@ -113,7 +119,17 @@ provider = registered[0]
 ledger = fallback.ledger_path()
 
 def read_ledger():
-    return [json.loads(line) for line in ledger.read_text().splitlines()] if ledger.exists() else []
+    found = []
+    for line in (ledger.read_text().splitlines() if ledger.exists() else []):
+        try:
+            found.append(json.loads(line))
+        except ValueError:
+            pass
+    return found
+
+def charges():
+    # The ledger's reservations: each counted image, before Google was asked for it.
+    return [entry for entry in read_ledger() if 'price_usd' in entry]
 
 said = {'name': provider.name, 'schema': provider.get_setup_schema()}
 # Available only to a profile that names it, with a Gemini key: never a second backend for a profile that names none.
@@ -130,7 +146,7 @@ def run(label, answer, **kwargs):
     openai_answer.update(answer)
     before = len(asked)
     said[label] = {'result': provider.generate(kwargs.pop('prompt', 'a red kite over Cairo'), kwargs.pop('aspect', 'portrait'), **kwargs),
-                   'gemini_calls': len(asked) - before, 'ledger': read_ledger()}
+                   'gemini_calls': len(asked) - before, 'ledger': charges(), 'lines': read_ledger()}
 
 # With no cap, Gemini is never called: no cap is a cap of zero.
 out = {'success': False, 'image': None, 'error_type': 'api_error',
@@ -155,10 +171,33 @@ run('server_error', {'success': False, 'image': None, 'error_type': 'api_error',
 # Last month's images do not count against this one.
 lines = read_ledger()
 for entry in lines:
-    entry['month'] = '2000-01'
+    if 'month' in entry:
+        entry['month'] = '2000-01'
 ledger.write_text(''.join(json.dumps(entry) + '\n' for entry in lines))
 run('new_month', {'success': False, 'image': None, 'error_type': 'api_error',
                   'error': 'OpenAI image generation via Codex auth failed: timed out'})
+# A Gemini call Google refused is released: nothing was made, so nothing is counted.
+gemini_status[0] = 500
+run('gemini_down', out)
+said['gemini_down_spent'] = fallback.spent(ledger, fallback.month())
+gemini_status[0] = 200
+# A ledger that cannot be written before the call: Google is never asked.
+real_append = fallback._append
+def broken(path, entry):
+    raise OSError('read-only file system')
+fallback._append = broken
+run('unwritable', out)
+fallback._append = real_append
+# A price of zero is never taken, and a month with no cap spends nothing whatever the price.
+config['image_gen']['codex-gemini']['price_usd'] = 0
+said['zero_price'] = fallback.price()
+config['image_gen']['codex-gemini']['monthly_caps_usd'] = {}
+run('zero_price_no_cap', out)
+config['image_gen']['codex-gemini']['monthly_caps_usd'] = {fallback.month(): 5}
+# A line that cannot be read is unknown spending: nothing more is spent until a person mends it.
+with open(ledger, 'a') as handle:
+    handle.write('{not json\n')
+run('unreadable', out)
 env.clear()
 said['available_no_key'] = provider.is_available()
 run('no_key', out)
@@ -202,6 +241,9 @@ test('an Agent\'s images fall back to Gemini when OpenAI is out, never after a r
   assert.equal(said.asked.body.contents[0].parts[0].text,'a red kite over Cairo');
   assert.deepEqual(said.asked.body.generationConfig.imageConfig,{aspectRatio:'2:3',imageSize:'2K'});
   assert.equal(said.limited.ledger.length,1);
+  // Counted before Google was asked, then marked made.
+  assert.deepEqual(said.limited.lines.map(line=>Object.keys(line).find(key=>['price_usd','made','released'].includes(key))),['price_usd','made']);
+  assert.equal(said.limited.lines[1].made,said.limited.ledger[0].id);
   assert.equal(said.limited.ledger[0].price_usd,0.06);
   assert.equal(said.limited.ledger[0].profile,'ag-'+'c'.repeat(32));
   assert.match(said.limited.ledger[0].openai,/HTTP 429/);
@@ -232,10 +274,27 @@ test('an Agent\'s images fall back to Gemini when OpenAI is out, never after a r
   // A new month starts from nothing; a timeout is OpenAI out.
   assert.equal(said.new_month.gemini_calls,1);
   assert.equal(said.new_month.result.success,true);
+  // A Gemini call Google refused is released and counts nothing: the month holds the new month's one image only.
+  assert.equal(said.gemini_down.gemini_calls,1);
+  assert.equal(said.gemini_down.result.success,false);
+  assert.match(said.gemini_down.result.error,/Gemini returned HTTP 500/);
+  assert.equal(said.gemini_down.lines.at(-1).released,said.gemini_down.ledger.at(-1).id);
+  assert.equal(said.gemini_down_spent,0.06);
+  // A ledger that cannot be written: Google is never asked.
+  assert.equal(said.unwritable.gemini_calls,0);
+  assert.equal(said.unwritable.result.error_type,'io_error');
+  // A price of zero is not taken; a month with no cap spends nothing.
+  assert.equal(said.zero_price,0.06);
+  assert.equal(said.zero_price_no_cap.gemini_calls,0);
+  assert.equal(said.zero_price_no_cap.result.error_type,'monthly_cap_reached');
+  // An unreadable ledger line stops the fallback and names the line.
+  assert.equal(said.unreadable.gemini_calls,0);
+  assert.equal(said.unreadable.result.error_type,'ledger_unreadable');
+  assert.match(said.unreadable.result.error,/line \d+ of .*ledger\.jsonl/);
   // With no Gemini key there is no fallback, and the error says so.
   assert.equal(said.no_key.gemini_calls,0);
   assert.equal(said.no_key.result.error_type,'auth_required');
   assert.match(said.no_key.result.error,/GEMINI_API_KEY/);
-  assert.equal(said.openai_calls,12);
+  assert.equal(said.openai_calls,16);
  } finally { rmSync(dir,{recursive:true,force:true}); }
 });
