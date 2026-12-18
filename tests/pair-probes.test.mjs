@@ -1,0 +1,92 @@
+// The pair proof's probes on a thread of their own (#3687): the proof's own work (a browser, a log read, its evidence)
+// can hold its event loop, and a probe sharing that loop was sent late and its answer read late, so the proof counted
+// its own pause as the install's wait. These probe a local server while the test's own thread is held.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { performance } from 'node:perf_hooks';
+import { probeThread } from '../scripts/pair-probes.mjs';
+
+const serve=async(handler)=>{ const server=createServer(handler); await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve)); return {server,origin:`http://127.0.0.1:${server.address().port}`}; };
+const page=(request,response)=>{
+ const url=new URL(request.url,'http://x');
+ if(url.pathname==='/sign-in') { response.end(`<html data-dpl-id="${request.headers.cookie?'none':'build-b'}">`); return; }
+ if(url.pathname==='/api/health') { response.end('{}'); return; }
+ if(url.pathname==='/api/me') { response.setHeader('content-type','application/json'); response.end(JSON.stringify({role:request.headers.cookie==='m=1'?'contributor':'viewer'})); return; }
+ if(url.pathname==='/b/7') { response.end('<main data-board="7" data-plan-board-version="1.2.0">'); return; }
+ response.statusCode=404; response.end();
+};
+
+/** A server in a process of its own, which answers while the test's thread is held. */
+const serveApart=async()=>{
+ const child=spawn(process.execPath,['-e',`const s=require('node:http').createServer((q,a)=>a.end('{}')).listen(0,'127.0.0.1',()=>console.log(s.address().port))`],{stdio:['ignore','pipe','inherit']});
+ const [port]=await once(child.stdout,'data');
+ return {origin:`http://127.0.0.1:${String(port).trim()}`,close:()=>child.kill()};
+};
+
+test('a probe goes on being sent and read on time while the proof\'s own thread is held', async () => {
+ const server=await serveApart();
+ const origin=server.origin;
+ const started=performance.now();
+ const now=()=>Math.round((performance.now()-started)*10)/10;
+ const journeys={};
+ const probes=probeThread({origin,cadence:50,clockBase:performance.timeOrigin+started,journeys,builds:{A:'build-a',B:null}},[{name:'health',path:'/api/health',check:'ok'}]);
+ await new Promise(resolve=>setTimeout(resolve,300));
+ const heldFrom=now();
+ for(const end=performance.now()+700;performance.now()<end;) { /* the proof's thread busy */ }
+ const heldTo=now();
+ await new Promise(resolve=>setTimeout(resolve,200));
+ await probes.stop();
+ server.close();
+ const samples=journeys.health;
+ const during=samples.filter(sample=>sample.at>heldFrom&&sample.end<heldTo);
+ assert.ok(during.length>=8,`the probe was sent while the thread was held (${during.length} samples inside ${heldTo-heldFrom} ms)`);
+ const gaps=samples.slice(1).map((sample,i)=>sample.at-Math.max(samples[i].at+50,samples[i].end));
+ assert.ok(Math.max(...gaps)<40,`each send is on time: the latest was ${Math.max(...gaps)} ms late`);
+ assert.ok(samples.every(sample=>sample.ok&&sample.end-sample.at<100),'no answer is read late');
+});
+
+test('each journey keeps its own check, and the generation of a page by the builds the proof names, B named later', async () => {
+ const {server,origin}=await serve(page);
+ const journeys={};
+ const probes=probeThread({origin,cadence:20,clockBase:performance.timeOrigin,journeys,builds:{A:'build-a',B:null}},[
+  {name:'signed-out page',path:'/sign-in',cookie:'',check:'visit'},
+  {name:'stale cookie page',path:'/sign-in',cookie:'s=1',check:'visit'},
+  {name:'Add-on API',path:'/api/me',cookie:'m=1',check:'member'},
+  {name:'viewer API',path:'/api/me',cookie:'v=1',check:'member'},
+  {name:'Plan board through the gate',path:'/b/7',cookie:'m=1',check:'board',board:'7'},
+  {name:'missing board',path:'/b/8',cookie:'m=1',check:'board',board:'8'},
+ ]);
+ await new Promise(resolve=>setTimeout(resolve,150));
+ probes.builds({A:'build-a',B:'build-b'});
+ await new Promise(resolve=>setTimeout(resolve,150));
+ await probes.stop();
+ await probes.stop();
+ server.close();
+ const visits=journeys['signed-out page'];
+ assert.ok(visits.some(sample=>!sample.ok&&sample.identity===null),'a page naming no build the proof knows is no generation');
+ assert.ok(visits.at(-1).ok&&visits.at(-1).identity==='B','once B is named its page is B\'s');
+ assert.ok(journeys['stale cookie page'].every(sample=>!sample.ok&&sample.status===200));
+ assert.ok(journeys['Add-on API'].every(sample=>sample.ok&&sample.status===200));
+ assert.ok(journeys['viewer API'].every(sample=>!sample.ok));
+ assert.ok(journeys['Plan board through the gate'].every(sample=>sample.ok&&sample.addon==='1.2.0'));
+ assert.ok(journeys['missing board'].every(sample=>!sample.ok&&sample.status===404));
+ const count=visits.length;
+ await new Promise(resolve=>setTimeout(resolve,100));
+ assert.equal(visits.length,count,'a stopped probe sends nothing more');
+});
+
+test('a refused connection is a failed sample marked closed, and the probe goes on', async () => {
+ const {server,origin}=await serve(page);
+ await new Promise(resolve=>server.close(resolve));
+ const journeys={};
+ const probes=probeThread({origin,cadence:30,clockBase:performance.timeOrigin,journeys,builds:{A:'a',B:null}},[{name:'health',path:'/api/health',check:'ok'}]);
+ await new Promise(resolve=>setTimeout(resolve,200));
+ await probes.stop();
+ const samples=journeys.health;
+ assert.ok(samples.length>=3);
+ assert.ok(samples.every(sample=>sample.ok===false&&typeof sample.error==='string'&&typeof sample.closed==='boolean'));
+ assert.match(samples[0].error,/ECONNREFUSED/);
+});

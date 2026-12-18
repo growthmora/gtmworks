@@ -49,6 +49,7 @@ import { acknowledgedWrite, destinationsOf, evidenceFormat, failoverWitness, fai
 import { ownerKey, ownerKeyHeader, openTurnsPath } from '../lib/open-turns-read.mjs';
 import { logged, pairField, pairLogFile, readGatewayLog, routedConf as pairRoutedConf, slowServed } from './pair-routing.mjs';
 import { routeBack } from './pair-route-back.mjs';
+import { generationIn, probeThread } from './pair-probes.mjs';
 
 const origin=process.env.APP_ORIGIN||'http://127.0.0.1:3000';
 const anon=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, service=process.env.SUPABASE_SERVICE_ROLE_KEY, engineKey=process.env.ENGINE_KEY;
@@ -236,10 +237,7 @@ const statics={A:new Set(),B:new Set()};
 const digests={A:new Map(),B:new Map()};
 /** The generation a page or RSC answer names by its build's identity (Next's deploymentId: the page's `data-dpl-id` and
  * every file it loads, `?dpl=<id>`), `mixed` when it names both, null when none. */
-const generationOf=(/** @type {string} */ text)=>{
- const a=Boolean(builds.A&&text.includes(builds.A)), b=Boolean(builds.B&&text.includes(builds.B));
- return a&&b?'mixed':a?'A':b?'B':null;
-};
+const generationOf=(/** @type {string} */ text)=>generationIn(text,builds);
 /** The generation a static file belongs to: the one build that has it, or null when both have it. */
 const staticOf=(/** @type {string} */ path)=>{ const a=statics.A.has(path), b=statics.B.has(path); return a&&!b?'A':b&&!a?'B':null; };
 /** A running container's build identity (scripts/pair-build-identity.mjs), read from its own `.next` folder. */
@@ -264,23 +262,6 @@ async function identityOfImage(image,name) {
  // in the evidence.
  try { await docker('POST',`/containers/${Id}/start`); return {...await buildOf(Id),key:await actionKeyOf(Id)}; }
  finally { await docker('DELETE',`/containers/${Id}?force=true`).catch(()=>null); }
-}
-
-// ---- Probes ---------------------------------------------------------------------------------------------------------
-/** A journey probed one request at a time every `cadence` ms until stopped, each sample on the run's monotonic clock. */
-function probe(name,ask) {
- const samples=[]; evidence.journeys[name]=samples;
- let running=true;
- const loop=(async()=>{
-  while(running) {
-   const at=now();
-   try { samples.push({at,...await ask(),end:now()}); }
-   catch(error) { const message=String(/** @type {Error} */ (error)?.cause?.code??/** @type {Error} */ (error)?.message??error); samples.push({at,end:now(),ok:false,error:message.slice(0,120),closed:/RESET|SOCKET|closed|terminated/i.test(message)}); }
-   const wait=cadence-(now()-at);
-   if(wait>0) await sleep(wait);
-  }
- })();
- return {samples,stop:async()=>{ running=false; await loop; }};
 }
 
 // ---- The fake model, held Turns and the Engine ----------------------------------------------------------------------
@@ -393,7 +374,8 @@ async function route(conf,why,identities=null,{during=null,after=null,settle=tru
 
 // ---- Run ------------------------------------------------------------------------------------------------------------
 const browser=await chromium.launch();
-/** @type {any[]} */ const probes=[];
+/** The journeys probed every `cadence` ms from the baseline to the end, on a thread of their own (scripts/pair-probes.mjs):
+ * the run's own work on this thread never sends a probe late or reads its answer late (#3687). @type {any[]} */ const probes=[];
 let candidate=null, model=null;
 /** The repeat build's Server Actions key, read with its identity, for the exposure scan only (never in the evidence). */
 let repeatKey=null;
@@ -531,14 +513,16 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
 
  // ---- Probes, continuous from here to the end: warm-up, switch, recovery, adverse cases ----
  phase('baseline: A alone, no update');
- const visitProbe=(cookie,path)=>async()=>{ const answer=await call('GET',path,cookie,undefined,{timeout:10000}); return {ok:answer.status===200&&generationOf(answer.text)!==null,status:answer.status,identity:generationOf(answer.text)}; };
- probes.push(probe('signed-out page',visitProbe('','/sign-in')));
- probes.push(probe('member page',visitProbe(member.cookie,`/c/${slug}/home`)));
- probes.push(probe('Add-on API',async()=>{ const answer=await call('GET',`${addonPath}/api/me`,member.cookie,undefined,{timeout:10000}); return {ok:answer.status===200&&answer.body?.role==='contributor',status:answer.status}; }));
- probes.push(probe('health',async()=>{ const answer=await call('GET','/api/health','',undefined,{timeout:10000}); return {ok:answer.status===200,status:answer.status}; }));
- // The Add-on's board page through the gate, which the owner keeps and which asks the pinned Add-on its contract before
- // it passes a request on (#3526): an authenticated visit of the Member's own board, its board named in the answer.
- probes.push(probe('Plan board through the gate',async()=>{ const answer=await call('GET',`${addonPath}/b/${board}`,member.cookie,undefined,{timeout:10000}); const text=String(answer.text??''); return {ok:answer.status===200&&text.includes(`data-board="${board}"`),status:answer.status,addon:text.match(/data-plan-board-version="([^"]*)"/)?.[1]??null}; }));
+ // Each journey is data the probes' thread asks and judges (#3687): a visit names its generation by the builds named here.
+ probes.push(probeThread({origin,cadence,clockBase:performance.timeOrigin+started,journeys:evidence.journeys,builds},[
+  {name:'signed-out page',path:'/sign-in',cookie:'',check:'visit'},
+  {name:'member page',path:`/c/${slug}/home`,cookie:member.cookie,check:'visit'},
+  {name:'Add-on API',path:`${addonPath}/api/me`,cookie:member.cookie,check:'member'},
+  {name:'health',path:'/api/health',cookie:'',check:'ok'},
+  // The Add-on's board page through the gate, which the owner keeps and which asks the pinned Add-on its contract before
+  // it passes a request on (#3526): an authenticated visit of the Member's own board, its board named in the answer.
+  {name:'Plan board through the gate',path:`${addonPath}/b/${board}`,cookie:member.cookie,check:'board',board},
+ ]));
 
  // A live board stream through the gate, opened on A before anything changes and kept open to the end: every move the
  // run makes must reach it once and in order, whichever generation took the move.
@@ -802,6 +786,7 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  const firstStartWall=wall();
  const b=await buildOf(candidate);
  builds.B=b.identity; statics.B=new Set(b.statics);
+ for(const one of probes) one.builds(builds);
  digests.B=await digestsOf(candidate);
  const compared=compareBuilds(a,b);
  evidence.identities.B={image:await imageOf(candidate),identity:b.identity,build:b.buildId,actions:b.actions.length,actionKeyHash:b.actionKeyHash,statics:b.statics.length,digests:digests.B.size,compared,sharedActions:compared.actions.shared,aStaticsMissingInB:compared.statics.onlyA};

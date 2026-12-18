@@ -18,8 +18,9 @@ export const pairLogFile='/var/log/nginx/pair-proof.log';
 const logFormat=`log_format pair_proof '$msec|$remote_addr|$request_method|$uri|$arg_pair|$upstream_addr|$status|$http_x_deployment_id|$arg_dpl|$http_next_action|$http_upgrade|$request_id|$upstream_bytes_sent|$request_time|$http_x_gtmworks_render';\n`;
 /** The command that reads the gateway's log in its container: the whole log, or only the lines holding one of `match`'s
  * fixed strings (`grep -F`). The log is the whole run's, megabytes by its end, and its parse runs on the proof's own
- * event loop, which its probes share: a read the proof makes while they run filters in the container first, so it
- * parses its own lines only and no probe's timer fires late and counts the parse as the install's wait (#3687).
+ * event loop: a read the proof makes while its probes run filters in the container first, so it parses its own lines
+ * only and holds that loop (a browser's events, a case's timers) no longer than its own lines take (#3687). The probes
+ * themselves keep a thread of their own (scripts/pair-probes.mjs).
  * @param {string[]} [match] @param {string} [file] */
 export const gatewayLogCommand=(match=[],file=pairLogFile)=>match.length?['grep','-F',...match.flatMap(text=>['-e',text]),'--',file]:['cat',file];
 /** The field `pair` of a line is the run's synthetic id between two of the format's bars: a match for one id. */
