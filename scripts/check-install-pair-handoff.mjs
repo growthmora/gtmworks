@@ -1418,7 +1418,8 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
   const id=(await docker('POST',`/containers/create?name=${watcherName}`,{Image:engineImage,Tty:true,Entrypoint:['/opt/hermes/.venv/bin/python','-c',socketWatcher],Cmd:[],Labels:{'gtmworks.pair-proof':'socket watcher'},HostConfig:{NetworkMode:`container:${candidate}`}})).Id;
   await docker('POST',`/containers/${id}/start`);
   await sleep(500);
-  return {read:async()=>String(await docker('GET',`/containers/${id}/logs?stdout=true&stderr=true`,undefined,{raw:true}).catch(()=>'')).split(/\r?\n/).map(line=>{ try { return JSON.parse(line); } catch { return null; } }).filter(found=>found&&typeof found.at==='number'),
+  // `since` (wall ms) reads only the samples from that second on, so a read during a case stays quick (#3694).
+  return {read:async(/** @type {number|undefined} */ since)=>String(await docker('GET',`/containers/${id}/logs?stdout=true&stderr=true${since?`&since=${Math.floor(since/1000)}`:''}`,undefined,{raw:true}).catch(()=>'')).split(/\r?\n/).map(line=>{ try { return JSON.parse(line); } catch { return null; } }).filter(found=>found&&typeof found.at==='number'),
    remove:()=>docker('DELETE',`/containers/${id}?force=true`).catch(()=>null)};
  };
  const failureRecords=[];
@@ -1447,7 +1448,9 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
   // The failure, with a page asked just before it; then the work asked just after it: a page, a comment through the
   // Plan board gate and, once the commit has started, a job queued for the worker. During the commit the work after
   // the failure is asked once the reload is done, so it meets the routing to the failed candidate.
-  const fault=async()=>{ flight.before=pageAsked(); record.fault={at:await inject(kind)}; };
+  // Its wall time is taken as it lands (#3694): one worked out from the monotonic clock at the case's end drifted past a
+  // held write's second half sent after it (run 50261487970), so the candidate's socket samples could not place it.
+  const fault=async()=>{ flight.before=pageAsked(); const at=await inject(kind); record.fault={at,wall:Date.now()}; };
   // Once the routing to the candidate is in effect, a candidate that stops answering is witnessed failing over by one
   // marked read sent first (#3619): its own gateway line must try the candidate, then A.
   const afterFault=async()=>{
@@ -1455,14 +1458,17 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
    flight.after=pageAsked(); flight.comment=commentThroughGate();
    if(['during commit','immediately after commit','after an acknowledged write'].includes(boundary)) { const file=randomUUID(); jobFiles.push({file,label}); await asSuperuser(`insert into public.plan_board_file_writes(company_id,file,bytes,type) values ('${company}','${file}',convert_to('pair job ${file}','UTF8'),'text/plain')`); }
   };
-  // Whether a held write's first part reached the candidate (#3694): its own sockets, read for up to a second.
+  // Whether a held write's first part reached the candidate (#3694): its own sockets, read for a second and a half. Each
+  // read takes the watcher's last seconds only, and the last begins after the deadline, so a slow read never decides on
+  // samples older than the write (run 50261487970 dropped a write the candidate had taken).
   const firstPartOnCandidate=async(/** @type {number} */ since,/** @type {number} */ firstPart)=>{
-   for(const end=now()+1000;watching;) {
-    const peer=reachedCandidate({samples:await watching.read(),gateway:gatewayAddress,since,firstPart});
-    if(peer||now()>=end) return {reached:Boolean(peer),peer};
-    await sleep(50);
+   if(!watching) return {reached:false,peer:null};
+   for(const end=now()+1500;;) {
+    await sleep(100);
+    const last=now()>=end;
+    const peer=reachedCandidate({samples:await watching.read(since-2000),gateway:gatewayAddress,since,firstPart});
+    if(peer||last) return {reached:Boolean(peer),peer};
    }
-   return {reached:false,peer:null};
   };
   // Against a slow candidate past the commit, the failure lands while a write is in flight on it: a page posted to with
   // no build named, through the normal page route, its body streamed to the candidate. Half of it is sent, then the
@@ -1543,7 +1549,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
   record.flight=Object.fromEntries(await Promise.all(Object.entries(flight).map(async([what,pending])=>[what,await pending])));
   if(watching) {
    // Only the samples around the fault are kept: three seconds each side, on the wall clock the watcher writes.
-   const faultWall=record.fault?Math.round(record.fault.at+Date.now()-now()):null;
+   const faultWall=record.fault?record.fault.wall??Math.round(record.fault.at+Date.now()-now()):null;
    record.socketSamples=faultWall===null?null:(await watching.read()).filter(sample=>Math.abs(sample.at-faultWall)<=3000);
    record.faultWall=faultWall;
    await watching.remove();
