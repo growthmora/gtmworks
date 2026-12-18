@@ -1,5 +1,6 @@
 import { cache } from 'react';
 import type { supabase } from './supabase';
+import { companyPageReads } from './company-page-reads';
 // One item of "Waiting on you" (ADR 0013): anything addressed to this person by kind.
 export type WaitingItem={kind:string,id:number,title:string,body:string,asked_by:string,card_id:number|null,conversation_id:string|null,created_at:string,agent?:{id:string,name:string}|null};
 // "Waiting on you" is one list (#16), read once per request from waiting_list(company) as the signed-in person, newest
@@ -26,7 +27,9 @@ const switchedOff=(item:WaitingItem)=>oldBoard.has(item.kind)||storedCardKinds.h
 export const approvalQueue=(db:Awaited<ReturnType<typeof supabase>>,company:string,person:string,role?:string)=>{ void role; return queue(db,company,person); };
 const queue=cache(async(db:Awaited<ReturnType<typeof supabase>>,company:string,person:string)=>{
  void person; // the database reads it from the session
- const listResult=await db.rpc('waiting_list',{c:company});
+ // The list comes with the Company's page reads when a page asked them (lib/company-page-reads, #3672).
+ const given=await companyPageReads(db,company);
+ const listResult=given?{data:given.waiting,error:null}:await db.rpc('waiting_list',{c:company});
  const items=((listResult.data || []) as WaitingItem[]).filter(item=>!switchedOff(item));
  return {items,waiting:items.length,available:!listResult.error};
 });

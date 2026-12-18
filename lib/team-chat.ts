@@ -10,6 +10,7 @@ import type { SessionMessage } from './engine.mjs';
 import { agentEngine, agentTurn, handleOfProfile, isWakeTurn, seenAgents } from './engine/handle.mjs';
 import { openAgentTeamChat } from './team-chat-open.mjs';
 import { teamChatTimes } from './conversation-list';
+import { companyPageReads } from './company-page-reads';
 import { teamChatNews } from './team-chat-news.mjs';
 import { isUuid } from './uuid.mjs';
 import { teamChatHead, teamChatHeadLimit, teamChatHeadOf } from './outside-assistant-mark.mjs';
@@ -520,7 +521,8 @@ export async function sawTeamChat(db:Database,{company,agent,readAt}:{company:st
  * so the sidebar keeps the marks it shows. @param {Database} db @param {string} company */
 export async function teamChatMarks(db:Database,company:string):Promise<Record<string,string>|null> {
  if(!isUuid(company)) return null;
- const [chats,opens]=await Promise.all([teamChatTimes(db,company).catch(()=>null),db.rpc('team_chat_opened',{c:company})]);
+ // When the reader opened each team chat comes with the Company's page reads when a page asked them (#3672).
+ const [chats,opens]=await Promise.all([teamChatTimes(db,company).catch(()=>null),companyPageReads(db,company).then(async(given):Promise<{data:unknown,error:unknown}>=>given?{data:given.team_opened,error:null}:await db.rpc('team_chat_opened',{c:company}))]);
  if(!chats||opens.error||!Array.isArray(opens.data)) return null;
  const opened=new Map((opens.data as {agent:unknown,opened_at:unknown}[]).flatMap(row=>typeof row?.agent==='string'&&typeof row?.opened_at==='string'?[[row.agent,row.opened_at] as [string,string]]:[]));
  return teamChatNews({chats,opened});

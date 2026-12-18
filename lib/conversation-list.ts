@@ -1,7 +1,9 @@
 import 'server-only';
+import { cache } from 'react';
 import type { supabase } from './supabase';
 import type { SessionListed } from './engine.mjs';
-import { companyEngine, listedBotChat, openTurn, seenAgents, turnActivity, turnWaits } from './engine/handle.mjs';
+import { companyPageReads } from './company-page-reads';
+import { companyEngine, listedBotChat, openTurn, seenAgents as seenAgentsRead, turnActivity, turnWaits } from './engine/handle.mjs';
 import { conversationTitle } from './conversation-title.mjs';
 import { conversationAt, conversationUnread } from './sidebar.mjs';
 import { referenceWords } from './reference-text.mjs';
@@ -9,6 +11,11 @@ import { askList, youngFor } from './session-list-reads';
 import type { ConversationStatus } from './conversation-filter.mjs';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
+// The Agents the reader sees, with their profiles, read once per server render (#3672): the sidebar's recent chats and its
+// Team chat marks both ask it (personConversations, teamChatTimes), and they shared nothing before. A route handler reads it each call.
+// The Agents the reader is shown, and their Conversations' rows below, come with the Company's page reads when a page
+// asked them (lib/company-page-reads, #3672), and are read on their own otherwise.
+const seenAgents=cache(async(db:Database,company:string)=>(await companyPageReads(db,company))?.seen??seenAgentsRead(db,company));
 type Translate=(key:string,...values:unknown[])=>string;
 type Row={id:string,agent_id:string|null,agent_name:string,hermes_session_id:string|null,created_at:string,last_message_at:string|null,pinned_at:string|null,read_at:string|null};
 
@@ -151,6 +158,8 @@ export async function listedSessions(db:Database,company:string,agent:string,ses
 // a page could not be read.
 const rowPage=1000;
 async function rowsOf(db:Database,company:string):Promise<Row[]|null> {
+ const given=await companyPageReads(db,company);
+ if(given) return given.conversations;
  const rows:Row[]=[];
  for(let from=0;;from+=rowPage) {
   const {data,error}=await db.from('conversations').select('id,agent_id,agent_name,hermes_session_id,created_at,last_message_at,pinned_at,read_at').eq('company_id',company).not('agent_id','is',null)

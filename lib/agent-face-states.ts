@@ -42,9 +42,10 @@ const placeOf=(row:Row):FailurePlace|null=>row.failed_conversation?{conversation
 // render it is read for (renderOf in lib/open-turns-read.mjs), from the server caller's own request headers: this module
 // is in the browser's bundle too, so it reads no request itself (#3591).
 const faceRows=cache(async(db:Database,company:string)=>db.rpc('agent_face_states',{c:company}));
-export async function agentFaceStates(db:Database,company:string,given?:Record<string,unknown>,render?:string|null):Promise<{available:boolean,of:(agent:string)=>AgentFace,states:Record<string,AgentFaceState>}> {
+export async function agentFaceStates(db:Database,company:string,given?:Record<string,unknown>,render?:string|null,rows?:unknown[]):Promise<{available:boolean,of:(agent:string)=>AgentFace,states:Record<string,AgentFaceState>}> {
  const turnsRead=openTurnsRead(company,{render:render??null});
- const {data,error}=await faceRows(db,company);
+ // `rows` is the database's answer a read beside it already gave (lib/company-page-reads, #3672).
+ const {data,error}=rows?{data:rows,error:null}:await faceRows(db,company);
  // Read after the database answers, so an answer that aged out while it read is not counted.
  const routines=given??heldRoutines(company);
  const turns=new Set((await turnsRead).map(open=>open.agent));

@@ -513,7 +513,9 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
 
  // ---- Probes, continuous from here to the end: warm-up, switch, recovery, adverse cases ----
  phase('baseline: A alone, no update');
- // Each journey is data the probes' thread asks and judges (#3687): a visit names its generation by the builds named here.
+ // Each journey is data the probes' thread asks and judges (#3687): a visit names its generation by the builds named here,
+ // and keeps the gateway's id of its request, so its own line names where it went and how long each destination took
+ // (#3672), and how much of the page came and whether it came to its end: a member's whole page, never part of one.
  probes.push(probeThread({origin,cadence,clockBase:performance.timeOrigin+started,journeys:evidence.journeys,builds},[
   {name:'signed-out page',path:'/sign-in',cookie:'',check:'visit'},
   {name:'member page',path:`/c/${slug}/home`,cookie:member.cookie,check:'visit'},
@@ -1330,16 +1332,18 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
   * it began, its own build's, while the install is routed to A. Killing a candidate that still answered cut its pages
   * half-way, for A to render again from the start: over a second for the visitor. */
  const recover=async(/** @type {string} */ why)=>{
+  // When the kill of a frozen candidate was answered (#3672): what it held fails then and a read goes on to A.
+  let killed=/** @type {number|null} */ (null);
   const routing=await routeBack({
    state:async()=>(await inspect(candidate))?.State??null,
    route:()=>route(alone(),`back to verified A: the candidate ${why}`,['A']),
-   kill:()=>docker('POST',`/containers/${candidate}/kill`).catch(async()=>{ await docker('POST',`/containers/${candidate}/unpause`).catch(()=>null); await docker('POST',`/containers/${candidate}/kill`).catch(()=>null); }),
+   kill:()=>docker('POST',`/containers/${candidate}/kill`).catch(async()=>{ await docker('POST',`/containers/${candidate}/unpause`).catch(()=>null); await docker('POST',`/containers/${candidate}/kill`).catch(()=>null); }).finally(()=>{ killed=now(); }),
    drain:()=>docker('POST',`/containers/${candidate}/kill?signal=SIGTERM`).catch(()=>null),
    stop:()=>docker('POST',`/containers/${candidate}/stop?t=10`).catch(()=>null),
   });
   const gateNow=await call('GET',`${addonPath}/api/me`,member.cookie,undefined,{timeout:10000}).catch(()=>({status:'failed',body:null}));
   const deniedNow=await deniedRead().catch(()=>'failed');
-  return {routed:{from:routing.from,to:routing.to},confirmed:routing.confirmed,addon:{status:gateNow.status,role:gateNow.body?.role??null},denied:deniedNow};
+  return {routed:{from:routing.from,to:routing.to},killed,confirmed:routing.confirmed,addon:{status:gateNow.status,role:gateNow.body?.role??null},denied:deniedNow};
  };
  /** A page a Member asks with no build named, as a fresh visit, marked so the gateway's log names who answered it. */
  const pageAsked=()=>{ const pair=token('pair-flight'); return call('GET',`/c/${slug}/home?pair=${pair}`,member.cookie,undefined,{timeout:30000}).then(answer=>({pair,status:answer.status,identity:generationOf(answer.text??'')}),error=>({pair,status:'failed',identity:null,error:String(error?.cause?.code??error?.message).slice(0,80)})); };
@@ -1893,6 +1897,22 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  /** Requests the gateway sent to either candidate inside a case, the ones the run's own probes asked included. */
  // The gateway logs each request on the wall clock (ms); the run keeps its own times on the monotonic clock.
  const wallOffset=Date.now()-now();
+ /** The member page's longest wait in a case, in its stages (#3672), all in ms from the fault: when it was asked (before
+  * the fault, negative), when the failure was seen and the frozen candidate killed, and when it was answered; and from its
+  * own gateway line, each destination nginx tried with how long it held the page (connection, head, end), so the time the
+  * candidate held it and the time A then took to draw it are read apart. With what came: status, build, bytes, whole. */
+ const memberStages=(/** @type {any} */ record)=>{
+  if(!record.fault) return null;
+  const fault=record.fault.at;
+  const samples=evidence.journeys['member page'].filter(sample=>typeof sample.end==='number'&&sample.end>=record.from&&sample.at<=(record.to??now()));
+  const longest=samples.reduce((worst,sample)=>!worst||sample.end-sample.at>worst.end-worst.at?sample:worst,/** @type {any} */ (null));
+  if(!longest) return null;
+  const line=longest.request?log.find(found=>found.request===longest.request)??null:null;
+  const from=(/** @type {number|null|undefined} */ at)=>typeof at==='number'?Math.round(at-fault):null;
+  return {waited:Math.round(longest.end-longest.at),asked:from(longest.at),seen:from(record.detected?.at),killed:from(record.recovery?.killed),answered:from(longest.end),
+   status:longest.status??longest.error??null,identity:longest.identity??null,bytes:longest.bytes??null,whole:longest.whole??null,request:longest.request??null,
+   tried:line?(line.to??[]).map((to,index)=>({to,connect:line.times?.connect?.[index]??null,head:line.times?.head?.[index]??null,answered:line.times?.answered?.[index]??null})):null};
+ };
  const candidateLinesIn=(/** @type {{from:number,to:number}} */ span)=>log.filter(line=>line.at>=span.from+wallOffset&&line.at<=span.to+wallOffset&&(line.to??[]).some(to=>to==='candidate'||to==='mismatched candidate')).length;
  // Every Turn the cases started has answered before its event is counted: the model holds each `holdSeconds`.
  const lastTurn=Math.max(...failureTurns.map(turn=>turn.at),...failureRecords.map(record=>record.writes?.turn?.at??0));
@@ -1983,7 +2003,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
    brokenFixture(`failure: ${ackLabel}: writes across the failure exactly once`,'exactlyOnce',[writesOnce.map((effect,index)=>index===1?{...effect,count:(effect.count??1)+1}:effect)]);
    record.writes.turnEvents=turnEvents;
   }
-  failureSummaries.push({label,faultAt:record.fault?Math.round(record.fault.at-record.from):null,landed:faultBoundary(routing),commit:record.commit?[Math.round(record.commit.from-record.from),Math.round(record.commit.reloaded-record.from)]:null,
+  failureSummaries.push({label,member:memberStages(record),faultAt:record.fault?Math.round(record.fault.at-record.from):null,landed:faultBoundary(routing),commit:record.commit?[Math.round(record.commit.from-record.from),Math.round(record.commit.reloaded-record.from)]:null,
    refused:[...(record.validated?.refused??[]),...(record.revalidated?.refused??[])],detected:record.detected?{why:record.detected.why,afterFault:Math.round(record.detected.at-(record.fault?.at??0))}:null,
    routedBack:record.recovery?.routed?[Math.round(record.recovery.routed.from-record.from),Math.round(record.recovery.routed.to-record.from)]:null,confirmed:record.recovery?.confirmed??null,gate:record.recovery?.addon??null,denied:record.denied,
    ack:record.ack?{drawnBy:record.ack.drawnBy,saved:record.ack.pressed.saved===record.ack.to,themeAfter:record.ack.themeAfter===record.ack.to?'its own':'other',answers:record.ack.pressed.actions.map(action=>({status:action.status??null,error:action.error??null,identity:action.identity??null,notFound:action.notFound??null,to:action.request?log.filter(line=>line.request===action.request).map(line=>line.to):null}))}:null,

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { getI18n } from '@/lib/i18n-server';
-import { companyReader } from '@/lib/company-reader';
-import Shell from '@/app/shell';
+import { companyOf, companyReader } from '@/lib/company-reader';
+import Shell, { preloadShell } from '@/app/shell';
 import { AgentAboutsProvider } from '@/app/agent-abouts';
 import { PartsReader } from '@/app/settings-part-read';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
@@ -17,6 +17,11 @@ import { PeopleFacesProvider } from '@/app/person-face';
 // sign in, or answers "not found".
 export default async function CompanyLayout({children,settings,params}:{children:ReactNode,settings:ReactNode,params:Promise<{slug:string}>}) {
  const {slug}=await params;
+ // Every read of the reader's goes out with the sign-in check (#3672): companyOf starts the Company's page reads, named by
+ // its address (lib/company-page-reads), and the Shell's and the reader's Role take their parts from them once the check
+ // names the person. The Shell's reads start as soon as the Company is found among the reader's own.
+ const of=await companyOf(slug);
+ if(of?.company) preloadShell(of.company.id,of.user.id);
  const reader=await companyReader(slug);
  const company=reader?.company;
  if(!reader||!company) return <><div className="contents" data-workspace>{children}</div>{settings}</>;

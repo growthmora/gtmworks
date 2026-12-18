@@ -12,7 +12,8 @@ import { probeThread } from '../scripts/pair-probes.mjs';
 const serve=async(handler)=>{ const server=createServer(handler); await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve)); return {server,origin:`http://127.0.0.1:${server.address().port}`}; };
 const page=(request,response)=>{
  const url=new URL(request.url,'http://x');
- if(url.pathname==='/sign-in') { response.end(`<html data-dpl-id="${request.headers.cookie?'none':'build-b'}">`); return; }
+ if(url.pathname==='/sign-in') { response.setHeader('x-pair-request','r-1'); response.end(`<html data-dpl-id="${request.headers.cookie?'none':'build-b'}"></html>\n`); return; }
+ if(url.pathname==='/cut') { response.end('<html data-dpl-id="build-a"><main>'); return; }
  if(url.pathname==='/api/health') { response.end('{}'); return; }
  if(url.pathname==='/api/me') { response.setHeader('content-type','application/json'); response.end(JSON.stringify({role:request.headers.cookie==='m=1'?'contributor':'viewer'})); return; }
  if(url.pathname==='/b/7') { response.end('<main data-board="7" data-plan-board-version="1.2.0">'); return; }
@@ -54,6 +55,7 @@ test('each journey keeps its own check, and the generation of a page by the buil
  const probes=probeThread({origin,cadence:20,clockBase:performance.timeOrigin,journeys,builds:{A:'build-a',B:null}},[
   {name:'signed-out page',path:'/sign-in',cookie:'',check:'visit'},
   {name:'stale cookie page',path:'/sign-in',cookie:'s=1',check:'visit'},
+  {name:'cut page',path:'/cut',cookie:'',check:'visit'},
   {name:'Add-on API',path:'/api/me',cookie:'m=1',check:'member'},
   {name:'viewer API',path:'/api/me',cookie:'v=1',check:'member'},
   {name:'Plan board through the gate',path:'/b/7',cookie:'m=1',check:'board',board:'7'},
@@ -68,6 +70,9 @@ test('each journey keeps its own check, and the generation of a page by the buil
  const visits=journeys['signed-out page'];
  assert.ok(visits.some(sample=>!sample.ok&&sample.identity===null),'a page naming no build the proof knows is no generation');
  assert.ok(visits.at(-1).ok&&visits.at(-1).identity==='B','once B is named its page is B\'s');
+ // A visit keeps the gateway's id of its request, how much of the page came and whether it came to its end (#3672).
+ assert.deepEqual([visits.at(-1).request,visits.at(-1).bytes,visits.at(-1).whole],['r-1',36,true]);
+ assert.ok(journeys['cut page'].every(sample=>sample.identity==='A'&&sample.whole===false&&sample.request===null));
  assert.ok(journeys['stale cookie page'].every(sample=>!sample.ok&&sample.status===200));
  assert.ok(journeys['Add-on API'].every(sample=>sample.ok&&sample.status===200));
  assert.ok(journeys['viewer API'].every(sample=>!sample.ok));

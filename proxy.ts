@@ -26,12 +26,16 @@ export async function proxy(request: NextRequest) {
     },
   });
 
-  // Refresh before server components read the session, and persist rotated tokens.
-  const { data: { user } } = await client.auth.getUser();
+  // Refresh before server components read the session, and persist rotated tokens: a session whose access token has run
+  // out is refreshed here, where the browser's cookie can still be written. It is read from the cookie, not checked with
+  // the auth server (#3672): every page and route checks who is signed in itself (lib/supabase signedInUser), and a
+  // second check here was a round to the auth server in series before each of them, the longest wait of a Member's page
+  // under load. Nothing here trusts the session: the mark below is the database's, which checks its token.
+  const { data: { session } } = await client.auth.getSession();
   // A signed-in person's own action marks the install used, so an automatic update waits for a quiet hour (#2889, ADR
   // 0020); the database moves the time at most once a minute. A tab left open that only polls is not use. A mark that
   // fails is not the person's problem: the request goes on.
-  if (user && personAction(request)) await client.rpc('note_install_use').then(() => undefined, () => undefined);
+  if (session && personAction(request)) await client.rpc('note_install_use').then(() => undefined, () => undefined);
   return response;
 }
 

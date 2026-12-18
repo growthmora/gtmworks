@@ -21,9 +21,11 @@ export const generationIn=(/** @type {string} */ text,/** @type {Builds} */ buil
  return a&&b?'mixed':a?'A':b?'B':null;
 };
 
-/** What a journey's answer says, by its check. */
-function judged(/** @type {Journey} */ journey,/** @type {number} */ status,/** @type {string} */ text,/** @type {Builds} */ builds) {
- if(journey.check==='visit') { const identity=generationIn(text,builds); return {ok:status===200&&identity!==null,status,identity}; }
+/** What a journey's answer says, by its check. A visit keeps the gateway's id of its request (`X-Pair-Request`), so its
+ * own line names where it went and how long each destination took (#3672), and how much of the page came and whether it
+ * came to its end. */
+function judged(/** @type {Journey} */ journey,/** @type {number} */ status,/** @type {string} */ text,/** @type {Builds} */ builds,/** @type {string|null} */ request) {
+ if(journey.check==='visit') { const identity=generationIn(text,builds); return {ok:status===200&&identity!==null,status,identity,request,bytes:Buffer.byteLength(text),whole:/<\/html>\s*$/i.test(text)}; }
  if(journey.check==='member') { let role=null; try { role=JSON.parse(text)?.role??null; } catch { /* not JSON */ } return {ok:status===200&&role==='contributor',status}; }
  if(journey.check==='board') return {ok:status===200&&text.includes(`data-board="${journey.board}"`),status,addon:text.match(/data-plan-board-version="([^"]*)"/)?.[1]??null};
  return {ok:status===200,status};
@@ -60,7 +62,7 @@ if(!isMainThread&&workerData?.pairProbes) {
  const sleep=(/** @type {number} */ ms)=>new Promise(resolve=>setTimeout(resolve,ms));
  const ask=async(/** @type {Journey} */ journey)=>{
   const answer=await fetch(`${origin}${journey.path}`,{redirect:'manual',signal:AbortSignal.timeout(10000),headers:{...(journey.cookie?{cookie:journey.cookie}:{}),origin}});
-  return judged(journey,answer.status,await answer.text(),builds);
+  return judged(journey,answer.status,await answer.text(),builds,answer.headers.get('x-pair-request'));
  };
  const loops=list.map(async(/** @type {Journey} */ journey)=>{
   while(running) {

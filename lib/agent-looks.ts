@@ -24,9 +24,10 @@ export function keptOf(row:Omit<LookRow,'agent_id'|'kept_name'>):KeptLook {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export async function companyLooks(db:any,company:string|undefined):Promise<CompanyLooks> {
+export async function companyLooks(db:any,company:string|undefined,given?:unknown[]):Promise<CompanyLooks> {
  if(!company) return noLooks;
- const {data,error}=await db.from('agent_looks').select(lookColumns).eq('company_id',company);
+ // `given` is the rows a read beside it already gave (lib/company-page-reads, #3672).
+ const {data,error}=given?{data:given,error:null}:await db.from('agent_looks').select(lookColumns).eq('company_id',company);
  // A failed read draws every face plain, and the page goes on.
  if(error||!data) return noLooks;
  const looks:Required<CompanyLooks>={agents:{},removed:{},kept:{}};
