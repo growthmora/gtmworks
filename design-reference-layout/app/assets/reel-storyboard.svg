@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="960" viewBox="0 0 720 960">
+  <rect width="720" height="960" fill="#161616"/>
+  <text x="40" y="70" fill="#f5f5f5" font-family="Inter, Arial, sans-serif" font-size="32" font-weight="600">Storyboard · 60 s reel</text>
+  <g font-family="Inter, Arial, sans-serif" fill="#d6d6d6" font-size="22">
+    <rect x="40" y="110" width="640" height="240" rx="12" fill="#242424" stroke="#4f5761"/>
+    <text x="70" y="160" fill="#f5f5f5" font-weight="600">0–10 s · Hook</text>
+    <text x="70" y="200">“Two shops made the same profit.”</text>
+    <text x="70" y="235">“Only one could pay rent.”</text>
+    <rect x="40" y="380" width="640" height="240" rx="12" fill="#242424" stroke="#4f5761"/>
+    <text x="70" y="430" fill="#f5f5f5" font-weight="600">10–40 s · The numbers</text>
+    <text x="70" y="470">Profit 40,000 each. Cash 45,000 vs 10,000.</text>
+    <text x="70" y="505">Shop B sold on credit.</text>
+    <rect x="40" y="650" width="640" height="240" rx="12" fill="#242424" stroke="#4f5761"/>
+    <text x="70" y="700" fill="#f5f5f5" font-weight="600">40–60 s · The lesson</text>
+    <text x="70" y="740">Profit is on paper. Cash pays the bills.</text>
+    <text x="70" y="775">CTA: the December course, early-bird page.</text>
+  </g>
+</svg>

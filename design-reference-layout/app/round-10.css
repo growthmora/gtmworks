@@ -1,0 +1,34 @@
+/* gtmworks · round 10 */
+.r10-join-why { align-self: center; white-space: nowrap; }
+@media (max-width: 720px) { .r10-join-why { display: none; } }
+.r7-step .r10-why { flex: none; min-height: 0; padding: 0 2px; color: var(--ink-2, rgba(245,245,245,.8)); text-decoration: underline; text-underline-offset: 2px; }
+.r10-why-text { margin: 4px 0 0; }
+.r7-step .r8-waiton:has(.r10-why) { grid-column: 1 / -1; flex-wrap: wrap; column-gap: 4px; row-gap: 0; }
+/* C10: the conversation box's tiles, the clash line, the floating box's grip, the reply cards */
+.r10-tiles { display: grid; gap: var(--s-1, 4px); padding: var(--s-1, 4px) var(--s-1, 4px) 0; }
+.r10-tile { display: flex; align-items: center; gap: var(--s-2, 8px); min-height: 32px; padding: 2px 4px 2px 8px; border: 1px solid var(--line-1); border-radius: var(--r-2, 6px); background: var(--bg-2, rgba(255,255,255,.03)); min-width: 0; }
+.r10-tile-acts { flex: none; gap: 4px; }
+[data-r10-drop].is-drop { outline: 2px dashed var(--ink-3, rgba(245,245,245,.5)); outline-offset: 2px; }
+.r10-clash { display: grid; gap: 6px; padding: 8px 10px; margin-bottom: 6px; border: 1px solid var(--line-1); border-radius: var(--r-2, 6px); }
+.r10-clash p { display: flex; gap: 6px; align-items: center; margin: 0; }
+.composer-wrap.r7-float { transform: translate(calc(-50% + var(--r10-dx, 0px)), var(--r10-dy, 0px)); }
+.composer-wrap.r7-float .r10-grip { position: absolute; top: -14px; left: 50%; transform: translateX(-50%); cursor: grab; touch-action: none; background: var(--bg-pop); border: 1px solid var(--line-1); }
+.r10-embed { display: flex; align-items: center; justify-content: center; gap: 8px; aspect-ratio: 16 / 9; max-height: 220px; border-radius: var(--r-2, 6px); background: #000; color: var(--ink-2, rgba(245,245,245,.8)); }
+.r10-diagram { width: 100%; max-width: 360px; height: auto; color: var(--ink-2, rgba(245,245,245,.8)); }
+/* C10 Kanban and the held drag */
+.r10-give { display: grid; gap: 8px; border-top: 1px solid var(--line-1); margin-top: 4px; padding: 8px 4px 4px; }
+.r10-held { outline: 2px solid var(--ink-2, rgba(245,245,245,.8)); outline-offset: 2px; transform: scale(1.02); transition: transform 120ms var(--ease-out, ease-out); }
+@media (prefers-reduced-motion: reduce) { .r10-held { transform: none; transition: none; } }
+.r10-ask textarea { margin-top: 6px; }
+/* found this round: since round 8 the conversation page's single row grew with the transcript, which pushed the box below the window */
+.r6-convo { grid-template-rows: minmax(0, 1fr); }
+.r6-convo > .chat { min-height: 0; }
+.r10-give { width: 280px; max-width: 100%; }
+.r10-sw { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 4px; border: 0; background: none; color: inherit; text-align: left; white-space: normal; border-radius: var(--r-2, 6px); cursor: pointer; }
+.r10-sw > .grow { display: grid; gap: 2px; min-width: 0; }
+.r10-sw:hover { background: var(--bg-hover, rgba(255,255,255,.04)); }
+.r10-sw:focus-visible { outline: 2px solid var(--ink-1, #f5f5f5); outline-offset: 2px; }
+.r10-give .r10-apply { width: 100%; }
+/* the shelf's Hide link is a full phone target (it was off-screen before the row fix above) */
+@media (max-width: 720px) { .r7-shelf [data-act="cpShelfOpen"] { min-width: 44px; min-height: 44px; padding: 0 8px; } }
+@media (max-width: 720px) { .r7-step .r10-why { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; margin-block: -13px; } }

@@ -1,0 +1,148 @@
+/* gtmworks · round 6 · frames, phone heads, view details. Same tokens: type 11/12/13/14/16/20, 4 px grid. */
+
+/* ── C6. One page frame: every page is a 1240 px column centred in the page; pages with a side menu put the menu
+   inside the same frame, so every page starts at the same left edge under the same 44 px head ── */
+.ag-page > .ag-in, .ag-page > .r5-in { max-width: 1240px; width: 100%; margin-inline: auto; }
+.hm { max-width: 1240px; width: 100%; margin-inline: auto; }
+.is-page > .auto-body, .is-page > .st-body { max-width: 1240px; width: 100%; margin-inline: auto; }
+.is-page .auto-main { max-width: none; }
+.hm-side { border-inline-start: 1px solid var(--line-1); }
+.is-page .auto-nav, .is-page .st-nav { border-inline-start: 1px solid var(--line-1); }
+/* Boards and Templates: the gallery sits on the page, not in a box */
+[data-hm-page="templates"] > .ag-sec, [data-hm-page="boards"] > .ag-sec { padding: 0; border: 0; background: none; border-radius: 0; }
+[data-hm-page="templates"] > .ag-sec > .ag-sec-h h3, [data-hm-page="boards"] > .ag-sec > .ag-sec-h h3 { font-size: var(--fs-16); }
+.hm-tprev span { font-size: var(--fs-11); }
+
+/* ── C7. Phone page heads: the top bar already names the page, so the page head keeps only its actions;
+   a subtitle gets its own line ── */
+@container app (max-width: 720px) {
+  .page-head.r6-dup .ph-title { display: none; }
+  .page-head.r6-empty { display: none; }
+  .page-head.r6-has-sub { flex-wrap: wrap; overflow: visible; padding-block: var(--s-1); }
+  .page-head.r6-has-sub .ph-left, .page-head.r6-has-sub .ph-right { flex-wrap: wrap; min-width: 0; }
+  .page-head .r6-sub { flex: 1 1 100%; white-space: normal; line-height: 16px; padding: var(--s-1) 0; }
+}
+
+/* ── C8. Map: soft land, quiet streets, no river; the frame is sized to the pins, not the window ── */
+.vw-map { height: auto; aspect-ratio: 16 / 7; max-height: 440px; min-height: 260px; }
+.vw-map.is-full { aspect-ratio: auto; max-height: none; }
+.vw-map.is-street { background: #e7e9df; }
+.vw-map.is-street .vw-map-in { background-image: linear-gradient(90deg, transparent 49.6%, rgba(255, 255, 255, .7) 49.6% 50.4%, transparent 50.4%), linear-gradient(0deg, transparent 49.6%, rgba(255, 255, 255, .7) 49.6% 50.4%, transparent 50.4%); background-size: 160px 160px; }
+.vw-land { position: absolute; left: 30%; top: 25%; width: 40%; height: 45%; border-radius: 40% 55% 50% 45%; background: #dfe5d4; }
+.vw-map.is-satellite .vw-land { background: #33462f; }
+.vw-map-credit { font-size: var(--fs-11); }
+@container app (max-width: 720px) { .vw-map { aspect-ratio: 4 / 5; max-height: 480px; } }
+
+/* ── C9. Dashboard: two columns, a ghost tile to add one, whole labels ── */
+.vw-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.vw-tile.is-ghost { align-items: center; justify-content: center; min-height: 160px; gap: var(--s-1); background: none; border: 1px dashed var(--line-3); color: var(--ink-2); }
+.vw-tile.is-ghost:hover { color: var(--ink-1); border-color: var(--ink-3); }
+.vw-line { max-width: 400px; } .vw-line text { font-size: 11px; }
+@container app (max-width: 720px) { .vw-tiles { grid-template-columns: minmax(0, 1fr); } }
+
+/* ── D11. Timeline: today is a line under the header and a bold date in it; a bar that started earlier keeps its title ── */
+.vw-tl-axis span.is-today { color: var(--ink-1); font-weight: var(--fw-semibold); }
+.vw-tl-rows .vw-tl-today { top: 0; bottom: 0; z-index: 0; }
+.vw-tl-row { z-index: 1; }
+.vw-bar-t.is-clamped { min-width: min(200px, 60%); border-start-start-radius: 0; border-end-start-radius: 0; border-inline-start-style: dashed; }
+.vw-bar-t.is-cut { border-start-end-radius: 0; border-end-end-radius: 0; }
+.vw-tl-before { display: inline-flex; color: var(--ink-2); flex: none; }
+@container app (max-width: 720px) { .vw-tl-axis span.is-odd:not(.is-today), .vw-tl-axis span.is-near { display: none; } }
+
+/* ── D12. All conversations: one two-line row; time, status and ⋯ on the right ── */
+.r6-cv { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto auto; align-items: center; }
+.r6-cv > .check { grid-column: 1; }
+.r6-cv .r5-cv-t { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; text-align: start; }
+.r6-cv-title, .r6-cv-meta { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.r6-cv-side { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 2px; white-space: nowrap; }
+@container app (max-width: 720px) {
+  .r6-cv { grid-template-columns: auto minmax(0, 1fr) auto auto; gap: var(--s-2); }
+  .r6-cv > .check { grid-column: auto; }
+}
+
+/* ── D14. Commands: every /command in monospace on its own line, its description in the body face below, never cut ── */
+.r6-cmds .r5-cmd { height: auto; padding-block: var(--s-1); }
+.r6-cmds .r5-cmd code { font-family: var(--mono); font-size: var(--fs-12); }
+.r6-cmds .mi-two .sub { white-space: normal; overflow: visible; text-overflow: clip; font-family: inherit; }
+.r6-cmds .r5-cmd .mi-hint { max-width: none; overflow: visible; }
+
+/* the filter line above every view */
+.r6-fbar { grid-column: 1 / -1; }
+.vw .r6-fbar { border: 1px solid var(--line-1); border-radius: var(--r-2); }
+
+/* ── E16. The private conversation page: transcript in the middle, "Your prompts" on the right ── */
+.r6-convo { display: grid; grid-template-columns: minmax(0, 1fr) 240px; height: 100%; min-height: 0; }
+.r6-convo > .chat { min-width: 0; }
+.r6-rail { border-inline-start: 1px solid var(--line-1); padding: var(--s-4) var(--s-3); overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.r6-rail-i { display: block; width: 100%; text-align: start; padding: 6px var(--s-2); border-radius: var(--r-2); font-size: var(--fs-12); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.r6-rail-i:hover { background: var(--fill-subtle); color: var(--ink-1); }
+.r6-rail-btn { display: none; }
+@container app (max-width: 1100px) { .r6-convo { grid-template-columns: minmax(0, 1fr); } .r6-rail { display: none; } .r6-rail-btn { display: inline-flex; } }
+.msg.is-flash { background: var(--fill-subtle); border-radius: var(--r-2); }
+.r6-mine .msg-actions .btn:not(.btn-icon) { gap: 4px; }
+.r6-perm { display: flex; gap: var(--s-2); padding: var(--s-3); margin: var(--s-2) 0; border-radius: var(--r-3); border: 1px solid var(--line-2); background: var(--bg-raise); }
+.r6-perm.is-done { opacity: .75; }
+.r6-perm > .grow { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; }
+.r6-perm-cmd { font-family: var(--mono); font-size: var(--fs-12); color: var(--ink-2); background: var(--bg-sunken); padding: var(--s-1) var(--s-2); border-radius: var(--r-1); overflow-wrap: anywhere; }
+.r6-queue { margin-bottom: var(--s-2); padding: var(--s-2) var(--s-3); border: 1px dashed var(--line-2); border-radius: var(--r-2); }
+.r6-rx { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.r6-rx .chip { min-height: 24px; font-size: var(--fs-12); }
+.r6-readbar { position: fixed; left: 50%; bottom: 72px; transform: translateX(-50%); display: flex; align-items: center; gap: var(--s-2); width: min(480px, calc(100% - 24px)); padding: var(--s-2) var(--s-3); border-radius: var(--r-3); background: var(--bg-pop); box-shadow: var(--sh-pop); z-index: 60; font-size: var(--fs-13); }
+
+/* ── E17. The new-chat page ── */
+.r6-nc { max-width: 720px; gap: var(--s-4); }
+.r6-nc-hero { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-2); padding-top: var(--s-6); }
+.r6-nc-box textarea { min-height: 72px; }
+.r6-pick { width: 100%; text-align: start; border-radius: var(--r-2); padding: var(--s-2); }
+.r6-pick:hover { background: var(--fill-subtle); }
+
+/* ── E18–22. The Chats side panel ── */
+.r6-pmark { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.r6-pin { padding-inline-start: var(--s-3); }
+.r6-pnote { display: block; padding: 4px var(--s-2); }
+.r6-hidden > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 var(--s-2); color: var(--ink-3); }
+.r6-hidden > summary::-webkit-details-marker { display: none; }
+.r6-show { opacity: 1; }
+.r6-fnote .meta { color: var(--ink-2); }
+.r6-ren .input { width: 100%; }
+.r6-swatches { display: grid; grid-template-columns: repeat(8, 24px); gap: 4px; padding: 4px var(--s-2) var(--s-2); }
+.r6-sw { width: 24px; height: 24px; border-radius: var(--r-1); background: var(--c); border: 2px solid transparent; }
+.r6-sw[aria-checked="true"] { border-color: var(--ink-1); }
+.r6-crumbs { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.r6-folders { display: flex; flex-direction: column; gap: 2px; max-height: 220px; overflow-y: auto; }
+.r6-fp, .r6-cust { display: flex; flex-direction: column; gap: var(--s-2); }
+.r6-grip { width: 16px; color: var(--ink-3); display: inline-flex; }
+.r6-idea { font-family: var(--mono); font-size: var(--fs-12); min-height: 160px; }
+.r6-out { position: absolute; inset: 0; z-index: 80; display: grid; place-items: center; background: var(--bg-main); }
+.r6-out-in { display: flex; flex-direction: column; align-items: center; gap: var(--s-3); text-align: center; }
+@container app (max-width: 720px) { .r6-sw { width: 44px; height: 44px; } .r6-swatches { grid-template-columns: repeat(4, 44px); } }
+
+/* ── F25. Lead's next step on each Numbers tile ── */
+.r6-next { margin-top: var(--s-2); padding-top: var(--s-2); border-top: 1px solid var(--line-1); display: flex; flex-direction: column; gap: var(--s-1); }
+.r6-next p { display: flex; gap: 6px; align-items: flex-start; }
+.r6-next p > .orb, .r6-next p > svg { flex: none; margin-top: 2px; }
+/* ── F26. A sentence through Lead on Map, Calendar and Timeline ── */
+.r6-lead { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-2) var(--s-3); border-radius: var(--r-2); border: 1px solid var(--line-1); background: var(--bg-raise); }
+.r6-lead-plan { display: flex; flex-direction: column; gap: var(--s-2); }
+.r6-lead-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 180px; overflow-y: auto; }
+.r6-lead-rows li { display: flex; gap: var(--s-2); align-items: center; font-size: var(--fs-13); min-height: 24px; }
+
+/* ── G. Fixes the overlap test found ── */
+/* Settings and Automation pages: rows keep their own height instead of being squeezed by the column (they overlapped on a phone) */
+.st-main > *, .auto-main > * { flex-shrink: 0; }
+/* a short dialog is a bottom sheet on a phone, as every other dialog (the round-5 width rule pushed it half off the screen) */
+@container app (max-width: 720px) {
+  .r5-dialog, .scr-modal { width: 100% !important; margin-left: 0 !important; left: 0 !important; }
+  .page-head.r6-has-sub > .ph-left:empty, .page-head.r6-has-sub > .ph-left:not(:has(:not(.ph-title))) { display: none; }
+  .page-head.r6-has-sub > .ph-right { flex: 1 1 100%; min-width: 0; }
+  .page-head .r6-sub { white-space: normal !important; overflow-wrap: anywhere; }
+  .vw-pin { min-height: 44px; padding-block: 10px; }
+  .r6-pick, .r6-crumbs .linkbtn { min-height: 44px; }
+  .r6-crumbs .linkbtn { display: inline-flex; align-items: center; padding-inline: 4px; }
+}
+.r6-caladd-btn { display: none; }
+@container app (max-width: 720px) { .vw-cal .vw-add { display: none; } .r6-caladd-btn { display: inline-flex; } .r6-caladd { display: flex; flex-direction: column; gap: var(--s-2); } }
+@container app (max-width: 720px) {
+  .vw-cal .vw-chip { display: block; height: 44px; line-height: 36px; padding: 4px 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .r6-crumbs .linkbtn { min-width: 44px; justify-content: center; }
+}

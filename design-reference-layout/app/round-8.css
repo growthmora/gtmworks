@@ -1,0 +1,42 @@
+/* gtmworks · round 8 styles */
+
+/* B8. Lead's step wraps; a money decision is never cut with an ellipsis */
+.r7-step > .grow { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+.r8-waiton { display: flex; align-items: center; gap: 6px; min-height: 28px; }
+
+/* B9. The phone Kanban task window fills to the tab bar, with its footer pinned at the bottom */
+@container app (max-width: 720px) {
+  .kwrap > .board-wrap:has(> .peek) { position: static; }
+  .kwrap .peek { top: 0; bottom: 0; height: auto; grid-template-rows: auto minmax(0, 1fr) auto; }
+  .kwrap .peek > .peek-body { overflow-y: auto; min-height: 0; }
+}
+
+/* B13. The permission card's buttons wrap on a phone */
+.r6-perm .od-row { flex-wrap: wrap; }
+
+/* A5. The Viewer's read-only line in place of the Team chat composer */
+.r8-readonly { padding-block: var(--s-3); }
+.r8-readonly .chat-note { margin: 0; }
+
+/* B10. No prompt rail below 3 prompts: the transcript takes the width */
+.r6-convo.r8-norail { grid-template-columns: minmax(0, 1fr); }
+
+/* An attachment's name and its tags wrap inside the row on a phone, instead of running under its edge */
+@container app (max-width: 720px) {
+  .attach .body, .attach .body > * { min-width: 0; max-width: 100%; }
+  .attach .body .linkbtn { white-space: normal; text-align: start; overflow-wrap: anywhere; }
+  .attach .body .od-row, .attach .body > div { flex-wrap: wrap; }
+  .attach .body > span { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+}
+
+/* round 9 */
+/* B7. "Waiting on Omar" on the step's own line */
+.r7-step:has(.r8-waiton) { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 6px; align-items: start; }
+.r7-step .r8-waiton { grid-column: 2; display: inline-flex; min-height: 0; margin-top: 2px; }
+/* B9. A disabled solid or filled button looks like every other disabled button: no fill, quiet ink */
+.btn.btn-solid:disabled, .btn.btn-fill:disabled { background: none; box-shadow: inset 0 0 0 1px var(--line-2); color: var(--ink-4); }
+/* A3. The Viewer's read-only line in Lead's dock */
+.r9-dock-ro { margin: var(--s-2) var(--s-3); }
+
+/* C11. A list or a task being dragged */
+.r9-lifting { opacity: .7; outline: 2px solid var(--accent, #5a58de); outline-offset: 2px; cursor: grabbing; }
