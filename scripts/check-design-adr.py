@@ -11,8 +11,10 @@ for path in sorted(pathlib.Path("design").rglob("*.html")) if pathlib.Path("desi
     except Exception as exc:  # html.parser is lenient; anything raised is a real break
         problems.append(f"{path}: cannot be parsed ({exc})")
     head = text[:2000].lower()
-    if 'dir="rtl"' not in head or 'lang="ar"' not in head:
-        problems.append(f"{path}: the <html> tag must carry lang=\"ar\" dir=\"rtl\"")
+    # A prototype names its language and direction: the approved ones before ADR 0070 are Arabic, right to left; one made
+    # since is English, left to right, as the interface is.
+    if not (('lang="ar"' in head and 'dir="rtl"' in head) or ('lang="en"' in head and 'dir="ltr"' in head)):
+        problems.append(f"{path}: the <html> tag must carry lang=\"en\" dir=\"ltr\" (or, approved before ADR 0070, lang=\"ar\" dir=\"rtl\")")
 
 for adr in sorted(pathlib.Path("docs/adr").glob("*.md")):
     first = adr.read_text(encoding="utf-8").splitlines()[:3]

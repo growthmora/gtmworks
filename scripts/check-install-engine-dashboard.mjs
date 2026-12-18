@@ -124,34 +124,35 @@ assert.equal(await socketOpens(`${prefix}/api/ws?ticket=${encodeURIComponent(JSO
 console.log(`The Owner of ${slug} opened the dashboard's first page, an inner page, their code, a lazily loaded page's code, an API route and a socket`);
 
 // gtmworks's theme is the default on this new Company's Engine, with no choice made by the Owner: the Engine lists it,
-// with each colour's light and dark value, and paints the first page with it before its code runs.
+// with each colour's one dark value (ADR 0070), and paints the first page with it before its code runs.
 const themes=JSON.parse((await get(`${prefix}/api/dashboard/themes`,{cookie:owner})).body);
 assert.equal(themes.active,'gtmworks',`gtmworks's theme is the dashboard's default: ${JSON.stringify(themes.active)}`);
 const ours=themes.themes.find(theme=>theme.name==='gtmworks')?.definition;
 const palette=ours?.palette;
 assert.match(ours?.customCSS??'',/content: "gtmworks";/,'the theme shows gtmworks\'s name where Hermes shows its wordmark');
-assert.equal(palette?.background?.hex,'light-dark(#fafafa, oklch(0.185 0 0))','the canvas, light and dark');
-assert.equal(palette?.midground?.hex,'light-dark(#262626, oklch(0.96 0 0))','the ink, light and dark');
-assert.match(first.body,/<style id="hermes-theme-bootstrap">[^<]*--background-base:light-dark\(#fafafa, oklch\(0\.185 0 0\)\)/,'the first paint is gtmworks\'s canvas');
-// The first page is in the Owner's language and colour scheme; once they change both, the next load follows them.
-const {language,theme}=(await json(`/rest/v1/people?select=language,theme&id=eq.${ownerId}`,{headers:asService}))[0];
-const marked=(page,lang,dir,scheme)=>{
- assert.match(page.body,new RegExp(`<html lang="${lang}" dir="${dir}" style="color-scheme:${scheme}"`),`the page is marked ${lang}, ${dir}, ${scheme}`);
- assert.ok(page.body.includes(`localStorage.setItem("hermes-locale","${lang}")`),`the dashboard is told the language ${lang}`);
+assert.equal(palette?.background?.hex,'oklch(0.185 0 0)','the canvas, dark');
+assert.equal(palette?.midground?.hex,'oklch(0.96 0 0)','the ink, dark');
+assert.match(first.body,/<style id="hermes-theme-bootstrap">[^<]*--background-base:oklch\(0\.185 0 0\)/,'the first paint is gtmworks\'s canvas');
+// The page is English, left to right and dark (ADR 0070), and stays so for an Owner whose stored choices were Arabic and
+// light: nothing reads them any more.
+const marked=page=>{
+ assert.match(page.body,/<html lang="en" dir="ltr" style="color-scheme:dark"/,'the page is marked en, ltr, dark');
+ assert.ok(page.body.includes('localStorage.setItem("hermes-locale","en")'),'the dashboard is told English');
 };
-marked(first,language==='ar'?'ar':'en',language==='ar'?'rtl':'ltr',{light:'light',dark:'dark'}[theme]??'light dark');
+marked(first);
+const {language,theme}=(await json(`/rest/v1/people?select=language,theme&id=eq.${ownerId}`,{headers:asService}))[0];
 try {
- await json(`/rest/v1/people?id=eq.${ownerId}`,{method:'PATCH',headers:asService,body:JSON.stringify({language:'ar',theme:'dark'})});
- const arabic=await get(prefix,{cookie:owner});
- assert.equal(arabic.status,200);
- marked(arabic,'ar','rtl','dark');
- assert.match(arabic.body,/id="gtmworks-back"[^>]*>ارجع لـ gtmworks</,'the way back is in Arabic');
+ await json(`/rest/v1/people?id=eq.${ownerId}`,{method:'PATCH',headers:asService,body:JSON.stringify({language:'ar',theme:'light'})});
+ const stored=await get(prefix,{cookie:owner});
+ assert.equal(stored.status,200);
+ marked(stored);
+ assert.match(stored.body,/id="gtmworks-back"[^>]*>Back to gtmworks</,'the way back is in English');
 } finally { await json(`/rest/v1/people?id=eq.${ownerId}`,{method:'PATCH',headers:asService,body:JSON.stringify({language,theme})}); }
 // A theme the Owner picks in the dashboard is theirs.
 const picked=await get(`${prefix}/api/dashboard/theme`,{cookie:owner,method:'PUT',json:{name:'mono'}});
 assert.equal(picked.status,200,`the Owner picks a theme: HTTP ${picked.status} ${picked.body.slice(0,200)}`);
 assert.equal(JSON.parse((await get(`${prefix}/api/dashboard/themes`,{cookie:owner})).body).active,'mono','the Owner\'s pick is the dashboard\'s theme');
-console.log('The dashboard is in gtmworks\'s theme by default, light and dark, in the Owner\'s language and colour scheme, Arabic right to left, and the Owner picked another theme');
+console.log('The dashboard is in gtmworks\'s theme by default, English and dark whatever the Owner stored, and the Owner picked another theme');
 
 // Every other kind of person: a Manager, a Contributor and a Viewer of the same Company, and a signed-out person.
 const people=[];
