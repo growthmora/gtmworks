@@ -1,0 +1,6 @@
+{
+ "issue": 3697,
+ "date": "2026-12-18",
+ "en": { "title": "Your agents keep making images when OpenAI is out", "body": "Pick \"OpenAI, then Gemini when OpenAI is out\" as the image backend and, once the Company has a Gemini key and a cap for the month, an image OpenAI cannot make right now is made by Google's Nano Banana at 2K, never past the month's cap." },
+ "ar": { "title": "وكلاءك بيكمّلوا يعملوا صور لما OpenAI يقف", "body": "اختار \"OpenAI, then Gemini when OpenAI is out\" كطريقة عمل الصور، ولما يبقى عند الشركة مفتاح Gemini وحد للشهر، الصورة اللي OpenAI مش قادر يعملها دلوقتي هيعملها Nano Banana بتاع جوجل بجودة 2K، من غير ما يعدّي حد الشهر." }
+}
