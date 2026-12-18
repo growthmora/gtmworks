@@ -449,7 +449,9 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   # An area outside the list is refused before anything is built: `all` would be taken for one area, admitted on one
   # area's floor with no fixed release built, and fail later in an update area (#3710).
   areas=${install_usage#install [}; areas=${areas%]}
-  [[ -z ${1:-} || " | $areas | " == *" | $1 | "* ]] || { usage; exit 2; }
+  # One whole name of the list: a name is letters and hyphens only, so an argument holding the list's own separator, as
+  # `update | sandbox-update`, never matches part of it.
+  [[ -z ${1:-} || ( $1 =~ ^[a-z-]+$ && " | $areas | " == *" | $1 | "* ) ]] || { usage; exit 2; }
   docker info > /dev/null 2>&1 || { echo 'the install proof needs Docker: docker info cannot reach a daemon' >&2; exit 1; }
   # The update area updates an install from HEAD's source, which an update downloads from GitHub: HEAD must be pushed to some branch.
   git fetch -q origin "$(git rev-parse HEAD)" 2> /dev/null \

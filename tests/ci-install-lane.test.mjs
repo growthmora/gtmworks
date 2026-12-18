@@ -446,7 +446,8 @@ test('the lane starts its machine on the containerd image store', async t => {
 // release and no Add-on built, then failing in an update area. An area outside the usage list is refused with the usage
 // line before anything is built or started.
 test('an area outside the usage list, `all` included, is refused with the usage line before anything is built or started', async t => {
-  for (const area of ['all', 'no-such-area']) {
+  // One argument holding the list's separator is no area either, though its text is part of the list.
+  for (const area of ['all', 'no-such-area', 'update | sandbox-update']) {
     const run = lane(t, { area, env: withFree(floor + 1) });
     const [{ code }, stderr] = await Promise.all([run.ended, run.written]);
     assert.equal(code, 2, stderr);
