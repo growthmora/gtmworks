@@ -136,7 +136,10 @@ def run(label, answer, **kwargs):
 out = {'success': False, 'image': None, 'error_type': 'api_error',
        'error': 'OpenAI image generation via Codex auth failed: Codex images API returned HTTP 429: usage limit reached'}
 run('no_cap', out)
-config['image_gen'] = {'codex-gemini': {'monthly_cap_usd': 0.30}}
+# Another month's cap is not this month's: a cap never renews by itself.
+config['image_gen'] = {'codex-gemini': {'monthly_caps_usd': {'2000-01': 99}}}
+run('other_month_cap', out)
+config['image_gen'] = {'codex-gemini': {'monthly_caps_usd': {fallback.month(): 0.15, '2000-01': 99}}}
 run('limited', out)
 said['asked'] = asked[-1] if asked else None
 run('refused', {'success': False, 'image': None, 'error_type': 'api_error',
@@ -145,7 +148,7 @@ run('ok', {'success': True, 'image': str(home / 'openai.png'), 'model': 'gpt-ima
 run('bad_input', {'success': False, 'image': None, 'error_type': 'invalid_image_input', 'error': 'Invalid image input for Codex image editing: Blank image input'})
 run('signed_out', {'success': False, 'image': None, 'error_type': 'auth_required', 'error': 'No Codex/ChatGPT OAuth credentials available.'})
 run('edit', out, image_url='https://example.com/a.png')
-# The ledger now holds two images of 0.134 (0.268): a third would pass the 0.30 cap.
+# The ledger now holds two images of 0.06 (0.12): a third would pass the month's 0.15 cap.
 run('capped', out)
 run('server_error', {'success': False, 'image': None, 'error_type': 'api_error',
                      'error': 'OpenAI image generation via Codex auth failed: Codex images API returned HTTP 503: unavailable'})
@@ -186,18 +189,20 @@ test('an Agent\'s images fall back to Gemini when OpenAI is out, never after a r
   assert.equal(said.no_cap.result.error_type,'monthly_cap_reached');
   assert.match(said.no_cap.result.error,/monthly cap of \$0\.00/);
 
+  assert.equal(said.other_month_cap.gemini_calls,0);
+  assert.equal(said.other_month_cap.result.error_type,'monthly_cap_reached');
   // OpenAI at 429: the request goes to Gemini at 2K, and its image comes back, written to the ledger with its price.
   assert.equal(said.limited.gemini_calls,1);
   assert.equal(said.limited.result.success,true);
   assert.equal(said.limited.result.provider,'codex-gemini');
-  assert.match(said.limited.result.image,/gemini_gemini-3-pro-image-preview\.png$/);
-  assert.equal(said.limited.result.price_usd,0.134);
+  assert.match(said.limited.result.image,/gemini_gemini-nano-banana-3\.png$/);
+  assert.equal(said.limited.result.price_usd,0.06);
   assert.equal(said.asked.key,'test-gemini-key');
-  assert.equal(said.asked.path,'/v1beta/models/gemini-3-pro-image-preview:generateContent');
+  assert.equal(said.asked.path,'/v1beta/models/gemini-nano-banana-3:generateContent');
   assert.equal(said.asked.body.contents[0].parts[0].text,'a red kite over Cairo');
   assert.deepEqual(said.asked.body.generationConfig.imageConfig,{aspectRatio:'2:3',imageSize:'2K'});
   assert.equal(said.limited.ledger.length,1);
-  assert.equal(said.limited.ledger[0].price_usd,0.134);
+  assert.equal(said.limited.ledger[0].price_usd,0.06);
   assert.equal(said.limited.ledger[0].profile,'ag-'+'c'.repeat(32));
   assert.match(said.limited.ledger[0].openai,/HTTP 429/);
 
@@ -220,7 +225,7 @@ test('an Agent\'s images fall back to Gemini when OpenAI is out, never after a r
   // The month's ledger at the cap: Gemini is not called and the error names the cap.
   assert.equal(said.capped.gemini_calls,0);
   assert.equal(said.capped.result.error_type,'monthly_cap_reached');
-  assert.match(said.capped.result.error,/monthly cap of \$0\.30/);
+  assert.match(said.capped.result.error,/monthly cap of \$0\.15/);
   assert.equal(said.capped.ledger.length,2);
   assert.equal(said.server_error.gemini_calls,0);
   assert.equal(said.server_error.result.error_type,'monthly_cap_reached');
@@ -231,6 +236,6 @@ test('an Agent\'s images fall back to Gemini when OpenAI is out, never after a r
   assert.equal(said.no_key.gemini_calls,0);
   assert.equal(said.no_key.result.error_type,'auth_required');
   assert.match(said.no_key.result.error,/GEMINI_API_KEY/);
-  assert.equal(said.openai_calls,11);
+  assert.equal(said.openai_calls,12);
  } finally { rmSync(dir,{recursive:true,force:true}); }
 });

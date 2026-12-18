@@ -7,9 +7,10 @@ out (HTTP 429, a usage or rate limit, no or a refused sign-in, a timeout, a 5xx)
 image model at 2K, and never after a content refusal: a prompt OpenAI refused is not tried elsewhere. Any other OpenAI
 failure is answered as OpenAI gave it.
 
-Gemini spends money, so it runs only under the Company's monthly cap in US dollars, written once for the whole Engine in
-the root profile's ``config.yaml`` as ``image_gen.codex-gemini.monthly_cap_usd``. No cap is a cap of zero: Gemini is
-never called. Each fallback image is written, with its price, to a ledger beside the Engine's root plugin data
+Gemini spends money, so it runs only under the Company's cap for the calendar month in US dollars, written for the whole
+Engine in the root profile's ``config.yaml`` as a map of month to dollars, ``image_gen.codex-gemini.monthly_caps_usd:
+{"2026-12": 10}``. A month with no entry has a cap of zero: Gemini is never called, and a cap never renews by itself, so
+each month's spending is a yes of its own (money stays with Omar). Each fallback image is written, with its price, to a ledger beside the Engine's root plugin data
 (``plugin-data/gtmworks/image-fallback/ledger.jsonl``), which every profile of the Engine shares; the month's sum of that
 ledger is what the cap is measured against, and a call that would pass it is refused with an error that names the cap.
 The ledger is about Agents' spending, not people, and lives in the Engine (ADR 0033). One fallback runs at a time across
@@ -43,8 +44,10 @@ ALIAS = "GOOGLE_API_KEY"
 BASE = "https://generativelanguage.googleapis.com"
 # Google's Nano Banana image model and its price for one image at 2K, each one setting of the root config's
 # ``image_gen.codex-gemini`` (``model``, ``price_usd``) when Google changes them.
-MODEL = "gemini-3-pro-image-preview"
-PRICE_USD = 0.134
+MODEL = "gemini-nano-banana-3"
+# Google's price at 2K is $0.050 an image (ai.google.dev/gemini-api/docs/pricing, 2026-12-18); $0.06 is counted so the
+# prompt's input tokens stay inside the cap, as the hand-made bridge on rs-learning counted it.
+PRICE_USD = 0.06
 SIZE = "2K"
 TIMEOUT = 180
 # Hermes's three aspects, as the ratios Gemini takes, the same shapes as OpenAI's 1536x1024, 1024x1024 and 1024x1536.
@@ -55,7 +58,7 @@ REFUSED = re.compile(r"moderation|safety|content[ _-]?policy|policy[ _-]?violati
 # OpenAI out: its status, its limits, or a request that never got an answer. The ChatGPT backend flattens the request's
 # exception into its text (``… via Codex auth failed: <exception>``), and an httpx timeout's text is often empty, so an
 # empty exception text is a request with no answer too.
-OPENAI_OUT = re.compile(r"HTTP (?:429|401|403|5\d\d)\b|usage[ _-]?limit|rate[ _-]?limit|quota|timed? ?out|timeout|"
+OPENAI_OUT = re.compile(r"HTTP (?:429|401|403|5\d\d)\b|usage[ _-]?limit|rate[ _-]?limit|too many requests|quota|timed? ?out|timeout|"
                         r"connection attempts failed|connect(?:ion)? ?(?:error|refused|reset)|temporarily unavailable|"
                         r"name or service not known|via Codex auth failed:\s*$", re.I)
 # What OpenAI said, kept short in the ledger and in an error.
@@ -99,9 +102,10 @@ def _number(value):
     return number if number >= 0 and number == number and number != float("inf") else None
 
 
-def cap() -> float:
-    """The month's cap in US dollars; none, or one that is not a number, is zero."""
-    return _number(settings().get("monthly_cap_usd")) or 0.0
+def cap(this_month: str) -> float:
+    """This month's cap in US dollars; none, or one that is not a number, is zero."""
+    caps = settings().get("monthly_caps_usd")
+    return (_number(caps.get(this_month)) if isinstance(caps, dict) else None) or 0.0
 
 
 def price() -> float:
@@ -260,7 +264,7 @@ def make_provider():
 
 def fallback(prompt, aspect, said, save_b64_image, success_response, error_response) -> dict:
     """Gemini's image for a request OpenAI could not serve, under the month's cap, written to the ledger with its price."""
-    name, cost, limit = model(), price(), cap()
+    name, cost = model(), price()
 
     def fail(error, error_type):
         return error_response(error=f"{error} (OpenAI was out: {said})", error_type=error_type, provider=PROVIDER_ID,
@@ -275,6 +279,7 @@ def fallback(prompt, aspect, said, save_b64_image, success_response, error_respo
     path = ledger_path()
     with _Locked(path):
         this_month = month()
+        limit = cap(this_month)
         used = spent(path, this_month)
         if used + cost > limit + 1e-9:
             return fail(f"The Gemini fallback's monthly cap of ${limit:.2f} is reached for {this_month} "
@@ -293,7 +298,8 @@ def fallback(prompt, aspect, said, save_b64_image, success_response, error_respo
         extension = {"image/jpeg": "jpg", "image/webp": "webp"}.get(mime, "png")
         # The image is paid for once Gemini answered it, so it is written to the ledger before anything else can fail.
         entry = {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "month": this_month, "model": name,
-                 "size": SIZE, "price_usd": cost, "profile": _profile(), "openai": said}
+                 "size": SIZE, "price_usd": cost, "profile": _profile(), "openai": said,
+                 "usage": answer.get("usageMetadata") if isinstance(answer, dict) else None}
         try:
             with open(path, "a", encoding="utf-8") as ledger:
                 ledger.write(json.dumps(entry, ensure_ascii=False) + "\n")
