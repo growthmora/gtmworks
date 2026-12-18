@@ -288,6 +288,15 @@ test('the code run\'s own text steps are no evidence, and neither are the jobs `
   assert.equal(decide([...green, job(15, 'install-companies', 'completed', 'success')]).state, 'green');
   assert.equal(decide([...green, job(15, 'install-companies', 'completed', 'failure')]).state, 'red');
   assert.equal(decide([...green, job(15, 'install-companies', 'completed', 'cancelled')]).state, 'cancelled');
+  // The lane run by hand (#3708, #3709) measures the install's floor and `check` does not need it: a dispatched run of
+  // it on the head, still running or failed, decides no edit, while an install area beside it still does. That run's own
+  // `check` does not need the lane, so it registers while the lane still runs.
+  const lane = (status, conclusion) => [runJob(7, 30, 'changes', 'completed', 'success'), runJob(7, 31, 'install-lane', status, conclusion),
+    runJob(7, 32, 'check', 'completed', 'success')];
+  const areas = [...green, job(15, 'install-companies', 'completed', 'success')];
+  assert.equal(decide([...areas, ...lane('in_progress', null)]).state, 'green');
+  assert.equal(decide([...areas, ...lane('completed', 'failure')]).state, 'green');
+  assert.equal(decide([...green, job(15, 'install-companies', 'completed', 'failure'), ...lane('completed', 'success')]).state, 'red');
   assert.equal(decide([...green, job(16, 'integration (7)', 'in_progress', null)]).state, 'open');
   assert.equal(decide([...green, job(17, 'specs', 'completed', 'success')]).state, 'green');
   assert.equal(decide([...green, job(17, 'specs', 'completed', 'failure')]).state, 'red');

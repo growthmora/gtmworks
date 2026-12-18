@@ -28,9 +28,11 @@ import { pathToFileURL } from 'node:url';
 export const REPEAT_BY_HAND = 'CI, repeat by hand';
 
 // The jobs `check` judges (scripts/ci-verdict.mjs), by their names in ci.yml: the integration matrix's legs and the
-// install proof's one job per area carry the matrix value. The jobs that only warm a cache or judge nothing are not here.
+// install proof's one job per area carry the matrix value. The jobs that only warm a cache or judge nothing are not here,
+// nor the two install jobs that measure and that `check` does not need: `install-measure`, and `install-lane`, run only
+// by hand (#3708), whose run of up to 300 minutes or failure would otherwise hold or redden an edit (#3709).
 const judged = name => /^(changes|fast|database|smoke|boot|image|chat-open|cloud-verify|specs|area-specs|integration( \([^)]*\))?)$/.test(name)
-  || (name.startsWith('install-') && name !== 'install-measure');
+  || (name.startsWith('install-') && name !== 'install-measure' && name !== 'install-lane');
 
 // The run a check run belongs to, read from its link (`/runs/<id>/job/<id>`; a re-run attempt keeps the run's id).
 const runOf = check => check.details_url?.match(/\/runs\/(\d+)\//)?.[1] ?? 'unlinked';
