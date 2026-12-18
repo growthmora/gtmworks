@@ -11,7 +11,8 @@ export type ReadyRole={id:RoleId,category:(typeof roleTemplates)[RoleId]['catego
 
 // The cards of the ready-made gallery (#14), built on the server so the roles' instructions never reach the browser:
 // each role's words, the line saying what it hands to a person (the alone wording when the
-// Company is worked alone), its apps, what a search finds it by, and the face the Agent made from it
+// Company is worked alone), its apps, what a search finds it by (its words, and its alias: the name a person may type in
+// Arabic, as ADR 0070 keeps what people write searchable), and the face the Agent made from it
 // will have (readyRoleLooks). A pick sends the role's id; the server builds the message (readyRoleAsk).
 export function readyRoles(alone:boolean,looks:Partial<Record<string,AgentLook>>={}):ReadyRole[] {
  return (Object.keys(roleTemplates) as RoleId[]).map(id=>{
@@ -19,17 +20,17 @@ export function readyRoles(alone:boolean,looks:Partial<Record<string,AgentLook>>
   // Each App as Connect apps names and draws it; a key Connect apps does not hold draws no tile (#2983).
   const apps=roleTemplates[id].apps.flatMap(key=>{ const entry=appByKey(key); return entry&&entry.key!=='own'?[{key,name:entry.name,mark:entry.mark}]:[]; });
   const role=text[`role.${id}`];
-  const words=[`role.${id}`,`line.${id}`,`category.${category}`,`hand.${id}`,`handAlone.${id}`].map(key=>text[key]);
+  const words=[`role.${id}`,`alias.${id}`,`line.${id}`,`category.${category}`,`hand.${id}`,`handAlone.${id}`].map(key=>text[key]);
   return {id,category,name,role,line:text[`line.${id}`],handoff:(alone&&text[`handAlone.${id}`])||text[`hand.${id}`]||null,apps,
    search:[...words,name,...apps.map(app=>app.name)].filter(Boolean).join(' ').toLowerCase(),look:looks[id]??plainLook};
  });
 }
 
-// The ready-made roles by name for the one search box (#3075): each found by its name and its title. Names only: no line,
+// The ready-made roles by name for the one search box (#3075): each found by its name, its alias and its title. Names only: no line,
 // Apps or instructions reach the box.
 export function readyRoleNames():{id:RoleId,name:string,words:string}[] {
  return (Object.keys(roleTemplates) as RoleId[]).map(id=>({id,name:text[`role.${id}`],
-  words:[text[`role.${id}`],roleTemplates[id].name].filter(Boolean).join(' ')}));
+  words:[text[`role.${id}`],text[`alias.${id}`],roleTemplates[id].name].filter(Boolean).join(' ')}));
 }
 
 // The message a pick sends Lead (#993), built on the server from the role's id: the role by name, and the role's proven

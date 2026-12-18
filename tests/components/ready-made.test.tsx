@@ -3,7 +3,7 @@ import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import ReadyMade from '@/app/ready-made';
-import { askedRole, readyRoleAsk, readyRoles } from '@/lib/ready-roles';
+import { askedRole, readyRoleAsk, readyRoleNames, readyRoles } from '@/lib/ready-roles';
 import { roleTemplates, type RoleId } from '@/lib/role-templates.mjs';
 import type { RoleMarks } from '@/lib/ready-role-marks';
 import { untilDrawn, fakeClock } from './fake-clock';
@@ -68,6 +68,13 @@ test('every role\'s instructions fit the make tool\'s instructions limit, and ho
   expect(roleTemplates[id]).not.toHaveProperty('limits');
   expect(roleTemplates[id].instructions).not.toMatch(/never (publish|spend|launch|merge|approve)/i);
  }
+});
+
+// ADR 0070 keeps what people write searchable: each ready-made role is found by the name a person may type in Arabic,
+// in the gallery and in the one search box (#3075), though the interface is English.
+test('a ready-made role is found by its Arabic name in the gallery and the one search box', () => {
+ expect(readyRoles(false).filter(role => role.search.includes('محلل')).map(role => role.id)).toEqual(['numbers']);
+ expect(readyRoleNames().filter(role => role.words.includes('كاتب')).map(role => role.id)).toEqual(['writer']);
 });
 
 test('the cards the browser gets hold no role\'s instructions', () => {

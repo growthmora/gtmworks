@@ -94,7 +94,7 @@ test('the Owner finds a ready-made role and adds it: Lead gets the role\'s messa
  await expect(gallery(page).locator('.tpl .tool-tile')).toHaveCount(3);
  await expect(search).toHaveAttribute('placeholder','Search by role or tool, e.g. Meta Ads');
 
- // Search reads roles, lines and apps in either language; a category narrows the list.
+ // Search reads roles, lines and apps, and a role's Arabic name as a person may type it (ADR 0070); a category narrows the list.
  await search.fill('wordpress');
  await expect(gallery(page).locator('.tpl-empty b')).toHaveText('No ready-made agent matches “wordpress”');
  await search.fill('meta ads');

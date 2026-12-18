@@ -178,5 +178,8 @@ test('searching the apps for "ads" finds the ad apps alone, and "reads" only the
  // Their own use line says "… reads the company's …"; no App is found by the shared "reads and writes".
  assert.deepEqual(found('reads'),['google-analytics','meta-page']);
  assert.deepEqual(found('tiktok'),['tiktok-ads']);
+ // An App's alias holds the names a person may type in Arabic (ADR 0070 keeps what people write searchable).
+ assert.deepEqual(found('اعلانات'),['meta-ads','tiktok-ads']);
+ assert.deepEqual(found('كانفا'),['canva']);
  assert.ok(found('').length===listed.length);
 });
