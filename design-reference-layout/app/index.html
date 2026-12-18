@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>gtmworks · round 1</title>
+  <link rel="preload" href="../system/fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../system/tokens.css">
+  <link rel="stylesheet" href="../system/motion.css">
+  <link rel="stylesheet" href="../system/components.css">
+  <link rel="stylesheet" href="round-3.css">
+  <link rel="stylesheet" href="round-4.css">
+  <link rel="stylesheet" href="round-5.css">
+  <link rel="stylesheet" href="round-6.css">
+  <link rel="stylesheet" href="round-7.css">
+  <link rel="stylesheet" href="round-8.css">
+  <link rel="stylesheet" href="round-10.css">
+</head>
+<body>
+  <div class="proto"><div id="app"></div></div>
+
+  <!-- Prototype screen strip: jumps between this round's screens and their states. Not product UI. -->
+  <nav class="screens" id="screens" aria-label="Prototype screens"></nav>
+
+  <script src="../system/data.js"></script>
+  <script src="../system/shell.js"></script>
+  <script src="screens.js"></script>
+  <script src="card.js"></script>
+  <script src="card-pops.js"></script>
+  <script src="board-menus.js"></script>
+  <script src="qr.js"></script>
+  <script src="roles.js"></script>
+  <script src="gaps.js"></script>
+  <script src="automation.js"></script>
+  <script src="automation-editor.js"></script>
+  <script src="power-ups.js"></script>
+  <script src="fixes-r4.js"></script>
+  <script src="r4-ui.js"></script>
+  <script src="agents-data.js"></script>
+  <script src="agents.js"></script>
+  <script src="agent-memory.js"></script>
+  <script src="agent-routines.js"></script>
+  <script src="agent-tools.js"></script>
+  <script src="agent-settings.js"></script>
+  <script src="settings.js"></script>
+  <script src="settings-company.js"></script>
+  <script src="settings-engine.js"></script>
+  <script src="settings-you.js"></script>
+  <script src="r5-pages.js"></script>
+  <script src="r5-fixes.js"></script>
+  <script src="places.js"></script>
+  <script src="convo.js"></script>
+  <script src="numbers.js"></script>
+  <script src="views.js"></script>
+  <script src="home.js"></script>
+  <script src="search.js"></script>
+  <script src="account.js"></script>
+  <script src="r6-views.js"></script>
+  <script src="r6-viewer.js"></script>
+  <script src="r6-detail.js"></script>
+  <script src="r6-convo.js"></script>
+  <script src="r6-sidebar.js"></script>
+  <script src="r6-kanban.js"></script>
+  <script src="r6-toasts.js"></script>
+  <script src="r6-lead.js"></script>
+  <script src="r7-roles.js"></script>
+  <script src="r7-ui.js"></script>
+  <script src="r7-board.js"></script>
+  <script src="r7-convo.js"></script>
+  <script src="r7-pages.js"></script>
+  <script src="r7-hermes.js"></script>
+  <script src="r7-innov.js"></script>
+  <script src="r8-roles.js"></script>
+  <script src="r8-ui.js"></script>
+  <script src="r8-convo.js"></script>
+  <script src="r8-pages.js"></script>
+  <script src="r8-innov.js"></script>
+  <script src="r9-write.js"></script>
+  <script src="r9-ui.js"></script>
+  <script src="r9-board.js"></script>
+  <script src="r9-drag.js"></script>
+  <script src="r9-innov.js"></script>
+  <script src="r10-roles.js"></script>
+  <script src="r10-ui.js"></script>
+  <script src="r10-homes.js"></script>
+  <script src="r10-innov.js"></script>
+  <script src="r7-guard.js"></script>
+  <script>
+  (function () {
+    const GW = window.GW;
+    const SCREENS = [
+      { k: 'chats', n: 'Chats', hash: '#/chats' },
+      { k: 'inbox', n: 'Inbox', hash: '#/inbox' },
+      { k: 'plan', n: 'Work › Plan', hash: '#/plan', states: [['board', 'Board', '#/plan'], ['quick', 'Quick edit', '#/plan/quick'], ['drag', 'Dragging', '#/plan/drag'], ['filter', 'Filter', '#/plan/filter'], ['menu', 'Board ⋯', '#/plan/menu'], ['offline', 'Offline', '#/plan/offline'], ['reconnecting', 'Reconnecting', '#/plan/reconnecting'], ['refused-move', 'Refused move', '#/plan/refused-move'], ['refused-save', 'Refused save', '#/plan/refused-save'], ['missing', 'Board missing', '#/plan/missing'], ['failed', 'Failed to load', '#/plan/failed']] },
+      { k: 'card', n: 'Card open', hash: '#/card', states: [['peek', 'Side peek', '#/card'], ['full', 'Open full', '#/card/full'], ['labels', 'Labels', '#/card/labels'], ['conflict', 'Edit conflict', '#/card/conflict'], ['labelgone', 'Label deleted', '#/card/labelgone']] },
+      { k: 'kanban', n: 'Work › Kanban', hash: '#/kanban' },
+      { k: 'dock', n: 'Lead’s dock', hash: '#/dock' },
+      { k: 'search', n: '⌘K', hash: '#/search' },
+      { k: 'phone', n: 'Phone', hash: '#/phone', states: [['chats', 'Chats', '#/phone/chats'], ['plan', 'Plan', '#/phone/plan'], ['card', 'Card', '#/phone/card'], ['drawer', 'Drawer', '#/phone/drawer']] },
+      { k: 'where', n: 'Where everything went', hash: '#/where' },
+      { k: 'automation', n: 'Automation', hash: '#/automation', states: [['rules', 'Rules', '#/automation/rules'], ['editor', 'Rule editor', '#/automation/editor'], ['buttons', 'Buttons', '#/automation/buttons'], ['reports', 'Reports', '#/automation/reports'], ['activity', 'Activity', '#/automation/activity']] },
+      { k: 'powerups', n: 'Power-Ups', hash: '#/powerups', states: [['header', 'Header popover', '#/powerups/header'], ['directory', 'Directory', '#/powerups/directory'], ['detail', 'Detail', '#/powerups/detail'], ['settings', 'Voting settings', '#/powerups/settings']] },
+      { k: 'agents', n: 'Agents', hash: '#/agents', states: [['list', 'All agents', '#/agents'], ['lead', 'Lead', '#/agents/lead'], ['memory', 'Memory', '#/agents/copy/memory'], ['routines', 'Routines', '#/agents/lead/routines'], ['tools', 'Tools', '#/agents/ads/tools'], ['screen', 'Screen', '#/agents/ads/screen']] },
+      { k: 'more', n: 'More pages', hash: '#/home', states: [['home', 'Boards home', '#/home'], ['templates', 'Templates', '#/home/templates'], ['searchp', 'Search page', '#/search/page'], ['numbers', 'Numbers', '#/numbers'], ['log', 'Activity log', '#/log'], ['convos', 'All conversations', '#/conversations'], ['files', 'Files', '#/files'], ['mycards', 'My cards', '#/me/cards'], ['cviews', 'Company views', '#/me/views']] },
+      { k: 'settings', n: 'Settings', hash: '#/settings', states: [['company', 'Company', '#/settings/company'], ['members', 'Members', '#/settings/members'], ['providers', 'Providers', '#/settings/providers'], ['usage', 'Usage', '#/settings/usage'], ['find', 'Find a setting', '#/settings/find']] }
+    ];
+    const el = document.getElementById('screens');
+    const strip = (GW.strip = { state: null });
+
+    strip.current = app => {
+      const s = app.s;
+      if (app.cmdk) return 'search';
+      if (GW.automation && GW.automation.isOpen(app)) return 'automation';
+      if (GW.powerUps && GW.powerUps.isOpen(app)) return 'powerups';
+      if (GW.st && GW.st.isOpen(app)) return 'settings';
+      if (s.route === 'phone') return 'phone';
+      if (s.route === 'plan') return s.dock ? 'dock' : s.card ? 'card' : 'plan';
+      if (['home', 'me', 'search', 'numbers', 'log', 'conversations', 'files', 'run', 'convo', 'embed'].includes(s.route)) return 'more';
+      if (s.route === 'newchat') return 'chats';
+      return s.route;
+    };
+    strip.hashFor = app => {
+      const k = strip.current(app), sc = SCREENS.find(x => x.k === k);
+      if (k === 'card' && app.s.cardFull) return '#/card/full';
+      if (k === 'phone') return '#/phone/' + app.s.phoneScreen;
+      return sc ? sc.hash : '#/' + app.s.route;
+    };
+    strip.sync = app => {
+      const cur = strip.current(app), sc = SCREENS.find(x => x.k === cur);
+      if (cur !== strip.lastK) strip.state = null;
+      strip.lastK = cur;
+      let st = strip.state;
+      if (cur === 'card') st = app.s.cardFull ? 'full' : (['labels', 'conflict', 'labelgone'].includes(st) ? st : 'peek');
+      if (cur === 'phone') st = app.s.phoneScreen;
+      if (cur === 'plan' && !st) st = 'board';
+      el.innerHTML = `<span class="lbl-s">Round 1 screens</span>` + SCREENS.map((x, i) => `<button class="scr" data-hash="${x.hash}" aria-current="${x.k === cur}"><b>${i + 1}</b>${x.n}</button>`).join('') +
+        (sc && sc.states ? `<span class="vsep" style="margin:0 6px" aria-hidden="true"></span>` + sc.states.map(([k, n, h]) => `<button class="scr scr-state" data-hash="${h}" aria-current="${k === st}">${n}</button>`).join('') : '') +
+        (GW.viewAsStrip ? GW.viewAsStrip() : '');
+    };
+
+    function wait(fn) { requestAnimationFrame(() => requestAnimationFrame(fn)); }
+    strip.apply = hash => {
+      const app = GW.app;
+      /* ?filter= travels with the address: strip it for routing, apply it to the board below */
+      const full = hash || '#/chats', qi = full.indexOf('?'), qs = qi >= 0 ? full.slice(qi + 1) : '';
+      const [, k = 'chats', st] = (qi >= 0 ? full.slice(0, qi) : full).replace(/^#\/?/, '#/').split('/');
+      if (['plan', 'c', 'card', 'dock'].includes(k) && GW.applyFilterQS) GW.applyFilterQS(app, qs);
+      app.closeAll();
+      Object.assign(app.s, { dock: false, card: null, cardFull: false, task: null, drawer: false, addingIn: null });
+      app.mem.addingList = false;
+      strip.state = st || null;
+      const narrow = app.root.offsetWidth <= 720;
+      if (GW.r6convoRoutes && GW.r6convoRoutes(app, k, st)) { strip.sync(app); return; }
+      if (GW.r7Routes && GW.r7Routes(app, k, st, full)) { strip.sync(app); return; }
+      switch (k) {
+        case 'inbox': app.go('inbox', {}, hash); break;
+        case 'plan':
+          app.go('plan', {}, hash);
+          if (st === 'quick') wait(() => GW.acts.quickEdit(app, { dataset: { arg: 'k4' } }));
+          if (st === 'filter') wait(() => app.openPop('filter', app.root.querySelector('[data-act="pop"][data-arg="filter"]')));
+          if (st === 'menu') wait(() => app.openPop('boardMenu', app.root.querySelector('[data-act="pop"][data-arg="boardMenu"]')));
+          if (st === 'drag') wait(() => demoDrag(app));
+          break;
+        case 'card':
+          app._peekAnim = true;
+          app.go('plan', { card: 'k4', cardFull: st === 'full' }, hash);
+          if (st === 'labels') wait(() => app.openPop('labels', app.root.querySelector('[data-fid="peek-labels"]')));
+          if (st === 'labelgone') wait(() => app.openPop('labels', app.root.querySelector('[data-fid="peek-labels"]'), { id: 'k4', level: 'edit', lid: 'gone' }));
+          if (st === 'conflict') wait(() => { GW.acts.editDesc(app, null, null); app.mem.descConflict = true; app.mem.descDraft = 'Prepare the draft and send it for review.'; app.update('body'); });
+          break;
+        case 'kanban': app._peekAnim = true; app.go('kanban', { task: 't2' }, hash); break;
+        case 'dock': app._dockAnim = true; app.go('plan', { dock: true, dockAgent: 'lead' }, hash); break;
+        case 'search': if (st === 'page') { app.go('search', {}, hash); break; } app.go('plan', {}, hash); wait(() => app.openCmdk()); break;
+        case 'home': GW.acts.hmPage(app, { dataset: { arg: st || 'home' } }); break;
+        case 'me': GW.acts.acOpen(app, { dataset: { arg: st || 'cards' } }); break;
+        case 'phone':
+          if (narrow) { const p = GW.phoneState(st || 'chats', app.s.inboxCount); app.go(p.route, p, hash); strip.state = st || 'chats'; app.s.phoneScreen = st || 'chats'; break; }
+          app.go('phone', { phoneScreen: st || 'chats' }, hash); break;
+        case 'where': app.go('where', {}, hash); break;
+        case 'c': { const num = parseInt(st, 10), id = Object.keys(GW.cardDetail).find(x => GW.cardDetail[x].num === num) || 'k4'; app.go('plan', { card: id }, hash); break; }
+        case 'automation': app.go('plan', {}, hash); wait(() => GW.automation && GW.automation.open(app, st)); break;
+        case 'powerups': app.go('plan', {}, hash); wait(() => GW.powerUps && GW.powerUps.directory(app, st)); break;
+        case 'numbers': app.go('numbers', {}, hash); break;
+        case 'agents': { const parts = hash.split('/'), id = GW.agent(st) ? st : null, tab = parts[3] || (st && !id ? st : null); app.mem.ag = { tab: tab === 'screen' ? 'activity' : (tab || 'activity') }; strip.state = !id ? 'list' : tab === 'screen' ? 'screen' : tab && tab !== 'activity' ? tab : id; app.go('agents', { agent: id }, hash); if (tab === 'screen') wait(() => GW.acts.agWatch(app, { dataset: { arg: id } })); break; }
+        case 'log': app.go('log', {}, hash); break;
+        case 'conversations': app.go('conversations', {}, hash); break;
+        case 'files': app.go('files', {}, hash); break;
+        case 'run': app.go('run', { run: st || 'rt1' }, hash); break;
+        case 'settings': app.go('chats', {}, hash); wait(() => GW.st && GW.st.open(app, st || 'company')); break;
+        default: app.go('chats', {}, hash);
+      }
+      strip.sync(app);
+    };
+
+    function demoDrag(app) {
+      const card = app.root.querySelector('.card[data-card="k5"]'), target = app.root.querySelector('.card[data-card="k8"]');
+      if (!card || !target) return;
+      const r = card.getBoundingClientRect();
+      GW.board.start(app, card, r.left + r.width * .45, r.top + r.height * .5, true);
+      const t = target.getBoundingClientRect();
+      GW.board.move(t.left + t.width * .5, t.top + 2);
+      GW.board.drag.clone.style.transform = '';
+      const c = GW.board.drag.clone; c.style.top = (parseFloat(c.style.top) - 24) + 'px'; c.style.left = (parseFloat(c.style.left) + 24) + 'px';
+      const mv = e => GW.board.move(e.clientX, e.clientY);
+      const down = e => { removeEventListener('pointermove', mv); GW.board.suppressClick = true; setTimeout(() => { GW.board.suppressClick = false; }, 0); GW.board.end(true); };
+      addEventListener('pointermove', mv);
+      addEventListener('pointerdown', down, { once: true, capture: true });
+      app.toast('Mid-drag. Click to drop, Esc to put it back.');
+    }
+
+    el.addEventListener('click', e => {
+      const r = e.target.closest('[data-role]'); if (r) { GW.setRole(r.dataset.role); return; }
+      const b = e.target.closest('[data-hash]'); if (!b) return;
+      try { history.replaceState(null, '', b.dataset.hash); } catch (err) { /* sandboxed */ }
+      strip.apply(b.dataset.hash);
+    });
+    addEventListener('hashchange', () => strip.apply(location.hash));
+
+    GW.app = new GW.App(document.getElementById('app'));
+    strip.apply(location.hash || '#/chats');
+  })();
+  </script>
+</body>
+</html>

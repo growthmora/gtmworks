@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540">
+  <rect width="960" height="540" fill="#1b1b1b"/>
+  <text x="48" y="72" fill="#f5f5f5" font-family="Inter, Arial, sans-serif" font-size="34" font-weight="600">Same profit, different cash</text>
+  <text x="48" y="110" fill="#b8b8b8" font-family="Inter, Arial, sans-serif" font-size="20">Reel frame 3 · two shops, one month</text>
+  <g font-family="Inter, Arial, sans-serif" font-size="20" fill="#d6d6d6">
+    <text x="150" y="500" text-anchor="middle">Shop A · Profit</text>
+    <text x="330" y="500" text-anchor="middle">Shop A · Cash</text>
+    <text x="630" y="500" text-anchor="middle">Shop B · Profit</text>
+    <text x="810" y="500" text-anchor="middle">Shop B · Cash</text>
+  </g>
+  <line x1="48" y1="460" x2="912" y2="460" stroke="#4f5761" stroke-width="2"/>
+  <rect x="90" y="220" width="120" height="240" rx="6" fill="#579dff"/>
+  <rect x="270" y="190" width="120" height="270" rx="6" fill="#4bce97"/>
+  <rect x="570" y="220" width="120" height="240" rx="6" fill="#579dff"/>
+  <rect x="750" y="400" width="120" height="60" rx="6" fill="#f87168"/>
+  <g font-family="Inter, Arial, sans-serif" font-size="22" font-weight="600" fill="#f5f5f5" text-anchor="middle">
+    <text x="150" y="208">40,000</text><text x="330" y="178">45,000</text><text x="630" y="208">40,000</text><text x="810" y="388">10,000</text>
+  </g>
+</svg>

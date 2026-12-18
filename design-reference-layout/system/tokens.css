@@ -1,0 +1,143 @@
+/* gtmworks · design tokens (dark only, English only).
+   Every value the app draws lives here. Components read tokens, never raw values.
+   Source: reference/design/DESIGN.md (gw-*-dark tokens), tuned for a compact, finished build. */
+
+@font-face { font-family: "InterVariable"; src: url("fonts/InterVariable.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "IBM Plex Sans Arabic"; src: url("fonts/IBM-Plex-Sans-Arabic-400.woff2") format("woff2"); font-weight: 400; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+FB50-FDFF, U+FE70-FEFF; }
+@font-face { font-family: "IBM Plex Sans Arabic"; src: url("fonts/IBM-Plex-Sans-Arabic-500.woff2") format("woff2"); font-weight: 500 600; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+FB50-FDFF, U+FE70-FEFF; }
+@font-face { font-family: "IBM Plex Sans Arabic"; src: url("fonts/IBM-Plex-Sans-Arabic-700.woff2") format("woff2"); font-weight: 700; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+FB50-FDFF, U+FE70-FEFF; }
+
+:root {
+  color-scheme: dark;
+
+  /* ── Surfaces: grey chrome, each step a little lighter ── */
+  --bg-rail: #0e0e0e;        /* the icon rail */
+  --bg-chrome: #121212;      /* top bar, context panel, agent strip */
+  --bg-main: #161616;        /* the page */
+  --bg-sunken: #131313;      /* board background behind lists */
+  --bg-list: #1b1b1b;        /* a Plan list, a Kanban column */
+  --bg-card: #242424;        /* a card front, a task tile */
+  --bg-raise: #1e1e1e;       /* peek, dock, panels that sit over the page */
+  --bg-pop: #262626;         /* menus and popovers */
+  --bg-input: #1a1a1a;
+
+  /* overlays on any surface */
+  --fill-hover: rgba(245,245,245,.06);
+  --fill-press: rgba(245,245,245,.10);
+  --fill-selected: rgba(245,245,245,.10);
+  --fill-subtle: rgba(245,245,245,.04);
+  --fill-btn: rgba(245,245,245,.08);
+  --fill-btn-hover: rgba(245,245,245,.13);
+  --scrim: rgba(0,0,0,.6);
+
+  /* ── Ink: 1 body (17:1 on main), 2 secondary (≈11:1), 3 tertiary (≈6:1), 4 disabled ── */
+  --ink-1: #f5f5f5;
+  --ink-2: rgba(245,245,245,.80);
+  --ink-3: rgba(245,245,245,.62);
+  --ink-4: rgba(245,245,245,.40);
+  --ink-on-solid: #121212;   /* text on the ink-coloured primary button */
+
+  /* hairlines */
+  --line-1: rgba(245,245,245,.07);
+  --line-2: rgba(245,245,245,.12);
+  --line-3: rgba(245,245,245,.22);
+
+  /* primary action: ink, not colour */
+  --solid: #f5f5f5;
+  --solid-hover: #dbdbdb;
+  --solid-press: #c8c8c8;
+  --solid-disabled: rgba(245,245,245,.16);
+
+  /* the one bar that marks "you are here" */
+  --mark: #f5f5f5;
+
+  /* focus ring: teal from DESIGN.md gw-focus-dark, never used for anything else */
+  --focus: #5ee0cc;
+
+  /* ── Meaning colours ── */
+  --wait: #e8962a;           /* ORANGE = waiting on you. Only for that. */
+  --wait-ink: #f0a443;
+  --wait-bg: rgba(246,148,18,.13);
+  --on-wait: #1d1204;
+  --danger: #ff6463;
+  --danger-bg: rgba(255,100,99,.12);
+  --ok: #4bce97;
+  --ok-bg: rgba(75,206,151,.12);
+  --live: #4bce97;
+
+  /* ── Agent faces: each Agent's own colour (DESIGN.md agent-*) ── */
+  --agent-indigo: #5a58de;
+  --agent-sky: #2a6ad8;
+  --agent-teal: #117a80;
+  --agent-rose: #c23c86;
+  --agent-violet: #8443d0;
+  --agent-jade: #1b8253;
+
+  /* people faces: quiet, so Agents stay the colourful ones */
+  --person-1: #4d586b;
+  --person-2: #5c5348;
+  --person-3: #4a5a52;
+
+  /* ── Label palette: Trello's 10 hues × 3 strengths, retuned for dark.
+     -1 subtle, -2 normal (default on card fronts), -3 bold. ── */
+  --lb-green-1:#1c3b2e;  --lb-green-2:#216e4e;  --lb-green-3:#4bce97;
+  --lb-yellow-1:#4a3c08; --lb-yellow-2:#7f5f01; --lb-yellow-3:#e2b203;
+  --lb-orange-1:#4f2a0c; --lb-orange-2:#9e4c00; --lb-orange-3:#fea362;
+  --lb-red-1:#4e1f1b;    --lb-red-2:#ae2e24;    --lb-red-3:#f87168;
+  --lb-purple-1:#3a2550; --lb-purple-2:#7c3fa3; --lb-purple-3:#c97cf4;
+  --lb-blue-1:#13305c;   --lb-blue-2:#0b57c4;   --lb-blue-3:#579dff;
+  --lb-sky-1:#123d4a;    --lb-sky-2:#206a83;    --lb-sky-3:#6cc3e0;
+  --lb-lime-1:#2e3d16;   --lb-lime-2:#4c6b1f;   --lb-lime-3:#94c748;
+  --lb-pink-1:#4a2039;   --lb-pink-2:#943d73;   --lb-pink-3:#e774bb;
+  --lb-black-1:#30343a;  --lb-black-2:#4f5761;  --lb-black-3:#8c9bab;
+  --lb-ink: #f5f5f5;     /* text on -1 and -2 */
+  --lb-ink-bold: #161616;/* text on -3 */
+
+  /* ── Type: one scale, 11 / 12 / 13 / 14 / 16 / 20 ── */
+  --font: "InterVariable", "Inter", "IBM Plex Sans Arabic", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --fs-11: 11px;
+  --fs-12: 12px;
+  --fs-13: 13px;   /* desktop body */
+  --fs-14: 14px;   /* phone body, emphasised rows */
+  --fs-16: 16px;   /* section and dialog titles */
+  --fs-20: 20px;   /* page and card titles */
+  --lh-tight: 1.3;
+  --lh: 1.5;
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+
+  /* ── Spacing: 4 px grid ── */
+  --s-1: 4px;  --s-2: 8px;  --s-3: 12px; --s-4: 16px;
+  --s-5: 20px; --s-6: 24px; --s-8: 32px; --s-10: 40px; --s-12: 48px;
+
+  /* rows and controls */
+  --row: 28px;        /* desktop row, compact */
+  --row-lg: 32px;     /* desktop emphasised row, buttons */
+  --row-touch: 44px;  /* phone row */
+
+  /* radii */
+  --r-1: 4px; --r-2: 6px; --r-3: 8px; --r-4: 12px; --r-round: 999px;
+
+  /* shadows: flat by default, depth only for true overlays */
+  --sh-card: 0 1px 0 rgba(0,0,0,.35);
+  --sh-pop: 0 0 0 1px var(--line-2), 0 12px 32px rgba(0,0,0,.5);
+  --sh-panel: 0 0 0 1px var(--line-2), -16px 0 40px rgba(0,0,0,.45);
+  --sh-lift: 0 0 0 1px var(--line-3), 0 16px 32px rgba(0,0,0,.55);
+
+  /* ── Shell geometry ── */
+  --rail-w: 64px;
+  --panel-w: 248px;
+  --top-h: 40px;
+  --head-h: 44px;     /* every page's single header row */
+  --strip-w: 48px;    /* Agent faces on the right edge */
+  --dock-w: 360px;
+  --peek-w: 600px;
+  --list-w: 264px;
+  --kcol-w: 256px;
+  --screens-h: 36px;  /* the prototype's screen strip */
+
+  /* z layers */
+  --z-board: 1; --z-peek: 20; --z-dock: 30; --z-drawer: 40; --z-pop: 60; --z-modal: 70; --z-toast: 80;
+}

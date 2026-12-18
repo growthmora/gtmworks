@@ -1,0 +1,105 @@
+/* gtmworks · round 7 styles. Same tokens: type 11/12/13/14/16/20, 4 px grid. */
+/* A2: a control the role can't use is drawn disabled; its title says why */
+.r7-off, [aria-disabled="true"].r7-off { opacity: .45; cursor: not-allowed; }
+.r7-off:hover { background: none; }
+
+/* B9. Home, Boards and Templates: one section style, on the page with no box */
+[data-hm-page="home"] > .ag-sec { padding: 0; border: 0; background: none; border-radius: 0; }
+[data-hm-page="home"] > .ag-sec > .ag-sec-h h3 { font-size: var(--fs-16); }
+[data-hm-page] { gap: var(--s-6); }
+
+/* B10. Phone board head: no filter line and no Lead box above the view */
+.r7-fclear, .r7-tell { display: none; }
+@container app (max-width: 720px) {
+  .vw > .r6-fbar { display: none; }
+  .shell[data-route="plan"] .page-head .ph-left { min-width: 0; flex: 1 1 0; overflow: hidden; }
+  .shell[data-route="plan"] .page-head .board-name { min-width: 0; flex-shrink: 1; }
+  .shell[data-route="plan"] .page-head .ph-right { flex: none; }
+  .r7-fclear { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; flex: none; }
+  .r7-tell { display: inline-flex; }
+  .r6-rail-btn { display: none !important; }
+}
+.r7-leadsheet .r6-lead { border: 0; padding: 0; background: none; }
+
+/* B12. Numbers: four equal tiles; Lead's step on one line; Approve and Decline on the same row in every tile */
+.nb-tiles:not(.is-small) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.nb-tile { display: flex; flex-direction: column; }
+.nb-tile > .r6-next { margin-top: auto; }
+.r7-step { display: flex; gap: 6px; align-items: center; min-width: 0; }
+.r7-step > .grow { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.r7-step-acts { min-height: 28px; }
+.r7-why > summary { cursor: pointer; color: var(--ink-3); font-size: var(--fs-12); width: max-content; }
+.r7-why > p { margin-top: 4px; }
+@container app (max-width: 720px) { .nb-tiles:not(.is-small) { grid-template-columns: repeat(2, minmax(0, 1fr)); } .r7-step-acts .btn { min-height: 44px; } .r7-why > summary { min-height: 44px; display: flex; align-items: center; } }
+
+/* C14. "Waiting on you" is orange: its one meaning */
+.ag-state.wait { color: var(--wait-ink); } .ag-state.wait::before { background: var(--wait); }
+
+/* C14. The phone card window: every control at least 44 × 44 */
+@container app (max-width: 720px) {
+  .peek .cf-row .input, .peek .cf-row select, .peek .peek-main input:not([type=checkbox]):not([type=radio]), .peek .peek-main select { min-height: 44px; }
+  .peek .attach .btn, .peek .attach button { min-height: 44px; min-width: 44px; }
+  .peek .chk .badge, .peek .chk button, .peek .chk .face-btn { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; }
+}
+@container app (max-width: 720px) { .vw-is-timeline .vw-bar > .grow { display: none; } .r7-tladd .r7-lbl { display: none; } .r7-tladd { width: 44px; padding: 0; justify-content: center; } }
+
+/* D21. Saving and error states */
+.r7-err { display: flex; flex-direction: column; align-items: center; gap: var(--s-2); text-align: center; padding: var(--s-8) var(--s-4); }
+.r7-conn .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-3); display: inline-block; }
+.r7-conn.is-reconnecting .dot { background: var(--ink-2); animation: r7-pulse 1.2s var(--ease-out) infinite; }
+.r7-conn.is-offline .dot { background: var(--danger); }
+@keyframes r7-pulse { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .r7-conn.is-reconnecting .dot { animation: none; } }
+.card.r7-unsaved { box-shadow: inset 3px 0 0 var(--danger); }
+.card.r7-bounce { animation: r7-back 260ms var(--ease-out); }
+@keyframes r7-back { from { transform: translateX(16px); opacity: .6; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .card.r7-bounce { animation: none; } }
+/* D22. The card embed */
+.r7-embed { max-width: 400px; border: 1px solid var(--line-2); border-radius: var(--r-3); background: #fff; color: #172b4d; padding: var(--s-3); }
+.r7-embed-in { display: flex; flex-direction: column; gap: var(--s-2); }
+.r7-embed .muted { color: #5e6c84; }
+
+/* D24. The private conversation page */
+.r7-titlepill { display: inline-flex; align-items: center; gap: var(--s-2); min-width: 0; padding: 2px 8px 2px 2px; border-radius: var(--r-2); }
+.r7-titlepill:hover, .r7-titlepill[aria-pressed="true"] { background: var(--fill-subtle); }
+.r7-pj { gap: 6px; flex: none; }
+.r7-tcard { display: flex; flex-direction: column; gap: var(--s-2); margin: var(--s-2) 0 var(--s-2) 40px; padding: var(--s-2) var(--s-3); border-radius: var(--r-3); border: 1px solid var(--line-1); background: var(--bg-raise); font-size: var(--fs-13); }
+.r7-tcard.is-line, .r7-tcard.is-note { flex-direction: row; align-items: center; }
+.r7-tcard.is-note { background: none; border-style: dashed; }
+.r7-tcard.is-bad { border-color: color-mix(in oklab, var(--danger) 50%, transparent); }
+.r7-art-pre { max-height: 220px; overflow: auto; }
+.r7-tobottom { position: sticky; top: calc(100% - 52px); float: right; margin-right: var(--s-4); z-index: 2; box-shadow: var(--sh-pop); background: var(--bg-pop); }
+.r7-archline { display: flex; gap: var(--s-2); align-items: center; color: var(--ink-2); font-size: var(--fs-12); margin-bottom: var(--s-2); }
+.r7-shelf { margin-bottom: var(--s-2); padding: var(--s-2) var(--s-3); border: 1px solid var(--line-1); border-radius: var(--r-2); display: flex; flex-direction: column; gap: var(--s-1); }
+.r7-shelf-show { display: block; margin-bottom: var(--s-1); }
+.composer-wrap.r7-float { position: fixed; left: 50%; bottom: 72px; transform: translateX(-50%); width: min(720px, calc(100% - 24px)); z-index: 30; background: var(--bg-pop); border-radius: var(--r-3); box-shadow: var(--sh-pop); padding: var(--s-2); }
+.r7-edit { display: flex; flex-direction: column; gap: var(--s-2); }
+.r7-details { display: flex; flex-direction: column; gap: var(--s-2); padding-bottom: var(--s-3); margin-bottom: var(--s-3); border-bottom: 1px solid var(--line-1); }
+.r7-dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px var(--s-2); font-size: var(--fs-12); } .r7-dl dt { color: var(--ink-3); } .r7-dl dd { margin: 0; overflow-wrap: anywhere; }
+.r7-live { display: flex; flex-direction: column; gap: var(--s-3); }
+/* 2b */
+.r7-ready-g { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--s-2); }
+.r7-ready-i { display: flex; flex-direction: column; gap: 2px; text-align: start; padding: var(--s-2) var(--s-3); border: 1px solid var(--line-2); border-radius: var(--r-2); }
+.r7-ready { display: flex; flex-direction: column; gap: var(--s-2); }
+.r7-nomodel { align-items: center; }
+.r7-imp { display: flex; flex-direction: column; gap: var(--s-2); }
+.r7-ntgrp { gap: var(--s-2); }
+@container app (max-width: 720px) { .r7-tcard { margin-left: 0; } .r7-tcard.is-line, .r7-tcard.is-note { flex-wrap: wrap; } .r7-tcard .btn, .r7-tcard .chip, .r7-ready-i, .r7-titlepill, .r7-shelf-show, .r7-ntgrp .linkbtn { min-height: 44px; } }
+
+/* D27. Reduce motion, chosen in Settings › Your account: fades only, as prefers-reduced-motion */
+.r7-reduce .m-pop, .r7-reduce .m-pop[data-side="top"], .r7-reduce .m-from-end, .r7-reduce .m-from-start, .r7-reduce .m-from-bottom, .r7-reduce .m-modal, .r7-reduce .m-toast, .r7-reduce .m-rise { transform: none !important; }
+.r7-reduce .m-underline, .r7-reduce .vw-map-in { transition: none !important; }
+.r7-reduce .card.r7-bounce, .r7-reduce .r7-conn .dot { animation: none !important; }
+.r7-sw { width: 100%; }
+.r7-held { display: flex; gap: 6px; align-items: flex-start; }
+/* F. Touch targets the extended walk found on a phone */
+@container app (max-width: 720px) {
+  .layer .pop button.frow, .r7-titlepill, .nb .ag-row .btn { min-height: 44px; min-width: 44px; }
+  .r7-titlepill { justify-content: center; }
+}
+@container app (max-width: 720px) {
+  /* a row of choices in a Settings section wraps instead of squeezing its labels into each other */
+  .st-main .seg { flex-wrap: wrap; height: auto; }
+  .st-main .seg > button { flex: 0 0 auto; white-space: nowrap; }
+  .nb-week .linkbtn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; }
+}
