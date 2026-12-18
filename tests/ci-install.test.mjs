@@ -874,3 +874,14 @@ test('pause_updater_timer stops the updater timer, waits for its run, and resume
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// #3695: the sizes area holds a render under a limit it must be stopped at. A render's peak varies from run to run by
+// more than a fifth (run 50247784469: 501 MiB at the defaults, then 354 MiB for the same render), so a limit of four
+// fifths of the measured peak let it finish and failed a whole run in area 18 of 21. The limit is half the peak.
+test('the sizes area holds the render at half its measured peak, under Chromium\'s spread from run to run', () => {
+  const low = script.match(/^low_mib=\$\(\( (.+) \)\)$/m)?.[1];
+  assert.equal(low, 'render_peak / 2');
+  const limit = peak => Math.max(Math.floor(peak / 2), 64);
+  assert.ok(limit(501) < 354, 'the lower render of run 50247784469 is still over the limit');
+  assert.match(script, /^\(\( low_mib >= 64 \)\) \|\| low_mib=64$/m);
+});
