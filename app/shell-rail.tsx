@@ -3,7 +3,7 @@ import { useId, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import Link from '@/lib/link';
 import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
-import { railMore, railPlaces, tabPlaces } from '@/lib/navigation';
+import { railMore, railPlaces, tabMorePlaces, tabPlaces } from '@/lib/navigation';
 import { useMoreMenu } from './more-menu';
 import { SidebarEntry } from './sidebar-entry';
 import { rememberOpener } from './settings-opener';
@@ -59,11 +59,12 @@ function RailMenu({id,label,name,icon,face,className,children}:{id:string,label:
  </div>;
 }
 
-/** More (FEATURES §1 Foot and entries): the pages the rail has no place for, Connect apps and Customize. */
+/** More (FEATURES §1 Foot and entries): the pages the rail has no place for, Connect apps and Customize; on a phone, the
+ * rail's places its tab bar has no room for come first. */
 export function RailMore({slug,role,tab=false}:{slug:string,role:string,tab?:boolean}) {
  const {t}=useI18n(); const {customize}=useSidebarView();
  return <RailMenu id={tab?'tab-more':'btn-more'} label={t('shellMoreButton')} name={t('shellMore')} icon="grid" className={tab?'tab-item':'rail-item'}>{close=><>
-  {railMore(role).map(([path,label,icon])=><SidebarEntry key={path} className="menu__item" role="menuitem" entry={path} href={`/c/${slug}/${path}`} onClick={()=>close()}><ShellIcon name={icon}/><span className="menu__t">{t(label)}</span></SidebarEntry>)}
+  {[...(tab?tabMorePlaces:[]),...railMore(role)].map(([path,label,icon])=><SidebarEntry key={path} className="menu__item" role="menuitem" entry={path} href={`/c/${slug}/${path}`} onClick={()=>close()}><ShellIcon name={icon}/><span className="menu__t">{t(label)}</span></SidebarEntry>)}
   <div className="menu__sep" role="separator"/>
   <AppsButton id={tab?'tab-apps':'btn-apps'} before={close} opener={()=>document.getElementById(tab?'tab-more':'btn-more')}/>
   <button type="button" className="menu__item" role="menuitem" onClick={()=>{ const back=document.getElementById(tab?'tab-more':'btn-more'); close(); customize(back); }}><ShellIcon name="sort"/><span className="menu__t">{t('sbViewCustomize')}</span></button>

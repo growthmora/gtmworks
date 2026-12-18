@@ -8,7 +8,7 @@ import { consoleErrors, measure, measureScrolled, plantFaults, type Layout } fro
 // screens: every place the rail (on a phone the tab bar) and its More menu open, and the states the shell opens over a
 // page (the search box empty and searching, Lead's dock, More, You, the Company menu, the folded panel, Settings; on a
 // phone the drawer and the tab bar's More), for each of the four roles at 1440 × 900 and 390 × 844, each scrolling part
-// of the shell at its start and its end. Every count (overlaps, out, ellipsis, under 44px on a phone, the page scrolling
+// of the shell at every screenful of its scroll. Every count (overlaps, out, ellipsis, under 44px on a phone, the page scrolling
 // sideways) and the console's errors are 0. The first test plants one of each fault and proves each count goes red.
 const company='10000000-0000-0000-0000-000000000001', slug='rs-learning', profile=`co-${company.replaceAll('-','')}`;
 const roles=[['Administrator','omar@example.com'],['Manager','manager@example.com'],['Contributor','reviewer@example.com'],['Viewer','viewer@example.com']] as const;

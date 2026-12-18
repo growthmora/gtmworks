@@ -35,7 +35,7 @@ const more = async (screen: Awaited<ReturnType<typeof render>>) => {
 const names = () => [...document.querySelectorAll('[role="menu"] a[role="menuitem"]')].map(link => link.textContent);
 const entries = ['Activity log', 'Routines', 'Company knowledge', 'Home', 'Skills', 'Library', 'Usage'];
 
-test('Routines and Company knowledge sit in More, on the rail at 1440 and on the tab bar at 390', async () => {
+test('Routines and Company knowledge sit in More, on the rail at 1440 and on the tab bar at 390, where Numbers comes first', async () => {
  route.pathname = '/c/rs-learning/home'; route.search = '';
  await page.viewport(1440, 900);
  const wide = await render(sidebar('contributor'));
@@ -49,7 +49,9 @@ test('Routines and Company knowledge sit in More, on the rail at 1440 and on the
  await page.viewport(390, 900);
  const narrow = await render(sidebar('contributor'));
  await more(narrow);
- expect(names()).toEqual(entries);
+ // The phone's More starts with the rail's place its tab bar has no room for.
+ expect(names()).toEqual(['Numbers', ...entries]);
+ await expect.element(narrow.getByRole('menuitem', { name: 'Numbers' })).toHaveAttribute('href', '/c/rs-learning/numbers');
  await expect.element(narrow.getByRole('menuitem', { name: 'Routines' })).toBeVisible();
  await expect.element(narrow.getByRole('menuitem', { name: 'Company knowledge' })).toBeVisible();
 });

@@ -15,6 +15,8 @@ import { useShellPlace } from './shell-place';
 // A Company Viewer writes in neither (GLOSSARY: Viewer): the dock opens on Team, Private is not offered, and its foot
 // says why the chat is read-only. "Open as a full chat" opens the page the dock shows, in the window.
 export type DockMode='private'|'team';
+// What Escape belongs to before the dock: an open dialog or menu.
+const escapeKeepers='[aria-modal="true"],dialog[open],[role="menu"]:not([hidden])';
 export function LeadDock({slug,lead,name,viewer,face}:{slug:string,lead:string,name:string,viewer:boolean,face:ReactNode}) {
  const {t}=useI18n(); const router=useRouter(); const place=useShellPlace();
  const {setDock}=useShellFrame();
@@ -22,14 +24,23 @@ export function LeadDock({slug,lead,name,viewer,face}:{slug:string,lead:string,n
  const shown:DockMode=viewer?'team':mode;
  const frame=useRef<HTMLIFrameElement>(null); const box=useRef<HTMLElement>(null);
  const src=shown==='team'?`/c/${slug}/team/${lead}`:`/c/${slug}/chat/${lead}`;
- // Opened, the keyboard goes to the dock; Escape inside it closes it.
+ // Opened, the keyboard goes to the dock. Escape closes it from anywhere (design-reference-layout/system/shell.js), the
+ // chat in its frame included, once whatever the key belongs to there let it pass: an open dialog or menu keeps it.
  useEffect(()=>{ box.current?.focus(); },[]);
+ useEffect(()=>{
+  const off=new AbortController();
+  const watch=(view:Window|null|undefined)=>view?.addEventListener('keydown',event=>{ if(event.key==='Escape'&&!event.isComposing&&!event.defaultPrevented&&!view.document.querySelector(escapeKeepers)) setDock(false); },{signal:off.signal});
+  watch(window);
+  const node=frame.current; const inside=()=>{ try { watch(node?.contentWindow); } catch { /* the frame left the app */ } };
+  node?.addEventListener('load',inside,{signal:off.signal}); inside();
+  return ()=>off.abort();
+ },[setDock,shown]);
  const full=()=>{
   // The page the frame shows now: a new chat that became its Conversation opens as that Conversation.
   let at=src; try { const there=frame.current?.contentWindow?.location; if(there&&there.pathname.startsWith(`/c/${slug}/`)) at=`${there.pathname}${there.search}`; } catch { /* the frame left the app: its first page */ }
   setDock(false); router.push(at);
  };
- return <aside ref={box} className="lead-dock" tabIndex={-1} aria-label={t('dockLabel',name)} data-section={place.section} onKeyDown={event=>{ if(event.key==='Escape') { event.stopPropagation(); setDock(false); } }}>
+ return <aside ref={box} className="lead-dock" tabIndex={-1} aria-label={t('dockLabel',name)} data-section={place.section}>
   <div className="dock-head">
    {face}<span className="dock-who"><span className="dock-name">{name}</span></span>
    <div className="dock-seg" role="group" aria-label={t('dockWhoReads')}>

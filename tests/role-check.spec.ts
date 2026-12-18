@@ -10,7 +10,8 @@ import { leaks, snapshot } from './role-check';
 // or the tab bar, the top bar, the page's head, the side panel or the drawer, and each item of each menu they open),
 // presses them with the other mouse button, drags the panel's first row onto the page (on a phone, a finger drags the
 // drawer's first row and swipes along the tab bar), types into the search box and
-// picks what it found, presses the shell's keys (⌘K, ⌘J, Escape, N), and a Viewer asks the Team chat's address directly
+// picks what it found, presses the shell's keys (⌘K, ⌘J, Escape, N), types in Lead's dock and sends (a Viewer is offered
+// no box there), and a Viewer asks the Team chat's address directly
 // to send. The whole public schema is read before and after (tests/role-check.ts): a Viewer changes no shared row, and
 // nobody changes another person's row. The first test plants both kinds of leak and proves the oracle names each.
 const company='10000000-0000-0000-0000-000000000001', slug='rs-learning', profile=`co-${company.replaceAll('-','')}`;
@@ -149,6 +150,17 @@ async function work(page:Page,narrow:boolean,viewer:boolean) {
  // The shell's keys.
  await chats(page);
  for(const key of ['ControlOrMeta+j','ControlOrMeta+j','ControlOrMeta+k','Escape','n','Escape']) { await page.keyboard.press(key); pressed++; }
+ // Lead's dock, typed into: a writer writes in their private chat with Lead and sends; a Viewer, whose dock opens on the
+ // Team chat to read, is offered no box to type in.
+ await chats(page);
+ await page.keyboard.press('ControlOrMeta+j');
+ const dock=page.frameLocator('.dock-frame');
+ await expect(dock.locator('.chat').first()).toBeVisible({timeout:30000});
+ const message=dock.getByRole('textbox',{name:'Message'});
+ if(viewer) await expect(message,'a Viewer is offered no box to type in the dock').toHaveCount(0);
+ else { await message.pressSequentially('Role check: typed in the dock',{delay:10}); await message.press('Enter'); }
+ pressed++;
+ await page.getByRole('button',{name:'Close Lead',exact:true}).click();
  // A Viewer's direct ask to send in the Team chat, which the shell never offers them.
  if(viewer){
   const answer=await page.request.post('/api/team-chat',{headers:{origin:new URL(page.url()).origin},data:{company,agent:lead,sendKey:randomUUID(),message:'Role check: a Viewer sends'}});

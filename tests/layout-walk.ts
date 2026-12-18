@@ -166,19 +166,24 @@ export async function measure(page:Page) {
  return page.evaluate(measureLayout,{phone,parts:shellParts,beyond:notShell});
 }
 
-// Each scrolling part of the shell measured at its start and its end, as a person scrolls it; then put back.
+// Each scrolling part of the shell measured at every screenful, as a person scrolls it; then put back.
 export async function measureScrolled(page:Page) {
- const first=await measure(page);
- const scrolled=await page.evaluate(parts=>{
-  const list=[...document.querySelectorAll(parts)].flatMap(root=>[root,...root.querySelectorAll('*')]).filter(node=>{ const style=getComputedStyle(node);
-   return /auto|scroll/.test(style.overflowY)&&node.scrollHeight>node.clientHeight+1; });
-  for(const node of list) node.scrollTop=node.scrollHeight;
-  return list.length;
- },shellParts);
- if(!scrolled) return first;
- const end=await measure(page);
- await page.evaluate(parts=>{ for(const node of document.querySelectorAll(parts)) for(const inner of [node,...node.querySelectorAll('*')]) inner.scrollTop=0; },shellParts);
- return {overlaps:[...first.overlaps,...end.overlaps],out:[...first.out,...end.out],ellipsis:[...first.ellipsis,...end.ellipsis],small:[...first.small,...end.small],sideways:[...first.sideways,...end.sideways]};
+ const counts=[await measure(page)];
+ // Every scrolling part of the shell moves down a screenful at a time, all together, and the walk measures at each stop
+ // until every one is at its end: every scroll position a person can see, not only the first and the last.
+ for(let step=1;step<50;step++) {
+  const moved=await page.evaluate(({parts,step})=>{
+   const list=[...document.querySelectorAll(parts)].flatMap(root=>[root,...root.querySelectorAll('*')]).filter(node=>{ const style=getComputedStyle(node);
+    return /auto|scroll/.test(style.overflowY)&&node.scrollHeight>node.clientHeight+1; });
+   let moved=false;
+   for(const node of list) { const to=Math.min(step*node.clientHeight,node.scrollHeight-node.clientHeight); if(Math.abs(node.scrollTop-to)>1) { node.scrollTop=to; moved=true; } }
+   return moved;
+  },{parts:shellParts,step});
+  if(!moved) break;
+  counts.push(await measure(page));
+ }
+ if(counts.length>1) await page.evaluate(parts=>{ for(const node of document.querySelectorAll(parts)) for(const inner of [node,...node.querySelectorAll('*')]) inner.scrollTop=0; },shellParts);
+ return {overlaps:counts.flatMap(one=>one.overlaps),out:counts.flatMap(one=>one.out),ellipsis:counts.flatMap(one=>one.ellipsis),small:counts.flatMap(one=>one.small),sideways:counts.flatMap(one=>one.sideways)};
 }
 
 // One of each fault the walk counts, put into the shell's own parts (the rail, or the tab bar on a phone) as a broken

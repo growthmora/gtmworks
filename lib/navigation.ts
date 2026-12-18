@@ -14,6 +14,9 @@ const opensSection = (role: string, key: string) => visibleSections(role).some((
 export const railPlaces = [['chats','chat','chats','chat'], ['agents','agents','teamAgents','team'], ['work','work','work','board'], ['inbox','approvals','inbox','inbox'], ['numbers','numbers','numbers','chart']] as const;
 // The phone's tab bar (design-reference-layout app/agents.js: Chats, Work, Inbox, Agents, More): the rail's places a thumb reaches most.
 export const tabPlaces = ['chats','work','inbox','agents'] as const;
+// The rail's places the tab bar has no room for (Numbers), which a phone's More lists first (design-reference-layout
+// app/agents.js: "on a phone it takes Numbers' tab, and Numbers moves into More").
+export const tabMorePlaces = railPlaces.filter(([key]) => !(tabPlaces as readonly string[]).includes(key)).map(([,path,label,icon]) => [path,label,icon] as [string,string,ShellIconName]);
 // The rail's More menu: the Company's pages and Settings sections the rail has no place for, each for every Role that may
 // open it: Activity log, Recurring tasks (#1826) and Company knowledge (#2062), which open their Settings section, then
 // what the sidebar's More held (#3418, lib/sidebar.mjs moreSections): Home, Skills, Library and Usage.

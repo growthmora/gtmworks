@@ -17,9 +17,10 @@ import { PersonFace } from './person-face';
 // Conversation's id and the Engine's snippet, from the Shell's searchBoxMessages; the title and the Agent are the ones
 // its own read gave.
 type BoxConversation={id:string,title:string,agent:string,agentName:string,at:string};
-// A Member the box finds (app/search-box-actions.ts searchBoxPeople).
-type BoxPerson={id:string,name:string,role:string};
+// A Member the box finds, as the Shell's server action reads them.
+type BoxPerson=NonNullable<Awaited<ReturnType<typeof searchBoxPeople>>>[number];
 type BoxMessage={id:string,snippet:string};
+import type { searchBoxPeople } from './search-box-actions';
 import { rememberOpener } from './settings-opener';
 import { holdLeave } from './settings-draft';
 import { useAppsSheet } from './apps-sheet-open';

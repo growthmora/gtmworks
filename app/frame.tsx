@@ -10,6 +10,7 @@ import { chatSections, placeOf, useShellPlace } from './shell-place';
 import { usePageBeingOpened } from '@/lib/page-opening';
 import { opensHere } from '@/lib/opens-here';
 import { sections } from '@/lib/navigation';
+import { panelCookies } from '@/lib/panel-cookies';
 import { UnreadTitle, useUnreadCount } from './unread-count';
 import { openSearchBox } from './command-search';
 
@@ -128,7 +129,7 @@ export function Frame({sidebar,chat,rail,top,tabbar,dock,drawerTop,drawerFoot,ke
  const panel=work?panels.work:panels.rest;
  const [dockOpen,setDockOpen]=useState(false);
  const frame=useMemo<ShellFrame>(()=>({panel,dock:dockOpen,setDock:setDockOpen,
-  togglePanel:()=>setPanels(was=>{ const next=work?{...was,work:!was.work}:{...was,rest:!was.rest}; keepPanel(work?'gw-panel-work':'gw-panel',work?next.work:next.rest); return next; })}),[panel,dockOpen,work]);
+  togglePanel:()=>setPanels(was=>{ const next=work?{...was,work:!was.work}:{...was,rest:!was.rest}; keepPanel(panelCookies[work?'work':'rest'],work?next.work:next.rest); return next; })}),[panel,dockOpen,work]);
  // ⌘J (Ctrl J) opens and closes the dock from any page, by the key's place, as ⌘K's search does.
  useEffect(()=>{
   if(!dock) return;
