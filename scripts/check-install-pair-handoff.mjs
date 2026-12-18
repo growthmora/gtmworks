@@ -1495,10 +1495,10 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
      // A connection that failed before its first part was sent reached nothing.
      answer.then(()=>decided({reached:false,peer:null}));
      const {reached,peer}=await decision;
-     return {pair,reached,peer,length,answer,go:()=>choose(true),drop:()=>choose(false)};
+     return {pair,reached,peer,length,firstPart,answer,go:()=>choose(true),drop:()=>choose(false)};
     });
     // What of its body is sent after the fault: the second half (handWritten), and the whole request it is part of.
-    flight.heldBytes={total:held.length,after:held.length-Math.floor(held.length/2)};
+    flight.heldBytes={total:held.length,after:held.length-held.firstPart};
     flight.held=held.answer.then(answered=>({...answered,arranged:held.arranged,tries:held.tries,abandoned:held.abandoned,peer:held.peer}));
     // The fault lands between the kept write's halves; a write whose connection failed first leaves it to land here.
     await Promise.race([faultDone,held.answer.then(async()=>{ if(!record.fault) { await fault(); faulted(); } })]);

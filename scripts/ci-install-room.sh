@@ -5,8 +5,9 @@
 #
 #   place   moves the host Docker's data and a copy of the checkout onto the runner's emptiest disk, and prints
 #           `dir=<the copy>` for GITHUB_OUTPUT. The lane's checkout, work folder and Docker then share one disk, as in a
-#           cloud session, so a backup the proof writes in the checkout is counted as the images are. The host Docker
-#           runs the containerd image store, as a cloud session's does, so an image takes the room it takes there.
+#           cloud session, so a backup the proof writes in the checkout is counted as the images are. The host's own
+#           image store is left as the runner has it: the host's builds and pulls finish before `room`, and what the run
+#           takes is the machine's (its containerd store, in a volume under the data root) and the checkout's.
 set -euo pipefail
 
 free_kb() { df -Pk "$1" | awk 'NR == 2 {print $4}'; }
@@ -25,10 +26,10 @@ case "${1:-}" in
   sudo mkdir -p "$data"
   config=/etc/docker/daemon.json
   current=$(sudo cat "$config" 2> /dev/null || echo '{}')
-  jq --arg data "$data" '. + {"data-root": $data, "features": ((.features // {}) + {"containerd-snapshotter": true})}' <<< "$current" \
-    | sudo tee "$config" > /dev/null
+  jq --arg data "$data" '. + {"data-root": $data}' <<< "$current" | sudo tee "$config" > /dev/null
   sudo systemctl restart docker
   for _ in $(seq 1 60); do docker info > /dev/null 2>&1 && break; sleep 1; done
+  docker info > /dev/null || { echo "the host Docker did not start again with its data in $data" >&2; exit 1; }
   if [[ $dir != "$GITHUB_WORKSPACE" ]]; then
     sudo mkdir -p "$dir"; sudo chown "$(id -u):$(id -g)" "$dir"
     cp -a "$GITHUB_WORKSPACE/." "$dir/"
